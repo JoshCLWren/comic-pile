@@ -467,6 +467,7 @@ for (const width of [390, 1440]) {
       await expect.poll(async () => {
         const box = await summary.boundingBox()
         const resumeBox = await summary.getByRole('button', { name: 'Resume to current position' }).boundingBox()
+        console.log('DEBUG_BOX', JSON.stringify({ box, resumeBox, scroll: await page.evaluate(() => ({ top: document.getElementById('root')?.scrollTop, h: document.getElementById('root')?.scrollHeight })) }))
         return Boolean(
           box && resumeBox
           && box.y >= 0 && box.y + box.height <= 900
