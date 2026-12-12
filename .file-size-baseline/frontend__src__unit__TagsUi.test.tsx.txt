@@ -1,2 +1,2 @@
 frontend/src/unit/TagsUi.test.tsx
-1829
+1728
