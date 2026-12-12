@@ -17,9 +17,10 @@ interface ReadingListHeroProps {
  * reader read model: availability is never inferred from display position, so
  * a blocked strict entry is not advertised as the next required issue.
  */
-export function ReadingListHero({ view, cardsByIssue }: ReadingListHeroProps) {
+export function ReadingListHero({ view, cardsByIssue, hiddenSkippedCount = 0, totalEntryCount }: ReadingListHeroProps) {
   const entries = view.entries ?? []
   const active = entries.filter((entry) => !entry.skipped)
+  const savedTotal = totalEntryCount ?? entries.length
   const readCount = active.filter((entry) => entry.status === 'read').length
   const available = entries.filter(
     (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
