@@ -29,7 +29,7 @@ function project(options: {
       committedWriteAt: WRITTEN_AT,
       committedDie: 6,
       eligible: {
-        data: { die: 6, issue_ids: options.issueIds, thread_ids: options.threadIds, pool_reason: 'ready' },
+        data: { die: 6, issue_ids: options.issueIds, thread_ids: options.threadIds, pool_reason: 'ready', graph_status: 'ok' },
         dataUpdatedAt: WRITTEN_AT + 5,
         isError: false,
         isFetching: false,
@@ -97,6 +97,7 @@ describe('useRollCommittedPool face identity (#6029)', () => {
       issue_ids: [200],
       thread_ids: [2],
       pool_reason: 'ready',
+      graph_status: 'ok',
     }
     const eligible = {
       data: eligibleData,
@@ -121,7 +122,7 @@ describe('useRollCommittedPool face identity (#6029)', () => {
     rerender()
     expect(result.current.pool).toBe(firstPool)
 
-    eligibleData = { die: 6, issue_ids: [201], thread_ids: [2], pool_reason: 'ready' }
+    eligibleData = { die: 6, issue_ids: [201], thread_ids: [2], pool_reason: 'ready', graph_status: 'ok' }
     eligible.data = eligibleData
     rerender()
     expect(result.current.status).toBe('unavailable')
@@ -137,7 +138,7 @@ describe('useRollCommittedPool silent refresh (#6107)', () => {
     committedWriteAt: WRITTEN_AT,
     committedDie: 6,
     eligible: {
-      data: { die: 6, issue_ids: [200], thread_ids: [2], pool_reason: 'ready' },
+      data: { die: 6, issue_ids: [200], thread_ids: [2], pool_reason: 'ready', graph_status: 'ok' },
       dataUpdatedAt: WRITTEN_AT + 5,
       isError: false,
       isFetching: false,

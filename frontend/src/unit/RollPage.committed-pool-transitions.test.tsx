@@ -104,7 +104,7 @@ function fakeServer() {
     }
     if (state.failEligible) throw new Error('eligible-issue-ids unavailable')
     const ids = committedPool(snoozed)
-    return { die: state.die, thread_ids: ids, issue_ids: ids.map((id) => id * 100), pool_reason: 'ready' as const }
+    return { die: state.die, thread_ids: ids, issue_ids: ids.map((id) => id * 100), pool_reason: 'ready' as const, graph_status: 'ok' as const }
   })
   const getBootstrap = vi.fn(async (): Promise<RollBootstrapResponse> => {
     if (state.deferBootstrap) {
