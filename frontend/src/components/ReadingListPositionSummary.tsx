@@ -19,8 +19,16 @@ function entryLabel(entry: { series_name: string; issue_number: string }): strin
   return `${entry.series_name} #${entry.issue_number}`
 }
 
+function nextUnreadIssueId(
+  summary: { index: number } | null,
+  entries: CustomCBLEntry[],
+): number | null {
+  if (!summary || summary.index < 0 || summary.index >= entries.length) return null
+  return entries[summary.index]?.issue_id ?? null
+}
+
 function nextUnreadText(
-  summary: { index: number; total: number } | null,
+  summary: { index: number } | null,
   entries: CustomCBLEntry[],
 ): string | null {
   if (!summary || summary.index < 0 || summary.index >= entries.length) return null
@@ -60,7 +68,13 @@ export default function ReadingListPositionSummary({
     .map((index) => entryLabel(entries[index]!))
   const positionBlockerLabels = positionSummary.unmetBlockers.map((issueId) => nameFor(issueId))
   const draftNextUnreadText = nextUnreadText(positionSummary, entries) ?? 'Next unread: none; all entries are read or skipped.'
-  const savedNextUnreadText = nextUnreadText(savedPositionSummary, persistedEntries ?? [])
+  // State the saved next unread only when it differs from the draft, so a
+  // stale persisted snapshot never reintroduces an old label.
+  const draftNextUnreadId = nextUnreadIssueId(positionSummary, entries)
+  const savedNextUnreadId = nextUnreadIssueId(savedPositionSummary, persistedEntries ?? [])
+  const savedNextUnreadText = savedNextUnreadId !== null && savedNextUnreadId !== draftNextUnreadId
+    ? nextUnreadText(savedPositionSummary, persistedEntries ?? [])
+    : null
   return (
     <div className="space-y-1 rounded-xl border border-[var(--theme-border)] p-3" data-testid="reading-list-position-summary" aria-label="Reading List position summary">
       <div className="flex flex-wrap items-center justify-between gap-2">
