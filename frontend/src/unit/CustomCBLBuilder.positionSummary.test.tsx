@@ -87,25 +87,22 @@ describe('Reading List position summary (#6737)', () => {
     expect(summary).toHaveTextContent('Eligible now: Ultimate Wolverine #50')
     expect(summary).toHaveTextContent('Unmet blockers: none')
 
+    const rows = screen.getAllByTestId('reading-list-entry')
+    const rowFor = (title: string) => rows.find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes(title))!
+
     // The first unread (position 50) only waits on already-read entries,
     // so its row reports no wait.
-    const wolverineRow = screen.getAllByTestId('reading-list-entry')
-      .find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Ultimate Wolverine #50'))!
-    expect(wolverineRow).toBeDefined()
-    expect(within(wolverineRow).queryByText(/Waits on/)).toBeNull()
+    expect(within(rowFor('Ultimate Wolverine #50')).queryByText(/Waits on/)).toBeNull()
 
-    // A later unread entry waits only on the first unread, not on the
-    // already-read successors.
-    const laterRow = screen.getAllByTestId('reading-list-entry')
-      .find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Other Series #59'))!
-    // eslint-disable-next-line no-console
-    console.log('LATERROWTEXT', laterRow.textContent)
-    expect(within(laterRow).getByText('Waits on Ultimate Wolverine #50.')).toBeInTheDocument()
+    // A later unread entry waits on the earlier unread entries only; the
+    // already-read successors and predecessors are not listed as waits.
+    const laterRow = rowFor('Other Series #59')
+    expect(within(laterRow).getByText('Waits on 5 earlier comics, beginning with Ultimate Wolverine #50.')).toBeInTheDocument()
+    expect(within(laterRow).queryByText(/Ultimate Invasion/)).toBeNull()
 
     // The skipped entry reports that it is skipped only in this list.
-    const skippedRow = screen.getAllByTestId('reading-list-entry')
-      .find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Black Panther #58'))!
-    expect(within(skippedRow).getByText('Skipped in this list only; it does not wait and is not waited on.')).toBeInTheDocument()
+    expect(within(rowFor('Black Panther #58')).getByText('Skipped in this list only; it does not wait and is not waited on.')).toBeInTheDocument()
+    expect(screen.queryByText(/Waits on Ultimate Invasion/)).toBeNull()
   })
 
   it('Resume to current position clears a search that hides the current position', async () => {
