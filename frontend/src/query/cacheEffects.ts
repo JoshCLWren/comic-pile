@@ -732,13 +732,11 @@ export async function clearComicVineIssueIntelligenceMany(
 
 /**
  * Reconcile the projections an exact ComicVine hydration rewrites: batched
- * issue cards (confirmed cover) and the per-thread creator-credit columns.
- *
- * The scoped `comicVine.issueIntelligence(issueId)` read is refetched directly
- * by the hydration owner, so it is deliberately absent here; invalidating it
- * again would send a second GET for the same just-hydrated issue. This helper
- * runs only for a deliberate exact-issue open or explicit Retry, never from a
- * list/queue/series row, so it cannot fan out provider requests.
+ * issue cards (confirmed cover), per-thread creator credits, and Queue pages
+ * whose maintenance counts/filtered membership derive from the same cover
+ * (#6666) — without the Queue pass a repaired row would linger in Missing
+ * covers until an unrelated refetch. The scoped issue-intelligence read is
+ * refetched by the hydration owner directly, so it stays absent here.
  */
 export async function invalidateComicVineHydrationProjections(
   client: QueryClient,
@@ -747,6 +745,7 @@ export async function invalidateComicVineHydrationProjections(
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     invalidateIssueCards(client),
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
+    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
   ])
 }
 
