@@ -169,6 +169,18 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
   }
   expect(listAvailable.length, `${label} ${mode} list-available frontier`).toBeGreaterThan(0)
 
+  const second = list.entries[1]
+  if (second && second.status !== 'read' && !second.skipped && second.gate === 'none') {
+    if (mode === 'loose') {
+      expect(second.availability, `${label} loose second entry independent`).toBe('available')
+    } else {
+      const firstRead = list.entries[0]?.status === 'read'
+      expect(second.availability, `${label} strict second entry waits for earlier unread`).toBe(firstRead ? 'available' : 'blocked')
+    }
+  } else {
+    throw new Error(`${label} ${mode} second-entry strict/loose discriminator is missing`)
+  }
+
   for (const item of state.rollable) {
     expect(item.threadId).toBeGreaterThan(0)
     expect(item.issueId).toBeGreaterThan(0)
@@ -318,11 +330,11 @@ test('two synthetic readers share global CBL definitions with independent person
     // Unauthorized edit + safeguards; shared authored edit propagation + conflict reload.
     const authorHeaders = await authHeaders(page)
     const adopterHeaders = await authHeaders(other)
-    const customDef = await apiJson<SharedDefinitionRef & { revision: number; name: string }>(page, `/api/v2/globalCblDefinitions/${customDefId}`)
-    const unauthorizedBefore = await apiJson<{ name: string; revision: number }>(other, `/api/v2/globalCblDefinitions/${customDefId}`)
+    const customDef = await apiJson<SharedDefinitionRef & { name: string }>(page, `/api/v2/globalCblDefinitions/${customDefId}`)
+    const unauthorizedBefore = await apiJson<{ name: string; revision: string }>(other, `/api/v2/globalCblDefinitions/${customDefId}`)
     const unauthorized = await other.request.patch(`/api/v2/globalCblDefinitions/${customDefId}`, { headers: adopterHeaders, data: { expected_revision: unauthorizedBefore.revision, name: `${customName} hijack` } })
     expect(unauthorized.status(), await unauthorized.text()).toBe(403)
-    const unauthorizedAfter = await apiJson<{ name: string; revision: number }>(other, `/api/v2/globalCblDefinitions/${customDefId}`)
+    const unauthorizedAfter = await apiJson<{ name: string; revision: string }>(other, `/api/v2/globalCblDefinitions/${customDefId}`)
     expect(unauthorizedAfter).toMatchObject({ name: customDef.name, revision: customDef.revision })
 
     await renderShared(page, authorCustomList)
@@ -383,19 +395,14 @@ test('two synthetic readers share global CBL definitions with independent person
 
     // Strict + loose canonical evaluator parity for each reader.
     for (const mode of ['strict', 'loose'] as const) {
-      const currentSource = await apiJson<SharedDefinitionRef & { revision: number }>(page, `/api/v2/globalCblDefinitions/${sourceDefId}`)
+      const currentSource = await apiJson<SharedDefinitionRef>(page, `/api/v2/globalCblDefinitions/${sourceDefId}`)
       const setMode = await page.request.patch(`/api/v2/globalCblDefinitions/${sourceDefId}`, { headers: authorHeaders, data: { expected_revision: currentSource.revision, mode } })
       expect(setMode.ok(), await setMode.text()).toBe(true)
       await checkParity('author', page, authorSourceList, mode)
       await checkParity('adopter', other, adopterSourceList, mode)
     }
 
-    // Strict-only discriminating check for this reader: second issue waits in strict, independent in loose.
-    const currentSource = await apiJson<SharedDefinitionRef & { revision: number }>(page, `/api/v2/globalCblDefinitions/${sourceDefId}`)
-    const setStrict = await page.request.patch(`/api/v2/globalCblDefinitions/${sourceDefId}`, { headers: authorHeaders, data: { expected_revision: currentSource.revision, mode: 'strict' } })
-    expect(setStrict.ok(), await setStrict.text()).toBe(true)
-    // The parity checks above run both modes; restore strict for a clean handoff.
-    void currentSource
+    // The strict/loose checks above include a per-reader second-entry discriminator.
 
     // Safe removal: one adoption disappears; definition + other reader remain intact.
     await renderShared(other, adopterCustomList)
