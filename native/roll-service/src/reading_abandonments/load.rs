@@ -152,8 +152,6 @@ pub(crate) async fn load_scope(
             )
         };
 
-    // whether an already-excluded volume covers the thread, and which
-    // durable exclusion a series-scope stop records.
     let thread_volume = thread_volumes_of(tx, user_id, &candidate_ids).await?;
     let excluded_threads: BTreeSet<i32> = exclusions_for_user
         .iter()
@@ -184,8 +182,6 @@ pub(crate) async fn load_scope(
     };
     let unread = |issue: &IssueRow| issue.status != "read" && !is_excluded_issue(issue);
 
-    // Authoritative prerequisites touching candidate issues (reader/unknown),
-    // used for branch closure and crossing-prerequisite protection.
     let candidate_issue_ids: BTreeSet<i32> = issues.iter().map(|i| i.id).collect();
     let mut prerequisites: Vec<(i32, i32)> = Vec::new();
     if !candidate_issue_ids.is_empty() {
@@ -207,10 +203,6 @@ pub(crate) async fn load_scope(
         prerequisites = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
     }
     if mode == "branch" {
-        // Dependency closure: unread targets downstream of selected issues
-        // join the branch even when they are not list entries (off-list
-        // obligations). Their threads are candidates below; entry-based
-        // selection for list membership itself stays gate/position based.
         let issue_status: BTreeMap<i32, &IssueRow> = issues.iter().map(|i| (i.id, i)).collect();
         loop {
             let mut changed = false;
@@ -229,7 +221,6 @@ pub(crate) async fn load_scope(
         }
     }
 
-    // Owned entries for candidate threads across all lists.
     let all_entries: Vec<EntryRow> = if candidate_ids.is_empty() {
         Vec::new()
     } else {
@@ -270,7 +261,6 @@ pub(crate) async fn load_scope(
 
     let issue_by_id: BTreeMap<i32, &IssueRow> = issues.iter().map(|i| (i.id, i)).collect();
     let thread_status_excluded = |thread_id: i32| -> bool {
-        // Re-read cheaply from excluded set / volume coverage of all issues.
         excluded_threads.contains(&thread_id)
             || volume_key(thread_id).is_some_and(|k| excluded_volumes.contains(&k))
     };
@@ -300,11 +290,11 @@ pub(crate) async fn load_scope(
                 .collect()
         };
         if selected_unread.is_empty() {
-            // An unmigrated series has no issue rows yet but is still an
-            // exact, stoppable Queue target (volume/thread exclusion).
             if mode == "series"
                 && thread_issues.is_empty()
-                && thread_statuses.get(thread_id).is_some_and(|s| s == "active")
+                && thread_statuses
+                    .get(thread_id)
+                    .is_some_and(|s| s == "active")
             {
                 series_targets.push(SeriesTarget {
                     thread_id: *thread_id,
@@ -321,7 +311,6 @@ pub(crate) async fn load_scope(
             }
             continue;
         }
-        // Shared commitments: active entries in other owned lists.
         let other_entries: Vec<&EntryRow> = all_entries
             .iter()
             .filter(|e| {
@@ -348,8 +337,6 @@ pub(crate) async fn load_scope(
                     .insert(entry.issue_id);
             }
         }
-        // Unselected unread entries of this thread in the source list mean
-        // the series continues there unless the reader chose otherwise.
         let unselected_in_source = mode != "series"
             && thread_issues.iter().any(|issue| {
                 unread(issue)
@@ -358,8 +345,6 @@ pub(crate) async fn load_scope(
                         .iter()
                         .any(|e| e.issue_id == issue.id && !e.skipped && Some(e.list_id) == list_id)
             });
-        // Crossing outgoing prerequisite: a selected issue blocks a retained
-        // unread issue outside the selected set.
         let crossing = prerequisites.iter().any(|(source, target)| {
             let (Some(source_issue), Some(target_issue)) =
                 (issue_by_id.get(source), issue_by_id.get(target))
@@ -381,10 +366,6 @@ pub(crate) async fn load_scope(
         } else {
             unread_all.clone()
         };
-        // Entries newly skipped in the personal participation: the source
-        // list (list modes) or every owned list (series mode). Read entries
-        // of a whole stopped series are skipped too, so they leave the
-        // normal personal sequence while history stays intact (#6735).
         let entry_ids_to_skip: Vec<i32> = all_entries
             .iter()
             .filter(|e| {
@@ -441,9 +422,6 @@ pub(crate) async fn thread_volumes_of(
     user_id: i32,
     thread_ids: &[i32],
 ) -> Result<BTreeMap<i32, Option<(String, String)>>, ApiError> {
-    // One set-based read for every candidate thread: a thread gets a volume
-    // exclusion only when exactly one confirmed volume resolves for it.
-    // Unmapped or mixed-volume threads fall back to thread-scoped exclusion.
     let mut volumes: BTreeMap<i32, BTreeSet<(String, String)>> = BTreeMap::new();
     if !thread_ids.is_empty() {
         let rows = tx
