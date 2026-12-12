@@ -22,6 +22,50 @@
   gap: 4px;
 }
 
+/* #6662: static comic-print backdrop for the desktop idle stage. Pure
+   gradients over the active Night Shift semantic surfaces (the single
+   application theme, #5980) — no images, animation or forced palette, so
+   reduced-motion rendering is identical. The mask fades it out before the
+   stage controls at the bottom. */
+.roll-stage-backdrop {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .roll-stage-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    pointer-events: none;
+    background-image:
+      radial-gradient(
+        62% 56% at 50% 42%,
+        color-mix(in srgb, var(--theme-bg-hover) 52%, transparent) 0%,
+        transparent 72%
+      ),
+      radial-gradient(
+        circle,
+        color-mix(in srgb, var(--theme-text-muted) 15%, transparent) 1.15px,
+        transparent 1.5px
+      ),
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--theme-bg-panel) 58%, transparent) 0%,
+        color-mix(in srgb, var(--theme-bg-page) 34%, transparent) 100%
+      );
+    background-size: auto, 14px 14px, auto;
+    -webkit-mask-image: linear-gradient(180deg, black 55%, transparent 85%);
+    mask-image: linear-gradient(180deg, black 55%, transparent 85%);
+  }
+
+  .roll-die-hero,
+  .roll-stage-meta {
+    position: relative;
+    z-index: 1;
+  }
+}
+
 .roll-die-hero {
   display: grid;
   flex: 1;

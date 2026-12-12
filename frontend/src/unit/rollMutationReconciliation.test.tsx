@@ -1,66 +1,70 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClientProvider } from '@tanstack/react-query'
-import { ToastProvider } from '../contexts/ToastProvider'
-import { cast } from '../utils/cast'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import {
   isAmbiguousNetworkFailure,
-  publishRollBootstrap,
   reconcileAmbiguousRollMutation,
   reconcileAmbiguousRollOffer,
-  ROLL_BOOTSTRAP_RECONCILED_EVENT,
+  reconcileAmbiguousRollRating,
+  recoverProtectedRollMutation,
+  refetchRollScopedResources,
+  rollEventAdvanced,
+  seedRollPendingSelectionFromLastRoll,
 } from '../hooks/rollMutationReconciliation'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
-import { rollBootstrapApi } from '../services/rollBootstrapApi'
-import { readRollSnoozes } from '../services/api-roll'
-import { queryClient } from '../query/queryClient'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import { clearRollPendingSelection, readRollPendingSelection } from '../state/rollPendingSelection'
+import { queryKeys } from '../query/queryKeys'
+import type { DieStateResponse, EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 
-vi.mock('../services/rollBootstrapApi', () => ({
-  rollBootstrapApi: {
-    get: vi.fn(),
-  },
-}))
+type LastRoll = DieStateResponse['last_roll']
 
-const mockedBootstrap = vi.mocked(rollBootstrapApi.get)
-const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <QueryClientProvider client={queryClient}>
-    <ToastProvider>{children}</ToastProvider>
-  </QueryClientProvider>
-)
+function lastRoll(threadId: number, rolledAt: string): LastRoll {
+  return { thread_id: threadId, issue_id: threadId * 10, issue_number: '1', result: 2, die: 6, rolled_at: rolledAt }
+}
 
-const bootstrapState = (
-  sessionId: number,
-  pendingThreadId: number | null,
-): RollBootstrapResponse => ({
-  session_id: sessionId,
-  user_id: 1,
-  pending_thread_id: pendingThreadId,
-  last_rolled_result: pendingThreadId === null ? null : 1,
-  session_mode: {
-    active_bandwidth: null,
-    predicted_bandwidth: null,
-    bandwidth_confidence: null,
-    bandwidth_source: null,
-    bandwidth_version: null,
-    active_intent: null,
-    predicted_intent: null,
-    intent_confidence: null,
-    intent_source: null,
-    intent_version: null,
-    session_mode_correction_guidance: null,
-  },
-  active_thread: null,
-  roll_pool: [],
-  snoozed_threads: [],
-  snoozed_count: 0,
+function dieState(roll: LastRoll): DieStateResponse {
+  return { die: 6, ladder: [4, 6, 8, 10, 12, 20], default_die: 6, last_roll: roll }
+}
+
+function eligible(issueIds: number[]): EligibleIssueIdsResponse {
+  return { die: 6, issue_ids: issueIds, thread_ids: [], pool_reason: 'ready' }
+}
+
+/**
+ * A real QueryClient whose scoped Roll queries are observed (active), so
+ * `invalidateQueries` refetches them through the supplied query functions.
+ */
+function scopedClient(options: {
+  dieState: () => Promise<DieStateResponse>
+  eligible: () => Promise<EligibleIssueIdsResponse>
+}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  const observers = [
+    new QueryObserver(client, { queryKey: queryKeys.roll.dieState(), queryFn: options.dieState }),
+    new QueryObserver(client, { queryKey: queryKeys.roll.eligibleIssueIds(), queryFn: options.eligible }),
+  ]
+  const unsubscribers = observers.map((observer) => observer.subscribe(() => {}))
+  return {
+    client,
+    async primed() {
+      await Promise.all(observers.map((observer) => observer.refetch()))
+      return client
+    },
+    dispose() {
+      unsubscribers.forEach((unsubscribe) => unsubscribe())
+      client.clear()
+    },
+  }
+}
+
+const disposers: Array<() => void> = []
+afterEach(() => {
+  disposers.splice(0).forEach((dispose) => dispose())
+  vi.restoreAllMocks()
 })
 
-beforeEach(() => {
-  mockedBootstrap.mockReset()
-  localStorage.clear()
-  globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
-})
+function track<T extends { dispose: () => void }>(value: T): T {
+  disposers.push(value.dispose)
+  return value
+}
 
 describe('Roll mutation reconciliation', () => {
   it('classifies only response-less timeout and network failures as ambiguous', () => {
@@ -74,146 +78,145 @@ describe('Roll mutation reconciliation', () => {
     expect(isAmbiguousNetworkFailure(new Error('ordinary failure'))).toBe(false)
   })
 
-  it('distinguishes committed and still-pending mutations with and without an expected thread', async () => {
-    mockedBootstrap
-      .mockResolvedValueOnce(bootstrapState(12, null))
-      .mockResolvedValueOnce(bootstrapState(12, 7))
-      .mockResolvedValueOnce(bootstrapState(12, 7))
-      .mockResolvedValueOnce(bootstrapState(12, 9))
-      .mockResolvedValueOnce({
-        ...bootstrapState(12, null),
-        pending_thread_id: cast<number>('invalid'),
-      })
+  it('refetchRollScopedResources rejects when an active scoped refetch fails', async () => {
+    let failDieState = false
+    const harness = track(scopedClient({
+      dieState: async () => {
+        if (failDieState) throw new Error('die-state unavailable')
+        return dieState(null)
+      },
+      eligible: async () => eligible([1]),
+    }))
+    const client = await harness.primed()
 
-    await expect(reconcileAmbiguousRollMutation()).resolves.toMatchObject({ committed: true })
-    await expect(reconcileAmbiguousRollMutation()).resolves.toMatchObject({ committed: false })
-    await expect(reconcileAmbiguousRollMutation(7)).resolves.toMatchObject({ committed: false })
-    await expect(reconcileAmbiguousRollMutation(7)).resolves.toMatchObject({ committed: true })
-    await expect(reconcileAmbiguousRollMutation()).resolves.toMatchObject({ committed: true })
-    expect(mockedBootstrap).toHaveBeenCalledTimes(5)
+    await expect(refetchRollScopedResources(client)).resolves.toBeUndefined()
+    failDieState = true
+    await expect(refetchRollScopedResources(client)).rejects.toThrow('die-state unavailable')
   })
 
-  it('records the passed snooze before republishing a committed replacement pool', async () => {
-    const onCommitted = vi.fn()
-    mockedBootstrap
-      .mockResolvedValueOnce(bootstrapState(12, 9))
-      .mockResolvedValueOnce(bootstrapState(12, 9))
+  it('recovery backs off on a failed scoped refetch instead of retrying immediately', async () => {
+    let dieStateCalls = 0
+    const harness = track(scopedClient({
+      dieState: async () => {
+        dieStateCalls += 1
+        // The first recovery refetch fails like an expired session.
+        if (dieStateCalls === 2) throw Object.assign(new Error('expired'), { response: { status: 401 } })
+        return dieState(null)
+      },
+      eligible: async () => eligible([1]),
+    }))
+    const client = await harness.primed()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wait = vi.fn(async () => {})
+    const retry = vi.fn(async () => 'rated')
 
-    const recovered = await reconcileAmbiguousRollOffer(7, rollBootstrapApi, onCommitted)
-
-    expect(recovered.committed).toBe(true)
-    expect(onCommitted).toHaveBeenCalledTimes(1)
-    expect(readRollSnoozes()).toEqual([7])
-    expect(mockedBootstrap).toHaveBeenCalledTimes(2)
+    await expect(recoverProtectedRollMutation(retry, { queryClient: client, wait }))
+      .resolves.toEqual({ status: 'retried', value: 'rated' })
+    expect(wait).toHaveBeenCalledTimes(1)
+    expect(wait).toHaveBeenCalledWith(250)
+    expect(retry).toHaveBeenCalledTimes(1)
+    const urls = fetchSpy.mock.calls.map((call) => String(call[0]))
+    expect(urls.some((url) => url.includes('/v2/roll/bootstrap'))).toBe(false)
+    expect(urls.some((url) => url.includes('/v2/readingSessions'))).toBe(false)
   })
 
-  it('does not invent a snooze when the passed series is still pending', async () => {
+  it('leaves an ambiguous mutation unresolved without a commit proof', async () => {
+    const harness = track(scopedClient({
+      dieState: async () => dieState(null),
+      eligible: async () => eligible([1]),
+    }))
+    const client = await harness.primed()
+
+    await expect(reconcileAmbiguousRollMutation(client)).resolves.toEqual({ committed: false })
+    await expect(reconcileAmbiguousRollMutation(client, () => true)).resolves.toEqual({ committed: true })
+  })
+
+  it('proves an ambiguous rating only when the rated issue leaves the refetched pool', async () => {
+    let pool = [11, 12]
+    const harness = track(scopedClient({
+      dieState: async () => dieState(null),
+      eligible: async () => eligible(pool),
+    }))
+    const client = await harness.primed()
+
+    // Timed out before commit: the issue is still eligible, so it stays pending.
+    await expect(reconcileAmbiguousRollRating(11, client)).resolves.toEqual({ committed: false })
+
+    // Committed: the rated issue is read and no longer eligible.
+    pool = [12, 13]
+    await expect(reconcileAmbiguousRollRating(11, client)).resolves.toEqual({ committed: true })
+
+    // An issue that was never in the cached pool cannot be proven either way.
+    await expect(reconcileAmbiguousRollRating(99, client)).resolves.toEqual({ committed: false })
+  })
+
+  it('keeps an ambiguous rating unresolved when the pool refetch fails', async () => {
+    let failEligible = false
+    const harness = track(scopedClient({
+      dieState: async () => dieState(null),
+      eligible: async () => {
+        if (failEligible) throw new Error('eligible unavailable')
+        return eligible([11])
+      },
+    }))
+    const client = await harness.primed()
+    failEligible = true
+
+    await expect(reconcileAmbiguousRollRating(11, client)).rejects.toThrow('eligible unavailable')
+  })
+
+  it('records the passed snooze only when a newer roll event proves the offer', async () => {
+    globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+    let roll = lastRoll(7, '2026-12-11T10:00:00.000Z')
+    const harness = track(scopedClient({
+      dieState: async () => dieState(roll),
+      eligible: async () => eligible([1]),
+    }))
+    const client = await harness.primed()
     const onCommitted = vi.fn()
-    mockedBootstrap.mockResolvedValue(bootstrapState(12, 7))
 
-    const recovered = await reconcileAmbiguousRollOffer(7, rollBootstrapApi, onCommitted)
-
-    expect(recovered.committed).toBe(false)
+    const notCommitted = await reconcileAmbiguousRollOffer(7, client, { onCommitted })
+    expect(notCommitted.committed).toBe(false)
     expect(onCommitted).not.toHaveBeenCalled()
-    expect(readRollSnoozes()).toEqual([])
-    expect(mockedBootstrap).toHaveBeenCalledTimes(1)
+    expect(globalThis.document.cookie).not.toContain('%5B7%5D')
+
+    roll = lastRoll(9, '2026-12-11T10:05:00.000Z')
+    const committed = await reconcileAmbiguousRollOffer(7, client, { onCommitted })
+    expect(committed.committed).toBe(true)
+    expect(onCommitted).toHaveBeenCalledTimes(1)
+    expect(globalThis.document.cookie).toContain('%5B7%5D')
   })
 
-  it('does not publish when the browser CustomEvent API is unavailable', () => {
-    const reconciled = vi.fn()
-    window.addEventListener(ROLL_BOOTSTRAP_RECONCILED_EVENT, reconciled)
-    vi.stubGlobal('CustomEvent', undefined)
+  it('treats only a new roll event as offer proof', () => {
+    const first = lastRoll(7, '2026-12-11T10:00:00.000Z')
+    expect(rollEventAdvanced(first, first)).toBe(false)
+    expect(rollEventAdvanced(first, null)).toBe(false)
+    expect(rollEventAdvanced(null, first)).toBe(true)
+    expect(rollEventAdvanced(first, lastRoll(7, '2026-12-11T10:01:00.000Z'))).toBe(true)
+    expect(rollEventAdvanced(first, lastRoll(8, '2026-12-11T10:00:00.000Z'))).toBe(true)
+  })
 
+  it('seeds the winner from the newest roll event and its cached card', () => {
+    const client = new QueryClient()
     try {
-      publishRollBootstrap(bootstrapState(8, null))
-      expect(reconciled).not.toHaveBeenCalled()
+      client.setQueryData(queryKeys.roll.dieState(), dieState(lastRoll(9, '2026-12-11T10:05:00.000Z')))
+      expect(seedRollPendingSelectionFromLastRoll(client, 1)).toBeNull()
+      expect(readRollPendingSelection(1)).toBeNull()
+
+      client.setQueryData(queryKeys.roll.issueCards([90]), {
+        items: [{ issue_id: 90, thread_id: 9, thread_title: 'Doom Patrol', issue_number: '4' }],
+      })
+      expect(seedRollPendingSelectionFromLastRoll(client, 1)).toMatchObject({
+        threadId: 9,
+        issueId: 90,
+        title: 'Doom Patrol',
+        result: 2,
+        issueNumber: '4',
+      })
+      expect(readRollPendingSelection(1)?.threadId).toBe(9)
     } finally {
-      vi.unstubAllGlobals()
-      window.removeEventListener(ROLL_BOOTSTRAP_RECONCILED_EVENT, reconciled)
+      clearRollPendingSelection(1)
+      client.clear()
     }
-  })
-
-  it('replaces mounted state and reuses it for the caller immediate refetch', async () => {
-    const initial = bootstrapState(6, 7)
-    const reconciled = bootstrapState(8, null)
-    mockedBootstrap.mockResolvedValue(initial)
-
-    const { result } = renderHook(() => useRollBootstrap(), { wrapper })
-    await waitFor(() => expect(result.current.data).toBe(initial))
-
-    act(() => {
-      window.dispatchEvent(new Event(ROLL_BOOTSTRAP_RECONCILED_EVENT))
-    })
-    expect(result.current.data).toBe(initial)
-
-    act(() => {
-      publishRollBootstrap(reconciled)
-      publishRollBootstrap(reconciled)
-    })
-
-    let reused: RollBootstrapResponse | undefined
-    await act(async () => {
-      reused = await result.current.refetch()
-    })
-
-    expect(reused).toBe(reconciled)
-    expect(mockedBootstrap).toHaveBeenCalledTimes(1)
-    // React Query applies the reconciled cache value to the observer asynchronously
-    // and structurally shares it, so compare by content.
-    await waitFor(() => expect(result.current.data).toStrictEqual(reconciled))
-    expect(result.current.data?.session_id).toBe(8)
-    expect(result.current.data?.pending_thread_id).toBeNull()
-    expect(result.current.isPending).toBe(false)
-    expect(result.current.isError).toBe(false)
-    expect(result.current.error).toBeNull()
-  })
-
-  it('expires reconciled reuse before a later independent refetch', async () => {
-    const initial = bootstrapState(6, 7)
-    const reconciled = bootstrapState(8, null)
-    const later = bootstrapState(10, 9)
-    mockedBootstrap.mockResolvedValueOnce(initial).mockResolvedValueOnce(later)
-
-    const { result } = renderHook(() => useRollBootstrap(), { wrapper })
-    await waitFor(() => expect(result.current.data).toBe(initial))
-
-    vi.useFakeTimers()
-    try {
-      act(() => {
-        publishRollBootstrap(reconciled)
-      })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0)
-      })
-
-      let refreshed: RollBootstrapResponse | undefined
-      await act(async () => {
-        refreshed = await result.current.refetch()
-      })
-
-      // React Query structurally shares data, so compare by content rather than
-      // reference. Flush the refetch's observer update before asserting it.
-      expect(refreshed).toStrictEqual(later)
-      expect(mockedBootstrap).toHaveBeenCalledTimes(2)
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0)
-      })
-      expect(result.current.data).toStrictEqual(later)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('clears a pending reconciliation expiry when the hook unmounts', async () => {
-    const initial = bootstrapState(6, 7)
-    mockedBootstrap.mockResolvedValue(initial)
-
-    const { result, unmount } = renderHook(() => useRollBootstrap(), { wrapper })
-    await waitFor(() => expect(result.current.data).toBe(initial))
-
-    act(() => {
-      publishRollBootstrap(bootstrapState(8, null))
-    })
-    expect(() => unmount()).not.toThrow()
   })
 })

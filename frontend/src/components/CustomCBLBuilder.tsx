@@ -1,4 +1,7 @@
 import { ReadingListReader } from './ReadingListReader'
+import { useSharedListLookup } from './readingLists/sharedDefinitionQueries'
+import { SharedEditor } from './readingLists/SharedEditor'
+import { SharedDefinitionCheck } from './readingLists/SharedDefinitionCheck'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -408,6 +411,8 @@ export default function CustomCBLBuilder({
   // The draft and its concurrency token must describe the same revision. A
   // background refetch can update the cache without reseeding the draft.
   const persisted = draftBaseline?.id === selectedId ? draftBaseline : null
+  const sharedLookup = useSharedListLookup(open ? selectedId : null)
+  const shared = sharedLookup.shared
   const dirty = useMemo(() => {
     if (!persisted) return false
     return (
@@ -864,7 +869,11 @@ export default function CustomCBLBuilder({
             </label>
           )}
 
-          {selectedId && persisted && (
+          {shared.summary && detailQuery.data && <SharedEditor key={shared.summary.id} shared={shared} list={detailQuery.data} disabled={disabled} />}
+          {selectedId != null && !shared.summary && !dirty && <SharedDefinitionCheck lookup={sharedLookup} disabled={disabled || isPending} />}
+          {shared.summary && planId && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => applyMutation.mutate()}>Apply to this Reading Plan</button>}
+          {shared.summary && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => void exportList()}>Export .cbl (mapped issues)</button>}
+          {selectedId && persisted && !shared.summary && !shared.pending && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-medium text-[var(--theme-text-primary)]">Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>

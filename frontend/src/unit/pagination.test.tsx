@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useInfiniteCollection, collectAllPages } from '../pagination'
 
@@ -315,5 +315,61 @@ describe('useInfiniteCollection', () => {
 
     await waitFor(() => expect(firstPage.current.isError).toBe(true))
     expect(firstPage.current.isFetchNextPageError).toBe(false)
+  })
+
+  it('forwards a background refresh interval to TanStack', async () => {
+    vi.useFakeTimers()
+    try {
+      const queryFn = vi.fn().mockResolvedValue({ items: [1], nextToken: null })
+      const { unmount } = renderHook(
+        () => useInfiniteCollection({
+          queryKey: ['refetch-interval'],
+          queryFn,
+          initialPageParam: null,
+          getNextPageParam: () => null,
+          selectPage: (p: { items: number[] }) => p.items,
+          refetchInterval: 1000,
+        }),
+        { wrapper: createWrapper() },
+      )
+
+      // Flush the first fetch from pending promises, not from the timer queue.
+      await act(async () => { await Promise.resolve() })
+      await act(async () => { await Promise.resolve() })
+      expect(queryFn).toHaveBeenCalledTimes(1)
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+      expect(queryFn).toHaveBeenCalledTimes(2)
+      unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not poll when no refresh interval is supplied', async () => {
+    vi.useFakeTimers()
+    try {
+      const queryFn = vi.fn().mockResolvedValue({ items: [1], nextToken: null })
+      const { unmount } = renderHook(
+        () => useInfiniteCollection({
+          queryKey: ['no-refetch-interval'],
+          queryFn,
+          initialPageParam: null,
+          getNextPageParam: () => null,
+          selectPage: (p: { items: number[] }) => p.items,
+        }),
+        { wrapper: createWrapper() },
+      )
+
+      await act(async () => { await Promise.resolve() })
+      await act(async () => { await Promise.resolve() })
+      expect(queryFn).toHaveBeenCalledTimes(1)
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(queryFn).toHaveBeenCalledTimes(1)
+      unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

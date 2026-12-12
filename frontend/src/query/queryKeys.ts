@@ -387,6 +387,9 @@ export const queryKeys = {
     ] as const,
   },
   customCBLs: {
+    definitions: ['customCBLs', 'definitions'] as const,
+    overlaps: (id: number) => ['customCBLs', 'overlaps', id] as const,
+    definition: (id: number) => ['customCBLs', 'definitions', id] as const,
     readers: () => ['customCBLs', 'reader'] as const,
     reader: (id: number) => ['customCBLs', 'reader', id] as const,
     all: ['customCBLs'] as const,
@@ -589,7 +592,8 @@ export const queryKeys = {
   },
   comicvine: {
     /** ComicVine series search; `offset` stays in `pageParam` so pagination is stable. */
-    search: (query: string, pageSize: number) => ['comicvine', 'series', 'search', normalizedSearch(query), { pageSize }] as const,
+    search: (query: string, pageSize: number, issueId?: number) =>
+      ['comicvine', 'series', 'search', normalizedSearch(query), { pageSize, issueId: issueId ?? null }] as const,
     page: (query: string, offset: number, pageSize: number) => 
       ['comicvine', 'series', 'search', normalizedSearch(query), { offset, pageSize }] as const,
   },

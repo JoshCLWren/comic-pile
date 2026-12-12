@@ -1,60 +1,29 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import ImageWithLoading from './ImageWithLoading'
+import { ComicIssueCover } from './ComicIssueCard'
 import { hasLibraryFilters, useLibraryFacets, useLibrarySearch } from '../hooks/useLibrarySearch'
 import type { LibrarySearchKeyOptions } from '../query/librarySearchKeys'
-import type { LibraryFacetsResponse } from '../services/api-library-search'
+import type {
+  LibraryFacetsResponse,
+  LibrarySearchResponse,
+} from '../services/api-library-search'
+import { AuthContext } from '../contexts/AuthContext'
+import {
+  GROUP_ORDER,
+  countActiveFilters,
+  facetParam,
+  groupLabel,
+  isSelected,
+  readStoredState,
+  toggleValue,
+  writeStoredState,
+  type LibrarySelection,
+  type LibraryPanelScope,
+} from './librarySearchPanelState'
 
-type Selection = Pick<
-  LibrarySearchKeyOptions,
-  'tag' | 'character' | 'team' | 'creator' | 'story_arc'
->
+type Selection = LibrarySelection
 
-/** Map a wire facet kind to the matching key option; unknown kinds are ignored. */
-function facetParam(kind: string): keyof Selection | undefined {
-  switch (kind) {
-    case 'character':
-    case 'team':
-    case 'creator':
-    case 'story_arc':
-    case 'tag':
-      return kind
-    default:
-      return undefined
-  }
-}
-
-/** Human label for a wire facet kind, falling back to the kind itself. */
-function groupLabel(kind: string): string {
-  switch (kind) {
-    case 'character':
-      return 'Characters'
-    case 'team':
-      return 'Teams'
-    case 'creator':
-      return 'Creators'
-    case 'story_arc':
-      return 'Story arcs'
-    case 'tag':
-      return 'Your tags'
-    default:
-      return kind
-  }
-}
-
-const GROUP_ORDER = ['character', 'team', 'creator', 'story_arc', 'tag']
-
-function toggleValue(current: string | undefined, value: string): string | undefined {
-  const selected = current ? current.split(',').filter(Boolean) : []
-  const index = selected.indexOf(value)
-  if (index >= 0) selected.splice(index, 1)
-  else selected.push(value)
-  return selected.length ? selected.join(',') : undefined
-}
-
-function isSelected(current: string | undefined, value: string): boolean {
-  return current ? current.split(',').includes(value) : false
-}
+type SearchItem = LibrarySearchResponse['items'][number]
 
 interface LibrarySearchPanelProps {
   /** Initial scope; the Queue page starts focused on queued series. */
@@ -62,22 +31,64 @@ interface LibrarySearchPanelProps {
 }
 
 /**
- * Read-only library/Queue discovery panel (#5959).
+ * Read-only library/Queue discovery panel (#5959, refined by #6645).
  *
  * Provider metadata facets and the reader's editable tags are shown in
  * separate groups. Every filter is resolved on the server with one bounded
  * statement per request and a keyset cursor; this panel never calls a provider
- * from a card and never writes Roll eligibility. Values are never rewritten:
- * the cover URL rendered here is the provider CDN URL copied by the server.
+ * from a card and never writes Roll eligibility. Covers use the shared issue
+ * cover presentation, so the server stays the only source of the artwork URL.
+ *
+ * The browse state (query, filters, selected row) is retained per tab for the
+ * signed-in reader, so a details round trip returns to the exact row and
+ * restores its keyboard focus without another reader on the same tab ever
+ * restoring it. Results keep server order while de-duplicating pages and
+ * distinguish an empty collection from a filtered no-match or failed request.
  */
 export default function LibrarySearchPanel({
   initialScope = 'library',
 }: LibrarySearchPanelProps) {
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState('')
-  const [q, setQ] = useState('')
-  const [scope, setScope] = useState<'library' | 'queue'>(initialScope)
-  const [selection, setSelection] = useState<Selection>({})
+  const auth = useContext(AuthContext)
+  const scopeUserId: LibraryPanelScope = auth?.user?.id ?? null
+  // `ProtectedRoute` normally mounts the panel after auth settles. A degraded
+  // mount can render it first; the resolved reader then remounts under their
+  // own key instead of the sessionless state being saved over theirs.
+  return (
+    <LibrarySearchPanelForReader
+      key={scopeUserId ?? 'anonymous'}
+      scopeUserId={scopeUserId}
+      initialScope={initialScope}
+    />
+  )
+}
+
+function LibrarySearchPanelForReader({
+  scopeUserId,
+  initialScope,
+}: {
+  scopeUserId: LibraryPanelScope
+  initialScope: 'library' | 'queue'
+}) {
+  const restored = useMemo(() => readStoredState(scopeUserId), [scopeUserId])
+  const [open, setOpen] = useState(restored?.open ?? false)
+  const [draft, setDraft] = useState(restored?.draft ?? '')
+  const [q, setQ] = useState(restored?.draft.trim() ?? '')
+  const [scope, setScope] = useState<'library' | 'queue'>(restored?.scope ?? initialScope)
+  const [selection, setSelection] = useState<Selection>(restored?.selection ?? {})
+  const [selectedIssueId, setSelectedIssueId] = useState<number | null>(
+    restored?.selectedIssueId ?? null,
+  )
+  // A restored row waits for its page to render before taking focus back.
+  const [focusTarget, setFocusTarget] = useState<number | null>(
+    restored?.returnFocus ? restored.selectedIssueId : null,
+  )
+  const returnFocusRef = useRef<{ issueId: number; pagesLoaded: number } | null>(
+    restored?.returnFocus && restored.selectedIssueId != null
+      ? { issueId: restored.selectedIssueId, pagesLoaded: restored.pagesLoaded }
+      : null,
+  )
+  const restorePagesRef = useRef(restored?.pagesLoaded ?? 1)
+  const linkRefs = useRef(new Map<number, HTMLAnchorElement>())
 
   useEffect(() => {
     const handle = setTimeout(() => setQ(draft.trim()), 300)
@@ -89,8 +100,17 @@ export default function LibrarySearchPanel({
     [q, scope, selection],
   )
   const active = hasLibraryFilters(filters)
+  const activeCount = countActiveFilters(selection, q)
   const facets = useLibraryFacets(open ? q : undefined, open)
-  const results = useLibrarySearch(filters, open && active)
+  const results = useLibrarySearch(filters, open)
+  const pageCount = results.data?.pages.length ?? 1
+  const loadedPageCount = results.data?.pages.length ?? 0
+  const {
+    hasNextPage,
+    isFetchingNextPage,
+    isPending: searchPending,
+    fetchNextPage,
+  } = results
 
   const groups = useMemo(() => {
     const byKind = new Map<string, LibraryFacetsResponse['groups'][number]>()
@@ -107,10 +127,86 @@ export default function LibrarySearchPanel({
     return ordered
   }, [facets.data])
 
+  /** One stable, server-ordered result list across every loaded page. */
+  const items = results.items
+
+  // Persist only browse inputs and the row the reader last opened, under this
+  // reader's own key. Roll's own browser state lives under different keys and
+  // is never read or written here.
+  useEffect(() => {
+    writeStoredState(
+      {
+        open,
+        draft,
+        scope,
+        selection,
+        selectedIssueId,
+        pagesLoaded: pageCount,
+        returnFocus: returnFocusRef.current != null,
+      },
+      scopeUserId,
+    )
+  }, [open, draft, scope, selection, selectedIssueId, pageCount, focusTarget, scopeUserId])
+
+  // Re-open just enough pages for the restored row before handing back focus.
+  useEffect(() => {
+    if (focusTarget == null) return
+    if (items.some((item) => item.issue_id === focusTarget)) return
+    if (!hasNextPage || isFetchingNextPage) return
+    if (loadedPageCount >= restorePagesRef.current) return
+    void fetchNextPage()
+  }, [
+    focusTarget,
+    items,
+    hasNextPage,
+    isFetchingNextPage,
+    loadedPageCount,
+    fetchNextPage,
+  ])
+
+  // Return keyboard focus to the exact row that opened the details view.
+  useEffect(() => {
+    if (focusTarget == null) return
+    if (!items.some((item) => item.issue_id === focusTarget)) return
+    const link = linkRefs.current.get(focusTarget)
+    if (!link) return
+    link.focus()
+    setSelectedIssueId(focusTarget)
+    returnFocusRef.current = null
+    setFocusTarget(null)
+  }, [focusTarget, items])
+
+  // The row may have left the collection while the reader was away. Once the
+  // requested pages are exhausted, drop the pending focus so it cannot stick
+  // to every later mount.
+  useEffect(() => {
+    if (focusTarget == null) return
+    if (items.some((item) => item.issue_id === focusTarget)) return
+    if (searchPending || isFetchingNextPage) return
+    if (hasNextPage && loadedPageCount < restorePagesRef.current) return
+    returnFocusRef.current = null
+    setFocusTarget(null)
+  }, [
+    focusTarget,
+    items,
+    searchPending,
+    isFetchingNextPage,
+    hasNextPage,
+    loadedPageCount,
+  ])
+
+  const resetReturnFocus = useCallback(() => {
+    returnFocusRef.current = null
+    restorePagesRef.current = 1
+    setFocusTarget(null)
+    setSelectedIssueId(null)
+  }, [])
+
   const clear = () => {
     setDraft('')
     setQ('')
     setSelection({})
+    resetReturnFocus()
   }
 
   const toggle = (param: keyof Selection, value: string) => {
@@ -118,10 +214,30 @@ export default function LibrarySearchPanel({
       ...current,
       [param]: toggleValue(current[param], value),
     }))
+    resetReturnFocus()
+  }
+
+  const rememberOpen = (item: SearchItem) => {
+    returnFocusRef.current = { issueId: item.issue_id, pagesLoaded: pageCount }
+    restorePagesRef.current = pageCount
+    setSelectedIssueId(item.issue_id)
+    // Write synchronously so the marker survives an immediate route change.
+    writeStoredState(
+      {
+        open,
+        draft,
+        scope,
+        selection,
+        selectedIssueId: item.issue_id,
+        pagesLoaded: pageCount,
+        returnFocus: true,
+      },
+      scopeUserId,
+    )
   }
 
   return (
-    <section className="px-2" aria-label="Find comics">
+    <section className="min-w-0 px-2" aria-label="Find comics">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -133,7 +249,7 @@ export default function LibrarySearchPanel({
       </button>
 
       {open && (
-        <div className="surface-panel mt-3 space-y-4 rounded-xl p-3 md:p-4">
+        <div className="surface-panel mt-3 min-w-0 space-y-4 rounded-xl p-3 md:p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <label className="min-w-0 flex-1">
               <span className="block text-sm font-medium text-[var(--theme-text-primary)]">
@@ -142,7 +258,10 @@ export default function LibrarySearchPanel({
               <input
                 type="search"
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  setDraft(event.target.value)
+                  resetReturnFocus()
+                }}
                 placeholder="Series or issue number"
                 className="mt-1 w-full min-w-0 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 py-2 text-base text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                 data-testid="library-search-input"
@@ -153,7 +272,10 @@ export default function LibrarySearchPanel({
                 <button
                   key={value}
                   type="button"
-                  onClick={() => setScope(value)}
+                  onClick={() => {
+                    setScope(value)
+                    resetReturnFocus()
+                  }}
                   aria-pressed={scope === value}
                   className={`h-10 px-3 rounded-lg border text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
                     scope === value
@@ -180,66 +302,94 @@ export default function LibrarySearchPanel({
             </p>
           )}
 
-          {groups.map((group) => (
-            <div key={group.kind} className="space-y-2">
-              <h3 className="text-base font-bold text-[var(--theme-text-primary)]">
-                {groupLabel(group.kind)}
-              </h3>
-              {group.values.length === 0 ? (
-                <p className="text-sm text-[var(--theme-text-muted)]">
-                  No {groupLabel(group.kind).toLowerCase()} in your library yet.
-                </p>
-              ) : (
-                <ul className="flex flex-wrap gap-2">
-                  {group.values.map((value) => {
-                    const param = facetParam(group.kind)
-                    const selected = param ? isSelected(selection[param], value.value) : false
-                    const label = (
-                      <>
-                        {value.name} <span className="opacity-70">({value.count})</span>
-                      </>
-                    )
-                    return (
-                      <li key={`${value.kind}:${value.value}`}>
-                        {param ? (
-                          <button
-                            type="button"
-                            onClick={() => toggle(param, value.value)}
-                            aria-pressed={selected}
-                            className={`min-h-10 px-3 rounded-full border text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
-                              selected
-                                ? 'border-[var(--theme-primary-action)] bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)]'
-                                : 'border-[var(--theme-border)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ) : (
-                          <span className="inline-flex min-h-10 items-center rounded-full border border-[var(--theme-border)] px-3 text-sm font-semibold text-[var(--theme-text-muted)]">
-                            {label}
-                          </span>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
-          ))}
-
-          {active && (
-            <div className="space-y-2 border-t border-[var(--theme-border)] pt-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-bold text-[var(--theme-text-primary)]">Matches</h3>
-                <button
-                  type="button"
-                  onClick={clear}
-                  className="min-h-10 px-3 rounded-lg text-sm font-bold text-[var(--theme-primary-action)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                  data-testid="library-search-clear"
-                >
-                  Clear filters
-                </button>
+          <div className="grid min-w-0 gap-4 lg:grid-cols-5">
+            <div
+              className="min-w-0 space-y-4 lg:col-span-2"
+              data-testid="library-search-filters"
+            >
+              <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Filters</h2>
+                {activeCount > 0 && (
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="text-xs font-semibold text-[var(--theme-text-muted)]"
+                      data-testid="library-search-active-count"
+                    >
+                      {activeCount} active
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clear}
+                      className="min-h-10 rounded-lg px-2 text-sm font-bold text-[var(--theme-primary-action)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                      data-testid="library-search-clear"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {groups.map((group) => (
+                <div key={group.kind} className="min-w-0 space-y-2">
+                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">
+                    {groupLabel(group.kind)}
+                  </h3>
+                  {group.values.length === 0 ? (
+                    <p className="text-sm text-[var(--theme-text-muted)]">
+                      No {groupLabel(group.kind).toLowerCase()} in your library yet.
+                    </p>
+                  ) : (
+                    <ul className="flex flex-wrap gap-2">
+                      {group.values.map((value) => {
+                        const param = facetParam(group.kind)
+                        const selected = param ? isSelected(selection[param], value.value) : false
+                        const label = (
+                          <>
+                            {value.name} <span className="opacity-70">({value.count})</span>
+                          </>
+                        )
+                        return (
+                          <li key={`${value.kind}:${value.value}`}>
+                            {param ? (
+                              <button
+                                type="button"
+                                onClick={() => toggle(param, value.value)}
+                                aria-pressed={selected}
+                                className={`min-h-10 px-3 rounded-full border text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
+                                  selected
+                                    ? 'border-[var(--theme-primary-action)] bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)]'
+                                    : 'border-[var(--theme-border)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ) : (
+                              <span className="inline-flex min-h-10 items-center rounded-full border border-[var(--theme-border)] px-3 text-sm font-semibold text-[var(--theme-text-muted)]">
+                                {label}
+                              </span>
+                            )}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div
+              className="min-w-0 space-y-2 border-t border-[var(--theme-border)] pt-3 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0"
+              data-testid="library-search-results"
+            >
+              <div className="flex min-h-8 items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Matches</h2>
+                {items.length > 0 && (
+                  <span className="text-xs text-[var(--theme-text-muted)]">
+                    {items.length} loaded
+                  </span>
+                )}
+              </div>
+
               {results.isError && (
                 <p role="alert" className="text-sm text-[var(--theme-error)]">
                   Search failed.{' '}
@@ -252,44 +402,97 @@ export default function LibrarySearchPanel({
                   </button>
                 </p>
               )}
-              {results.isPending && (
+
+              {results.isPending && items.length === 0 && (
                 <p className="text-sm text-[var(--theme-text-muted)]">Searching…</p>
               )}
-              {results.data?.items.length === 0 && (
-                <p className="text-sm text-[var(--theme-text-muted)]" data-testid="library-search-empty">
-                  No comics match these filters. Try clearing a facet or searching a different title.
-                </p>
+
+              {items.length === 0 && results.isSuccess && !results.isError && (
+                active ? (
+                  <p
+                    className="text-sm text-[var(--theme-text-muted)]"
+                    data-testid="library-search-empty"
+                  >
+                    No owned comics match. Try clearing a facet or searching a different title.
+                  </p>
+                ) : (
+                  <p
+                    className="text-sm text-[var(--theme-text-muted)]"
+                    data-testid="library-search-empty-collection"
+                  >
+                    No owned comics in your {scope === 'queue' ? 'Queue' : 'library'} yet.
+                  </p>
+                )
               )}
-              {results.data && results.data.items.length > 0 && (
+
+              {items.length > 0 && (
                 <ul className="divide-y divide-[var(--theme-border)]">
-                  {results.data.items.map((item) => (
-                    <li key={item.issue_id} className="flex items-center gap-3 py-2">
-                      {item.image_url && (
-                        <ImageWithLoading
-                          src={item.image_url}
-                          alt=""
-                          className="h-12 w-12 shrink-0 rounded object-cover"
+                  {items.map((item) => {
+                    const selected = selectedIssueId === item.issue_id
+                    const metadata = [
+                      ...item.facets.map((facet) => facet.name),
+                      ...item.effective_tags.map((tag) => tag.name),
+                    ]
+                    return (
+                      <li
+                        key={item.issue_id}
+                        data-testid="library-search-result"
+                        data-issue-id={item.issue_id}
+                        aria-current={selected ? 'true' : undefined}
+                        className={`flex min-w-0 items-start gap-3 rounded-lg px-1 py-2 ${
+                          selected ? 'bg-[var(--theme-bg-hover)]' : ''
+                        }`}
+                      >
+                        <ComicIssueCover
+                          coverImageUrl={item.image_url ?? null}
+                          issueId={item.issue_id}
+                          threadTitle={item.thread_title}
+                          issueNumber={item.issue_number}
+                          variant="compact"
+                          frameClassName="w-10 sm:w-12"
+                          // The adjacent link already announces title and number.
+                          altText=""
                         />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <Link
-                          to={`/thread/${item.thread_id}`}
-                          className="block truncate text-sm font-bold text-[var(--theme-text-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                        >
-                          {item.thread_title} #{item.issue_number}
-                        </Link>
-                        <p className="truncate text-xs text-[var(--theme-text-muted)]">
-                          {item.facets.map((facet) => facet.name).join(' · ')}
-                          {item.effective_tags.length > 0 &&
-                            ` · ${item.effective_tags.map((tag) => tag.name).join(', ')}`}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            to={`/thread/${item.thread_id}`}
+                            ref={(node) => {
+                              if (node) linkRefs.current.set(item.issue_id, node)
+                              else linkRefs.current.delete(item.issue_id)
+                            }}
+                            onClick={() => rememberOpen(item)}
+                            className="block min-w-0 break-words text-sm font-bold text-[var(--theme-text-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                          >
+                            {item.thread_title}{' '}
+                            <span className="text-[var(--theme-comic-accent)]">
+                              #{item.issue_number}
+                            </span>
+                          </Link>
+                          {metadata.length > 0 && (
+                            <p className="mt-0.5 break-words text-xs text-[var(--theme-text-muted)]">
+                              {metadata.join(' · ')}
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
+
+              {results.hasNextPage && (
+                <button
+                  type="button"
+                  onClick={() => void results.fetchNextPage()}
+                  disabled={results.isFetchingNextPage}
+                  className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-primary-action)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                  data-testid="library-search-load-more"
+                >
+                  {results.isFetchingNextPage ? 'Loading…' : 'Load more'}
+                </button>
+              )}
             </div>
-          )}
+          </div>
         </div>
       )}
     </section>

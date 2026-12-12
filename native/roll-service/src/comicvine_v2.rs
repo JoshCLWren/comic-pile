@@ -5,8 +5,10 @@
 //! resolution and a volume's issue roster. The wire contract (field names,
 //! optionality, status codes and error envelopes) mirrors the frozen Python
 //! handlers in `app/api/comicvine_resolution.py` and
-//! `app/services/comicvine_resolution.py`. None of these routes touch the
-//! database; every provider call goes through [`crate::comicvine_limits`].
+//! `app/services/comicvine_resolution.py`. The provider reads never write;
+//! every provider call goes through [`crate::comicvine_limits`]. A search that
+//! supplies `issue_id` additionally reads the owned issue's confirmed context
+//! to rank candidates with explainable evidence (#6348).
 //!
 //! Chunk B adds the owner-scoped identity and correction READ routes
 //! (`app/services/comicvine_resolution.py` `get_issue_identity_state` and
@@ -21,7 +23,10 @@
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
 
+mod discovery;
 mod issue_import;
+
+use discovery::{discovery_result_from_series_info, load_discovery_context, rank_search_results};
 
 pub use issue_import::{import_issue, ImportIssueRequest, ImportIssueResponse};
 
@@ -89,6 +94,30 @@ pub struct ComicVineSeriesResult {
     pub issue_count: Option<i32>,
     pub site_detail_url: Option<String>,
     pub image_url: Option<String>,
+    /// Evidence-based rank and score when the request supplied `issue_id`
+    /// (#6348). Plain searches omit all three fields, so the frozen wire
+    /// contract for existing callers is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub match_score: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<usize>,
+}
+
+/// Reader-facing explanation of a ranked candidate list (#6348).
+///
+/// `reason` and `next_steps` are present only when the surface must not
+/// treat the top candidate as safe: no candidate was found, or two candidates
+/// are close enough that only an explicit reader choice can resolve them.
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
+pub struct DiscoveryExplanation {
+    pub issue_id: i32,
+    pub series_name: String,
+    pub ranked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub next_steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -102,6 +131,8 @@ pub struct ComicVineSeriesSearchResponse {
     /// `offset + results` can exceed `i32` at the accepted offset bound, so
     /// paging arithmetic is widened (#4636390843).
     pub next_offset: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discovery: Option<DiscoveryExplanation>,
 }
 
 impl ComicVineSeriesSearchResponse {
@@ -114,6 +145,7 @@ impl ComicVineSeriesSearchResponse {
             limit,
             has_more: false,
             next_offset: None,
+            discovery: None,
         }
     }
 }
@@ -318,6 +350,10 @@ pub struct SearchQuery {
     pub limit: i32,
     #[serde(default, deserialize_with = "de_lax_i32")]
     pub offset: i32,
+    /// Optional local issue whose confirmed context ranks the provider rows
+    /// (#6348). Without it the route stays a plain provider search.
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub issue_id: Option<i32>,
 }
 
 fn default_limit() -> i32 {
@@ -518,6 +554,9 @@ fn search_result(value: &Value) -> Option<ComicVineSeriesResult> {
             .get("image")
             .and_then(Value::as_object)
             .and_then(|image| first_truthy(image, "medium_url", "small_url")),
+        match_score: None,
+        evidence: Vec::new(),
+        rank: None,
     })
 }
 
@@ -534,6 +573,9 @@ fn resolved_volume(result: &Value, volume_id: i32) -> Option<ComicVineSeriesResu
         issue_count: coerce_provider_int(object.get("count_of_issues")),
         site_detail_url: provider_string(object.get("site_detail_url")),
         image_url: provider_image_url(object.get("image")),
+        match_score: None,
+        evidence: Vec::new(),
+        rank: None,
     })
 }
 
@@ -1130,7 +1172,7 @@ async fn link_confirmed(
 /// `GET /api/v2/comicvine/search/series`.
 pub async fn search_series(
     State(state): State<Arc<AppState>>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
     query: Result<Query<SearchQuery>, QueryRejection>,
 ) -> Result<Json<ComicVineSeriesSearchResponse>, ApiError> {
     let Query(query) = query.map_err(|_| validation_failed())?;
@@ -1144,19 +1186,37 @@ pub async fn search_series(
     if query.offset < 0 {
         return Err(unprocessable("offset out of range"));
     }
-    let (limit, offset) = (query.limit, query.offset);
-    let page = i64::from(offset) / i64::from(limit) + 1;
+    let (requested_limit, requested_offset) = (query.limit, query.offset);
+    let discovery_context = match query.issue_id {
+        Some(issue_id) => load_discovery_context(&state, user.id(), issue_id).await,
+        None => None,
+    };
+    // A ranked search must rank the whole provider result set, not one page:
+    // the client appends pages in provider order, which would put a weaker
+    // page-one candidate above stronger evidence on a later page. Fetch the
+    // bounded provider maximum once and return it as one complete ranked page.
+    let ranked = discovery_context.is_some();
+    let (provider_limit, page) = if ranked {
+        (50, 1)
+    } else {
+        (
+            requested_limit,
+            i64::from(requested_offset) / i64::from(requested_limit) + 1,
+        )
+    };
     let key = match provider_key() {
         Some(key) if !query.q.trim().is_empty() => key,
         _ => {
             return Ok(Json(ComicVineSeriesSearchResponse::empty(
-                query.q, offset, limit,
+                query.q,
+                requested_offset,
+                requested_limit,
             )))
         }
     };
     let extra = format!(
-        "&query={}&resources=volume&limit={limit}&page={page}\
-         &field_list=id,name,publisher,start_year,count_of_issues,site_detail_url,image",
+        "&query={}&resources=volume&limit={provider_limit}&page={page}\
+         &field_list=id,name,publisher,start_year,count_of_issues,site_detail_url,image,aliases",
         encode_query(&query.q)
     );
     // Python lets provider errors escape to the global handler: a generic 500.
@@ -1170,15 +1230,80 @@ pub async fn search_series(
         })?;
     let Some(rows) = payload.get("results").and_then(Value::as_array) else {
         return Ok(Json(ComicVineSeriesSearchResponse::empty(
-            query.q, offset, limit,
+            query.q,
+            requested_offset,
+            requested_limit,
         )));
     };
-    let results: Vec<ComicVineSeriesResult> = rows.iter().filter_map(search_result).collect();
+    let mut results: Vec<ComicVineSeriesResult> = rows.iter().filter_map(search_result).collect();
+    let provider_result_count = results.len() as i64;
+    let mut discovery = None;
+    if let Some(context) = discovery_context {
+        // A confirmed sibling volume and a CBL source volume are strong
+        // evidence, so keep them in the ranked list even when the literal
+        // search misses them. The roster also contributes issue-presence
+        // evidence. Bounded and provider failures degrade to the plain search.
+        // Confirmed sibling volumes are the strongest hint, so they keep their
+        // order ahead of CBL source volumes when the bounded roster fetch runs.
+        let mut hint_ids: Vec<i32> = Vec::new();
+        for volume_id in context
+            .issue
+            .volume_hint_ids
+            .iter()
+            .chain(context.issue.source_volume_ids.iter())
+        {
+            if !hint_ids.contains(volume_id) {
+                hint_ids.push(*volume_id);
+            }
+        }
+        let mut extra_issues = Vec::new();
+        for volume_id in hint_ids.into_iter().take(5) {
+            if results
+                .iter()
+                .any(|result| result.comicvine_volume_id == volume_id)
+            {
+                continue;
+            }
+            let external_id = volume_id.to_string();
+            if let Ok((series_info, roster)) = crate::comicvine_provider::catalog_volume_roster(
+                &state.comicvine_limits,
+                &state.outbound,
+                &external_id,
+            )
+            .await
+            {
+                if let Some(result) = discovery_result_from_series_info(&series_info, volume_id) {
+                    results.push(result);
+                }
+                extra_issues.extend(crate::comicvine_discovery::discovery_issues_from_roster(
+                    &series_info,
+                    &roster,
+                    volume_id,
+                ));
+            }
+        }
+        discovery = Some(rank_search_results(
+            &context.issue,
+            rows,
+            extra_issues,
+            &mut results,
+        ));
+    }
     // Widened arithmetic: `offset` may be `i32::MAX` (#4636390843).
-    let total =
-        coerce_provider_i64(payload.get("number_of_total_results")).unwrap_or(results.len() as i64);
-    let loaded = i64::from(offset) + results.len() as i64;
-    let has_more = loaded < total;
+    let total = coerce_provider_i64(payload.get("number_of_total_results"))
+        .unwrap_or(provider_result_count);
+    let (offset, limit, has_more, next_offset) = if ranked {
+        (0, 50, false, None)
+    } else {
+        let loaded = i64::from(requested_offset) + provider_result_count;
+        let has_more = loaded < total;
+        (
+            requested_offset,
+            requested_limit,
+            has_more,
+            has_more.then_some(loaded),
+        )
+    };
     Ok(Json(ComicVineSeriesSearchResponse {
         query: query.q,
         results,
@@ -1186,7 +1311,8 @@ pub async fn search_series(
         offset,
         limit,
         has_more,
-        next_offset: has_more.then_some(loaded),
+        next_offset,
+        discovery,
     }))
 }
 
@@ -2975,6 +3101,9 @@ mod tests {
                 issue_count: Some(52),
                 site_detail_url: Some(String::new()),
                 image_url: Some("small.jpg".into()),
+                match_score: None,
+                evidence: Vec::new(),
+                rank: None,
             }
         );
         // A string id, a missing name or a non-object row is skipped.

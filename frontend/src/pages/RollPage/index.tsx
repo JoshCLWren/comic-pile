@@ -343,7 +343,7 @@ export default function RollPage() {
 
   const { handleSetCurrentIssue, handleUndoRating } = useRollPageHandlers({
     state,
-    bootstrap,
+    undoSessionId,
     rating,
     refetchBootstrap,
     refetchUndoSnapshots,

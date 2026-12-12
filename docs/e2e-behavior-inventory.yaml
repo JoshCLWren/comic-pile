@@ -264,12 +264,23 @@ behaviors:
     specs: ["issue-5998-creator-roll-analytics.spec.ts"]
     mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
 
+<<<<<<< HEAD
   - id: ROLL-013
     area: roll
     behavior: "Saved Roll tag filters stay visible, an exclude filter removes tagged faces from the pool and the roll, one save refetches die-state and eligible ids exactly once, and Clear restores the full pool"
     priority: P1
     status: covered
     specs: ["issue-5962-roll-tag-filters.spec.ts"]
+=======
+  # ROLL-013 is owned by the in-flight rate-transition work (#6654).
+  - id: ROLL-014
+    area: roll
+    behavior: "The desktop idle Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it hides at narrow widths, while rolling, and in the result view, and the die remains the only roll trigger"
+    priority: P1
+    status: covered
+    specs: ["issue-6662-roll-stage-backdrop.spec.ts"]
+    mobile: "The backdrop is hidden below the md breakpoint and narrow layouts keep their existing stage."
+>>>>>>> origin/main
 
   - id: REG-001
     area: regression
@@ -326,6 +337,14 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-3575-history-filters.spec.ts"]
+
+  - id: LIBRARY-001
+    area: feature
+    behavior: "Owned Library/Queue search keeps its query, facets and exact row across a details round trip, appends keyset pages without duplicates, and distinguishes an empty collection from a filtered no-match or failed request"
+    priority: P1
+    status: covered
+    specs: ["issue-6645-library-search-panel.spec.ts"]
+    mobile: "320–390px rows stay contained with the title and issue number before secondary metadata and a stable cover/text frame"
 
   - id: READER-STATS-001
     area: feature
@@ -386,6 +405,13 @@ behaviors:
     priority: P1
     status: covered
     specs: ["replacement-undo-persistence.spec.ts"]
+
+  - id: LIST-006
+    area: order
+    behavior: "Two readers adopt one shared Reading List definition with independent progress and personal skips; author edits reach every adopter, stale and unauthorized edits surface conflict and permission feedback, and removing one adoption leaves the definition and the other reader intact"
+    priority: P1
+    status: covered
+    specs: ["reading-list-discovery.spec.ts"]
 
   # ---- Secondary features (P2) ----
   - id: CONT-001
