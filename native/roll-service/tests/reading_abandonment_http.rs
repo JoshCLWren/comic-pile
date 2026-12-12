@@ -27,6 +27,23 @@ fn list_for(preview: &Value, list_id: i32) -> Option<&Value> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn missing_reading_list_is_not_found() {
+    let ctx = setup("rab404").await;
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/reading-lists/2147483647/abandonment-previews",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"mode": "whole_list"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NOT_FOUND, "{body:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     let ctx = setup("rab").await;
     let fx = seed_authority(&ctx).await;
