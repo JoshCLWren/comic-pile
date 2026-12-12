@@ -600,6 +600,27 @@ ALTER TABLE ONLY public.queue_exclusion_groups
     ADD CONSTRAINT queue_exclusion_groups_pkey PRIMARY KEY (id);
 
 --
+-- Name: reading_abandonment_entries reading_abandonment_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_entries
+    ADD CONSTRAINT reading_abandonment_entries_pkey PRIMARY KEY (id);
+
+--
+-- Name: reading_abandonment_operations reading_abandonment_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_operations
+    ADD CONSTRAINT reading_abandonment_operations_pkey PRIMARY KEY (id);
+
+--
+-- Name: reading_abandonment_targets reading_abandonment_targets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_targets
+    ADD CONSTRAINT reading_abandonment_targets_pkey PRIMARY KEY (id);
+
+--
 -- Name: reading_order_items reading_order_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1100,6 +1121,24 @@ ALTER TABLE ONLY public.performance_metrics ALTER COLUMN id SET DEFAULT nextval(
 --
 
 ALTER TABLE ONLY public.queue_exclusion_groups ALTER COLUMN id SET DEFAULT nextval('public.queue_exclusion_groups_id_seq'::regclass);
+
+--
+-- Name: reading_abandonment_entries id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_entries ALTER COLUMN id SET DEFAULT nextval('public.reading_abandonment_entries_id_seq'::regclass);
+
+--
+-- Name: reading_abandonment_operations id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_operations ALTER COLUMN id SET DEFAULT nextval('public.reading_abandonment_operations_id_seq'::regclass);
+
+--
+-- Name: reading_abandonment_targets id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_targets ALTER COLUMN id SET DEFAULT nextval('public.reading_abandonment_targets_id_seq'::regclass);
 
 --
 -- Name: reading_order_items id; Type: DEFAULT; Schema: public; Owner: -
@@ -1804,6 +1843,41 @@ ALTER TABLE ONLY public.performance_metrics
 
 ALTER TABLE ONLY public.queue_exclusion_groups
     ADD CONSTRAINT queue_exclusion_groups_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: reading_abandonment_entries reading_abandonment_entries_operation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_entries
+    ADD CONSTRAINT reading_abandonment_entries_operation_id_fkey FOREIGN KEY (operation_id) REFERENCES public.reading_abandonment_operations(id) ON DELETE CASCADE;
+
+--
+-- Name: reading_abandonment_operations reading_abandonment_operations_queue_exclusion_group_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_operations
+    ADD CONSTRAINT reading_abandonment_operations_queue_exclusion_group_id_fkey FOREIGN KEY (queue_exclusion_group_id) REFERENCES public.queue_exclusion_groups(id) ON DELETE SET NULL;
+
+--
+-- Name: reading_abandonment_operations reading_abandonment_operations_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_operations
+    ADD CONSTRAINT reading_abandonment_operations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: reading_abandonment_targets reading_abandonment_targets_collection_exclusion_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_targets
+    ADD CONSTRAINT reading_abandonment_targets_collection_exclusion_id_fkey FOREIGN KEY (collection_exclusion_id) REFERENCES public.collection_exclusions(id) ON DELETE SET NULL;
+
+--
+-- Name: reading_abandonment_targets reading_abandonment_targets_operation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reading_abandonment_targets
+    ADD CONSTRAINT reading_abandonment_targets_operation_id_fkey FOREIGN KEY (operation_id) REFERENCES public.reading_abandonment_operations(id) ON DELETE CASCADE;
 
 --
 -- Name: reading_order_items reading_order_items_reading_order_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -2948,6 +3022,12 @@ CREATE INDEX ix_perf_metrics_metric_type ON public.performance_metrics USING btr
 CREATE INDEX ix_queue_exclusion_groups_user_id ON public.queue_exclusion_groups USING btree (user_id);
 
 --
+-- Name: ix_reading_abandonment_operations_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reading_abandonment_operations_user_id ON public.reading_abandonment_operations USING btree (user_id);
+
+--
 -- Name: ix_reading_plan_dependencies_dependency_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3222,6 +3302,24 @@ CREATE UNIQUE INDEX uq_collection_exclusion_owner_thread ON public.collection_ex
 --
 
 CREATE UNIQUE INDEX uq_collection_exclusion_owner_volume ON public.collection_exclusions USING btree (user_id, provider, external_volume_id) WHERE (external_volume_id IS NOT NULL);
+
+--
+-- Name: uq_reading_abandonment_entries_entry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_reading_abandonment_entries_entry ON public.reading_abandonment_entries USING btree (operation_id, entry_id);
+
+--
+-- Name: uq_reading_abandonment_operations_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_reading_abandonment_operations_active ON public.reading_abandonment_operations USING btree (user_id, list_id, mode, COALESCE(anchor_issue_id, 0), scope_hash) WHERE ((status)::text = 'committed'::text);
+
+--
+-- Name: uq_reading_abandonment_targets_target; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_reading_abandonment_targets_target ON public.reading_abandonment_targets USING btree (operation_id, thread_id, COALESCE(issue_id, 0));
 
 --
 -- Name: uq_tag_assignments_target; Type: INDEX; Schema: public; Owner: -
@@ -3777,6 +3875,42 @@ CREATE SEQUENCE public.queue_exclusion_groups_id_seq
     CACHE 1;
 
 --
+-- Name: reading_abandonment_entries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.reading_abandonment_entries_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: reading_abandonment_operations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.reading_abandonment_operations_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: reading_abandonment_targets_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.reading_abandonment_targets_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
 -- Name: reading_order_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -4243,6 +4377,24 @@ ALTER SEQUENCE public.performance_metrics_id_seq OWNED BY public.performance_met
 --
 
 ALTER SEQUENCE public.queue_exclusion_groups_id_seq OWNED BY public.queue_exclusion_groups.id;
+
+--
+-- Name: reading_abandonment_entries_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.reading_abandonment_entries_id_seq OWNED BY public.reading_abandonment_entries.id;
+
+--
+-- Name: reading_abandonment_operations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.reading_abandonment_operations_id_seq OWNED BY public.reading_abandonment_operations.id;
+
+--
+-- Name: reading_abandonment_targets_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.reading_abandonment_targets_id_seq OWNED BY public.reading_abandonment_targets.id;
 
 --
 -- Name: reading_order_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
@@ -5093,6 +5245,55 @@ CREATE TABLE public.queue_exclusion_groups (
     source_name character varying(500) NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_queue_exclusion_groups_source_kind CHECK (((source_kind)::text = ANY (ARRAY[('reading_list'::character varying)::text, ('reading_plan'::character varying)::text, ('crossover'::character varying)::text])))
+);
+
+--
+-- Name: reading_abandonment_entries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reading_abandonment_entries (
+    id integer NOT NULL,
+    operation_id integer NOT NULL,
+    entry_id integer NOT NULL,
+    previous_skipped boolean NOT NULL,
+    restored_at timestamp with time zone
+);
+
+--
+-- Name: reading_abandonment_operations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reading_abandonment_operations (
+    id integer NOT NULL,
+    user_id integer NOT NULL,
+    list_id integer NOT NULL,
+    mode character varying(16) NOT NULL,
+    anchor_issue_id integer,
+    status character varying(16) DEFAULT 'committed'::character varying NOT NULL,
+    scope_hash character varying(64) NOT NULL,
+    queue_exclusion_group_id integer,
+    preview json NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    restored_at timestamp with time zone,
+    CONSTRAINT ck_reading_abandonment_operations_anchor CHECK (((((mode)::text = 'whole_list'::text) AND (anchor_issue_id IS NULL)) OR (((mode)::text = 'branch'::text) AND (anchor_issue_id IS NOT NULL)))),
+    CONSTRAINT ck_reading_abandonment_operations_mode CHECK (((mode)::text = ANY (ARRAY[('whole_list'::character varying)::text, ('branch'::character varying)::text]))),
+    CONSTRAINT ck_reading_abandonment_operations_status CHECK (((status)::text = ANY (ARRAY[('committed'::character varying)::text, ('restored'::character varying)::text])))
+);
+
+--
+-- Name: reading_abandonment_targets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reading_abandonment_targets (
+    id integer NOT NULL,
+    operation_id integer NOT NULL,
+    thread_id integer NOT NULL,
+    issue_id integer,
+    scope character varying(8) NOT NULL,
+    collection_exclusion_id integer,
+    restored_at timestamp with time zone,
+    CONSTRAINT ck_reading_abandonment_targets_scope CHECK (((scope)::text = ANY (ARRAY[('series'::character varying)::text, ('issue'::character varying)::text]))),
+    CONSTRAINT ck_reading_abandonment_targets_shape CHECK (((((scope)::text = 'series'::text) AND (issue_id IS NULL)) OR (((scope)::text = 'issue'::text) AND (issue_id IS NOT NULL))))
 );
 
 --
