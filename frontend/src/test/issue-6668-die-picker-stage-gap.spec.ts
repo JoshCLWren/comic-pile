@@ -15,11 +15,14 @@ test('vertical gap between die picker (header) and die stage is tightened at mob
   const selectedDie = { value: 6 }
   await openRollPage(page, PHONE, selectedDie)
 
-  // Find the header (contains die picker) and the die stage
-  const header = page.locator('header')
+  // Find the Roll header (contains die picker) and the die stage. Scope to
+  // the dedicated test id so other <header> elements on the page cannot be
+  // measured by mistake.
+  const header = page.getByTestId('roll-header')
   const dieStage = page.getByTestId('roll-stage')
 
   await expect(header).toBeVisible()
+  await expect(header.locator('#die-selector')).toBeVisible()
   await expect(dieStage).toBeVisible()
 
   // Measure the gap between the bottom of header and top of die stage
