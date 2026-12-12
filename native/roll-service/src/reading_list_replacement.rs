@@ -506,7 +506,7 @@ fn project_after(
     let source_set: HashSet<i32> = source_ids.iter().copied().collect();
     for entry in old {
         if !source_set.contains(&entry.issue_id)
-            && requested.map_or(true, |set| set.contains(&entry.issue_id))
+            && requested.is_none_or(|set| set.contains(&entry.issue_id))
             && !ordered.contains(&entry.issue_id)
         {
             ordered.push(entry.issue_id);
