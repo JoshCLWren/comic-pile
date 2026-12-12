@@ -5,7 +5,7 @@ import { RecoveryActionLinks } from '../../components/RecoveryActionLinks'
 import type { RecoveryLink } from '../../utils/recoveryActions'
 import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../services/api-reading-boundaries'
 import { Link } from 'react-router-dom'
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import Tooltip from '../../components/Tooltip'
 import { MarqueeTitle } from '../../components/MarqueeTitle'
 import PositionMenu from '../../components/PositionMenu'
@@ -17,10 +17,13 @@ import QueueThreadActions from './QueueThreadActions'
 import QueueMappingHealthIndicator from './QueueMappingHealthIndicator'
 import QueueMapSeriesDialog from '../../components/QueueMapSeriesDialog'
 import QueueNextIssueCard from './QueueNextIssueCard'
+import QueueIssueSheet from './QueueIssueSheet'
+import { useQueueIssueSheetHistory } from './useQueueIssueSheetHistory'
 import QueueMaintenanceIssues from './QueueMaintenanceIssues'
 import { ComicIssueCover } from '../../components/ComicIssueCard'
 import { ReadingListReferenceLinks } from '../../components/ReadingListReferenceLinks'
 import type { ReadingListReference } from '../../utils/readingListReferences'
+import { useResponsive } from '../../utils/responsive'
 
 interface QueueThreadCardProps {
   thread: ThreadListItem
@@ -172,8 +175,26 @@ export default function QueueThreadCard({
   const [repairOpen, setRepairOpen] = useState(false)
   const [issueCardOpen, setIssueCardOpen] = useState(false)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
+  const { isMobile } = useResponsive()
+  const issueSheetHistory = useQueueIssueSheetHistory()
+  const issueSheetOriginRef = useRef<HTMLElement | null>(null)
   const maintenance = thread.maintenance
   const hasMaintenanceMatches = (maintenance?.affected_issue_count ?? 0) > 0
+
+  // On phones the exact-issue detail opens as a sheet over the gallery; on
+  // wider layouts it stays the inline row section (#6643, desktop is #6665).
+  const openIssuePanel = (origin: HTMLElement | null) => {
+    if (isMobile) {
+      issueSheetOriginRef.current = origin
+      issueSheetHistory.begin(() => setIssueCardOpen(false))
+    }
+    setIssueCardOpen(true)
+  }
+
+  const closeIssuePanel = () => {
+    issueSheetHistory.end()
+    setIssueCardOpen(false)
+  }
 
   const handleRepairMapped = () => {
     setRepairOpen(false)
@@ -332,11 +353,14 @@ export default function QueueThreadCard({
               <button
                 type="button"
                 aria-expanded={issueCardOpen}
-                aria-controls={`queue-issue-actions-${thread.id}`}
-                onClick={() => setIssueCardOpen((open) => !open)}
+                aria-controls={isMobile ? undefined : `queue-issue-actions-${thread.id}`}
+                onClick={(event) => {
+                  if (issueCardOpen) closeIssuePanel()
+                  else openIssuePanel(event.currentTarget)
+                }}
                 className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
               >
-                {issueCardOpen ? 'Hide issue actions' : 'Read / Rate / Map issue'}
+                {issueCardOpen && !isMobile ? 'Hide issue actions' : 'Read / Rate / Map issue'}
               </button>
             )}
           </div>
@@ -410,7 +434,7 @@ export default function QueueThreadCard({
           <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
             <QueueThreadActions
               title={thread.title}
-              onRead={() => setIssueCardOpen(true)}
+              onRead={(origin) => openIssuePanel(origin)}
             />
             <PositionMenu
               thread={thread}
@@ -442,7 +466,7 @@ export default function QueueThreadCard({
         />
       </section>
     )}
-    {issueCardOpen && (
+    {issueCardOpen && !isMobile && (
       <section
         id={`queue-issue-actions-${thread.id}`}
         aria-label={`Exact issue actions for ${thread.title}`}
@@ -450,6 +474,17 @@ export default function QueueThreadCard({
       >
         <QueueNextIssueCard threadId={thread.id} threadTitle={thread.title} issuesRemaining={thread.issues_remaining} onMigrate={onMigrate} />
       </section>
+    )}
+    {isMobile && (
+      <QueueIssueSheet
+        isOpen={issueCardOpen}
+        threadId={thread.id}
+        threadTitle={thread.title}
+        issuesRemaining={thread.issues_remaining}
+        onMigrate={onMigrate}
+        onClose={closeIssuePanel}
+        returnFocusRef={issueSheetOriginRef}
+      />
     )}
     <QueueMapSeriesDialog
       isOpen={repairOpen}
