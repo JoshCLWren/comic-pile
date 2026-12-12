@@ -139,7 +139,6 @@ export function ReadingListReader({
   ]
   const stepLabel = (entry: (typeof entries)[number]): string => {
     if (entry.status === 'read') return 'Completed'
-    if (entry.skipped) return 'Skipped in this list'
     if (entry === nextRequired) return 'Next required'
     if (entry.availability === 'blocked') return 'Waiting'
     if (entry.availability === 'available') return 'Eligible'
@@ -249,7 +248,6 @@ export function ReadingListReader({
                     </div>
                   </div>
                 </div>
-                {entry.skipped && <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
                 <EligibilityExplanation isBlocked={entry.availability === 'blocked'} emptyLabel={availabilityLabel(entry.availability)} reasons={entry.explanation?.blocking_reasons} dependencies={entry.explanation?.blocking_dependencies} cardsByIssue={cardsByIssue} />
                 {recoveryEnabled && (
                   <RecoveryActionLinks links={readingRecoveryLinks({
