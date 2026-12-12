@@ -144,9 +144,12 @@ test.describe('Rate phone top scrim (#6663)', () => {
         .trim()
       return { text, pageToken }
     })
-    const overBrightCover: Rgb = parseColor(contrast.pageToken).map(
-      (channel) => Math.round(channel * 0.8 + 255 * 0.2),
-    ) as Rgb
+    const [pageR, pageG, pageB] = parseColor(contrast.pageToken)
+    const overBrightCover: Rgb = [
+      Math.round(pageR * 0.8 + 255 * 0.2),
+      Math.round(pageG * 0.8 + 255 * 0.2),
+      Math.round(pageB * 0.8 + 255 * 0.2),
+    ]
     expect(
       contrastRatio(parseColor(contrast.text), overBrightCover),
       'Back text contrast over the top scrim on a bright cover',
