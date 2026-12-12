@@ -105,6 +105,42 @@ describe('SettingsPage', () => {
     })
   })
 
+  it('mirrors another tab\'s applied preference before merging an independent change', async () => {
+    function SettingsWithAppearance() {
+      useEffect(() => initializeAppearance(), [])
+      return <MemoryRouter><SettingsPage /></MemoryRouter>
+    }
+
+    localStorage.setItem(
+      APPEARANCE_STORAGE_KEY,
+      JSON.stringify({ version: 1, mode: 'system', palette: 'night-shift' }),
+    )
+    render(<SettingsWithAppearance />)
+    const user = userEvent.setup()
+    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
+
+    // Another tab selects Newsprint: storage changes and the storage event
+    // reaches both initializeAppearance and this mounted Settings page.
+    const external = JSON.stringify({ version: 1, mode: 'system', palette: 'newsprint' })
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, external)
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY, newValue: external }),
+    )
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
+    expect(document.documentElement.getAttribute('data-appearance-palette')).toBe('newsprint')
+
+    // Changing only the mode must merge into the externally applied palette,
+    // not restore the palette captured when Settings mounted.
+    await user.click(screen.getByRole('radio', { name: 'Dark' }))
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({
+      version: 1,
+      mode: 'dark',
+      palette: 'newsprint',
+    })
+    expect(document.documentElement.getAttribute('data-appearance-palette')).toBe('newsprint')
+  })
+
   it('restores a stored explicit choice on mount', () => {
     localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
