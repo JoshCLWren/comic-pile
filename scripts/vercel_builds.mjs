@@ -1,10 +1,9 @@
 /**
  * Canonical Vercel function builds for the native-only API.
  *
- * The Python API and the retired second Rust entrypoint no longer exist, so a
- * generated `vercel.json` must always contain exactly these two builds. Both
- * route generators apply this helper, which removes the need for a
- * post-generation strip step and keeps generation order-independent.
+ * The Python API and the retired second Rust entrypoint no longer exist, so
+ * the reviewed `vercel.json` must always contain exactly these two builds
+ * (#6752). The UI-audit ingress generator and its tests use this helper.
  */
 
 export const RUST_BUILD_SRC = 'api/native_api.rs';
@@ -20,9 +19,7 @@ function isParsedString(value) {
  *
  * The temporary native-entrypoint alias was removed with the #5877 flip. Only
  * `RUST_DEST` is a native ingress now; legacy spellings are ordinary unknown
- * destinations and are rejected by the generators and invariant checks.
- * Keeping this helper at the input boundary lets every generator narrow parsed
- * values through the same function.
+ * destinations and are rejected by the invariant checks.
  *
  * Args:
  *   value: Parsed destination value from a fragment or vercel.json route.
@@ -35,13 +32,12 @@ export function canonicalNativeDest(value) {
 }
 
 /**
- * Derive the retired ingress recorded in a previous generated manifest.
+ * Derive the retired ingress recorded in a previous manifest.
  *
- * Bot-owned `vercel.json` is regenerated after merge, so an ordinary PR can
- * change the canonical build without editing that artifact. When the previous
- * manifest names a different Rust build source, its matching `/api/*.rs`
- * destination is the stale generated ingress and is migrated to `RUST_DEST`.
- * This is an input-artifact migration only: new route declarations still use
+ * When a manifest names a different Rust build source, its matching
+ * `/api/*.rs` destination is the stale ingress and is migrated to
+ * `RUST_DEST` at the input boundary (the UI-audit generator keeps accepting
+ * synthetic stale manifests in tests). New declarations still use
  * `RUST_DEST` exclusively and legacy destinations remain invalid elsewhere.
  *
  * Args:
@@ -78,7 +74,7 @@ export function withCanonicalBuilds(document) {
 }
 
 /**
- * Fail closed when a generated or deployed manifest reintroduces a second
+ * Fail closed when a deployed manifest reintroduces a second
  * native function or sends an API request to a retired ingress. This makes the
  * single-entrypoint contract (#5733) an executable build invariant instead of
  * relying on a one-off generated-artifact strip step.
