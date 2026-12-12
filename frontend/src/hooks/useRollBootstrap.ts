@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import type { RollBootstrapApi } from '../services/apiTypes'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
+import { getApiErrorStatus } from '../utils/apiError'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 
@@ -36,6 +37,11 @@ export function useRollBootstrap(api?: RollBootstrapApi) {
         }
         return result
       } catch (err) {
+        // A sessionless reader is a valid empty projection, not a page error:
+        // GET /v2/roll/bootstrap is read-only and never creates the session
+        // (#4490). Roll renders from the scoped resources and the first Roll
+        // write initializes the session server-side (#6497).
+        if (getApiErrorStatus(err) === 404) return null
         const normalized =
           err instanceof Error ? err : new Error('Failed to fetch roll bootstrap')
         if (generation !== requestGenerationRef.current) {

@@ -525,9 +525,15 @@ export default function RollPage() {
   // Session Error is for a page with no Roll state at all, or an expired
   // session. A failed refetch over cached state stays on the page: the
   // committed pool projection withholds whatever it cannot vouch for (#6029).
-  if (!bootstrap || (isBootstrapError && getApiErrorStatus(bootstrapError) === 401)) {
+  // A 404 is different: the bootstrap GET is read-only and a reader with no
+  // active session yet still gets a usable Roll page from the scoped
+  // resources; the first Roll write initializes the session server-side
+  // (#4490, #6497).
+  const bootstrapStatus = getApiErrorStatus(bootstrapError)
+  if ((!bootstrap && isBootstrapError && bootstrapStatus !== 404)
+    || (isBootstrapError && bootstrapStatus === 401)) {
     const errorDetail = getApiErrorDetail(bootstrapError)
-    const status = getApiErrorStatus(bootstrapError)
+    const status = bootstrapStatus
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
         <div className="text-center space-y-4">
