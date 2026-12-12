@@ -273,6 +273,13 @@ behaviors:
     specs: ["issue-6662-roll-stage-backdrop.spec.ts"]
     mobile: "The backdrop is hidden below the md breakpoint and narrow layouts keep their existing stage."
 
+  - id: ROLL-016
+    area: roll
+    behavior: "The Roll page heading is visually clipped on phones but rendered at desktop dimensions while remaining an accessible page heading"
+    priority: P1
+    status: covered
+    specs: ["issue-6664-roll-heading-visibility.spec.ts"]
+
   - id: REG-001
     area: regression
     behavior: "Fixed chrome and the app shell never overlap page content across supported viewports"
@@ -289,7 +296,7 @@ behaviors:
 
   - id: REG-003
     area: regression
-    behavior: "Desktop sidebar footer controls stay contained inside their rendered boundary with no appearance selector"
+    behavior: "Desktop sidebar footer controls stay contained inside their rendered boundary"
     priority: P1
     status: covered
     specs: ["issue-1941-sidebar-footer-containment.spec.ts"]
@@ -369,6 +376,13 @@ behaviors:
     status: covered
     specs: ["issue-3626-creator-issue-deep-link.spec.ts"]
 
+  - id: CREATOR-003
+    area: feature
+    behavior: "The creator showcase strip renders on More and Reader Stats at desktop and phone widths without horizontal overflow, exposes only slideshow controls to focus, and makes one showcase request per visit with no polling or ComicVine request"
+    priority: P1
+    status: covered
+    specs: ["issue-6267-cover-showcase.spec.ts"]
+
   - id: RMODE-001
     area: feature
     behavior: "Reading-mode quiz gating and Rust v2 persistence behave per contract; the retired Roll header mode chip stays absent"
@@ -435,10 +449,10 @@ behaviors:
 
   - id: THEME-001
     area: feature
-    behavior: "Night Shift is the sole visual identity across surfaces with no appearance selector or stored theme effect"
+    behavior: "Night Shift is the sole visual identity across surfaces, with System, Light, and Dark appearance modes applied before first paint and no built-in palette selector"
     priority: P2
     status: covered
-    specs: ["night-shift-visual-identity.spec.ts", "night-shift-quiet-chrome.spec.ts", "night-shift-quiet-shared-primitives.spec.ts"]
+    specs: ["night-shift-visual-identity.spec.ts", "night-shift-quiet-chrome.spec.ts", "night-shift-quiet-shared-primitives.spec.ts", "issue-6639-appearance-mode.spec.ts"]
 
   # ---- Recovery flows (P1) ----
   - id: RECOVERY-001

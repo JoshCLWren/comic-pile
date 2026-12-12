@@ -152,6 +152,37 @@ describe('ReadingBoundaryExplanation', () => {
     )
   })
 
+  it('links each referenced Reading List by exact id when titles are duplicated', () => {
+    renderExplanation({
+      explanation: explanation({
+        state: 'blocked',
+        summary: 'Saga #6 is waiting on a strict order.',
+        next: { issue: issue({ issue_id: 12, thread_id: 3, label: 'Saga #7' }), editor: { kind: 'issue', label: 'Saga #7' } },
+        blockers: [{
+          kind: 'strict_order',
+          origin: 'reading_list',
+          reason: 'Strict order in Shared name.',
+          waiting_on: [issue({
+            issue_id: 9,
+            reading_lists: [
+              { list_id: 12, name: 'Shared name', mode: 'strict' },
+              { list_id: 99, name: 'Shared name', mode: 'loose' },
+            ],
+          })],
+          editor: { kind: 'reading_list', list_id: 12, label: 'Shared name' },
+        }],
+      }),
+    })
+
+    const links = screen.getAllByTestId('reading-order-reference-link')
+    expect(links).toHaveLength(2)
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/reading-lists/12',
+      '/reading-lists/99',
+    ])
+    expect(links.map((link) => link.textContent)).toEqual(['Shared name', 'Shared name'])
+  })
+
   it('shows only the first actionable strict-order issue by default in compact mode', async () => {
     renderExplanation({
       compact: true,

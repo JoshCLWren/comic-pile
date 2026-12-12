@@ -191,7 +191,8 @@ describe('public route network budgets', () => {
     await app.settle()
 
     // 404 uses PublicLayout, so the authenticated page shell is intentionally
-    // absent. Night Shift no longer reads appearance preferences at all.
+    // absent. The #6639 appearance mode is localStorage-only (no request),
+    // and no server preferences are fetched here.
     expect(app.rows()).toEqual([
       'GET /api/v2/auth/me x1',
     ])

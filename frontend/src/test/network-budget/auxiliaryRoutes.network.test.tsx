@@ -94,9 +94,9 @@ describe('auxiliary route network budgets', () => {
 
     expect(app.currentPath()).toBe('/')
     const ownRows = app.rows().filter(row => !isPeerRollRow(row))
-    expect(ownRows).toEqual([
-      'GET /api/v2/auth/csrf x1',
-      'GET /api/v2/auth/me x1',
-    ])
+    // #6497 retired the bootstrap session-initialization POST, so the
+    // redirect no longer pays the CSRF fetch that mutating write triggered;
+    // only the shared shell read remains.
+    expect(ownRows).toEqual([...AUTHENTICATED_SHELL])
   })
 })

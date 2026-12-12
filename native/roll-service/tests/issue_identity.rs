@@ -511,8 +511,12 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     assert_eq!(first["missing_input_ids"], json!([]));
 }
 
+/// #6506: the v1 adoption preview is retired. Its canonical replacement is
+/// GET /api/v2/cblSources/{source_id}/adoptionPreview (#6503). The v1 path
+/// must return the Rust JSON 404 (never 405 and never a removed handler) for
+/// authenticated callers.
 #[tokio::test]
-async fn adoption_preview_returns_preview_shape_for_active_list() {
+async fn retired_v1_adoption_preview_returns_json_404() {
     let (state, token, _csrf, _guard) = setup().await;
     let (status, body) = get(
         &state,
@@ -520,19 +524,16 @@ async fn adoption_preview_returns_preview_shape_for_active_list() {
         "/api/v1/issue-identity/cbl/1/adoption-preview",
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["source"]["source_list_id"], 1);
-    assert_eq!(
-        body["source"]["source_path"], MIRROR_SOURCE_PATH,
-        "adoption preview must return raw stored source_path like Python"
-    );
-    assert!(body["total_positions"].as_i64().unwrap() >= 1, "{body}");
-    assert!(body["entries"].is_array(), "{body}");
-    assert!(body["summary"]["final_adopted_count"].is_number(), "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["detail"], "Not Found", "{body}");
 }
 
+/// #6506: the v1 adoption plan is retired. Its canonical replacement is
+/// POST /api/v2/cblSources/{source_id}:planAdoption (#6504). The v1 path
+/// must return the Rust JSON 404 (never 405 and never a removed handler) for
+/// authenticated callers.
 #[tokio::test]
-async fn adoption_plan_returns_preview_shape_for_active_list() {
+async fn retired_v1_adoption_plan_returns_json_404() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
@@ -542,15 +543,27 @@ async fn adoption_plan_returns_preview_shape_for_active_list() {
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["source"]["source_list_id"], 1);
-    assert_eq!(
-        body["source"]["source_path"], MIRROR_SOURCE_PATH,
-        "adoption plan must return raw stored source_path like Python"
-    );
-    assert!(body["total_positions"].as_i64().unwrap() >= 1, "{body}");
-    assert!(body["entries"].is_array(), "{body}");
-    assert!(body["summary"]["final_adopted_count"].is_number(), "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["detail"], "Not Found", "{body}");
+}
+
+/// #6506: the v1 reading graph preview is retired. Its canonical replacement is
+/// POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504). The v1 path
+/// must return the Rust JSON 404 (never 405 and never a removed handler) for
+/// authenticated callers.
+#[tokio::test]
+async fn retired_v1_reading_graph_preview_returns_json_404() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v1/issue-identity/cbl/1/reading-graph-preview",
+        json!({"included_positions": [1]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["detail"], "Not Found", "{body}");
 }
 
 #[tokio::test]
@@ -1108,7 +1121,7 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/20/adoption-plan",
+        "/api/v2/cblSources/20:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -1179,7 +1192,7 @@ async fn adoption_preview_resolves_through_confirmed_series_identity() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -2335,12 +2348,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
     .unwrap();
     drop(conn);
 
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let entries = body["entries"].as_array().unwrap();
     assert!(!entries.is_empty(), "{body}");
@@ -2382,12 +2390,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
 async fn adoption_commit_rechecks_exclusions_added_after_preview() {
     let (state, token, csrf, _guard) = setup().await;
 
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert!(
         preview["summary"]["missing_would_create_count"]
@@ -2532,18 +2535,13 @@ async fn adoption_preview_matches_adoption_plan_with_no_decisions() {
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
 
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/40/adoption-preview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     let (status, plan) = post_json(
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -2578,7 +2576,7 @@ async fn adoption_preview_is_owner_scoped_and_read_only() {
     let (status, body) = get(
         &state,
         &other_token,
-        "/api/v1/issue-identity/cbl/40/adoption-preview",
+        "/api/v2/cblSources/40/adoptionPreview",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -2600,16 +2598,16 @@ async fn adoption_preview_is_owner_scoped_and_read_only() {
 #[tokio::test]
 async fn adoption_preview_errors_match_production() {
     let (state, token, _csrf, _guard) = setup().await;
-    let (status, _) = get(&state, "", "/api/v1/issue-identity/cbl/1/adoption-preview").await;
+    let (status, _) = get(&state, "", "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     // Inactive (3), missing, and beyond-int4 lists are one 404.
     for id in ["3", "999", "99999999999"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{id}/adoption-preview");
+        let uri = format!("/api/v2/cblSources/{id}/adoptionPreview");
         let (status, body) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}: {body}");
     }
     for bad in ["abc", "1.5"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{bad}/adoption-preview");
+        let uri = format!("/api/v2/cblSources/{bad}/adoptionPreview");
         let (status, body) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
         assert_eq!(body, validation_failed(), "{bad}");
@@ -2621,7 +2619,7 @@ async fn reading_graph_preview_projects_overlap_with_both_choice_effects() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let uri = "/api/v1/issue-identity/cbl/40/reading-graph-preview";
+    let uri = "/api/v2/cblSources/40:previewReadingGraph";
 
     let (status, body) = post_json(
         &state,
@@ -2755,7 +2753,7 @@ async fn reading_graph_preview_reports_cycle_against_existing_list() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -2779,7 +2777,7 @@ async fn reading_graph_preview_errors_match_production() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let uri = "/api/v1/issue-identity/cbl/40/reading-graph-preview";
+    let uri = "/api/v2/cblSources/40:previewReadingGraph";
 
     let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -2847,7 +2845,7 @@ async fn reading_graph_preview_errors_match_production() {
     assert_eq!(body["detail"]["code"], "reading_list_not_found", "{body}");
 
     for list in ["3", "999"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{list}/reading-graph-preview");
+        let uri = format!("/api/v2/cblSources/{list}:previewReadingGraph");
         let (status, body) = post_json(&state, &token, &csrf, &uri, json!({})).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{list}");
         assert_eq!(body["detail"]["code"], "cbl_source_not_found", "{body}");
@@ -2872,7 +2870,7 @@ async fn reading_graph_preview_errors_match_production() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/abc/reading-graph-preview",
+        "/api/v2/cblSources/abc:previewReadingGraph",
         json!({}),
     )
     .await;
@@ -2890,7 +2888,7 @@ async fn reading_graph_preview_cannot_see_another_readers_issues() {
         &state,
         &other_token,
         &other_csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -2901,7 +2899,7 @@ async fn reading_graph_preview_cannot_see_another_readers_issues() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;

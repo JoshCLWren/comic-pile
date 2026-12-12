@@ -11,11 +11,10 @@ import { StrictMode, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { setDefaultHttpClient } from '../services/httpClient'
-import { resetRollBootstrapSessionState } from '../services/rollBootstrapApi'
 import { createAppQueryClient } from '../query/queryClient'
 import RollPage from '../pages/RollPage'
 import {
@@ -64,14 +63,9 @@ async function drainSettledWork(rounds = 10): Promise<void> {
   }
 }
 
-beforeEach(() => {
-  resetRollBootstrapSessionState()
-})
-
 describe('Roll reading-graph diagnostics', () => {
   it('reads the detailed graph once when the eligible pool reports a cycle', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
       if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') {
         return { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null }
@@ -106,7 +100,6 @@ describe('Roll reading-graph diagnostics', () => {
 
   it('never treats a failed compact status read as healthy', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
       if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') {
         return { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null }

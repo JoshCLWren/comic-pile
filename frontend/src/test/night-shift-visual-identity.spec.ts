@@ -2,9 +2,12 @@
  * Issue #5980 browser acceptance: Night Shift is the only visual identity.
  *
  * Captures desktop and mobile evidence for the main authenticated surfaces and
- * representative dialogs, asserts the approved palette resolves from the
- * central semantic variables, and proves that obsolete stored appearance
- * values and a stale `data-theme` attribute cannot change rendering.
+ * representative dialogs, asserts the approved Dark palette resolves from the
+ * central semantic variables, and proves that an identified legacy dark
+ * choice stays Dark while a stale `data-theme` attribute cannot change
+ * rendering. These tests pin the explicit Dark preference (#6639); System,
+ * Light, corrupt-storage and Settings scenarios live in
+ * issue-6639-appearance-mode.spec.ts.
  */
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -64,6 +67,14 @@ async function readPalette(page: import('@playwright/test').Page): Promise<Palet
   }, PALETTE_TOKENS)
   // SAFETY: PALETTE_TOKENS and values are parallel arrays.
   return Object.fromEntries(PALETTE_TOKENS.map((name, index) => [name, values[index]])) as Palette
+}
+
+/** Pin explicit Dark (#6639); the legacy variant simulates a pre-#5980 dark choice. */
+async function pinDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
+  await page.context().addInitScript(() => localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' })))
+}
+async function pinLegacyDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
+  await page.context().addInitScript(() => { localStorage.removeItem('comic-pile-appearance:v1'); localStorage.setItem('comic-pile-theme', 'ink-gold') })
 }
 
 async function settle(page: import('@playwright/test').Page): Promise<void> {
@@ -213,6 +224,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     const routes = [
       ['roll', '/'],
       ['queue', '/queue'],
@@ -292,6 +304,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
@@ -324,6 +337,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
@@ -346,30 +360,39 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     })
   })
 
-  test('obsolete saved preferences and a stale data-theme attribute cannot change rendering', async ({
+  test('a legacy dark choice stays Dark and a stale data-theme attribute cannot change rendering', async ({
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
-    await page.addInitScript(() => {
-      localStorage.setItem('comic-pile-theme', 'ink-gold')
-    })
+    await pinLegacyDarkAppearance(page)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
-    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'command-center'))
     await settle(page)
 
+    // Identified existing choice (#6639): the retired ink-gold palette was a
+    // dark scheme, so this browser resolves to explicit Dark Night Shift.
     expect(await readPalette(page)).toEqual(EXPECTED_PALETTE)
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-preference', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', 'dark')
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/)
+
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'command-center'))
+    await settle(page)
+    expect(await readPalette(page)).toEqual(EXPECTED_PALETTE)
+
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
     await settle(page)
     expect(await readPalette(page)).toEqual(EXPECTED_PALETTE)
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', 'dark')
   })
 
-  test('no appearance selector is exposed and queue loading, error, and focus states stay semantic', async ({
+  test('no appearance selector is exposed in the shell chrome and queue states stay semantic', async ({
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
@@ -378,8 +401,8 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     await expect(sidebar.getByRole('group', { name: /appearance/i })).toHaveCount(0)
     await expect(sidebar.locator('[data-theme]')).toHaveCount(0)
     await expect(sidebar.getByRole('button', { name: /classic|ink.gold|command.center/i })).toHaveCount(0)
-    // ComicPile has no standalone settings route; the retired appearance
-    // settings lived in this shell, so capture the remaining user controls.
+    // Settings owns the appearance control; the shell chrome must not expose
+    // a second selector, so capture the remaining user controls.
     await sidebar.screenshot({
       path: join(SCREENSHOT_DIRECTORY, 'settings-shell-desktop.png'),
       animations: 'disabled',
@@ -455,6 +478,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
   })
 
   test('unauthenticated shell uses Night Shift at desktop and mobile sizes', async ({ page }) => {
+    await pinDarkAppearance(page)
     for (const [viewportName, viewport] of [
       ['desktop', DESKTOP_VIEWPORT],
       ['mobile', MOBILE_VIEWPORT],

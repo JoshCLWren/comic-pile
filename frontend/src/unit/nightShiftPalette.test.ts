@@ -1,12 +1,14 @@
 /**
- * Night Shift is the sole visual identity (#5980). These guards replace the
- * retired multi-theme runtime/surface tests with a one-palette contract:
- * a single semantic token set, exact approved colors, legacy aliases that
- * point at that set, and WCAG AA contrast for text and status roles.
+ * Night Shift is the sole visual identity (#5980), resolved in an explicit
+ * Light or Dark mode since #6639. These guards keep the one-palette contract
+ * in both modes: exact approved Dark colors, exact owner-reference Light
+ * colors, legacy aliases that follow the active mode, die pixels unchanged
+ * across modes, and WCAG AA contrast for text and status roles.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
 function readFrontendFile(relativePath: string): string {
@@ -29,6 +31,15 @@ function rootBlock(css: string): string {
   const open = css.indexOf('{', start)
   const close = css.indexOf('\n}', open)
   expect(close, 'unterminated :root block').toBeGreaterThan(open)
+  return css.slice(open + 1, close)
+}
+
+function lightBlock(css: string): string {
+  const start = css.indexOf(":root[data-appearance-mode='light'] {")
+  expect(start, 'Light Night Shift block missing').toBeGreaterThanOrEqual(0)
+  const open = css.indexOf('{', start)
+  const close = css.indexOf('\n}', open)
+  expect(close, 'unterminated Light block').toBeGreaterThan(open)
   return css.slice(open + 1, close)
 }
 
@@ -87,12 +98,13 @@ function collectConsumedThemeTokens(): Set<string> {
 
 const styles = readFrontendFile('src/styles.css')
 const tokens = tokenMap(rootBlock(styles))
+const lightTokens = tokenMap(lightBlock(styles))
 
 // Directional border sides (border-t-*, border-r-*, border-b-*, border-l-*, plus x/y)
 // must be covered too: `border-t-amber-500` does not match a plain `border-<palette>` guard.
 const retiredUtility = /(?:bg|text|border(?:-[trblxy])?|ring|from|to|via|placeholder|divide|outline|shadow|accent|caret|fill|stroke|ring-offset)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/
 
-describe('Night Shift single-palette contract (#5980)', () => {
+describe('Night Shift single-palette contract (#5980, modes #6639)', () => {
   it('uses the approved prototype colors for the canonical roles', () => {
     const expected = {
       '--theme-bg-page': '#14171d',
@@ -229,15 +241,18 @@ describe('Night Shift single-palette contract (#5980)', () => {
 
   it('documents every canonical role in the visual grammar', () => {
     const grammar = readVisualGrammar()
-    for (const [token] of tokens) {
+    for (const [token] of [...tokens, ...lightTokens]) {
       if (token.startsWith('--theme-')) {
         expect(grammar, `${token} must be documented`).toContain(token)
       }
     }
   })
 
-  it('has no selectable theme, data-theme switch, or legacy palette literals', () => {
+  it('has no retired palette or data-theme switch; Light is the one appearance-mode block', () => {
     expect(styles).not.toMatch(/\[data-theme\s*=/)
+    expect(styles.match(/:root\[data-appearance-mode='light'\] \{/g)).toHaveLength(1)
+    expect(rootBlock(styles)).toContain('color-scheme: dark')
+    expect(lightBlock(styles)).toContain('color-scheme: light')
     for (const retired of ['classic', 'ink-gold', 'command-center']) {
       expect(styles).not.toContain(retired)
     }
@@ -247,7 +262,7 @@ describe('Night Shift single-palette contract (#5980)', () => {
   })
 })
 
-describe('Night Shift boot and storage contract (#5980)', () => {
+describe('Night Shift boot and storage contract (#5980, modes #6639)', () => {
   const sourceRoot = resolve(process.cwd(), 'src')
 
   it('includes the exact owner-approved prototype artifact', () => {
@@ -272,7 +287,7 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     )
   })
 
-  it('never restores or writes an appearance preference', () => {
+  it('reads only the versioned appearance preference and legacy dark ids, never writing the retired theme key', () => {
     const visit = (directory: string): string[] => {
       const files: string[] = []
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -289,9 +304,21 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     }
     for (const path of visit(sourceRoot)) {
       const source = readFileSync(path, 'utf8')
-      expect(source, `${path} must not read or write theme storage`).not.toContain('comic-pile-theme')
       expect(source, `${path} must not set data-theme`).not.toContain("setAttribute('data-theme'")
+      expect(source, `${path} must not write the retired theme key`).not.toMatch(
+        /setItem\(\s*['"]comic-pile-theme/,
+      )
+      expect(source, `${path} must not restore a retired palette id`).not.toMatch(
+        /setAttribute\([^)]*(?:classic|ink-gold|command-center)/,
+      )
     }
+    const appearance = readFrontendFile('src/appearance.ts')
+    expect(appearance).toContain("'comic-pile-appearance:v1'")
+    expect(appearance).toContain('record.version !== APPEARANCE_STORAGE_VERSION')
+    expect(appearance).toContain('LEGACY_THEME_STORAGE_KEY')
+    const settings = readFrontendFile('src/pages/SettingsPage.tsx')
+    expect(settings, 'Settings appearance is per-browser only').not.toContain('users/me/preferences')
+    expect(settings, 'Settings appearance is per-browser only').not.toContain('preferencesApi')
   })
 
   it('keeps shared shell components on semantic tokens', () => {
@@ -325,7 +352,7 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     expect(styles).toContain('background: var(--theme-bg-nav);')
   })
 
-  it('applies Night Shift colors in the inline bootstrap shell', () => {
+  it('applies Night Shift colors in both modes in the inline bootstrap shell', () => {
     const shell = readFrontendFile('index.html')
     for (const color of [
       '#14171d',
@@ -335,6 +362,14 @@ describe('Night Shift boot and storage contract (#5980)', () => {
       '#b2bdcb',
       '#9cdbe9',
       '#363e4c',
+      // Light resolved roles (#6639).
+      '#eaf3f3',
+      '#e0ecec',
+      '#f5fafa',
+      '#14272b',
+      '#42575c',
+      '#176775',
+      '#afc1c4',
     ]) {
       expect(shell.toLowerCase(), `bootstrap shell needs ${color}`).toContain(color)
     }
@@ -342,7 +377,55 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     expect(shell.toLowerCase()).not.toContain('#303644')
     expect(shell).not.toContain('#2b2118')
     expect(shell).not.toContain('#d4a35f')
-    expect(shell).not.toMatch(/data-theme|localStorage/)
+    expect(shell).not.toContain("setAttribute('data-theme'")
+    expect(shell).not.toMatch(/\[data-theme\s*=/)
+    // Pre-paint resolution: a synchronous same-origin script (the deployed
+    // static CSP only allows `script-src 'self'`), read-only, guarded, and
+    // ahead of the shell style and body so the first paint already carries
+    // the resolved mode.
+    const boot = readFrontendFile('public/appearance-boot.js')
+    expect(shell).toContain('<script src="/appearance-boot.js"></script>')
+    expect(shell).not.toContain('localStorage.getItem')
+    expect(shell).not.toContain('resolvePreference')
+    expect(boot).toContain("'comic-pile-appearance:v1'")
+    expect(boot).toContain("'comic-pile-theme'")
+    expect(boot).toContain("setAttribute('data-appearance-mode'")
+    expect(boot).toContain("matchMedia('(prefers-color-scheme: dark)')")
+    expect(boot).not.toContain('localStorage.setItem')
+    const scriptIndex = shell.indexOf('appearance-boot.js')
+    expect(scriptIndex).toBeGreaterThanOrEqual(0)
+    expect(scriptIndex).toBeLessThan(shell.indexOf('<style>'))
+    expect(scriptIndex).toBeLessThan(shell.indexOf('id="bootstrap-shell"'))
+  })
+
+  it('pre-paint resolver falls through a corrupt versioned record to a legacy dark choice', () => {
+    const boot = readFrontendFile('public/appearance-boot.js')
+    const storage = new Map<string, string>([
+      ['comic-pile-appearance:v1', '{corrupt'],
+      ['comic-pile-theme', 'classic'],
+    ])
+    const attributes = new Map<string, string>()
+    const style = { colorScheme: '' }
+    const sandbox = {
+      window: {
+        localStorage: { getItem: (key: string) => storage.get(key) ?? null },
+        matchMedia: () => ({ matches: false }),
+      },
+      document: {
+        documentElement: {
+          setAttribute: (name: string, value: string) => {
+            attributes.set(name, value)
+          },
+          style,
+        },
+      },
+    }
+
+    runInNewContext(boot, sandbox)
+
+    expect(attributes.get('data-appearance-preference')).toBe('dark')
+    expect(attributes.get('data-appearance-mode')).toBe('dark')
+    expect(style.colorScheme).toBe('dark')
   })
 
   it('matches directional retired border utilities in the palette guard', () => {
