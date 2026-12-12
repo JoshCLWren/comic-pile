@@ -19,6 +19,7 @@ const APPEARANCE_KEY = 'comic-pile-appearance:v1'
 type ModeState = {
   preference: string | null
   resolved: string | null
+  palette: string | null
   colorScheme: string
   pageToken: string
 }
@@ -30,6 +31,7 @@ async function readModeState(page: import('@playwright/test').Page): Promise<Mod
     return {
       preference: root.getAttribute('data-appearance-preference'),
       resolved: root.getAttribute('data-appearance-mode'),
+      palette: root.getAttribute('data-appearance-palette'),
       colorScheme: styles.colorScheme,
       pageToken: styles.getPropertyValue('--theme-bg-page').trim().toLowerCase(),
     }
@@ -182,9 +184,11 @@ test.describe('Appearance mode (#6639)', () => {
     await page.getByRole('radio', { name: 'Light' }).click()
     await expect(page.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
     expect(await readModeState(page)).toMatchObject({ preference: 'light', resolved: 'light', pageToken: '#eaf3f3' })
-    expect(await controlContrast(page.getByRole('radio', { name: 'Light' }))).toBeGreaterThanOrEqual(4.5)
+    await expect
+      .poll(() => controlContrast(page.getByRole('radio', { name: 'Light' })))
+      .toBeGreaterThanOrEqual(4.5)
     const stored = await page.evaluate((key) => localStorage.getItem(key), APPEARANCE_KEY)
-    expect(JSON.parse(stored ?? '')).toEqual({ version: 1, mode: 'light' })
+    expect(JSON.parse(stored ?? '')).toEqual({ version: 1, mode: 'light', palette: 'night-shift' })
 
     // Reload: the explicit choice is already applied at first paint.
     await page.goto('/settings', { waitUntil: 'domcontentloaded' })
@@ -197,7 +201,9 @@ test.describe('Appearance mode (#6639)', () => {
     await expect(page.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByRole('radio', { name: 'Dark' })).toBeFocused()
     expect(await readResolved(page)).toBe('dark')
-    expect(await controlContrast(page.getByRole('radio', { name: 'Dark' }))).toBeGreaterThanOrEqual(4.5)
+    await expect
+      .poll(() => controlContrast(page.getByRole('radio', { name: 'Dark' })))
+      .toBeGreaterThanOrEqual(4.5)
     await page.keyboard.press('ArrowLeft')
     await expect(page.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('Home')
@@ -227,6 +233,153 @@ test.describe('Appearance mode (#6639)', () => {
     })
   })
 
+  test('palette changes independently of mode, migrates mode-only records, and survives reloads', async ({ page }) => {
+    await installFixtures(page, { value: 6 })
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('/settings', { waitUntil: 'domcontentloaded' })
+
+    const paletteGroup = page.getByRole('radiogroup', { name: 'Palette' })
+    await expect(paletteGroup).toBeVisible()
+    await expect(page.getByRole('radio', { name: 'Night Shift' })).toHaveAttribute('aria-checked', 'true')
+
+    // A palette change retains the explicit mode.
+    await page.getByRole('radio', { name: 'Light' }).click()
+    await page.getByRole('radio', { name: 'Monokai Pro' }).click()
+    await expect.poll(() => readModeState(page)).toMatchObject({
+      preference: 'light',
+      resolved: 'light',
+      palette: 'monokai-pro',
+      pageToken: '#faf3e6',
+    })
+    await expect
+      .poll(() => controlContrast(page.getByRole('radio', { name: 'Monokai Pro' })))
+      .toBeGreaterThanOrEqual(4.5)
+    // A mode change retains the selected palette.
+    await page.getByRole('radio', { name: 'Dark' }).click()
+    await expect.poll(() => readModeState(page)).toMatchObject({
+      preference: 'dark',
+      resolved: 'dark',
+      palette: 'monokai-pro',
+      pageToken: '#221f22',
+    })
+
+    // Reload: both independent choices are already applied at first paint.
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(() => readModeState(page)).toMatchObject({
+      preference: 'dark',
+      resolved: 'dark',
+      palette: 'monokai-pro',
+      pageToken: '#221f22',
+    })
+    expect(
+      JSON.parse((await page.evaluate((key) => localStorage.getItem(key), APPEARANCE_KEY)) ?? ''),
+    ).toEqual({ version: 1, mode: 'dark', palette: 'monokai-pro' })
+
+    // Keyboard: the palette group follows the same roving radiogroup pattern.
+    await page.getByRole('radio', { name: 'Monokai Pro' }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(page.getByRole('radio', { name: 'Night Shift' })).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByRole('radio', { name: 'Night Shift' })).toBeFocused()
+    await expect.poll(() => readModeState(page)).toMatchObject({
+      preference: 'dark',
+      resolved: 'dark',
+      palette: 'night-shift',
+      pageToken: '#14171d',
+    })
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(page.getByRole('radiogroup', { name: 'Palette' })).toBeVisible()
+      await expectNoHorizontalOverflow(page)
+      for (const name of ['Night Shift', 'Monokai Pro'] as const) {
+        const box = await page.getByRole('radio', { name }).boundingBox()
+        expect(box, `${name} palette box at ${width}px`).toBeTruthy()
+        expect((box?.x ?? 0) + (box?.width ?? 0), `${name} palette fits ${width}px`).toBeLessThanOrEqual(
+          width + 1,
+        )
+      }
+    }
+  })
+
+  test('mode-only and corrupt palette records resolve to the stable default palette', async ({ browser }) => {
+    const cases = [
+      {
+        name: 'mode-only record',
+        record: { version: 1, mode: 'dark' },
+        preference: 'dark',
+        resolved: 'dark',
+        pageToken: '#14171d',
+      },
+      {
+        name: 'unknown palette id',
+        record: { version: 1, mode: 'light', palette: 'neon' },
+        preference: 'light',
+        resolved: 'light',
+        pageToken: '#eaf3f3',
+      },
+      {
+        name: 'non-string palette',
+        record: { version: 1, mode: 'dark', palette: 42 },
+        preference: 'dark',
+        resolved: 'dark',
+        pageToken: '#14171d',
+      },
+    ]
+
+    for (const scenario of cases) {
+      const context = await browser.newContext({
+        colorScheme: 'dark',
+        viewport: { width: 390, height: 844 },
+      })
+      await context.addInitScript((record) => {
+        localStorage.setItem('comic-pile-appearance:v1', JSON.stringify(record))
+      }, scenario.record)
+      const page = await context.newPage()
+      await page.goto('/login', { waitUntil: 'domcontentloaded' })
+      await expect.poll(() => readModeState(page), scenario.name).toMatchObject({
+        preference: scenario.preference,
+        resolved: scenario.resolved,
+        palette: 'night-shift',
+        pageToken: scenario.pageToken,
+      })
+      await context.close()
+    }
+  })
+
+  test('System follows OS changes while keeping the selected palette', async ({ browser }) => {
+    const context = await browser.newContext({
+      colorScheme: 'light',
+      viewport: { width: 1280, height: 900 },
+    })
+    await context.addInitScript(() => {
+      localStorage.setItem(
+        'comic-pile-appearance:v1',
+        JSON.stringify({ version: 1, mode: 'system', palette: 'monokai-pro' }),
+      )
+    })
+    const page = await context.newPage()
+    await page.goto('/login', { waitUntil: 'domcontentloaded' })
+    await expect.poll(() => readModeState(page)).toMatchObject({
+      preference: 'system',
+      resolved: 'light',
+      palette: 'monokai-pro',
+      pageToken: '#faf3e6',
+    })
+
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect.poll(() => readModeState(page)).toMatchObject({
+      preference: 'system',
+      resolved: 'dark',
+      palette: 'monokai-pro',
+      pageToken: '#221f22',
+    })
+    await context.close()
+  })
+
   test('a pending Roll keeps identity, cover and geometry across a mode change', async ({ page }) => {
     const selectedDie = { value: 6 }
     await openRollPage(page, { width: 1280, height: 900 }, selectedDie, { coverUrl: FIXTURE_COVER_URL })
@@ -254,6 +407,13 @@ test.describe('Appearance mode (#6639)', () => {
     await page.getByRole('radio', { name: 'Light' }).click()
     await expect.poll(() => readResolved(page)).toBe('light')
     expect(offerRequests.length, 'mode change alone must not refetch the Roll offer').toBe(offersAfterRoll)
+
+    // The independent palette choice must not refetch it either.
+    await page.getByRole('radio', { name: 'Monokai Pro' }).click()
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-appearance-palette')))
+      .toBe('monokai-pro')
+    expect(offerRequests.length, 'palette change alone must not refetch the Roll offer').toBe(offersAfterRoll)
 
     // Returning restores the same pending offer in the new mode.
     await page.goto('/', { waitUntil: 'domcontentloaded' })

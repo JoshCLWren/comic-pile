@@ -1,22 +1,33 @@
 /**
- * Per-browser Night Shift appearance mode (#6639): System, Light, or Dark.
+ * Per-browser appearance (#6639 mode, #6647 palette): System, Light, or Dark
+ * plus an independently selected built-in palette.
  *
  * The preference is browser-local only — no server signal, cross-device sync,
  * API, or migration is involved. Loads never write storage; only an explicit
  * Settings choice persists. The inline pre-paint script in `index.html`
  * mirrors this resolution so the first paint already carries the resolved
- * mode; keep the two in sync.
+ * mode and palette; keep the two in sync.
  */
 
 export const APPEARANCE_MODES = ['system', 'light', 'dark'] as const
+export const APPEARANCE_PALETTES = ['night-shift', 'monokai-pro'] as const
 
 export type AppearanceMode = (typeof APPEARANCE_MODES)[number]
 export type ResolvedAppearanceMode = 'light' | 'dark'
+export type AppearancePalette = (typeof APPEARANCE_PALETTES)[number]
+
+/**
+ * The stable internal ID of the existing default palette. Its Dark colors and
+ * Light base are the `:root` token set; a mode-only or corrupt-palette record
+ * resolves here without changing the mode.
+ */
+export const DEFAULT_APPEARANCE_PALETTE: AppearancePalette = 'night-shift'
 
 export const APPEARANCE_STORAGE_KEY = 'comic-pile-appearance:v1'
 export const APPEARANCE_STORAGE_VERSION = 1
 export const APPEARANCE_PREFERENCE_ATTRIBUTE = 'data-appearance-preference'
 export const APPEARANCE_RESOLVED_ATTRIBUTE = 'data-appearance-mode'
+export const APPEARANCE_PALETTE_ATTRIBUTE = 'data-appearance-palette'
 export const SYSTEM_COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)'
 
 const APPEARANCE_MODE_SET: ReadonlySet<string> = new Set(APPEARANCE_MODES)
@@ -32,6 +43,11 @@ const LEGACY_DARK_THEME_IDS = new Set(['classic', 'ink-gold', 'command-center'])
 export interface AppearanceStorage {
   getItem: (key: string) => string | null
   setItem: (key: string, value: string) => void
+}
+
+export interface AppearancePreference {
+  mode: AppearanceMode
+  palette: AppearancePalette
 }
 
 function defaultStorage(): AppearanceStorage | undefined {
@@ -51,27 +67,41 @@ export function isResolvedAppearanceMode(value: unknown): value is ResolvedAppea
   return value === 'light' || value === 'dark'
 }
 
+export function isAppearancePalette(value: unknown): value is AppearancePalette {
+  return APPEARANCE_PALETTES.some((palette) => palette === value)
+}
+
 interface StoredAppearanceRecord {
   version?: number
   mode?: AppearanceMode
+  palette?: AppearancePalette
 }
 
 /**
  * Parse a versioned stored preference. Unknown versions, unknown modes and
- * malformed JSON are corrupt for this build and yield `null`; extra fields
- * are ignored so a later record (for example a palette field) can keep the
- * mode recorded here.
+ * malformed JSON are corrupt for this build and yield `null`. A missing or
+ * unknown palette is not corrupt: the record keeps its mode and resolves the
+ * palette to the stable default, so mode-only records from #6639 migrate
+ * without losing the reader's choice.
  */
-export function parseStoredAppearancePreference(raw: string | null | undefined): AppearanceMode | null {
+export function parseStoredAppearancePreference(
+  raw: string | null | undefined,
+): AppearancePreference | null {
   if (!raw) return null
   try {
-    // SAFETY: JSON.parse returns `any`. The decoder below only compares the two
-    // named fields against the storage version and the known mode literals, so
+    // SAFETY: JSON.parse returns `any`. The decoder below only compares the
+    // named fields against the storage version and the known literals, so
     // arrays and primitives fail those comparisons; null payloads throw on
     // property access and are rejected by the enclosing catch.
     const record = JSON.parse(raw) as StoredAppearanceRecord
     if (record.version !== APPEARANCE_STORAGE_VERSION) return null
-    return isAppearanceMode(record.mode) ? record.mode : null
+    if (!isAppearanceMode(record.mode)) return null
+    return {
+      mode: record.mode,
+      palette: isAppearancePalette(record.palette)
+        ? record.palette
+        : DEFAULT_APPEARANCE_PALETTE,
+    }
   } catch {
     return null
   }
@@ -85,19 +115,21 @@ export function parseStoredAppearancePreference(raw: string | null | undefined):
  * ever recorded) — those are indistinguishable and are documented as System
  * in the visual grammar. Corrupt or unavailable storage also lands here.
  */
-export function readStoredAppearanceMode(
+export function readStoredAppearancePreference(
   storage: AppearanceStorage | undefined = defaultStorage(),
-): AppearanceMode {
-  if (!storage) return 'system'
+): AppearancePreference {
+  if (!storage) return { mode: 'system', palette: DEFAULT_APPEARANCE_PALETTE }
   try {
     const stored = parseStoredAppearancePreference(storage.getItem(APPEARANCE_STORAGE_KEY))
     if (stored) return stored
     const legacy = storage.getItem(LEGACY_THEME_STORAGE_KEY)
-    if (legacy !== null && LEGACY_DARK_THEME_IDS.has(legacy)) return 'dark'
+    if (legacy !== null && LEGACY_DARK_THEME_IDS.has(legacy)) {
+      return { mode: 'dark', palette: DEFAULT_APPEARANCE_PALETTE }
+    }
   } catch {
-    return 'system'
+    return { mode: 'system', palette: DEFAULT_APPEARANCE_PALETTE }
   }
-  return 'system'
+  return { mode: 'system', palette: DEFAULT_APPEARANCE_PALETTE }
 }
 
 export function resolveAppearanceMode(
@@ -117,29 +149,40 @@ export function systemPrefersDark(): boolean {
 }
 
 /** Apply a preference to the document root and return the resolved mode. */
-export function applyAppearanceMode(
-  mode: AppearanceMode,
+export function applyAppearancePreference(
+  preference: AppearancePreference,
   prefersDark: boolean = systemPrefersDark(),
 ): ResolvedAppearanceMode {
-  const resolved = resolveAppearanceMode(mode, prefersDark)
+  const resolved = resolveAppearanceMode(preference.mode, prefersDark)
   if (typeof document !== 'undefined') {
     const root = document.documentElement
-    root.setAttribute(APPEARANCE_PREFERENCE_ATTRIBUTE, mode)
+    root.setAttribute(APPEARANCE_PREFERENCE_ATTRIBUTE, preference.mode)
     root.setAttribute(APPEARANCE_RESOLVED_ATTRIBUTE, resolved)
+    root.setAttribute(APPEARANCE_PALETTE_ATTRIBUTE, preference.palette)
     root.style.colorScheme = resolved
   }
   return resolved
 }
 
-export function persistAppearanceMode(
-  mode: AppearanceMode,
+export function persistAppearancePreference(
+  preference: AppearancePreference,
   storage: AppearanceStorage | undefined = defaultStorage(),
 ): boolean {
-  if (!storage || !APPEARANCE_MODE_SET.has(mode)) return false
+  if (
+    !storage ||
+    !APPEARANCE_MODE_SET.has(preference.mode) ||
+    !isAppearancePalette(preference.palette)
+  ) {
+    return false
+  }
   try {
     storage.setItem(
       APPEARANCE_STORAGE_KEY,
-      JSON.stringify({ version: APPEARANCE_STORAGE_VERSION, mode }),
+      JSON.stringify({
+        version: APPEARANCE_STORAGE_VERSION,
+        mode: preference.mode,
+        palette: preference.palette,
+      }),
     )
     return true
   } catch {
@@ -148,33 +191,39 @@ export function persistAppearanceMode(
 }
 
 export interface AppearanceSelection {
-  mode: AppearanceMode
+  preference: AppearancePreference
   resolved: ResolvedAppearanceMode
   persisted: boolean
 }
 
 /** Persist (best effort) and apply an explicit Settings choice immediately. */
-export function selectAppearanceMode(
-  mode: AppearanceMode,
+export function selectAppearancePreference(
+  preference: AppearancePreference,
   storage: AppearanceStorage | undefined = defaultStorage(),
 ): AppearanceSelection {
-  const persisted = persistAppearanceMode(mode, storage)
-  const resolved = applyAppearanceMode(mode)
-  return { mode, resolved, persisted }
+  const persisted = persistAppearancePreference(preference, storage)
+  const resolved = applyAppearancePreference(preference)
+  return { preference, resolved, persisted }
 }
 
-export interface AppliedAppearanceMode {
+export interface AppliedAppearance {
   preference: AppearanceMode | null
+  palette: AppearancePalette | null
   resolved: ResolvedAppearanceMode | null
 }
 
 /** Read the currently applied attributes, tolerating absent or stale values. */
-export function getAppliedAppearanceMode(): AppliedAppearanceMode {
-  if (typeof document === 'undefined') return { preference: null, resolved: null }
-  const preference = document.documentElement.getAttribute(APPEARANCE_PREFERENCE_ATTRIBUTE)
-  const resolved = document.documentElement.getAttribute(APPEARANCE_RESOLVED_ATTRIBUTE)
+export function getAppliedAppearance(): AppliedAppearance {
+  if (typeof document === 'undefined') {
+    return { preference: null, palette: null, resolved: null }
+  }
+  const root = document.documentElement
+  const preference = root.getAttribute(APPEARANCE_PREFERENCE_ATTRIBUTE)
+  const palette = root.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)
+  const resolved = root.getAttribute(APPEARANCE_RESOLVED_ATTRIBUTE)
   return {
     preference: isAppearanceMode(preference) ? preference : null,
+    palette: isAppearancePalette(palette) ? palette : null,
     resolved: isResolvedAppearanceMode(resolved) ? resolved : null,
   }
 }
@@ -182,15 +231,16 @@ export function getAppliedAppearanceMode(): AppliedAppearanceMode {
 /**
  * Apply the stored preference for this session and keep a System preference
  * following OS changes (explicit Light/Dark never move). Another tab's
- * choice is picked up through the storage event. Returns a cleanup function.
+ * choice is picked up through the storage event. The selected palette is
+ * retained whenever only the mode changes. Returns a cleanup function.
  */
 export function initializeAppearance(
   storage: AppearanceStorage | undefined = defaultStorage(),
 ): () => void {
   if (typeof document === 'undefined') return () => undefined
 
-  const mode = readStoredAppearanceMode(storage)
-  applyAppearanceMode(mode)
+  let preference = readStoredAppearancePreference(storage)
+  applyAppearancePreference(preference)
 
   const cleanups: Array<() => void> = []
 
@@ -198,8 +248,14 @@ export function initializeAppearance(
     try {
       const query = window.matchMedia(SYSTEM_COLOR_SCHEME_QUERY)
       const onSystemChange = () => {
-        const applied = getAppliedAppearanceMode().preference ?? mode
-        if (applied === 'system') applyAppearanceMode('system', query.matches)
+        const applied = getAppliedAppearance()
+        const mode = applied.preference ?? preference.mode
+        if (mode === 'system') {
+          applyAppearancePreference(
+            { mode: 'system', palette: applied.palette ?? preference.palette },
+            query.matches,
+          )
+        }
       }
       try {
         query.addEventListener('change', onSystemChange)
@@ -217,7 +273,8 @@ export function initializeAppearance(
   if (typeof window !== 'undefined') {
     const onStorage = (event: StorageEvent) => {
       if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) {
-        applyAppearanceMode(readStoredAppearanceMode(storage))
+        preference = readStoredAppearancePreference(storage)
+        applyAppearancePreference(preference)
       }
     }
     window.addEventListener('storage', onStorage)

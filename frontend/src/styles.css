@@ -22,13 +22,12 @@ body {
 
 /* Night Shift is the single application-wide visual identity (#5980). These
    semantic roles are the only palette source. Since #6639 the reader can pick
-   System, Light, or Dark in Settings: the dark values below are the default
-   `:root` set, and the light block right after it redefines the same roles
-   under `[data-appearance-mode='light']` (set before first paint from the
-   versioned per-browser preference). There is still no built-in/editable
-   palette selection (#6647/#6642) and no `data-theme` switch. The legacy
-   aliases below point at the same roles for older surfaces and follow the
-   active mode through the role variables. */
+   System, Light, or Dark in Settings; since #6647 an independent built-in
+   palette selects the default Night Shift set below or the Monokai Pro
+   preset in appearance-palettes.css. Both attributes are applied before
+   first paint from the versioned per-browser preference. Editable custom
+   palettes remain #6642 and there is no `data-theme` switch. The legacy
+   aliases below point at the same roles and follow the active mode/palette. */
 :root {
   color-scheme: dark;
 

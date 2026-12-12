@@ -1,0 +1,35 @@
+/* Built-in alternate appearances (#6647). The canonical Night Shift token set
+   lives in styles.css: `:root` is its Dark set and
+   `:root[data-appearance-mode='light']` its Light set. Each preset here
+   redefines the same semantic roles in both modes, so a palette change never
+   changes the mode. The stable default palette is `night-shift`; an unknown or
+   missing stored ID resolves there. Die roles are deliberately NOT redefined:
+   cover and die pixels stay identical whichever palette is selected. */
+
+:root[data-appearance-palette='monokai-pro'] {
+  color-scheme: dark;
+  --theme-bg-page: #221f22; --theme-bg-nav: #2d2a2e;
+  --theme-bg-panel: #363337; --theme-bg-hover: #403e41;
+  --theme-border: #5b595c; --theme-text-primary: #fcfcfa;
+  --theme-text-muted: #c5c4c4; --theme-text-dim: #aeadad;
+  --theme-comic-accent: #78dce8; --theme-continuity-accent: #b4a7f5;
+  --theme-personal-accent: #ff8fa8; --theme-primary-action: #ffd866;
+  --theme-primary-action-hover: #ffe28f; --theme-primary-action-text: #19181a;
+  --theme-danger: #ff9b9b; --theme-danger-hover: #ffb5b5;
+  --theme-focus-ring: #78dce8; --theme-warning: #ffd866;
+  --theme-success: #a9dc76; --theme-error: #ffabab;
+}
+
+:root[data-appearance-palette='monokai-pro'][data-appearance-mode='light'] {
+  color-scheme: light;
+  --theme-bg-page: #faf3e6; --theme-bg-nav: #f0e7d6;
+  --theme-bg-panel: #fffbf3; --theme-bg-hover: #eadfcb;
+  --theme-border: #c8b99e; --theme-text-primary: #2b282c;
+  --theme-text-muted: #5c574e; --theme-text-dim: #655f54;
+  --theme-comic-accent: #0a6b77; --theme-continuity-accent: #6a4ca0;
+  --theme-personal-accent: #b02a52; --theme-primary-action: #a3234e;
+  --theme-primary-action-hover: #861b3f; --theme-primary-action-text: #ffffff;
+  --theme-danger: #a3232e; --theme-danger-hover: #871c25;
+  --theme-focus-ring: #a3234e; --theme-warning: #7a4d00;
+  --theme-success: #2e6b1f; --theme-error: #a3232e;
+}

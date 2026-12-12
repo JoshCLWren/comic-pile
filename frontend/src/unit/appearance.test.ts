@@ -1,19 +1,25 @@
 /**
- * Appearance mode contract (#6639): versioned per-browser System/Light/Dark
- * resolution, corrupt/unavailable storage fallbacks, and live OS following.
+ * Appearance preference contract (#6639 mode, #6647 palette): versioned
+ * per-browser System/Light/Dark plus an independent built-in palette,
+ * corrupt/unavailable storage fallbacks, mode-only migration, and live OS
+ * following that retains the selected palette.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  APPEARANCE_PALETTES,
+  APPEARANCE_PALETTE_ATTRIBUTE,
   APPEARANCE_STORAGE_KEY,
-  applyAppearanceMode,
-  getAppliedAppearanceMode,
+  DEFAULT_APPEARANCE_PALETTE,
+  applyAppearancePreference,
+  getAppliedAppearance,
   initializeAppearance,
   isAppearanceMode,
+  isAppearancePalette,
   parseStoredAppearancePreference,
-  persistAppearanceMode,
-  readStoredAppearanceMode,
+  persistAppearancePreference,
+  readStoredAppearancePreference,
   resolveAppearanceMode,
-  selectAppearanceMode,
+  selectAppearancePreference,
   SYSTEM_COLOR_SCHEME_QUERY,
   type AppearanceStorage,
 } from '../appearance'
@@ -80,13 +86,44 @@ function mockSystemColorScheme(initial: boolean): SystemMock {
   }
 }
 
+describe('built-in palette IDs', () => {
+  it('keeps the existing default palette on its stable internal ID', () => {
+    expect(DEFAULT_APPEARANCE_PALETTE).toBe('night-shift')
+    expect(APPEARANCE_PALETTES).toEqual(['night-shift', 'monokai-pro'])
+    expect(isAppearancePalette('night-shift')).toBe(true)
+    expect(isAppearancePalette('monokai-pro')).toBe(true)
+    expect(isAppearancePalette('Monokai Pro')).toBe(false)
+    expect(isAppearancePalette(null)).toBe(false)
+  })
+})
+
 describe('parseStoredAppearancePreference', () => {
   it.each(['system', 'light', 'dark'] as const)('accepts a versioned %s record', (mode) => {
-    expect(parseStoredAppearancePreference(stored(mode))).toBe(mode)
+    expect(parseStoredAppearancePreference(stored(mode))).toEqual({
+      mode,
+      palette: DEFAULT_APPEARANCE_PALETTE,
+    })
   })
 
-  it('ignores extra fields so a later record keeps its mode', () => {
-    expect(parseStoredAppearancePreference(stored('dark', { palette: 'future-preset' }))).toBe('dark')
+  it.each([...APPEARANCE_PALETTES])('keeps a stored %s palette', (palette) => {
+    expect(parseStoredAppearancePreference(stored('dark', { palette }))).toEqual({
+      mode: 'dark',
+      palette,
+    })
+  })
+
+  it('migrates a mode-only record to the stable default palette', () => {
+    expect(parseStoredAppearancePreference(stored('light'))).toEqual({
+      mode: 'light',
+      palette: 'night-shift',
+    })
+  })
+
+  it('keeps the mode but falls back for an unknown palette ID', () => {
+    expect(parseStoredAppearancePreference(stored('dark', { palette: 'future-preset' }))).toEqual({
+      mode: 'dark',
+      palette: DEFAULT_APPEARANCE_PALETTE,
+    })
   })
 
   it.each([
@@ -98,7 +135,7 @@ describe('parseStoredAppearancePreference', () => {
     ['wrong version', JSON.stringify({ version: 2, mode: 'dark' })],
     ['string version', JSON.stringify({ version: '1', mode: 'dark' })],
     ['unknown mode', stored('sepia')],
-    ['missing mode', JSON.stringify({ version: 1 })],
+    ['missing mode', JSON.stringify({ version: 1, palette: 'monokai-pro' })],
   ])('rejects %s records', (_label, raw) => {
     expect(parseStoredAppearancePreference(raw)).toBeNull()
   })
@@ -110,22 +147,39 @@ describe('parseStoredAppearancePreference', () => {
   })
 })
 
-describe('readStoredAppearanceMode', () => {
+describe('readStoredAppearancePreference', () => {
   it('prefers a valid versioned record over a legacy dark choice', () => {
     const storage = fakeStorage({
-      [APPEARANCE_STORAGE_KEY]: stored('light'),
+      [APPEARANCE_STORAGE_KEY]: stored('light', { palette: 'monokai-pro' }),
       'comic-pile-theme': 'ink-gold',
     })
-    expect(readStoredAppearanceMode(storage)).toBe('light')
+    expect(readStoredAppearancePreference(storage)).toEqual({
+      mode: 'light',
+      palette: 'monokai-pro',
+    })
   })
 
-  it.each(['classic', 'ink-gold', 'command-center'])('maps identified legacy choice %s to Dark', (legacy) => {
-    expect(readStoredAppearanceMode(fakeStorage({ 'comic-pile-theme': legacy }))).toBe('dark')
+  it.each(['classic', 'ink-gold', 'command-center'])(
+    'maps identified legacy choice %s to Dark with the default palette',
+    (legacy) => {
+      expect(readStoredAppearancePreference(fakeStorage({ 'comic-pile-theme': legacy }))).toEqual({
+        mode: 'dark',
+        palette: DEFAULT_APPEARANCE_PALETTE,
+      })
+    },
+  )
+
+  it('falls back to System with the default palette for fresh and unmarked browsers', () => {
+    const fallback = { mode: 'system', palette: DEFAULT_APPEARANCE_PALETTE }
+    expect(readStoredAppearancePreference(fakeStorage())).toEqual(fallback)
+    expect(readStoredAppearancePreference(fakeStorage({ 'comic-pile-theme': 'sepia' }))).toEqual(fallback)
   })
 
-  it('falls back to System for fresh and existing unmarked browsers', () => {
-    expect(readStoredAppearanceMode(fakeStorage())).toBe('system')
-    expect(readStoredAppearanceMode(fakeStorage({ 'comic-pile-theme': 'sepia' }))).toBe('system')
+  it('keeps a mode-only record without losing the stored mode', () => {
+    expect(readStoredAppearancePreference(fakeStorage({ [APPEARANCE_STORAGE_KEY]: stored('dark') }))).toEqual({
+      mode: 'dark',
+      palette: DEFAULT_APPEARANCE_PALETTE,
+    })
   })
 
   it('falls through corrupt versioned records to a legacy dark choice', () => {
@@ -133,18 +187,22 @@ describe('readStoredAppearanceMode', () => {
       [APPEARANCE_STORAGE_KEY]: '{corrupt',
       'comic-pile-theme': 'classic',
     })
-    expect(readStoredAppearanceMode(storage)).toBe('dark')
+    expect(readStoredAppearancePreference(storage)).toEqual({
+      mode: 'dark',
+      palette: DEFAULT_APPEARANCE_PALETTE,
+    })
   })
 
   it('falls back to System when storage throws or is absent', () => {
+    const fallback = { mode: 'system', palette: DEFAULT_APPEARANCE_PALETTE }
     const throwing: AppearanceStorage = {
       getItem: () => {
         throw new Error('storage disabled')
       },
       setItem: () => undefined,
     }
-    expect(readStoredAppearanceMode(throwing)).toBe('system')
-    expect(readStoredAppearanceMode(undefined)).toBe('system')
+    expect(readStoredAppearancePreference(throwing)).toEqual(fallback)
+    expect(readStoredAppearancePreference(undefined)).toEqual(fallback)
   })
 })
 
@@ -162,6 +220,7 @@ describe('applying and persisting a choice', () => {
     localStorage.clear()
     document.documentElement.removeAttribute('data-appearance-preference')
     document.documentElement.removeAttribute('data-appearance-mode')
+    document.documentElement.removeAttribute(APPEARANCE_PALETTE_ATTRIBUTE)
     document.documentElement.style.colorScheme = ''
   })
 
@@ -169,24 +228,34 @@ describe('applying and persisting a choice', () => {
     vi.restoreAllMocks()
   })
 
-  it('applies preference, resolved mode and color-scheme to the root', () => {
-    expect(applyAppearanceMode('light', true)).toBe('light')
+  it('applies preference, resolved mode, palette and color-scheme to the root', () => {
+    expect(applyAppearancePreference({ mode: 'light', palette: 'monokai-pro' }, true)).toBe('light')
     expect(document.documentElement.getAttribute('data-appearance-preference')).toBe('light')
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
+    expect(document.documentElement.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)).toBe('monokai-pro')
     expect(document.documentElement.style.colorScheme).toBe('light')
-    expect(getAppliedAppearanceMode()).toEqual({ preference: 'light', resolved: 'light' })
+    expect(getAppliedAppearance()).toEqual({
+      preference: 'light',
+      palette: 'monokai-pro',
+      resolved: 'light',
+    })
   })
 
-  it('persists only the versioned record', () => {
+  it('persists the versioned record with both independent fields', () => {
     const storage = fakeStorage()
-    expect(persistAppearanceMode('dark', storage)).toBe(true)
-    expect(JSON.parse(storage.values.get(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({ version: 1, mode: 'dark' })
+    expect(persistAppearancePreference({ mode: 'dark', palette: 'monokai-pro' }, storage)).toBe(true)
+    expect(JSON.parse(storage.values.get(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({
+      version: 1,
+      mode: 'dark',
+      palette: 'monokai-pro',
+    })
     expect(storage.values.has('comic-pile-theme')).toBe(false)
   })
 
-  it('refuses to persist unknown modes', () => {
+  it('refuses to persist unknown modes or palettes', () => {
     const storage = fakeStorage()
-    expect(persistAppearanceMode(cast<never>('sepia'), storage)).toBe(false)
+    expect(persistAppearancePreference({ mode: cast<never>('sepia'), palette: 'night-shift' }, storage)).toBe(false)
+    expect(persistAppearancePreference({ mode: 'dark', palette: cast<never>('neon') }, storage)).toBe(false)
     expect(storage.values.size).toBe(0)
   })
 
@@ -195,9 +264,14 @@ describe('applying and persisting a choice', () => {
     storage.setItem = () => {
       throw new Error('quota')
     }
-    const selection = selectAppearanceMode('dark', storage)
-    expect(selection).toMatchObject({ mode: 'dark', resolved: 'dark', persisted: false })
+    const selection = selectAppearancePreference({ mode: 'dark', palette: 'monokai-pro' }, storage)
+    expect(selection).toMatchObject({
+      preference: { mode: 'dark', palette: 'monokai-pro' },
+      resolved: 'dark',
+      persisted: false,
+    })
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+    expect(document.documentElement.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)).toBe('monokai-pro')
   })
 })
 
@@ -208,6 +282,7 @@ describe('initializeAppearance', () => {
     localStorage.clear()
     document.documentElement.removeAttribute('data-appearance-preference')
     document.documentElement.removeAttribute('data-appearance-mode')
+    document.documentElement.removeAttribute(APPEARANCE_PALETTE_ATTRIBUTE)
   })
 
   afterEach(() => {
@@ -216,24 +291,34 @@ describe('initializeAppearance', () => {
     vi.restoreAllMocks()
   })
 
-  it('applies the stored explicit mode and ignores later OS changes', () => {
+  it('applies the stored explicit mode and palette and ignores later OS changes', () => {
     system = mockSystemColorScheme(false)
-    const storage = fakeStorage({ [APPEARANCE_STORAGE_KEY]: stored('dark') })
+    const storage = fakeStorage({
+      [APPEARANCE_STORAGE_KEY]: stored('dark', { palette: 'monokai-pro' }),
+    })
     const cleanup = initializeAppearance(storage)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+    expect(document.documentElement.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)).toBe('monokai-pro')
 
     system.setPrefersDark(true)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
     cleanup()
   })
 
-  it('follows OS changes while the preference is System', () => {
+  it('follows OS changes while System keeps the selected palette', () => {
     system = mockSystemColorScheme(false)
-    const cleanup = initializeAppearance(fakeStorage())
-    expect(getAppliedAppearanceMode()).toEqual({ preference: 'system', resolved: 'light' })
+    const cleanup = initializeAppearance(
+      fakeStorage({ [APPEARANCE_STORAGE_KEY]: stored('system', { palette: 'monokai-pro' }) }),
+    )
+    expect(getAppliedAppearance()).toEqual({
+      preference: 'system',
+      palette: 'monokai-pro',
+      resolved: 'light',
+    })
 
     system.setPrefersDark(true)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+    expect(document.documentElement.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)).toBe('monokai-pro')
 
     system.setPrefersDark(false)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
@@ -249,15 +334,19 @@ describe('initializeAppearance', () => {
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
   })
 
-  it('re-resolves when another tab changes the stored preference', () => {
+  it('re-resolves both fields when another tab changes the stored preference', () => {
     system = mockSystemColorScheme(false)
     const storage = fakeStorage()
     const cleanup = initializeAppearance(storage)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
 
-    storage.values.set(APPEARANCE_STORAGE_KEY, stored('dark'))
+    storage.values.set(APPEARANCE_STORAGE_KEY, stored('dark', { palette: 'monokai-pro' }))
     window.dispatchEvent(new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY }))
-    expect(getAppliedAppearanceMode()).toEqual({ preference: 'dark', resolved: 'dark' })
+    expect(getAppliedAppearance()).toEqual({
+      preference: 'dark',
+      palette: 'monokai-pro',
+      resolved: 'dark',
+    })
     cleanup()
   })
 })

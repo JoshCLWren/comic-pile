@@ -8,7 +8,7 @@ It is a decision guide, not a mandate to rewrite every historical class. Existin
 
 Comic Pile is a dense personal reading cockpit, not a generic SaaS dashboard. The interface should feel dark, tactile, comic-adjacent, and information-rich without becoming visually noisy. Visual identity comes from one approved semantic palette, while layout and interaction behavior remain consistent across every surface.
 
-**Night Shift is the single application-wide visual identity (#5980), rendered in an explicit Light or Dark mode (#6639).** Classic, Ink Gold, and Command Center palettes remain retired, and there is no built-in palette picker, editable palette, compatibility palette, feature flag, or `data-theme` attribute. Settings > Appearance offers **System, Light, or Dark** (System follows OS changes; explicit Light/Dark stay stable). The choice is a versioned per-browser preference (`comic-pile-appearance:v1`) applied before first paint by the synchronous same-origin `frontend/public/appearance-boot.js` script, which keeps the boot CSP-compatible with the deployed `script-src 'self'`; it is never sent to or synced from the server. Resolved mode is exposed as `data-appearance-mode` with the matching `color-scheme`.
+**Night Shift is the single application-wide visual identity (#5980), rendered in an explicit Light or Dark mode (#6639) with an independent built-in palette (#6647).** Classic, Ink Gold, and Command Center palettes remain retired, and there is no editable custom palette, compatibility palette, feature flag, or `data-theme` attribute. Settings > Appearance offers **System, Light, or Dark** (System follows OS changes; explicit Light/Dark stay stable) and a separately labeled **Palette** choice with the default **Night Shift** preset and the alternate **Monokai Pro** preset; changing one never changes the other. The default preset keeps its stable internal ID `night-shift` and its existing Dark colors and Light base. The choice is a versioned per-browser preference (`comic-pile-appearance:v1` with `mode` and `palette` fields) applied before first paint by the synchronous same-origin `frontend/public/appearance-boot.js` script, which keeps the boot CSP-compatible with the deployed `script-src 'self'`; it is never sent to or synced from the server. A mode-only or corrupt-palette record keeps its mode and resolves the default palette. Resolved mode is exposed as `data-appearance-mode` with the matching `color-scheme`, and the selected preset as `data-appearance-palette`.
 
 The approved [Night Shift prototype](../docs/design/comicpile-night-shift.html) defines the palette. Preview controls and sample comic data in that prototype are design tools, not product features.
 
@@ -315,7 +315,7 @@ When changing frontend visuals, ask in review:
 - Does optional content disappear cleanly without leaving geometry behind?
 - Does the layout reflow rather than overlap or horizontally escape?
 - Are important actions reachable at the supported viewport sizes?
-- Does the change use Night Shift semantic roles in both resolved modes (not a new palette, and no palette control beyond the shipped System/Light/Dark mode) and preserve keyboard/focus behavior?
+- Does the change use the semantic roles in both resolved modes and the selected built-in palette (not a new palette, and no palette control beyond the shipped System/Light/Dark mode plus built-in preset choice) and preserve keyboard/focus behavior?
 
 ## Migration policy
 
