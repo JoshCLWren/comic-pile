@@ -10,8 +10,11 @@
 //! Ultimate Black Panther leaves the other Ultimate series readable in order
 //! with no fabricated reads or ratings and no history touched. The projected
 //! graph is validated strictly before commit; a cycle or any other failure
-//! rolls the whole operation back. Resume removes only the exclusion rows
-//! attributable to the requested thread and restores only that thread.
+//! rolls the whole operation back. Resume restores only the requested
+//! thread and removes only the exclusion rows attributable to it; a shared
+//! volume row is retained while another owned thread carrying that volume is
+//! still excluded, so one thread's resume cannot silently re-admit a sibling
+//! series that the same stop excluded.
 
 use crate::{
     auth::AuthenticatedUser,
@@ -235,7 +238,9 @@ pub async fn stop_reading_series(
 
 /// `POST /api/v2/queue-exclusions:resumeReadingSeries` — remove the durable
 /// exclusion attributable to one exact thread and restore only that thread.
-/// List skips and history are preserved.
+/// A volume row still carried by other excluded threads is retained and
+/// reported via `volume_exclusion_retained`. List skips and history are
+/// preserved.
 pub async fn resume_reading_series(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,

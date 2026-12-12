@@ -65,8 +65,12 @@ pub struct ResumeReadingSeriesResponse {
     pub provider: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_volume_id: Option<String>,
-    /// True when several confirmed volumes make a volume row unattributable;
-    /// it is deliberately retained.
+    /// True when a matching volume row is deliberately retained: either
+    /// several confirmed volumes make it unattributable, or other owned
+    /// threads sharing the sole volume are still excluded by the stop, so
+    /// dropping the row would silently re-admit their issues. The requested
+    /// thread is still restored; the shared volume row stays until the last
+    /// excluded sibling resumes.
     pub volume_exclusion_retained: bool,
     pub restored_thread_ids: Vec<i32>,
     /// Personal list skips are never undone by resume: a skip recorded before
