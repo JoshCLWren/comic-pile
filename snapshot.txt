@@ -1,34 +1,34 @@
-utc: 2026-12-12T02:35:35Z
-uptime: 862.47s load: 0.56 0.50 0.25
+utc: 2026-12-12T02:35:51Z
+uptime: 878.83s load: 0.44 0.47 0.24
 processes: 168
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1335       11242          51        3788       14646
+Mem:           15982        1333       11243          51        3788       14648
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   60G   85G  42% /
 /dev/root       145G   60G   85G  42% /
 --- top rss (KiB, name only)
-373580 opencode.exe
-227804 Runner.Worker
-115936 provjobd6112165
-107612 Runner.Listener
-91608 opencode
+374388 opencode.exe
+227616 Runner.Worker
+116888 provjobd6112165
+107748 Runner.Listener
+89776 opencode
 80264 dockerd
 55896 php-fpm8.5
 45840 containerd
-45412 ExtHandler
+45480 ExtHandler
 36968 Daemon
 30196 networkd-dispat
 28232 opencode-pty
 21332 php-fpm8.5
 21332 php-fpm8.5
-18256 systemd-journal
+18288 systemd-journal
 --- top cpu (name only)
- 5.7 opencode.exe
- 2.4 Runner.Worker
- 0.4 Runner.Listener
+ 5.1 opencode.exe
+ 2.3 Runner.Worker
+ 0.3 Runner.Listener
  0.3 opencode
  0.3 provjobd6112165
  0.2 hv_kvp_daemon
@@ -36,8 +36,5 @@ Filesystem      Size  Used Avail Use% Mounted on
  0.1 pr/ttyS0
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-12T02:21:24+00:00 runnervm5g69j dockerd[1306]: time="2026-12-12T02:21:24.888094720Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
-2026-12-12T02:21:24+00:00 runnervm5g69j dockerd[1306]: time="2026-12-12T02:21:24.888297106Z" level=info msg="Daemon shutdown complete"
-2026-12-12T02:21:24+00:00 runnervm5g69j dockerd[1306]: time="2026-12-12T02:21:24.888325726Z" level=info msg="stopping event stream following graceful shutdown" error="context canceled" module=libcontainerd namespace=plugins.moby
 2026-12-12T02:21:25+00:00 runnervm5g69j systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
 2026-12-12T02:21:25+00:00 runnervm5g69j hosted-compute-agent[2437]: {"level":"INFO","ts":1797042085.632353,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
