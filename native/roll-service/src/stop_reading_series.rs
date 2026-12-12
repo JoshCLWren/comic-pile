@@ -271,10 +271,37 @@ pub async fn resume_reading_series(
             .filter(|row| row.volume.as_ref() == Some(key))
             .map(|row| row.id)
             .collect();
+        // A sole volume can still be shared with other owned threads that one
+        // stop call excluded together with this one. Deleting the shared
+        // volume row while a sibling thread remains status = 'excluded'
+        // would silently re-admit that sibling's issues to Roll/reimport, so
+        // retain the row (the sibling's durable exclusion) until the last
+        // excluded sibling is resumed or the caller removes it explicitly.
+        let sibling_ids: Vec<i32> = evidence
+            .iter()
+            .filter(|(thread_id, volumes)| **thread_id != request.thread_id && volumes.contains(key))
+            .map(|(thread_id, _)| *thread_id)
+            .collect();
+        let shared_excluded_siblings = if sibling_ids.is_empty() {
+            0
+        } else {
+            tx.query_one(
+                "SELECT count(*) FROM threads \
+                 WHERE user_id = $1 AND id = ANY($2::int[]) AND status = 'excluded'",
+                &[&user.id(), &sibling_ids],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get::<_, i64>(0)
+        };
         if !matched.is_empty() {
-            removed_volume = Some(key.clone());
-            removed_scopes.push("volume".to_string());
-            remove_ids.extend(matched);
+            if shared_excluded_siblings > 0 {
+                volume_exclusion_retained = true;
+            } else {
+                removed_volume = Some(key.clone());
+                removed_scopes.push("volume".to_string());
+                remove_ids.extend(matched);
+            }
         }
     } else if target_volumes.len() > 1
         && existing.iter().any(|row| {
