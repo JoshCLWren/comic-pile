@@ -122,6 +122,10 @@ function CoverImage({
       src={src}
       alt=""
       loading="lazy"
+      // Ambient mosaics are decorative: they must never compete with the
+      // primary issue artwork (Roll die, Rate cover, detail, visible Library
+      // or Queue covers), which keeps the browser default priority.
+      fetchPriority="low"
       sizes={sizes}
       onError={() => onBroken(issue.issue_id)}
       className={className}

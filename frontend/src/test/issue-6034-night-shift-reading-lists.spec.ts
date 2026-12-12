@@ -16,6 +16,10 @@ const REAL_COVER_FIXTURES = {
   '/a/uploads/scale_medium/7/72524/5331596-5980831526-RCO00.jpg': 'rco.jpg',
   '/a/uploads/scale_medium/6/66303/4623036-gaz.jpg': 'gaz.jpg',
   '/a/uploads/scale_medium/1/15696/469519-snappercarr2.jpg': 'snappercarr.jpg',
+  // Index thumbnails request the compact provider variant (#6722).
+  '/a/uploads/scale_small/7/72524/5331596-5980831526-RCO00.jpg': 'rco.jpg',
+  '/a/uploads/scale_small/6/66303/4623036-gaz.jpg': 'gaz.jpg',
+  '/a/uploads/scale_small/1/15696/469519-snappercarr2.jpg': 'snappercarr.jpg',
 } as const satisfies Record<string, string>
 
 function isCoverPath(pathname: string): pathname is keyof typeof REAL_COVER_FIXTURES {
@@ -248,6 +252,7 @@ async function mockApis(page: Page, scenario: Scenario) {
       return json({ access_token: 'issue-6034-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) return json({ items: CARDS })
+    if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
     if (path.endsWith('/cblSources')) return json(CBL_BROWSE)
     if (path.endsWith('/adoptionPreview')) return json(cblPreview())
     if (path.endsWith(':previewReadingGraph')) return json(CBL_GRAPH)
@@ -265,8 +270,18 @@ async function mockApis(page: Page, scenario: Scenario) {
     }
     if (path.endsWith('/reading-lists')) {
       return json(scenario === 'empty' ? [] : [
-        { id: 7, name: 'Justice League International / Europe', description: 'Strict Justice League sequence', mode: 'strict', issue_count: 3, updated_at: '2026-11-29T00:00:00Z' },
-        { id: 8, name: 'Fantastic Four · Early Years', description: null, mode: 'loose', issue_count: 3, updated_at: '2026-11-29T00:00:00Z' },
+        {
+          id: 7, name: 'Justice League International / Europe',
+          description: 'Strict Justice League sequence', mode: 'strict', issue_count: 3,
+          active_count: 3, read_count: 1, preview_issue_ids: [10, 20, 30],
+          updated_at: '2026-11-29T00:00:00Z',
+        },
+        {
+          id: 8, name: 'Fantastic Four · Early Years',
+          description: null, mode: 'loose', issue_count: 3,
+          active_count: 3, read_count: 1, preview_issue_ids: [10, 20, 30],
+          updated_at: '2026-11-29T00:00:00Z',
+        },
       ])
     }
     if (path.endsWith('/reading-graph')) {
@@ -298,6 +313,10 @@ test('populated Reading Lists index keeps real cover strips and semantic Night S
     localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
   })
   const page = await context.newPage()
+  const coverPaths: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/a/uploads/')) coverPaths.push(new URL(request.url()).pathname)
+  })
   await mockApis(page, 'populated')
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
@@ -309,6 +328,10 @@ test('populated Reading Lists index keeps real cover strips and semantic Night S
     ).toBeGreaterThan(0)
     await expect(page.getByText('Strict order')).toBeVisible()
     await expect(page.getByText('Loose order')).toBeVisible()
+    // The 44x66 strip requests the provider's compact variant, never full art.
+    expect(coverPaths.length).toBeGreaterThan(0)
+    expect(coverPaths.every((path) => path.includes('/scale_small/'))).toBe(true)
+    expect(coverPaths.some((path) => path.includes('/original/'))).toBe(false)
     const sampled = await page.evaluate(() => {
       const styles = getComputedStyle(document.documentElement)
       const hero = document.querySelector('[data-testid="reading-list-index-gallery"] .surface-panel')
@@ -329,6 +352,10 @@ test('populated Reading Lists index keeps real cover strips and semantic Night S
 test('strict and loose detail states keep canonical eligibility visible at every viewport', async ({ browser }) => {
   const context = await browser.newContext({ viewport: VIEWPORTS[0] })
   const page = await context.newPage()
+  const coverPaths: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/a/uploads/')) coverPaths.push(new URL(request.url()).pathname)
+  })
   await mockApis(page, 'populated')
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })

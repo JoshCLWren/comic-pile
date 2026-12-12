@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import LoadingSpinner from './LoadingSpinner'
-import { preloadCoverImage } from '../utils/coverImageSource'
+import { isCoverImageWarm, rememberLoadedCoverImage } from '../utils/coverImageSource'
 
 export interface ImageSource {
   /** `srcset` for this source variant (e.g. a WebP or AVIF transform). */
@@ -20,6 +20,13 @@ interface ImageWithLoadingProps {
   src: string
   className?: string
   loading?: 'eager' | 'lazy'
+  /**
+   * Native fetch priority for this image. Leave unset for ordinary artwork
+   * (the browser default); pass `low` for decorative ambient art so it never
+   * competes with the primary issue cover, and reserve `high` for the actual
+   * critical visible hero image.
+   */
+  fetchPriority?: 'high' | 'low' | 'auto'
   width?: number | string
   height?: number | string
   srcSet?: string
@@ -63,6 +70,13 @@ interface ImageWithLoadingProps {
  * source at runtime. Intrinsic ``width``/``height`` reserve the aspect ratio
  * up front to prevent image-driven CLS, and ``loading`` defaults to ``lazy``
  * (use ``eager`` only for the hero/LCP image).
+ *
+ * Network ownership belongs to the rendered `<img>`: the browser's native
+ * lazy scheduler and the HTTP cache decide when an offscreen cover is fetched
+ * (#6720). This component never starts a detached `Image` request on mount, so
+ * ordinary rendering cannot compete with visible artwork or bypass lazy
+ * loading. Deliberate bounded warm-ups (the Roll/Rate transition) call
+ * ``preloadCoverImage`` directly at the transition that needs them.
  */
 export default function ImageWithLoading(props: ImageWithLoadingProps) {
   // A changed source selection owns a fresh element and loading lifecycle. This
@@ -76,6 +90,7 @@ function ImageRequest({
   alt,
   className = '',
   loading = 'lazy',
+  fetchPriority,
   width,
   height,
   srcSet,
@@ -87,7 +102,10 @@ function ImageRequest({
   showSpinner = true,
   transitionDurationMs = 300,
 }: ImageWithLoadingProps) {
-  const [isLoaded, setIsLoaded] = useState(false)
+  // A revisit of an exact variant that already painted in this session starts
+  // visible: no spinner and no opacity fade over art the reader has seen
+  // (#6723). A different issue or provider variant is never warm.
+  const [isLoaded, setIsLoaded] = useState(() => isCoverImageWarm(src))
   const [hasError, setHasError] = useState(false)
   const imgRef = useRef<HTMLImageElement | null>(null)
   const loadedRequestRef = useRef<string | null>(null)
@@ -100,6 +118,9 @@ function ImageRequest({
     if (loadedRequestRef.current === request) return
     loadedRequestRef.current = request
     failedRequestRef.current = null
+    // The exact URL just rendered successfully, so a later remount can start
+    // warm without re-litigating spinner or fade.
+    rememberLoadedCoverImage(request, img)
     setIsLoaded(true)
     setHasError(false)
     onLoad?.(img)
@@ -115,13 +136,6 @@ function ImageRequest({
   }, [onError, requestOf])
 
   useEffect(() => {
-    // #6111: warm the exact URL once per session. Two surfaces rendering the
-    // same cover share one browser image load; switching variants creates a new
-    // request only when the display size genuinely requires a different one.
-    if (src) void preloadCoverImage(src)
-  }, [src])
-
-  useEffect(() => {
     // A complete image with intrinsic dimensions is a cache-hit success. A lazy
     // image can be complete with zero width while deferred, so only a real error
     // event may settle that zero-width state as a failure.
@@ -135,6 +149,7 @@ function ImageRequest({
     src,
     alt,
     loading,
+    fetchPriority,
     width,
     height,
     srcSet,
