@@ -1,18 +1,19 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useCreatorComparison } from '../hooks/useCreatorComparison'
-import { creatorComparisonApi } from '../services/creatorComparisonApi'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+import type { LedgerResponse } from '../test/network-budget/requestLedger'
 import type { CreatorComparisonResponse } from '../types/index'
 
-vi.mock('../services/creatorComparisonApi', () => ({
-  creatorComparisonApi: {
-    getComparison: vi.fn(),
-  },
-}))
+const COMPARE = 'GET /api/v2/creators/compare'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let answer: LedgerResponse
 
-const mockedGetComparison = vi.mocked(creatorComparisonApi.getComparison)
+const comparisonReads = () => ledger.requests().filter(request => `${request.method} ${request.path}` === COMPARE)
 
 const COMPLETE_COVERAGE = {
   rated_issues_total: 4,
@@ -42,8 +43,12 @@ function createWrapper() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  mockedGetComparison.mockResolvedValue(makeResponse())
+  answer = { data: makeResponse() }
+  ledger = installNetworkLedger(api, { handlers: { [COMPARE]: () => answer } })
+})
+
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
 })
 
 describe('useCreatorComparison', () => {
@@ -54,8 +59,8 @@ describe('useCreatorComparison', () => {
     )
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
-    expect(mockedGetComparison).toHaveBeenCalledTimes(1)
-    expect(mockedGetComparison).toHaveBeenCalledWith(['creator:12', 'creator:7'])
+    expect(comparisonReads()).toHaveLength(1)
+    expect(comparisonReads()[0]!.query).toEqual({ keys: ['creator:12,creator:7'] })
     expect(result.current.data?.coverage).toEqual(COMPLETE_COVERAGE)
     expect(result.current.isError).toBe(false)
   })
@@ -66,7 +71,7 @@ describe('useCreatorComparison', () => {
     renderHook(() => useCreatorComparison(['creator:7']), { wrapper: createWrapper() })
 
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(mockedGetComparison).not.toHaveBeenCalled()
+    expect(comparisonReads()).toHaveLength(0)
   })
 
   it('does not fetch beyond the four-creator bound', async () => {
@@ -77,11 +82,11 @@ describe('useCreatorComparison', () => {
     )
 
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(mockedGetComparison).not.toHaveBeenCalled()
+    expect(comparisonReads()).toHaveLength(0)
   })
 
   it('exposes a failed comparison without data', async () => {
-    mockedGetComparison.mockRejectedValue(new Error('boom'))
+    answer = { status: 500, data: { detail: 'boom' } }
 
     const { result } = renderHook(() => useCreatorComparison(['creator:7', 'creator:12']), {
       wrapper: createWrapper(),

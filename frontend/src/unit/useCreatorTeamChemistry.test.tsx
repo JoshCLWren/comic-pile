@@ -1,18 +1,17 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useCreatorTeamChemistry } from '../hooks/useCreatorTeamChemistry'
-import { creatorTeamChemistryApi } from '../services/creatorTeamChemistryApi'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import type { CreatorTeamChemistryResponse } from '../types/index'
 
-vi.mock('../services/creatorTeamChemistryApi', () => ({
-  creatorTeamChemistryApi: {
-    getChemistry: vi.fn(),
-  },
-}))
+const CHEMISTRY = 'GET /api/v2/creators/team-chemistry'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
-const mockedGetChemistry = vi.mocked(creatorTeamChemistryApi.getChemistry)
+const chemistryReads = () => ledger.requests().filter(request => `${request.method} ${request.path}` === CHEMISTRY)
 
 function makeResponse(): CreatorTeamChemistryResponse {
   return {
@@ -36,8 +35,11 @@ function createWrapper() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  mockedGetChemistry.mockResolvedValue(makeResponse())
+  ledger = installNetworkLedger(api, { handlers: { [CHEMISTRY]: () => ({ data: makeResponse() }) } })
+})
+
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
 })
 
 describe('useCreatorTeamChemistry', () => {
@@ -47,7 +49,7 @@ describe('useCreatorTeamChemistry', () => {
     })
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
-    expect(mockedGetChemistry).toHaveBeenCalledTimes(1)
+    expect(chemistryReads()).toHaveLength(1)
     expect(result.current.data?.min_shared_team_sample).toBe(3)
     expect(result.current.isError).toBe(false)
   })
@@ -58,6 +60,6 @@ describe('useCreatorTeamChemistry', () => {
     })
 
     expect(result.current.isPending).toBe(true)
-    expect(mockedGetChemistry).not.toHaveBeenCalled()
+    expect(chemistryReads()).toHaveLength(0)
   })
 })
