@@ -238,6 +238,14 @@ export function ReadingListReader({
             </div>
           </div>
         </div>
+        {/* Jumps only move the exact selected issue id; announcing the result keeps
+            keyboard and screen-reader focus anchored to the new position without
+            scrolling the page or stealing focus. */}
+        <p role="status" className="sr-only" data-testid="reading-list-transit-announcer">
+          {selectedEntry
+            ? `Position ${selectedEntry.position} of ${entries.length} selected: ${selectedEntry.series_name} #${selectedEntry.issue_number}`
+            : ''}
+        </p>
         {selectedEntry && (
           <section
             aria-label="Selected issue"
