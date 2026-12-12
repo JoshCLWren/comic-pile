@@ -1,23 +1,28 @@
 import { useMemo, useState } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { customCBLApi, type ReadingListReader as ReadingListView } from '../../services/api-custom-cbl'
+import { customCBLApi } from '../../services/api-custom-cbl'
 import { queryKeys } from '../../query/queryKeys'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import { ReadingListCoverStrip } from './ReadingListCoverStrip'
 
 /**
- * Reader/cover hydration budget per page. The saved-list collection itself is
- * always fully available for search and paging; only the currently visible
- * page pays for reader projections and cover cards (#6198).
+ * Cover/progress hydration budget per page. The saved-list collection itself
+ * is always fully available for search and paging; only the visible page's
+ * bounded preview ids pay for cover cards (#6198, #6721).
  */
 const INDEX_PAGE_SIZE = 6
 
 /**
  * Night Shift Reading Lists index: real owned lists with real cover art and
- * progress. One summary request, at most six bounded reader requests per page,
- * and one shared issue-card batch cover the visible gallery. Search and
- * pagination always operate on the whole owned collection.
+ * progress.
+ *
+ * The collection read is the only per-list request: the server returns exact
+ * progress counts and the first five authored issue ids in one owner-scoped,
+ * set-based projection. The gallery never opens full readers, never loads a
+ * list's eligibility graph, and never hydrates entries it will not display.
+ * One bounded issue-card batch covers at most 30 preview ids across the visible
+ * page. Search and pagination always operate on the whole owned collection.
  */
 export function ReadingListIndexGallery() {
   const [search, setSearch] = useState('')
@@ -40,34 +45,14 @@ export function ReadingListIndexGallery() {
     () => filteredLists.slice(pageStart, pageStart + INDEX_PAGE_SIZE),
     [filteredLists, pageStart],
   )
-  const readerQueries = useQueries({
-    queries: visibleLists.map((list) => ({
-      queryKey: queryKeys.customCBLs.reader(list.id),
-      queryFn: () => customCBLApi.getReader(list.id),
-      enabled: listsQuery.isSuccess,
-      staleTime: 30_000,
-    })),
-  })
-  const readersById = useMemo(() => {
-    const byId = new Map<number, ReadingListView>()
-    readerQueries.forEach((query, index) => {
-      const list = visibleLists[index]
-      if (query.data && list) byId.set(list.id, query.data)
-    })
-    return byId
-  }, [readerQueries, visibleLists])
-  const issueIds = useMemo(
+  const previewIssueIds = useMemo(
     () =>
-      [...new Set(
-        [...readersById.values()].flatMap((reader) =>
-          (reader.entries ?? []).map((entry) => entry.issue_id),
-        ),
-      )]
+      [...new Set(visibleLists.flatMap((list) => list.preview_issue_ids ?? []))]
         .filter((id) => Number.isInteger(id) && id > 0)
         .sort((a, b) => a - b),
-    [readersById],
+    [visibleLists],
   )
-  const cardsQuery = useIssueCards(issueIds)
+  const cardsQuery = useIssueCards(previewIssueIds)
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
   if (listsQuery.isPending) {
@@ -150,23 +135,21 @@ export function ReadingListIndexGallery() {
       ) : (
         <>
           <ul id="reading-list-results" className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {visibleLists.map((list, index) => {
-              const readerQuery = readerQueries[index]
-              const reader = readersById.get(list.id)
-              const entries = reader?.entries ?? []
-              const active = entries.filter((entry) => !entry.skipped)
-              const readCount = active.filter((entry) => entry.status === 'read').length
-              const total = entries.length > 0 ? active.length : list.issue_count
+            {visibleLists.map((list) => {
+              const summaryReady =
+                typeof list.active_count === 'number' && typeof list.read_count === 'number'
+              // Same rules the full reader applies: skipped entries leave the
+              // denominator, and an all-skipped list reports no active issues.
+              const total = summaryReady && list.issue_count > 0 ? list.active_count ?? 0 : 0
+              const readCount = summaryReady ? list.read_count ?? 0 : 0
               const percent = total > 0 ? Math.round((readCount / total) * 100) : 0
-              const progressLabel = readerQuery?.isPending
-                ? 'Loading progress…'
-                : readerQuery?.isError
-                  ? 'Progress unavailable'
-                  : total > 0
-                    ? `${readCount} / ${total} read`
-                    : entries.length > 0
-                      ? 'No active issues'
-                      : 'No issues yet'
+              const progressLabel = !summaryReady
+                ? 'Progress unavailable'
+                : total > 0
+                  ? `${readCount} / ${total} read`
+                  : list.issue_count > 0
+                    ? 'No active issues'
+                    : 'No issues yet'
               return (
                 <li key={list.id}>
                   <Link
@@ -174,7 +157,7 @@ export function ReadingListIndexGallery() {
                     className="surface-panel block h-full rounded-xl p-3 hover:bg-[var(--theme-bg-hover)] md:p-4"
                   >
                     <ReadingListCoverStrip
-                      issueIds={entries.map((entry) => entry.issue_id)}
+                      issueIds={list.preview_issue_ids ?? []}
                       cardsByIssue={cardsByIssue}
                       label={`Covers in ${list.name}`}
                     />
@@ -187,7 +170,7 @@ export function ReadingListIndexGallery() {
                     <p className="mt-1 line-clamp-2 text-xs text-[var(--theme-text-muted)]">
                       {list.description ?? 'Saved Reading List'}
                     </p>
-                    {reader && total > 0 ? (
+                    {summaryReady && total > 0 ? (
                       <div
                         role="progressbar"
                         aria-label={`${list.name} progress`}
