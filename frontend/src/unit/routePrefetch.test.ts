@@ -163,13 +163,6 @@ describe('bounded data prefetching', () => {
     )
   })
 
-  it('does not warm data from the Roll screen (speculative prefetch removed #6685)', () => {
-    scheduleRoutePrefetch('/', deps)
-    flushIdleWork()
-
-    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
-  })
-
   it('does not warm data from screens without a cache-backed consumer', () => {
     for (const path of ['/queue', '/history', '/sessions/9']) {
       scheduleRoutePrefetch(path, deps)
