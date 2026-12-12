@@ -414,26 +414,6 @@ use std::collections::{HashMap, HashSet};
 pub struct CblSourceComparisonRequest {
     pub comicvine_issue_ids: Vec<String>,
 }
-
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct CblSourceComparisonMatch {
-    pub list_id: i32,
-    pub list_name: String,
-    pub source_path: String,
-    pub source_repository: String,
-    pub source_ref: String,
-    pub revision_sha: String,
-    pub declared_issue_count: Option<i32>,
-    pub entries_total: i32,
-    pub distinct_source_issues: i32,
-    pub matched_input_count: i32,
-    pub input_total: i32,
-    pub matched_occurrence_count: i32,
-    pub duplicate_match_count: i32,
-    pub source_only_issue_count: i32,
-    pub input_coverage_percentage: i32,
-    pub source_coverage_percentage: i32,
-    pub order_status: String,
     pub order_pair_count: i32,
     pub order_disagreement_count: i32,
     pub matched_input_ids: Vec<String>,
@@ -457,48 +437,6 @@ pub struct CompareQueryParams {
 
 fn normalize_comparison_ids(raw: Vec<String>) -> Result<Vec<String>, Vec<ValidationErrorItem>> {
     // Mirrors Pydantic field_validator normalize_issue_ids for CBLSourceComparisonRequest
-    let mut normalized = Vec::new();
-    let mut seen = HashSet::new();
-    for v in raw {
-        let issue_id = v.trim().to_string();
-        if issue_id.is_empty() {
-            return Err(vec![ValidationErrorItem {
-                error_type: "value_error".to_string(),
-                loc: vec!["body".to_string(), "comicvine_issue_ids".to_string()],
-                msg: "Value error, comicvine_issue_ids must not contain blank values".to_string(),
-                input: JsonValue::Array(vec![]),
-                ctx: Some(serde_json::json!({"error": {}})),
-            }]);
-        }
-        if issue_id.chars().count() > 100 {
-            return Err(vec![ValidationErrorItem {
-                error_type: "value_error".to_string(),
-                loc: vec!["body".to_string(), "comicvine_issue_ids".to_string()],
-                msg: "Value error, comicvine_issue_ids entries must be at most 100 characters"
-                    .to_string(),
-                input: JsonValue::Array(vec![]),
-                ctx: Some(serde_json::json!({"error": {}})),
-            }]);
-        }
-        if seen.insert(issue_id.clone()) {
-            normalized.push(issue_id);
-        }
-    }
-    Ok(normalized)
-}
-
-/// Shared implementation behind the canonical v2 CBL source comparison custom
-/// method (`POST /api/v2/cblSources:compare`, #6499). Validates the request,
-/// then reuses `compute_source_comparison`.
-///
-/// The v1 `POST /api/v1/issue-identity/cbl-sources/compare` alias was retired
-/// in #6502; only this shared implementation remains, reached from the v2
-/// handler in `cbl_sources_v2::compare`.
-#[instrument(skip(state, payload))]
-pub(crate) async fn compare_cbl_sources_shared(
-    state: Arc<AppState>,
-    params: CompareQueryParams,
-    payload: CblSourceComparisonRequest,
 ) -> Result<CblSourceComparisonResponse, IdentityError> {
     let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
