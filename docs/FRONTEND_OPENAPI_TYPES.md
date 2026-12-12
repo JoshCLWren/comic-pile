@@ -9,7 +9,7 @@ Comic Pile generates frontend transport types from one committed OpenAPI snapsho
 - `native/contracts/v2-runtime.openapi.json` — aggregate declared native v2 operations.
 - `native/contracts/same-path-runtime.openapi.json` — native operations retaining v1/unversioned paths.
 - `native/contracts/python-legacy.openapi.json` — frozen compatibility DTO input; no Python runtime remains.
-- `frontend/src/generated/openapi.ts` and `nativeV2Client.ts` — types and thin typed request methods derived from the snapshot.
+- `frontend/src/generated/openapi.ts` and `frontend/src/generated/nativeV2Client.ts` — types and thin typed request methods derived from the snapshot.
 
 The shared service layer still owns authentication refresh, CSRF, retries, compatibility routes, and frontend-specific request composition. Do not replace `HttpClient` with a generated transport.
 

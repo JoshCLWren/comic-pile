@@ -5,7 +5,7 @@ This directory contains reusable development/operations tooling, Python reposito
 ## Current reusable tools
 
 - PostgreSQL backup/loopback-only restore: `backup_postgres.sh`, `restore_postgres.sh`
-- OpenAPI snapshot generation (Node): `export_openapi_schema.mjs`, `check_openapi_snapshot.mjs`; the Node-only type/client generator lives in `frontend/scripts/generate-api-types.mjs`
+- OpenAPI snapshot generation (Node): `scripts/export_openapi_schema.mjs`, `scripts/check_openapi_snapshot.mjs`; the Node-only type/client generator lives in `frontend/scripts/generate-api-types.mjs`
 - Route generation/burndown (Node): `generate_route_burndown.mjs`, `generate_vercel_routes.mjs`
 - Local/browser-test ingress and inventory selection: `e2e_native_ingress.py`, `e2e_regression_select.py`
 - Native E2E/CI, lint, monitoring, and repository-contract helpers
