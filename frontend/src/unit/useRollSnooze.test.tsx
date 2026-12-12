@@ -6,11 +6,14 @@ import type { SnoozeMutationOutcome } from '../hooks/useSnooze'
 import type { RatingThread } from '../pages/RollPage/types'
 import type { RollResponse } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
-import { cast } from '../utils/cast'
 import {
+  clearRollPendingSelection,
   readRollPendingSelection,
   useRollPendingSelectionController,
+  writeRollPendingSelection,
 } from '../state/rollPendingSelection'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 
 function ratingThread(id: number): RatingThread {
   return {
@@ -253,21 +256,28 @@ describe('useRollSnooze', () => {
     expect(refetchBootstrap).not.toHaveBeenCalled()
   })
 
-  it('reconciles a committed Roll Again when both responses are lost', async () => {
+  function renderLostReroll(nextLastRollThreadId: number | null) {
     const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
       code: 'ECONNABORTED',
     })
     const reroll = vi.fn().mockRejectedValue(timeout)
-    const active_thread = ratingThread(9)
-    // SAFETY: only the pending identity, result and active-thread metadata are read by this recovery fixture.
-    const reconciled = cast<RollBootstrapResponse>({
-      pending_thread_id: 9,
-      last_rolled_result: 1,
-      active_thread,
+    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
+    const priorRoll = { thread_id: 7, issue_id: 70, issue_number: '1', result: 3, die: 6, rolled_at: '2026-12-11T10:00:00.000Z' }
+    queryClient.setQueryData(queryKeys.roll.dieState(), { die: 6, ladder: [4, 6, 8], default_die: 6, last_roll: priorRoll })
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(async (filters) => {
+      // The scoped die-state refetch reports the newest roll event.
+      if (nextLastRollThreadId !== null && filters?.queryKey?.[1] === 'die-state') {
+        queryClient.setQueryData(queryKeys.roll.dieState(), {
+          die: 8,
+          ladder: [4, 6, 8],
+          default_die: 6,
+          last_roll: { ...priorRoll, thread_id: nextLastRollThreadId, rolled_at: '2026-12-11T10:05:00.000Z' },
+        })
+      }
     })
-    const refetchBootstrap = vi.fn().mockResolvedValue(reconciled)
     const enterRatingView = vi.fn().mockResolvedValue(undefined)
-    const { result } = renderHook(() => {
+    writeRollPendingSelection(null, { threadId: 7, issueId: 70, title: 'Passed series', result: 3 })
+    const rendered = renderHook(() => {
       const state = useRollPageState()
       const pendingSelection = useRollPendingSelectionController(null)
       const snooze = useRollSnooze({
@@ -281,28 +291,57 @@ describe('useRollSnooze', () => {
       })
       return { state, snooze }
     })
-
     act(() => {
-      result.current.state.setActiveRatingThread(ratingThread(7))
-      result.current.state.setIsRatingView(true)
+      rendered.result.current.state.setActiveRatingThread(ratingThread(7))
+      rendered.result.current.state.setIsRatingView(true)
     })
+    const cleanup = () => {
+      invalidateSpy.mockRestore()
+      queryClient.removeQueries({ queryKey: queryKeys.roll.dieState() })
+      clearRollPendingSelection(null)
+    }
+    return { ...rendered, reroll, refetchBootstrap, invalidateSpy, enterRatingView, cleanup }
+  }
 
-    await act(async () => {
-      await result.current.snooze.handleReroll()
-    })
+  it('reconciles a committed Roll Again when both responses are lost', async () => {
+    const lost = renderLostReroll(9)
+    try {
+      await act(async () => {
+        await lost.result.current.snooze.handleReroll()
+      })
 
-    expect(reroll).toHaveBeenCalledWith(7)
-    expect(refetchBootstrap).toHaveBeenCalledTimes(2)
-    expect(globalThis.document.cookie).toContain('%5B7%5D')
-    // Recovery seeds the browser selection (#6493) and the rating view opens
-    // from that stored snapshot, not from Bootstrap fields in this hook.
-    expect(readRollPendingSelection(null)).toMatchObject({ threadId: 9, title: 'Series 9' })
-    expect(enterRatingView).toHaveBeenCalledWith(
-      9,
-      1,
-      expect.objectContaining({ id: 9, title: 'Series 9' }),
-    )
-    expect(result.current.state.errorMessage).toBe('')
+      expect(lost.reroll).toHaveBeenCalledWith(7)
+      // Recovery refetches scoped resources (no bootstrap endpoint).
+      expect(lost.invalidateSpy).toHaveBeenCalledWith(
+        { queryKey: queryKeys.roll.dieState(), exact: true },
+        { throwOnError: true },
+      )
+      expect(lost.invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
+      expect(lost.refetchBootstrap).not.toHaveBeenCalled()
+      expect(globalThis.document.cookie).toContain('%5B7%5D')
+      // The stored selection named the passed series; it is cleared, not reopened.
+      expect(readRollPendingSelection(null)).toBeNull()
+      expect(lost.enterRatingView).not.toHaveBeenCalled()
+      expect(lost.result.current.state.isRatingView).toBe(false)
+      expect(lost.result.current.state.errorMessage).toBe('')
+    } finally {
+      lost.cleanup()
+    }
+  })
+
+  it('keeps the selection and reports the failure when no new roll event proves the lost Roll Again', async () => {
+    const lost = renderLostReroll(null)
+    try {
+      await act(async () => {
+        await lost.result.current.snooze.handleReroll()
+      })
+
+      expect(globalThis.document.cookie).not.toContain('%5B7%5D')
+      expect(readRollPendingSelection(null)?.threadId).toBe(7)
+      expect(lost.result.current.state.errorMessage).not.toBe('')
+    } finally {
+      lost.cleanup()
+    }
   })
 
   it('unsnoozes through the mutation, which owns the refresh', async () => {

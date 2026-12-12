@@ -4,6 +4,7 @@ import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import type { IssueCard } from '../services/issueCardsApi'
 import { ReadingPlanRecovery } from '../components/ReadingPlanRecovery'
+import { ReadingListAuthoritySection } from '../components/ReadingListAuthoritySection'
 import { getApiErrorDetail, getApiErrorStatus } from '../utils/apiError'
 import ContainerQueueActions from '../components/ContainerQueueActions'
 import { useMemo, useState } from 'react'
@@ -509,6 +510,8 @@ export default function ReadingPlanDetailPage() {
           </ul>
         </section>
       )}
+
+      {view.reading_list_id != null && <ReadingListAuthoritySection planId={planId} readingListId={view.reading_list_id} initiallyOpen={searchParams.get('relink') === '1'} onRecovered={() => void readerQuery.refetch()} />}
 
       {followsReadingList ? (
         <section aria-label="Add reading material" className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4">

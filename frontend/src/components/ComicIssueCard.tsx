@@ -10,6 +10,9 @@ import type { IssueIdentityResponse } from '../services/api-comicvine'
 import { getApiErrorDetail } from '../utils/apiError'
 import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 import { DIRECT_RATING_DEFAULT } from './comicIssueRatingScale'
+import { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
+
+export { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 
 /** Responsive presentation variants of one underlying card implementation. */
 export type ComicIssueCardVariant = 'compact' | 'standard' | 'featured'
@@ -228,57 +231,6 @@ export function ComicIssueAvailability({ advisory }: { advisory: string | null |
  * render this control; the die/queue consequence copy stays in DecisionCard
  * so manual mode never promises Roll-only effects.
  */
-export function ComicIssueRatingSlider({
-  value,
-  onChange,
-  disabled = false,
-  inputId = 'comic-issue-rating-input',
-  valueId = 'comic-issue-rating-value',
-  describedBy,
-  showScaleNote = true,
-  showValue = true,
-}: {
-  value: number
-  onChange: (value: string) => void
-  disabled?: boolean
-  inputId?: string
-  valueId?: string
-  /** Overrides the default "value" description for hosts with richer context. */
-  describedBy?: string
-  showScaleNote?: boolean
-  /** Hosts that render their own big rating readout set this to false. */
-  showValue?: boolean
-}) {
-  const fillPct = Math.min(100, Math.max(0, ((value - 0.5) / (5.0 - 0.5)) * 100))
-  const resolvedDescribedBy = describedBy ?? (showValue ? valueId : undefined)
-  return (
-    <div className="min-w-0 flex-1 space-y-1">
-      {showValue && (
-        <p className="text-3xl font-black leading-none text-[var(--theme-personal-accent)]" id={valueId}>
-          {value.toFixed(1)}
-        </p>
-      )}
-      <input
-        type="range"
-        id={inputId}
-        name="rating"
-        min="0.5"
-        max="5.0"
-        step="0.5"
-        value={value}
-        disabled={disabled}
-        className="rating-slider h-4 w-full disabled:opacity-50"
-        // SAFETY: the custom property is read by the slider fill gradient, not by React's CSSProperties
-        style={{ '--slider-fill': `${fillPct}%` } as CSSProperties}
-        aria-label="Rating from 0.5 to 5.0 in steps of 0.5"
-        aria-describedby={resolvedDescribedBy}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {showScaleNote && <p className="text-[11px] text-[var(--theme-text-dim)]">0.5 – 5.0 in half steps</p>}
-    </div>
-  )
-}
-
 export interface ComicIssueCardProps {
   /** Canonical owned issue id — every surface of this card refers to it. */
   issueId: number

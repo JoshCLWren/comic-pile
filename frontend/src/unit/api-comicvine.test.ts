@@ -67,6 +67,14 @@ describe('comicVineApi native v2 provider reads (#4835)', () => {
     })
   })
 
+  it('adds the owned issue context only when ranking candidates (#6348)', async () => {
+    await comicVineApi.searchSeries('Saga', 10, 0, 43)
+
+    expect(get).toHaveBeenCalledWith('/v2/comicvine/search/series', {
+      params: { q: 'Saga', limit: 10, offset: 0, issue_id: 43 },
+    })
+  })
+
   it('gives the roster-backed resolve and series-issues reads a budget above the 50s server deadline', async () => {
     await comicVineApi.resolveIdentity('https://comicvine.gamespot.com/saga/4050-9/')
     await comicVineApi.getSeriesIssues(9, 'Saga')

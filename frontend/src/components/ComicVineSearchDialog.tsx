@@ -2,12 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Modal from './Modal'
 import { comicVineApi } from '../services/api-comicvine'
 import type {
+  ComicVineDiscoveryExplanation,
   ComicVineSeriesResult,
   ComicVineIssueCandidate,
   ComicVineResolveResponse,
   ComicVineResolvedIssue,
 } from '../services/api-comicvine'
 import ImageWithLoading from './ImageWithLoading'
+import ComicVineSeriesResults, {
+  ComicVineDiscoveryNotice,
+  ComicVineSelectedSeriesEvidence,
+} from './ComicVineSeriesResults'
 import SiblingSeriesMappingOffer from './SiblingSeriesMappingOffer'
 import { LatestRequestGuard, type LoadPhase, type RequestTicket } from '../utils/latestRequest'
 import {
@@ -18,7 +23,6 @@ import {
   isComicVineUrlLike,
   mergeSeriesResults,
   paginationFromResponse,
-  seriesAccessibleName,
   seriesMetaText,
   stripParenthesizedYears,
   type SeriesPagination,
@@ -81,6 +85,7 @@ export default function ComicVineSearchDialog({
   const [isConfirming, setIsConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [siblingScope, setSiblingScope] = useState<SiblingScope | null>(null)
+  const [discovery, setDiscovery] = useState<ComicVineDiscoveryExplanation | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const alias = issueNumberAlias?.trim()
@@ -136,10 +141,21 @@ export default function ComicVineSearchDialog({
       setIssuesPhase('idle')
       setError(null)
       setSiblingScope(null)
+      setDiscovery(null)
     }
   }, [isOpen, threadTitle])
 
   const hasAutoSearchedRef = useRef(false)
+
+  // With an owned issue, the backend ranks candidates by explainable evidence
+  // (#6348). Without one the route stays a plain provider search.
+  const requestSeriesSearch = useCallback(
+    (searchQuery: string, offset: number) =>
+      issueId
+        ? comicVineApi.searchSeries(searchQuery, SEARCH_PAGE_SIZE, offset, issueId)
+        : comicVineApi.searchSeries(searchQuery, SEARCH_PAGE_SIZE, offset),
+    [issueId],
+  )
 
   const handlePlainSearch = useCallback(
     async (searchQuery: string, offset = 0, append = false) => {
@@ -150,20 +166,23 @@ export default function ComicVineSearchDialog({
       if (!append) {
         setSeriesResults([])
         setPagination(EMPTY_PAGINATION)
+        setDiscovery(null)
       }
       try {
-        const response = await comicVineApi.searchSeries(searchQuery, SEARCH_PAGE_SIZE, offset)
+        const response = await requestSeriesSearch(searchQuery, offset)
         if (!requestsRef.current.isCurrent(requestId)) return
         setSeriesResults((previous) =>
           append ? mergeSeriesResults(previous, response.results) : response.results,
         )
         setPagination(paginationFromResponse(response))
+        setDiscovery((previous) => (append ? previous : response.discovery ?? null))
         setSearchPhase('ready')
       } catch {
         if (!requestsRef.current.isCurrent(requestId)) return
         setError(SEARCH_ERROR_MESSAGE)
         setSeriesResults([])
         setPagination(EMPTY_PAGINATION)
+        setDiscovery(null)
         setSearchPhase('error')
       } finally {
         if (requestsRef.current.isCurrent(requestId)) {
@@ -171,7 +190,7 @@ export default function ComicVineSearchDialog({
         }
       }
     },
-    [],
+    [requestSeriesSearch],
   )
 
   const handleDirectResolution = useCallback(
@@ -261,6 +280,7 @@ export default function ComicVineSearchDialog({
           // the new one's spinner (#3448).
           setSeriesResults([])
           setPagination(EMPTY_PAGINATION)
+          setDiscovery(null)
         }
         // Enter and Retry reach here directly (bypassing handleQueryChange's debounce), so we
         // must set the loading phase here so the spinner shows while ComicVine answers.
@@ -277,7 +297,7 @@ export default function ComicVineSearchDialog({
           searchingRef.current = false
           return
         }
-        const response = await comicVineApi.searchSeries(trimmed, SEARCH_PAGE_SIZE, offset)
+        const response = await requestSeriesSearch(trimmed, offset)
         if (!requestsRef.current.isCurrent(requestId)) {
           searchingRef.current = false
           return
@@ -290,6 +310,7 @@ export default function ComicVineSearchDialog({
           append ? mergeSeriesResults(previous, response.results) : response.results,
         )
         setPagination(paginationFromResponse(response))
+        setDiscovery((previous) => (append ? previous : response.discovery ?? null))
         setSearchPhase('ready')
       } catch {
         if (!requestsRef.current.isCurrent(requestId)) {
@@ -299,6 +320,7 @@ export default function ComicVineSearchDialog({
         setError(SEARCH_ERROR_MESSAGE)
         setSeriesResults([])
         setPagination(EMPTY_PAGINATION)
+        setDiscovery(null)
         setSearchPhase('error')
       } finally {
         if (requestsRef.current.isCurrent(requestId)) {
@@ -306,7 +328,7 @@ export default function ComicVineSearchDialog({
         }
       }
     },
-    [handleDirectResolution],
+    [handleDirectResolution, requestSeriesSearch],
   )
 
   useEffect(() => {
@@ -540,48 +562,14 @@ export default function ComicVineSearchDialog({
             <p className="text-xs text-[var(--theme-text-dim)]" data-testid="comicvine-resolve-hint">
               You can also paste a ComicVine issue or volume URL (comicvine.gamespot.com) to skip searching.
             </p>
-            {seriesResults.length > 0 && (
-              <div className="space-y-2 max-h-96 overflow-y-auto overscroll-contain">
-                {seriesResults.map((series) => (
-                  <button
-                    key={series.comicvine_volume_id}
-                    type="button"
-                    onClick={() => handleSelectSeries(series)}
-                    aria-label={seriesAccessibleName(series)}
-                    className="w-full text-left p-3 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 hover:border-[var(--theme-comic-accent)]/50 hover:bg-[var(--theme-bg-hover)] transition group"
-                  >
-                    <div className="flex items-start gap-3">
-                      {series.image_url && (
-                        <ImageWithLoading
-                          src={series.image_url}
-                          alt=""
-                          className="w-10 h-14 object-cover rounded-lg shrink-0"
-                        />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-[var(--theme-text-primary)] group-hover:text-[var(--theme-comic-accent)] transition truncate">
-                          {series.name}
-                        </p>
-                        <p className="text-sm font-medium text-[var(--theme-text-primary)]">
-                          {seriesMetaText(series)}
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-                ))}
-                {pagination.hasMore && pagination.nextOffset !== null && (
-                  <button
-                    type="button"
-                    onClick={handleLoadMore}
-                    disabled={searchLoading}
-                    data-testid="comicvine-load-more"
-                    className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 hover:border-[var(--theme-comic-accent)]/50 hover:bg-[var(--theme-bg-hover)] transition disabled:opacity-50"
-                  >
-                    {searchLoading ? 'Loading...' : 'Load more'}
-                  </button>
-                )}
-              </div>
-            )}
+            <ComicVineDiscoveryNotice discovery={discovery} seriesResults={seriesResults} />
+            <ComicVineSeriesResults
+              seriesResults={seriesResults}
+              pagination={pagination}
+              searchLoading={searchLoading}
+              onSelectSeries={handleSelectSeries}
+              onLoadMore={handleLoadMore}
+            />
             {!query.trim() && (
               <p className="text-sm text-[var(--theme-text-muted)] text-center py-4">
                 Type a series name to search ComicVine
@@ -628,6 +616,7 @@ export default function ComicVineSearchDialog({
                 {seriesMetaText(selectedSeries) && ` (${seriesMetaText(selectedSeries)})`}
               </span>
             </div>
+            <ComicVineSelectedSeriesEvidence series={selectedSeries} />
             {issueNumber && (
               <p
                 className="text-sm text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/40 rounded-lg px-3 py-2"

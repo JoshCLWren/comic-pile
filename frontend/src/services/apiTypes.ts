@@ -24,7 +24,6 @@ export interface RollApi {
 export interface ProtectedRollMutationApi {
   rate: (data: RatePayload) => Promise<RateResponsePayload>
   snooze: (expectedPendingThreadId?: number) => Promise<SnoozeSessionResponse>
-  bootstrap: () => Promise<RollBootstrapResponse>
 }
 
 export interface RollBootstrapApi {

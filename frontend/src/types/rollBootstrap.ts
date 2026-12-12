@@ -1,11 +1,8 @@
 import type {
   RollLastReadPayload,
-  SessionMode,
   SessionThread,
 } from './index'
 import type { Tag } from '../services/api-tags'
-
-export type { SessionMode, SessionModeCorrectionGuidance } from './index'
 
 /**
  * Why the Roll pool has no in-play faces. One minimal reason derived from the
@@ -123,11 +120,14 @@ export function rollBootstrapPendingThreadId(
 
 /** Bounded bootstrap payload for the Roll initial render. */
 export interface RollBootstrapResponse {
-  session_id: number
   user_id: number
+  /**
+   * Owner of the latest rating's undo snapshots (#3194). Not a Roll UI or
+   * reading-session field (#6497); only rating Undo reads it, until #6498.
+   */
+  session_id?: number
   pending_thread_id: number | null
   last_rolled_result: number | null
-  session_mode: SessionMode
   active_thread: SessionThread | null
   roll_recovery?: RollRecoveryInfo | null
   roll_pool: RollBootstrapThread[]
