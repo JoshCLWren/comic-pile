@@ -2,8 +2,8 @@
 //!
 //! The public operations are owned by Reading Lists:
 //!
-//! * `GET /api/v2/releases/sync/status`
-//! * `POST /api/v2/releases/sync/runs`
+//! * `GET /api/v2/releases:syncStatus`
+//! * `POST /api/v2/releases:sync`
 //!
 //! Status is a direct read of persisted release-source state. The sync POST
 //! mirrors the user-triggered `sync_released_issues` behavior: evaluate only

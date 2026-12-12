@@ -299,7 +299,7 @@ mod tests {
         let item = document
             .paths
             .paths
-            .get("/api/v2/releases/sync/status")
+            .get("/api/v2/releases:syncStatus")
             .expect("canonical release-sync status operation");
         let operation = item.get.as_ref().expect("GET status operation");
         assert_eq!(operation.operation_id.as_deref(), Some("release_sync_status"));

@@ -589,8 +589,8 @@ mod tests {
             "/api/v2/releases/sources",
             "/api/v2/releases/sources/candidates",
             "/api/v2/releases/sources/{source_id}",
-            "/api/v2/releases/sync/status",
-            "/api/v2/releases/sync/runs",
+            "/api/v2/releases:syncStatus",
+            "/api/v2/releases:sync",
         ] {
             assert!(
                 document["paths"].get(path).is_some(),

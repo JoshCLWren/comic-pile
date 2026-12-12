@@ -29,11 +29,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             delete(release_subscriptions::delete_release_source),
         )
         .route(
-            "/api/v2/releases/sync/status",
+            "/api/v2/releases:syncStatus",
             get(reading_plan_sync::get_sync_status),
         )
         .route(
-            "/api/v2/releases/sync/runs",
+            "/api/v2/releases:sync",
             post(reading_plan_sync::sync_released_issues_endpoint),
         )
 }
@@ -57,8 +57,8 @@ where
             patch(native_dispatch.clone()).delete(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/releases/sync/status",
+            "/api/v2/releases:syncStatus",
             get(native_dispatch.clone()),
         )
-        .route("/api/v2/releases/sync/runs", post(native_dispatch))
+        .route("/api/v2/releases:sync", post(native_dispatch))
 }
