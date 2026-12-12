@@ -316,7 +316,6 @@ async fn every_lifecycle_route_requires_auth() {
         ("POST", "/api/v2/threads:checkDuplicates"),
         ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
         ("PATCH", "/api/v2/threads/1"),
-        ("DELETE", "/api/v2/threads/1"),
         ("GET", "/api/v2/threads/1/creatorCredits"),
     ];
     for (method, path) in routes {
@@ -350,10 +349,11 @@ async fn mutations_require_a_csrf_token() {
     let (status, body) = send(
         &ctx.state,
         Request::builder()
-            .method("DELETE")
+            .method("PATCH")
             .uri(format!("/api/v2/threads/{thread}"))
             .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
-            .body(Body::empty())
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"title":"No token"}"#))
             .unwrap(),
     )
     .await;
@@ -1047,27 +1047,8 @@ async fn update_validation_and_isolation() {
     assert_eq!(still["title"], "Mine");
 }
 
-// ---------------------------------------------------------------------------
-// delete
-// ---------------------------------------------------------------------------
-
-// The destructive delete is retired (#6742); its refusal and history
+// Series delete is retired and unregistered (#6742); the 405 and history
 // preservation are covered in `thread_delete_v1_http.rs`.
-#[tokio::test]
-async fn delete_is_owner_scoped() {
-    let ctx = setup("lcdeliso").await;
-    let (_, _, other_id) = second_user(&ctx).await;
-    let theirs = seed_thread(&ctx, other_id, "Theirs", "active", 1, 2).await;
-    let (status, body) = call(&ctx, "DELETE", &format!("/api/v2/threads/{theirs}"), None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-    assert_eq!(body["detail"], format!("Thread {theirs} not found"));
-    assert!(thread_row(&ctx, theirs).await.is_some());
-    let (status, _) = call(&ctx, "DELETE", "/api/v2/threads/999999", None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, body) = call(&ctx, "DELETE", "/api/v2/threads/abc", None).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["errors"][0]["field"], "path.thread_id");
-}
 
 // ---------------------------------------------------------------------------
 // retired v1 lifecycle writers

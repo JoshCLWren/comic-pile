@@ -1260,70 +1260,11 @@ pub async fn patch_thread(
 }
 
 // ---------------------------------------------------------------------------
-// DELETE /api/v1/threads/{thread_id} and /api/v2/threads/{thread_id}
+// Series delete (DELETE /api/v1 and /api/v2/threads/{thread_id}) is retired
+// (#6742): it removed issues together with every reading event and rating.
+// Neither route is registered, so the router answers 405 before any write.
+// Remove from Queue is the safe series-level operation.
 // ---------------------------------------------------------------------------
-
-/// Stable `detail.code` for the retired destructive series delete (#6742).
-pub const THREAD_DELETE_RETIRED: &str = "thread_delete_retired";
-
-const THREAD_DELETE_RETIRED_MESSAGE: &str = "Deleting a series is no longer available because it \
-     would erase its reading history and ratings. Remove it from your queue instead; nothing \
-     was changed.";
-
-/// Refuse a series delete before any write (#6742).
-///
-/// Deleting a Thread used to remove its issues together with every reading
-/// event and rating attached to them. Removing comics must affect future
-/// reading only, so the destructive operation is retired. The owner-scoped
-/// lookup still answers 404 for a missing or foreign Thread (a 404 never
-/// confirms another reader's resource); an owned Thread answers 409 with
-/// nothing changed. Remove from Queue is the safe series-level operation.
-async fn refuse_delete(
-    state: &AppState,
-    user: AuthenticatedUser,
-    thread_id: i64,
-) -> Result<(), LifecycleError> {
-    let user_id = user.id();
-    with_tx!(state, tx, db::tx_error, {
-        find_owned(&tx, user_id, thread_id, false).await?;
-        Err(LifecycleError::from(ApiError::StructuredDetail {
-            status: StatusCode::CONFLICT,
-            message: THREAD_DELETE_RETIRED_MESSAGE.to_string(),
-            detail: json!({
-                "code": THREAD_DELETE_RETIRED,
-                "message": THREAD_DELETE_RETIRED_MESSAGE,
-            }),
-        }))
-    })
-}
-
-/// `DELETE /api/v1/threads/{thread_id}`: retired; refuses before any write.
-pub async fn delete_thread(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(raw_id): Path<String>,
-) -> HandlerResult {
-    let mut check = Check::default();
-    let thread_id = path_int(&mut check, "thread_id", &raw_id);
-    check.finish(Value::Null)?;
-    refuse_delete(&state, user, thread_id.unwrap_or_default()).await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-/// `DELETE /api/v2/threads/{thread_id}`: retired; refuses before any write.
-///
-/// A missing or foreign Thread still returns 404 from the owner-scoped lookup.
-pub async fn delete_thread_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(raw_id): Path<String>,
-) -> HandlerResult {
-    let mut check = Check::default();
-    let thread_id = path_int(&mut check, "thread_id", &raw_id);
-    check.finish(Value::Null)?;
-    refuse_delete(&state, user, thread_id.unwrap_or_default()).await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
 
 // ---------------------------------------------------------------------------
 // reactivate
@@ -2031,26 +1972,6 @@ pub fn create_thread_documentation() {}
 pub fn update_thread_documentation() {}
 
 #[utoipa::path(
-    delete,
-    path = "/api/v1/threads/{thread_id}",
-    tag = "threads",
-    description = "Retired (#6742). Deleting a series would erase its reading history and \
-                   ratings, so an owned thread is refused with 409 \
-                   (`detail.code = thread_delete_retired`) before any write. Use Remove from \
-                   Queue instead.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 409, description = "Series delete is retired; nothing was changed"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn delete_thread_documentation() {}
-
-#[utoipa::path(
     patch,
     path = "/api/v2/threads/{thread_id}",
     tag = "threads",
@@ -2073,26 +1994,6 @@ pub fn delete_thread_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn patch_thread_documentation() {}
-
-#[utoipa::path(
-    delete,
-    path = "/api/v2/threads/{thread_id}",
-    tag = "threads",
-    description = "Retired (#6742). Deleting a series would erase its reading history and \
-                   ratings, so an owned Thread is refused with 409 \
-                   (`detail.code = thread_delete_retired`) before any write. A foreign or \
-                   missing Thread returns 404, never 403. Use Remove from Queue instead.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 409, description = "Series delete is retired; nothing was changed"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn delete_thread_v2_documentation() {}
 
 #[utoipa::path(
     post,

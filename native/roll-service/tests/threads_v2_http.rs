@@ -253,7 +253,7 @@ async fn patch_stale_expected_precondition_returns_409_and_writes_nothing() {
 }
 
 #[tokio::test]
-async fn patch_and_delete_reject_cross_account_writes_with_404() {
+async fn patch_and_delete_reject_cross_account_writes() {
     let ctx = setup("v2owner").await;
     let thread = seed_thread(&ctx, ctx.user_id, "Owned").await;
     let (other_token, other_csrf, _other_user) = register_user(
@@ -280,16 +280,16 @@ async fn patch_and_delete_reject_cross_account_writes_with_404() {
         authed("DELETE", &uri, &other_token, &other_csrf, None),
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-    assert_eq!(body["detail"], format!("Thread {thread} not found"));
+    // Series delete is retired (#6742): the method is not registered.
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{body:?}");
     assert!(stored(&ctx, thread).await.is_some());
 }
 
 #[tokio::test]
 async fn delete_v2_is_retired_and_keeps_the_thread_and_its_dependents() {
     // #6742: deleting a series used to remove its issues, reading events,
-    // ratings, reading-order items and Reading List membership. It is refused
-    // before any write now, and the thread stays fully usable.
+    // ratings, reading-order items and Reading List membership. The method is
+    // no longer registered, so nothing is written and the thread stays usable.
     let ctx = setup("v2delete").await;
     let thread = seed_thread(&ctx, ctx.user_id, "Keep me").await;
     let uri = format!("/api/v2/threads/{thread}");
@@ -346,8 +346,7 @@ async fn delete_v2_is_retired_and_keeps_the_thread_and_its_dependents() {
     drop(conn);
 
     let (status, body) = call(&ctx, "DELETE", &uri, None).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(body["detail"]["code"], "thread_delete_retired");
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{body:?}");
     assert!(stored(&ctx, thread).await.is_some());
 
     let conn = ctx.state.pool.get().await.unwrap();

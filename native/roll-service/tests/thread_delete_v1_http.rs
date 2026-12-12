@@ -2,10 +2,10 @@
 //! HTTP regressions for the retired destructive series delete (#6742).
 //!
 //! Deleting a series used to remove its issues together with every reading
-//! event and rating. `DELETE /api/v2/threads/{id}` now refuses an owned series
-//! with 409 before any write and keeps 404 for a missing or foreign series; the
-//! v1 path is unmounted. Remove from Queue stays the safe series-level
-//! operation that keeps all history.
+//! event and rating. Neither `DELETE /api/v2/threads/{id}` nor the v1 path is
+//! registered any more, so the router answers before any writer can run.
+//! Remove from Queue stays the safe series-level operation that keeps all
+//! history.
 
 use axum::{
     body::{to_bytes, Body},
@@ -273,10 +273,10 @@ async fn series_delete_is_refused_and_keeps_all_history() {
     assert_eq!(before["issues"].as_array().unwrap().len(), 24);
     assert_eq!(before["events"].as_array().unwrap().len(), 24);
 
+    // PATCH and POST stay on the v2 resource path, so DELETE is 405.
     let path = format!("/api/v2/threads/{thread_id}");
     let (status, body) = send(&state, delete(&path, &reader.token, &reader.csrf)).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(body["detail"]["code"], "thread_delete_retired", "{body:?}");
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{body:?}");
 
     // The old v1 path is not mounted, so it cannot reach a writer either.
     let path = format!("/api/v1/threads/{thread_id}");
@@ -293,7 +293,7 @@ async fn series_delete_is_refused_and_keeps_all_history() {
 }
 
 #[tokio::test]
-async fn series_delete_of_missing_or_foreign_series_returns_404_and_changes_nothing() {
+async fn series_delete_of_missing_or_foreign_series_changes_nothing() {
     let (state, owner, _guard) = setup("series-delete-owner").await;
     let intruder = add_reader(&state, "series-delete-intruder").await;
     let thread_id = seed_series(&state, owner.user_id, "Owner series", 1).await;
@@ -304,7 +304,7 @@ async fn series_delete_of_missing_or_foreign_series_returns_404_and_changes_noth
         "/api/v2/threads/999999".to_owned(),
     ] {
         let (status, body) = send(&state, delete(&path, &intruder.token, &intruder.csrf)).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body:?}");
+        assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{path}: {body:?}");
     }
     assert_eq!(history(&state, thread_id).await, before);
 }
