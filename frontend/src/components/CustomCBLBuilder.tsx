@@ -1321,9 +1321,7 @@ export default function CustomCBLBuilder({
         returnFocusRef={deleteReturnFocusRef}
         testId="delete-custom-cbl-dialog"
       >
-        <p className="text-sm text-[var(--theme-text-muted)]">
-          Permanently delete <span className="font-bold text-[var(--theme-text-primary)]">{persisted?.name}</span>?
-        </p>
+        <p className="text-sm text-[var(--theme-text-muted)]">Permanently delete <span className="font-bold text-[var(--theme-text-primary)]">{persisted?.name}</span>?</p>
         <p className="text-sm text-[var(--theme-text-muted)]">This removes the Reading List together with its entries and reading order. Read history and ratings for those comics are not changed.</p>
         <ReadingListDeleteAuthorityLink error={deleteMutation.error} />
       </ConfirmDialog>

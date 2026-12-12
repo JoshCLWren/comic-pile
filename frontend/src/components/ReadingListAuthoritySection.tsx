@@ -35,7 +35,7 @@ export function ReadingListAuthoritySection({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="mt-3 min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)]"
+        className="action-quiet mt-3 min-h-11 rounded-xl px-4 text-sm font-bold"
       >
         {open ? 'Hide reading-order source' : 'Change reading-order source'}
       </button>
