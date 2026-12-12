@@ -18,8 +18,12 @@ import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
  * invalid reference. It never re-derives the graph or invents a repair: the
  * server names each offending edge and each safe action. A repair is always
  * previewed first, and applying it preserves issues, reads, ratings and history.
+ *
+ * `enabled` lets a caller that already holds authoritative compact graph health
+ * (Roll's eligible-pool projection) withhold the audit-heavy detailed read.
+ * Callers that have no cheaper status keep the default and behave as before.
  */
-export function ReadingGraphProblemCard() {
+export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean } = {}) {
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<{
     request: ReadingGraphRepairRequest
@@ -30,6 +34,7 @@ export function ReadingGraphProblemCard() {
     queryKey: queryKeys.readingGraph.status(),
     queryFn: () => readingGraphProblemApi.getGraph(),
     staleTime: 30_000,
+    enabled,
   })
 
   const preview = useMutation({
@@ -50,10 +55,12 @@ export function ReadingGraphProblemCard() {
   })
 
   // One bounded batch for every exact owned issue named by the reported
-  // edges; hooks stay above the early return for a stable hook order.
+  // edges; hooks stay above the early return for a stable hook order. A
+  // disabled caller never renders cached problem data from another screen, so
+  // Roll cannot show a stale cycle before its compact status arrives.
+  const current = enabled ? graph.data : undefined
   const cycleIssueIds = useMemo(
     () => {
-      const current = graph.data
       if (!current || current.status === 'ok') return []
       const ids = new Set<number>()
       for (const cycle of current.cycles) {
@@ -64,12 +71,12 @@ export function ReadingGraphProblemCard() {
       }
       return [...ids]
     },
-    [graph.data],
+    [current],
   )
   const cardsQuery = useIssueCards(cycleIssueIds, { enabled: cycleIssueIds.length > 0 })
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
-  const problem = graph.data
+  const problem = current
   if (!problem || problem.status === 'ok') {
     return null
   }
