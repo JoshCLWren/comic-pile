@@ -29,7 +29,7 @@ import { installRecoveryJourneyApi, installSyntheticRollPool } from './recoveryJ
 
 const PHONE = { width: 390, height: 844 }
 
-test('#4657 an arc-local number is corrected to overall numbering with an alias plus the suggested exact match', async ({ authenticatedPage: page }) => {
+test('#4657 the existing alias is compared read-only and the suggested exact match is confirmed', async ({ authenticatedPage: page }) => {
   const suffix = `${Date.now()}`
   const seriesTitle = `${SYNTHETIC_SERIES} ${suffix}`
   const thread = await createThread(page, {
@@ -126,7 +126,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await page.goto(`/thread/${thread.id}?issue=${issueId}`)
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
   // The authored series still holds exactly its single authored issue, still
-  // numbered #3: correcting the alias to 108 never renumbers the authored row.
+  // numbered #3: confirming the mapping does not renumber the authored row.
   const authoredRows = page.locator('[id^="issue-"]')
   await expect(authoredRows).toHaveCount(1)
   await expect(authoredRows.first()).toContainText('#3')
