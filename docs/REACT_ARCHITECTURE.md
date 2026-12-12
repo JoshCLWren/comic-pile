@@ -307,7 +307,7 @@ actions) is documented in [`REACT_INTERACTION_POLICY.md`](REACT_INTERACTION_POLI
   → single retry, login redirect, and typed request helpers that unwrap
   `response.data`.
 - Per-domain service modules (`api-queue.ts`, `api-threads.ts`, `api-issues.ts`,
-  `api-continuity-plans.ts`, ...) own the endpoint calls and
+  ...) own the endpoint calls and
   response shapes for each screen family.
 - Transport types are generated from the backend OpenAPI schema into
   `frontend/src/generated/openapi.ts`; domain/view-model types live in

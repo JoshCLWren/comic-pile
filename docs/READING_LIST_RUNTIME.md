@@ -180,8 +180,7 @@ Database-backed Rust tests cover the runtime and fail with setup instructions wh
   entries, and blocker explanations.
 - `native/roll-service/tests/reading_boundary_concurrency.rs` covers boundary
   capability and the setting-off path.
-- `native/roll-service/tests/continuity_plans_v1_http.rs` and
-  `native/roll-service/tests/thread_issues_v1_http.rs` cover plan and manual-pick
+- `native/roll-service/tests/thread_issues_v1_http.rs` covers manual-pick
   behavior.
 - Unit tests in `native/roll-service/src/roll_pool.rs`,
   `native/roll-service/src/queue.rs`, and
