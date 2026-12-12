@@ -350,6 +350,31 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     })
   })
 
+  test('rolling and rating suspend the wall behind a real display:none', async ({ page }) => {
+    await installCoverRoutes(page)
+    await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
+      showcase: makeRollShowcaseResponse(),
+    })
+    const wall = page.getByTestId('creator-showcase-wall')
+    await expect(wall).toBeVisible()
+    // Rendered-behavior assertion, not a class check: the suspended wall must
+    // lose to the unlayered md+ grid rule, so read the computed display.
+    const wallDisplay = () => wall.evaluate((element) => getComputedStyle(element).display)
+    await expect.poll(wallDisplay).toBe('grid')
+
+    // Rolling hides the wall from layout, painting and pointer targeting.
+    await page.locator('#main-die-3d').click()
+    await expect.poll(wallDisplay, { timeout: 2500 }).toBe('none')
+
+    // The controller stays mounted so an explicit pause survives the round trip.
+    await expect(wall).toHaveCount(1)
+
+    // The rating view keeps the wall suspended and its controls inert.
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    await expect(wall).toHaveCount(1)
+    await expect.poll(wallDisplay).toBe('none')
+  })
+
   test('phone Roll mounts no wall and requests no showcase art', async ({ page }) => {
     const showcaseRequests = countShowcaseRequests(page)
     const coverRequests = await installCoverRoutes(page)
