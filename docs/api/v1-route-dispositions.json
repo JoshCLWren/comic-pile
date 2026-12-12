@@ -586,6 +586,33 @@
       "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
       "notes": "#6502: retired the v1 reading-list candidate read after the frontend moved to the v2 AIP-132 collection (#6500, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
       "retired_by_issue": 6502
+    },
+    {
+      "issue": 5714,
+      "method": "GET",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
+      "status": "not-live",
+      "disposition": "GET /api/v2/cblSources/{source_id}/adoptionPreview",
+      "notes": "#6506: retired the v1 CBL adoption preview after the frontend moved to the v2 AIP-136 stateless preview (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 preview is GET /api/v2/cblSources/{source_id}/adoptionPreview.",
+      "retired_by_issue": 6506
+    },
+    {
+      "issue": 5714,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
+      "status": "not-live",
+      "disposition": "POST /api/v2/cblSources/{source_id}:planAdoption",
+      "notes": "#6506: retired the v1 CBL adoption plan after the frontend moved to the v2 AIP-136 custom method (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 plan is POST /api/v2/cblSources/{source_id}:planAdoption.",
+      "retired_by_issue": 6506
+    },
+    {
+      "issue": 5714,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
+      "status": "not-live",
+      "disposition": "POST /api/v2/cblSources/{source_id}:previewReadingGraph",
+      "notes": "#6506: retired the v1 CBL reading graph preview after the frontend moved to the v2 AIP-136 custom method (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 preview is POST /api/v2/cblSources/{source_id}:previewReadingGraph.",
+      "retired_by_issue": 6506
     }
   ],
   "families": [

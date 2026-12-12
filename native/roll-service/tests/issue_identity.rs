@@ -511,8 +511,12 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     assert_eq!(first["missing_input_ids"], json!([]));
 }
 
+/// #6506: the v1 adoption preview is retired. Its canonical replacement is
+/// GET /api/v2/cblSources/{source_id}/adoptionPreview (#6503). The v1 path
+/// must return the Rust JSON 404 (never 405 and never a removed handler) for
+/// authenticated callers.
 #[tokio::test]
-async fn adoption_preview_returns_preview_shape_for_active_list() {
+async fn retired_v1_adoption_preview_returns_json_404() {
     let (state, token, _csrf, _guard) = setup().await;
     let (status, body) = get(
         &state,
@@ -520,19 +524,16 @@ async fn adoption_preview_returns_preview_shape_for_active_list() {
         "/api/v1/issue-identity/cbl/1/adoption-preview",
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["source"]["source_list_id"], 1);
-    assert_eq!(
-        body["source"]["source_path"], MIRROR_SOURCE_PATH,
-        "adoption preview must return raw stored source_path like Python"
-    );
-    assert!(body["total_positions"].as_i64().unwrap() >= 1, "{body}");
-    assert!(body["entries"].is_array(), "{body}");
-    assert!(body["summary"]["final_adopted_count"].is_number(), "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["detail"], "Not Found", "{body}");
 }
 
+/// #6506: the v1 adoption plan is retired. Its canonical replacement is
+/// POST /api/v2/cblSources/{source_id}:planAdoption (#6504). The v1 path
+/// must return the Rust JSON 404 (never 405 and never a removed handler) for
+/// authenticated callers.
 #[tokio::test]
-async fn adoption_plan_returns_preview_shape_for_active_list() {
+async fn retired_v1_adoption_plan_returns_json_404() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
@@ -542,15 +543,8 @@ async fn adoption_plan_returns_preview_shape_for_active_list() {
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["source"]["source_list_id"], 1);
-    assert_eq!(
-        body["source"]["source_path"], MIRROR_SOURCE_PATH,
-        "adoption plan must return raw stored source_path like Python"
-    );
-    assert!(body["total_positions"].as_i64().unwrap() >= 1, "{body}");
-    assert!(body["entries"].is_array(), "{body}");
-    assert!(body["summary"]["final_adopted_count"].is_number(), "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["detail"], "Not Found", "{body}");
 }
 
 #[tokio::test]

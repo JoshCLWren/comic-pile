@@ -65,8 +65,10 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/issue\\-identity/cbl/[^/]+/adoption\\-plan$",
       "runtime": "native-rust",
-      "status": "target",
+      "status": "retired",
       "owning_issue": 4843,
+      "retired_by_issue": 6506,
+      "replacement": "POST /api/v2/cblSources/{source_id}:planAdoption",
       "consumers": [
         "frontend/src/services/api-cbl-sources.ts",
         "frontend/src/services/api-reading-graph.ts"
