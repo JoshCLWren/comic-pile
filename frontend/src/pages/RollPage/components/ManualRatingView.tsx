@@ -23,10 +23,16 @@ interface ManualRatingViewProps {
    * this issue is the pending issue; an unrelated direct read keeps it.
    */
   onSaved?: (issueId: number) => void
+  /**
+   * Rendered inside the cover-forward direct-read shell, which already owns
+   * the cover, title, identity, mapping and tags. Only the rating decision and
+   * its optional reading context are added here.
+   */
+  embedded?: boolean
 }
 
 /** Same Rate presentation, but a direct issue intent never enters the offer lifecycle. */
-export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose, onBusy, onSaved }: ManualRatingViewProps) {
+export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose, onBusy, onSaved, embedded = false }: ManualRatingViewProps) {
   const [rating, setRating] = useState(card?.rating ?? 3.5)
   const [readingContextRequested, setReadingContextRequested] = useState(false)
   const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
@@ -72,7 +78,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
 
   return (
     <>
-      {card?.cover_image_url && (
+      {!embedded && card?.cover_image_url && (
         <div className="roll-rate-backdrop" aria-hidden="true">
           <div className="roll-rate-art">
             <ImageWithLoading
@@ -85,7 +91,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
           <div className="roll-rate-scrim" />
         </div>
       )}
-      <RatingView manual coverUrl={card?.cover_image_url} alreadyRead={issue.status === 'read'} data={{
+      <RatingView manual embedded={embedded} coverUrl={card?.cover_image_url} alreadyRead={issue.status === 'read'} data={{
         activeRatingThread,
         currentDie,
         rolledResult: null,

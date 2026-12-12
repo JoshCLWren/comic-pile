@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ComponentProps, ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DirectReadIssuePanel } from '../components/DirectReadIssuePanel'
 import { issuesApi } from '../services/api-issues'
@@ -60,6 +60,7 @@ const metadata: ComicVineIssueIntelligence = {
   comicvine_url: null,
   series_name: 'Saga',
   series_id: 12,
+  publisher: 'Image Comics',
   issue_number: '3',
   name: 'Chapter Three',
   description: null,
@@ -91,7 +92,7 @@ const tags: EffectiveTagsResponse = {
   effective_tags: [{ tag, direct: true, sources: [] }],
 }
 
-function setup() {
+function setup(overrides: Partial<ComponentProps<typeof DirectReadIssuePanel>> = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -99,7 +100,12 @@ function setup() {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
   return render(
-    <DirectReadIssuePanel threadId={7} threadTitle="Saga" preferredIssueId={91} />,
+    <DirectReadIssuePanel
+      threadId={7}
+      threadTitle="Saga"
+      preferredIssueId={91}
+      {...overrides}
+    />,
     { wrapper },
   )
 }
@@ -124,6 +130,10 @@ describe('manual read surface roll parity', () => {
     expect(screen.getByText('artist, cover')).toBeVisible()
     expect(await screen.findByText('Physical')).toBeVisible()
 
+    // The series line carries the canonical series, publisher and exact issue
+    // number promised by the detail layout (#6641 / R2).
+    expect(screen.getByTestId('direct-read-series-publisher')).toHaveTextContent('Saga · Image Comics · #3')
+
     // Both detail reads are scoped to the exact selected issue, once each.
     expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
     expect(effectiveTags).toHaveBeenCalledExactlyOnceWith(91)
@@ -132,6 +142,34 @@ describe('manual read surface roll parity', () => {
     expect(actionCard).toHaveAttribute('data-issue-id', '91')
     // The provider cover is already rendered above, so the card drops its own.
     expect(actionCard).toHaveAttribute('data-show-cover', 'false')
+  })
+
+  it('keeps the shared provider surface inside the cover-forward layout (#5751)', async () => {
+    intelligence.mockResolvedValue({
+      ...metadata,
+      description: 'A marriage under fire.',
+      story_arcs: [{
+        comicvine_arc_id: 42,
+        name: 'The March',
+        comicvine_url: null,
+        related_issues: [],
+        total_related_count: 0,
+      }],
+    })
+    setup()
+
+    // Summary and story arcs are the provider evidence the panel must not
+    // lose when the layout becomes cover-forward; the shared component still
+    // owns them while the panel owns the cover block.
+    expect(await screen.findByTestId('comic-summary')).toHaveTextContent('A marriage under fire.')
+    expect(await screen.findByText('Story arcs (1)')).toBeVisible()
+    expect(screen.getByTestId('direct-read-issue-cover')).toBeInTheDocument()
+    expect(screen.getByTestId('direct-read-comic-details')).toBeInTheDocument()
+    // The shared ComicIdentity surface renders for the exact issue but never
+    // duplicates the panel's cover-forward block (#6641 / R1).
+    expect(screen.getByRole('region', { name: 'Chapter Three' })).toBeInTheDocument()
+    expect(screen.queryByTestId('comic-cover')).not.toBeInTheDocument()
+    expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
   })
 
   it('shows a retryable provider error without hiding the issue tags', async () => {
@@ -143,10 +181,14 @@ describe('manual read surface roll parity', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load comic details: creators offline',
     )
+    // Cover-forward layout keeps the cover in its own fixed-ratio block; the
+    // action card never duplicates it. A missing provider image still falls
+    // back to the cover placeholder in that block.
     expect(await screen.findByTestId('direct-read-action-card')).toHaveAttribute(
       'data-show-cover',
-      'true',
+      'false',
     )
+    expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeInTheDocument()
     expect(await screen.findByText('Physical')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Retry comic details' }))
     expect(await screen.findByText('Fiona Staples')).toBeVisible()
@@ -201,13 +243,68 @@ describe('manual read surface roll parity', () => {
       'data-issue-id',
       '91',
     )
+    // Cover is rendered in the dedicated cover-forward block; the action card
+    // does not duplicate it. Missing art still shows the stable placeholder.
     expect(await screen.findByTestId('direct-read-action-card')).toHaveAttribute(
       'data-show-cover',
-      'true',
+      'false',
     )
+    expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeInTheDocument()
     expect(await screen.findByText('No tags yet.')).toBeVisible()
     expect(screen.queryByText('Fiona Staples')).not.toBeInTheDocument()
     expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
+  })
+
+  it('keeps the cover-forward shell when a renderEditor is supplied (#6641 R1)', async () => {
+    setup({
+      renderEditor: (editorIssue) => (
+        <div data-testid="injected-editor">Editor for {editorIssue.id}</div>
+      ),
+    })
+
+    // Roll supplies renderEditor; it is injected into the action slot of the
+    // same shell instead of replacing the title, provider surface, history
+    // and mapping regions.
+    expect(await screen.findByTestId('direct-read-comic-details')).toBeInTheDocument()
+    expect(await screen.findByText('Fiona Staples')).toBeVisible()
+    expect(screen.getByTestId('direct-read-issue-title')).toBeInTheDocument()
+    expect(screen.getByTestId('direct-read-issue-history')).toBeInTheDocument()
+    expect(screen.getByTestId('direct-read-issue-mapping')).toBeInTheDocument()
+    const actions = screen.getByTestId('direct-read-issue-actions')
+    expect(within(actions).getByTestId('injected-editor')).toHaveTextContent('Editor for 91')
+    expect(screen.queryByTestId('direct-read-action-card')).not.toBeInTheDocument()
+  })
+
+  it('reports unread history as loading until the authoritative card resolves', async () => {
+    // A rating-only update preserves read state, so an unread issue can still
+    // have a saved rating. Pending history is unknown for every status.
+    let resolveCards!: (cards: IssueCard[]) => void
+    fetchCards.mockImplementation(() => new Promise<IssueCard[]>((resolve) => {
+      resolveCards = resolve
+    }))
+    setup()
+
+    expect(await screen.findByText('Loading personal history…')).toBeVisible()
+    expect(screen.queryByText('No personal reading activity yet.')).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolveCards([{ ...card, rating: 4.5 }])
+    })
+    expect(await screen.findByText('4.5')).toBeVisible()
+  })
+
+  it('distinguishes an omitted authoritative card from confirmed empty activity', async () => {
+    fetchCards.mockResolvedValue([])
+    setup()
+
+    expect(await screen.findByText('Saved history details are unavailable. Retry details.')).toBeVisible()
+    expect(screen.queryByText('No personal reading activity yet.')).not.toBeInTheDocument()
+  })
+
+  it('reports confirmed empty activity when the card is present', async () => {
+    setup()
+
+    expect(await screen.findByText('No personal reading activity yet.')).toBeVisible()
   })
 
   it('exposes the shared covered card for each owned issue in the browse picker (#5904)', async () => {

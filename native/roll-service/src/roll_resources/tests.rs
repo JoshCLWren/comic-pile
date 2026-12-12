@@ -2,12 +2,15 @@ use super::*;
 use crate::{db, router, test_support};
 use axum::{
     body::{to_bytes, Body},
-    http::{Request, StatusCode},
+    http::{HeaderMap, Request, StatusCode},
     Router,
 };
 use deadpool_postgres::Object;
 use serde_json::Value;
 use tower::ServiceExt;
+
+/// Private ETag revalidation tests for the two Roll resources.
+mod etag_revalidation;
 
 /// The credential epoch both fixture tokens carry.
 const STORED_EPOCH: i64 = 1_767_225_600;
@@ -20,62 +23,62 @@ const TEST_SECRET: &str = test_support::TEST_JWT_SECRET;
 /// here, so a production-only column or constraint difference fails instead
 /// of hiding behind an approximation.
 const SEED_ROWS: &str = r#"
-        INSERT INTO users (id, username, password_changed_at) VALUES
-            (1, 'reader-one', to_timestamp({STORED_EPOCH})),
-            (2, 'reader-two', to_timestamp({STORED_EPOCH})),
-            (3, 'reader-empty', to_timestamp({STORED_EPOCH}));
-        INSERT INTO revoked_tokens (user_id, jti, expires_at)
-            VALUES (1, 'revoked-jti', NOW() + interval '1 day');
-        -- Reader one: six active threads, one completed thread, a d4 die.
-        INSERT INTO threads
-            (id, user_id, title, issues_remaining, queue_position,
-             total_issues, reading_progress, status, is_blocked)
-        VALUES
-            (10, 1, 'Saga', 3, 1, 12, '25%', 'active', false),
-            (20, 1, 'Watchmen', 1, 2, 12, '8%', 'active', false),
-            (30, 1, 'Batman', 5, 3, 20, '15%', 'active', false),
-            (40, 1, 'Sandman', 2, 4, 10, '20%', 'active', false),
-            (50, 1, 'Hellboy', 4, 5, 15, '30%', 'active', false),
-            (60, 1, 'Y: The Last Man', 6, 6, 12, '50%', 'active', false),
-            (70, 1, 'Finished', 0, 7, 4, '100%', 'completed', false);
-        -- Reader two: two active threads, a legacy d50 outcome and one
-        -- reader prerequisite that holds the second thread behind the first.
-        INSERT INTO threads
-            (id, user_id, title, issues_remaining, queue_position,
-             total_issues, reading_progress, status, is_blocked)
-        VALUES
-            (110, 2, 'Bone', 3, 1, 10, '30%', 'active', false),
-            (120, 2, 'Lucifer', 5, 2, 11, '45%', 'active', false);
-        INSERT INTO issues
-            (id, thread_id, position, status, issue_number, created_at)
-        VALUES
-            (100, 10, 1, 'unread', '1', NOW()),
-            (200, 20, 1, 'unread', '1', NOW()),
-            (300, 30, 1, 'unread', '1', NOW()),
-            (400, 40, 1, 'unread', '1', NOW()),
-            (500, 50, 1, 'unread', '1', NOW()),
-            (600, 60, 1, 'unread', '1', NOW()),
-            (700, 70, 1, 'unread', '1', NOW()),
-            (1100, 110, 1, 'unread', '1', NOW()),
-            (1200, 120, 1, 'unread', '1', NOW());
-        -- The canonical fixture's pointer forward-reference is non-deferrable,
-        -- so it is set after the issues exist.
-        UPDATE threads SET next_unread_issue_id = id * 10;
-        INSERT INTO dependencies
-            (created_at, source_issue_id, target_issue_id, origin, provenance)
-        VALUES (NOW(), 1100, 1200, 'reader', 'reader approved');
-        INSERT INTO events
-            (user_id, type, die_after, timestamp)
-        VALUES
-            (1, 'manual_die', 4, '2026-10-01 09:00:00+00'),
-            (2, 'rate', 50, '2026-10-02 09:00:00+00');
-        INSERT INTO events
-            (user_id, type, selected_thread_id, die, result, issue_id,
-             issue_number, timestamp)
-        VALUES
-            (1, 'roll', 20, 4, 2, 200, '1', '2026-10-05 09:00:00+00'),
-            (1, 'roll', 30, 4, 3, 300, '1', '2026-11-01 10:00:00+00');
-    "#;
+    INSERT INTO users (id, username, password_changed_at) VALUES
+        (1, 'reader-one', to_timestamp({STORED_EPOCH})),
+        (2, 'reader-two', to_timestamp({STORED_EPOCH})),
+        (3, 'reader-empty', to_timestamp({STORED_EPOCH}));
+    INSERT INTO revoked_tokens (user_id, jti, expires_at)
+        VALUES (1, 'revoked-jti', NOW() + interval '1 day');
+    -- Reader one: six active threads, one completed thread, a d4 die.
+    INSERT INTO threads
+        (id, user_id, title, issues_remaining, queue_position,
+         total_issues, reading_progress, status, is_blocked)
+    VALUES
+        (10, 1, 'Saga', 3, 1, 12, '25%', 'active', false),
+        (20, 1, 'Watchmen', 1, 2, 12, '8%', 'active', false),
+        (30, 1, 'Batman', 5, 3, 20, '15%', 'active', false),
+        (40, 1, 'Sandman', 2, 4, 10, '20%', 'active', false),
+        (50, 1, 'Hellboy', 4, 5, 15, '30%', 'active', false),
+        (60, 1, 'Y: The Last Man', 6, 6, 12, '50%', 'active', false),
+        (70, 1, 'Finished', 0, 7, 4, '100%', 'completed', false);
+    -- Reader two: two active threads, a legacy d50 outcome and one
+    -- reader prerequisite that holds the second thread behind the first.
+    INSERT INTO threads
+        (id, user_id, title, issues_remaining, queue_position,
+         total_issues, reading_progress, status, is_blocked)
+    VALUES
+        (110, 2, 'Bone', 3, 1, 10, '30%', 'active', false),
+        (120, 2, 'Lucifer', 5, 2, 11, '45%', 'active', false);
+    INSERT INTO issues
+        (id, thread_id, position, status, issue_number, created_at)
+    VALUES
+        (100, 10, 1, 'unread', '1', NOW()),
+        (200, 20, 1, 'unread', '1', NOW()),
+        (300, 30, 1, 'unread', '1', NOW()),
+        (400, 40, 1, 'unread', '1', NOW()),
+        (500, 50, 1, 'unread', '1', NOW()),
+        (600, 60, 1, 'unread', '1', NOW()),
+        (700, 70, 1, 'unread', '1', NOW()),
+        (1100, 110, 1, 'unread', '1', NOW()),
+        (1200, 120, 1, 'unread', '1', NOW());
+    -- The canonical fixture's pointer forward-reference is non-deferrable,
+    -- so it is set after the issues exist.
+    UPDATE threads SET next_unread_issue_id = id * 10;
+    INSERT INTO dependencies
+        (created_at, source_issue_id, target_issue_id, origin, provenance)
+    VALUES (NOW(), 1100, 1200, 'reader', 'reader approved');
+    INSERT INTO events
+        (user_id, type, die_after, timestamp)
+    VALUES
+        (1, 'manual_die', 4, '2026-10-01 09:00:00+00'),
+        (2, 'rate', 50, '2026-10-02 09:00:00+00');
+    INSERT INTO events
+        (user_id, type, selected_thread_id, die, result, issue_id,
+         issue_number, timestamp)
+    VALUES
+        (1, 'roll', 20, 4, 2, 200, '1', '2026-10-05 09:00:00+00'),
+        (1, 'roll', 30, 4, 3, 300, '1', '2026-11-01 10:00:00+00');
+"#;
 
 struct Fixture {
     state: Arc<AppState>,
@@ -110,9 +113,9 @@ impl Fixture {
         connection
             .execute(
                 "INSERT INTO sessions
-                        (user_id, start_die, pending_thread_id, pending_issue_id,
-                         pending_thread_updated_at)
-                     VALUES ($1, 6, $2, $3, NOW())",
+                    (user_id, start_die, pending_thread_id, pending_issue_id,
+                     pending_thread_updated_at)
+                 VALUES ($1, 6, $2, $3, NOW())",
                 &[&user_id, &thread_id, &issue_id],
             )
             .await
@@ -131,8 +134,8 @@ impl Fixture {
         .expect("signed access token")
     }
 
-    /// Drive one mounted request and decode its JSON body.
-    async fn get(&self, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
+    /// Drive one mounted request and return the status, headers and JSON body.
+    async fn get_raw(&self, uri: &str, token: Option<&str>) -> (StatusCode, HeaderMap, Value) {
         let mut builder = Request::builder().method("GET").uri(uri);
         if let Some(token) = token {
             builder = builder.header("authorization", format!("Bearer {token}"));
@@ -144,8 +147,15 @@ impl Fixture {
             .await
             .unwrap();
         let status = response.status();
+        let headers = response.headers().clone();
         let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, headers, body)
+    }
+
+    /// Drive one mounted request and decode its JSON body.
+    async fn get(&self, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
+        let (status, _, body) = self.get_raw(uri, token).await;
         (status, body)
     }
 }
@@ -242,7 +252,7 @@ fn session_resolution_has_one_definition() {
         body.matches("s.pending_thread_id IS NOT NULL").count(),
         3,
         "the activity expression appears in the filter and the ordering, \
-             plus the pending-first ordering key"
+         plus the pending-first ordering key"
     );
 }
 

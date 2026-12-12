@@ -37,6 +37,7 @@ import { useRollSnooze } from './useRollSnooze'
 import { useRollActions } from './useRollActions'
 import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
+import { useDirectReadReturnFocus } from './useDirectReadReturnFocus'
 import { useRollDieMedia } from './useRollDieMedia'
 import { useRatingView } from './useRatingView'
 import { RatingView } from './components/RatingView'
@@ -90,6 +91,9 @@ export default function RollPage() {
   // Manual issue-tracking setup is not a random Roll offer migration.
   // Keep its completion in the direct issue card, not the Roll rating workspace.
   const directMigrationRef = useRef(false)
+  // The candidates trigger is the stable Roll control a direct read is reached
+  // from; the actual opener lives in an action-sheet Modal that unmounts.
+  const candidatesTriggerRef = useDirectReadReturnFocus(manualReadOpen)
 
   const {
     data: bootstrap,
@@ -585,7 +589,7 @@ export default function RollPage() {
                       threadTitle={state.selectedThread?.title ?? ''}
                       currentDie={selectedDie}
                       onClose={() => state.setIsDirectReadOpen(false)}
-                      onBusy={setBusy}
+                      onBusy={setBusy} embedded
                       onSaved={(savedIssueId) => {
                         // A direct read clears the pending selection only for
                         // the exact pending issue (#6493); unrelated saves keep it.
@@ -651,6 +655,7 @@ export default function RollPage() {
               dieSize={dieSize}
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
+              candidatesTriggerRef={candidatesTriggerRef}
               // Empty-pool explanation migration (#4719): the scoped eligible
               // resource carries the server-computed reason from the same
               // canonical eligibility inputs as bootstrap, so it is
