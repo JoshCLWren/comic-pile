@@ -6,7 +6,6 @@ import { useAllThreads, useCrossoverIssuesForRange } from '../hooks/useCrossover
 import { useThreadIssuesForDependency } from '../hooks/useDependencies'
 import { useThreadIssuePages } from '../hooks/useThreadIssues'
 import { issuesApi } from '../services/api-issues'
-import { threadsApi } from '../services/api-threads'
 import { COLLECT_ALL_DEFAULT_MAX_PAGES } from '../pagination/collectAllPages'
 import type { Issue, IssueListResponse, ThreadListItem } from '../types'
 
