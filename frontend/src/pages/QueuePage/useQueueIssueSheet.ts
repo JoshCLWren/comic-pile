@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readAppScrollOffset } from '../../scroll/appScrollElement'
-import { requestSemanticScroll, restoreRouteScrollPosition } from '../../scroll/scrollCoordinator'
+import {
+  requestSemanticScroll,
+  restoreRouteScrollPosition,
+  waitForLayoutSettled,
+} from '../../scroll/scrollCoordinator'
 import { useQueueIssueSheetHistory } from './useQueueIssueSheetHistory'
 
 /** Snapshot handed to the page-owned exact-issue sheet at open time. */
@@ -92,15 +96,14 @@ export function useQueueIssueSheet() {
   const [sheet, setSheet] = useState<OpenSheet | null>(null)
   const sheetRef = useRef<OpenSheet | null>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
-  const scrollFrameRef = useRef<number | null>(null)
+  // Bumped on every open/close/unmount so a stale settle watch can never
+  // scroll after the reader has moved on to another sheet.
+  const scrollSessionRef = useRef(0)
   const closeRef = useRef<() => void>(() => {})
   const { begin, end } = useQueueIssueSheetHistory()
 
   const cancelPendingScroll = useCallback(() => {
-    if (scrollFrameRef.current != null && 'cancelAnimationFrame' in window) {
-      window.cancelAnimationFrame(scrollFrameRef.current)
-    }
-    scrollFrameRef.current = null
+    scrollSessionRef.current += 1
   }, [])
 
   useEffect(() => cancelPendingScroll, [cancelPendingScroll])
@@ -108,27 +111,43 @@ export function useQueueIssueSheet() {
   // Place the surviving neighbour where the removed origin row sat. Deferred
   // to the next frame so the sheet's own scroll-lock release (which restores
   // the raw saved offset) settles first; the anchor delta then corrects the
-  // one-row shift the removal caused.
+  // one-row shift the removal caused. Re-applied through the shared layout
+  // settle contract so virtualizer re-measurement after the removal cannot
+  // leave the neighbour one row off.
   const scheduleNeighborScroll = useCallback(
     (anchorId: string, anchorTop: number) => {
-      cancelPendingScroll()
-      const apply = () => {
-        scrollFrameRef.current = null
+      const session = ++scrollSessionRef.current
+      const resolveTarget = (): number | null => {
         const anchor = document.querySelector(anchorSelector(anchorId))
-        if (anchor == null) return
-        const target = Math.max(
+        if (anchor == null) return null
+        return Math.max(
           0,
           readAppScrollOffset() + anchor.getBoundingClientRect().top - anchorTop,
         )
+      }
+      const apply = () => {
+        const target = resolveTarget()
+        if (target == null) return
         requestSemanticScroll(() => restoreRouteScrollPosition(target))
       }
       if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
-        scrollFrameRef.current = window.requestAnimationFrame(apply)
+        window.requestAnimationFrame(() => {
+          if (session !== scrollSessionRef.current) return
+          apply()
+          void waitForLayoutSettled({
+            isCancelled: () => session !== scrollSessionRef.current,
+            needsReapply: () => {
+              const target = resolveTarget()
+              return target != null && Math.abs(target - readAppScrollOffset()) > 1
+            },
+            reapply: apply,
+          })
+        })
       } else {
         apply()
       }
     },
-    [cancelPendingScroll],
+    [],
   )
 
   const closeIssueSheet = useCallback(() => {

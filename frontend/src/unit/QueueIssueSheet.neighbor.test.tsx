@@ -93,8 +93,12 @@ function anchorFor(threadId: number): HTMLElement {
 }
 
 function stubAnchorTop(threadId: number, top: number): void {
+  // Dynamic stub: like a real rect, the anchor moves up as the page scroller
+  // advances, so the settle loop converges instead of drifting.
   // SAFETY: the sheet close path reads only `top` from this rect, which the stub supplies.
-  vi.spyOn(anchorFor(threadId), 'getBoundingClientRect').mockReturnValue({ top } as DOMRect)
+  vi.spyOn(anchorFor(threadId), 'getBoundingClientRect').mockImplementation(
+    () => ({ top: top - (document.getElementById('root')?.scrollTop ?? 0) }) as DOMRect,
+  )
 }
 
 function readRateButton(threadId: number): HTMLElement {
@@ -131,7 +135,7 @@ describe('page-owned Queue sheet neighbour restore (#6666)', () => {
   async function flushFrames(): Promise<void> {
     await act(async () => {
       let guard = 0
-      while (frames.length > 0 && guard < 20) {
+      while (frames.length > 0 && guard < 60) {
         guard += 1
         frames.shift()?.(0)
       }

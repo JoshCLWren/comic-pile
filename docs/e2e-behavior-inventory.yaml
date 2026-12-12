@@ -530,3 +530,12 @@ behaviors:
     status: covered
     specs: ["issue-6643-queue-phone-sheet.spec.ts"]
     mobile: "The gallery stays the browsing surface behind a standard bottom sheet"
+
+  # Queue phone sheet neighbour restore after cover repair (#6666).
+  - id: QUEUE-SHEET-002
+    area: queue
+    behavior: "At 390px with Missing covers active, a successful cover repair inside the phone sheet removes the opened middle row from the filter while the sheet stays open; closing it keeps Missing covers active and restores focus and scroll to the nearest surviving neighbour row"
+    priority: P1
+    status: covered
+    specs: ["issue-6666-queue-cover-repair.spec.ts"]
+    mobile: "The sheet is page-owned so it survives its origin row leaving the filtered list"
