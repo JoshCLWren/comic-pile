@@ -732,6 +732,7 @@ export default function RollPage() {
                 isRolling: state.isRolling,
                 dieSlot: (
                   <RollDiceButton
+                    disabled={committedPool.status === 'updating'}
                     sides={displayDie}
                     value={Math.max(1, Math.min(state.rolledResult ?? 1, displayDie))}
                     isRolling={state.isRolling}
