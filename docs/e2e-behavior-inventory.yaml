@@ -482,3 +482,12 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-4657-recovery-journey-remaining.spec.ts"]
+
+  # Roll tag filters (#6512); appended after the Roll block to keep the inventory
+  # mergeable while that block is edited on main.
+  - id: ROLL-015
+    area: roll
+    behavior: "Saved Roll tag filters stay visible, an exclude filter removes tagged faces from the pool and the roll, one save refetches die-state and eligible ids exactly once, and Clear restores the full pool"
+    priority: P1
+    status: covered
+    specs: ["issue-5962-roll-tag-filters.spec.ts"]
