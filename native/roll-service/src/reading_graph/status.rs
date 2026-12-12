@@ -26,18 +26,21 @@ impl ReadingGraphStatus {
     /// `invalid` wins because an unresolved reference makes every derived
     /// answer untrustworthy. A contained cycle is still a real problem even
     /// when the die has eligible candidates, so it is never hidden behind a
-    /// non-empty pool. `validated` is `None` when the caller only holds raw
-    /// inputs and cannot yet distinguish a cycle from a healthy graph.
+    /// non-empty pool. Without a validation result health cannot be proven,
+    /// so the classification fails closed to `invalid` instead of claiming
+    /// `ok`.
     pub(crate) fn of(
         inputs: &OptionInputs,
         validated: Option<&crate::reading_constraints::ValidatedReadingInputs>,
     ) -> Self {
         if !inputs.unresolved.is_empty() {
             Self::Invalid
-        } else if validated.is_some_and(|validated| validated.graph_problem().is_some()) {
-            Self::Cycle
         } else {
-            Self::Ok
+            match validated {
+                Some(validated) if validated.graph_problem().is_some() => Self::Cycle,
+                Some(_) => Self::Ok,
+                None => Self::Invalid,
+            }
         }
     }
 

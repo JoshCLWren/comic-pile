@@ -196,6 +196,42 @@ async fn omitted_manual_entry_requires_explicit_approval() {
 }
 
 #[tokio::test]
+async fn deselected_source_entry_is_not_a_manual_removal() {
+    // #6093: an unchecked CBL entry is a source decision, not a manual removal.
+    let fixture = setup().await;
+    let decisions = json!({ "4026121": false });
+    let mut preview = preview_body();
+    preview["entry_decisions"] = decisions.clone();
+    let uri = format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements:preview");
+    let (status, body) = post(&fixture, &uri, preview).await;
+    assert_eq!(status, StatusCode::OK, "{status} {body}");
+    assert_eq!(
+        body["omitted_manual_issue_ids"],
+        json!([ISSUE_MANUAL]),
+        "{body}"
+    );
+
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, body) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "entry_decisions": decisions,
+            "issue_ids": [ISSUE_A, ISSUE_MANUAL],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {body}");
+    let mut ids = list_ids(&fixture.state, TARGET_LIST_ID).await;
+    ids.sort_unstable();
+    assert_eq!(ids, vec![ISSUE_A, ISSUE_MANUAL]);
+}
+
+#[tokio::test]
 async fn undo_restores_only_list_membership_and_keeps_later_read_event() {
     let fixture = setup().await;
     let token = updated_at(&fixture.state, TARGET_LIST_ID).await;

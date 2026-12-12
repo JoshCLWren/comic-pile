@@ -18,6 +18,7 @@ export function RollGraphProblemCard({
   const enabled = shouldReadRollGraphDiagnostics({
     status: eligible.data?.graph_status,
     isError: eligible.isError,
+    hasData: eligible.data != null,
   })
   return <ReadingGraphProblemCard enabled={enabled} />
 }

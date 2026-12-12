@@ -1,175 +1,26 @@
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import type { Page } from '@playwright/test'
-import { createThread, getAuthToken } from './helpers'
+import { createThread } from './helpers'
+import {
+  allowNoReplacementSnapshotYet,
+  allowSessionlessRollBootstrap,
+  applyReadingList,
+  authHeaders,
+  confirmComicVineIssue,
+  createReadingList,
+  createReadingPlan,
+  getFirstIssueId,
+  getIssueReadState,
+  getLastRating,
+  getOverlapDecisions,
+  getReadingList,
+  getReadingSessions,
+  isThreadBlocked,
+  saveOverlapDecision,
+  seedThreadSeriesVolume,
+} from './cbl-replace-review.fixtures'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
-const catalogPage = (items: unknown[]) => ({ items, total: items.length, catalog_total: items.length })
-
-async function getCsrf(page: Page, token: string | null): Promise<string> {
-  const response = await page.request.get('/api/v2/auth/csrf', {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
-  expect(response.ok()).toBeTruthy()
-  // SAFETY: the test reads only csrf_token from the response body
-  const data = await response.json() as { csrf_token?: string }
-  expect(data.csrf_token).toBeDefined()
-  return data.csrf_token!
-}
-
-async function authHeaders(page: Page) {
-  const token = await getAuthToken(page)
-  expect(token).toBeTruthy()
-  const csrf = await getCsrf(page, token)
-  return {
-    'Content-Type': 'application/json',
-    'X-CSRF-Token': csrf,
-    Authorization: `Bearer ${token}`,
-  }
-}
-
-async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
-  const headers = await authHeaders(page)
-  const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
-  const data = await response.json() as { issues: Array<{ id: number }> }
-  expect(data.issues.length).toBeGreaterThan(0)
-  return data.issues[0].id
-}
-
-async function createReadingPlan(page: Page, name: string): Promise<number> {
-  await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
-  await page.getByRole('button', { name: 'New Reading Plan' }).click()
-  await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
-  await page.getByLabel('Plan name').fill(name)
-  await page.getByRole('radio', { name: /^Strict/i }).check()
-  await page.getByRole('button', { name: 'Save plan' }).click()
-  await expect(page).toHaveURL(/\/continuity-plans\/\d+/)
-  return Number(page.url().match(/\/continuity-plans\/(\d+)/)?.[1])
-}
-
-type ReadingListResponse = {
-  id: number
-  name: string
-  description: string | null
-  mode: string
-  updated_at: string
-  entries: Array<{ issue_id: number; position: number }>
-}
-
-async function createReadingList(
-  page: Page,
-  name: string,
-  description: string,
-  issueIds: number[],
-  mode: 'strict' | 'loose' = 'strict',
-): Promise<number> {
-  const headers = await authHeaders(page)
-  const response = await page.request.post('/api/v2/reading-lists', {
-    headers,
-    data: {
-      name,
-      description,
-      mode,
-      issue_ids: issueIds,
-      entry_intents: Object.fromEntries(
-        issueIds.map((issueId) => [issueId, { gate: 'none', skipped: false }]),
-      ),
-      checkpoint_issue_ids: [],
-    },
-  })
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
-  const created = (await response.json()) as { id: number }
-  return created.id
-}
-
-async function getReadingList(page: Page, listId: number): Promise<ReadingListResponse> {
-  const headers = await authHeaders(page)
-  const response = await page.request.get(`/api/v2/reading-lists/${listId}`, { headers })
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
-  return (await response.json()) as ReadingListResponse
-}
-
-async function applyReadingList(
-  page: Page,
-  listId: number,
-  planId: number,
-): Promise<void> {
-  const headers = await authHeaders(page)
-  const response = await page.request.post(
-    `/api/v2/reading-lists/${listId}/reading-plans/${planId}/applications`,
-    { headers, data: { lane_id: null } },
-  )
-  expect(response.ok(), await response.text()).toBeTruthy()
-}
-
-async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
-  const headers = await authHeaders(page)
-  const response = await page.request.get(
-    `/api/v2/threads/${threadId}/eligibility`,
-    { headers },
-  )
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only is_blocked from the response body
-  const payload = (await response.json()) as { is_blocked: boolean }
-  return payload.is_blocked
-}
-
-type PreviewBodyEntry = {
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  adoption_class: string
-  adoption_decision: string
-  adopted: boolean
-  resolved_issue_id: number | null
-  resolution_status: string
-}
-
-function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
-  return {
-    source: {
-      source_list_id: sourceListId,
-      source_repository: 'shared/cbls',
-      source_path: `fixture-${sourceListId}.cbl`,
-      content_hash: `fixture-hash-${sourceListId}`,
-      revision_sha: `fixture-revision-${sourceListId}`,
-    },
-    total_positions: entries.length,
-    entries,
-    summary: {
-      reused_existing_count: entries.length,
-      missing_would_create_count: 0,
-      excluded_count: 0,
-      unresolved_count: 0,
-      awaiting_opt_in_count: 0,
-      final_adopted_count: entries.length,
-      final_adopted_order: entries.map((entry) => entry.cbl_position),
-      reused_existing_positions: entries.map((entry) => entry.cbl_position),
-      missing_would_create_positions: [],
-      excluded_positions: [],
-      unresolved_positions: [],
-      awaiting_opt_in_positions: [],
-    },
-  }
-}
-
-type PreviewEntry = {
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  adoption_class: string
-  adoption_decision: string
-  adopted: boolean
-  resolved_issue_id: number | null
-  resolution_status: string
-}
 
 /**
  * #4027: the replace review is reachable from the Reading List editor, shows
@@ -177,6 +28,11 @@ type PreviewEntry = {
  * selected list, and Undo restores list membership without touching history.
  */
 test.describe('CBL replacement review', () => {
+  test.beforeEach(({ allowExpectedBrowserFailures }) => {
+    allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
+    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
+  })
+
   test('replaces one owned Reading List and undoes list membership only', async ({
     authenticatedPage,
   }) => {
@@ -221,81 +77,15 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Save custom CBL' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
 
-    const entries: PreviewEntry[] = [
-      {
-        cbl_position: 0,
-        cbl_entry_id: 1,
-        series_name: firstTitle,
-        issue_number: '1',
-        series_group_id: `first-${suffix}`,
-        adoption_class: 'existing',
-        adoption_decision: 'included_existing',
-        adopted: true,
-        resolved_issue_id: firstIssueId,
-        resolution_status: 'resolved_exact',
-      },
-      {
-        cbl_position: 1,
-        cbl_entry_id: 2,
-        series_name: removedTitle,
-        issue_number: '1',
-        series_group_id: `removed-${suffix}`,
-        adoption_class: 'existing',
-        adoption_decision: 'included_existing',
-        adopted: true,
-        resolved_issue_id: removedIssueId,
-        resolution_status: 'resolved_exact',
-      },
-    ]
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9001,
-            name: 'Replace Review Source',
-            source_path: `review-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 2,
-            content_hash: 'review-hash',
-            revision_sha: 'review-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v2/cblSources/9001/adoptionPreview', (route) =>
-      route.fulfill({
-        json: {
-          source: {
-            source_list_id: 9001,
-            source_repository: 'shared/cbls',
-            source_path: `review-${suffix}.cbl`,
-            content_hash: 'review-hash',
-            revision_sha: 'review-revision',
-          },
-          total_positions: entries.length,
-          entries,
-          summary: {
-            reused_existing_count: 2,
-            missing_would_create_count: 0,
-            excluded_count: 0,
-            unresolved_count: 0,
-            awaiting_opt_in_count: 0,
-            final_adopted_count: 2,
-            final_adopted_order: [0, 1],
-            reused_existing_positions: [0, 1],
-            missing_would_create_positions: [],
-            excluded_positions: [],
-            unresolved_positions: [],
-            awaiting_opt_in_positions: [],
-          },
-        },
-      }),
-    )
+    // The ingested fixture source (fixtures/cbl-mirror) names these issues by
+    // ComicVine id; the real v2 replacement preview resolves them.
+    await confirmComicVineIssue(page, firstIssueId, 99600101)
+    await confirmComicVineIssue(page, removedIssueId, 99600102)
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Replace Review')
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Basic')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Replace Review Source/ }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Basic/ }).click()
 
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
@@ -361,39 +151,9 @@ test.describe('CBL replacement review', () => {
     )
     expect(firstListId).not.toBe(secondListId)
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9101,
-            name: 'Same Name Source',
-            source_path: `same-name-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 1,
-            content_hash: 'same-name-hash',
-            revision_sha: 'same-name-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v2/cblSources/9101/adoptionPreview', (route) =>
-      route.fulfill({
-        json: previewBody(9101, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: replacementTitle,
-            issue_number: '1',
-            series_group_id: `same-name-replacement-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: replacementIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    // The ingested fixture source (fixtures/cbl-mirror) names these issues by
+    // ComicVine id; the real v2 replacement preview resolves them.
+    await confirmComicVineIssue(page, replacementIssueId, 99600201)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -402,9 +162,9 @@ test.describe('CBL replacement review', () => {
     await select.selectOption(String(firstListId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Same Name')
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Same Name')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Same Name Source/ }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Same Name/ }).click()
     // The saved entry stays checked as a manual addition by default. Replace
     // this list's membership with only the CBL source, exactly as reviewed.
     await dropSavedEntryAndConfirm(page, firstIssueId)
@@ -422,9 +182,9 @@ test.describe('CBL replacement review', () => {
     // that was actually saved. Canceling must not write again.
     const review = page.getByTestId('cbl-replace-review')
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Same Name')
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Same Name')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Same Name Source/ }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Same Name/ }).click()
     await expect(review).toContainText(`Reading List #${firstListId}`)
     await expect(review.getByTestId(`before-${replacementIssueId}`)).toBeVisible()
     await page.getByTestId('cancel-replace').click()
@@ -434,7 +194,7 @@ test.describe('CBL replacement review', () => {
   })
 
   test('cancel and stale confirmation leave the owned list untouched', async ({
-    authenticatedPage,
+    authenticatedPage, allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -461,48 +221,18 @@ test.describe('CBL replacement review', () => {
       [firstIssueId, secondIssueId],
     )
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9201,
-            name: 'Stale Source',
-            source_path: `stale-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 1,
-            content_hash: 'stale-hash',
-            revision_sha: 'stale-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v2/cblSources/9201/adoptionPreview', (route) =>
-      route.fulfill({
-        json: previewBody(9201, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: firstTitle,
-            issue_number: '1',
-            series_group_id: `stale-first-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: firstIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    // The ingested fixture source (fixtures/cbl-mirror) names these issues by
+    // ComicVine id; the real v2 replacement preview resolves them.
+    await confirmComicVineIssue(page, firstIssueId, 99600301)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Stale')
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Stale')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Stale Source/ }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Stale/ }).click()
     await page.getByTestId('cancel-replace').click()
     await expect(page.getByTestId('cbl-replace-review')).not.toBeVisible()
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
@@ -511,6 +241,11 @@ test.describe('CBL replacement review', () => {
     ])
 
     // Another save changes the list version while the review is open.
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Stale')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Stale/ }).click()
+    await expect(page.getByTestId('confirm-replace')).toBeEnabled()
     const headers = await authHeaders(page)
     const changeRequest = {
       name: `Stale List ${suffix}`,
@@ -539,10 +274,11 @@ test.describe('CBL replacement review', () => {
     })
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Stale Source/ }).click()
+    // The stale commit is rejected with a 409 by design.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+    )
     await page.getByTestId('confirm-replace').click()
 
     await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
@@ -551,7 +287,7 @@ test.describe('CBL replacement review', () => {
     ])
   })
 
-  test('Undo restores list membership without erasing a saved rating', async ({
+  test('Undo after a new rating restores membership without changing history or ratings', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -572,17 +308,6 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
-    await offerThreadAsPending(page, rated.id)
-    const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
-      headers,
-      data: { status: 'read', rating: 4.5, idempotency_key: `test-cbl-${ratedIssueId}-${Date.now()}`, source: 'direct' },
-    })
-    expect(rating.ok(), await rating.text()).toBeTruthy()
-    const threadAfterRating = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
-    expect(threadAfterRating.ok(), await threadAfterRating.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterRating.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
-
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
       page,
@@ -592,53 +317,37 @@ test.describe('CBL replacement review', () => {
       'loose',
     )
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9301,
-            name: 'Rated Source',
-            source_path: `rated-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 1,
-            content_hash: 'rated-hash',
-            revision_sha: 'rated-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v2/cblSources/9301/adoptionPreview', (route) =>
-      route.fulfill({
-        json: previewBody(9301, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: ratedTitle,
-            issue_number: '1',
-            series_group_id: `rated-keep-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: ratedIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    // The ingested fixture source (fixtures/cbl-mirror) names these issues by
+    // ComicVine id; the real v2 replacement preview resolves them.
+    await confirmComicVineIssue(page, ratedIssueId, 99600401)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Rated')
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Rated')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Rated Source/ }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Rated/ }).click()
     await dropSavedEntryAndConfirm(page, manualIssueId)
     await page.getByTestId('confirm-replace').click()
     await expect(
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
     ).not.toContainText(manualTitle)
+
+    // Rate AFTER the replacement commits, so Undo runs against a rating and
+    // read history that did not exist when the replacement was made.
+    await offerThreadAsPending(page, rated.id)
+    const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
+      headers,
+      data: { status: 'read', rating: 4.5, idempotency_key: `test-cbl-${ratedIssueId}-${Date.now()}`, source: 'direct' },
+    })
+    expect(rating.ok(), await rating.text()).toBeTruthy()
+    expect(await getLastRating(page, rated.id)).toBe(4.5)
+    const sessionsBeforeUndo = await getReadingSessions(page)
+    const readStateBeforeUndo = await getIssueReadState(page, rated.id, ratedIssueId)
+    expect(readStateBeforeUndo.status).toBe('read')
+    expect(readStateBeforeUndo.read_at).not.toBeNull()
 
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
@@ -646,14 +355,15 @@ test.describe('CBL replacement review', () => {
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
     ).toContainText(manualTitle)
 
-    const threadAfterUndo = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
-    expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    // The post-commit rating, the ReadingSession history it created, and the
+    // issue's read state are all exactly as they were before Undo.
+    expect(await getLastRating(page, rated.id)).toBe(4.5)
+    expect(await getReadingSessions(page)).toEqual(sessionsBeforeUndo)
+    expect(await getIssueReadState(page, rated.id, ratedIssueId)).toEqual(readStateBeforeUndo)
   })
 
-  test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
-    authenticatedPage, allowExpectedBrowserFailures,
+  test('saved overlap choice survives replacement and drives Roll blocking', async ({
+    authenticatedPage,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -676,86 +386,69 @@ test.describe('CBL replacement review', () => {
     const listId = await createReadingList(
       page,
       `Overlap List ${suffix}`,
-      'graph and roll agreement',
+      'saved overlap parity with Roll',
       [firstIssueId, secondIssueId],
       'strict',
     )
+
+    // The ingested fixture source (fixtures/cbl-mirror) names these issues by
+    // ComicVine id; the real v2 replacement preview resolves them. Seed each
+    // thread's series volume so Roll evaluates overlap choices by volume.
+    await confirmComicVineIssue(page, secondIssueId, 99600501)
+    await confirmComicVineIssue(page, firstIssueId, 99600502)
+    seedThreadSeriesVolume(first.id, '996005020')
+    seedThreadSeriesVolume(second.id, '996005010')
+
+    // Strict order alone blocks the second entry...
     await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(true)
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9401,
-            name: 'Overlap Source',
-            source_path: `overlap-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 2,
-            content_hash: 'overlap-hash',
-            revision_sha: 'overlap-revision',
-          },
-        ]),
+    // ...until the saved overlap choice "second before first" is stored and
+    // the list is applied again: the same choice Roll must honor.
+    const saved = await saveOverlapDecision(
+      page,
+      listId,
+      'comicvine:996005010',
+      'comicvine:996005020',
+    )
+    expect(saved.decisions).toContainEqual(
+      expect.objectContaining({
+        continuing_volume_id: 'comicvine:996005010',
+        waiting_volume_id: 'comicvine:996005020',
       }),
     )
-    await page.route('**/api/v2/cblSources/9401/adoptionPreview', (route) =>
-      route.fulfill({
-        json: previewBody(9401, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: secondTitle,
-            issue_number: '1',
-            series_group_id: `overlap-second-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: secondIssueId,
-            resolution_status: 'resolved_exact',
-          },
-          {
-            cbl_position: 1,
-            cbl_entry_id: 2,
-            series_name: firstTitle,
-            issue_number: '1',
-            series_group_id: `overlap-first-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: firstIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    await applyReadingList(page, listId, planId)
+    expect(await isThreadBlocked(page, second.id)).toBe(false)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
+    const previewResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && response.url().includes('/replacements:preview'),
+    )
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Overlap')
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Overlap')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Overlap Source/ }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Overlap/ }).click()
+
+    // The replacement preview itself carries the saved overlap choice.
+    // SAFETY: the test reads only overlap_decisions from the preview response.
+    const preview = (await (await previewResponse).json()) as { overlap_decisions: unknown[] }
+    expect(preview.overlap_decisions).toHaveLength(1)
 
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
-    // The two explicit confirmation dialogs intentionally originate from 409 responses.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'status of 409 (Conflict)' },
-      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
-    )
+    // The review's graph impact is the reader's confirmation of the wait
+    // changes; Confirm replace commits them without a second prompt.
     await page.getByTestId('confirm-replace').click()
-
-    // Reversing a strict list re-changes stored waits, so the server demands
-    // the same confirmation the preview warned about before it writes anything.
-    const confirmDialog = page.getByRole('dialog', {
-      name: 'Confirm replacement waiting changes',
-    })
-    await expect(confirmDialog).toBeVisible()
-    await confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
+
+    // The UI commit sends no overlap payload, so the server keeps the saved
+    // choice verbatim through the replacement.
+    expect((await getOverlapDecisions(page, listId)).decisions).toEqual(saved.decisions)
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
     await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
@@ -763,16 +456,32 @@ test.describe('CBL replacement review', () => {
     expect(await isThreadBlocked(page, first.id)).toBe(true)
     expect(await isThreadBlocked(page, second.id)).toBe(false)
 
-    // Undoing a confirmed strict reorder re-changes the same stored waits, so
-    // it must ask for the same explicit confirmation instead of failing.
+    // Undo restores the reviewed list membership and order only.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
-    const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
-    await expect(undoDialog).toBeVisible()
-    await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )
     const restored = await getReadingList(page, listId)
     expect(restored.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, secondIssueId])
+
+    // Undo also restores the saved overlap choice with the list (as a fresh
+    // row carrying the same volumes), and applying the restored order makes
+    // Roll free the second entry again — the same saved choice drives Roll
+    // before, during, and after the replacement.
+    const restoredDecisions = (await getOverlapDecisions(page, listId)).decisions
+    expect(
+      restoredDecisions.map(({ continuing_volume_id, waiting_volume_id }) => ({
+        continuing_volume_id,
+        waiting_volume_id,
+      })),
+    ).toEqual(
+      saved.decisions.map(({ continuing_volume_id, waiting_volume_id }) => ({
+        continuing_volume_id,
+        waiting_volume_id,
+      })),
+    )
+    await applyReadingList(page, listId, planId)
+    expect(await isThreadBlocked(page, second.id)).toBe(false)
+    expect(await isThreadBlocked(page, first.id)).toBe(false)
   })
 })

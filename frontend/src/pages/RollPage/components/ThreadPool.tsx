@@ -157,7 +157,7 @@ export function ThreadPool({
       className={`px-3 md:px-4 pb-[max(5rem,env(safe-area-inset-bottom))] md:pb-0 flex flex-col ${!isRatingView ? 'flex-1 min-h-0' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
     >
       {!isRatingView && tagFilters}
-      {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
+      {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-2 md:mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)]"></div>
         <div className="flex-1">
           <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">

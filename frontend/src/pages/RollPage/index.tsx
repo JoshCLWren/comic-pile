@@ -497,7 +497,7 @@ export default function RollPage() {
 
       <ReadingModeLauncher />
 
-      <div className="px-4 md:px-6 pt-4">
+      <div className="px-4 md:px-6 pt-2 md:pt-4">
         <RollGraphProblemCard eligible={eligibleRead} />
       </div>
 

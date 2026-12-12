@@ -135,6 +135,7 @@ export function RollHeader({
 
   return (
     <header
+      data-testid="roll-header"
       className={`shrink-0 z-10 py-1 md:py-4 ${isRatingView ? 'px-3 md:px-4' : 'px-2 md:px-3'}`}
     >
       {isRatingView ? (

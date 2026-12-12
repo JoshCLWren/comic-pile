@@ -123,6 +123,12 @@ fn status_parity_covers_healthy_cyclic_and_invalid_snapshots() {
         project(&healthy, &validated, None).status,
         ReadingGraphStatus::Ok
     );
+    // Without a validation result health cannot be proven; a missing status
+    // must never masquerade as a healthy graph.
+    assert_eq!(
+        ReadingGraphStatus::of(&healthy, None),
+        ReadingGraphStatus::Invalid
+    );
 
     // Cycle: the fixture's list order and reader prerequisite disagree.
     let cyclic = inputs();
