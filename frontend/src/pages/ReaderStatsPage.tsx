@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import AmbientCoverGallery from '../components/AmbientCoverGallery'
 import { useReaderStats } from '../hooks/useReaderStats'
 import type { ReaderStats } from '../services/api-reader-stats'
 
@@ -207,6 +208,8 @@ export default function ReaderStatsPage() {
           ))}
         </div>
       </header>
+
+      <AmbientCoverGallery variant="strip" />
 
       {isPending ? (
         <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
