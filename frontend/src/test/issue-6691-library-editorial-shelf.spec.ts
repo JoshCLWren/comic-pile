@@ -150,6 +150,20 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
       await openQueueWithPanel(page)
       await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', testCase.mode)
 
+      const readTheme = () =>
+        page.evaluate(() => ({
+          mode: document.documentElement.getAttribute('data-appearance-mode'),
+          pageToken: getComputedStyle(document.documentElement)
+            .getPropertyValue('--theme-bg-page')
+            .trim()
+            .toLowerCase(),
+        }))
+      const expectedTheme = {
+        mode: testCase.mode,
+        pageToken: testCase.mode === 'light' ? '#faf3e6' : '#14171d',
+      }
+      expect(await readTheme()).toEqual(expectedTheme)
+
       // Seed Roll's browser-owned state after load: the fixture init script
       // clears localStorage on navigation, so a pre-navigation seed could not
       // be observed.
@@ -218,10 +232,10 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
         await page.evaluate(() => localStorage.getItem('comic_pile_last_session_id_e2e')),
       ).toBe('99')
       expect(writes).toEqual([])
-      // No reader setting was reset by rendering the shelf.
-      expect(await page.evaluate((key) => localStorage.getItem(key), APPEARANCE_KEY)).toBe(
-        JSON.stringify({ version: 1, mode: testCase.mode }),
-      )
+      // Rendering and browsing the shelf never reset the resolved theme, and no
+      // appearance override was written behind the reader's back.
+      expect(await readTheme()).toEqual(expectedTheme)
+      expect(await page.evaluate((key) => localStorage.getItem(key), APPEARANCE_KEY)).toBeNull()
     })
   }
 
