@@ -5,9 +5,10 @@ export interface UserPreferencesResponse {
 }
 
 /**
- * No appearance field is writable: Night Shift is fixed and there is no theme
- * preference to persist. The endpoint remains part of the API surface for any
- * future unrelated preference fields.
+ * No appearance field is writable: the #6639 System/Light/Dark mode is a
+ * per-browser preference (see `appearance.ts`) and is deliberately never
+ * synced to the server. The endpoint remains part of the API surface for
+ * any future unrelated preference fields.
  */
 export type UserPreferencesPatchRequest = Record<string, never>
 

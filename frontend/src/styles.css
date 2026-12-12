@@ -81,7 +81,7 @@ body {
    panel, border, ink, muted text, action and continuity; the remaining roles
    are derived darker counterparts verified at >= 4.5:1 text contrast (and
    >= 3:1 for the focus ring) against every light surface in
-   nightShiftPalette.test.ts / nightShiftContrast.test.ts. The die roles are
+   nightShiftLightPalette.test.ts / nightShiftContrast.test.ts. The die roles are
    deliberately NOT redefined here: cover and die pixels stay identical in
    both modes. */
 :root[data-appearance-mode='light'] {
