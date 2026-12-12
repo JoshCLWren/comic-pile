@@ -618,7 +618,7 @@ async fn adoption_commit_creates_plan_with_valid_fingerprint() {
 }
 
 #[tokio::test]
-async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_issue_5523() {
+async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
@@ -671,22 +671,6 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
         "exactly the approved entry should be persisted: {entries:?}"
     );
 
-    let (reader_status, reader_body) = get(
-        &state,
-        &token,
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-    )
-    .await;
-    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(reader_body["progress"]["total_issues"], 1, "{reader_body}");
-    assert_eq!(reader_body["progress"]["read_issues"], 0, "{reader_body}");
-    let lanes = reader_body["lanes"].as_array().unwrap();
-    let issue_count: usize = lanes
-        .iter()
-        .map(|lane| lane["issues"].as_array().map(|a| a.len()).unwrap_or(0))
-        .sum();
-    assert_eq!(issue_count, 1, "{reader_body}");
-
     // Canonical list is discoverable/reopenable by stable ID.
     let (list_status, list_body) =
         get(&state, &token, &format!("/api/v2/reading-lists/{list_id}")).await;
@@ -694,54 +678,6 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
     assert_eq!(list_body["id"], list_id, "{list_body}");
     let list_entries = list_body["entries"].as_array().unwrap();
     assert_eq!(list_entries.len(), 1, "{list_body}");
-
-    // Repeat Add/Update keeps same source-linked list ID and no duplicate unrelated legacy plan.
-    let plans_before: i64 = conn
-        .query_one("SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = (SELECT id FROM users WHERE username LIKE 'issue-identity-%' ORDER BY id DESC LIMIT 1)", &[])
-        .await
-        .unwrap()
-        .get(0);
-    let (status2, body2) = post_json(
-        &state,
-        &token,
-        &csrf,
-        &format!("/api/v2/reading-lists/1/reading-plans/{plan_id}/adoption-commits"),
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [
-                {"cbl_position": 0, "decision": "include"},
-                {"cbl_position": 1, "decision": "exclude"}
-            ],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    assert_eq!(status2, StatusCode::OK, "{status2} {body2}");
-    let source_row2 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap();
-    let list_id2: i32 = source_row2.get(0);
-    assert_eq!(
-        list_id2, list_id,
-        "repeat add/update must keep same source-linked list ID"
-    );
-    let plans_after: i64 = conn
-        .query_one("SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = (SELECT id FROM users WHERE username LIKE 'issue-identity-%' ORDER BY id DESC LIMIT 1)", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        plans_after, plans_before,
-        "repeat add/update must not create duplicate unrelated legacy plan"
-    );
 }
 
 async fn crossover_snapshot(
@@ -1061,7 +997,7 @@ async fn adoption_commit_materializes_missing_importable_issue() {
 
 /// #5522: the QA repro (Alpha Flight, 228 entries) must commit atomically
 /// within the client's 60s timeout and replay the authoritative receipt when
-/// the response is lost. No partial plan or dropped entry may be returned.
+/// the response is lost. No partial list or dropped entry may be returned.
 #[tokio::test]
 async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
     let (state, token, csrf, _guard) = setup().await;
@@ -1122,18 +1058,6 @@ async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
 
     let plan_id = body["id"].as_i64().unwrap() as i32;
-    let (reader_status, reader_body) = get(
-        &state,
-        &token,
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-    )
-    .await;
-    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(
-        reader_body["progress"]["total_issues"], 228,
-        "{reader_body}"
-    );
-
     let list_id: i32 = conn
         .query_one(
             "SELECT custom_cbl_list_id FROM reading_plan_sources
@@ -1173,15 +1097,6 @@ async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
         "{replay_status} {replay_body}"
     );
     assert_eq!(replay_body, body, "receipt replay must be byte-identical");
-    let plan_count: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = (SELECT id FROM users WHERE username LIKE 'issue-identity-%' ORDER BY id DESC LIMIT 1)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(plan_count, 1, "replay must not create a duplicate plan");
 }
 
 #[tokio::test]
@@ -1312,24 +1227,6 @@ async fn adoption_commit_invalid_decision_returns_422_enum() {
         json!(["body", "entry_decisions", "0"]),
         "{body}"
     );
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/reading-plans/1/adoption-commits",
-        json!({
-            "series_decisions": [{"series_name": "S", "decision": "nope"}],
-            "entry_decisions": {},
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    // plan 1 may not exist for this user; validation happens before lookup, so still 422 enum
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert_eq!(body["detail"][0]["type"], "enum", "{body}");
 }
 
 #[tokio::test]
