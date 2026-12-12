@@ -693,8 +693,9 @@ export default function CustomCBLBuilder({
     if (!Number.isSafeInteger(position) || position < 1 || position > entries.length) return
     setEntrySearch('')
     // Skipped entries are hidden but keep their saved positions; land on the
-    // first visible entry at or after the requested saved position.
-    const nextActive = activeEntries.findIndex((entry) => entry.position >= position)
+    // first visible entry whose saved position is at or after the requested one.
+    const targetIndex = position - 1
+    const nextActive = activeEntries.findIndex((entry) => entries.indexOf(entry) >= targetIndex)
     setEntryPage(Math.floor((nextActive === -1 ? Math.max(activeEntries.length - 1, 0) : nextActive) / ENTRY_PAGE_SIZE))
     focusListStart()
   }
@@ -980,14 +981,14 @@ export default function CustomCBLBuilder({
                     <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Ordered issues ({activeEntries.length} of {entries.length})</h4>
                     {nextUnreadIssueId && progressIssue && (
                       <button type="button" onClick={returnToProgress} className="min-h-11 rounded-lg border border-[var(--theme-continuity-accent)] px-3 text-sm font-semibold text-[var(--theme-continuity-accent)]">
-                        Go to next unread · #{progressIssue.position}
+                        Go to next unread · #{progressIndex + 1}
                       </button>
                     )}
                     <p className="text-xs text-[var(--theme-text-muted)]">Changes are saved with the list.</p>
                   </div>
                   <p className="text-xs text-[var(--theme-text-muted)]" aria-live="polite">
                     {nextUnreadIssueId && progressIssue
-                      ? `Current position: next unread is #${progressIssue.position} · ${progressIssue.series_name} #${progressIssue.issue_number} (${progressIssue.status}).`
+                      ? `Current position: next unread is #${progressIndex + 1} · ${progressIssue.series_name} #${progressIssue.issue_number} (${progressIssue.status}).`
                       : 'Current position: all issues in this list are read or skipped.'}
                   </p>
                   <p className="text-xs text-[var(--theme-text-muted)]">
