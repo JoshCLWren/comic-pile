@@ -92,7 +92,7 @@ async fn require_owned_list(
 }
 
 mod helpers;
-use helpers::{display_value, provider_fields};
+use helpers::provider_fields;
 
 pub async fn list_release_sources(
     State(state): State<Arc<AppState>>,
