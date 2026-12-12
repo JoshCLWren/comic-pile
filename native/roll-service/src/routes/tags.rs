@@ -15,10 +15,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(tags::effective_for_issue),
         )
         .route(
-            "/api/v2/tags/effective/plans/{plan_id}",
-            get(tags::effective_for_plan),
-        )
-        .route(
             "/api/v2/tags/effective/threads/{thread_id}",
             get(tags::effective_for_thread),
         )
@@ -55,10 +51,6 @@ where
         .route("/api/v2/tags", post(native_dispatch.clone()))
         .route(
             "/api/v2/tags/effective/issues/{issue_id}",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/tags/effective/plans/{plan_id}",
             get(native_dispatch.clone()),
         )
         .route(

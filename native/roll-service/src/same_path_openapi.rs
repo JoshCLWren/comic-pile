@@ -17,7 +17,6 @@ use utoipa::OpenApi;
     crate::tags::list_tags_documentation,
     crate::tags::create_tag_documentation,
     crate::tags::effective_issue_documentation,
-    crate::tags::effective_plan_documentation,
     crate::tags::effective_thread_documentation,
     crate::tags::effective_thread_issues_documentation,
     crate::tags::get_tag_documentation,
@@ -36,7 +35,6 @@ use utoipa::OpenApi;
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,
-    crate::continuity_plans_project_preview::documentation,
     crate::issue_duplicate_reconciliation::documentation,
 ))]
 struct SamePathApi;
