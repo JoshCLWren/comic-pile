@@ -78,6 +78,12 @@ export interface CustomCBLListItem {
   mode: ReadingListMode
   issue_count: number
   updated_at: string
+  /** Entries not skipped in this list; with `issue_count`, the progress total. */
+  active_count?: number
+  /** Active entries whose canonical issue status is read. */
+  read_count?: number
+  /** First five authored entry issue ids for the bounded index cover strip. */
+  preview_issue_ids?: number[]
 }
 
 export interface CustomCBL extends CustomCBLListItem {

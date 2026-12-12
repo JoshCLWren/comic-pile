@@ -342,7 +342,7 @@ behaviors:
     behavior: "A failed Roll bootstrap or History first page stays recoverable in place without a forced reload"
     priority: P1
     status: covered
-    specs: ["issue-3429-bootstrap-recovery.spec.ts"]
+    specs: ["issue-3429-scoped-recovery.spec.ts"]
 
   - id: HISTORY-001
     area: feature
@@ -358,6 +358,14 @@ behaviors:
     status: covered
     specs: ["issue-6645-library-search-panel.spec.ts"]
     mobile: "320–390px rows stay contained with the title and issue number before secondary metadata and a stable cover/text frame"
+
+  - id: LIBRARY-002
+    area: feature
+    behavior: "One bounded editorial publisher/decade shelf is projected from already-loaded owned results, keeps ordinary search and issue navigation unchanged, adds no request or paging, and never guesses a missing decade"
+    priority: P1
+    status: covered
+    specs: ["issue-6691-library-editorial-shelf.spec.ts"]
+    mobile: "390px keeps proportional covers and exact titles contained with no horizontal overflow in Light and Dark"
 
   - id: READER-STATS-001
     area: feature
@@ -446,6 +454,13 @@ behaviors:
     priority: P1
     status: covered
     specs: ["reading-list-discovery.spec.ts"]
+
+  - id: LIST-007
+    area: order
+    behavior: "The Reading Lists index renders owned list progress and first-five authored covers from the bounded list summary, issues zero full-reader requests, sends at most one bounded card batch for the visible page, and opens the full reader only for an explicitly opened list"
+    priority: P1
+    status: covered
+    specs: ["issue-6721-reading-list-index-summary.spec.ts"]
 
   # ---- Secondary features (P2) ----
   - id: CONT-001
@@ -572,3 +587,11 @@ behaviors:
     status: covered
     specs: ["issue-6663-rate-top-scrim.spec.ts"]
     mobile: "At 390px on a bright cover the Back control stays legible over the scrim and still opens Queue, with unchanged cover bounds."
+
+  # Shared cover request ownership (#6720).
+  - id: COVER-LAZY-001
+    area: performance
+    behavior: "Shared cover rendering owns its network requests: default lazy covers far outside the native preload distance are not requested before scroll and load exactly once after it, while eager and responsive images request only the URL the DOM selects and never a detached fallback preload"
+    priority: P1
+    status: covered
+    specs: ["issue-6720-lazy-cover-loading.spec.ts"]
