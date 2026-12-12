@@ -128,7 +128,6 @@ export const queryKeys = {
   },
   roll: {
     all: ['roll'] as const,
-    bootstrap: () => ['roll', 'bootstrap'] as const,
     dieState: () => ['roll', 'die-state'] as const,
     blockedPoolThreads: () => ['roll', 'blocked-pool-threads'] as const,
     /**

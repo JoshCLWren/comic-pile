@@ -8,12 +8,13 @@ import {
   SNOOZE_REQUIRES_PENDING_SERIES_REASON,
 } from '../../components/snoozeAvailability'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollPoolThread } from '../../types/roll'
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
-import { seedRollPendingSelectionFromBootstrap } from '../../hooks/rollMutationReconciliation'
+import { seedRollPendingSelectionFromLastRoll } from '../../hooks/rollMutationReconciliation'
+import { readRollSnoozes } from '../../services/api-roll'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import { ratingThreadFromPendingSelection } from './useRollPendingSession'
@@ -44,7 +45,6 @@ interface RollMutations {
 
 interface UseRollActionsParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap?: RollBootstrapResponse | null
   /**
    * Browser-owned pending selection (#6493). The die tap reopens it instead
    * of rolling again, the snooze guard reads its thread, and a successful
@@ -53,7 +53,7 @@ interface UseRollActionsParams {
   pendingSelection?: RollPendingSelectionController | null
   navigate: NavigateFunction
   mutations: RollMutations
-  refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
+  refetchRollPool: () => Promise<void>
   enterRatingView: (
     threadId: number | null,
     result?: number | null,
@@ -78,28 +78,34 @@ interface UseRollActionsParams {
  * creates a second server-state layer.
  */
 /**
- * True when the mutation-owned bootstrap refresh (issued by the move/shuffle
- * hook's queue-movement invalidation) settled into an error. Reading the
- * already-run refresh's state costs no network request, so the single-refresh
- * contract keeps its feedback: a committed move/shuffle whose pool refresh
- * failed is reported the same way the snooze hook reports an exhausted
- * refresh (#4276), instead of the retired duplicate `refetchBootstrap()` whose
- * rejection used to surface through the action catch.
+ * True when the mutation-owned scoped-resource refresh settled into an error.
+ * Reading the already-run refresh's state costs no network request, so the
+ * single-refresh contract keeps its feedback: a committed move/shuffle whose
+ * pool refresh failed is reported the same way the snooze hook reports an
+ * exhausted refresh (#4276), instead of a duplicate refetch whose rejection
+ * used to surface through the action catch.
  */
-function bootstrapRefreshSettledErrored(): boolean {
-  const state = queryClient.getQueryState(queryKeys.roll.bootstrap())
-  return (state?.error ?? null) != null
+function poolRefreshSettledErrored(): boolean {
+  return [
+    queryKeys.roll.eligibleIssueIdsAll(),
+    queryKeys.roll.issueCardsAll(),
+    queryKeys.roll.dieState(),
+  ].some((queryKey) =>
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey })
+      .some((query) => query.state.error != null),
+  )
 }
 
 const POOL_REFRESH_FAILED_REASON = 'the Roll pool did not refresh. Refresh the page to see the new order.'
 
 export function useRollActions({
   state,
-  bootstrap,
   pendingSelection,
   navigate,
   mutations,
-  refetchBootstrap,
+  refetchRollPool,
   enterRatingView,
   onSnoozeRefreshFailed,
   getFaceArt = () => null,
@@ -133,7 +139,7 @@ export function useRollActions({
     unsnoozeMutation,
   } = mutations
 
-  function handleThreadClick(thread: RollBootstrapThread) {
+  function handleThreadClick(thread: RollPoolThread) {
     setSelectedThread(thread)
     setIsActionSheetOpen(true)
   }
@@ -150,8 +156,7 @@ export function useRollActions({
 
   async function handleAction(action: string, inspectedIssueId?: number) {
     setIsActionSheetOpen(false)
-    const isSnoozed =
-      bootstrap?.snoozed_threads?.some((t) => t.id === selectedThread!.id) ?? false
+    const isSnoozed = readRollSnoozes().includes(selectedThread!.id)
 
     try {
       switch (action) {
@@ -177,7 +182,7 @@ export function useRollActions({
           // after the invalidation sent the bootstrap endpoint a second,
           // identical refresh (re-ran the in-flight session POST too).
           await moveToFrontMutation.mutate(selectedThread!.id)
-          if (bootstrapRefreshSettledErrored()) {
+          if (poolRefreshSettledErrored()) {
             setErrorMessage(`Moved ${selectedThread!.title}, but ${POOL_REFRESH_FAILED_REASON}`)
           }
           break
@@ -185,7 +190,7 @@ export function useRollActions({
           // Same single-refresh ownership as `move-front` above: the move hook
           // owns the queue-movement invalidation pass; no caller refresh.
           await moveToBackMutation.mutate(selectedThread!.id)
-          if (bootstrapRefreshSettledErrored()) {
+          if (poolRefreshSettledErrored()) {
             setErrorMessage(`Moved ${selectedThread!.title}, but ${POOL_REFRESH_FAILED_REASON}`)
           }
           break
@@ -266,12 +271,12 @@ export function useRollActions({
       enterRatingView(current.threadId, current.result, ratingThreadFromPendingSelection(current))
       return true
     }
-    // Ambiguous-response recovery only: the reconciler seeds the browser
-    // selection from the authoritative payload it fetched, so this page
-    // never reads the Bootstrap pending fields itself (#6497 replaces this
-    // reconciliation path with scoped resources).
-    const latest = await refetchBootstrap()
-    const seeded = seedRollPendingSelectionFromBootstrap(latest ?? undefined, pendingSelection?.userId)
+    // Ambiguous-response recovery only: refetch the scoped resources, then let
+    // the newest roll event in die-state name the winner the lost offer chose.
+    await refetchRollPool()
+    const seeded = pendingSelection
+      ? seedRollPendingSelectionFromLastRoll(queryClient, pendingSelection.userId)
+      : null
     if (!seeded) return false
     enterRatingView(seeded.threadId, seeded.result, ratingThreadFromPendingSelection(seeded))
     return true
@@ -292,7 +297,7 @@ export function useRollActions({
       // that failed inside that pass is reported here (no extra request) the
       // same way the snooze hook reports an exhausted refresh (#4276).
       await shuffleQueueMutation.mutate()
-      if (bootstrapRefreshSettledErrored()) {
+      if (poolRefreshSettledErrored()) {
         setShuffleError(`Shuffled, but ${POOL_REFRESH_FAILED_REASON}`)
         return
       }

@@ -18,7 +18,6 @@ import { join } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -67,7 +66,6 @@ vi.mock('../pages/RollPage/components/RollHeader', async (importOriginal) => {
   }
 })
 
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: vi.fn(),
@@ -115,7 +113,6 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
 // SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
 const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
 const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
@@ -126,22 +123,6 @@ const mockedUseBugReportRestore = cast<ReturnType<typeof vi.fn>>(vi.mocked(useBu
 // Legacy wire fields (`current_die`, `manual_die`) are deliberately present
 // with values that disagree with the scoped die: the retired bootstrap die
 // projection must never reach the page (#4820), so these values are inert.
-const bootstrap = {
-  session_id: 1,
-  user_id: 1,
-  current_die: 8,
-  manual_die: 20,
-  pending_thread_id: null,
-  last_rolled_result: null,
-  active_thread: null,
-  roll_pool: [
-    { id: 1, title: 'Saga' },
-    { id: 2, title: 'X-Men' },
-  ],
-  snoozed_threads: [],
-  snoozed_count: 0,
-}
-
 const SCOPED_DIE_20 = {
   die: 20,
   ladder: [2, 4, 6, 8, 10, 12, 20],
@@ -164,14 +145,7 @@ beforeEach(() => {
   mockedUseRollDieState.mockReturnValue({ data: undefined })
   mockedUseRollEligibleIssueIds.mockReturnValue({ data: undefined })
   mockedUseRollIssueCards.mockReturnValue({ data: undefined })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: bootstrap,
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
-  mockedUseBugReportRestore.mockReturnValue({
+    mockedUseBugReportRestore.mockReturnValue({
     setRestoreAction: vi.fn(),
     clearRestoreAction: vi.fn(),
     restoreLastView: vi.fn(),
@@ -257,19 +231,12 @@ describe('Roll page state carries no server-die copy (#4768 audit)', () => {
 
   // `useRollPageState` may hold only client-owned values (UI toggles, in-flight
   // mutation state, pending-roll hydration). No die state or die setter may
-  // exist there, and the bootstrap sync hook must stay redirect-only.
+  // exist there.
   const FORBIDDEN_IN_PAGE_STATE = ['currentDie', 'setCurrentDie', 'diceState', 'setDiceState', 'manual_die', 'current_die']
-  const FORBIDDEN_IN_BOOTSTRAP_SYNC = ['setCurrentDie', 'manual_die', 'current_die', 'useState']
 
   it('useRollPageState declares no die state (#4768)', () => {
     const source = readFileSync(join(SOURCE_ROOT, 'pages/RollPage/useRollPageState.ts'), 'utf-8')
     const found = FORBIDDEN_IN_PAGE_STATE.filter((pattern) => source.includes(pattern))
-    expect(found).toEqual([])
-  })
-
-  it('useRollBootstrapSync stays redirect-only with no die projection (#4768)', () => {
-    const source = readFileSync(join(SOURCE_ROOT, 'pages/RollPage/useRollBootstrapSync.ts'), 'utf-8')
-    const found = FORBIDDEN_IN_BOOTSTRAP_SYNC.filter((pattern) => source.includes(pattern))
     expect(found).toEqual([])
   })
 })

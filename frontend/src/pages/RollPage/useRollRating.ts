@@ -2,10 +2,8 @@ import { useCallback, useRef, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatePayload, Thread } from '../../types'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollPoolThread } from '../../types/roll'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
-import { queryClient } from '../../query/queryClient'
-import { queryKeys } from '../../query/queryKeys'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { RatingThread, ThreadMetadata } from './types'
 import type { PostRateReference } from './components/PostRateCopyPrompt'
@@ -15,7 +13,7 @@ import { RATING_THRESHOLD, buildRatingThread, createExplosion } from './utils'
 interface UseRollRatingParams {
   state: RollPageState & RollPageStateSetters
   rateMutation: { mutate: (payload: RatePayload) => Promise<RateMutationOutcome>; isPending: boolean }
-  refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
+  refetchRollPool: () => Promise<void>
   /**
    * Browser-owned pending selection (#6493). A successful rating of the exact
    * pending issue clears it; a failed rating keeps it; cancel clears it
@@ -23,7 +21,7 @@ interface UseRollRatingParams {
    */
   pendingSelection?: RollPendingSelectionController | null
   /** Visible pool threads, used only to refresh identity fields in the rating view. */
-  rollPool?: RollBootstrapThread[]
+  rollPool?: RollPoolThread[]
   /**
    * Exact card-projection cover URL already loaded for the rating view. It is
    * retained in the post-rate notice instead of being fetched again (#6111).
@@ -42,7 +40,7 @@ interface UseRollRatingParams {
 export function useRollRating({
   state,
   rateMutation,
-  refetchBootstrap,
+  refetchRollPool,
   pendingSelection,
   rollPool,
   coverUrl,
@@ -166,7 +164,7 @@ export function useRollRating({
 
   const handleMigrationComplete = useCallback(
     (migratedThread: Thread) => {
-      refetchBootstrap()
+      void refetchRollPool()
       setShowMigrationDialog(false)
       setThreadToMigrate(null)
       // Migration materializes this series' issues; it does not change which
@@ -182,7 +180,7 @@ export function useRollRating({
         next_issue_number: retained?.next_issue_number ?? migratedThread.next_unread_issue_number ?? null,
       })
     },
-    [refetchBootstrap, enterRatingView, setShowMigrationDialog, setThreadToMigrate, threadToMigrate],
+    [refetchRollPool, enterRatingView, setShowMigrationDialog, setThreadToMigrate, threadToMigrate],
   )
 
   const handleMigrationSkip = useCallback(() => {
@@ -359,23 +357,15 @@ export function useRollRating({
     }
   }
 
-  async function handleRefreshThread(options?: { forceRefresh?: boolean }) {
+  async function handleRefreshThread() {
     try {
       if (!activeRatingThread) return
-      // Prefer the bootstrap cache after mapping/cache-effect invalidations have
-      // already refreshed active roll observers, so this apply path does not
-      // issue a duplicate network fetch (#5264). Correction saves that mutate
-      // server state outside those helpers must force a fresh bootstrap read.
       // Only the visible pool identity is refreshed here (#6493): the rating
       // counters come from the offer snapshot and are never nulled out by a
-      // refresh, so a correction cannot strand the rating in migration.
-      const forceRefresh = options?.forceRefresh === true
-      const cached = forceRefresh
-        ? undefined
-        : queryClient.getQueryData<RollBootstrapResponse>(queryKeys.roll.bootstrap())
-      const latest = cached ?? (await refetchBootstrap())
-      const pooled = latest?.roll_pool?.find((thread) => thread.id === activeRatingThread.id)
-        ?? rollPool?.find((thread) => thread.id === activeRatingThread.id)
+      // refresh, so a correction cannot strand the rating in migration. A
+      // correction save that mutates server state outside the shared cache
+      // helpers invalidates the scoped resources itself.
+      const pooled = rollPool?.find((thread) => thread.id === activeRatingThread.id)
       const stored = pendingSelection?.read()
       const storedMatches = stored && stored.threadId === activeRatingThread.id ? stored : null
 

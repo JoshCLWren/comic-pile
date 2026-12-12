@@ -7,9 +7,7 @@ import { applyCommittedRollDie, applyRatedThreadCache, refetchRollScopedResource
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
-import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import type { RatePayload, RateResponsePayload, Thread } from '../types'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { cast } from '../utils/cast'
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -20,7 +18,6 @@ function wrapper({ children }: { children: ReactNode }) {
 vi.mock('../services/protectedRollMutationApi', () => ({
   protectedRollMutationApi: { rate: vi.fn(), snooze: vi.fn() },
 }))
-vi.mock('../services/rollBootstrapApi', () => ({ rollBootstrapApi: { get: vi.fn() } }))
 vi.mock('../query/cacheEffects', () => ({
   applyCommittedRollDie: vi.fn(),
   applyRatedThreadCache: vi.fn(),
@@ -28,40 +25,27 @@ vi.mock('../query/cacheEffects', () => ({
 }))
 
 const mockedProtectedApi = vi.mocked(protectedRollMutationApi)
-const mockedRollBootstrapApi = vi.mocked(rollBootstrapApi)
 const mockedApplyRatedThreadCache = vi.mocked(applyRatedThreadCache)
 const mockedApplyCommittedRollDie = vi.mocked(applyCommittedRollDie)
 const mockedRefetchScoped = vi.mocked(refetchRollScopedResources)
 const thread: RateResponsePayload = { id: 1, title: 'Saga', issues_remaining: 3, total_issues: 10, queue_position: 2, status: 'active', is_blocked: false, blocking_reasons: [], last_activity_at: null, last_rating: null, notes: null, is_test: false, created_at: '2026-08-03T00:00:00Z', die_after: 12 }
-const bootstrapState = (pendingThreadId: number | null): RollBootstrapResponse => ({
-  user_id: 1,
-  pending_thread_id: pendingThreadId,
-  last_rolled_result: pendingThreadId === null ? null : 1,
-  active_thread: null,
-  roll_pool: [],
-  snoozed_threads: [],
-  snoozed_count: 0,
-})
-
 beforeEach(() => {
   vi.clearAllMocks()
   mockedRefetchScoped.mockResolvedValue(undefined)
   mockedProtectedApi.rate.mockResolvedValue(thread)
-  mockedRollBootstrapApi.get.mockResolvedValue(bootstrapState(null))
   mockedApplyRatedThreadCache.mockResolvedValue()
   globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
 })
 
-it('submits ratings, applies the thread cache, and refreshes scoped resources without a bootstrap GET', async () => {
+it('submits ratings, applies the thread cache, and refreshes scoped resources', async () => {
   const { result } = renderHook(() => useRate(), { wrapper })
   const payload: RatePayload = { thread_id: 1, rating: 4, issue_id: 1, source: 'roll_offer' }
   let response: Awaited<ReturnType<typeof result.current.mutate>> | undefined
   await act(async () => { response = await result.current.mutate(payload) })
   expect(mockedProtectedApi.rate).toHaveBeenCalledWith(payload)
-  expect(mockedApplyRatedThreadCache).toHaveBeenCalledWith(queryClient, thread, { refetchRollBootstrap: false })
+  expect(mockedApplyRatedThreadCache).toHaveBeenCalledWith(queryClient, thread)
   expect(mockedRefetchScoped).toHaveBeenCalledWith(queryClient)
   expect(response).toEqual({ rate: thread, refreshed: true })
-  expect(mockedRollBootstrapApi.get).not.toHaveBeenCalled()
   expect(result.current.isError).toBe(false)
 })
 

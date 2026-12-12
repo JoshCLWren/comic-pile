@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { RollPendingSelection } from '../../state/rollPendingSelection'
-import type { RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollPoolThread } from '../../types/roll'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { RatingThread } from './types'
 
@@ -8,7 +8,7 @@ interface UseRollPendingSessionParams {
   state: RollPageState & RollPageStateSetters
   /** Browser-owned pending selection (#6493); null when nothing is rolled. */
   pendingSelection: RollPendingSelection | null
-  rollPool: RollBootstrapThread[]
+  rollPool: RollPoolThread[]
 }
 
 /** Map the browser-owned selection onto the rating-thread shape the page renders. */

@@ -6,7 +6,6 @@ import { cast } from '../utils/cast'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useSnooze } from '../hooks/useSnooze'
 import {
   useCreateThread,
@@ -43,7 +42,6 @@ vi.mock('../hooks/useQueue', () => ({
   useShuffleQueue: vi.fn(),
 }))
 
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../pages/QueuePage/useQueueListLoading', () => ({ useQueueListLoading: vi.fn() }))
 vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
 vi.mock('../hooks/useQueueBlockingInfo', () => ({ useQueueBlockingInfo: vi.fn(() => ({})) }))
@@ -120,11 +118,7 @@ beforeEach(() => {
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
   vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
-  vi.mocked(useRollBootstrap).mockReturnValue({
-    data: { snoozed_threads: [] },
-    refetch: vi.fn(),
-  } as never)
-  // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
+    // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
   vi.mocked(useBugReportRestore).mockReturnValue({
     setRestoreAction: vi.fn(),
     clearRestoreAction: vi.fn(),

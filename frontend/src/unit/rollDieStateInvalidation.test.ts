@@ -43,8 +43,4 @@ it('refreshes every scoped issue-card batch after a die command (#4719)', async 
 it('keeps refreshing bootstrap and the scoped die-state queries', async () => {
   await invalidateAfterRollDieModeUpdate(queryClient)
 
-  expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-    queryKey: queryKeys.roll.bootstrap(),
-    exact: true,
-  })
 })

@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { isNumber, isObject } from '../utils/runtimeChecks'
 import { authHeaders, createThread, registerUser } from './helpers'
 
 function isLoopbackHost(hostname: string): boolean {
@@ -44,10 +45,6 @@ type QueueState = { threads: Array<{ id: number; is_blocked: boolean }> }
 type QueuePair = { threadId: number; issueId: number | null; blocked: boolean }
 type ThreadDetail = { next_unread_issue_id: number | null }
 type RollOffer = { thread_id: number; issue_id: number | null; next_issue_id: number | null }
-type Bootstrap = {
-  rollable?: Array<{ thread: { id: number }; issue: { id: number } }>
-  active_thread?: { id: number; issue_id: number | null; next_issue_id: number | null } | null
-}
 type ReplacementPreview = {
   after: Array<{ issue_id: number }>
   content_hash: string
@@ -137,24 +134,34 @@ async function history(page: Page): Promise<string> {
 
 async function readerState(page: Page): Promise<ReaderState> {
   const headers = await authHeaders(page)
-  const [b, e] = await Promise.all([
-    page.request.get('/api/v2/roll/bootstrap', { headers }),
-    page.request.get('/api/v2/roll/eligible-issue-ids', { headers }),
-  ])
-  expect(b.ok(), await b.text()).toBe(true)
-  expect(e.ok(), await e.text()).toBe(true)
-  // SAFETY: server shapes are BootstrapRollableItem + BootstrapActiveThread + EligibleIssueIds from native roll-service.
-  const bootstrap = await b.json() as Bootstrap
+  const eligibleResponse = await page.request.get('/api/v2/roll/eligible-issue-ids', { headers })
+  expect(eligibleResponse.ok(), await eligibleResponse.text()).toBe(true)
   // SAFETY: server emits parallel issue_ids/thread_ids arrays; absent arrays mean an empty eligible pool.
-  const eligible = await e.json() as { issue_ids?: number[]; thread_ids?: number[] }
-  const active = bootstrap.active_thread
-  const activeIssueId = active?.issue_id ?? active?.next_issue_id ?? null
-  return {
-    rollable: (bootstrap.rollable ?? []).map(item => ({ threadId: item.thread.id, issueId: item.issue.id })),
-    active: active && activeIssueId != null ? { threadId: active.id, issueId: activeIssueId } : null,
-    eligibleIds: eligible.issue_ids ?? [],
-    eligibleThreadIds: eligible.thread_ids ?? [],
-  }
+  const eligible = await eligibleResponse.json() as { issue_ids?: number[]; thread_ids?: number[] }
+  const eligibleIds = eligible.issue_ids ?? []
+  const eligibleThreadIds = eligible.thread_ids ?? []
+  // The pending offer is browser-owned now; read the exact stored selection
+  // instead of a server pending pointer.
+  const active = await page.evaluate(() => {
+    const prefix = 'comicpile:roll-pending-selection:'
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index)
+      if (!key?.startsWith(prefix)) continue
+      const raw = localStorage.getItem(key)
+      if (!raw) continue
+      const stored: unknown = JSON.parse(raw)
+      if (!isObject(stored)) continue
+      const { threadId, issueId } = stored
+      if (!isNumber(threadId) || !isNumber(issueId)) continue
+      return { threadId, issueId }
+    }
+    return null
+  })
+  const rollable = eligibleThreadIds.flatMap((threadId, index) => {
+    const issueId = eligibleIds[index]
+    return issueId == null ? [] : [{ threadId, issueId }]
+  })
+  return { rollable, active, eligibleIds, eligibleThreadIds }
 }
 
 async function listState(page: Page, listId: number): Promise<ListState> {

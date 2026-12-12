@@ -4,7 +4,6 @@ import type {
   RollResponse,
   SnoozeSessionResponse,
 } from '../types'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 /**
  * Native unsnooze response; `restored` is false when only the snooze was removed.
@@ -26,18 +25,12 @@ export interface ProtectedRollMutationApi {
   snooze: (expectedPendingThreadId?: number) => Promise<SnoozeSessionResponse>
 }
 
-export interface RollBootstrapApi {
-  get: (timezone?: string) => Promise<RollBootstrapResponse>
-  switchPrerequisite: (request: import('../types/rollBootstrap').RollPrerequisiteSwitchRequest) => Promise<import('../types/rollBootstrap').RollPrerequisiteSwitchResponse>
-}
-
 export type SessionApi = ReturnType<typeof import('./api-sessions').createSessionApi>
 
 export interface CacheEffectsApi {
   applyRatedThreadCache: (
     client: import('@tanstack/react-query').QueryClient,
     thread: RateResponsePayload,
-    options?: { refetchRollBootstrap?: boolean },
   ) => Promise<void>
   applyCommittedRollDie?: (
     client: import('@tanstack/react-query').QueryClient,
@@ -49,7 +42,6 @@ export interface CacheEffectsApi {
 /** Injectable dependencies for the Roll mutation hooks (snooze/rate). */
 export interface RollMutationDeps {
   protectedApi?: ProtectedRollMutationApi
-  bootstrapApi?: RollBootstrapApi
   cacheEffects?: CacheEffectsApi
 }
 

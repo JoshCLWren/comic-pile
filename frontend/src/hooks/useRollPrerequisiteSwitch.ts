@@ -3,13 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AuthContext } from '../contexts/AuthContext'
 import { invalidateAfterRollPrerequisiteSwitch } from '../query/cacheEffects'
 import { isAmbiguousNetworkFailure } from './rollMutationReconciliation'
-import { rollBootstrapApi } from '../services/rollBootstrapApi'
+import { rollResourcesApi } from '../services/rollResourcesApi'
 import {
   readRollPendingSelection,
   writeRollPendingSelection,
   type RollPendingUserId,
 } from '../state/rollPendingSelection'
-import type { RollPrerequisiteSwitchResponse } from '../types/rollBootstrap'
+import type { RollPrerequisiteSwitchResponse } from '../services/rollResourcesApi'
 import { getApiErrorDetail } from '../utils/apiError'
 
 interface RollPrerequisiteSwitchState {
@@ -58,7 +58,7 @@ export function useRollPrerequisiteSwitch(): RollPrerequisiteSwitchState {
     mutationFn: async (issueId: number) => {
       setErrorMessage(null)
       try {
-        const response = await rollBootstrapApi.switchPrerequisite({
+        const response = await rollResourcesApi.switchPrerequisite({
           node_type: 'issue',
           node_id: issueId,
         })

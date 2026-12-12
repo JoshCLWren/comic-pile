@@ -27,7 +27,6 @@ const api = vi.hoisted(() => ({
   bugReportsApi: { create: vi.fn() },
 }))
 const protectedApi = vi.hoisted(() => ({ rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() }))
-const bootstrapApi = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('../services/api-migration', () => ({ migrationApi: api.migrationApi }))
 vi.mock('../services/api-bug-reports', () => ({ bugReportsApi: api.bugReportsApi }))
 vi.mock('../services/api-threads', () => ({ threadsApi: api.threadsApi }))
@@ -37,7 +36,6 @@ vi.mock('../services/api-undo', () => ({ undoApi: api.undoApi }))
 vi.mock('../services/api-sessions', () => ({ sessionApi: api.sessionApi }))
 vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn(), create: vi.fn(), get: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), bulkMarkRead: vi.fn(), bulkMarkUnread: vi.fn(), move: vi.fn(), reorder: vi.fn(), delete: vi.fn(), migrateThread: vi.fn(), getReaderContext: vi.fn() } }))
 vi.mock('../services/protectedRollMutationApi', () => ({ protectedRollMutationApi: protectedApi }))
-vi.mock('../services/rollBootstrapApi', () => ({ rollBootstrapApi: bootstrapApi }))
 const toast = createToastSpy()
 
 import { useMoveToBack, useMoveToFront, useMoveToPosition, useShuffleQueue } from '../hooks/useQueue'
@@ -45,7 +43,6 @@ import { useRate } from '../hooks/useRate'
 import { useDismissPending, useReroll, useRoll, useSetDie, useUnsnooze } from '../hooks/useRoll'
 import { useSessionDetails, useSessionSnapshots } from '../hooks/useSession'
 import { useSnapshots, useUndo } from '../hooks/useUndo'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useStaleThreads } from '../hooks/useThread'
 
 beforeEach(() => {
@@ -62,7 +59,6 @@ beforeEach(() => {
     blocking_reasons: [],
     created_at: '2026-08-09T00:00:00Z',
   })
-  bootstrapApi.get.mockResolvedValue({})
   api.rollApi.roll.mockResolvedValue({ result: 4 })
 })
 
@@ -185,52 +181,6 @@ describe('data hooks', () => {
     const snapshots = renderHook(() => useSnapshots(44), { wrapper: createWrapper() })
     snapshots.unmount()
     await act(async () => resolveSnapshots({ snapshots: [{ id: 44 }] }))
-  })
-
-  it('covers roll bootstrap success, error, and refetch paths', async () => {
-    const initialData = {
-      session_id: 1,
-      user_id: 1,
-      current_die: 6,
-      manual_die: null,
-      pending_thread_id: null,
-      last_rolled_result: null,
-      active_thread: null,
-      roll_pool: [],
-      snoozed_threads: [],
-      snoozed_count: 0,
-    }
-    bootstrapApi.get.mockResolvedValue(initialData)
-    const hook = renderHook(() => useRollBootstrap(), { wrapper: createWrapper() })
-    expect(hook.result.current.isPending).toBe(true)
-    await waitFor(() => {
-      expect(hook.result.current.isPending).toBe(false)
-      expect(hook.result.current.data).toEqual(initialData)
-    })
-
-    const refetchData = { ...initialData, current_die: 8, roll_pool: [{ id: 1, title: 'Test' }] }
-    bootstrapApi.get.mockResolvedValueOnce(refetchData)
-    let refetchResult: unknown
-    await act(async () => { refetchResult = await hook.result.current.refetch() })
-    expect(refetchResult).toEqual(refetchData)
-    await waitFor(() => {
-      expect(hook.result.current.data).toEqual(refetchData)
-    })
-
-    bootstrapApi.get.mockRejectedValueOnce(new Error('bootstrap failed'))
-    const failedHook = renderHook(() => useRollBootstrap(), { wrapper: createWrapper() })
-    await waitFor(() => {
-      expect(failedHook.result.current.isError).toBe(true)
-      expect(failedHook.result.current.error).toBeInstanceOf(Error)
-      expect(failedHook.result.current.error?.message).toBe('bootstrap failed')
-    })
-
-    bootstrapApi.get.mockRejectedValueOnce('string error')
-    const stringHook = renderHook(() => useRollBootstrap(), { wrapper: createWrapper() })
-    await waitFor(() => {
-      expect(stringHook.result.current.isError).toBe(true)
-      expect(stringHook.result.current.error?.message).toBe('Failed to fetch roll bootstrap')
-    })
   })
 
   it('covers stale thread error path', async () => {

@@ -118,7 +118,7 @@ function renderUseRollRating(
       return useRollRating({
         state,
         rateMutation: mockRateMutation,
-        refetchBootstrap: mockRefetchBootstrap,
+        refetchRollPool: mockRefetchBootstrap,
         pendingSelection: controller,
         ...paramsOverrides,
       })
@@ -394,12 +394,12 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
   it('cancel makes no network request and the selection stays cleared after a re-render', async () => {
     seedPending()
     const rateMutate = vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null })
-    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
+    const refetchRollPool = vi.fn().mockResolvedValue(undefined)
     const { result, state, rerender, getController } = renderUseRollRating(
       {},
       {
         rateMutation: { mutate: rateMutate, isPending: false },
-        refetchBootstrap,
+        refetchRollPool,
       },
     )
     expect(getController().selection).toMatchObject({ issueId: 100 })
@@ -408,7 +408,7 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
 
     // No dismiss-pending call and no Bootstrap refetch: cancel is local only.
     expect(rateMutate).not.toHaveBeenCalled()
-    expect(refetchBootstrap).not.toHaveBeenCalled()
+    expect(refetchRollPool).not.toHaveBeenCalled()
     expect(state.setIsRatingView).toHaveBeenCalledWith(false)
     expect(readRollPendingSelection(1)).toBeNull()
 

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { CacheEffectsApi, ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
+import type { CacheEffectsApi, ProtectedRollMutationApi } from '../services/apiTypes'
 import { applyCommittedRollDie, applyRatedThreadCache } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
@@ -35,7 +35,6 @@ export interface RateMutationOutcome {
 
 export interface RateDeps {
   protectedApi?: ProtectedRollMutationApi
-  bootstrapApi?: RollBootstrapApi
   cacheEffects?: CacheEffectsApi
   queryClientInstance?: typeof queryClient
 }
@@ -64,7 +63,7 @@ export function useRate(deps: RateDeps = {}) {
       if (result?.die_after != null) {
         applyCommittedDie(client, result.die_after)
       }
-      await applyCache(client, result, { refetchRollBootstrap: false })
+      await applyCache(client, result)
 
       if (shouldSnoozeAfterRating(data, result?.issues_remaining)) {
         addRollSnooze(data.thread_id)

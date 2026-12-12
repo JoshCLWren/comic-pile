@@ -6,7 +6,6 @@ import {
   seedRollPendingSelectionFromLastRoll,
 } from '../../hooks/rollMutationReconciliation'
 import { getApiErrorDetail } from '../../utils/apiError'
-import type { RollBootstrapResponse } from '../../types/rollBootstrap'
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { ThreadMetadata } from './types'
@@ -36,7 +35,7 @@ interface UseRollSnoozeParams {
    * recovery reads the selection the reconciler seeded.
    */
   pendingSelection?: RollPendingSelectionController | null
-  refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
+  refetchRollPool: () => Promise<void>
   /**
    * Reports that the committed snooze could not refresh authoritative Roll
    * state. The page owns a visible recovery surface (a toast with a
@@ -60,7 +59,7 @@ export function useRollSnooze({
   unsnoozeMutation,
   enterRatingView,
   pendingSelection,
-  refetchBootstrap,
+  refetchRollPool,
   onRefreshFailed,
 }: UseRollSnoozeParams) {
   const {
@@ -104,7 +103,7 @@ export function useRollSnooze({
         // leave the just-snoozed thread open in the rating view.
         await enterRatingView(response.thread_id, response.result, response)
       } else {
-        await refetchBootstrap()
+        await refetchRollPool()
         setIsRolling(false)
         setIsRatingView(false)
         setRolledResult(null)

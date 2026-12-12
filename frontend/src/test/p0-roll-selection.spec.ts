@@ -153,7 +153,7 @@ test.describe('ROLL-001: Roll selection', () => {
     // Baselines before the user action, so the cold-load and any die warm-up
     // traffic stay outside the measured window completely.
     const before = {
-      bootstrap: ledger.count('GET', '/api/v2/roll/bootstrap'),
+      eligible: ledger.count('GET', '/api/v2/roll/eligible-issue-ids'),
       movePatch: ledger.count('PATCH', `/api/v2/queue-entries/${beta.id}`),
       sessionPost: ledger.count('POST', '/api/v2/readingSessions'),
     }
@@ -175,12 +175,12 @@ test.describe('ROLL-001: Roll selection', () => {
       page.getByText(/failed to move series to front/i),
     ).not.toBeVisible()
 
-    // Exactly one bootstrap refresh per move — owned by the move mutation's
+    // Exactly one pool refresh per move — owned by the move mutation's
     // queue-movement invalidation. The session was already resolved by the
     // cold Roll load, so the refresh is the read-only GET alone (#4276): the
-    // retired explicit `refetchBootstrap()` used to append one more POST
-    // /v2/readingSessions and one more GET /v2/roll/bootstrap per move.
-    expect(ledger.count('GET', '/api/v2/roll/bootstrap') - before.bootstrap).toBe(1)
+    // retired explicit pool refetch used to append one more POST
+    // /v2/readingSessions and one more eligible-pool GET per move.
+    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(1)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
     expect(ledger.count('PATCH', `/api/v2/queue-entries/${beta.id}`) - before.movePatch).toBe(1)
   })
@@ -210,7 +210,7 @@ test.describe('ROLL-001: Roll selection', () => {
     await page.keyboard.press('Escape')
 
     const before = {
-      bootstrap: ledger.count('GET', '/api/v2/roll/bootstrap'),
+      eligible: ledger.count('GET', '/api/v2/roll/eligible-issue-ids'),
       orders: ledger.count('POST', '/api/v2/queue-orders'),
       sessionPost: ledger.count('POST', '/api/v2/readingSessions'),
     }
@@ -232,13 +232,13 @@ test.describe('ROLL-001: Roll selection', () => {
     await expect(poolRows).toHaveCount(2)
     await expect(page.getByTestId('shuffle-queue-error')).not.toBeVisible()
 
-    // One whole-queue shuffle POST and one authoritative bootstrap refresh —
+    // One whole-queue shuffle POST and one authoritative pool refresh —
     // a refresh of the already-resolved session, so the read-only GET alone
-    // (#4276). The retired explicit `refetchBootstrap()` after the mutation
+    // (#4276). The retired explicit pool refetch after the mutation
     // used to spend a second refresh (POST /v2/readingSessions + GET
-    // /v2/roll/bootstrap).
+    // eligible-pool refresh).
     expect(ledger.count('POST', '/api/v2/queue-orders') - before.orders).toBe(1)
-    expect(ledger.count('GET', '/api/v2/roll/bootstrap') - before.bootstrap).toBe(1)
+    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(1)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
   })
 })

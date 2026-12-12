@@ -5,10 +5,9 @@
  *
  * Everything below the transport is real: the app QueryClient, `useRoll` and
  * `useSetDie` with the real offer client (idempotency keys, snooze cookie),
- * the scoped die-state / eligible / card hooks, the real bootstrap hook, the
- * committed-pool projection and the rendered `ThreadPool`. A fake server owns
- * the committed die, the pending winner and the pool, and each read can fail
- * independently.
+ * the scoped die-state / eligible / card hooks, the committed-pool projection
+ * and the rendered `ThreadPool`. A fake server owns the committed die, the
+ * pending winner and the pool, and each read can fail independently.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -16,23 +15,19 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useRoll, useSetDie } from '../hooks/useRoll'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollDieState, useRollEligibleIssueIds, useRollIssueCards } from '../hooks/useRollResources'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 import { resolveRollSelectedDie } from '../pages/RollPage/selectedDie'
 import {
   useCommittedRollWriteAt,
-  useIsRollBootstrapCurrent,
   useRollCommittedPool,
   useRollSilentRefreshAt,
 } from '../pages/RollPage/useRollCommittedPool'
 import { invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
-import type { RollBootstrapApi } from '../services/apiTypes'
 import type { HttpClient } from '../services/httpClient'
 import type { RollResourcesApi } from '../services/rollResourcesApi'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { cast } from '../utils/cast'
 import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
 
@@ -43,25 +38,19 @@ const title = (id: number) => `Series ${id}`
 interface FakeServerState {
   die: number
   pending: number | null
-  failBootstrap: boolean
   failEligible: boolean
-  /** Holds the pool reads open to inspect the in-flight UI (#6107). */
+  /** Holds the pool read open to inspect the in-flight UI (#6107). */
   deferEligible: boolean
   releaseEligible: (() => void) | null
-  deferBootstrap: boolean
-  releaseBootstrap: (() => void) | null
 }
 
 function fakeServer() {
   const state: FakeServerState = {
     die: 6,
     pending: null,
-    failBootstrap: false,
     failEligible: false,
     deferEligible: false,
     releaseEligible: null,
-    deferBootstrap: false,
-    releaseBootstrap: null,
   }
   const committedPool = (snoozed: readonly number[]) =>
     Array.from({ length: 12 }, (_, index) => index + 1)
@@ -106,28 +95,6 @@ function fakeServer() {
     const ids = committedPool(snoozed)
     return { die: state.die, thread_ids: ids, issue_ids: ids.map((id) => id * 100), pool_reason: 'ready' as const, graph_status: 'ok' as const }
   })
-  const getBootstrap = vi.fn(async (): Promise<RollBootstrapResponse> => {
-    if (state.deferBootstrap) {
-      await new Promise<void>((resolve) => {
-        state.releaseBootstrap = resolve
-      })
-    }
-    if (state.failBootstrap) throw new Error('bootstrap unavailable')
-    // The server builds the window from the committed die and the cookie.
-    const ids = committedPool(readRollSnoozes())
-    return cast<RollBootstrapResponse>({
-      session_id: 1,
-      user_id: 1,
-      pending_thread_id: state.pending,
-      last_rolled_result: null,
-      active_thread: null,
-      roll_pool: ids.map((id) => ({ id, title: title(id), issue_id: id * 100, issue_number: '1' })),
-      snoozed_threads: [],
-      snoozed_count: 0,
-      pool_reason: 'ready',
-    })
-  })
-
   const resources: RollResourcesApi = {
     dieState: vi.fn(async () => ({ die: state.die, ladder: LADDER, default_die: 6, last_roll: null })),
     eligibleIssueIds,
@@ -139,28 +106,19 @@ function fakeServer() {
         issue_number: '1',
       })),
     })),
-  }
-
-  const bootstrapApi: RollBootstrapApi = {
-    get: getBootstrap,
     switchPrerequisite: vi.fn(),
   }
-  return { state, post, rollApi, resources, bootstrapApi, eligibleIssueIds, getBootstrap }
+  return { state, post, rollApi, resources, eligibleIssueIds }
 }
 
 function Board({ server }: { server: ReturnType<typeof fakeServer> }) {
-  const bootstrap = useRollBootstrap(server.bootstrapApi)
   const dieState = useRollDieState(server.resources)
   const eligible = useRollEligibleIssueIds(readRollSnoozes(), server.resources)
   const cards = useRollIssueCards(eligible.data?.issue_ids ?? [], server.resources)
   const committedDie = resolveRollSelectedDie(dieState.data)
   const committedWriteAt = useCommittedRollWriteAt()
   const silentRefreshAt = useRollSilentRefreshAt()
-  const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
   const committed = useRollCommittedPool({
-    bootstrapPool: bootstrap.data?.roll_pool ?? [],
-    bootstrapIsError: bootstrap.isError,
-    bootstrapIsCurrent,
     committedWriteAt,
     silentRefreshAt,
     committedDie,
@@ -248,17 +206,15 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     await waitFor(() => expect(server.state.pending).toBe(1))
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
 
-    // Roll Again while the bootstrap refetch fails: the fresh eligible ids win,
-    // the faces bootstrap never had (7, 8, 9) are named from their cards, and the
-    // passed series is gone. Never B-F with d8.
-    server.state.failBootstrap = true
+    // Roll Again: the fresh eligible ids win, the faces the old window never
+    // had (7, 8, 9) are named from their cards, and the passed series is gone.
     fireEvent.click(screen.getByRole('button', { name: 'Roll' }))
     await waitFor(() => expect(screen.getByTestId('die')).toHaveTextContent('d8'))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
     expect(readRollSnoozes()).toEqual([1])
     expect(screen.getByText('8 in play')).toBeInTheDocument()
 
-    // Both pool reads fail after a die command: the pool is withheld, not stale.
+    // The pool read fails after a die command: the pool is withheld, not stale.
     server.state.failEligible = true
     fireEvent.click(screen.getByRole('button', { name: 'Choose d10' }))
     await waitFor(() => expect(screen.getByTestId('roll-pool-unavailable')).toBeInTheDocument())
@@ -268,7 +224,6 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
 
     // Refresh-only recovery: reads come back, no write is repeated.
     const writes = server.post.mock.calls.length
-    server.state.failBootstrap = false
     server.state.failEligible = false
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
@@ -276,14 +231,6 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
     expect(server.post.mock.calls.length).toBe(writes)
     expect(screen.getByText('10 in play')).toBeInTheDocument()
-
-    // Eligible fails but bootstrap succeeds: the post-write bootstrap window
-    // is shown (6 faces at d6), never the cached d10 eligible ids.
-    server.state.failEligible = true
-    fireEvent.click(screen.getByRole('button', { name: 'Choose d6' }))
-    await waitFor(() => expect(screen.getByTestId('die')).toHaveTextContent('d6'))
-    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7)))
-    expect(faces()).not.toContain('Series 1')
   })
 
   it('keeps the committed board visible with no status while a plain roll refreshes (#6107)', async () => {
@@ -292,13 +239,11 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
 
     server.state.deferEligible = true
-    server.state.deferBootstrap = true
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Roll' }))
     })
     await waitFor(() => {
       expect(server.eligibleIssueIds.mock.calls.length).toBeGreaterThan(1)
-      expect(server.getBootstrap.mock.calls.length).toBeGreaterThan(1)
     })
 
     const rollPool = screen.getByLabelText('6 in play, 6 mapped results')
@@ -309,9 +254,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
 
     await act(async () => {
       server.state.deferEligible = false
-      server.state.deferBootstrap = false
       server.state.releaseEligible?.()
-      server.state.releaseBootstrap?.()
     })
     await waitFor(() => expect(rollPool).toHaveAttribute('aria-busy', 'false'))
     expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6))
@@ -334,13 +277,11 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     // Roll Again passes series 1 into the snooze cookie but cannot step past d20.
     // The die is unchanged, so an ungated snapshot would show the passed series.
     server.state.deferEligible = true
-    server.state.deferBootstrap = true
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Roll' }))
     })
     await waitFor(() => {
       expect(server.eligibleIssueIds.mock.calls.length).toBeGreaterThan(1)
-      expect(server.getBootstrap.mock.calls.length).toBeGreaterThan(1)
     })
 
     const rollPool = screen.getByLabelText('0 in play, 0 mapped results')
@@ -352,9 +293,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
 
     await act(async () => {
       server.state.deferEligible = false
-      server.state.deferBootstrap = false
       server.state.releaseEligible?.()
-      server.state.releaseBootstrap?.()
     })
     await waitFor(() => expect(faces()).toEqual(series(...Array.from({ length: 11 }, (_, i) => i + 2))))
   })
@@ -365,13 +304,11 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
 
     server.state.deferEligible = true
-    server.state.deferBootstrap = true
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Choose d8' }))
     })
     await waitFor(() => {
       expect(server.eligibleIssueIds.mock.calls.length).toBeGreaterThan(1)
-      expect(server.getBootstrap.mock.calls.length).toBeGreaterThan(1)
     })
 
     const rollPool = screen.getByLabelText('0 in play, 0 mapped results')
@@ -383,9 +320,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
 
     await act(async () => {
       server.state.deferEligible = false
-      server.state.deferBootstrap = false
       server.state.releaseEligible?.()
-      server.state.releaseBootstrap?.()
     })
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6, 7, 8)))
   })

@@ -21,7 +21,7 @@ import {
   createRequestRecorder,
   type RecordedCall,
 } from './requestRecorder'
-import { rollCycleGraph, rollV2Bootstrap } from './rollPageBudgetFixtures'
+import { rollCycleGraph } from './rollPageBudgetFixtures'
 
 function Providers({ children }: { children: ReactNode }) {
   return (
@@ -66,7 +66,6 @@ async function drainSettledWork(rounds = 10): Promise<void> {
 describe('Roll reading-graph diagnostics', () => {
   it('reads the detailed graph once when the eligible pool reports a cycle', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') {
         return { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null }
       }
@@ -100,7 +99,6 @@ describe('Roll reading-graph diagnostics', () => {
 
   it('never treats a failed compact status read as healthy', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') {
         return { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null }
       }

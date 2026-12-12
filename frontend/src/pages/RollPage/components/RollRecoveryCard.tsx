@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { ArrowTurnDownRightIcon } from '@heroicons/react/24/outline'
-import type { RollRecoveryInfo, RollRecoveryPrerequisite } from '../../../types/rollBootstrap'
+import type { RollRecoveryInfo, RollRecoveryPrerequisite } from '../../../types/roll'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 
