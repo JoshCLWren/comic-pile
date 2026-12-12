@@ -60,7 +60,10 @@ describe('canonical route indexability table', () => {
       '/history',
       '/sessions/abc',
       '/crossovers',
+      '/crossovers/events',
       '/crossovers/age-of-apocalypse',
+      // Retired Reading Plan URLs are redirect-only and remain private via the
+      // unknown-path fallback even though they no longer have table entries.
       '/continuity-plans',
       '/continuity-plans/new',
       '/continuity-plans/events',
@@ -81,12 +84,33 @@ describe('canonical route indexability table', () => {
   })
 
   test('exact patterns win over param patterns', () => {
-    expect(matchRouteSeo('/continuity-plans/new').title).toContain('New')
-    expect(matchRouteSeo('/continuity-plans/events').title).toContain('Crossover events')
-    expect(matchRouteSeo('/continuity-plans/7').title).toContain('Reading plan')
-    expect(matchRouteSeo('/continuity-plans/7/edit').title).toContain('Edit')
+    const events = matchRouteSeo('/crossovers/events')
+    expect(events.pattern).toBe('/crossovers/events')
+    expect(events.title).toContain('Crossover events')
+
+    const group = matchRouteSeo('/crossovers/age-of-apocalypse')
+    expect(group.pattern).toBe('/crossovers/:group')
+    expect(group.title).toContain('Crossover event')
+
     expect(matchRouteSeo('/creators/compare').pattern).toBe('/creators/compare')
     expect(matchRouteSeo('/creators/creator%3A7').pattern).toBe('/creators/:creatorKey')
+  })
+
+  test('retired Reading Plan paths fall back to the private policy', () => {
+    for (const path of [
+      '/continuity-plans',
+      '/continuity-plans/new',
+      '/continuity-plans/events',
+      '/continuity-plans/7',
+      '/continuity-plans/7/edit',
+    ]) {
+      const entry = matchRouteSeo(path)
+      expect(entry.pattern).toBe('*')
+      expect(entry.visibility).toBe('private')
+      expect(entry.canonicalPath).toBeNull()
+      expect(entry.title).toBe('Comic Pile')
+      expect(isIndexablePath(path)).toBe(false)
+    }
   })
 
   test('unknown paths safely default to private', () => {

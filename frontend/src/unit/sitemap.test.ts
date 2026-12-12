@@ -27,7 +27,11 @@ describe('sitemap generation regression', () => {
       '/history',
       '/sessions/abc',
       '/crossovers',
+      '/crossovers/events',
       '/crossovers/age-of-apocalypse',
+      // Retired Reading Plan URLs now redirect to /reading-lists. They stay
+      // non-indexable through the private fallback rather than owning a
+      // canonical SEO entry of their own.
       '/continuity-plans',
       '/continuity-plans/new',
       '/continuity-plans/events',
@@ -111,7 +115,9 @@ describe('sitemap generation regression', () => {
     // set, that one proves App.tsx and the table never disagree.
     const knownPatterns = new Set(ROUTE_SEO_TABLE.map(e => e.pattern))
     
-    // These are all the route patterns from App.tsx
+    // These are all the route patterns from App.tsx. Crossover events moved
+    // from /continuity-plans/events to /crossovers/events, and the retired
+    // Reading Plan editor/detail URLs survive only as redirects.
     const appRoutes = [
       '/',
       '/login',
@@ -132,18 +138,25 @@ describe('sitemap generation regression', () => {
       '/history',
       '/sessions/:id',
       '/crossovers',
+      '/crossovers/events',
       '/crossovers/:group',
       '/continuity-plans',
-      '/continuity-plans/new',
-      '/continuity-plans/events',
-      '/continuity-plans/:id/edit',
-      '/continuity-plans/:id',
+      '/continuity-plans/*',
       '/cbl-sources',
       '/whats-new',
       '/glossary',
     ]
 
-    for (const route of appRoutes) {
+    // The legacy Plan URLs are redirect-only routes. routeSeo.ts intentionally
+    // no longer classifies them, so the private fallback keeps them
+    // non-indexable and they cannot accidentally acquire a canonical URL.
+    const retiredRedirectRoutes = ['/continuity-plans', '/continuity-plans/*']
+    for (const route of retiredRedirectRoutes) {
+      expect(knownPatterns.has(route)).toBe(false)
+      expect(isIndexablePath(route)).toBe(false)
+    }
+
+    for (const route of appRoutes.filter(pattern => !retiredRedirectRoutes.includes(pattern))) {
       expect(knownPatterns.has(route)).toBe(true)
     }
   })

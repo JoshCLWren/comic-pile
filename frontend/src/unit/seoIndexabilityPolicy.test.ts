@@ -17,7 +17,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, test } from 'vitest'
 
-import { ROUTE_SEO_TABLE, indexableRoutes, matchRouteSeo } from '../seo/routeSeo'
+import { ROUTE_SEO_TABLE, indexableRoutes, isIndexablePath, matchRouteSeo } from '../seo/routeSeo'
 
 const APP_SOURCE = join(import.meta.dirname, '..', 'App.tsx')
 const ROBOTS_SOURCE = join(import.meta.dirname, '..', '..', 'public', 'robots.txt')
@@ -83,13 +83,40 @@ function concreteSamplePath(pattern: string): string {
     .join('/')
 }
 
+/**
+ * Reading Plan URLs are no longer a product surface: App.tsx keeps only
+ * redirect-only routes for old links, and routeSeo.ts/robots.txt deliberately
+ * dropped their entries. They must still be classified as private by the
+ * unknown-path fallback, so they are excluded from the "explicitly classified"
+ * guard and asserted separately below (issue #6726).
+ */
+const RETIRED_REDIRECT_ROUTES = ['/continuity-plans', '/continuity-plans/*']
+
+function isRetiredRedirectRoute(pattern: string): boolean {
+  return RETIRED_REDIRECT_ROUTES.includes(pattern)
+}
+
 describe('public indexability policy stays consistent across artifacts', () => {
   test('every route declared in App.tsx is classified in the SEO table', () => {
-    const appPatterns = appRoutePatterns().filter(pattern => pattern !== '*')
+    const appPatterns = appRoutePatterns().filter(
+      pattern => pattern !== '*' && !isRetiredRedirectRoute(pattern),
+    )
     const tablePatterns = new Set(ROUTE_SEO_TABLE.map(entry => entry.pattern))
 
     const unclassified = appPatterns.filter(pattern => !tablePatterns.has(pattern))
     expect(unclassified, `unclassified App.tsx routes: ${unclassified.join(', ')}`).toEqual([])
+  })
+
+  test('retired Reading Plan redirects stay non-indexable through the private fallback', () => {
+    const tablePatterns = new Set(ROUTE_SEO_TABLE.map(entry => entry.pattern))
+    for (const pattern of RETIRED_REDIRECT_ROUTES) {
+      expect(tablePatterns.has(pattern), `${pattern} must not own a canonical SEO entry`).toBe(false)
+      const samplePath = pattern.endsWith('/*') ? '/continuity-plans/7' : concreteSamplePath(pattern)
+      const entry = matchRouteSeo(samplePath)
+      expect(entry.visibility).toBe('private')
+      expect(entry.canonicalPath).toBeNull()
+      expect(isIndexablePath(samplePath)).toBe(false)
+    }
   })
 
   test('every SEO table route corresponds to a route declared in App.tsx', () => {
