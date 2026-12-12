@@ -195,4 +195,55 @@ describe('Roll reading-graph diagnostics', () => {
     await drainSettledWork()
     expect(countRequests(calls, 'GET', '/v2/reading-graph')).toBe(1)
   })
+
+  it('previews, applies and refetches after a Roll-reported cycle', async () => {
+    let graphReads = 0
+    let eligibleReads = 0
+    let repairWrites = 0
+    const { calls, client } = createRequestRecorder((call) => {
+      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
+      if (call.url === '/v2/roll/die-state') return dieState
+      if (call.url === '/v2/roll/eligible-issue-ids') {
+        eligibleReads += 1
+        return eligible('cycle')
+      }
+      if (call.url === '/v2/roll/tagFilters') return tagFilters
+      if (call.url === '/v2/issues/cards') return { items: [] }
+      if (call.url === '/v2/reading-graph') {
+        graphReads += 1
+        return graphReads === 1 ? repairableCycleGraph : healthyGraph
+      }
+      if (call.url === '/v2/reading-graph/repairs') {
+        repairWrites += 1
+        return {
+          applied: repairWrites > 1,
+          status_before: 'cycle',
+          status_after: 'ok',
+          removed: 'Reading List deleted',
+          graph: healthyGraph,
+        }
+      }
+      return {}
+    })
+    setDefaultHttpClient(client)
+
+    renderRoll()
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Delete Reading List/ }),
+    )
+    expect(await screen.findByText('Reading List deleted')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Apply repair' }))
+
+    await waitFor(() =>
+      expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument(),
+    )
+    expect(repairWrites).toBe(2)
+    // The applied repair invalidates the authoritative graph and the Roll
+    // eligibility projection, so both re-read instead of trusting their
+    // pre-repair snapshots.
+    expect(graphReads).toBe(2)
+    expect(eligibleReads).toBe(2)
+    expect(countRequests(calls, 'POST', '/v2/reading-graph/repairs')).toBe(2)
+  })
 })
