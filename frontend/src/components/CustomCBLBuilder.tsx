@@ -448,30 +448,6 @@ export default function CustomCBLBuilder({
     }
     return waits
   }, [entries, requirements, completedIssueIds])
-  // Position summary: first unread in authored order, actually eligible
-  // entries, and the real unmet blockers of the current position.
-  const positionSummary = useMemo(
-    () => summarizeReadingListPosition(entries, requirements),
-    [entries, requirements],
-  )
-  // Draft versus saved eligibility: the same derivation runs over the
-  // persisted requirements so the summary can state both.
-  const persistedPositionSummary = useMemo(
-    () => (persisted ? summarizeReadingListPosition(persisted.entries, persistedRequirements) : null),
-    [persisted, persistedRequirements],
-  )
-  const positionEntryLabel = (entry: { series_name: string; issue_number: string }) => `${entry.series_name} #${entry.issue_number}`
-  const eligibleNowLabels = positionSummary.eligibleIndices
-    .filter((index) => (entries[index]?.status ?? 'read') === 'unread')
-    .map((index) => positionEntryLabel(entries[index]!))
-  const positionBlockerLabels = positionSummary.unmetBlockers.map((issueId) => nameFor(issueId))
-  const draftNextUnreadText = positionSummary.index >= 0 && positionSummary.index < entries.length
-    ? `Next unread: #${positionSummary.index + 1} · ${positionEntryLabel(entries[positionSummary.index]!)} (${entries[positionSummary.index]!.status}).`
-    : 'Next unread: none; all entries are read or skipped.'
-  const savedList = persisted
-  const savedNextUnreadText = savedList && persistedPositionSummary && persistedPositionSummary.index >= 0 && persistedPositionSummary.index < savedList.entries.length
-    ? `Next unread: #${persistedPositionSummary.index + 1} · ${positionEntryLabel(savedList.entries[persistedPositionSummary.index]!)} (${savedList.entries[persistedPositionSummary.index]!.status}).`
-    : null
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
     [dirty, entries, persisted, persistedRequirements, requirements],
