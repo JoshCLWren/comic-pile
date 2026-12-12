@@ -221,4 +221,61 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     .await;
     assert_eq!(status, axum::http::StatusCode::OK, "{replay:?}");
     assert!(replay["idempotent"].as_bool().unwrap());
+
+    // Already bulk-removed Queue state is idempotent: no reactivation and no
+    // duplicate exclusion group or records when the abandonment is repeated.
+    let original_group_id = operation["queue_exclusion_group_id"].as_i64().unwrap();
+    let (status, bulk) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({
+                "thread_ids": [fx.authority_thread],
+                "source": {"kind": "reading_list", "id": fx.list_id, "name": "Authority personal list"}
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{bulk:?}");
+    let (status, repeated) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            &commit_path,
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"mode": "whole_list"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{repeated:?}");
+    assert_ne!(repeated["id"].as_i64().unwrap(), operation_id as i64);
+    assert_eq!(
+        repeated["queue_exclusion_group_id"].as_i64().unwrap(),
+        original_group_id
+    );
+    assert_eq!(
+        scalar_i64(&ctx, "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1", &[&ctx.user_id]).await,
+        1
+    );
+    let authority_status: String = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&fx.authority_thread])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(authority_status, "excluded");
+    let (status, _) = send(
+        &ctx.state,
+        authed("DELETE", &restore_path, &ctx.token, &ctx.csrf, None),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK);
 }
