@@ -14,23 +14,17 @@ export const TAG_EDITOR_QUERY_PARAM = 'tagEditor'
 /** `tagEditor` value for a Thread source. */
 export const TAG_EDITOR_THREAD = 'thread'
 
-/** `tagEditor` value for a Reading Plan (ContinuityPlan) source. */
-export const TAG_EDITOR_PLAN = 'plan'
-
 /** Supported tag-editor deep-link targets. */
-export type TagEditorTarget = typeof TAG_EDITOR_THREAD | typeof TAG_EDITOR_PLAN
+export type TagEditorTarget = typeof TAG_EDITOR_THREAD
 
 /**
  * Destination route for an inheritance source without editor state.
  *
- * Threads and Reading Plans have stable detail routes. Issue-typed sources in
- * v1 are always the queried object itself (issues inherit from threads and
- * plans, never from other issues), so they have no navigable destination.
+ * Threads have a stable detail route. Legacy Plan sources are retired and have
+ * no product destination; Issue-typed sources are the queried object itself.
  */
 export function sourceRoute(source: InheritanceSource): string | null {
   if (source.target_type === 'Thread') return `/thread/${source.target_id}`
-  if (source.target_type === 'ContinuityPlan')
-    return `/continuity-plans/${source.target_id}`
   return null
 }
 
@@ -39,7 +33,6 @@ export function sourceTagEditorTarget(
   source: InheritanceSource,
 ): TagEditorTarget | null {
   if (source.target_type === 'Thread') return TAG_EDITOR_THREAD
-  if (source.target_type === 'ContinuityPlan') return TAG_EDITOR_PLAN
   return null
 }
 

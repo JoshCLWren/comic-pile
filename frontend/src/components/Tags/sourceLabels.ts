@@ -22,7 +22,9 @@ export function sourceLabel(source: InheritanceSource): string {
     case 'Thread':
       return `Thread: ${name}`
     case 'ContinuityPlan':
-      return `Reading plan: ${name}`
+      // Legacy Plan tags are historical data. They keep a truthful label but
+      // never advertise a retired Plan product surface.
+      return `Legacy source: ${name}`
     case 'Issue':
       return name.startsWith('#') ? `Issue ${name}` : `Issue #${name}`
     default:

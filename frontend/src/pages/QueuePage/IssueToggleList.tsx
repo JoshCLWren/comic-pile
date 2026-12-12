@@ -1318,7 +1318,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 </button>
               ) : (
                 <p className="text-xs text-[var(--theme-text-dim)]">
-                  Save a Reading Plan or use the Dependency Builder from the Queue to create and manage prerequisites.
+                  Save a Reading List or use the Dependency Builder from the Queue to create and manage prerequisites.
                 </p>
               )}
             </div>

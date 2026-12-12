@@ -264,11 +264,11 @@ function ReadingContextContent({
       ) : null}
       {readingOrders.length > 0 ? (
         <section
-          aria-label="Your reading plans"
+          aria-label="Your reading orders"
           className="min-w-0 space-y-1.5 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
         >
           <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">
-            Your reading plans
+            Your reading orders
           </h4>
           <ul className="min-w-0 space-y-1.5">
             {readingOrders.map((order) => {
@@ -389,7 +389,7 @@ export function OptionalReadingCards({
         buttonTestId="reading-context-button"
         contentTestId="reading-context-content"
         label="Reading Context (optional)"
-        copy="See how this issue fits into your reading plans and continuity."
+        copy="See how this issue fits into your reading lists and continuity."
         icon={<BookIcon />}
         open={contextOpen}
         expandedLabel="Context"

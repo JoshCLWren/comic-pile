@@ -175,7 +175,7 @@ export function TagEditor({
     ),
   )
   const targetNoun =
-    targetType === 'ContinuityPlan' ? 'reading plan' : targetType.toLowerCase()
+    targetType === 'ContinuityPlan' ? 'legacy source' : targetType.toLowerCase()
   /**
    * Sources that keep a tag visible after only its direct assignment is
    * removed (issue #4182). The effective entry keeps every contributing
@@ -542,7 +542,7 @@ export function TagEditor({
         )}
 
         <section aria-label="Tags on this item" className="min-w-0">
-          <SectionTitle>On this {targetType === 'ContinuityPlan' ? 'Reading Plan' : targetType.toLowerCase()}</SectionTitle>
+          <SectionTitle>On this {targetType === 'ContinuityPlan' ? 'legacy source' : targetType.toLowerCase()}</SectionTitle>
           <div className="mt-2">
             <TagChips
               data={effective.data}
