@@ -289,7 +289,7 @@ behaviors:
 
   - id: REG-003
     area: regression
-    behavior: "Desktop sidebar footer controls stay contained inside their rendered boundary with no appearance selector"
+    behavior: "Desktop sidebar footer controls stay contained inside their rendered boundary"
     priority: P1
     status: covered
     specs: ["issue-1941-sidebar-footer-containment.spec.ts"]
@@ -413,10 +413,10 @@ behaviors:
 
   - id: THEME-001
     area: feature
-    behavior: "Night Shift is the sole visual identity across surfaces with no appearance selector or stored theme effect"
+    behavior: "Night Shift is the sole visual identity across surfaces, with System, Light, and Dark appearance modes applied before first paint and no built-in palette selector"
     priority: P2
     status: covered
-    specs: ["night-shift-visual-identity.spec.ts", "night-shift-quiet-chrome.spec.ts", "night-shift-quiet-shared-primitives.spec.ts"]
+    specs: ["night-shift-visual-identity.spec.ts", "night-shift-quiet-chrome.spec.ts", "night-shift-quiet-shared-primitives.spec.ts", "issue-6639-appearance-mode.spec.ts"]
 
   # ---- Recovery flows (P1) ----
   - id: RECOVERY-001
