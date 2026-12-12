@@ -61,12 +61,40 @@ interface CachedCoverImage {
 }
 
 /**
- * The one session image cache for cover art (#6111). Every rendered image
- * and preload asks here instead of constructing its own `Image`, so
- * the same URL loads at most once for the whole session.
+ * The one session image cache for cover art (#6111).
+ *
+ * Every deliberate warm-up and every observed successful render asks here
+ * instead of retaining its own unbounded set, so the same exact URL loads at
+ * most once and stays available while the reader moves between screens.
+ *
+ * The cap bounds retained decoded image memory, not HTTP-cache behavior:
+ * 96 variants of a typical Comic Vine cover (150x225 up to 400x600 at 4 bytes
+ * per pixel) is roughly 13-92 MB worst case, and comfortably covers the
+ * representative navigation working set of six list tiles (30), a Queue page
+ * (~25), the Roll wall (8), Rate (2) and a few detail covers. Entries are
+ * evicted least-recently-used first; failed loads are never retained. Dropping
+ * the last reference lets the browser release the decoded pixels, and account
+ * teardown clears the whole cache.
  */
+export const COVER_IMAGE_CACHE_LIMIT = 96
 const images = new Map<string, CachedCoverImage>()
-const IMAGE_CACHE_LIMIT = 96
+
+/** Refresh an entry's recency without changing its element or promise. */
+function touch(key: string): void {
+  const cached = images.get(key)
+  if (!cached) return
+  images.delete(key)
+  images.set(key, cached)
+}
+
+/** Evict least-recently-used entries until the bounded cache fits again. */
+function evictOverflow(): void {
+  while (images.size > COVER_IMAGE_CACHE_LIMIT) {
+    const oldest = images.keys().next().value
+    if (oldest === undefined) return
+    images.delete(oldest)
+  }
+}
 
 /**
  * Return the shared image element for one exact URL, creating and starting its
@@ -79,7 +107,10 @@ export function getCoverImage(src: string): HTMLImageElement | null {
   if (!isWindowDefined() || typeof Image === 'undefined') return null
   const key = src
   const cached = images.get(key)
-  if (cached) return cached.image
+  if (cached) {
+    touch(key)
+    return cached.image
+  }
   const image = new Image()
   // Cover consumers render plain DOM images; a CORS preload is a different
   // request and can fail even when that exact URL displays successfully.
@@ -97,11 +128,50 @@ export function getCoverImage(src: string): HTMLImageElement | null {
   }
   images.set(key, { image, settled })
   image.src = src
-  if (images.size > IMAGE_CACHE_LIMIT) {
-    const oldest = images.keys().next().value
-    if (oldest) images.delete(oldest)
-  }
+  evictOverflow()
   return image
+}
+
+/**
+ * Record an exact URL whose pixels a rendered image already decoded.
+ *
+ * This makes a return to the same variant start warm: the next mount renders
+ * visible art immediately instead of a spinner and a fresh opacity fade. The
+ * URL is still exact (issue + provider variant); metadata or a different
+ * variant never substitutes for other artwork. A failed render never records.
+ *
+ * @param src - Exact URL the DOM image resolved (`currentSrc` or `src`).
+ * @param image - The rendered element that reached a successful load.
+ */
+export function rememberLoadedCoverImage(src: string, image: HTMLImageElement): void {
+  if (!src || !isWindowDefined()) return
+  const cached = images.get(src)
+  if (cached) {
+    // Keep any in-flight settlement promise so preload waiters still resolve;
+    // the rendered element already proves this exact URL has pixels.
+    images.delete(src)
+    images.set(src, { image, settled: cached.settled })
+    return
+  }
+  images.set(src, { image, settled: Promise.resolve() })
+  evictOverflow()
+}
+
+/**
+ * Whether this exact URL already rendered successfully in this session.
+ *
+ * Only decoded pixels count. A cache entry that exists but has not loaded
+ * (for example an in-flight preload) is not warm.
+ *
+ * @param src - Exact display URL to check.
+ * @returns True when the retained image is complete with intrinsic pixels.
+ */
+export function isCoverImageWarm(src: string): boolean {
+  const cached = images.get(src)
+  if (!cached) return false
+  if (!cached.image.complete || cached.image.naturalWidth <= 0) return false
+  touch(src)
+  return true
 }
 
 /**
@@ -118,7 +188,12 @@ export function preloadCoverImage(src: string): Promise<void> {
   return images.get(src)?.settled ?? Promise.resolve()
 }
 
-/** Test-only reset so isolated cases do not inherit another case's warmed URL. */
-export function resetCoverImageCacheForTests(): void {
+/** Drop every retained cover, for example when the signed-in account ends. */
+export function clearCoverImageCache(): void {
   images.clear()
+}
+
+/** Test-only reset so isolated cases do not inherit another case's warm URL. */
+export function resetCoverImageCacheForTests(): void {
+  clearCoverImageCache()
 }

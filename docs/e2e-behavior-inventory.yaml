@@ -342,7 +342,7 @@ behaviors:
     behavior: "A failed Roll bootstrap or History first page stays recoverable in place without a forced reload"
     priority: P1
     status: covered
-    specs: ["issue-3429-bootstrap-recovery.spec.ts"]
+    specs: ["issue-3429-scoped-recovery.spec.ts"]
 
   - id: HISTORY-001
     area: feature
@@ -358,6 +358,14 @@ behaviors:
     status: covered
     specs: ["issue-6645-library-search-panel.spec.ts"]
     mobile: "320–390px rows stay contained with the title and issue number before secondary metadata and a stable cover/text frame"
+
+  - id: LIBRARY-002
+    area: feature
+    behavior: "One bounded editorial publisher/decade shelf is projected from already-loaded owned results, keeps ordinary search and issue navigation unchanged, adds no request or paging, and never guesses a missing decade"
+    priority: P1
+    status: covered
+    specs: ["issue-6691-library-editorial-shelf.spec.ts"]
+    mobile: "390px keeps proportional covers and exact titles contained with no horizontal overflow in Light and Dark"
 
   - id: READER-STATS-001
     area: feature
@@ -448,6 +456,13 @@ behaviors:
     specs: ["reading-list-discovery.spec.ts"]
 
   - id: LIST-007
+    area: order
+    behavior: "The Reading Lists index renders owned list progress and first-five authored covers from the bounded list summary, issues zero full-reader requests, sends at most one bounded card batch for the visible page, and opens the full reader only for an explicitly opened list"
+    priority: P1
+    status: covered
+    specs: ["issue-6721-reading-list-index-summary.spec.ts"]
+
+  - id: LIST-008
     area: order
     behavior: "The Reading List editor keeps its save surface in the viewport while editing any page of a long list, reports unsaved, saving, saved and failure states, and saves the whole draft exactly once"
     priority: P1
