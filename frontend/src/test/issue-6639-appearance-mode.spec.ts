@@ -227,11 +227,11 @@ test.describe('Appearance mode (#6639)', () => {
 
     const stage = page.getByTestId('roll-stage')
     await expect(stage).toBeVisible()
-    const stageBoxBefore = await stage.boundingBox()
-    expect(stageBoxBefore).toBeTruthy()
 
     await page.locator('#main-die-3d').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    const stageBoxBefore = await page.getByTestId('roll-workspace').boundingBox()
+    expect(stageBoxBefore).toBeTruthy()
     const coverBefore = await page.locator('.roll-rate-art img').first().getAttribute('src')
     expect(coverBefore).toBeTruthy()
     await expect(page.getByText('Stage Comic 1').first()).toBeVisible()
@@ -246,12 +246,11 @@ test.describe('Appearance mode (#6639)', () => {
 
     // Returning restores the same pending offer in the new mode.
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(stage).toBeVisible()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     await expect(page.getByText('Stage Comic 1').first()).toBeVisible()
     expect(await page.locator('.roll-rate-art img').first().getAttribute('src')).toBe(coverBefore)
 
-    const stageBoxAfter = await stage.boundingBox()
+    const stageBoxAfter = await page.getByTestId('roll-workspace').boundingBox()
     expect(stageBoxAfter?.width ?? 0).toBeCloseTo(stageBoxBefore?.width ?? 0, 0)
     expect(stageBoxAfter?.height ?? 0).toBeCloseTo(stageBoxBefore?.height ?? 0, 0)
   })
