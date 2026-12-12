@@ -336,6 +336,59 @@ async fn whole_list_and_branch_protect_shared_series_by_default() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn unmigrated_series_without_issue_rows_can_still_be_stopped() {
+    let ctx = setup().await;
+    let thread = insert_thread(&ctx, "Unmigrated Series", 1).await;
+    let (status, preview) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/reading-abandonments/preview",
+            &ctx,
+            Some(json!({"mode": "series", "thread_id": thread})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview:?}");
+    assert_eq!(preview["series_count"], 1, "{preview:?}");
+    assert_eq!(preview["unread_issue_count"], 0);
+    assert_eq!(preview["nothing_to_stop"], false);
+    let hash = preview["scope_hash"].as_str().unwrap().to_owned();
+    let (status, committed) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/reading-abandonments",
+            &ctx,
+            Some(json!({"mode": "series", "thread_id": thread, "scope_hash": hash})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{committed:?}");
+    let op = committed["operation_id"].as_i64().unwrap() as i32;
+    let status_now: String =
+        sql_one(&ctx, "SELECT status FROM threads WHERE id = $1", &[&thread]).await;
+    assert_eq!(status_now, "excluded");
+    let (status, restored) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            &format!("/api/v2/reading-abandonments/{op}/restore"),
+            &ctx,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{restored:?}");
+    let status_now: String =
+        sql_one(&ctx, "SELECT status FROM threads WHERE id = $1", &[&thread]).await;
+    assert_eq!(
+        status_now, "completed",
+        "no issue rows restore to the completed shelf"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn stale_hash_conflicts_without_mutation_and_foreign_thread_is_404() {
     let ctx = setup().await;
     let thread = insert_thread(&ctx, "Stale Series", 1).await;
