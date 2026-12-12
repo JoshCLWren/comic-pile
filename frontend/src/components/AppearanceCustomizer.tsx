@@ -12,26 +12,14 @@ import {
 } from '../customPalette'
 import type { AppearancePalette, ResolvedAppearanceMode } from '../appearance'
 import { cast } from '../utils/cast'
+import previewCoverSrc from '../assets/palette-preview-cover.svg'
+import { WarmCoverImage } from './ImageWithLoading'
 import AppearanceChoices from './AppearanceChoices'
 
 const VARIANT_OPTIONS = [
   { value: 'dark', label: 'Dark preview' },
   { value: 'light', label: 'Light preview' },
 ] as const
-
-/** Fixed sample art: identical in every preview so only the palette changes. */
-export const PREVIEW_COVER_DATA_URI =
-  'data:image/svg+xml;charset=utf-8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="240" viewBox="0 0 160 240">' +
-      '<rect width="160" height="240" fill="#3a6ea5"/>' +
-      '<rect x="10" y="10" width="140" height="220" fill="none" stroke="#f2e8d5" stroke-width="3"/>' +
-      '<circle cx="80" cy="88" r="34" fill="#f2e8d5"/>' +
-      '<path d="M80 62 L92 84 L116 88 L98 104 L103 128 L80 116 L57 128 L62 104 L44 88 L68 84 Z" fill="#3a6ea5"/>' +
-      '<text x="80" y="166" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="700" fill="#f2e8d5">STAGE COMIC</text>' +
-      '<text x="80" y="186" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#f2e8d5">ISSUE 1</text>' +
-      '</svg>',
-  )
 
 function previewStyle(colors: CustomPaletteColors): CSSProperties {
   return cast<CSSProperties>(deriveCustomPaletteTokens(colors))
@@ -45,12 +33,10 @@ function PaletteSample({ label, colors }: { label: string; colors: CustomPalette
         className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)] p-3 text-[var(--theme-text-primary)]"
       >
         <div className="flex min-w-0 gap-3">
-          <img
-            src={PREVIEW_COVER_DATA_URI}
-            alt=""
-            width={64}
-            height={96}
-            data-testid="palette-preview-cover"
+          {/* Fixed sample art: identical in every preview so only the palette changes. */}
+          <WarmCoverImage
+            src={previewCoverSrc}
+            testId="palette-preview-cover"
             className="h-24 w-16 shrink-0 rounded-md object-cover"
           />
           <div className="min-w-0 space-y-1">
@@ -217,11 +203,11 @@ export default function AppearanceCustomizer({
                       ? `${inputId}-description ${inputId}-status`
                       : `${inputId}-description`
                   }
-                  className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 font-mono text-sm text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 text-sm text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                 />
               </div>
               <p id={`${inputId}-status`} className="mt-1 text-xs text-[var(--theme-text-muted)]">
-                {parsed ? `Color ${parsed}` : 'Needs a hex color, for example #182521.'}
+                {parsed ? `Color ${parsed}` : 'Needs a hex color: # followed by six digits.'}
               </p>
             </div>
           )

@@ -143,7 +143,7 @@ test.describe('Custom palette (#6642)', () => {
     // Invalid hex: named field status, no color-only signal, Save blocked.
     await page.getByLabel('Ink / text', { exact: true }).fill('#12')
     await expect(page.getByLabel('Ink / text', { exact: true })).toHaveAttribute('aria-invalid', 'true')
-    await expect(page.getByText('Needs a hex color, for example #182521.')).toBeVisible()
+    await expect(page.getByText('Needs a hex color: # followed by six digits.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Save palette' })).toBeDisabled()
 
     // Inaccessible text/background pair names the pair and suggests a fix.
@@ -346,7 +346,7 @@ test.describe('Custom palette (#6642)', () => {
       await expect(page.getByLabel('Accent / action', { exact: true })).toBeFocused()
 
       await page.getByLabel('Ink / text', { exact: true }).fill('#12')
-      await expect(page.getByText('Needs a hex color, for example #182521.')).toBeVisible()
+      await expect(page.getByText('Needs a hex color: # followed by six digits.')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Save palette' })).toBeDisabled()
       const focusShadow = await page
         .getByLabel('Ink / text', { exact: true })
