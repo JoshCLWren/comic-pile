@@ -63,7 +63,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
     () => {
       if (!current || current.status === 'ok') return []
       const ids = new Set<number>()
-      for (const cycle of current.cycles) {
+      for (const cycle of current.cycles ?? []) {
         for (const edge of cycle.edges) {
           ids.add(edge.source.issue_id)
           ids.add(edge.target.issue_id)
@@ -77,7 +77,9 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
   const problem = current
-  if (!problem || problem.status === 'ok') {
+  // Only the server's explicit problem classifications render recovery UI;
+  // an unrelated or partial payload must not look like a stored cycle.
+  if (!problem || (problem.status !== 'cycle' && problem.status !== 'invalid')) {
     return null
   }
 
@@ -115,7 +117,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
         </p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {problem.cycles.map((cycle) => (
+          {(problem.cycles ?? []).map((cycle) => (
             <li
               key={cycle.message}
               className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"

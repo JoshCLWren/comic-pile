@@ -32,6 +32,24 @@ describe('RateCoverBackdrop (#6638)', () => {
     expect(original?.getAttribute('style')).toContain('0ms')
   })
 
+  it('keeps the primary Rate artwork eager and at the browser default priority', () => {
+    const { container } = render(
+      <RateCoverBackdrop
+        originalUrl="https://comicvine.gamespot.com/a/uploads/original/1/cover.jpg"
+        warmUrl={null}
+        originalReady={false}
+        showSpinner={false}
+        transitionDurationMs={0}
+        onOriginalLoad={vi.fn()}
+      />,
+    )
+    const original = container.querySelector('.roll-rate-art-image img')
+    if (original == null) throw new Error('original image not rendered')
+    expect(original).toHaveAttribute('loading', 'eager')
+    // Winning Rate art is primary: it must not inherit the ambient low hint.
+    expect(original).not.toHaveAttribute('fetchpriority')
+  })
+
   it('reports the decoded original and marks the warm cover upgraded', () => {
     const onOriginalLoad = vi.fn()
     const { container } = render(

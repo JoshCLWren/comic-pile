@@ -129,6 +129,11 @@ jobs:
         # lane's single pinned RUST_ROLL_DATABASE_URL (issue #5741).
         run: MIGRATE_DATABASE_URL="$RUST_ROLL_DATABASE_URL" CARGO_TARGET_DIR=native/roll-service/target cargo run --release --locked -p comicpile-migrate -- up
 
+      - name: Seed CBL fixture sources
+        # The CBL replacement specs (LIST-003/LIST-004) exercise the real v2
+        # catalog/preview/commit/undo endpoints against these ingested sources.
+        run: native/roll-service/target/release/cbl_ingest frontend/src/test/fixtures/cbl-mirror --revision-sha e2efixture
+
       - name: Start native v2 service and ingress
         run: |
           nohup native/roll-service/target/release/comicpile-roll-service \

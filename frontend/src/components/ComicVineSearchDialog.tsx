@@ -9,6 +9,7 @@ import type {
   ComicVineResolvedIssue,
 } from '../services/api-comicvine'
 import ImageWithLoading from './ImageWithLoading'
+import { coverUrlForDisplay } from '../utils/coverImageSource'
 import ComicVineSeriesResults, {
   ComicVineDiscoveryNotice,
   ComicVineSelectedSeriesEvidence,
@@ -642,7 +643,7 @@ export default function ComicVineSearchDialog({
                     <div className="flex items-center gap-3">
                       {issue.image_url && (
                         <ImageWithLoading
-                          src={issue.image_url}
+                          src={coverUrlForDisplay(issue.image_url, 'compact') ?? ''}
                           alt=""
                           className="w-8 h-11 object-cover rounded shrink-0"
                         />
@@ -692,7 +693,7 @@ export default function ComicVineSearchDialog({
               <div className="flex items-start gap-3">
                 {confirmIssue.image_url && (
                   <ImageWithLoading
-                    src={confirmIssue.image_url}
+                    src={coverUrlForDisplay(confirmIssue.image_url, 'standard') ?? ''}
                     alt=""
                     className="w-16 h-22 object-cover rounded-lg shrink-0"
                   />
