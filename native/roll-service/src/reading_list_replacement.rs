@@ -681,7 +681,7 @@ pub async fn preview_replacement(
         .filter(|entry| !series_names.contains_key(&entry.issue_id))
         .map(|entry| entry.issue_id)
         .collect::<Vec<_>>();
-    let after = project_after(source_ids, &old, &None, &None, series_names);
+    let after = project_after(source_ids, &old, None, None, series_names);
     let before = old
         .iter()
         .map(|entry| entry.view(true, !series_names.contains_key(&entry.issue_id)))
@@ -891,7 +891,7 @@ pub async fn commit_replacement(
     let after_entries = project_after(
         &selected_source_ids,
         &old,
-        &Some(&requested),
+        Some(&requested),
         &request.entry_intents,
         &series_names,
     );
@@ -1251,7 +1251,7 @@ mod tests {
                 skipped: false,
             },
         ];
-        let projected = project_after(&[3], &old, &None, &None, &HashMap::new());
+        let projected = project_after(&[3], &old, None, None, &HashMap::new());
         assert_eq!(
             projected
                 .iter()
