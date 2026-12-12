@@ -1008,7 +1008,7 @@ export default function CustomCBLBuilder({
                   </label>
                   <div className="flex flex-wrap items-end gap-2">
                     <label className="text-sm text-[var(--theme-text-primary)]">
-                      Jump to position
+                      Jump to saved position
                       <input
                         aria-label="Jump to reading list position"
                         type="number"
@@ -1036,6 +1036,12 @@ export default function CustomCBLBuilder({
                 entries={entries}
                 disabled={disabled || isPending}
                 onSeriesSkipChange={setSeriesSkipped}
+              />
+              <ReadingListSkippedManager
+                entries={entries}
+                disabled={disabled || isPending}
+                onRestoreSeries={(threadId) => setSeriesSkipped(threadId, false)}
+                onRestoreEntry={(issueId) => setEntrySkipped(issueId, false)}
               />
 
               <ol className="space-y-2" aria-label="Custom CBL ordered issues">
