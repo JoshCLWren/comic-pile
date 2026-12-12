@@ -26,7 +26,7 @@ export interface TagSectionProps {
 }
 
 /**
- * Tags block for issue, thread, Reading Plan, and Roll views (issue #3032).
+ * Tags block for issue, thread, and Roll views (issue #3032).
  *
  * Shows direct + inherited chips with source navigation and an edit affordance
  * that opens the inline editor without navigating away. The block is

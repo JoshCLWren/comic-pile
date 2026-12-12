@@ -4,7 +4,7 @@ import type { InheritanceSource } from '../../services/api-tags'
  * Reader-facing label for one inherited-tag source (issues #3431, #3557).
  *
  * The backend polymorphic target type is an internal identifier, so it never
- * reaches the reader: `ContinuityPlan` renders as "Reading plan", threads and
+ * reaches the reader: legacy `ContinuityPlan` rows render as a legacy source, threads and
  * issues get their own human nouns, and any unmapped type falls back to a
  * neutral "Source" label that still carries the display name. The fallback is
  * deliberately independent of the raw type string so a future backend type
