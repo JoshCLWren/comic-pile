@@ -46,6 +46,7 @@ export function RollStage({
   onThreadClick,
 }: RollStageProps) {
   const stageRef = useRef<HTMLDivElement>(null)
+  const candidatesTriggerRef = useRef<HTMLButtonElement>(null)
   const [size, setSize] = useState(0)
   const [candidatesOpen, setCandidatesOpen] = useState(false)
 
