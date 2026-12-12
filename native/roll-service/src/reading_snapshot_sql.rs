@@ -82,21 +82,19 @@ exclusion_rows AS (
     FROM collection_exclusions WHERE user_id = (SELECT user_id FROM me)
 ),
 issue_volume_rows AS (
-    SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
+    -- One confirmed-mapping scan yields both the series identity and the
+    -- metadata volume evidence, and UNION keeps set semantics with the fallbacks.
+    SELECT i.id AS issue_id, ei.provider, evidence.external_id
     FROM owned_issues i
-    JOIN issue_external_identity_mappings ieim ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
+    JOIN issue_external_identity_mappings ieim
+      ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
     JOIN external_identities ei ON ei.id = ieim.external_identity_id
-    WHERE ei.entity_type = 'series'
-    UNION
-    SELECT DISTINCT i.id AS issue_id, ei.provider,
-           COALESCE(
-               NULLIF(ei.metadata_json->>'volume_id', ''),
-               NULLIF(ei.metadata_json->'volume'->>'id', '')
-           ) AS external_id
-    FROM owned_issues i
-    JOIN issue_external_identity_mappings ieim ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
-    JOIN external_identities ei ON ei.id = ieim.external_identity_id
-    WHERE COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''), NULLIF(ei.metadata_json->'volume'->>'id', '')) IS NOT NULL
+    CROSS JOIN LATERAL (VALUES
+        (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
+        (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
+                  NULLIF(ei.metadata_json->'volume'->>'id', '')))
+    ) evidence(external_id)
+    WHERE evidence.external_id IS NOT NULL
     UNION
     SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
     FROM owned_issues i
@@ -199,3 +197,6 @@ pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
             FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id) h), '[]'::jsonb)
     ) AS value
 )"#;
+
+#[cfg(test)]
+mod tests;
