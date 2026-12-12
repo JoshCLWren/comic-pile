@@ -202,6 +202,7 @@ async function mockApis(page: Page) {
       return json({ id: 1, username: 'transit-qa', email: 'qa@example.invalid', is_admin: false })
     }
     if (path.endsWith('/auth/csrf')) return json({ csrf_token: 'fixture-csrf' })
+    if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
     if (path.endsWith('/auth/refresh')) {
       return json({ access_token: 'issue-6640-fixture-token', refresh_token: 'fixture-refresh' })
     }
