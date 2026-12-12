@@ -1,5 +1,5 @@
 //! Pure global stored-constraint validation, including read and excluded issues.
-use crate::option_inputs::OptionInputs;
+use crate::{excluded_bypass::bypass_excluded_edges, option_inputs::OptionInputs};
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Reverse,
@@ -305,13 +305,8 @@ impl Snapshot {
                 "Snapshot is missing referenced issues: {missing:?}"
             )));
         }
-        if authoritative_prerequisites(self)
-            .any(|p| self.excluded_issue_ids.contains(&p.source_issue_id))
-        {
-            return Err(invalid(
-                "Collection exclusion strands an explicit prerequisite",
-            ));
-        }
+        // A collection-excluded prerequisite source no longer strands the
+        // snapshot: #6744 bypasses abandoned nodes in `constraint_edges`.
         Ok(())
     }
 }
@@ -480,7 +475,7 @@ pub(crate) fn constraint_edges(
             list_id: None,
         });
     }
-    Ok(edges)
+    Ok(bypass_excluded_edges(edges, &snapshot.excluded_issue_ids))
 }
 
 pub fn validate(snapshot: &Snapshot) -> Result<Vec<i32>, ValidationError> {

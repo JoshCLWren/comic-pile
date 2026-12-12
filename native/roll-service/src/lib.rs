@@ -35,6 +35,7 @@ pub mod dice_api;
 pub mod dice_mutation;
 pub mod dice_state;
 pub mod dismiss_pending;
+pub mod excluded_bypass;
 pub mod factory_github_artifact;
 pub mod factory_github_oauth;
 pub mod factory_github_runs;
@@ -103,6 +104,7 @@ mod session_bandwidth;
 pub mod session_details;
 pub mod session_history;
 pub mod session_list;
+pub mod stop_reading_series;
 pub mod story_arc_groups;
 pub mod tags;
 pub mod thread_eligibility;
@@ -192,8 +194,7 @@ impl AppState {
         Self::build(config, RecyclingMethod::Fast, outbound)
     }
 
-    /// Construct with an explicit pool recycling method and outbound
-    /// transport; test-only combination.
+    /// Construct with an explicit pool recycling method and outbound transport; test-only combination.
     pub fn with_recycling_and_outbound(
         config: Config,
         recycling_method: RecyclingMethod,
