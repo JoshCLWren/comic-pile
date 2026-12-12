@@ -305,9 +305,9 @@ describe('issue-6646: transit map navigation controls', () => {
         onSelectIssue={onSelect}
       />,
     )
-    expect(screen.getByTestId('reading-list-transit-prev')).toBeDisabled()
+    expect(screen.getByTestId('reading-list-transit-prev')).toHaveAttribute('aria-disabled', 'true')
     const next = screen.getByTestId('reading-list-transit-next')
-    expect(next).toBeEnabled()
+    expect(next).toHaveAttribute('aria-disabled', 'false')
     await user.click(next)
     expect(onSelect).toHaveBeenCalledWith(jliIssueId(2))
 
@@ -319,8 +319,8 @@ describe('issue-6646: transit map navigation controls', () => {
         onSelectIssue={onSelect}
       />,
     )
-    expect(screen.getByTestId('reading-list-transit-next')).toBeDisabled()
-    expect(screen.getByTestId('reading-list-transit-prev')).toBeEnabled()
+    expect(screen.getByTestId('reading-list-transit-next')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('reading-list-transit-prev')).toHaveAttribute('aria-disabled', 'false')
     expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 64–69 of 69')
   })
 
@@ -342,9 +342,11 @@ describe('issue-6646: transit map navigation controls', () => {
     expect(options[5]).toHaveTextContent('Positions 31–36')
     expect(options[11]).toHaveTextContent('Positions 67–69')
     await user.selectOptions(select, '36')
-    expect(onSelect).toHaveBeenCalledWith(jliIssueId(37))
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 37–42 of 69')
+    expect(onSelect).not.toHaveBeenCalled()
     await user.selectOptions(select, '66')
-    expect(onSelect).toHaveBeenCalledWith(jliIssueId(67))
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 67–69 of 69')
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   it('shows the full route with all 69 positions, stable track hues and exact transcript', async () => {
@@ -389,7 +391,7 @@ describe('issue-6646: transit map navigation controls', () => {
     for (const entry of jliBreakdownsEntries()) {
       expect(transcript.get(entry.position)).toBe(`${entry.series_name} #${entry.issue_number}`)
     }
-    expect([...transcript.keys()].sort((a, b) => a - b)).toEqual(
+    expect([...transcript.keys()]).toEqual(
       Array.from({ length: 69 }, (_, index) => index + 1),
     )
 

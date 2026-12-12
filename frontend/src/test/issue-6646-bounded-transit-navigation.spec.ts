@@ -170,12 +170,13 @@ function trackMutations(page: Page) {
   return mutating
 }
 
-function trackRollRequests(page: Page) {
-  const rollRequests: string[] = []
+function trackApi(page: Page) {
+  const requests: string[] = []
   page.on('request', (request) => {
-    if (/\/roll\//.test(new URL(request.url()).pathname)) rollRequests.push(request.url())
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/api/')) requests.push(`${request.method()} ${path}`)
   })
-  return rollRequests
+  return requests
 }
 
 async function mapStopLabels(page: Page): Promise<Map<number, string>> {
@@ -201,211 +202,199 @@ async function listTranscript(page: Page): Promise<string[]> {
   })
 }
 
-test('desktop 1440: range jump, prev/next, full route and exact map/list transcript stay aligned', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const page = await context.newPage()
-  const mutations = trackMutations(page)
-  const rollRequests = trackRollRequests(page)
-  await mockApis(page)
-  await openReader(page, JLI_BREAKDOWNS_LIST_ID)
-
-  const map = page.getByTestId('reading-list-transit-map')
-  const range = page.getByTestId('reading-list-transit-range')
-  const listRows = page.getByTestId('reading-list-reader-entry')
-  const selected = page.getByTestId('reading-list-transit-selected')
-  const prev = page.getByTestId('reading-list-transit-prev')
-  const next = page.getByTestId('reading-list-transit-next')
-  const rangeSelect = page.getByTestId('reading-list-transit-range-select')
-  const fullRoute = page.getByTestId('reading-list-transit-full-route')
-
-  // Complete compact list beside one bounded window; first/last safe.
-  await expect(listRows).toHaveCount(69)
-  await expect(map).toBeVisible()
-  await expect(range).toHaveText('Positions 1–6 of 69')
-  await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(6)
-  expect(await map.getByTestId('reading-list-transit-track').evaluateAll((tracks) =>
-    tracks.map((track) => track.getAttribute('data-thread-id')),
-  )).toEqual(['9101', '9102'])
-  await expect(prev).toBeDisabled()
-  await expect(next).toBeEnabled()
-  await expect(selected).toContainText('Position 1 · Justice League America #13')
-  const boundedHues = new Map(
-    await map.getByTestId('reading-list-transit-track').evaluateAll((tracks) =>
-      tracks.map((track) => [track.getAttribute('data-thread-id') ?? '', track.getAttribute('data-track-hue') ?? '']),
-    ),
-  )
-
-  // Range jump to a middle window: exact issue identity moves, window follows.
-  await expect(rangeSelect.locator('option')).toHaveCount(12)
-  await rangeSelect.selectOption({ label: 'Positions 37–42' })
-  await expect(range).toHaveText('Positions 35–40 of 69')
-  await expect(selected).toContainText('Position 37 · Justice League Europe #28')
-  await expect(map.getByRole('button', { name: 'Position 37: Justice League Europe #28' })).toHaveAttribute('aria-pressed', 'true')
-
-  // Range jump to the end window: the window clamps safely at the last positions.
-  await rangeSelect.selectOption({ label: 'Positions 67–69' })
-  await expect(range).toHaveText('Positions 64–69 of 69')
-  await expect(selected).toContainText('Position 67 · JLA (1997) #1')
-  await expect(next).toBeEnabled()
-  await expect(prev).toBeEnabled()
-
-  // Previous steps back one exact position without leaving the saved order.
-  await prev.click()
-  await expect(selected).toContainText('Position 66 · Justice League Europe #36')
-  await expect(range).toHaveText('Positions 64–69 of 69')
-
-  // Keyboard: Enter on the focused next button steps and keeps focus.
-  await next.focus()
-  await page.keyboard.press('Enter')
-  await expect(selected).toContainText('Position 67 · JLA (1997) #1')
-  await expect(next).toBeFocused()
-
-  // Stepping to the very last position disables next at the end of the list.
-  await next.click()
-  await expect(selected).toContainText('Position 68 · JLA (1997) #23')
-  await next.click()
-  await expect(selected).toContainText('Position 69 · Martian Manhunter Annual (1998) #1')
-  await expect(next).toBeDisabled()
-  await expect(range).toHaveText('Positions 64–69 of 69')
-
-  // Scroll anchor: jumping must not reset the page to the top.
-  await page.evaluate(() => window.scrollTo(0, 120))
-  await rangeSelect.selectOption({ label: 'Positions 13–18' })
-  await expect(range).toHaveText('Positions 11–16 of 69')
-  await expect(selected).toContainText('Position 13 · Justice League America #36')
-  const scrollY = await page.evaluate(() => window.scrollY)
-  expect(scrollY).toBeGreaterThan(50)
-
-  // Selected issue leaving the current window moves the window, not the list.
-  await page.getByRole('button', { name: 'Show Justice League Europe issue 10, position 9, in the bounded transit map' }).click()
-  await expect(range).toHaveText('Positions 7–12 of 69')
-  await expect(map.getByRole('button', { name: 'Position 1: Justice League America #13' })).toHaveCount(0)
-  await expect(listRows).toHaveCount(69)
-
-  // The actual server blocker shows underneath the selected issue.
-  await page.getByRole('button', { name: 'Show Justice League Europe issue 14, position 20, in the bounded transit map' }).click()
-  await expect(selected).toContainText('Position 20 · Justice League Europe #14')
-  await expect(selected).toContainText(
-    'Strict order in Justice League International / Breakdowns: waiting on Justice League Europe #13',
-  )
-
-  // Full route: every position reachable, stable thread colors, exact transcript.
-  await fullRoute.click()
-  await expect(fullRoute).toHaveAttribute('aria-pressed', 'true')
-  await expect(fullRoute).toBeFocused()
-  await expect(range).toHaveText('All 69 positions shown')
-  await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(69)
-  await expect(map.getByTestId('reading-list-transit-track')).toHaveCount(11)
-  const fullHues = new Map(
-    await map.getByTestId('reading-list-transit-track').evaluateAll((tracks) =>
-      tracks.map((track) => [
-        track.getAttribute('data-thread-id') ?? '',
-        track.getAttribute('data-track-hue') ?? '',
-      ]),
-    ),
-  )
-  for (const [threadId, hue] of fullHues) {
-    expect(hue).toBe(String(transitTrackHue(Number(threadId))))
-    if (boundedHues.has(threadId)) expect(hue).toBe(boundedHues.get(threadId))
-  }
-  const mapTranscript = await mapStopLabels(page)
-  expect([...mapTranscript.keys()].sort((a, b) => a - b)).toEqual(
-    Array.from({ length: 69 }, (_, index) => index + 1),
-  )
-  const entries = jliBreakdownsEntries()
-  for (const entry of entries) {
-    expect(mapTranscript.get(entry.position)).toBe(`${entry.series_name} #${entry.issue_number}`)
-  }
-  const list = await listTranscript(page)
-  expect(list).toEqual(
-    entries.map((entry) => `${entry.position}|${entry.series_name} #${entry.issue_number}`),
-  )
-
-  // Back to the bounded window: focus returns to the toggle, list untouched.
-  await fullRoute.click()
-  await expect(fullRoute).toHaveAttribute('aria-pressed', 'false')
-  await expect(fullRoute).toBeFocused()
-  await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(6)
-  await expect(listRows).toHaveCount(69)
-
-  await expectNoHorizontalOverflow(page)
-  expect(mutations).toEqual([])
-  expect(rollRequests).toEqual([])
-  await context.close()
-})
-
-test('narrow 390 and 320: compact list first, discoverable range control, no horizontal overflow', async ({ browser }) => {
-  const context = await browser.newContext()
-  const page = await context.newPage()
-  const mutations = trackMutations(page)
-  await mockApis(page)
-
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 320, height: 700 },
-  ]) {
-    await page.setViewportSize(viewport)
+for (const width of [1440, 390, 320]) {
+  test(`${width}: exact navigation, history, keyboard and touch stay aligned`, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width, height: width === 1440 ? 900 : width === 390 ? 844 : 700 },
+      hasTouch: true, reducedMotion: 'reduce',
+    })
+    const page = await context.newPage()
+    const mutations = trackMutations(page)
+    const requests = trackApi(page)
+    await mockApis(page)
     await openReader(page, JLI_BREAKDOWNS_LIST_ID)
+
     const map = page.getByTestId('reading-list-transit-map')
+    const range = page.getByTestId('reading-list-transit-range')
     const listRows = page.getByTestId('reading-list-reader-entry')
-    await expect(listRows).toHaveCount(69)
-    await expect(map).not.toBeVisible()
-    await expectNoHorizontalOverflow(page)
-
-    const toggle = page.getByRole('button', { name: 'Show nearby map' })
-    await expect(toggle).toBeVisible()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await toggle.click()
-    await expect(map).toBeVisible()
-    await expect(page.getByTestId('reading-list-transit-range')).toHaveText('Positions 1–6 of 69')
-
-    // The route/range control is discoverable inside the opened map.
+    const selected = page.getByTestId('reading-list-transit-selected')
+    const prev = page.getByTestId('reading-list-transit-prev')
+    const next = page.getByTestId('reading-list-transit-next')
     const rangeSelect = page.getByTestId('reading-list-transit-range-select')
-    await expect(rangeSelect).toBeVisible()
-    await rangeSelect.selectOption({ label: 'Positions 67–69' })
-    await expect(page.getByTestId('reading-list-transit-range')).toHaveText('Positions 64–69 of 69')
-    await expect(page.getByTestId('reading-list-transit-selected')).toContainText('Position 67 · JLA (1997) #1')
+    const fullRoute = page.getByTestId('reading-list-transit-full-route')
 
-    // Touch: tapping a stop selects the exact issue.
-    await map.getByRole('button', { name: 'Position 69: Martian Manhunter Annual (1998) #1' }).click()
-    await expect(page.getByTestId('reading-list-transit-selected')).toContainText(
-      'Position 69 · Martian Manhunter Annual (1998) #1',
-    )
-    await expect(page.getByTestId('reading-list-transit-next')).toBeDisabled()
-
-    await page.getByTestId('reading-list-transit-full-route').click()
-    await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(69)
-    await expectNoHorizontalOverflow(page)
+    // Complete compact list beside one bounded window; first/last safe.
     await expect(listRows).toHaveCount(69)
-  }
+    await page.waitForLoadState('networkidle')
+    const baseline = [...requests]
+    expect(baseline.some((path) => path.endsWith('/reader'))).toBe(true)
+    expect(baseline.some((path) => path.endsWith('/issues/cards'))).toBe(true)
+    if (width < 1024) {
+      await expect(map).not.toBeVisible()
+      await expectNoHorizontalOverflow(page)
+      const toggle = page.getByRole('button', { name: 'Show nearby map' })
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await toggle.tap()
+    }
+    await expect(map).toBeVisible()
+    await expect(range).toHaveText('Positions 1–6 of 69')
+    await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(6)
+    expect(await map.getByTestId('reading-list-transit-track').evaluateAll((tracks) =>
+      tracks.map((track) => track.getAttribute('data-thread-id')),
+    )).toEqual(['9101', '9102'])
+    await expect(prev).toBeDisabled()
+    await expect(next).toBeEnabled()
+    await expect(selected).toContainText('Position 1 · Justice League America #13')
+    const boundedHues = new Map(
+      await map.getByTestId('reading-list-transit-track').evaluateAll((tracks) =>
+        tracks.map((track) => [track.getAttribute('data-thread-id') ?? '', track.getAttribute('data-track-hue') ?? '']),
+      ),
+    )
 
-  expect(mutations).toEqual([])
-  await context.close()
-})
+    const stops = map.getByTestId('reading-list-transit-stop')
+    for (const control of [stops.first(), next, fullRoute]) {
+      await expect(control).toHaveCSS('transition-property', 'none')
+    }
+    await next.tap()
+    await expect(selected).toContainText('Position 2 · Justice League Europe #6')
+    await prev.press('Enter')
+    await expect(prev).toBeFocused()
+    await expect(prev).toBeDisabled()
+    await expect(rangeSelect.locator('option')).toHaveCount(12)
+    await rangeSelect.selectOption({ label: 'Positions 37–42' })
+    await expect(range).toHaveText('Positions 37–42 of 69')
+    expect([...(await mapStopLabels(page)).keys()]).toEqual([37, 38, 39, 40, 41, 42])
+    await expect(selected).toContainText('Position 1 · Justice League America #13')
+    await stops.first().tap()
+    await expect(selected).toContainText('Position 37 · Justice League Europe #28')
+    await expect(map.getByRole('button', { name: 'Position 37: Justice League Europe #28' })).toHaveAttribute('aria-pressed', 'true')
+    await rangeSelect.selectOption({ label: 'Positions 67–69' })
+    await expect(range).toHaveText('Positions 67–69 of 69')
+    expect([...(await mapStopLabels(page)).keys()]).toEqual([67, 68, 69])
+    await expect(selected).toContainText('Position 37 · Justice League Europe #28')
+    await stops.first().tap()
+    await expect(selected).toContainText('Position 67 · JLA (1997) #1')
+    await expect(next).toBeEnabled()
+    await expect(prev).toBeEnabled()
 
-test('reduced motion: navigation jumps are instant with no transition', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
-  const page = await context.newPage()
-  await mockApis(page)
-  await openReader(page, JLI_BREAKDOWNS_LIST_ID)
+    // Previous steps back one exact position without leaving the saved order.
+    await prev.click()
+    await expect(selected).toContainText('Position 66 · Justice League Europe #36')
+    await expect(range).toHaveText('Positions 64–69 of 69')
 
-  const stop = page.getByTestId('reading-list-transit-stop').first()
-  const next = page.getByTestId('reading-list-transit-next')
-  const fullRoute = page.getByTestId('reading-list-transit-full-route')
-  for (const control of [stop, next, fullRoute]) {
-    // motion-reduce disables the transition properties entirely: instant jumps.
-    await expect
-      .poll(async () => await control.evaluate((element) => getComputedStyle(element).transitionProperty))
-      .toBe('none')
-  }
+    // Keyboard: Enter on the focused next button steps and keeps focus.
+    await next.focus()
+    await page.keyboard.press('Enter')
+    await expect(selected).toContainText('Position 67 · JLA (1997) #1')
+    await expect(next).toBeFocused()
 
-  await next.click()
-  await expect(page.getByTestId('reading-list-transit-selected')).toContainText('Position 2 · Justice League Europe #6')
-  await expect(page.getByTestId('reading-list-transit-range')).toHaveText('Positions 1–6 of 69')
-  await fullRoute.click()
-  await expect(page.getByTestId('reading-list-transit-map').getByTestId('reading-list-transit-stop')).toHaveCount(69)
-  await context.close()
-})
+    // Stepping to the very last position disables next at the end of the list.
+    await next.click()
+    await expect(selected).toContainText('Position 68 · JLA (1997) #23')
+    await next.press('Enter')
+    await expect(next).toBeFocused()
+    await expect(selected).toContainText('Position 69 · Martian Manhunter Annual (1998) #1')
+    await expect(next).toBeDisabled()
+    await expect(range).toHaveText('Positions 64–69 of 69')
+
+    // Scroll anchor: jumping must not reset the page to the top.
+    await page.evaluate(() => window.scrollTo(0, 120))
+    await rangeSelect.selectOption({ label: 'Positions 13–18' })
+    await expect(range).toHaveText('Positions 13–18 of 69')
+    await expect(selected).toContainText('Position 69 · Martian Manhunter Annual (1998) #1')
+    const scrollY = await page.evaluate(() => window.scrollY)
+    expect(scrollY).toBeGreaterThan(50)
+
+    // Selected issue leaving the current window moves the window, not the list.
+    await page.getByRole('button', { name: 'Show Justice League Europe issue 10, position 9, in the bounded transit map' }).click()
+    await expect(range).toHaveText('Positions 7–12 of 69')
+    await expect(map.getByRole('button', { name: 'Position 1: Justice League America #13' })).toHaveCount(0)
+    await expect(listRows).toHaveCount(69)
+
+    // The actual server blocker shows underneath the selected issue.
+    await page.getByRole('button', { name: 'Show Justice League Europe issue 14, position 20, in the bounded transit map' }).click()
+    await expect(selected).toContainText('Position 20 · Justice League Europe #14')
+    await expect(selected).toContainText(
+      'Strict order in Justice League International / Breakdowns: waiting on Justice League Europe #13',
+    )
+
+    // Full route: every position reachable, stable thread colors, exact transcript.
+    await fullRoute.click()
+    await expect(fullRoute).toHaveAttribute('aria-pressed', 'true')
+    await expect(fullRoute).toBeFocused()
+    await expect(range).toHaveText('All 69 positions shown')
+    await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(69)
+    await expect(map.getByTestId('reading-list-transit-track')).toHaveCount(11)
+    const fullHues = new Map(
+      await map.getByTestId('reading-list-transit-track').evaluateAll((tracks) =>
+        tracks.map((track) => [
+          track.getAttribute('data-thread-id') ?? '',
+          track.getAttribute('data-track-hue') ?? '',
+        ]),
+      ),
+    )
+    for (const [threadId, hue] of fullHues) {
+      expect(hue).toBe(String(transitTrackHue(Number(threadId))))
+      if (boundedHues.has(threadId)) expect(hue).toBe(boundedHues.get(threadId))
+    }
+    const mapTranscript = await mapStopLabels(page)
+    expect([...mapTranscript.keys()]).toEqual(
+      Array.from({ length: 69 }, (_, index) => index + 1),
+    )
+    const entries = jliBreakdownsEntries()
+    for (const entry of entries) {
+      expect(mapTranscript.get(entry.position)).toBe(`${entry.series_name} #${entry.issue_number}`)
+    }
+    const list = await listTranscript(page)
+    expect(list).toEqual(
+      entries.map((entry) => `${entry.position}|${entry.series_name} #${entry.issue_number}`),
+    )
+
+    await expectNoHorizontalOverflow(page)
+    for (let i = 0; i < entries.length; i++) {
+      await page.keyboard.press('Tab')
+      await expect(stops.nth(i)).toBeFocused()
+    }
+    await stops.last().tap()
+    await expect(selected).toContainText('Position 69 · Martian Manhunter Annual (1998) #1')
+    await expect(next).toBeDisabled()
+    // Back to the bounded window: focus returns to the toggle, list untouched.
+    await fullRoute.click()
+    await expect(fullRoute).toHaveAttribute('aria-pressed', 'false')
+    await expect(fullRoute).toBeFocused()
+    await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(6)
+    await expect(listRows).toHaveCount(69)
+
+    await expectNoHorizontalOverflow(page)
+    expect(mutations).toEqual([])
+    await rangeSelect.selectOption({ label: 'Positions 37–42' })
+    await fullRoute.click()
+    await expect(fullRoute).toBeFocused()
+    const y = await page.evaluate(() => window.scrollY)
+    expect(y).toBeGreaterThan(0)
+    expect(requests).toEqual(baseline)
+
+    // Activate the router link without scrolling away from the reader first.
+    await page.getByRole('link', { name: 'All Reading Lists' }).evaluate((link: HTMLElement) => link.click())
+    await expect(map).toHaveCount(0)
+    await page.goBack()
+    await expect(page).toHaveURL(`/reading-lists/${JLI_BREAKDOWNS_LIST_ID}?view=reader`)
+    await expect(fullRoute).toBeFocused()
+    await expect(fullRoute).toHaveAttribute('aria-pressed', 'true')
+    await expect(selected).toContainText('Position 69 · Martian Manhunter Annual (1998) #1')
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y)
+    await fullRoute.press('Enter')
+    await expect(range).toHaveText('Positions 37–42 of 69')
+    await page.goForward()
+    await expect(map).toHaveCount(0)
+    await page.goBack()
+    await expect(fullRoute).toBeFocused()
+    await expect(range).toHaveText('Positions 37–42 of 69')
+    await expect(selected).toContainText('Position 69 · Martian Manhunter Annual (1998) #1')
+    expect(mutations).toEqual([])
+    await context.close()
+  })
+}
 
 test('empty list renders the reader without a map and without controls', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })

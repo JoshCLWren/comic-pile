@@ -99,6 +99,7 @@ export function ReadingListTransitMap({
         <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="reading-list-transit-nav">
           <button
             type="button"
+            data-reader-focus="prev"
             data-testid="reading-list-transit-prev"
             aria-disabled={prevIssueId == null}
             aria-label={
@@ -113,6 +114,7 @@ export function ReadingListTransitMap({
           </button>
           <button
             type="button"
+            data-reader-focus="next"
             data-testid="reading-list-transit-next"
             aria-disabled={nextIssueId == null}
             aria-label={
@@ -126,6 +128,7 @@ export function ReadingListTransitMap({
             Next ›
           </button>
           <select
+            data-reader-focus="range-select"
             data-testid="reading-list-transit-range-select"
             aria-label="Jump to a position range"
             value={routeFull ? 'full' : bounded.startIndex}
@@ -147,6 +150,7 @@ export function ReadingListTransitMap({
           </select>
           <button
             type="button"
+            data-reader-focus="full-route"
             data-testid="reading-list-transit-full-route"
             aria-pressed={routeFull}
             onClick={() => changeViewport({ full: !routeFull, anchor })}

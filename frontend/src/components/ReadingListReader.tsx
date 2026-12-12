@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
@@ -14,7 +14,7 @@ import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 import { ReadingListCoverStrip } from './readingLists/ReadingListCoverStrip'
 import { ReadingListHero } from './readingLists/ReadingListHero'
-import { ReadingListTransitMap } from './readingLists/ReadingListTransitMap'
+import { ReadingListTransitMap, type TransitViewport } from './readingLists/ReadingListTransitMap'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -54,9 +54,55 @@ export function ReadingListReader({
     ]),
     { enabled: query.isSuccess },
   )
-  const [selectedIssueId, setSelectedIssueId] = useState<number | null>(null)
-  const [mapOpen, setMapOpen] = useState(false)
+  const [saved] = useState(() => {
+    const snapshot = window.history.state?.transit as ReaderSnapshot | undefined
+    return snapshot?.listId === listId ? snapshot : undefined
+  })
+  const [selectedIssueId, setSelectedIssueId] = useState(saved?.issueId ?? null)
+  const [mapOpen, setMapOpen] = useState(saved?.mapOpen ?? false)
+  const [viewport, setViewport] = useState<TransitViewport>(saved?.viewport ?? { full: false, anchor: null })
+  function selectIssue(issueId: number) {
+    setSelectedIssueId(issueId)
+    setViewport({ full: viewport.full, anchor: null })
+  }
   const mapPanelId = useId()
+  const reader = useRef<HTMLElement>(null)
+  const restored = useRef(false)
+  const selectedEntry = entries.find((entry) => entry.issue_id === selectedIssueId) ??
+    entries.find((entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped) ??
+    entries.find((entry) => entry.availability === 'blocked' && !entry.skipped) ?? entries[0]
+  const selectedKey = selectedEntry?.issue_id ?? null
+
+  useLayoutEffect(() => {
+    const root = reader.current
+    if (!root || selectedKey == null || new URLSearchParams(location.search).get('view') !== 'reader') return
+    const key = history.state?.key
+    if (saved && !restored.current) {
+      restored.current = true
+      const target = Array.from(root.querySelectorAll<HTMLElement>('[data-reader-focus]'))
+        .find((element) => element.dataset.readerFocus === saved.focus)
+      target?.focus({ preventScroll: true })
+      window.scrollTo({ top: saved.y, behavior: 'instant' })
+    }
+    // Keep the router's key/index and user state intact. A POP can switch the
+    // history entry before React unmounts this reader.
+    function remember() {
+      if (history.state?.key !== key) return
+      const focus = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.readerFocus : undefined
+      const transit: ReaderSnapshot = {
+        listId, issueId: selectedKey, mapOpen, viewport, y: window.scrollY,
+        focus: focus ?? history.state?.transit?.focus,
+      }
+      history.replaceState({ ...history.state, transit }, '')
+    }
+    remember()
+    root.addEventListener('focusin', remember)
+    window.addEventListener('scroll', remember)
+    return () => {
+      root.removeEventListener('focusin', remember)
+      window.removeEventListener('scroll', remember)
+    }
+  }, [listId, saved, selectedKey, mapOpen, viewport])
   if (query.isPending) return <p>Loading Reading List…</p>
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
   const view = query.data
@@ -67,13 +113,6 @@ export function ReadingListReader({
   const firstActionable =
     available[0] ?? entries.find((entry) => entry.availability === 'blocked' && !entry.skipped)
   const nextRequired = view.mode === 'strict' ? available[0] : null
-  // One exact selected id drives both the compact list and the bounded map.
-  const selectedEntry =
-    entries.find((entry) => entry.issue_id === selectedIssueId) ??
-    available[0] ??
-    entries.find((entry) => entry.availability === 'blocked' && !entry.skipped) ??
-    entries[0]
-  const selectedKey = selectedEntry?.issue_id ?? null
   const selectedDependencyLabels = new Set(
     (selectedEntry?.explanation?.blocking_dependencies ?? []).map((dependency) => dependency.label),
   )
@@ -91,7 +130,7 @@ export function ReadingListReader({
     if (entry.availability === 'available') return 'Eligible'
     return 'See details'
   }
-  return <section aria-label={`Read ${view.name}`} className="space-y-3">
+  return <section ref={reader} aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
     <ReadingListHero view={view} cardsByIssue={cardsByIssue} />
     {issueCards.isError && (
@@ -166,7 +205,8 @@ export function ReadingListReader({
                 <div className="flex flex-wrap items-start gap-3">
                   <button
                     type="button"
-                    onClick={() => setSelectedIssueId(entry.issue_id)}
+                    data-reader-focus={`list-${entry.issue_id}`}
+                    onClick={() => selectIssue(entry.issue_id)}
                     aria-pressed={selected}
                     aria-label={`Show ${entry.series_name} issue ${entry.issue_number}, position ${entry.position}, in the bounded transit map`}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--theme-border)] text-xs font-black text-[var(--theme-text-muted)] hover:border-[var(--theme-continuity-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
@@ -222,6 +262,7 @@ export function ReadingListReader({
             <button
               type="button"
               className="action-quiet mb-2 min-h-11 w-full rounded-xl px-3 text-sm font-semibold lg:hidden"
+              data-reader-focus="map-toggle"
               aria-expanded={mapOpen}
               aria-controls={mapPanelId}
               onClick={() => setMapOpen((open) => !open)}
@@ -233,14 +274,13 @@ export function ReadingListReader({
                 view={view}
                 cardsByIssue={cardsByIssue}
                 selectedIssueId={selectedKey}
-                onSelectIssue={setSelectedIssueId}
+                viewport={viewport}
+                onViewportChange={setViewport}
+                onSelectIssue={selectIssue}
               />
             </div>
           </div>
         </div>
-        {/* Jumps only move the exact selected issue id; announcing the result keeps
-            keyboard and screen-reader focus anchored to the new position without
-            scrolling the page or stealing focus. */}
         <p role="status" className="sr-only" data-testid="reading-list-transit-announcer">
           {selectedEntry
             ? `Position ${selectedEntry.position} of ${entries.length} selected: ${selectedEntry.series_name} #${selectedEntry.issue_number}`
@@ -271,4 +311,13 @@ export function ReadingListReader({
       </div>
     )}
   </section>
+}
+
+interface ReaderSnapshot {
+  listId: number
+  issueId: number | null
+  mapOpen: boolean
+  viewport: TransitViewport
+  y: number
+  focus?: string
 }
