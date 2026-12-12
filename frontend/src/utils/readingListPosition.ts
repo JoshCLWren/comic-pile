@@ -65,6 +65,16 @@ export interface ReadingListPositionSummary {
   eligibleIndices: number[]
 }
 
+/** Whether one entry has no unmet (not yet completed) requirement. */
+export function isEntryActuallyEligible(
+  entry: PositionEntry,
+  requirements: ReadonlyMap<number, readonly number[]>,
+  completed: ReadonlySet<number>,
+): boolean {
+  if (entry.skipped) return false
+  return getUnmetRequirementIds(entry.issue_id, requirements, completed).length === 0
+}
+
 /**
  * Derive the Reading List position summary from the authored order, entry
  * read statuses, and the canonical stored requirements.
@@ -104,12 +114,3 @@ export function computeLiveWaits(
   return waits
 }
 
-/** Whether one entry has no unmet (not yet completed) requirement. */
-export function isEntryActuallyEligible(
-  entry: PositionEntry,
-  requirements: ReadonlyMap<number, readonly number[]>,
-  completed: ReadonlySet<number>,
-): boolean {
-  if (entry.skipped) return false
-  return getUnmetRequirementIds(entry.issue_id, requirements, completed).length === 0
-}
