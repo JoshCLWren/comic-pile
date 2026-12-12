@@ -19,6 +19,13 @@ interface ImageWithLoadingProps {
   src: string
   className?: string
   loading?: 'eager' | 'lazy'
+  /**
+   * Native fetch priority for this image. Leave unset for ordinary artwork
+   * (the browser default); pass `low` for decorative ambient art so it never
+   * competes with the primary issue cover, and reserve `high` for the actual
+   * critical visible hero image.
+   */
+  fetchPriority?: 'high' | 'low' | 'auto'
   width?: number | string
   height?: number | string
   srcSet?: string
@@ -82,6 +89,7 @@ function ImageRequest({
   alt,
   className = '',
   loading = 'lazy',
+  fetchPriority,
   width,
   height,
   srcSet,
@@ -134,6 +142,7 @@ function ImageRequest({
     src,
     alt,
     loading,
+    fetchPriority,
     width,
     height,
     srcSet,
