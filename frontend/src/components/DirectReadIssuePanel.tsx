@@ -210,7 +210,7 @@ export function DirectReadIssuePanel({
           )}
           <div className="@container space-y-4" data-testid="direct-read-comic-details">
             <div className="grid gap-4 @md:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] @md:items-start">
-              <div className="order-2 @md:order-1 @md:row-span-2">
+              <div className="order-1 @md:row-span-2">
                 <div className="mx-auto w-full max-w-[14rem] @md:max-w-none" data-testid="direct-read-issue-cover">
                   <ComicIssueCover
                     coverImageUrl={coverImageUrl}
