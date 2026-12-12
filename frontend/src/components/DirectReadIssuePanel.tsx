@@ -70,11 +70,17 @@ export function DirectReadIssuePanel({
     return () => {
       const origin = originFocusRef.current
       if (origin == null) return
+      const closeTarget = document.activeElement
       // Restore after the closing activation finishes: a keyboard Enter on
       // Queue's Hide toggle dispatches focus back to that toggle after the
-      // click handler runs, which would otherwise override this restore.
+      // click handler runs, which would otherwise override this restore. Only
+      // restore when focus is left on the close control or body so a caller
+      // that moves focus elsewhere on purpose (Save, thread switch) wins.
       window.setTimeout(() => {
-        if (origin.isConnected) origin.focus()
+        const current = document.activeElement
+        if (origin.isConnected && (current === closeTarget || current === document.body)) {
+          origin.focus()
+        }
       }, 0)
     }
   }, [])
