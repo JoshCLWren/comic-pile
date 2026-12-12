@@ -116,7 +116,6 @@ const repairableCycleGraph = {
 describe('Roll reading-graph diagnostics', () => {
   it('never reads the detailed graph on a healthy Roll startup', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') return dieState
       if (call.url === '/v2/roll/eligible-issue-ids') return eligible('ok')
       if (call.url === '/v2/roll/tagFilters') return tagFilters
