@@ -29,3 +29,14 @@ export function sourceLabel(source: InheritanceSource): string {
       return `Source: ${name}`
   }
 }
+
+/**
+ * Human-readable source list for inherited-tag explanations (issue #3426):
+ * "The Ultimates", or "The Ultimates and Mignolaverse".
+ */
+export function formatSourceNames(sources: InheritanceSource[]): string {
+  const names = [...new Set(sources.map((source) => source.display_name))]
+  if (names.length === 0) return 'inheritance'
+  if (names.length === 1) return names[0]
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}

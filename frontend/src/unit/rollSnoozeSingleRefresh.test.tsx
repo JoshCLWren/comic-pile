@@ -37,23 +37,9 @@ const COMMITTED_SNOOZE = {
 
 function bootstrapState(pendingThreadId: number | null): RollBootstrapResponse {
   return {
-    session_id: 1,
     user_id: 1,
     pending_thread_id: pendingThreadId,
     last_rolled_result: pendingThreadId === null ? null : 3,
-    session_mode: {
-      active_bandwidth: null,
-      predicted_bandwidth: null,
-      bandwidth_confidence: null,
-      bandwidth_source: null,
-      bandwidth_version: null,
-      active_intent: null,
-      predicted_intent: null,
-      intent_confidence: null,
-      intent_source: null,
-      intent_version: null,
-      session_mode_correction_guidance: null,
-    },
     active_thread: null,
     roll_pool: [],
     snoozed_threads: [],
@@ -194,7 +180,8 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     })
 
     expect(apis.protectedApi.snooze).toHaveBeenCalledTimes(1)
-    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(1)
+    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(0)
+    expect(apis.cacheEffects.invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(1)
   })
 
   it('action sheet: one snooze request and one bootstrap request across a macrotask', async () => {
@@ -216,7 +203,8 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     })
 
     expect(apis.protectedApi.snooze).toHaveBeenCalledTimes(1)
-    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(1)
+    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(0)
+    expect(apis.cacheEffects.invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(1)
   })
 
   it('rating view: an exhausted refresh is reported and never retried by the caller', async () => {
@@ -226,7 +214,7 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered, onRefreshFailed } = renderSnoozeFlow(apis)
     await settleInitialBootstrap(apis, rendered)
-    apis.bootstrapApi.get.mockImplementation(() => Promise.reject(refreshFailure))
+    apis.cacheEffects.invalidateRollResourcesAfterSnooze.mockImplementation(() => Promise.reject(refreshFailure))
 
     act(() => {
       rendered.result.current.state.setActiveRatingThread(ratingThread(PENDING_THREAD_ID))
@@ -242,7 +230,7 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
 
     expect(apis.protectedApi.snooze).toHaveBeenCalledTimes(1)
     // The bounded refresh (two attempts) is the only refresh the snooze owns.
-    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(2)
+    expect(apis.cacheEffects.invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(2)
     expect(onRefreshFailed).toHaveBeenCalledWith(refreshFailure)
   })
 
@@ -253,7 +241,7 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered, onSnoozeRefreshFailed } = renderSnoozeFlow(apis)
     await settleInitialBootstrap(apis, rendered)
-    apis.bootstrapApi.get.mockImplementation(() => Promise.reject(refreshFailure))
+    apis.cacheEffects.invalidateRollResourcesAfterSnooze.mockImplementation(() => Promise.reject(refreshFailure))
 
     act(() => {
       rendered.result.current.state.setSelectedThread(pooledThread(PENDING_THREAD_ID))
@@ -267,7 +255,7 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     })
 
     expect(apis.protectedApi.snooze).toHaveBeenCalledTimes(1)
-    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(2)
+    expect(apis.cacheEffects.invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(2)
     expect(onSnoozeRefreshFailed).toHaveBeenCalledWith(refreshFailure)
   })
 })

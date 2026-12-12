@@ -149,6 +149,9 @@ test.describe('rating action cluster reflow (issue #2350)', () => {
     })
     await enterRatingView(page)
 
+    await expect(page.getByTestId('phone-rating-stars')).toBeHidden()
+    await expect(page.getByRole('slider', { name: /rating from/i })).toHaveCSS('opacity', '1')
+
     const g = await readReflowGeometry(page)
     expect(g.grid).not.toBeNull()
     expect(g.actionsCell).not.toBeNull()
@@ -201,6 +204,32 @@ test.describe('rating action cluster reflow (issue #2350)', () => {
       expect(button.left).toBeGreaterThanOrEqual(g.actionsCell!.left)
       expect(button.right).toBeLessThanOrEqual(g.actionsCell!.right + 1)
     }
+
+    const stars = page.getByTestId('phone-rating-stars')
+    const rating = page.getByRole('slider', { name: /rating from/i })
+    await expect(stars.locator(':scope > span')).toHaveCount(5)
+    await expect(stars).toBeVisible()
+    await expect(rating).toHaveAttribute('step', '0.5')
+    await expect(rating).toHaveCSS('opacity', '0')
+    const pendingRatings: number[] = []
+    await page.route('**/v2/issues/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback()
+      pendingRatings.push(route.request().postDataJSON().rating)
+      // Record the production transport without altering the test database.
+      await route.fulfill({ status: 409, json: { detail: 'Test intercepted the rating save' } })
+    })
+    const box = (await stars.boundingBox())!
+    await stars.click({ position: { x: box.width * 0.65, y: box.height / 2 } })
+    await expect(rating).toHaveValue('3.5')
+    await expect(page.locator('#rating-value')).toHaveText('3.5')
+    await expect(rating).toBeFocused()
+    await rating.press('ArrowLeft')
+    await expect(rating).toHaveValue('3')
+    await rating.press('ArrowLeft')
+    await expect(page.locator('#rating-value')).toHaveText('2.5')
+    expect(pendingRatings).toEqual([])
+    await page.getByTestId('save-and-continue').click()
+    await expect.poll(() => pendingRatings).toEqual([2.5])
 
     assertNoHorizontalOverflow(g)
   })

@@ -974,12 +974,13 @@ export default function Dice3D({
         const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
         const eased = easeInOutCubic(progress)
         const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current, faceFramesRef.current)
-        // A sinusoidal bump adds actual revolutions while vanishing at the
-        // endpoints, so acceleration/deceleration finish on the exact face.
-        const bump = reduced ? 0 : Math.PI * (sides === 2 ? 4 : 2) * Math.sin(Math.PI * eased)
-        currentMesh.rotation.x = lerp(active.from.x, target.x, eased) + (sides === 2 ? bump : bump * 0.35)
-        currentMesh.rotation.y = lerp(active.from.y, target.y, eased) + (sides === 2 ? 0 : bump)
-        currentMesh.rotation.z = lerp(active.from.z, target.z, eased) + (sides === 2 ? 0 : bump * 0.2)
+        // Unwrap the landing in the forward spin direction; never replay the path backwards.
+        const turn = 2 * Math.PI
+        const forward = (from: number, to: number) => ((to - from) % turn + turn) % turn
+        const shortest = (from: number, to: number) => forward(from, to + Math.PI) - Math.PI
+        currentMesh.rotation.x = active.from.x + eased * (sides === 2 ? 2 * turn + forward(active.from.x, target.x) : shortest(active.from.x, target.x))
+        currentMesh.rotation.y = active.from.y + eased * (sides === 2 ? shortest(active.from.y, target.y) : turn + forward(active.from.y, target.y))
+        currentMesh.rotation.z = active.from.z + eased * shortest(active.from.z, target.z)
 
         if (progress >= 1) {
           currentMesh.rotation.set(target.x, target.y, target.z)

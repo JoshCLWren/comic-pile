@@ -170,7 +170,16 @@ export function createThreeMock() {
       this.geometry = diceMock.noGeometry ? undefined : geometry
       this.material = diceMock.noMaterial ? undefined : material
       this.castShadow = false
-      this.rotation = { x: 0, y: 0, z: 0, set: vi.fn() }
+      this.rotation = {
+        x: 0,
+        y: 0,
+        z: 0,
+        set: vi.fn((x: number, y: number, z: number) => {
+          this.rotation.x = x
+          this.rotation.y = y
+          this.rotation.z = z
+        }),
+      }
       diceMock.lastMesh = this
     }
   }

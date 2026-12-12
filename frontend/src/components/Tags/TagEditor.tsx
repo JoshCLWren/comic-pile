@@ -23,7 +23,10 @@ import {
   type Tag,
   type TagTargetType,
 } from '../../services/api-tags'
-import { TagChips, InheritanceSources } from './TagChips'
+import { TagChips } from './TagChips'
+import { TagPicker } from './TagPicker'
+import { SectionTitle } from './SectionTitle'
+import { formatSourceNames } from './sourceLabels'
 import { tagErrorMessage } from './tagErrors'
 
 export interface TagEditorProps {
@@ -35,12 +38,6 @@ export interface TagEditorProps {
   onClose: () => void
   /** True when the viewer is an admin (global tags are admin-managed). */
   isAdmin?: boolean
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">{children}</h3>
-  )
 }
 
 /**
@@ -55,17 +52,6 @@ function normalizeTagName(name: string): string {
 }
 
 /**
- * Human-readable source list for inherited-tag explanations (issue #3426):
- * "The Ultimates", or "The Ultimates and Mignolaverse".
- */
-function formatSourceNames(sources: InheritanceSource[]): string {
-  const names = [...new Set(sources.map((source) => source.display_name))]
-  if (names.length === 0) return 'inheritance'
-  if (names.length === 1) return names[0]
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-}
-
-/**
  * Inline tag editing for one target (issue #3032).
  *
  * Covers searching/selecting usable tags, inline private-tag creation on the
@@ -77,6 +63,10 @@ function formatSourceNames(sources: InheritanceSource[]): string {
  * direct duplicate of an inherited tag (issue #3426). Global definitions and
  * assignments stay admin-only: non-admins see global tags but every global
  * mutation is refused by the API and surfaced here as an explanatory error.
+ *
+ * The picker (see TagPicker) defaults to the viewer's private tags only;
+ * global tags appear once the viewer types a search, so adding a private tag
+ * never means scrolling past the whole global catalog (issue #6633).
  */
 export function TagEditor({
   targetType,
@@ -87,11 +77,6 @@ export function TagEditor({
   isAdmin,
 }: TagEditorProps) {
   const effective = useEffectiveTags(targetType, targetId)
-  const [search, setSearch] = useState('')
-  const debouncedSearch = useDebounce(search, 250)
-  // The closed editor is still mounted on detail surfaces, so the catalog
-  // reads wait for the reader to open it (#4501).
-  const usable = useTags(debouncedSearch, isOpen)
   const [newName, setNewName] = useState('')
   // Latest typed name outside render state. An in-flight creation resolves
   // against a stale closure of `newName`, so it can only notice that the
@@ -157,12 +142,6 @@ export function TagEditor({
   const [manageName, setManageName] = useState('')
   const [manageColor, setManageColor] = useState('')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  // Picker rows whose inheritance sources are expanded. The sources are real
-  // links to the object that owns the assignment (issue #4332), so a reader
-  // told to "open a source to edit them" can actually follow one.
-  const [expandedPickerSourcesTagId, setExpandedPickerSourcesTagId] = useState<
-    number | null
-  >(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
 
@@ -583,117 +562,16 @@ export function TagEditor({
           )}
         </section>
 
-        <section aria-label="Add an existing tag" className="min-w-0">
-          <SectionTitle>Add an existing tag</SectionTitle>
-          <input
-            type="text"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search usable tags…"
-            aria-label="Search usable tags"
-            className="mt-2 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-sm text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-          />
-          <div className="mt-2">
-            {usable.isPending ? (
-              <p className="text-xs text-[var(--theme-text-muted)]">Searching…</p>
-            ) : usable.isError ? (
-              <p className="text-xs text-[var(--theme-text-muted)]">
-                Tag search failed.{' '}
-                <button
-                  type="button"
-                  onClick={() => void usable.refetch()}
-                  className="underline decoration-dotted underline-offset-2 hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                >
-                  Retry
-                </button>
-              </p>
-            ) : (usable.data?.tags ?? []).length === 0 ? (
-              <p className="text-xs text-[var(--theme-text-muted)]">No matching tags.</p>
-            ) : (
-              <ul className="flex max-w-full flex-wrap gap-1.5">
-                {(usable.data?.tags ?? []).map((tag) => {
-                  const already = directIds.has(tag.id)
-                  const inheritedFrom = inheritedById.get(tag.id)
-                  return (
-                    <li key={tag.id} className="min-w-0 max-w-full">
-                      <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--theme-border)] px-2.5 py-1 text-xs text-[var(--theme-text-muted)]">
-                        <span
-                          aria-hidden="true"
-                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: tag.color }}
-                        />
-                        <span
-                          title={tag.name}
-                          className="min-w-0 truncate font-bold text-[var(--theme-text-primary)]"
-                        >
-                          {tag.name}
-                        </span>
-                        {tag.scope === 'global' && (
-                          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
-                            Global
-                          </span>
-                        )}
-                        {already ? (
-                          <span className="shrink-0 text-[11px] text-[var(--theme-text-muted)]">
-                            Added
-                          </span>
-                        ) : inheritedFrom ? (
-                          // Already effective through inheritance (issues
-                          // #3426, #4332): annotated, never offered as a plain
-                          // Add so the viewer cannot silently double-tag, and
-                          // the annotation discloses the real source links
-                          // instead of being inert text.
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedPickerSourcesTagId((current) =>
-                                current === tag.id ? null : tag.id,
-                              )
-                            }
-                            aria-expanded={expandedPickerSourcesTagId === tag.id}
-                            aria-label={`${
-                              expandedPickerSourcesTagId === tag.id ? 'Hide' : 'Show'
-                            } inheritance sources for tag ${tag.name}`}
-                            title={`Inherited from ${formatSourceNames(inheritedFrom)}`}
-                            className="shrink-0 font-semibold text-[11px] text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                          >
-                            Inherited
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => void handleAssign(tag)}
-                            disabled={assign.isPending}
-                            className="shrink-0 font-bold underline decoration-dotted underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
-                          >
-                            Add
-                          </button>
-                        )}
-                        {(tag.scope === 'private' || isAdmin) && (
-                          <button
-                            type="button"
-                            onClick={() => openManage(tag)}
-                            aria-label={`Manage tag ${tag.name}`}
-                            className="shrink-0 rounded-full px-1 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                          >
-                            ⋯
-                          </button>
-                        )}
-                      </span>
-                      {inheritedFrom && expandedPickerSourcesTagId === tag.id && (
-                        <InheritanceSources
-                          tagName={tag.name}
-                          sources={inheritedFrom}
-                          onNavigate={onClose}
-                        />
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        </section>
+        <TagPicker
+          enabled={isOpen}
+          directIds={directIds}
+          inheritedById={inheritedById}
+          isAdmin={isAdmin}
+          assignPending={assign.isPending}
+          onAssign={(tag) => void handleAssign(tag)}
+          onManage={openManage}
+          onSourceNavigate={onClose}
+        />
 
         <section aria-label="Create a new tag" className="min-w-0">
           <SectionTitle>Create a new private tag</SectionTitle>
