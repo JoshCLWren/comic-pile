@@ -11,7 +11,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
-import { installFixtures, openRollPage } from './rollStageFixtures'
+import { FIXTURE_COVER_URL, installFixtures, openRollPage } from './rollStageFixtures'
 
 const OUTPUT_DIRECTORY = join(process.cwd(), 'test-results', 'appearance-6639')
 const APPEARANCE_KEY = 'comic-pile-appearance:v1'
@@ -218,7 +218,7 @@ test.describe('Appearance mode (#6639)', () => {
 
   test('a pending Roll keeps identity, cover and geometry across a mode change', async ({ page }) => {
     const selectedDie = { value: 6 }
-    await openRollPage(page, { width: 1280, height: 900 }, selectedDie)
+    await openRollPage(page, { width: 1280, height: 900 }, selectedDie, { coverUrl: FIXTURE_COVER_URL })
 
     const offerRequests: string[] = []
     page.on('request', (request) => {
