@@ -447,6 +447,13 @@ behaviors:
     status: covered
     specs: ["reading-list-discovery.spec.ts"]
 
+  - id: LIST-007
+    area: order
+    behavior: "The Reading Lists index renders owned list progress and first-five authored covers from the bounded list summary, issues zero full-reader requests, sends at most one bounded card batch for the visible page, and opens the full reader only for an explicitly opened list"
+    priority: P1
+    status: covered
+    specs: ["issue-6721-reading-list-gallery-summary.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
