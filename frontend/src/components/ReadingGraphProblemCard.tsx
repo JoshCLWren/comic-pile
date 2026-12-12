@@ -59,7 +59,6 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
   // disabled caller never renders cached problem data from another screen, so
   // Roll cannot show a stale cycle before its compact status arrives.
   const current = enabled ? graph.data : undefined
-<<<<<<< HEAD
   // A settled-but-malformed payload (for example a budget-harness `{}` or a
   // future partial shape) must degrade to an empty problem list instead of
   // crashing the whole Roll workspace: omitted collections read as empty.
@@ -68,8 +67,6 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
     edges: cycle.edges ?? [],
   }))
   const repairs = current?.repairs ?? []
-=======
->>>>>>> origin/main
   const cycleIssueIds = useMemo(
     () => {
       if (!current || current.status === 'ok') return []
@@ -82,11 +79,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
       }
       return [...ids]
     },
-<<<<<<< HEAD
     [current, cycles],
-=======
-    [current],
->>>>>>> origin/main
   )
   const cardsQuery = useIssueCards(cycleIssueIds, { enabled: cycleIssueIds.length > 0 })
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
