@@ -249,10 +249,11 @@ docs/typing/mypy-inventory.json
 /native/contracts/v2-runtime.openapi.json
 /native/contracts/same-path-runtime.openapi.json
 /native/contracts/threads-v2.openapi.json
-# `frontend/src/generated/` (no trailing slash) also covers a symlink, which
-# a trailing-slash rule does not ignore. Exactly one canonical OpenAPI snapshot
-# is committed (issue #6751); the TypeScript types and native client stay
-# untracked build outputs.
+# The no-trailing-slash rule also covers a symlink, which a trailing-slash
+# rule does not ignore. Exactly one canonical OpenAPI snapshot is committed
+# (issue #6751); the TypeScript types and native client stay untracked.
+/frontend/src/generated
+!/frontend/src/generated/
 /frontend/src/generated/*
 !/frontend/src/generated/openapi.json
 
