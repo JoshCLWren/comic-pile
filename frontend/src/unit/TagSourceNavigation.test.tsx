@@ -27,7 +27,6 @@ vi.mock('../hooks/useDependencies', async (importOriginal) => ({
   useThreadBlockingInfo: () => ({}),
 }))
 vi.mock('../hooks/useReaderContext', () => ({ useConnectedThreads: () => ({ connectedThreads: [] }) }))
-vi.mock('../hooks/useCrossoverGroups', () => ({ useCrossoverGroups: () => ({ groupsByThreadId: {} }) }))
 vi.mock('../hooks/useThreadIssues', () => ({ useThreadIssuePages: () => ({ issues: [], pages: [], totalCount: 0 }) }))
 vi.mock('../hooks/useThreadIssueCreators', () => ({ useThreadIssueCreators: () => ({ data: { issues: [] } }) }))
 

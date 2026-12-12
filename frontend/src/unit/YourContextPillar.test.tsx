@@ -20,15 +20,6 @@ vi.mock('../pages/RollPage/components/SeriesPanel', () => ({
   ),
 }))
 
-vi.mock('../pages/RollPage/components/CrossoverAnalytics', () => ({
-  CrossoverAnalytics: ({ crossovers }: { crossovers: { name: string }[] }) => (
-    <div data-testid="crossover-analytics">
-      {crossovers.length > 0
-        ? crossovers.map((c) => <span key={c.name}>{c.name}</span>)
-        : null}
-    </div>
-  ),
-}))
 
 type ThreadOverride = Record<string, string | number | boolean | null>
 function ratingThread(overrides: ThreadOverride = {}) {

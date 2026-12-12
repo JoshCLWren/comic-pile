@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReadingOrderGroups } from '../pages/RollPage/components/ReadingOrderGroups'
-import { useDependencyGroups } from '../hooks/useDependencyGroups'
 import {
   readRollPendingSelection,
   useRollPendingSelection,
@@ -16,9 +15,6 @@ import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 
-vi.mock('../hooks/useDependencyGroups', () => ({
-  useDependencyGroups: vi.fn(),
-}))
 vi.mock('../state/rollPendingSelection', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../state/rollPendingSelection')>()
   return { ...actual, useRollPendingSelection: vi.fn() }
@@ -38,7 +34,6 @@ vi.mock('../hooks/rollMutationReconciliation', async (importOriginal) => {
   return { ...actual, isAmbiguousNetworkFailure: vi.fn() }
 })
 
-const mockedUseDependencyGroups = vi.mocked(useDependencyGroups)
 const mockedUseRollPendingSelection = vi.mocked(useRollPendingSelection)
 const mockedGetIssueDependencies = vi.mocked(dependenciesApi.getIssueDependencies)
 const mockedListBlockedThreadIds = vi.mocked(dependenciesApi.listBlockedThreadIds)
@@ -105,7 +100,6 @@ describe('ReadingOrderGroups', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
     mockedUseRollPendingSelection.mockReturnValue(null)
     mockedGetIssueDependencies.mockResolvedValue({ issue_id: 55, incoming: [], outgoing: [] })
     mockedListBlockedThreadIds.mockResolvedValue([])
@@ -117,18 +111,11 @@ describe('ReadingOrderGroups', () => {
     const { container } = renderGroups(null)
 
     expect(container).toBeEmptyDOMElement()
-    expect(mockedUseDependencyGroups).not.toHaveBeenCalled()
   })
 
-  it('does not fetch or render retired crossover memberships', () => {
-    mockedUseDependencyGroups.mockReturnValue({
-      groups: [{ id: 15, name: 'Ultimate Universe Reading Order' }],
-      isLoading: false,
-      error: null,
-    })
+  it('renders no empty legacy membership section for a thread without recovery', () => {
     const { container } = renderGroups(17)
     expect(container).toBeEmptyDOMElement()
-    expect(mockedUseDependencyGroups).not.toHaveBeenCalled()
   })
 
   it('renders direct blockers and readable prerequisites from dependency diagnostics', async () => {

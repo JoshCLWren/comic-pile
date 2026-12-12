@@ -106,7 +106,6 @@
         "frontend/src/unit/CreatorMetricDrilldownModal.test.tsx",
         "frontend/src/unit/CreatorsPage.test.tsx",
         "frontend/src/unit/CreatorsPageDiscovery.test.tsx",
-        "frontend/src/unit/CrossoverDetailPage.test.tsx",
         "frontend/src/unit/CustomCBLBuilder.canonicalCard.test.tsx",
         "frontend/src/unit/CustomCBLBuilder.deletion.test.tsx",
         "frontend/src/unit/CustomCBLBuilder.julix.test.tsx",
