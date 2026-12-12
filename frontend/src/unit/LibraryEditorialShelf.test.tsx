@@ -150,7 +150,7 @@ describe('Library editorial shelf (issue #6691)', () => {
 
   it('bounds a large group to six covers while preserving order', async () => {
     const members = Array.from({ length: 7 }, (_, index) =>
-      item({ issue_id: 100 + index, publisher: 'DC Comics', cover_year: 1984 + index }),
+      item({ issue_id: 100 + index, publisher: 'DC Comics', cover_year: 1980 + index }),
     )
     api.search.mockResolvedValue(page(members))
     renderPanel()

@@ -12,8 +12,8 @@ import type { LibrarySearchResponse } from '../services/api-library-search'
 
 type SearchItem = LibrarySearchResponse['items'][number]
 
-export const EDITORIAL_SHELF_MIN = 2
-export const EDITORIAL_SHELF_MAX = 6
+const EDITORIAL_SHELF_MIN = 2
+const EDITORIAL_SHELF_MAX = 6
 
 export interface EditorialShelfGroup {
   /** Verified publisher exactly as the server returned it for the first member. */
@@ -25,7 +25,7 @@ export interface EditorialShelfGroup {
 }
 
 /** Decade start for a four-digit cover year; anything else is unknown. */
-export function decadeOf(year: number | null | undefined): number | null {
+function decadeOf(year: number | null | undefined): number | null {
   if (year == null || !Number.isInteger(year) || year < 1000 || year > 9999) return null
   return Math.floor(year / 10) * 10
 }

@@ -123,14 +123,10 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
           ? { width: 390, height: 844 }
           : DESKTOP_VIEWPORT,
       )
-      // Runs after the fixture's own init script, which clears storage on every
-      // navigation, so the explicit appearance preference survives the load.
-      await page.addInitScript(
-        ([key, mode]) => {
-          localStorage.setItem(key, JSON.stringify({ version: 1, mode }))
-        },
-        [APPEARANCE_KEY, testCase.mode] as const,
-      )
+      // System is the fresh-browser preference, so the emulated OS scheme
+      // resolves the same fixture explicitly to Light or Dark without writing
+      // a reader setting.
+      await page.emulateMedia({ colorScheme: testCase.mode })
       await installLibraryRoutes(page, 20)
 
       const writes: string[] = []
