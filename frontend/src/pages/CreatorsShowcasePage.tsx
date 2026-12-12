@@ -1,6 +1,6 @@
 import { useCreatorShowcase } from '../hooks'
 import ImageWithLoading from '../components/ImageWithLoading'
-import { coverUrlForDisplay } from '../utils/coverImageSource'
+import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 
 export default function CreatorsShowcasePage() {
   const { data, isPending, isError, refetch } = useCreatorShowcase()
@@ -171,7 +171,7 @@ function ShowcaseIssueCard({
     cover_url?: string | null
   }
 }) {
-  const coverUrl = coverUrlForDisplay(issue.cover_url ?? undefined, 'thumb')
+  const coverUrl = coverUrlForDisplay(issue.cover_url ?? undefined, 'compact')
 
   return (
     <article className="group relative rounded-xl overflow-hidden bg-[var(--theme-bg-surface)] border" style={{ borderColor: 'var(--theme-border)' }}>
