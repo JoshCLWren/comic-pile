@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FocusEvent } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
+import ImageWithLoading from './ImageWithLoading'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
@@ -90,15 +91,13 @@ function CoverImage({
   const src = coverUrlForDisplay(issue.cover_url, 'compact')
   if (!src) return null
   return (
-    <img
+    <ImageWithLoading
       src={src}
       alt=""
       loading="lazy"
-      decoding="async"
       sizes={sizes}
       onError={() => onBroken(issue.issue_id)}
       className={className}
-      draggable={false}
     />
   )
 }
