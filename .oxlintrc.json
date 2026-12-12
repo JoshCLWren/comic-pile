@@ -219,7 +219,6 @@
         "frontend/src/unit/SiblingSeriesMappingOffer.selection.test.tsx",
         "frontend/src/unit/SiblingSeriesMappingOffer.test.tsx",
         "frontend/src/unit/TagSourceNavigation.test.tsx",
-        "frontend/src/unit/TagsUi.inherited.test.tsx",
         "frontend/src/unit/TagsUi.test.tsx",
         "frontend/src/unit/ThreadDetailView.bulkTagSelection.test.tsx",
         "frontend/src/unit/ThreadDetailView.completedCover.test.tsx",
