@@ -437,6 +437,30 @@ export default function CustomCBLBuilder({
     () => (persisted ? computeEntryRequirements(persisted.mode ?? DEFAULT_MODE, persisted.entries) : new Map<number, number[]>()),
     [persisted],
   )
+  // Read statuses decide which requirements are still live waits. A
+  // requirement on an already-read entry is satisfied and is not a wait.
+  const completedIssueIds = useMemo(() => getCompletedIssueIdSet(entries), [entries])
+  // Live (unmet) waits per entry: completed requirements are filtered out so
+  // the row wait text only reports real blockers.
+  const liveWaits = useMemo(() => {
+    const waits = new Map<number, number[]>()
+    for (const entry of entries) {
+      waits.set(entry.issue_id, getUnmetRequirementIds(entry.issue_id, requirements, completedIssueIds))
+    }
+    return waits
+  }, [entries, requirements, completedIssueIds])
+  // Position summary: first unread in authored order, actually eligible
+  // entries, and the real unmet blockers of the current position.
+  const positionSummary = useMemo(
+    () => summarizeReadingListPosition(entries, requirements),
+    [entries, requirements],
+  )
+  // Draft versus saved eligibility: the same derivation runs over the
+  // persisted requirements so the summary can state both.
+  const persistedPositionSummary = useMemo(
+    () => (persisted ? summarizeReadingListPosition(persisted.entries, persistedRequirements) : null),
+    [persisted, persistedRequirements],
+  )
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
     [dirty, entries, persisted, persistedRequirements, requirements],
@@ -529,14 +553,10 @@ export default function CustomCBLBuilder({
   }, [selectedId])
   const returnToProgress = () => {
     if (!progressIssue) return
-    pendingProgressRevealRef.current = progressIssue.issue_id
+    // Jump to the current position regardless of scroll, search and pagination.
+    pendingRevealIssueIdRef.current = progressIssue.issue_id
     setEntrySearch('')
     setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
-    if (!entrySearch && currentPage === Math.floor(progressIndex / ENTRY_PAGE_SIZE) && currentIssueRef.current) {
-      currentIssueRef.current.scrollIntoView?.({ block: 'center' })
-      currentIssueRef.current.focus({ preventScroll: true })
-      pendingProgressRevealRef.current = null
-    }
   }
   const focusListStart = () => {
     const target = listNavigationRef.current
@@ -673,9 +693,16 @@ export default function CustomCBLBuilder({
   const jumpToPosition = () => {
     const position = Number(jumpPosition)
     if (!Number.isSafeInteger(position) || position < 1 || position > entries.length) return
-    setEntrySearch('')
-    setEntryPage(Math.floor((position - 1) / ENTRY_PAGE_SIZE))
-    focusListStart()
+    const index = position - 1
+    const target = entries[index]
+    if (!target) return
+    // Keep the search only when it still matches the target; otherwise the
+    // target ordinal would not be visible on the jumped-to page.
+    if (entrySearch && !matchedEntries.some(({ entry }) => entry.issue_id === target.issue_id)) {
+      setEntrySearch('')
+    }
+    setEntryPage(Math.floor(index / ENTRY_PAGE_SIZE))
+    pendingRevealIssueIdRef.current = target.issue_id
   }
   const updateGate = (issueId: number, gate: ReadingListGate) => {
     setEntries((current) =>
@@ -1014,13 +1041,14 @@ export default function CustomCBLBuilder({
                     entryCount={entries.length}
                     isNextUnread={entry.issue_id === nextUnreadIssueId}
                     cardRef={(el) => {
-                      const isProgress = entry.issue_id === progressIssue?.issue_id
-                      const isNextUnread = entry.issue_id === nextUnreadIssueId
-                      if (isProgress || currentIssueRef.current === el) currentIssueRef.current = isProgress ? el : null
-                      if (isNextUnread || currentUnreadIssueRef.current === el) currentUnreadIssueRef.current = isNextUnread ? el : null
+                      if (el === null) {
+                        entryElementsRef.current.delete(entry.issue_id)
+                        return
+                      }
+                      entryElementsRef.current.set(entry.issue_id, el)
                     }}
                     mode={mode}
-                    waitingOn={requirements.get(entry.issue_id) ?? []}
+                    waitingOn={liveWaits.get(entry.issue_id) ?? []}
                     nameOf={nameFor}
                     expanded={expandedEntryOptions === entry.issue_id}
                     moveDestination={moveDestinations[entry.issue_id] ?? ''}
