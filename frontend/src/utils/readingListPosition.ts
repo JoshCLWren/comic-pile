@@ -83,11 +83,7 @@ export function summarizeReadingListPosition(
   const unmetBlockers = entry ? getUnmetRequirementIds(entry.issue_id, requirements, completed) : []
   const eligibleIndices: number[] = []
   for (let i = 0; i < entries.length; i++) {
-    const candidate = entries[i]
-    if (candidate.skipped) continue
-    if (getUnmetRequirementIds(candidate.issue_id, requirements, completed).length === 0) {
-      eligibleIndices.push(i)
-    }
+    if (isEntryActuallyEligible(entries[i], requirements, completed)) eligibleIndices.push(i)
   }
   return { index, total: entries.length, entry, unmetBlockers, eligibleIndices }
 }
