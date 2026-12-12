@@ -566,4 +566,3 @@ behaviors:
     status: covered
     specs: ["issue-6663-rate-top-scrim.spec.ts"]
     mobile: "At 390px on a bright cover the Back control stays legible over the scrim and still opens Queue, with unchanged cover bounds."
->>>>>>> origin/main
