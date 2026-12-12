@@ -11,11 +11,13 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
 import QueuePage from '../pages/QueuePage'
+import { AuthContext } from '../contexts/AuthContext'
+import type { AuthContextValue } from '../contexts/AuthContext'
+import { cast } from '../utils/cast'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useCompletedThreads } from '../hooks/useCompletedThreads'
 import { useQueueThreads } from '../hooks/useQueue'
 import { useMoveToBack, useMoveToFront, useMoveToPosition, useShuffleQueue } from '../hooks/useQueue'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
@@ -57,9 +59,6 @@ vi.mock('../hooks/useQueue', () => ({
   useShuffleQueue: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }))
 
-vi.mock('../hooks/useRollBootstrap', () => ({
-  useRollBootstrap: vi.fn(),
-}))
 
 vi.mock('../hooks/useQueueBlockingInfo', () => ({
   useQueueBlockingInfo: vi.fn(() => ({})),
@@ -118,7 +117,6 @@ const mockedUseMoveToPosition = vi.mocked(useMoveToPosition) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseReadingBoundaries = vi.mocked(useReadingBoundaries) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
@@ -126,12 +124,22 @@ const mockedUseBugReportRestore = vi.mocked(useBugReportRestore) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseCompletedThreads = vi.mocked(useCompletedThreads) as any
 
+// SAFETY: the Queue only reads the signed-in user id from auth.
+const AUTH_VALUE = cast<AuthContextValue>({
+  authState: { status: 'authenticated', isLoading: false, user: { id: PENDING_USER_ID } },
+  isAuthenticated: true,
+  isLoading: false,
+  user: { id: PENDING_USER_ID },
+})
+
 function renderQueue() {
   return render(
     <BrowserRouter>
-      <ToastProvider>
-        <QueuePage />
-      </ToastProvider>
+      <AuthContext.Provider value={AUTH_VALUE}>
+        <ToastProvider>
+          <QueuePage />
+        </ToastProvider>
+      </AuthContext.Provider>
     </BrowserRouter>
   )
 }
@@ -185,11 +193,7 @@ beforeEach(() => {
   mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
   // Bootstrap still owns the snoozed list and the user identity the pending
   // store is partitioned by; the pending series no longer comes from it (#6494).
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { snoozed_threads: [], user_id: PENDING_USER_ID },
-    refetch: vi.fn(),
-  })
-  mockedUseReadingBoundaries.mockReturnValue({
+    mockedUseReadingBoundaries.mockReturnValue({
     data: { threads: {} }, isPending: false, isError: false, refetch: vi.fn(),
   })
   mockedUseBugReportRestore.mockReturnValue({

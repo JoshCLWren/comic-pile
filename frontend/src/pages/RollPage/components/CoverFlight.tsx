@@ -1,20 +1,26 @@
 import { useEffect, useRef } from 'react'
 import ImageWithLoading from '../../../components/ImageWithLoading'
 import { isFunction } from '../../../utils/runtimeChecks'
-import type { TransitionRect } from '../rateTransition'
+import { COVER_TRANSPORT_MS, type TransitionRect } from '../rateTransition'
 
 export interface CoverFlightState {
   /** Exact client-side cover URL from the authoritative card projection; never proxied. */
   url: string
   /** Rectangle of the actual source (settled die face or Rate artwork). */
   rect: TransitionRect
-  /** Optional explicit destination; the workspace bounds are the default. */
+  /** Optional explicit destination; the resolved workspace bounds are the default. */
   targetRect?: TransitionRect | null
 }
 
 interface CoverFlightProps {
   flight: CoverFlightState
   direction?: 'forward' | 'reverse'
+  /**
+   * Resolve the destination in the DOM at animation time. The destination only
+   * exists after Rate opens, so it cannot be measured when the flight is
+   * scheduled.
+   */
+  resolveTarget?: () => TransitionRect | null
   onDone: () => void
 }
 
@@ -45,7 +51,12 @@ function inParentSpace(rect: TransitionRect, origin: TransitionRect): Transition
  * delays a committed mutation. A resize, navigation or unmount terminates it
  * immediately so no stale overlay can trap the reader.
  */
-export function CoverFlight({ flight, direction = 'forward', onDone }: CoverFlightProps) {
+export function CoverFlight({
+  flight,
+  direction = 'forward',
+  resolveTarget,
+  onDone,
+}: CoverFlightProps) {
   const flightRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -72,7 +83,7 @@ export function CoverFlight({ flight, direction = 'forward', onDone }: CoverFlig
       width: parentRect.width,
       height: parentRect.height,
     }
-    const target = flight.targetRect ?? origin
+    const target = flight.targetRect ?? resolveTarget?.() ?? origin
     if (target.width === 0) {
       onDone()
       return
@@ -96,10 +107,12 @@ export function CoverFlight({ flight, direction = 'forward', onDone }: CoverFlig
           width: `${to.width}px`,
           height: `${to.height}px`,
           borderRadius: direction === 'forward' ? '0px' : '5px',
-          opacity: direction === 'forward' ? 0.25 : 0,
+          // The warm Rate background already occupies the destination, so the
+          // transport fades into it instead of punching a blank frame (#6638).
+          opacity: 0,
         },
       ],
-      { duration: 500, easing: 'cubic-bezier(.2,.75,.2,1)', fill: 'forwards' },
+      { duration: COVER_TRANSPORT_MS, easing: 'cubic-bezier(.22,.61,.36,1)', fill: 'forwards' },
     )
 
     let finished = false
@@ -114,7 +127,7 @@ export function CoverFlight({ flight, direction = 'forward', onDone }: CoverFlig
       window.removeEventListener('resize', finish)
       animation.cancel()
     }
-  }, [flight, direction, onDone])
+  }, [flight, direction, resolveTarget, onDone])
 
   return (
     <div
@@ -124,7 +137,14 @@ export function CoverFlight({ flight, direction = 'forward', onDone }: CoverFlig
       data-direction={direction}
       aria-hidden="true"
     >
-      <ImageWithLoading src={flight.url} alt="" loading="eager" className="roll-cover-flight-art" />
+      <ImageWithLoading
+        src={flight.url}
+        alt=""
+        loading="eager"
+        className="roll-cover-flight-art"
+        showSpinner={false}
+        transitionDurationMs={0}
+      />
     </div>
   )
 }

@@ -12,7 +12,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -49,7 +48,6 @@ vi.mock('../utils/responsive', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/responsive')>()
   return { ...actual, useResponsive: vi.fn() }
 })
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: vi.fn(),
@@ -97,7 +95,6 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
 // SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
 const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
 const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
@@ -121,30 +118,22 @@ function committedPool(die: number) {
 
 function serve(die: number, eligible: { data?: unknown; isError?: boolean }) {
   const pool = committedPool(die)
-  const bootstrap = {
-    session_id: 1,
-    user_id: 1,
-    pending_thread_id: null,
-    last_rolled_result: null,
-    active_thread: null,
-    roll_pool: pool,
-    snoozed_threads: [{ id: 1, title: 'Series 1' }],
-    snoozed_count: 1,
-    snoozed_thread_ids: [1],
-    pool_reason: 'ready',
-  }
-  mockedUseRollBootstrap.mockReturnValue({
-    data: bootstrap,
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
   mockedUseRollDieState.mockReturnValue({
     data: { die, ladder: LADDER, default_die: 6, last_roll: null },
     isError: false,
   })
   mockedUseRollEligibleIssueIds.mockReturnValue(eligible)
+  mockedUseRollIssueCards.mockReturnValue({
+    data: {
+      items: pool.map((thread) => ({
+        issue_id: thread.issue_id,
+        thread_id: thread.id,
+        thread_title: thread.title,
+        issue_number: thread.issue_number,
+      })),
+    },
+    isFetching: false,
+  })
   return pool
 }
 
@@ -238,13 +227,13 @@ describe.each([
     expect(faces[die - 1]).toBe(`Series ${die + 1}`)
   })
 
-  it('keeps the committed die and pool when the scoped eligible read fails after a write', () => {
-    const pool = serve(8, { data: undefined, isError: true })
+  it('keeps the committed die and withholds the pool when the scoped eligible read fails after a write', () => {
+    serve(8, { data: undefined, isError: true })
 
     renderRollPage()
 
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
-    expect(screen.getByText('8 in play')).toBeInTheDocument()
-    expect(renderedFaces()).toEqual(pool.map((thread) => thread.title))
+    expect(screen.getByTestId('roll-pool-unavailable')).toBeInTheDocument()
+    expect(screen.queryByText(/in play$/)).not.toBeInTheDocument()
   })
 })

@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DiceFaceArt } from '../../components/diceTypes'
+import { getCoverImage, preloadCoverImage } from '../../utils/coverImageSource'
+import { isFunction } from '../../utils/runtimeChecks'
 import type { CoverFlightState } from './components/CoverFlight'
 import {
+  COVER_CROSSFADE_MS,
   coverUrlForSettledFace,
   faceForSettledIdentity,
+  readDieFaceCoverSrc,
   readDieRect,
   readRateRect,
   type SettledFaceIdentity,
@@ -13,8 +17,8 @@ import {
 
 /** Presentation-only pause after a real settle, never a substitute for it. */
 export const SETTLED_PRESENTATION_MS = 180
-/** Bounded fade when the exact face is absent from the refreshed pool. */
-export const REVERSE_FALLBACK_MS = 320
+/** Bounded frames to wait for the reverse target face to become visible. */
+const REVERSE_TARGET_MAX_FRAMES = 12
 
 export type RateTransitionStage = 'idle' | 'settled' | 'expanding' | 'rating' | 'reversing'
 
@@ -40,10 +44,16 @@ interface ExitIntent {
 
 /**
  * Presentation-only bridge between the renderer's authoritative settle signal
- * and the canonical Rate workspace (#6031). It never selects an issue, issues
- * a command, or delays a mutation: `onSettledEnter` is invoked only after the
- * renderer reports the exact face, and exit animations run after the domain
+ * and the canonical Rate workspace (#6031, #6638). It never selects an issue,
+ * issues a command, or delays a mutation: `onSettledEnter` is invoked only after
+ * the renderer reports the exact face, and exit animations run after the domain
  * mutation has committed and Rate has closed.
+ *
+ * A same-issue cover is captured at settle and kept as the Rate background
+ * while the full-size original decodes: the projected face art paints first,
+ * and the medium variant replaces it only once it loaded and decoded. The
+ * original upgrades with an opacity-only crossfade; a failed original leaves
+ * the warm art in place instead of a blank surface or a spinner over artwork.
  */
 export function useRateTransition({
   reducedMotion,
@@ -54,9 +64,10 @@ export function useRateTransition({
 }: UseRateTransitionParams) {
   const [stage, setStage] = useState<RateTransitionStage>('idle')
   const [flight, setFlight] = useState<CoverFlightState | null>(null)
+  const [warmCover, setWarmCover] = useState<string | null>(null)
+  const [originalReady, setOriginalReady] = useState(false)
   const [reverseFlight, setReverseFlight] = useState<CoverFlightState | null>(null)
   const [reverseTargetFace, setReverseTargetFace] = useState<number | null>(null)
-  const [reverseTargetRect, setReverseTargetRect] = useState<TransitionRect | null>(null)
 
   const paramsRef = useRef({ reducedMotion, pool, faceArt, onSettledEnter })
   paramsRef.current = { reducedMotion, pool, faceArt, onSettledEnter }
@@ -64,9 +75,14 @@ export function useRateTransition({
   const exitRef = useRef<ExitIntent | null>(null)
   const forwardUrlRef = useRef<string | null>(null)
   const forwardRectRef = useRef<TransitionRect | null>(null)
+  const warmUrlRef = useRef<string | null>(null)
+  const originalReadyRef = useRef(false)
   const wasRatingRef = useRef(isRatingView)
   const timersRef = useRef<number[]>([])
   const framesRef = useRef<number[]>([])
+  // Every settle and reset owns a generation. Async medium/original work
+  // captures it so a late completion can never mutate a later transition.
+  const generationRef = useRef(0)
 
   const clearScheduled = useCallback(() => {
     for (const timer of timersRef.current) window.clearTimeout(timer)
@@ -76,16 +92,55 @@ export function useRateTransition({
   }, [])
 
   const reset = useCallback(() => {
+    generationRef.current += 1
     clearScheduled()
     pendingRef.current = null
     exitRef.current = null
     forwardUrlRef.current = null
+    warmUrlRef.current = null
+    originalReadyRef.current = false
     setStage('idle')
     setFlight(null)
+    setWarmCover(null)
+    setOriginalReady(false)
     setReverseFlight(null)
     setReverseTargetFace(null)
-    setReverseTargetRect(null)
   }, [clearScheduled])
+
+  /**
+   * Resolve warm art that is provably paintable right now. A URL is not proof
+   * that an image loaded: the die face requested the compact variant while the
+   * Rate cover asks for the medium one, so only a complete image with intrinsic
+   * dimensions may seed the warm layer (#6638).
+   */
+  const readyCoverUrl = useCallback((url: string | null): string | null => {
+    if (url == null) return null
+    const image = getCoverImage(url)
+    return image != null && image.complete && image.naturalWidth > 0 ? url : null
+  }, [])
+
+  /**
+   * Upgrade the warm layer to the medium variant only after it loaded and
+   * decoded. A stale generation (new settle or reset) is ignored, and a failed
+   * load or decode keeps the already-painted face art (#6638).
+   */
+  const upgradeWarmCover = useCallback(async (url: string, generation: number) => {
+    const image = getCoverImage(url)
+    if (image == null) return
+    await preloadCoverImage(url)
+    if (generationRef.current !== generation || image.naturalWidth === 0) return
+    if (isFunction(image.decode)) {
+      try {
+        await image.decode()
+      } catch {
+        return
+      }
+    }
+    if (generationRef.current !== generation) return
+    if (warmUrlRef.current == null || originalReadyRef.current) return
+    warmUrlRef.current = url
+    setWarmCover(url)
+  }, [])
 
   /** Start the brief upright-face presentation after a genuine renderer settle. */
   const beginSettledPresentation = useCallback((
@@ -96,11 +151,24 @@ export function useRateTransition({
     if (pendingRef.current?.token === token) return
     pendingRef.current = { token, face }
     clearScheduled()
+    generationRef.current += 1
+    const generation = generationRef.current
 
     const { reducedMotion: skipMotion, faceArt: art, onSettledEnter: enter } = paramsRef.current
-    const rect = skipMotion ? null : readDieRect()
-    const url = skipMotion ? null : coverUrlForSettledFace(art, face)
-    if (!rect || !url) {
+    const mediumUrl = coverUrlForSettledFace(art, face)
+    const paintedUrl = readDieFaceCoverSrc(face)
+    const warmUrl = readyCoverUrl(mediumUrl) ?? paintedUrl
+    const rect = skipMotion ? null : readDieRect(face)
+    warmUrlRef.current = warmUrl
+    originalReadyRef.current = false
+    setWarmCover(warmUrl)
+    setOriginalReady(false)
+    // The medium variant is still preloaded when the painted face art stands
+    // in for it now; the upgrade is opacity-only at the shared rectangle.
+    if (mediumUrl != null && mediumUrl !== warmUrl) {
+      void upgradeWarmCover(mediumUrl, generation)
+    }
+    if (!rect || !warmUrl) {
       // Missing art, hidden die or reduced motion still reaches the exact Rate
       // result; only the decorative expansion is skipped.
       enter(token, face)
@@ -108,22 +176,59 @@ export function useRateTransition({
       return
     }
 
-    forwardUrlRef.current = url
+    forwardUrlRef.current = warmUrl
     forwardRectRef.current = rect
-    setFlight({ url, rect })
+    setFlight({ url: warmUrl, rect })
     setStage('settled')
     timersRef.current.push(window.setTimeout(() => {
       setStage('expanding')
       paramsRef.current.onSettledEnter(token, face)
     }, SETTLED_PRESENTATION_MS))
-  }, [clearScheduled])
+  }, [clearScheduled, readyCoverUrl, upgradeWarmCover])
+
+  /**
+   * The full-size original finished loading. Fade it in over the warm medium
+   * cover for one short opacity crossfade, then retire the warm layer. Without
+   * warm art there is nothing to crossfade and the image simply presents.
+   */
+  const markOriginalReady = useCallback((img?: HTMLImageElement) => {
+    if (warmUrlRef.current == null || originalReadyRef.current) return
+    const generation = generationRef.current
+    const present = () => {
+      if (generationRef.current !== generation) return
+      if (warmUrlRef.current == null || originalReadyRef.current) return
+      originalReadyRef.current = true
+      setOriginalReady(true)
+      const fade = paramsRef.current.reducedMotion ? 0 : COVER_CROSSFADE_MS
+      timersRef.current.push(window.setTimeout(() => {
+        if (generationRef.current !== generation) return
+        warmUrlRef.current = null
+        setWarmCover(null)
+      }, fade))
+    }
+    // `load` means the bytes arrived; `decode` means the browser can paint the
+    // original now. Upgrade only after the latter so the crossfade never
+    // reveals a half-decoded frame (issue #6638).
+    if (img?.decode) {
+      try {
+        void img.decode().then(present).catch(() => {
+          // A rejected decode cannot paint the original: keep the warm cover.
+        })
+        return
+      } catch {
+        // A synchronous decode failure is not evidence the original can paint.
+      }
+      return
+    }
+    present()
+  }, [])
 
   /** Remember the Rate artwork bounds before an exit mutation changes the DOM. */
   const noteRatingExit = useCallback((identity: SettledFaceIdentity) => {
     // A Rate view without artwork still has a workspace; reuse the captured
-    // source geometry so the reverse/fade path is never skipped (missing art).
+    // source geometry so the reverse path is never skipped (missing art).
     const rect = readRateRect() ?? forwardRectRef.current
-    const url = forwardUrlRef.current
+    const url = warmUrlRef.current ?? forwardUrlRef.current
     if (!rect || !url) {
       exitRef.current = null
       return
@@ -149,29 +254,44 @@ export function useRateTransition({
     }
 
     // The pool used here is the freshly committed one, never the cached pool
-    // that produced the original offer. A removed face gets a clean fade.
+    // that produced the original offer. A removed face returns directly: there
+    // is no face to animate toward, so a decorative fade would only delay the
+    // die (issue #6638).
     const face = faceForSettledIdentity(paramsRef.current.pool, exit.identity)
     if (face == null) {
-      setStage('reversing')
-      timersRef.current.push(window.setTimeout(reset, REVERSE_FALLBACK_MS))
+      reset()
       return
     }
 
     setReverseTargetFace(face)
     setStage('reversing')
-    framesRef.current.push(window.requestAnimationFrame(() => {
-      const target = readDieRect()
-      if (!target) {
-        timersRef.current.push(window.setTimeout(reset, REVERSE_FALLBACK_MS))
+    // The presentation face is committed on the next render, so the exact face
+    // may not be front-facing in the first frame. Wait a bounded number of
+    // frames for it; if it never becomes visible, return directly (#6638).
+    const generation = generationRef.current
+    let attempt = 0
+    const waitForVisibleTarget = () => {
+      if (generationRef.current !== generation) return
+      const target = readDieRect(face)
+      if (target) {
+        setReverseFlight({ url: exit.url, rect: exit.rect, targetRect: target })
         return
       }
-      setReverseTargetRect(target)
-      setReverseFlight({ url: exit.url, rect: exit.rect, targetRect: target })
-    }))
+      if (attempt >= REVERSE_TARGET_MAX_FRAMES) {
+        reset()
+        return
+      }
+      attempt += 1
+      framesRef.current.push(window.requestAnimationFrame(waitForVisibleTarget))
+    }
+    framesRef.current.push(window.requestAnimationFrame(waitForVisibleTarget))
   }, [isRatingView, reset])
 
   useEffect(() => {
-    if (stage === 'idle') return
+    // A forward transport is already cancelable by its own resize listener and
+    // must keep the warm Rate art; only the reverse flight is invalidated by a
+    // viewport change (the destination face may no longer be where it was).
+    if (stage !== 'reversing') return
     const onResize = () => reset()
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
@@ -182,10 +302,12 @@ export function useRateTransition({
   return {
     stage,
     flight,
+    warmCover,
+    originalReady,
     reverseFlight,
     reverseTargetFace,
-    reverseTargetRect,
     beginSettledPresentation,
+    markOriginalReady,
     noteRatingExit,
     finishFlight,
     finishReverse: reset,

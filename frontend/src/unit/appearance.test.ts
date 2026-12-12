@@ -1,19 +1,25 @@
 /**
- * Appearance mode contract (#6639): versioned per-browser System/Light/Dark
- * resolution, corrupt/unavailable storage fallbacks, and live OS following.
+ * Appearance preference contract (#6639 mode, #6647 palette): versioned
+ * per-browser System/Light/Dark plus an independent built-in palette,
+ * corrupt/unavailable storage fallbacks, mode-only migration, and live OS
+ * following that retains the selected palette.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  APPEARANCE_PALETTES,
+  APPEARANCE_PALETTE_ATTRIBUTE,
   APPEARANCE_STORAGE_KEY,
-  applyAppearanceMode,
-  getAppliedAppearanceMode,
+  DEFAULT_APPEARANCE_PALETTE,
+  applyAppearancePreference,
+  getAppliedAppearance,
   initializeAppearance,
   isAppearanceMode,
+  isAppearancePalette,
   parseStoredAppearancePreference,
-  persistAppearanceMode,
-  readStoredAppearanceMode,
+  persistAppearancePreference,
+  readStoredAppearancePreference,
   resolveAppearanceMode,
-  selectAppearanceMode,
+  selectAppearancePreference,
   SYSTEM_COLOR_SCHEME_QUERY,
   type AppearanceStorage,
 } from '../appearance'
@@ -80,13 +86,44 @@ function mockSystemColorScheme(initial: boolean): SystemMock {
   }
 }
 
+describe('built-in palette IDs', () => {
+  it('keeps the existing default palette on its stable internal ID', () => {
+    expect(DEFAULT_APPEARANCE_PALETTE).toBe('night-shift')
+    expect(APPEARANCE_PALETTES).toEqual(['night-shift', 'newsprint'])
+    expect(isAppearancePalette('night-shift')).toBe(true)
+    expect(isAppearancePalette('newsprint')).toBe(true)
+    expect(isAppearancePalette('Monokai Pro')).toBe(false)
+    expect(isAppearancePalette(null)).toBe(false)
+  })
+})
+
 describe('parseStoredAppearancePreference', () => {
   it.each(['system', 'light', 'dark'] as const)('accepts a versioned %s record', (mode) => {
-    expect(parseStoredAppearancePreference(stored(mode))).toBe(mode)
+    expect(parseStoredAppearancePreference(stored(mode))).toEqual({
+      mode,
+      palette: DEFAULT_APPEARANCE_PALETTE,
+    })
   })
 
-  it('ignores extra fields so a later record keeps its mode', () => {
-    expect(parseStoredAppearancePreference(stored('dark', { palette: 'future-preset' }))).toBe('dark')
+  it.each([...APPEARANCE_PALETTES])('keeps a stored %s palette', (palette) => {
+    expect(parseStoredAppearancePreference(stored('dark', { palette }))).toEqual({
+      mode: 'dark',
+      palette,
+    })
+  })
+
+  it('migrates a mode-only record to the stable default palette', () => {
+    expect(parseStoredAppearancePreference(stored('light'))).toEqual({
+      mode: 'light',
+      palette: 'night-shift',
+    })
+  })
+
+  it('keeps the mode but falls back for an unknown palette ID', () => {
+    expect(parseStoredAppearancePreference(stored('dark', { palette: 'future-preset' }))).toEqual({
+      mode: 'dark',
+      palette: DEFAULT_APPEARANCE_PALETTE,
+    })
   })
 
   it.each([
@@ -98,7 +135,7 @@ describe('parseStoredAppearancePreference', () => {
     ['wrong version', JSON.stringify({ version: 2, mode: 'dark' })],
     ['string version', JSON.stringify({ version: '1', mode: 'dark' })],
     ['unknown mode', stored('sepia')],
-    ['missing mode', JSON.stringify({ version: 1 })],
+    ['missing mode', JSON.stringify({ version: 1, palette: 'newsprint' })],
   ])('rejects %s records', (_label, raw) => {
     expect(parseStoredAppearancePreference(raw)).toBeNull()
   })
@@ -110,22 +147,39 @@ describe('parseStoredAppearancePreference', () => {
   })
 })
 
-describe('readStoredAppearanceMode', () => {
+describe('readStoredAppearancePreference', () => {
   it('prefers a valid versioned record over a legacy dark choice', () => {
     const storage = fakeStorage({
-      [APPEARANCE_STORAGE_KEY]: stored('light'),
+      [APPEARANCE_STORAGE_KEY]: stored('light', { palette: 'newsprint' }),
       'comic-pile-theme': 'ink-gold',
     })
-    expect(readStoredAppearanceMode(storage)).toBe('light')
+    expect(readStoredAppearancePreference(storage)).toEqual({
+      mode: 'light',
+      palette: 'newsprint',
+    })
   })
 
-  it.each(['classic', 'ink-gold', 'command-center'])('maps identified legacy choice %s to Dark', (legacy) => {
-    expect(readStoredAppearanceMode(fakeStorage({ 'comic-pile-theme': legacy }))).toBe('dark')
+  it.each(['classic', 'ink-gold', 'command-center'])(
+    'maps identified legacy choice %s to Dark with the default palette',
+    (legacy) => {
+      expect(readStoredAppearancePreference(fakeStorage({ 'comic-pile-theme': legacy }))).toEqual({
+        mode: 'dark',
+        palette: DEFAULT_APPEARANCE_PALETTE,
+      })
+    },
+  )
+
+  it('falls back to System with the default palette for fresh and unmarked browsers', () => {
+    const fallback = { mode: 'system', palette: DEFAULT_APPEARANCE_PALETTE }
+    expect(readStoredAppearancePreference(fakeStorage())).toEqual(fallback)
+    expect(readStoredAppearancePreference(fakeStorage({ 'comic-pile-theme': 'sepia' }))).toEqual(fallback)
   })
 
-  it('falls back to System for fresh and existing unmarked browsers', () => {
-    expect(readStoredAppearanceMode(fakeStorage())).toBe('system')
-    expect(readStoredAppearanceMode(fakeStorage({ 'comic-pile-theme': 'sepia' }))).toBe('system')
+  it('keeps a mode-only record without losing the stored mode', () => {
+    expect(readStoredAppearancePreference(fakeStorage({ [APPEARANCE_STORAGE_KEY]: stored('dark') }))).toEqual({
+      mode: 'dark',
+      palette: DEFAULT_APPEARANCE_PALETTE,
+    })
   })
 
   it('falls through corrupt versioned records to a legacy dark choice', () => {
@@ -133,18 +187,22 @@ describe('readStoredAppearanceMode', () => {
       [APPEARANCE_STORAGE_KEY]: '{corrupt',
       'comic-pile-theme': 'classic',
     })
-    expect(readStoredAppearanceMode(storage)).toBe('dark')
+    expect(readStoredAppearancePreference(storage)).toEqual({
+      mode: 'dark',
+      palette: DEFAULT_APPEARANCE_PALETTE,
+    })
   })
 
   it('falls back to System when storage throws or is absent', () => {
+    const fallback = { mode: 'system', palette: DEFAULT_APPEARANCE_PALETTE }
     const throwing: AppearanceStorage = {
       getItem: () => {
         throw new Error('storage disabled')
       },
       setItem: () => undefined,
     }
-    expect(readStoredAppearanceMode(throwing)).toBe('system')
-    expect(readStoredAppearanceMode(undefined)).toBe('system')
+    expect(readStoredAppearancePreference(throwing)).toEqual(fallback)
+    expect(readStoredAppearancePreference(undefined)).toEqual(fallback)
   })
 })
 
@@ -162,6 +220,7 @@ describe('applying and persisting a choice', () => {
     localStorage.clear()
     document.documentElement.removeAttribute('data-appearance-preference')
     document.documentElement.removeAttribute('data-appearance-mode')
+    document.documentElement.removeAttribute(APPEARANCE_PALETTE_ATTRIBUTE)
     document.documentElement.style.colorScheme = ''
   })
 
@@ -169,24 +228,34 @@ describe('applying and persisting a choice', () => {
     vi.restoreAllMocks()
   })
 
-  it('applies preference, resolved mode and color-scheme to the root', () => {
-    expect(applyAppearanceMode('light', true)).toBe('light')
+  it('applies preference, resolved mode, palette and color-scheme to the root', () => {
+    expect(applyAppearancePreference({ mode: 'light', palette: 'newsprint' }, true)).toBe('light')
     expect(document.documentElement.getAttribute('data-appearance-preference')).toBe('light')
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
+    expect(document.documentElement.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)).toBe('newsprint')
     expect(document.documentElement.style.colorScheme).toBe('light')
-    expect(getAppliedAppearanceMode()).toEqual({ preference: 'light', resolved: 'light' })
+    expect(getAppliedAppearance()).toEqual({
+      preference: 'light',
+      palette: 'newsprint',
+      resolved: 'light',
+    })
   })
 
-  it('persists only the versioned record', () => {
+  it('persists the versioned record with both independent fields', () => {
     const storage = fakeStorage()
-    expect(persistAppearanceMode('dark', storage)).toBe(true)
-    expect(JSON.parse(storage.values.get(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({ version: 1, mode: 'dark' })
+    expect(persistAppearancePreference({ mode: 'dark', palette: 'newsprint' }, storage)).toBe(true)
+    expect(JSON.parse(storage.values.get(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({
+      version: 1,
+      mode: 'dark',
+      palette: 'newsprint',
+    })
     expect(storage.values.has('comic-pile-theme')).toBe(false)
   })
 
-  it('refuses to persist unknown modes', () => {
+  it('refuses to persist unknown modes or palettes', () => {
     const storage = fakeStorage()
-    expect(persistAppearanceMode(cast<never>('sepia'), storage)).toBe(false)
+    expect(persistAppearancePreference({ mode: cast<never>('sepia'), palette: 'night-shift' }, storage)).toBe(false)
+    expect(persistAppearancePreference({ mode: 'dark', palette: cast<never>('neon') }, storage)).toBe(false)
     expect(storage.values.size).toBe(0)
   })
 
@@ -195,9 +264,14 @@ describe('applying and persisting a choice', () => {
     storage.setItem = () => {
       throw new Error('quota')
     }
-    const selection = selectAppearanceMode('dark', storage)
-    expect(selection).toMatchObject({ mode: 'dark', resolved: 'dark', persisted: false })
+    const selection = selectAppearancePreference({ mode: 'dark', palette: 'newsprint' }, storage)
+    expect(selection).toMatchObject({
+      preference: { mode: 'dark', palette: 'newsprint' },
+      resolved: 'dark',
+      persisted: false,
+    })
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+    expect(document.documentElement.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)).toBe('newsprint')
   })
 })
 
@@ -208,6 +282,7 @@ describe('initializeAppearance', () => {
     localStorage.clear()
     document.documentElement.removeAttribute('data-appearance-preference')
     document.documentElement.removeAttribute('data-appearance-mode')
+    document.documentElement.removeAttribute(APPEARANCE_PALETTE_ATTRIBUTE)
   })
 
   afterEach(() => {
@@ -216,24 +291,34 @@ describe('initializeAppearance', () => {
     vi.restoreAllMocks()
   })
 
-  it('applies the stored explicit mode and ignores later OS changes', () => {
+  it('applies the stored explicit mode and palette and ignores later OS changes', () => {
     system = mockSystemColorScheme(false)
-    const storage = fakeStorage({ [APPEARANCE_STORAGE_KEY]: stored('dark') })
+    const storage = fakeStorage({
+      [APPEARANCE_STORAGE_KEY]: stored('dark', { palette: 'newsprint' }),
+    })
     const cleanup = initializeAppearance(storage)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+    expect(document.documentElement.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)).toBe('newsprint')
 
     system.setPrefersDark(true)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
     cleanup()
   })
 
-  it('follows OS changes while the preference is System', () => {
+  it('follows OS changes while System keeps the selected palette', () => {
     system = mockSystemColorScheme(false)
-    const cleanup = initializeAppearance(fakeStorage())
-    expect(getAppliedAppearanceMode()).toEqual({ preference: 'system', resolved: 'light' })
+    const cleanup = initializeAppearance(
+      fakeStorage({ [APPEARANCE_STORAGE_KEY]: stored('system', { palette: 'newsprint' }) }),
+    )
+    expect(getAppliedAppearance()).toEqual({
+      preference: 'system',
+      palette: 'newsprint',
+      resolved: 'light',
+    })
 
     system.setPrefersDark(true)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+    expect(document.documentElement.getAttribute(APPEARANCE_PALETTE_ATTRIBUTE)).toBe('newsprint')
 
     system.setPrefersDark(false)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
@@ -249,15 +334,114 @@ describe('initializeAppearance', () => {
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
   })
 
-  it('re-resolves when another tab changes the stored preference', () => {
+  it('re-resolves both fields when another tab changes the stored preference', () => {
     system = mockSystemColorScheme(false)
     const storage = fakeStorage()
     const cleanup = initializeAppearance(storage)
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
 
-    storage.values.set(APPEARANCE_STORAGE_KEY, stored('dark'))
+    storage.values.set(APPEARANCE_STORAGE_KEY, stored('dark', { palette: 'newsprint' }))
     window.dispatchEvent(new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY }))
-    expect(getAppliedAppearanceMode()).toEqual({ preference: 'dark', resolved: 'dark' })
+    expect(getAppliedAppearance()).toEqual({
+      preference: 'dark',
+      palette: 'newsprint',
+      resolved: 'dark',
+    })
     cleanup()
+  })
+})
+
+describe('custom palette variants (#6642)', () => {
+  const dark = { paper: '#182521', ink: '#f1f5ea', action: '#e9c77e', order: '#d5c5f3' }
+  const light = { paper: '#faf3e6', ink: '#2b282c', action: '#a3234e', order: '#6a4ca0' }
+
+  beforeEach(() => {
+    localStorage.clear()
+    document.documentElement.removeAttribute('data-appearance-preference')
+    document.documentElement.removeAttribute('data-appearance-mode')
+    document.documentElement.removeAttribute('data-appearance-palette')
+    document.documentElement.removeAttribute('data-appearance-custom')
+    document.documentElement.style.cssText = ''
+  })
+
+  it('parses and normalizes both variants from the versioned record', () => {
+    expect(
+      parseStoredAppearancePreference(
+        JSON.stringify({ version: 1, mode: 'system', palette: 'newsprint', custom: { dark, light: { ...light, ink: '#ABC' } } }),
+      ),
+    ).toEqual({
+      mode: 'system',
+      palette: 'newsprint',
+      custom: { dark, light: { ...light, ink: '#aabbcc' } },
+    })
+  })
+
+  it('drops a malformed variant without discarding the record or the other variant', () => {
+    const parsed = parseStoredAppearancePreference(
+      JSON.stringify({ version: 1, mode: 'light', custom: { dark: { ...dark, ink: 42 }, light } }),
+    )
+    expect(parsed).toEqual({ mode: 'light', palette: 'night-shift', custom: { light } })
+  })
+
+  it('ignores custom payloads that are not an object of known variants', () => {
+    for (const custom of ['dark', ['#182521'], { sepia: dark }, { dark: { paper: '#182521' } }]) {
+      expect(
+        parseStoredAppearancePreference(JSON.stringify({ version: 1, mode: 'dark', custom })),
+      ).toEqual({ mode: 'dark', palette: 'night-shift' })
+    }
+  })
+
+  it('persists custom variants only when present and round-trips them', () => {
+    const plain = fakeStorage()
+    expect(persistAppearancePreference({ mode: 'dark', palette: 'newsprint' }, plain)).toBe(true)
+    expect(JSON.parse(plain.values.get(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({
+      version: 1,
+      mode: 'dark',
+      palette: 'newsprint',
+    })
+
+    const withCustom = fakeStorage()
+    expect(persistAppearancePreference({ mode: 'system', palette: 'night-shift', custom: { dark, light } }, withCustom)).toBe(true)
+    expect(readStoredAppearancePreference(withCustom)).toEqual({
+      mode: 'system',
+      palette: 'night-shift',
+      custom: { dark, light },
+    })
+  })
+
+  it('applies the custom variant matching the resolved mode and removes stale tokens', () => {
+    applyAppearancePreference({ mode: 'system', palette: 'night-shift', custom: { dark, light } }, true)
+    expect(document.documentElement.getAttribute('data-appearance-custom')).toBe('dark')
+    expect(document.documentElement.style.getPropertyValue('--theme-bg-page')).toBe('#182521')
+
+    // Resolving Light swaps to the Light variant, not a merge of both.
+    applyAppearancePreference({ mode: 'system', palette: 'night-shift', custom: { dark, light } }, false)
+    expect(document.documentElement.getAttribute('data-appearance-custom')).toBe('light')
+    expect(document.documentElement.style.getPropertyValue('--theme-bg-page')).toBe('#faf3e6')
+
+    // A preset-only preference clears every token the custom variant owned.
+    applyAppearancePreference({ mode: 'light', palette: 'night-shift' }, false)
+    expect(document.documentElement.hasAttribute('data-appearance-custom')).toBe(false)
+    expect(document.documentElement.style.getPropertyValue('--theme-bg-page')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--theme-focus-ring')).toBe('')
+  })
+
+  it('keeps the matching custom variant when System follows the OS', () => {
+    const system = mockSystemColorScheme(false)
+    try {
+      const cleanup = initializeAppearance(
+        fakeStorage({
+          [APPEARANCE_STORAGE_KEY]: JSON.stringify({ version: 1, mode: 'system', custom: { dark, light } }),
+        }),
+      )
+      expect(document.documentElement.getAttribute('data-appearance-custom')).toBe('light')
+      system.setPrefersDark(true)
+      expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+      expect(document.documentElement.getAttribute('data-appearance-custom')).toBe('dark')
+      expect(document.documentElement.style.getPropertyValue('--theme-bg-page')).toBe('#182521')
+      cleanup()
+    } finally {
+      system.restore()
+    }
   })
 })

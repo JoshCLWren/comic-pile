@@ -12,7 +12,10 @@ import {
 import { useSnooze } from '../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
+import { useRollDieState, useRollEligibleIssueIds, useRollIssueCards } from '../hooks/useRollResources'
+import { writeRollSnoozes } from '../services/api-roll'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 
@@ -37,7 +40,11 @@ vi.mock('../components/GlossaryLink', () => ({
 }))
 
 vi.mock('../hooks/useThread', () => ({ useStaleThreads: vi.fn() }))
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
+vi.mock('../hooks/useRollResources', () => ({
+  useRollDieState: vi.fn(),
+  useRollEligibleIssueIds: vi.fn(),
+  useRollIssueCards: vi.fn(),
+}))
 vi.mock('../hooks/useRoll', () => ({
   useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
   useSetDie: vi.fn(),
@@ -60,9 +67,14 @@ vi.mock('../hooks', async (importOriginal) => {
   }
 })
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
+// SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
 const mockedUseStaleThreads = vi.mocked(useStaleThreads) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
-const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
+const mockedUseRollDieState = vi.mocked(useRollDieState) as any
+// SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
+const mockedUseRollEligibleIssueIds = vi.mocked(useRollEligibleIssueIds) as any
+// SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
+const mockedUseRollIssueCards = vi.mocked(useRollIssueCards) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
 const mockedUseSetDie = vi.mocked(useSetDie) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
@@ -81,33 +93,37 @@ const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as any
 const mockedUseRate = vi.mocked(useRate) as any
 
 beforeEach(() => {
-  const mockBootstrapData = {
-    current_die: 6,
-    last_rolled_result: null,
-    manual_die: null,
-    pending_thread_id: null,
-    active_thread: null,
-    snoozed_threads: [
-      { id: 1, title: 'Saga' },
-      { id: 2, title: 'X-Men' },
-    ],
-    snoozed_count: 2,
-    roll_pool: [
-      { id: 1, title: 'Saga' },
-      { id: 2, title: 'X-Men' },
-      { id: 3, title: 'Descender' },
-      { id: 4, title: 'Black Science' },
-      { id: 5, title: 'East of West' },
-      { id: 6, title: 'Monstress' },
-      { id: 7, title: 'Paper Girls' },
-    ],
-  }
-  mockedUseRollBootstrap.mockReturnValue({
-    data: mockBootstrapData,
-    refetch: vi.fn(),
-    isPending: false,
+  // The Roll pool is scoped-resource driven; seed the same two snoozed series
+  // the offset indicator describes and the die board resolves from its cards.
+  writeRollSnoozes([1, 2])
+  queryClient.setQueryData(queryKeys.thread.list(), [
+    { id: 1, title: 'Saga', series_cover_image_url: null },
+    { id: 2, title: 'X-Men', series_cover_image_url: null },
+  ])
+  mockedUseRollDieState.mockReturnValue({
+    data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
     isError: false,
-    error: null,
+  })
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: {
+      die: 6,
+      thread_ids: [1, 2, 3, 4, 5, 6],
+      issue_ids: [10, 20, 30, 40, 50, 60],
+      pool_reason: 'ready',
+      graph_status: 'ok',
+    },
+    isError: false,
+  })
+  mockedUseRollIssueCards.mockReturnValue({
+    data: {
+      items: [1, 2, 3, 4, 5, 6].map((id) => ({
+        issue_id: id * 10,
+        thread_id: id,
+        thread_title: ['Saga', 'X-Men', 'Descender', 'Black Science', 'East of West', 'Monstress'][id - 1],
+        issue_number: '1',
+      })),
+    },
+    isFetching: false,
   })
   mockedUseStaleThreads.mockReturnValue({ data: [], refetch: vi.fn().mockResolvedValue(undefined) })
   mockedUseSetDie.mockReturnValue({ mutate: vi.fn(), isPending: false })
@@ -134,7 +150,7 @@ it('renders tooltip for offset indicator when snoozed threads exist', async () =
   )
 
    // Check that the offset indicator is rendered with tooltip
-   expect(screen.getByText('+2')).toBeInTheDocument()
+   expect(await screen.findByText('+2')).toBeInTheDocument()
 
    // Check that the offset indicator has the cursor-help class (indicating tooltip)
    const offsetIndicator = screen.getByText('+2')
@@ -153,7 +169,7 @@ it('renders tooltip for offset indicator when snoozed threads exist', async () =
       </ToastProvider>
     )
 
-    const snoozedIndicator = screen.getByText('+2')
+    const snoozedIndicator = await screen.findByText('+2')
     expect(snoozedIndicator).toBeInTheDocument()
     expect(snoozedIndicator).toHaveClass('cursor-help')
     expect(snoozedIndicator).toHaveClass('border-b')
@@ -188,31 +204,7 @@ it('renders tooltip for die indicator', async () => {
 })
 
 it('does not render snoozed indicators when no snoozed threads', async () => {
-  mockedUseRollBootstrap.mockReturnValue({
-    data: {
-      current_die: 6,
-      last_rolled_result: null,
-      manual_die: null,
-      pending_thread_id: null,
-      active_thread: null,
-      snoozed_threads: [],
-      snoozed_count: 0,
-      roll_pool: [
-        { id: 1, title: 'Saga' },
-        { id: 2, title: 'X-Men' },
-        { id: 3, title: 'Descender' },
-        { id: 4, title: 'Black Science' },
-        { id: 5, title: 'East of West' },
-        { id: 6, title: 'Monstress' },
-        { id: 7, title: 'Paper Girls' },
-      ],
-    },
-    refetch: vi.fn(),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
-
+  
   render(
     <ToastProvider>
       <BugReportRestoreProvider>

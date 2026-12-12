@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { invalidateReadingPlanReader, applyIssueCardMutation } from '../query/cacheEffects'
+import { invalidateReadingPlanReader, applyIssueCardMutation, invalidateAfterReadingGraphRepair } from '../query/cacheEffects'
 import {
   invalidateAfterBulkReadCommit,
   invalidateAfterDuplicateReconciliation,
@@ -40,7 +40,6 @@ describe('recovery cache effects (#6159)', () => {
     await invalidateAfterMappingRecovery(client)
 
     for (const key of [
-      queryKeys.roll.bootstrap(),
       queryKeys.roll.eligibleIssueIdsAll(),
       queryKeys.roll.issueCardsAll(),
       queryKeys.roll.dieState(),
@@ -77,7 +76,6 @@ describe('recovery cache effects (#6159)', () => {
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.excluded.pages() })
     for (const key of [
-      queryKeys.roll.bootstrap(),
       queryKeys.roll.dieState(),
       queryKeys.roll.eligibleIssueIdsAll(),
       queryKeys.roll.issueCardsAll(),
@@ -112,10 +110,6 @@ describe('recovery cache effects (#6159)', () => {
     // reversal pass (not only the detection list) reconciles every reader.
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
   })
 
@@ -168,7 +162,6 @@ describe('recovery cache effects (#6159)', () => {
     // reader-progress pass must reach Roll, Queue, list/plan readers and
     // History without a per-issue request.
     for (const key of [
-      queryKeys.roll.bootstrap(),
       queryKeys.queue.all,
       queryKeys.customCBLs.all,
       queryKeys.readingPlans.all,
@@ -185,7 +178,6 @@ describe('recovery cache effects (#6159)', () => {
   it('leaves mapping recovery prefixes invalidated so a reload refetches them', async () => {
     const client = new QueryClient()
     const invalidated = [
-      queryKeys.roll.bootstrap(),
       queryKeys.activity.all,
       queryKeys.customCBLs.readers(),
       queryKeys.readingPlans.all,
@@ -203,7 +195,6 @@ describe('recovery cache effects (#6159)', () => {
   it('leaves recovery prefixes invalidated so a retry or reload refetches once', async () => {
     const client = new QueryClient()
     const invalidated = [
-      queryKeys.roll.bootstrap(),
       queryKeys.activity.all,
       queryKeys.customCBLs.readers(),
       queryKeys.readingPlans.all,
@@ -222,5 +213,22 @@ describe('recovery cache effects (#6159)', () => {
     for (const queryKey of invalidated) {
       expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true)
     }
+  })
+})
+
+describe('reading graph repair cache effects', () => {
+  it('refreshes the authoritative graph and Roll eligibility after a repair', async () => {
+    const { client, invalidateQueries } = spiedClient()
+
+    await invalidateAfterReadingGraphRepair(client)
+
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.readingGraph.all,
+    })
+    // Roll's compact graph health and pool both come from this projection;
+    // keeping it invalidated is what lets the repair card disappear honestly.
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+    })
   })
 })

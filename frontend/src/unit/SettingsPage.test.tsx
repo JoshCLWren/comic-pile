@@ -1,8 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsPage from '../pages/SettingsPage'
+import { APPEARANCE_STORAGE_KEY, initializeAppearance } from '../appearance'
 
 const mockLogout = vi.fn()
 const mockNavigate = vi.fn()
@@ -39,6 +41,7 @@ describe('SettingsPage', () => {
     localStorage.clear()
     document.documentElement.removeAttribute('data-appearance-preference')
     document.documentElement.removeAttribute('data-appearance-mode')
+    document.documentElement.removeAttribute('data-appearance-palette')
     document.documentElement.style.colorScheme = ''
   })
 
@@ -47,11 +50,14 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     expect(screen.getByText('reader')).toBeInTheDocument()
     expect(screen.getByText('reader@example.com')).toBeInTheDocument()
-    expect(screen.getByText(/Night Shift in Light or Dark/)).toBeInTheDocument()
+    expect(screen.getByText(/Choose a mode and a built-in palette/)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
-    expect(screen.getByText(/Showing Light now\. System follows your device\./)).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'Palette' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText(/Showing Light with the Monokai Pro palette\. System follows your device\./)).toBeInTheDocument()
   })
 
   it('persists an explicit appearance choice and applies it immediately', async () => {
@@ -63,27 +69,92 @@ describe('SettingsPage', () => {
     expect(JSON.parse(localStorage.getItem('comic-pile-appearance:v1') ?? '')).toEqual({
       version: 1,
       mode: 'light',
+      palette: 'night-shift',
     })
     expect(document.documentElement.getAttribute('data-appearance-preference')).toBe('light')
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
-    expect(screen.getByText(/Showing Light now\./)).toBeInTheDocument()
+    expect(screen.getByText(/Showing Light with the Monokai Pro palette\./)).toBeInTheDocument()
 
     await user.click(screen.getByRole('radio', { name: 'Dark' }))
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
-    expect(screen.getByText(/Showing Dark now\./)).toBeInTheDocument()
+    expect(screen.getByText(/Showing Dark with the Monokai Pro palette\./)).toBeInTheDocument()
+  })
+
+  it('changes palette independently of mode and keeps both choices', async () => {
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('radio', { name: 'Newsprint' }))
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
+    expect(document.documentElement.getAttribute('data-appearance-palette')).toBe('newsprint')
+    expect(JSON.parse(localStorage.getItem('comic-pile-appearance:v1') ?? '')).toEqual({
+      version: 1,
+      mode: 'system',
+      palette: 'newsprint',
+    })
+
+    await user.click(screen.getByRole('radio', { name: 'Light' }))
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
+    expect(JSON.parse(localStorage.getItem('comic-pile-appearance:v1') ?? '')).toEqual({
+      version: 1,
+      mode: 'light',
+      palette: 'newsprint',
+    })
+  })
+
+  it('mirrors another tab\'s applied preference before merging an independent change', async () => {
+    function SettingsWithAppearance() {
+      useEffect(() => initializeAppearance(), [])
+      return <MemoryRouter><SettingsPage /></MemoryRouter>
+    }
+
+    localStorage.setItem(
+      APPEARANCE_STORAGE_KEY,
+      JSON.stringify({ version: 1, mode: 'system', palette: 'night-shift' }),
+    )
+    render(<SettingsWithAppearance />)
+    const user = userEvent.setup()
+    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
+
+    // Another tab selects Newsprint: storage changes and the storage event
+    // reaches both initializeAppearance and this mounted Settings page.
+    const external = JSON.stringify({ version: 1, mode: 'system', palette: 'newsprint' })
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, external)
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY, newValue: external }),
+      )
+    })
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
+    expect(document.documentElement.getAttribute('data-appearance-palette')).toBe('newsprint')
+
+    // Changing only the mode must merge into the externally applied palette,
+    // not restore the palette captured when Settings mounted.
+    await user.click(screen.getByRole('radio', { name: 'Dark' }))
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({
+      version: 1,
+      mode: 'dark',
+      palette: 'newsprint',
+    })
+    expect(document.documentElement.getAttribute('data-appearance-palette')).toBe('newsprint')
   })
 
   it('restores a stored explicit choice on mount', () => {
     localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('falls back to System when the stored preference is corrupt', () => {
     localStorage.setItem('comic-pile-appearance:v1', '{corrupt')
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
     expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('moves selection with arrow keys and keeps focus on the radio group', async () => {
@@ -158,5 +229,148 @@ describe('SettingsPage', () => {
     expect(mockLogout).toHaveBeenCalledTimes(1)
     expect(mockNavigate).toHaveBeenCalledWith('/login')
     consoleError.mockRestore()
+  })
+})
+
+describe('SettingsPage custom palette editor (#6642)', () => {
+  const lightCustom = { paper: '#f5efe0', ink: '#24201d', action: '#8a1f3d', order: '#5a3f8a' }
+  const darkCustom = { paper: '#182521', ink: '#f1f5ea', action: '#e9c77e', order: '#d5c5f3' }
+
+  beforeEach(() => {
+    localStorage.clear()
+    document.documentElement.removeAttribute('data-appearance-preference')
+    document.documentElement.removeAttribute('data-appearance-mode')
+    document.documentElement.removeAttribute('data-appearance-palette')
+    document.documentElement.removeAttribute('data-appearance-custom')
+    document.documentElement.style.cssText = ''
+  })
+
+  async function openEditor() {
+    const user = userEvent.setup()
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Customize from preset' }))
+    return user
+  }
+
+  async function replaceColor(user: ReturnType<typeof userEvent.setup>, label: string, value: string) {
+    const input = screen.getByLabelText(label)
+    await user.clear(input)
+    await user.type(input, value)
+  }
+
+  it('shows the four editable roles and both preview variants', async () => {
+    await openEditor()
+    for (const label of ['Paper / background', 'Ink / text', 'Accent / action', 'Reading-order accent']) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument()
+    }
+    expect(screen.getByRole('radio', { name: 'Dark preview' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Light preview' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('Preview (unsaved)')).toBeInTheDocument()
+    expect(screen.getByText('Saved on this browser')).toBeInTheDocument()
+    // Both samples use the exact same cover art.
+    const covers = screen.getAllByTestId('palette-preview-cover')
+    expect(covers.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(covers.map((cover) => cover.getAttribute('src'))).size).toBe(1)
+  })
+
+  it('rejects an invalid color and disables Save until it is readable again', async () => {
+    const user = await openEditor()
+    await user.click(screen.getByRole('radio', { name: 'Dark preview' }))
+    await replaceColor(user, 'Ink / text', '#12')
+    expect(screen.getByLabelText('Ink / text')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText(/Needs a hex color/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save palette' })).toBeDisabled()
+
+    await replaceColor(user, 'Ink / text', '#888888')
+    await replaceColor(user, 'Paper / background', '#777777')
+    const pairIssue = screen.getByText('Ink / text on Paper / background').closest('li')
+    expect(pairIssue?.textContent).toMatch(/needs 4\.5:1/)
+    expect(pairIssue?.textContent).toMatch(/Try ink #[0-9a-f]{6}/)
+    expect(screen.getByRole('button', { name: 'Save palette' })).toBeDisabled()
+
+    // Recovery: a contrasting pair re-enables the shared primary action.
+    await replaceColor(user, 'Ink / text', '#f1f5ea')
+    await replaceColor(user, 'Paper / background', '#182521')
+    expect(screen.getByRole('button', { name: 'Save palette' })).toBeEnabled()
+  })
+
+  it('saves only a validated local copy and applies it immediately', async () => {
+    const user = await openEditor()
+    await replaceColor(user, 'Paper / background', lightCustom.paper)
+    await replaceColor(user, 'Ink / text', lightCustom.ink)
+    await replaceColor(user, 'Accent / action', lightCustom.action)
+    await replaceColor(user, 'Reading-order accent', lightCustom.order)
+    expect(screen.getByLabelText('Paper / background')).toHaveValue(lightCustom.paper)
+    expect(screen.getByLabelText('Ink / text')).toHaveValue(lightCustom.ink)
+    expect(screen.getByLabelText('Accent / action')).toHaveValue(lightCustom.action)
+    expect(screen.getByLabelText('Reading-order accent')).toHaveValue(lightCustom.order)
+    await user.click(screen.getByRole('button', { name: 'Save palette' }))
+
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({
+      version: 1,
+      mode: 'system',
+      palette: 'night-shift',
+      custom: { light: lightCustom },
+    })
+    expect(document.documentElement.getAttribute('data-appearance-custom')).toBe('light')
+    expect(document.documentElement.style.getPropertyValue('--theme-bg-page')).toBe(lightCustom.paper)
+    expect(screen.getByText(/Saved the light custom palette to this browser\./)).toBeInTheDocument()
+  })
+
+  it('Cancel discards the draft and reopens the persisted choice', async () => {
+    const user = await openEditor()
+    await replaceColor(user, 'Ink / text', '#123456')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Customize from preset' }))
+    expect(screen.getByLabelText('Ink / text')).toHaveValue('#2b282c')
+  })
+
+  it('edits Light and Dark independently and keeps the application mode', async () => {
+    const user = await openEditor()
+    await replaceColor(user, 'Paper / background', lightCustom.paper)
+    await replaceColor(user, 'Ink / text', lightCustom.ink)
+    await replaceColor(user, 'Accent / action', lightCustom.action)
+    await replaceColor(user, 'Reading-order accent', lightCustom.order)
+    await user.click(screen.getByRole('button', { name: 'Save palette' }))
+
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '').custom.light).toEqual(lightCustom)
+    await user.click(screen.getByRole('radio', { name: 'Dark preview' }))
+    await replaceColor(user, 'Paper / background', darkCustom.paper)
+    await replaceColor(user, 'Ink / text', darkCustom.ink)
+    await user.click(screen.getByRole('button', { name: 'Save palette' }))
+
+    const stored = JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '')
+    expect(stored.mode).toBe('system')
+    expect(stored.custom.light).toEqual(lightCustom)
+    expect(stored.custom.dark).toEqual({ ...darkCustom, action: '#9cdbe9', order: '#c1a7f5' })
+
+    // The app mode is unchanged by the preview switch; choosing Dark applies
+    // the Dark custom variant.
+    expect(document.documentElement.getAttribute('data-appearance-preference')).toBe('system')
+    await user.click(screen.getByRole('radio', { name: 'Dark' }))
+    expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+    expect(document.documentElement.style.getPropertyValue('--theme-bg-page')).toBe(darkCustom.paper)
+  })
+
+  it('resets only the edited variant to its preset', async () => {
+    localStorage.setItem(
+      APPEARANCE_STORAGE_KEY,
+      JSON.stringify({ version: 1, mode: 'system', palette: 'night-shift', custom: { light: lightCustom, dark: darkCustom } }),
+    )
+    const user = await openEditor()
+    expect(screen.getByLabelText('Paper / background')).toHaveValue(lightCustom.paper)
+
+    await user.click(screen.getByRole('button', { name: 'Reset to preset' }))
+    expect(screen.getByLabelText('Paper / background')).toHaveValue('#faf3e6')
+    await user.click(screen.getByRole('button', { name: 'Save palette' }))
+
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '')).toEqual({
+      version: 1,
+      mode: 'system',
+      palette: 'night-shift',
+      custom: { dark: darkCustom },
+    })
   })
 })

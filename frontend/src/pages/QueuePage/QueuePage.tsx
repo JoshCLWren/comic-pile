@@ -7,7 +7,7 @@ import QueueBulkReadOperations from './QueueBulkReadOperations'
 import { useCreateThread, useReactivateThread, useUpdateThread } from '../../hooks/useThread'
 import { useExcludedThreads, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../../hooks/useQueue'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
-import { useRollBootstrap } from '../../hooks/useRollBootstrap'
+import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSync } from './useRollPendingSync'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../../query/cacheEffects'
@@ -61,7 +61,6 @@ export default function QueuePage() {
 
   // Series that show the per-row `Map series` repair action are the bulk scope.
   const bulkMapping = useQueueBulkMapping(queueLoader)
-  const { data: rollBootstrap } = useRollBootstrap()
   const createMutation = useCreateThread()
   const updateMutation = useUpdateThread()
   const reactivateMutation = useReactivateThread()
@@ -97,7 +96,7 @@ export default function QueuePage() {
   )
 
   const rollNudge = useRollNudge()
-  const rollPendingSync = useRollPendingSync({ rollBootstrap, refetchQueue: queueLoader.refetch })
+  const rollPendingSync = useRollPendingSync({ snoozedThreadIds: readRollSnoozes(), refetchQueue: queueLoader.refetch })
   // Row actions write the same browser-owned pending partition this page reads (#6494).
   const actions = useQueueThreadActions({ userId: rollPendingSync.pendingUserId })
   const modals = useQueueModalsHook({

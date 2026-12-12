@@ -1,20 +1,20 @@
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 
-interface RollBootstrapLoadingProps {
+interface RollLoadingProps {
   isRetrying: boolean
   onRetry: () => void
 }
 
 /**
- * Full-page splash while the first Roll bootstrap settles.
+ * Full-page splash while the first Roll scoped load settles.
  *
- * A timed-out bootstrap stays pending through the shared retry policy
+ * A timed-out scoped read stays pending through the shared retry policy
  * (issue #3429). Once an attempt has failed, say so and offer recovery
  * instead of holding a bare spinner until retries exhaust. `isRetrying`
  * stays true across a user-initiated retry, so pressing Retry never drops
  * the user back onto the bare splash.
  */
-export function RollBootstrapLoading({ isRetrying, onRetry }: RollBootstrapLoadingProps) {
+export function RollLoading({ isRetrying, onRetry }: RollLoadingProps) {
   if (isRetrying) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
@@ -54,7 +54,7 @@ interface RollSessionErrorProps {
  * Full-page failure for a page with no Roll state at all, or an expired
  * session. A failed refetch over cached state stays on the page: the
  * committed pool projection withholds whatever it cannot vouch for (#6029).
- * A 404 is different: the bootstrap GET is read-only and a sessionless reader
+ * A 404 is different: the scoped reads are read-only and a sessionless reader
  * still gets a usable Roll page from the scoped resources; the first Roll
  * write initializes the session server-side (#4490, #6497).
  */

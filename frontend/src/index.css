@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles.css";
+@import "./appearance-palettes.css";
 @import "./layout.css";
 @import "./roll-stage.css";
 @import "./roll-showcase.css";

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { RateMutationOutcome } from '../hooks/useRate'
 import { useRollRating } from '../pages/RollPage/useRollRating'
 import { readingOrdersApi } from '../services/api-reading-orders'
 import { dependenciesApi } from '../services/api-dependencies'
@@ -117,7 +118,7 @@ function renderUseRollRating(
       return useRollRating({
         state,
         rateMutation: mockRateMutation,
-        refetchBootstrap: mockRefetchBootstrap,
+        refetchRollPool: mockRefetchBootstrap,
         pendingSelection: controller,
         ...paramsOverrides,
       })
@@ -393,12 +394,12 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
   it('cancel makes no network request and the selection stays cleared after a re-render', async () => {
     seedPending()
     const rateMutate = vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null })
-    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
+    const refetchRollPool = vi.fn().mockResolvedValue(undefined)
     const { result, state, rerender, getController } = renderUseRollRating(
       {},
       {
         rateMutation: { mutate: rateMutate, isPending: false },
-        refetchBootstrap,
+        refetchRollPool,
       },
     )
     expect(getController().selection).toMatchObject({ issueId: 100 })
@@ -407,7 +408,7 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
 
     // No dismiss-pending call and no Bootstrap refetch: cancel is local only.
     expect(rateMutate).not.toHaveBeenCalled()
-    expect(refetchBootstrap).not.toHaveBeenCalled()
+    expect(refetchRollPool).not.toHaveBeenCalled()
     expect(state.setIsRatingView).toHaveBeenCalledWith(false)
     expect(readRollPendingSelection(1)).toBeNull()
 
@@ -415,5 +416,27 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
     await act(async () => { await Promise.resolve() })
     expect(readRollPendingSelection(1)).toBeNull()
     expect(getController().selection).toBeNull()
+  })
+
+  it('a repeated submit activation writes once until a retryable failure releases it', async () => {
+    let rejectMutate: ((error: Error) => void) | null = null
+    const rateMutate = vi.fn(() => new Promise<RateMutationOutcome>((_resolve, reject) => {
+      rejectMutate = reject
+    }))
+    const { result } = renderUseRollRating(
+      {},
+      { rateMutation: { mutate: rateMutate, isPending: false } },
+    )
+
+    act(() => {
+      void result.current.handleSubmitRating()
+      void result.current.handleSubmitRating()
+    })
+    expect(rateMutate).toHaveBeenCalledTimes(1)
+
+    await act(async () => { rejectMutate?.(new Error('rate failed')) })
+    // The guard releases on a retryable failure, so the next activation retries.
+    act(() => { void result.current.handleSubmitRating() })
+    expect(rateMutate).toHaveBeenCalledTimes(2)
   })
 })

@@ -7,15 +7,15 @@
     "^/api/v2/roll/override$",
     "^/api/v2/roll/dismiss-pending$",
     "^/api/v2/roll/switch-prerequisite$",
-    "^/api/v2/roll/tagFilters$"
+    "^/api/v2/roll/tagFilters$",
+    "^/api/v2/roll/bootstrap$"
   ],
   "defaults": {
     "runtime": "native-rust",
     "status": "target",
     "owning_issue": 4850,
     "consumers": [
-      "frontend/src/services/api-roll.ts",
-      "frontend/src/services/rollBootstrapApi.ts"
+      "frontend/src/services/api-roll.ts"
     ]
   },
   "operations": [
@@ -46,7 +46,7 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/roll/switch\\-prerequisite$",
       "consumers": [
-        "frontend/src/services/rollBootstrapApi.ts"
+        "frontend/src/services/rollResourcesApi.ts"
       ]
     },
     {
@@ -70,6 +70,17 @@
       "consumers": [
         "frontend/src/services/api-roll.ts"
       ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/roll/bootstrap",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/roll/bootstrap$",
+      "runtime": "native-rust",
+      "status": "transitional",
+      "owning_issue": 4299,
+      "consumers": []
     }
   ],
   "vercel_generation": {

@@ -1,6 +1,11 @@
 import type { DiceFaceArt } from '../../components/diceTypes'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
 
+/** One eased transport from the projected face to the Rate artwork (#6638). */
+export const COVER_TRANSPORT_MS = 320
+/** Opacity-only upgrade from the medium cover to the decoded original (#6638). */
+export const COVER_CROSSFADE_MS = 120
+
 /** Viewport-space rectangle captured immediately before a transition. */
 export interface TransitionRect {
   left: number
@@ -35,16 +40,48 @@ function rectFrom(element: Element | null): TransitionRect | null {
 }
 
 /**
- * Source geometry for the forward flight is the visible die face in the live
- * renderer, never a retired board tile or a remembered rectangle. The canvas
- * is measured because the settled artwork is painted inside it.
+ * A hidden projected face still has a layout box, so visibility is part of the
+ * geometry contract: only a face the renderer is actually showing may seed a
+ * flight.
  */
-export function readDieRect(): TransitionRect | null {
-  if (typeof document === 'undefined') return null
-  return (
-    rectFrom(document.querySelector('#main-die-3d canvas')) ??
-    rectFrom(document.querySelector('.dice-3d'))
+function visibleRectFrom(element: Element | null): TransitionRect | null {
+  if (element == null) return null
+  if (typeof window !== 'undefined') {
+    const style = window.getComputedStyle(element)
+    if (style.display === 'none' || style.visibility === 'hidden') return null
+  }
+  return rectFrom(element)
+}
+
+/** The exact projected face image, if the renderer painted one. */
+function projectedFaceImage(face?: number | null): HTMLImageElement | null {
+  if (typeof document === 'undefined' || face == null) return null
+  return document.querySelector<HTMLImageElement>(
+    `#main-die-3d .dice-art-layer img[data-die-face="${face}"]`,
   )
+}
+
+/**
+ * Source geometry for a flight is the visible projected face artwork in the
+ * live renderer (#6638), never the full canvas or die container: both are much
+ * larger than the comic face, so expanding from them made the cover appear to
+ * zoom out. A hidden or absent face has no honest geometry, so the caller skips
+ * the decorative transport and enters Rate directly.
+ */
+export function readDieRect(face?: number | null): TransitionRect | null {
+  if (typeof document === 'undefined') return null
+  return visibleRectFrom(projectedFaceImage(face))
+}
+
+/**
+ * Exact cover URL already painted on the projected face image. The die art
+ * layer requests the compact variant, so this is the honest same-issue
+ * fallback while the medium Rate cover loads (#6638).
+ */
+export function readDieFaceCoverSrc(face?: number | null): string | null {
+  const image = projectedFaceImage(face)
+  if (image == null || !image.complete || image.naturalWidth === 0) return null
+  return image.currentSrc || image.src || null
 }
 
 /** Destination geometry for the reverse flight is the Rate artwork region. */
@@ -67,24 +104,19 @@ export function coverUrlForSettledFace(
 }
 
 /**
- * Resolve the reverse destination in the *newly authoritative* pool. Thread id
- * wins because an issue can be remapped; issue id alone is the fallback for
- * entries whose thread identity changed. Issue 0 is a real id and is compared
- * with `??`, never truthiness.
+ * Resolve the reverse destination in the *newly authoritative* pool. The
+ * refreshed entry must still project the exact issue that was rated: a thread
+ * that survived but advanced to its next issue is a different comic, so
+ * animating the old cover toward it would lie (#6638). Issue 0 is a real id
+ * and is compared with `===`, never truthiness.
  */
 export function faceForSettledIdentity(
   pool: readonly TransitionPoolEntry[],
   identity: SettledFaceIdentity,
 ): number | null {
-  const byThread = identity.threadId == null ? undefined :
-    pool.find((entry) => entry.id === identity.threadId)
-  const match = byThread ?? (
-    identity.issueId == null ? undefined :
-      pool.find((entry) => (entry.issue_id ?? null) === identity.issueId)
-  )
-  if (!match) return null
-  const face = pool.indexOf(match) + 1
-  return face > 0 ? face : null
+  if (identity.issueId == null) return null
+  const index = pool.findIndex((entry) => (entry.issue_id ?? null) === identity.issueId)
+  return index >= 0 ? index + 1 : null
 }
 
 interface RatingExitActions {

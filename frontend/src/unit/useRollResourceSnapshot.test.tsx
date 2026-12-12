@@ -32,9 +32,11 @@ function api(eligible: number[] = [101, 102]): RollResourcesApi {
         issue_ids: eligible,
         thread_ids: eligible.map((_, index) => index + 1),
         pool_reason: eligible.length > 0 ? 'ready' : 'no_series',
+        graph_status: 'ok',
       }),
     ),
     issueCards: vi.fn(async (): Promise<IssueCardsResponse> => ({ items: [] })),
+    switchPrerequisite: vi.fn(),
   }
 }
 
@@ -57,6 +59,7 @@ describe('useRollResourceSnapshot', () => {
         issue_ids: [],
         thread_ids: [],
         pool_reason: 'no_series',
+        graph_status: 'ok',
       }),
     )
 

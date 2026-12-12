@@ -264,7 +264,14 @@ behaviors:
     specs: ["issue-5998-creator-roll-analytics.spec.ts"]
     mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
 
-  # ROLL-013 is owned by the in-flight rate-transition work (#6654).
+  - id: ROLL-013
+    area: roll
+    behavior: "The winning cover stays steady from the projected die face into Rate while the full-size original decodes, upgrading by an opacity-only crossfade and keeping warm art on failure"
+    priority: P1
+    status: covered
+    specs: ["issue-6031-rate-transition.spec.ts", "issue-6638-rate-cover-handoff.spec.ts"]
+    mobile: "The shared artwork rectangle and 50% 38% crop hold at phone widths, and Rate controls stay reachable while art decodes."
+
   - id: ROLL-014
     area: roll
     behavior: "The desktop idle Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it hides at narrow widths, while rolling, and in the result view, and the die remains the only roll trigger"
@@ -279,6 +286,14 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6664-roll-heading-visibility.spec.ts"]
+
+  - id: ROLL-018
+    area: roll
+    behavior: "At 390px the die stage keeps the exact tightened gap below the Roll header in both idle and rolling states, and the die keeps identical bounds when rolling starts"
+    priority: P1
+    status: covered
+    specs: ["issue-6668-die-picker-stage-gap.spec.ts"]
+    mobile: "Pins the exact mobile gap at the 390px breakpoint; the measurement is only meaningful on phone widths."
 
   - id: REG-001
     area: regression
@@ -514,3 +529,39 @@ behaviors:
     status: covered
     specs: ["issue-6641-direct-read-panel.spec.ts"]
     mobile: "Title first, stable 2:3 cover, then stacked full-width exact actions without horizontal overflow"
+
+  # Queue phone exact-issue sheet (#6643).
+  - id: QUEUE-SHEET-001
+    area: queue
+    behavior: "At 390px the Queue cover gallery opens one exact issue per row in the shared phone sheet with its exact owned title and distinct cover; closing with the Close control or browser Back restores the active filter, scroll anchor and focus on the initiating row control without a route or API change"
+    priority: P1
+    status: covered
+    specs: ["issue-6643-queue-phone-sheet.spec.ts"]
+    mobile: "The gallery stays the browsing surface behind a standard bottom sheet"
+
+  # Queue desktop exact-issue drawer (#6665).
+  - id: QUEUE-SHEET-002
+    area: queue
+    behavior: "At 1440px the Queue row opens its exact owned issue in the same shared detail docked as a right-side drawer with its exact title, and closing restores focus on the initiating row control without a route or API change"
+    priority: P1
+    status: covered
+    specs: ["issue-6665-queue-desktop-drawer.spec.ts"]
+    desktop: "The drawer spans the viewport height at the right edge; the phone bottom sheet is unchanged"
+
+  # Phone winning Rate Back placement (#6671), prerequisite of the #6663 scrim.
+  - id: ROLL-017
+    area: roll
+    behavior: "Exactly one Back to queue control is exposed on the winning Rate stage at any width: below md it sits over the cover without moving the artwork rectangle, while desktop and manual Rate keep it in the header"
+    priority: P1
+    status: covered
+    specs: ["issue-6671-rate-back-placement.spec.ts"]
+    mobile: "Below md the control renders over the winning cover and the header copy is display-only; activating it still opens Queue."
+
+  # Phone winning Rate top scrim (#6663), after the #6671 Back placement.
+  - id: ROLL-018
+    area: roll
+    behavior: "Below md a short static, pointer-inert, theme-token scrim strip sits at the top of the winning cover behind the Back control without moving or recropping the artwork, intercepting taps, or covering the rest of the image; desktop renders no top scrim"
+    priority: P1
+    status: covered
+    specs: ["issue-6663-rate-top-scrim.spec.ts"]
+    mobile: "At 390px on a bright cover the Back control stays legible over the scrim and still opens Queue, with unchanged cover bounds."

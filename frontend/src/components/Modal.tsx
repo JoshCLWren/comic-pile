@@ -8,9 +8,16 @@ interface ModalProps {
   onClose: () => void
   children: React.ReactNode
   'data-testid'?: string
+  /** Optional DOM id on the dialog panel, for an opener's `aria-controls`. */
+  id?: string
   overlayClassName?: string
   autoFocus?: boolean
   size?: 'default' | 'large'
+  /**
+   * Dialog presentation. `drawer` keeps the phone bottom sheet below `md` and
+   * docks the same panel to the right edge from `md` up (#6665).
+   */
+  presentation?: 'dialog' | 'drawer'
   /** Prevent Escape, backdrop and Close from dismissing an in-flight action. */
   closeDisabled?: boolean
   /** Stable focus target for completion paths that unmount the original trigger. */
@@ -58,9 +65,11 @@ export default function Modal({
   onClose,
   children,
   'data-testid': testId,
+  id,
   overlayClassName,
   autoFocus = true,
   size = 'default',
+  presentation = 'dialog',
   closeDisabled = false,
   returnFocusRef,
 }: ModalProps) {
@@ -71,6 +80,13 @@ export default function Modal({
   const onCloseRef = useRef(onClose)
   const closeDisabledRef = useRef(closeDisabled)
   const titleId = useId()
+  const isDrawer = presentation === 'drawer'
+  // A drawer keeps the phone bottom sheet and docks the same panel to the
+  // right edge from `md` up. The two presentations own disjoint md+ classes so
+  // no later utility silently overrides the other's height, radius or width.
+  const panelClassName = isDrawer
+    ? 'relative w-full h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] md:h-full md:max-h-none md:max-w-md surface-modal flex flex-col overflow-hidden rounded-t-2xl md:rounded-none md:rounded-l-2xl animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]'
+    : `relative w-full ${size === 'large' ? 'max-w-4xl' : 'max-w-lg'} h-[calc(100dvh-1rem)] md:h-auto surface-modal ${size === 'large' ? 'max-h-[calc(100dvh-1rem)] md:max-h-[90vh]' : 'max-h-[calc(100dvh-1rem)] md:max-h-[85vh]'} flex flex-col overflow-hidden rounded-t-2xl md:rounded-lg animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]`
 
   const modalIdRef = useRef<number | null>(null)
   if (modalIdRef.current === null) {
@@ -213,7 +229,7 @@ export default function Modal({
     <OverlayPortal layer="dialog">
       <div
         ref={setOverlayElement}
-        className={`fixed inset-0 flex items-end md:items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${overlayClassName || ''}`}
+        className={`fixed inset-0 flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${isDrawer ? 'md:items-stretch md:justify-end md:p-0' : 'md:items-center'} ${overlayClassName || ''}`}
         style={{ zIndex: 60 }}
       >
         <div
@@ -225,9 +241,10 @@ export default function Modal({
         ></div>
         <div
           ref={modalRef}
+          id={id}
           data-testid={testId}
           tabIndex={-1}
-          className={`relative w-full ${size === 'large' ? 'max-w-4xl' : 'max-w-lg'} h-[calc(100dvh-1rem)] md:h-auto surface-modal ${size === 'large' ? 'max-h-[calc(100dvh-1rem)] md:max-h-[90vh]' : 'max-h-[calc(100dvh-1rem)] md:max-h-[85vh]'} flex flex-col overflow-hidden rounded-t-2xl md:rounded-lg animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]`}
+          className={panelClassName}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}

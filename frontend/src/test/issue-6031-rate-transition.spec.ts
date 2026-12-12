@@ -1,5 +1,5 @@
 /**
- * Issue #6031 — forward/reverse die-face to Rate transition.
+ * Issue #6031 / #6638 — forward/reverse die-face to Rate transition.
  *
  * The winner comes from one deterministic `/v2/roll/offer` fixture and is
  * reported by the renderer's own settle signal. These specs observe the
@@ -9,7 +9,7 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { installFixtures } from './rollTransitionFixtures'
+import { installFixtures, providerCoverUrl } from './rollTransitionFixtures'
 
 declare global {
   interface Window {
@@ -40,7 +40,6 @@ async function recordStages(page: Page): Promise<void> {
         window.iss6031FlightSrc = forward.querySelector('img')?.getAttribute('src') ?? null
       }
       if (reverse) window.iss6031Stages?.push('flight-reverse')
-      if (document.querySelector('[data-testid="roll-reverse-fade"]')) window.iss6031Stages?.push('fade')
     }
     sample()
     new MutationObserver(sample).observe(workspace, {
@@ -82,6 +81,10 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
     await expect(page.locator('.roll-rate-stage')).toBeVisible()
     await expect(page.locator('#rating-input')).toBeVisible()
+    await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
+      'data-roll-transition-stage',
+      'rating',
+    )
     await page.screenshot({ path: testInfo.outputPath('6031-rate-1440.png') })
 
     expect(offers).toHaveLength(1)
@@ -125,9 +128,29 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     await expect.poll(async () =>
       (await stages(page)).some((step) => step.startsWith('reverse-face')),
     ).toBe(true)
+    // The flight mounts one frame after the face marker; wait for both.
+    await expect.poll(async () => (await stages(page)).includes('flight-reverse')).toBe(true)
     const sequence = await stages(page)
     expect(sequence).toContain(`reverse-face:${winner}`)
     expect(sequence).toContain('flight-reverse')
+    expect(offers).toHaveLength(1)
+  })
+
+  test('reverse returns directly without artwork instead of fading', async ({ page }) => {
+    const { offers } = await installFixtures(page, { die: 6, winner: 2, missingArt: true })
+    await rollOnce(page, { width: 390, height: 844 })
+    await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
+      'data-roll-transition-stage',
+      'rating',
+    )
+    await page.getByTestId('cancel-roll').click()
+    await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
+      'data-roll-transition-stage',
+      'idle',
+    )
+    const sequence = await stages(page)
+    expect(sequence).not.toContain('flight-reverse')
+    expect(sequence).not.toContain('fade')
     expect(offers).toHaveLength(1)
   })
 
@@ -155,6 +178,9 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     await expect(workspace).toHaveAttribute('data-roll-settled-face', String(winner))
     await expect(workspace).toHaveAttribute('data-roll-transition-stage', 'rating')
     await expect(page.getByTestId('roll-cover-flight')).toHaveCount(0)
+    await expect(page.getByTestId('roll-rate-art')).toBeVisible()
+    await expect(page.getByTestId('roll-rate-warm-cover')).toHaveCount(0)
+    await expect(page.locator('#rating-input')).toBeVisible()
     expect(offers).toHaveLength(1)
   })
 
@@ -176,3 +202,4 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     expect(offers).toHaveLength(1)
   })
 })
+

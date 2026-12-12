@@ -3,10 +3,10 @@ import { CheckIcon } from '@heroicons/react/24/outline'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { useIssueCover } from '../../../hooks/useIssueCover'
 import type { IssueCard } from '../../../services/issueCardsApi'
-import type { RollBootstrapThread } from '../../../types/rollBootstrap'
+import type { RollPoolThread } from '../../../types/roll'
 
 interface RollCoverProps {
-  thread: RollBootstrapThread
+  thread: RollPoolThread
   /** One-based die face, stable for the lifetime of the current pool. */
   face: number
   card?: IssueCard | null

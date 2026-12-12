@@ -83,8 +83,7 @@ it('reconciles Roll, Queue, list reader and History after another tab commits pr
 
   await waitFor(() =>
     expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     }),
   )
   for (const key of [

@@ -30,25 +30,10 @@ function recordApiCalls(page: import('@playwright/test').Page) {
  * serve the native Rust v2 bootstrap used by the production ingress. Allow only
  * that known local/CI boundary probe; these specs do not assert Roll behavior.
  */
-function allowLocalRollBootstrapBoundary(
-  allowExpectedBrowserFailures: { allow: (failure: { category: 'console'; message: string }) => void },
-) {
-  allowExpectedBrowserFailures.allow({
-    category: 'console',
-    message: '/api/v2/roll/bootstrap',
-  })
-  allowExpectedBrowserFailures.allow({
-    category: 'console',
-    message: 'status code 404',
-  })
-}
-
 test.describe('Issue #4501: core-view request budgets', () => {
   test('Thread load skips the closed tag catalog and opens it on demand', async ({
     authenticatedPage: page,
-    allowExpectedBrowserFailures,
   }) => {
-    allowLocalRollBootstrapBoundary(allowExpectedBrowserFailures)
     const title = 'Budget Thread'
     const thread = await createThread(page, {
       title,
@@ -84,9 +69,7 @@ test.describe('Issue #4501: core-view request budgets', () => {
 
   test('Queue search commits only the final debounced value', async ({
     authenticatedPage: page,
-    allowExpectedBrowserFailures,
   }) => {
-    allowLocalRollBootstrapBoundary(allowExpectedBrowserFailures)
     await createThread(page, {
       title: 'Debounce Thread',
       issues_remaining: 1,

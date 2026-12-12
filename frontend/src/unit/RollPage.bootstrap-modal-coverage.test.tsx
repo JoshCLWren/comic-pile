@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { ToastProvider } from '../contexts/ToastProvider'
+import { writeRollSnoozes } from '../services/api-roll'
 
 // SAFETY: Hoisted bootstrap modal state holds nullable manualDie; null represents automatic die mode in the fixture.
 const state = vi.hoisted(() => ({ setDiePending: false, manualDie: null as number | null }))
@@ -14,22 +15,20 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => spies.navigate }))
 vi.mock('../contexts/useBugReportRestore', () => ({
   useBugReportRestore: () => ({ setRestoreAction: vi.fn(), clearRestoreAction: vi.fn() }),
 }))
-vi.mock('../hooks/useRollBootstrap', () => ({
-  useRollBootstrap: () => ({
-    data: {
-      current_die: 6,
-      manual_die: state.manualDie,
-      last_rolled_result: null,
-      pending_thread_id: null,
-      active_thread: null,
-      roll_pool: [{ id: 1, title: 'Saga' }],
-      snoozed_threads: [{ id: 2, title: 'Watchmen' }],
-      snoozed_count: 1,
-    },
-    refetch: spies.refetch,
-    isPending: false,
+vi.mock('../hooks/useRollResources', () => ({
+  useRollDieState: () => ({
+    data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
     isError: false,
-    error: null,
+  }),
+  useRollEligibleIssueIds: () => ({
+    data: { die: 6, thread_ids: [1], issue_ids: [101], pool_reason: 'ready', graph_status: 'ok' },
+    isError: false,
+  }),
+  useRollIssueCards: () => ({
+    data: {
+      items: [{ issue_id: 101, thread_id: 1, thread_title: 'Saga', issue_number: '1' }],
+    },
+    isFetching: false,
   }),
 }))
 vi.mock('../hooks/useRoll', () => ({
@@ -89,13 +88,17 @@ vi.mock('../pages/RollPage/components/ThreadPool', () => ({
 }))
 vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: () => <div>rating</div> }))
 
-describe('RollPage bootstrap modal coverage', () => {
+describe('RollPage modal coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     state.setDiePending = false
     state.manualDie = null
+    writeRollSnoozes([2])
     spies.list.mockResolvedValue({
-      threads: [{ id: 1, title: 'Saga', status: 'active' }],
+      threads: [
+        { id: 1, title: 'Saga', status: 'active' },
+        { id: 2, title: 'Watchmen', status: 'active' },
+      ],
       next_page_token: null,
     })
     spies.setDie.mockResolvedValue(undefined)

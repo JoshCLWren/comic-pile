@@ -4,7 +4,7 @@
  *
  * Todd reported /roll and /history stuck on their loading splash for over 45
  * seconds on a cold first load, with a manual reload restoring service
- * immediately. A bootstrap request that is slow to start, slow to answer, or
+ * immediately. A first-page request that is slow to start, slow to answer, or
  * dropped outright used to leave both pages on a bare "Loading..." screen with
  * no signal and no way forward, so recovery required a full page reload.
  *
@@ -20,18 +20,15 @@
  * and the API client deliberately stays console-silent for 503 so this outage
  * does not pollute browser-health evidence.
  *
- * These tests use a genuinely registered user, not a mocked auth session. The
- * shipped Roll client resolves its reading session (`POST /v2/readingSessions`)
- * before it reads `GET /v2/roll/bootstrap`; a fake token answers the mocked
- * auth endpoints but is rejected by that real resolution write (401), so the
- * bootstrap request is never issued and a fake-token "recovery" can never reach
- * the backend. A real token keeps the fail-then-recover path on genuine data.
+ * These tests use a genuinely registered user, not a mocked auth session: the
+ * scoped Roll reads and the Retry refetch must reach a backend that accepts the
+ * credential, so a fake token cannot prove the fail-then-recover path.
  */
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { test } from './auth-fixtures'
 import { generateTestUser } from './helpers'
 
-const ROLL_BOOTSTRAP_PATH = '/api/v2/roll/bootstrap'
+const ROLL_POOL_PATH = '/api/v2/roll/eligible-issue-ids'
 // #4822 moved /history off the legacy session index onto the owner-scoped
 // activity resource. Exercise the real first-page request the page now makes.
 const ACTIVITY_PATH = '/api/v2/activity'
@@ -135,11 +132,11 @@ async function recoverInPlace(page: Page, pathname: string): Promise<void> {
 }
 
 test.describe('Bootstrap recovery (issue #3429)', () => {
-  test('a failed roll bootstrap stays recoverable in place without a reload', async ({
+  test('a failed Roll pool read stays recoverable in place without a reload', async ({
     page,
     request,
   }) => {
-    const markBootstrapHealthy = await failUntilHealthy(page, ROLL_BOOTSTRAP_PATH)
+    const markPoolHealthy = await failUntilHealthy(page, ROLL_POOL_PATH)
 
     await registerRealUser(page, request)
     await page.goto('/')
@@ -148,8 +145,8 @@ test.describe('Bootstrap recovery (issue #3429)', () => {
     // recovery — never the bare splash.
     await expectBoundedRecovery(page)
 
-    markBootstrapHealthy()
-    await recoverInPlace(page, ROLL_BOOTSTRAP_PATH)
+    markPoolHealthy()
+    await recoverInPlace(page, ROLL_POOL_PATH)
 
     await expect(page.getByLabel('Desktop navigation')).toBeVisible()
     await expect(page.getByText(/Still loading/)).toHaveCount(0)

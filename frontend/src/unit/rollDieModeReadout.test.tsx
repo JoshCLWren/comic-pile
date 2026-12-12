@@ -172,10 +172,6 @@ describe('die-mode mutations invalidate scoped die-state', () => {
     })
 
     expect(setDie).toHaveBeenCalledWith(20)
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    })
     // #4352: the header is render-derived from the scoped die-state query, so
     // the mutation must invalidate it or the header keeps showing the old
     // die until the stale window elapses.

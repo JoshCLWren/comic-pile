@@ -126,10 +126,6 @@ it('refreshes Roll and plan views when a thread is renamed (#5264)', async () =>
     await result.current.mutate({ id: 7, data: { title: 'Renamed' } })
   })
 
-  expect(invalidateQueries).toHaveBeenCalledWith({
-    queryKey: queryKeys.roll.bootstrap(),
-    exact: true,
-  })
   expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.all })
   expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
   expect(invalidateQueries).toHaveBeenCalledWith({

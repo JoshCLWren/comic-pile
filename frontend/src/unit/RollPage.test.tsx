@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -42,7 +41,6 @@ vi.mock('../components/GlossaryLink', () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
 
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: vi.fn(),
@@ -91,30 +89,12 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
 // SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
 const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
 const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
 const mockedUseRollDieState = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollDieState))
 // SAFETY: Same mock-shape widening for the restore hook; safe because the test only reads the mocked return object.
 const mockedUseBugReportRestore = cast<ReturnType<typeof vi.fn>>(vi.mocked(useBugReportRestore))
-
-const bootstrap = {
-  session_id: 1,
-  user_id: 1,
-  current_die: 6,
-  manual_die: null,
-  pending_thread_id: null,
-  last_rolled_result: null,
-  active_thread: null,
-  // Bootstrap faces carry their frontier issue, as the v2 adapter maps them.
-  roll_pool: [
-    { id: 1, title: 'Saga', issue_id: 101 },
-    { id: 2, title: 'X-Men', issue_id: 201 },
-  ],
-  snoozed_threads: [],
-  snoozed_count: 0,
-}
 
 function renderRollPage() {
   return render(
@@ -132,17 +112,21 @@ function openCandidates() {
 beforeEach(() => {
   vi.clearAllMocks()
   writeRollSnoozes([])
-  mockedUseRollDieState.mockReturnValue({ data: undefined })
-  mockedUseRollEligibleIssueIds.mockReturnValue({ data: undefined })
-  mockedUseRollIssueCards.mockReturnValue({ data: undefined })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: bootstrap,
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
+  mockedUseRollDieState.mockReturnValue({
+    data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
   })
-  mockedUseBugReportRestore.mockReturnValue({
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: { die: 6, thread_ids: [1, 2], issue_ids: [101, 201], pool_reason: 'ready', graph_status: 'ok' },
+  })
+  mockedUseRollIssueCards.mockReturnValue({
+    data: {
+      items: [
+        { issue_id: 101, thread_id: 1, thread_title: 'Saga', issue_number: '1', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null },
+        { issue_id: 201, thread_id: 2, thread_title: 'X-Men', issue_number: '1', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null },
+      ],
+    },
+  })
+    mockedUseBugReportRestore.mockReturnValue({
     setRestoreAction: vi.fn(),
     clearRestoreAction: vi.fn(),
     restoreLastView: vi.fn(),
@@ -167,7 +151,7 @@ beforeEach(() => {
   vi.mocked(useResetDice).mockReturnValue(cast<ReturnType<typeof useResetDice>>({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }))
 })
 
-it('renders the bounded bootstrap pool without Collections state', () => {
+it('renders the bounded scoped pool without Collections state', () => {
   renderRollPage()
 
   expect(screen.getByText('Roll')).toBeInTheDocument()
@@ -196,30 +180,17 @@ it('renders the scoped eligible order and passes browser snoozes to the resource
 })
 
 it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)', () => {
-  mockedUseRollBootstrap.mockReturnValue({
-    data: {
-      ...bootstrap,
-      current_die: 20,
-      roll_pool: [
-        { id: 1, title: 'Saga' },
-        { id: 2, title: 'X-Men' },
-        { id: 3, title: 'Runaways' },
-        { id: 4, title: 'Ultimate Spider-Man' },
-      ],
-    },
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
   mockedUseRollDieState.mockReturnValue({
     data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+  })
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: { die: 2, thread_ids: [1, 2], issue_ids: [101, 201], pool_reason: 'ready', graph_status: 'ok' },
   })
 
   renderRollPage()
 
-  // Scoped die 2 bounds the visible pool even though bootstrap reports d20,
-  // and both rendered dice use the scoped sides.
+  // Scoped die 2 bounds the visible pool and both rendered dice use the
+  // scoped sides.
   openCandidates()
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
@@ -233,22 +204,7 @@ it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)
 })
 
 it('requests one scoped card batch and prefers its title and issue number (#4719)', () => {
-  mockedUseRollBootstrap.mockReturnValue({
-    data: {
-      ...bootstrap,
-      roll_pool: [{
-        id: 1,
-        title: 'Bootstrap title',
-        issue_id: 11,
-        issue_number: '1',
-      }],
-    },
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
-  mockedUseRollEligibleIssueIds.mockReturnValue({
+    mockedUseRollEligibleIssueIds.mockReturnValue({
     data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready' },
   })
   mockedUseRollIssueCards.mockReturnValue({
@@ -277,43 +233,22 @@ it('requests one scoped card batch and prefers its title and issue number (#4719
   ).not.toBeInTheDocument()
 })
 
-it('prefers the scoped pool reason over bootstrap for the empty-pool copy (#4719)', () => {
-  mockedUseRollBootstrap.mockReturnValue({
-    data: {
-      ...bootstrap,
-      roll_pool: [],
-      pool_reason: 'all_blocked',
-    },
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
-  mockedUseRollEligibleIssueIds.mockReturnValue({
+it('renders the scoped pool reason for the empty-pool copy (#4719)', () => {
+    mockedUseRollEligibleIssueIds.mockReturnValue({
     data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: 'all_completed' },
   })
   mockedUseRollIssueCards.mockReturnValue({ data: { items: [] } })
 
   renderRollPage()
 
-  // An explicitly empty scoped result means zero eligible faces, not a
-  // bootstrap fallback, and the scoped reason owns the empty-pool copy.
+  // An explicitly empty scoped result means zero eligible faces, and the
+  // scoped reason owns the empty-pool copy.
   expect(screen.getByText('Every series is completed')).toBeInTheDocument()
   expect(screen.queryByText(/waiting on earlier issues/i)).not.toBeInTheDocument()
 })
 
 it('ignores retired diagnostic reports while retaining the active pool (#4441)', () => {
-  mockedUseRollBootstrap.mockReturnValue({
-    data: {
-      ...bootstrap,
-      pool_reason: 'all_blocked',
-    },
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
-
+  
   renderRollPage()
 
   expect(screen.queryByText('287 series waiting for earlier issues')).not.toBeInTheDocument()
@@ -323,7 +258,7 @@ it('ignores retired diagnostic reports while retaining the active pool (#4441)',
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
 })
 
-it('opens the unified exact-issue action surface from a bootstrap pool item', async () => {
+it('opens the unified exact-issue action surface from a pool item', async () => {
   const user = userEvent.setup()
   renderRollPage()
 
@@ -363,16 +298,9 @@ it('loads every active override page only after the modal opens', async () => {
   expect(await screen.findByRole('option', { name: 'Second Choice' })).toBeInTheDocument()
 })
 
-it('uses the scoped die in the die-selection modal when bootstrap differs (#4719)', async () => {
+it('uses the scoped die in the die-selection modal (#4719)', async () => {
   const user = userEvent.setup()
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { ...bootstrap, current_die: 8 },
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
-  mockedUseRollDieState.mockReturnValue({
+    mockedUseRollDieState.mockReturnValue({
     data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
     isError: false,
   })
@@ -388,16 +316,8 @@ it('uses the scoped die in the die-selection modal when bootstrap differs (#4719
 
 it('keeps the last committed die after a scoped refetch error, never a fabricated d6 (#6029)', async () => {
   const user = userEvent.setup()
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { ...bootstrap, current_die: 8 },
-    refetch: vi.fn().mockResolvedValue(bootstrap),
-    isPending: false,
-    isError: false,
-    error: null,
-  })
-  // TanStack retains the last committed die (writes seed it) alongside
-  // isError on a failed refetch. The page shows that die, not d6, and never
-  // the retired bootstrap die.
+    // TanStack retains the last committed die (writes seed it) alongside
+  // isError on a failed refetch. The page shows that die, not a fabricated d6.
   mockedUseRollDieState.mockReturnValue({
     data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
     isError: true,
@@ -423,30 +343,29 @@ it('names the mobile die control for the event-derived die without an Auto mode 
   expect(within(dieModal).queryByRole('button', { name: /^auto$/i })).not.toBeInTheDocument()
 })
 
-it('shows a retry action when bootstrap loading fails', async () => {
+it('shows a retry action when the scoped Roll load fails', async () => {
   const user = userEvent.setup()
-  const refetch = vi.fn()
-  mockedUseRollBootstrap.mockReturnValue({
-    data: null,
-    refetch,
-    isPending: false,
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
+  mockedUseRollDieState.mockReturnValue({ data: undefined })
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: undefined,
     isError: true,
-    error: new Error('bootstrap unavailable'),
+    error: new Error('pool unavailable'),
+    isFetching: false,
+    failureCount: 1,
   })
 
   renderRollPage()
   expect(screen.getByText('Session Error')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Retry' }))
-  expect(refetch).toHaveBeenCalled()
+  expect(invalidate).toHaveBeenCalledWith(
+    { queryKey: queryKeys.roll.eligibleIssueIdsAll() },
+    { throwOnError: true },
+  )
+  invalidate.mockRestore()
 })
 
-/**
- * Wire Roll's reset action to the real mutation, transport and query cache.
- * A browser-only snooze cookie and a non-d6 die are present; bootstrap still
- * reports zero snoozes. `emptyPool` seeds the scoped pool as fully hidden by
- * that cookie so the zero-choice CTA is the visible recovery path.
- */
 async function setupRealResetHarness(emptyPool: boolean) {
   let currentDie = 20
   const rollClient = createHttpClientStub()
@@ -470,11 +389,23 @@ async function setupRealResetHarness(emptyPool: boolean) {
     })),
     eligibleIssueIds: vi.fn(async (_snoozed: readonly number[] = []) => ({
       die: currentDie,
-      issue_ids: readRollSnoozes().length === 0 ? [101] : [],
-      thread_ids: readRollSnoozes().length === 0 ? [1] : [],
+      issue_ids: [101],
+      thread_ids: [1],
       pool_reason: 'ready' as const,
+      graph_status: 'ok' as const,
     })),
-    issueCards: vi.fn(async () => ({ items: [] })),
+    issueCards: vi.fn(async (issueIds: readonly number[]) => ({
+      items: issueIds.map((issueId) => ({
+        issue_id: issueId,
+        thread_id: issueId / 100,
+        thread_title: issueId === 101 ? 'Saga' : `Series ${issueId}`,
+        issue_number: '1',
+        has_confirmed_identity: false,
+        mapping_state: 'unmapped',
+        status: 'unread',
+      })),
+    })),
+    switchPrerequisite: vi.fn(),
   }
   const realRollHooks = await vi.importActual<typeof import('../hooks/useRoll')>('../hooks/useRoll')
   const realResources = await vi.importActual<typeof import('../hooks/useRollResources')>(
@@ -491,23 +422,9 @@ async function setupRealResetHarness(emptyPool: boolean) {
 
   const rollMutate = vi.fn()
   const rateMutate = vi.fn()
-  const bootstrapRefetch = vi.fn().mockResolvedValue(bootstrap)
   vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: rollMutate, isPending: false }))
   vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: rateMutate, isPending: false }))
-  mockedUseRollBootstrap.mockReturnValue({
-    data: {
-      ...bootstrap,
-      current_die: 20,
-      roll_pool: [{ id: 1, title: 'Saga', issue_id: 101 }],
-      snoozed_threads: [],
-      snoozed_count: 0,
-    },
-    refetch: bootstrapRefetch,
-    isPending: false,
-    isError: false,
-    error: null,
-  })
-  queryClient.setQueryData(queryKeys.roll.dieState(), {
+    queryClient.setQueryData(queryKeys.roll.dieState(), {
     die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null,
   })
   if (emptyPool) {
@@ -515,7 +432,7 @@ async function setupRealResetHarness(emptyPool: boolean) {
       die: 20, issue_ids: [], thread_ids: [], pool_reason: 'ready',
     })
   }
-  return { rollClient, resourcesApi, rollMutate, rateMutate, bootstrapRefetch }
+  return { rollClient, resourcesApi, rollMutate, rateMutate }
 }
 
 function expectRealResetEffects(
@@ -530,7 +447,6 @@ function expectRealResetEffects(
   expect(harness.resourcesApi.eligibleIssueIds).toHaveBeenCalled()
   expect(harness.rollMutate).not.toHaveBeenCalled()
   expect(harness.rateMutate).not.toHaveBeenCalled()
-  expect(harness.bootstrapRefetch).not.toHaveBeenCalled()
 }
 
 it('recovers the real reset flow from browser-only snoozes at zero choice without reading, rating or rewriting history', async () => {
@@ -545,7 +461,9 @@ it('recovers the real reset flow from browser-only snoozes at zero choice withou
 
   fireEvent.click(resetButton)
 
-  await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).toBeInTheDocument())
+  await waitFor(() =>
+    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Candidates \(1\)/),
+  )
   openCandidates()
   await waitFor(() => expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument())
   expect(screen.getByRole('button', { name: /current die d6/i })).toBeInTheDocument()
@@ -556,6 +474,9 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
   const harness = await setupRealResetHarness(false)
 
   renderRollPage()
+  await waitFor(() =>
+    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Candidates \(1\)/),
+  )
   openCandidates()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.queryByText('Every series is snoozed')).not.toBeInTheDocument()

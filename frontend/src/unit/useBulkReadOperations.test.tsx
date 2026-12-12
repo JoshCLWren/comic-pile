@@ -202,7 +202,6 @@ describe('useBulkReadOperations', () => {
     await act(async () => { await result.current.undo(42, 16) })
     expect(resetSpy).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     for (const key of [
-      queryKeys.roll.bootstrap(),
       queryKeys.activity.all,
       queryKeys.customCBLs.all,
       queryKeys.readingPlans.all,

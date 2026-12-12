@@ -13,6 +13,7 @@ import type {
   ThreadListResponse,
   ThreadPatchPayload,
   ThreadQueryParams,
+  ThreadSummaryBatchResponse,
 } from '../types'
 
 /** Named query contract for completed/excluded collection list bindings. */
@@ -67,6 +68,17 @@ export function createThreadsApi(client: HttpClient) {
       return response
     },
     get: (id: number) => client.get<Thread>(`/v2/threads/${id}`),
+    /**
+     * Resolve owner-scoped thread summaries (id, title and representative
+     * cover) for an exact set of thread IDs in one bounded batch read
+     * (#6684). Used by the Roll snooze shelf instead of scanning a full
+     * Queue page; unowned or missing IDs are simply omitted.
+     */
+    batchGetSummaries: (threadIds: number[]) =>
+      client.post<ThreadSummaryBatchResponse, { thread_ids: number[] }>(
+        '/v2/threads:batchGet',
+        { thread_ids: threadIds },
+      ),
     create: (data: ThreadCreatePayload) => client.post<Thread, ThreadCreatePayload>('/v2/threads', data),
     /**
      * AIP-134 partial update on the canonical v2 Thread resource. The field mask

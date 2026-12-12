@@ -10,12 +10,12 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/roll'
 import { RollStage } from '../pages/RollPage/components/RollStage'
 
 const CSS = readFileSync(resolve(__dirname, '../roll-stage.css'), 'utf8')
 
-const pool: RollBootstrapThread[] = [{ id: 1, title: 'Alpha', issue_id: 100 }]
+const pool: RollPoolThread[] = [{ id: 1, title: 'Alpha', issue_id: 100 }]
 
 function renderStage(isRolling: boolean, onRoll?: () => void) {
   return render(

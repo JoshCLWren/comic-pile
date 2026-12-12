@@ -95,8 +95,9 @@ describe('auxiliary route network budgets', () => {
     expect(app.currentPath()).toBe('/')
     const ownRows = app.rows().filter(row => !isPeerRollRow(row))
     // #6497 retired the bootstrap session-initialization POST, so the
-    // redirect no longer pays the CSRF fetch that mutating write triggered;
-    // only the shared shell read remains.
-    expect(ownRows).toEqual([...AUTHENTICATED_SHELL])
+    // redirect no longer pays the CSRF fetch that mutating write triggered.
+    // The Roll page then mounts its reading-mode launcher, which issues the
+    // one bounded reading-mode read alongside the shared shell read.
+    expect(ownRows).toEqual([...AUTHENTICATED_SHELL, 'GET /api/v2/reading-mode x1'])
   })
 })
