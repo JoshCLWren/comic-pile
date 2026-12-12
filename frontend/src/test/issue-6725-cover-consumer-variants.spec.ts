@@ -93,6 +93,10 @@ async function mockSurfaceApis(
       return json({ activities: rows, events: rows, items: rows, next_page_token: null, next_cursor: null })
     }
     if (options.threads && path.endsWith('/v2/threads') && request.method() === 'GET') {
+      const collection = new URL(request.url()).searchParams.get('collection')
+      if (collection === 'completed' || collection === 'excluded') {
+        return json({ threads: [], active_count: 0, next_page_token: null, filtered_count: 0 })
+      }
       return json({
         threads: [
           {
