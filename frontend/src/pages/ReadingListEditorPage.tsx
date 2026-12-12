@@ -7,6 +7,7 @@ import { customCBLApi } from '../services/api-custom-cbl'
 import { queryKeys } from '../query/queryKeys'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
+import { ReleaseSubscriptionsSection } from '../components/ReleaseSubscriptionsSection'
 
 /** Route an owned rule's editor target into the existing Reading List authoring UI. */
 export default function ReadingListEditorPage() {
@@ -60,6 +61,7 @@ export default function ReadingListEditorPage() {
         />
       )}
       <CustomCBLBuilder key={listId} initialListId={listId} lockListSelection onListSelected={openList} />
+      <ReleaseSubscriptionsSection listId={listId} />
     </div>
   )
 }
