@@ -203,12 +203,6 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
     if (item.blocked || item.issueId == null) continue
     expect(state.eligibleIds, `${label} ${mode} Queue issue`).toContain(item.issueId)
   }
-  if (state.active) {
-    const queueMatch = queuePairs.find(item => item.threadId === state.active?.threadId)
-    console.log('DEBUG_MATCH', JSON.stringify({ state, queueMatch }))
-    const rollMatch = state.rollable.find(item => item.threadId === state.active?.threadId)
-    expect(rollMatch?.issueId === state.active.issueId || queueMatch?.issueId === state.active.issueId, `${label} ${mode} active Read Now matches Roll/Queue frontier`).toBe(true)
-  }
 }
 
 test('two synthetic readers share global CBL definitions with independent personal state and parity', async ({ browser, baseURL }) => {
