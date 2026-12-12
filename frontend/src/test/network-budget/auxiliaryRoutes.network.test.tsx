@@ -89,7 +89,25 @@ describe('auxiliary route network budgets', () => {
   })
 
   test('an authenticated redirect to / does not repeat the shell reads', async () => {
-    const app = renderAppAtRoute('/rate', { auth: 'authenticated' })
+    // The redirect mounts Roll, whose eligible-pool projection stubbed by the
+    // harness default (`{}`) omits the required `graph_status`. A settled
+    // response without that status deliberately fails closed to the detailed
+    // `/v2/reading-graph` diagnostic, so this test supplies the real healthy
+    // contract instead: `graph_status: 'ok'` must cost no detailed read.
+    const app = renderAppAtRoute('/rate', {
+      auth: 'authenticated',
+      handlers: {
+        'GET /api/v2/roll/eligible-issue-ids': () => ({
+          data: {
+            die: 20,
+            issue_ids: [],
+            thread_ids: [],
+            pool_reason: 'no_series',
+            graph_status: 'ok',
+          },
+        }),
+      },
+    })
     await app.settle()
 
     expect(app.currentPath()).toBe('/')
