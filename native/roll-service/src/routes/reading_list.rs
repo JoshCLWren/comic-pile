@@ -38,6 +38,19 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/reader",
             get(reading_list::read_reading_list),
         )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonment-previews",
+            post(reading_abandonment::preview_abandonment),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments",
+            get(reading_abandonment::list_abandonments)
+                .post(reading_abandonment::commit_abandonment),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+            delete(reading_abandonment::restore_abandonment),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -67,5 +80,17 @@ where
         .route(
             "/api/v2/reading-lists/{list_id}/reader",
             get(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonment-previews",
+            post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments",
+            get(native_dispatch.clone()).post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+            delete(native_dispatch.clone()),
         )
 }
