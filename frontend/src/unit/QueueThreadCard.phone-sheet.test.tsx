@@ -81,17 +81,24 @@ describe('QueueThreadCard phone issue sheet (#6643)', () => {
     expect(window.history.back).not.toHaveBeenCalled()
   })
 
-  it('keeps the inline section on desktop instead of opening a sheet', async () => {
+  it('opens the same exact-issue detail as a right-side drawer on desktop', async () => {
     responsive.isMobile = false
     responsive.isDesktop = true
     const user = userEvent.setup()
     renderCard(createMockThread())
+    const opener = screen.getByRole('button', { name: 'Read & Rate' })
 
-    await user.click(screen.getByRole('button', { name: 'Read & Rate' }))
+    await user.click(opener)
+
+    const drawer = screen.getByTestId('queue-issue-sheet')
+    expect(drawer).toHaveAttribute('role', 'dialog')
+    expect(screen.getByTestId('mock-queue-next-issue')).toHaveTextContent('Exact issue lookup for 1')
+    expect(screen.queryByRole('region', { name: /Exact issue actions/ })).not.toBeInTheDocument()
+    expect(window.history.pushState).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Close modal' }))
 
     expect(screen.queryByTestId('queue-issue-sheet')).not.toBeInTheDocument()
-    expect(screen.getByRole('region', { name: /Exact issue actions/ })).toBeInTheDocument()
-    expect(screen.getByTestId('mock-queue-next-issue')).toBeInTheDocument()
-    expect(window.history.pushState).not.toHaveBeenCalled()
+    expect(opener).toHaveFocus()
   })
 })

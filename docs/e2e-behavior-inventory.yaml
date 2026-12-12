@@ -530,3 +530,12 @@ behaviors:
     status: covered
     specs: ["issue-6643-queue-phone-sheet.spec.ts"]
     mobile: "The gallery stays the browsing surface behind a standard bottom sheet"
+
+  # Queue desktop exact-issue drawer (#6665).
+  - id: QUEUE-SHEET-002
+    area: queue
+    behavior: "At 1440px the Queue row opens its exact owned issue in the same shared detail docked as a right-side drawer with its exact title, and closing restores focus on the initiating row control without a route or API change"
+    priority: P1
+    status: covered
+    specs: ["issue-6665-queue-desktop-drawer.spec.ts"]
+    desktop: "The drawer spans the viewport height at the right edge; the phone bottom sheet is unchanged"
