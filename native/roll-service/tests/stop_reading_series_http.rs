@@ -433,5 +433,4 @@ async fn resume_retains_shared_volume_exclusion_until_last_sibling_resumes() {
         .await,
         vec!["active".to_string()]
     );
-    let _ = (b_token, b_csrf);
 }
