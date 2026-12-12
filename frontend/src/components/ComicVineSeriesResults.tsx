@@ -1,4 +1,5 @@
 import ImageWithLoading from './ImageWithLoading'
+import { coverUrlForDisplay } from '../utils/coverImageSource'
 import type {
   ComicVineDiscoveryExplanation,
   ComicVineSeriesResult,
@@ -141,7 +142,7 @@ export default function ComicVineSeriesResults({
           <div className="flex items-start gap-3">
             {series.image_url && (
               <ImageWithLoading
-                src={series.image_url}
+                src={coverUrlForDisplay(series.image_url, 'compact') ?? ''}
                 alt=""
                 className="w-10 h-14 object-cover rounded-lg shrink-0"
               />

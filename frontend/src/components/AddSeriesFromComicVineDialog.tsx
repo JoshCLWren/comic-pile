@@ -10,8 +10,8 @@ import type {
   ComicVineImportSeriesResult,
 } from '../services/api-comicvine'
 import ImageWithLoading from './ImageWithLoading'
-// Declared before the query-effect and error-helper imports so main's concurrent
-// #3854 series-status imports stay in a separate hunk and merge cleanly (#3872).
+import { coverUrlForDisplay } from '../utils/coverImageSource'
+// Kept ahead of the query-effect imports so concurrent work stays separate (#3872).
 import { LatestRequestGuard, type LoadPhase } from '../utils/latestRequest'
 import { useToast } from '../contexts/useToast'
 import { queryClient } from '../query/queryClient'
@@ -553,7 +553,7 @@ export default function AddSeriesFromComicVineDialog({
                     <div className="flex items-start gap-3">
                       {series.image_url && (
                         <ImageWithLoading
-                          src={series.image_url}
+                          src={coverUrlForDisplay(series.image_url, 'compact') ?? ''}
                           alt=""
                           className="w-10 h-14 object-cover rounded-lg shrink-0"
                         />
@@ -608,7 +608,7 @@ export default function AddSeriesFromComicVineDialog({
               <div className="flex items-start gap-3">
                 {selectedSeries.image_url && (
                   <ImageWithLoading
-                    src={selectedSeries.image_url}
+                    src={coverUrlForDisplay(selectedSeries.image_url, 'standard') ?? ''}
                     alt=""
                     className="w-16 h-22 object-cover rounded-lg shrink-0"
                   />

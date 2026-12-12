@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import Modal from './Modal'
 import ImageWithLoading from './ImageWithLoading'
+import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { comicVineApi, normalizeComicVineVolumeId } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
@@ -133,7 +134,7 @@ export default function AddToComicPileDialog({
         <div className="flex items-start gap-3 p-3 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50">
           {imageUrl && (
             <ImageWithLoading
-              src={imageUrl}
+              src={coverUrlForDisplay(imageUrl, 'compact') ?? ''}
               alt=""
               className="w-12 h-16 object-cover rounded-lg shrink-0"
             />

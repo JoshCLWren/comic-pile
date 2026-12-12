@@ -20,6 +20,11 @@ const REAL_COVER_FIXTURES = {
   '/a/uploads/scale_medium/7/72524/5331596-5980831526-RCO00.jpg': 'rco.jpg',
   '/a/uploads/scale_medium/6/66303/4623036-gaz.jpg': 'gaz.jpg',
   '/a/uploads/scale_medium/1/15696/469519-snappercarr2.jpg': 'snappercarr.jpg',
+  // The index strip renders 44x66 thumbs, so those stored medium URLs are
+  // requested as the provider's compact variant (#6722).
+  '/a/uploads/scale_small/7/72524/5331596-5980831526-RCO00.jpg': 'rco.jpg',
+  '/a/uploads/scale_small/6/66303/4623036-gaz.jpg': 'gaz.jpg',
+  '/a/uploads/scale_small/1/15696/469519-snappercarr2.jpg': 'snappercarr.jpg',
 } as const satisfies Record<string, string>
 
 function isCoverPath(pathname: string): pathname is keyof typeof REAL_COVER_FIXTURES {
@@ -201,6 +206,7 @@ async function mockReadingLists(page: Page) {
       return json({ access_token: 'issue-6198-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) return json({ items: CARDS })
+    if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
     if (path.endsWith('/cblSources')) return json(CBL_BROWSE)
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
@@ -213,12 +219,19 @@ async function mockReadingLists(page: Page) {
       return json(detail(Number(detailMatch[1])))
     }
     if (path.endsWith('/reading-lists')) {
-      return json(OVERFLOW_LISTS.map((list) => ({
-        ...list,
-        description: null,
-        issue_count: list.id === 307 || list.id === 308 ? 2 : list.id === 309 ? 1 : 0,
-        updated_at: '2026-12-03T00:00:00Z',
-      })))
+      return json(OVERFLOW_LISTS.map((list) => {
+        const view = reader(list.id, list.mode)
+        const active = view.entries.filter((item) => !item.skipped)
+        return {
+          ...list,
+          description: null,
+          issue_count: view.entries.length,
+          active_count: active.length,
+          read_count: active.filter((item) => item.status === 'read').length,
+          preview_issue_ids: view.entries.slice(0, 5).map((item) => item.issue_id),
+          updated_at: '2026-12-03T00:00:00Z',
+        }
+      }))
     }
     if (path.endsWith('/reading-graph')) {
       return json({
@@ -246,6 +259,10 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
   for (const viewport of VIEWPORTS) {
     const context = await browser.newContext({ viewport })
     const page = await context.newPage()
+    const coverPaths: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/a/uploads/')) coverPaths.push(new URL(request.url()).pathname)
+    })
     await mockReadingLists(page)
 
     // Enter through the real toolbar destination, not a deep link.
@@ -271,6 +288,11 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await expect(gallery.getByText('Showing 7–12 of 13')).toBeVisible()
     const gotham = gallery.getByRole('link', { name: /Gotham Noir/ })
     const hellboy = gallery.getByRole('link', { name: /Hellboy Omnibus/ })
+    // Page two owns the first preview covers here; the 44x66 strip asks the
+    // provider for its compact variant, never full art.
+    await expect.poll(() => coverPaths.length).toBeGreaterThan(0)
+    expect(coverPaths.every((path) => path.includes('/scale_small/'))).toBe(true)
+    expect(coverPaths.some((path) => path.includes('/original/'))).toBe(false)
     await expect(gotham.getByText('1 / 2 read')).toBeVisible()
     await expect(gotham.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
     await expect(gotham.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '2')
