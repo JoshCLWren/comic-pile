@@ -54,6 +54,7 @@ function fakeServer() {
         issue_ids: threadIds.map((id) => id * 100),
         thread_ids: threadIds,
         pool_reason: 'ready' as const,
+        graph_status: 'ok' as const,
       }
     }),
     issueCards: vi.fn(async () => ({ items: [] })),

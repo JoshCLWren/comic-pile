@@ -181,7 +181,7 @@ it('renders the bounded bootstrap pool without Collections state', () => {
 it('renders the scoped eligible order and passes browser snoozes to the resource (#4719)', () => {
   writeRollSnoozes([99])
   mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 6, issue_ids: [201], thread_ids: [2], pool_reason: 'ready' },
+    data: { die: 6, issue_ids: [201], thread_ids: [2], pool_reason: 'ready', graph_status: 'ok' },
   })
 
   renderRollPage()
@@ -249,7 +249,7 @@ it('requests one scoped card batch and prefers its title and issue number (#4719
     error: null,
   })
   mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready' },
+    data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready', graph_status: 'ok' },
   })
   mockedUseRollIssueCards.mockReturnValue({
     data: {
@@ -513,7 +513,7 @@ async function setupRealResetHarness(emptyPool: boolean) {
   })
   if (emptyPool) {
     queryClient.setQueryData(queryKeys.roll.eligibleIssueIds([1]), {
-      die: 20, issue_ids: [], thread_ids: [], pool_reason: 'ready',
+      die: 20, issue_ids: [], thread_ids: [], pool_reason: 'ready', graph_status: 'ok',
     })
   }
   return { rollClient, resourcesApi, rollMutate, rateMutate, bootstrapRefetch }

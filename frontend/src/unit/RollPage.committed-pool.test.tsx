@@ -156,6 +156,7 @@ function committedIds(die: number) {
       thread_ids: pool.map((thread) => thread.id),
       issue_ids: pool.map((thread) => thread.id * 100),
       pool_reason: 'ready',
+      graph_status: 'ok',
     },
     isError: false,
   }

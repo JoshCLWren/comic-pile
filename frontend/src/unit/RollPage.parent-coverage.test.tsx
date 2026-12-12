@@ -1180,7 +1180,7 @@ describe('RollPage parent handlers', () => {
       isError: false,
       error: null,
     }
-    eligibleHook.value = { data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready' } }
+    eligibleHook.value = { data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready', graph_status: 'ok' } }
     const coverUrl = 'https://images.example/pending-issue.jpg'
     // A restored offer outside the eligible batch reuses the cover another
     // surface already cached; it must not issue a second issue-card request.
