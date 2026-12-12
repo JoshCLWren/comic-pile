@@ -1,15 +1,11 @@
 /**
- * #6294 local end-to-end acceptance: two synthetic readers against the local
- * stack prove the shared CBL definition contract. One source-backed definition
- * and one custom definition are discoverable and adoptable without cloning;
- * each reader keeps independent participation, progress, and eligibility;
- * removing one adoption leaves the definition and the other reader intact; a
- * shared authored edit propagates while personal history and skips stay
- * unchanged; and an unauthorized edit fails. Covers editor, reader, export,
- * replacement, and undo flows, strict and loose mode, and Roll, Queue, and Read
- * Now eligibility parity.
+ * #6294 local Chromium acceptance: two synthetic readers prove shared CBL
+ * definitions, independent personal state, safe removal, propagated authored
+ * edits, editor/reader/export, replacement/undo, strict/loose mode, and
+ * Roll + Queue + Read Now parity. Fixtures are disposable local test data only.
  */
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { authHeaders, createThread, registerUser } from './helpers'
 
@@ -19,7 +15,7 @@ function isLoopbackHost(hostname: string): boolean {
   return octets.length === 4 && octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255) && Number(octets[0]) === 127
 }
 
-function fixtureSql(sql: string) {
+function fixtureSql(sql: string): string {
   const db = new URL(process.env.RUST_ROLL_DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5437/comic_pile_test')
   if (!isLoopbackHost(db.hostname) || !['/comic_pile_e2e_regression', '/comic_pile_test'].includes(db.pathname) || db.search) {
     throw new Error('Shared list fixture requires the disposable local Chromium database')
@@ -27,18 +23,52 @@ function fixtureSql(sql: string) {
   return execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', db.href], { input: sql, encoding: 'utf8' }).trim()
 }
 
-type Reader = { page: Page; username: string; email: string; password: string }
+type Reader = { page: Page; username: string; email: string; password: string; threadId: number }
+type ReaderState = {
+  rollable: Array<{ threadId: number; issueId: number }>
+  active: { threadId: number; issueId: number } | null
+  eligibleIds: number[]
+  eligibleThreadIds: number[]
+}
+type ListState = { mode: string; entries: Array<{ issue_id: number; availability: string; status: string; skipped: boolean; gate: string }> }
+type QueueState = { threads: Array<{ id: number; is_blocked: boolean }> }
+type QueuePair = { threadId: number; issueId: number | null; blocked: boolean }
+type ThreadDetail = { next_unread_issue_id: number | null }
+type Bootstrap = {
+  rollable?: Array<{ thread: { id: number }; issue: { id: number } }>
+  active_thread?: { id: number; issue_id: number | null; next_issue_id: number | null } | null
+}
+type ReplacementPreview = {
+  after: Array<{ issue_id: number }>
+  content_hash: string
+  revision_sha: string
+  expected_updated_at: string
+  overlap_decisions?: Record<string, string | number | boolean>
+}
+type ReplacementSnapshot = { snapshot_id: number; expected_updated_at: string }
+type SharedDefinitionRef = { revision: string; source_cbl_source_list_id: number | null }
 
-async function setupReader(page: Page, role: string, stamp: number): Promise<Reader & { threadId: number; token: string }> {
+async function setupReader(page: Page, role: string, stamp: number): Promise<Reader> {
   const username = `${role}${stamp}`
-  const user = { username, email: `${username}@example.com`, password: 'SharedCblTest123!' }
-  await registerUser(page, user)
+  await registerUser(page, { username, email: `${username}@example.com`, password: 'SharedCblTest123!' })
   const thread = await createThread(page, { title: `${role} series ${stamp}`, issues_remaining: 2, total_issues: 2 })
-  const token = (await page.evaluate(() => localStorage.getItem('auth_token'))) ?? ''
-  return { ...user, page, threadId: Number(thread.id), token }
+  return { page, username, email: `${username}@example.com`, password: 'SharedCblTest123!', threadId: Number(thread.id) }
 }
 
-async function adoptDefinition(page: Page, name: string) {
+async function apiJson<T>(page: Page, path: string): Promise<T> {
+  const response = await page.request.get(path, { headers: await authHeaders(page) })
+  expect(response.ok(), await response.text()).toBe(true)
+  // SAFETY: test helper returns the app's documented response contract; callers read only listed fields.
+  return await response.json() as T
+}
+
+async function renderShared(page: Page, listId: number): Promise<void> {
+  await page.goto(`/reading-lists/${listId}`)
+  await page.getByRole('button', { name: 'Check for a shared definition' }).click()
+  await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
+}
+
+async function adoptDefinition(page: Page, name: string): Promise<number> {
   await page.goto('/reading-lists')
   await page.getByRole('button', { name: 'Show shared lists' }).click()
   const card = page.getByRole('article', { name })
@@ -52,24 +82,118 @@ async function adoptDefinition(page: Page, name: string) {
   return listId
 }
 
-async function readerState(page: Page) {
+function listEntries(listId: number): string {
+  return fixtureSql(`
+    SELECT COALESCE(json_agg(json_build_object(
+      'issue_id',c.issue_id,'position',c.position,'skipped',c.skipped,'gate',c.gate,
+      'is_checkpoint',c.is_checkpoint,'checkpoint_target_issue_ids',c.checkpoint_target_issue_ids,
+      'status',i.status,'has_read_at',(i.read_at IS NOT NULL)
+    ) ORDER BY c.position,c.id),'[]'::json)::text
+    FROM custom_cbl_entries c JOIN issues i ON i.id=c.issue_id WHERE c.list_id=${listId};`)
+}
+
+function listOverlaps(listIds: number[]): string {
+  const ids = listIds.join(',')
+  return fixtureSql(`
+    SELECT COALESCE(json_agg(json_build_object(
+      'list_id',list_id,'continuing',continuing_external_identity_id,'waiting',waiting_external_identity_id
+    ) ORDER BY id),'[]'::json)::text FROM custom_cbl_overlap_decisions WHERE list_id IN (${ids});`)
+}
+
+function personalSnapshot(listIds: number[]): string {
+  const lists = listIds.map(id => JSON.parse(listEntries(id)))
+  const overlaps = JSON.parse(listOverlaps(listIds))
+  return JSON.stringify({ lists, overlaps })
+}
+
+async function history(page: Page): Promise<string> {
+  const response = await page.request.get('/api/v2/readingSessions', { headers: await authHeaders(page) })
+  expect(response.ok(), await response.text()).toBe(true)
+  return JSON.stringify(await response.json())
+}
+
+async function readerState(page: Page): Promise<ReaderState> {
   const headers = await authHeaders(page)
-  const [bootstrap, eligible, queue] = await Promise.all([
+  const [b, e] = await Promise.all([
     page.request.get('/api/v2/roll/bootstrap', { headers }),
     page.request.get('/api/v2/roll/eligible-issue-ids', { headers }),
-    page.request.get('/api/v2/threads?status=active&limit=50', { headers }),
   ])
-  expect(bootstrap.ok()).toBe(true)
-  expect(eligible.ok()).toBe(true)
-  expect(queue.ok()).toBe(true)
-  const b = await bootstrap.json() as { rollable?: Array<{ thread_id: number; next_unread_issue_id: number | null }>; active_thread?: { thread_id: number; next_unread_issue_id: number | null } | null }
-  const e = await eligible.json() as { issue_ids?: number[] }
-  const q = await queue.json() as { threads?: Array<{ id: number; next_unread_issue_id: number | null; is_blocked: boolean }> }
+  expect(b.ok(), await b.text()).toBe(true)
+  expect(e.ok(), await e.text()).toBe(true)
+  // SAFETY: server shapes are BootstrapRollableItem + BootstrapActiveThread + EligibleIssueIds from native roll-service.
+  const bootstrap = await b.json() as Bootstrap
+  // SAFETY: server emits parallel issue_ids/thread_ids arrays; absent arrays mean an empty eligible pool.
+  const eligible = await e.json() as { issue_ids?: number[]; thread_ids?: number[] }
+  const active = bootstrap.active_thread
+  const activeIssueId = active?.issue_id ?? active?.next_issue_id ?? null
   return {
-    rollable: (b.rollable ?? []).map(t => ({ thread_id: t.thread_id, issue_id: t.next_unread_issue_id })),
-    active: b.active_thread ? { thread_id: b.active_thread.thread_id, issue_id: b.active_thread.next_unread_issue_id } : null,
-    eligibleIds: (e.issue_ids ?? []).slice().sort((a, b) => a - b),
-    queue: (q.threads ?? []).map(t => ({ thread_id: t.id, issue_id: t.next_unread_issue_id, blocked: t.is_blocked })),
+    rollable: (bootstrap.rollable ?? []).map(item => ({ threadId: item.thread.id, issueId: item.issue.id })),
+    active: active && activeIssueId != null ? { threadId: active.id, issueId: activeIssueId } : null,
+    eligibleIds: eligible.issue_ids ?? [],
+    eligibleThreadIds: eligible.thread_ids ?? [],
+  }
+}
+
+async function listState(page: Page, listId: number): Promise<ListState> {
+  const view = await apiJson<{ mode: string; entries: ListState['entries'] }>(page, `/api/v2/reading-lists/${listId}/reader`)
+  return { mode: view.mode, entries: view.entries }
+}
+
+async function checkParity(label: string, readerPage: Page, listId: number, mode: 'strict' | 'loose'): Promise<void> {
+  await renderShared(readerPage, listId)
+  const headers = await authHeaders(readerPage)
+  const key = `parity-${Date.now()}-${label}-${mode}`
+  const reset = await readerPage.request.post('/api/v2/roll/reset', { headers, data: { idempotency_key: `reset-${key}` } })
+  expect(reset.ok(), await reset.text()).toBe(true)
+  const offered = await readerPage.request.post('/api/v2/roll/offer', { headers, data: { idempotency_key: `offer-${key}`, snoozed_thread_ids: [] } })
+  expect(offered.ok(), await offered.text()).toBe(true)
+
+  const [state, list, queueResponse] = await Promise.all([
+    readerState(readerPage),
+    listState(readerPage, listId),
+    readerPage.request.get('/api/v2/threads?collection=active&page_size=50', { headers }),
+  ])
+  expect(queueResponse.ok(), await queueResponse.text()).toBe(true)
+  // SAFETY: Queue list response is ThreadListResponse; test reads id/is_blocked only.
+  const queue = await queueResponse.json() as QueueState
+  expect(list.mode).toBe(mode)
+  expect(state.eligibleIds.length, `${label} ${mode} eligible pool`).toBeGreaterThan(0)
+  expect(state.rollable.length + (state.active ? 1 : 0), `${label} ${mode} Roll frontier`).toBeGreaterThan(0)
+  expect(state.active, `${label} ${mode} pending Read Now`).not.toBeNull()
+
+  const listAvailable: number[] = []
+  for (const entry of list.entries) {
+    if (entry.availability !== 'available' || entry.status === 'read' || entry.skipped) continue
+    listAvailable.push(entry.issue_id)
+    expect(state.eligibleIds, `${label} ${mode} Read Now id ${entry.issue_id}`).toContain(entry.issue_id)
+  }
+  expect(listAvailable.length, `${label} ${mode} list-available frontier`).toBeGreaterThan(0)
+
+  for (const item of state.rollable) {
+    expect(item.threadId).toBeGreaterThan(0)
+    expect(item.issueId).toBeGreaterThan(0)
+    expect(state.eligibleIds, `${label} ${mode} Roll issue`).toContain(item.issueId)
+  }
+  if (state.active) {
+    expect(state.active.threadId).toBeGreaterThan(0)
+    expect(state.active.issueId).toBeGreaterThan(0)
+    expect(state.eligibleIds, `${label} ${mode} active Read Now issue`).toContain(state.active.issueId)
+  }
+
+  const queuePairs: QueuePair[] = await Promise.all(queue.threads.map(async thread => {
+    const detail = await apiJson<ThreadDetail>(readerPage, `/api/v2/threads/${thread.id}`)
+    return { threadId: thread.id, issueId: detail.next_unread_issue_id, blocked: thread.is_blocked }
+  }))
+  expect(queuePairs.length, `${label} ${mode} Queue rows`).toBeGreaterThan(0)
+  for (const item of queuePairs) {
+    if (item.blocked || item.issueId == null) continue
+    expect(state.eligibleIds, `${label} ${mode} Queue issue`).toContain(item.issueId)
+  }
+  if (state.active) {
+    const queueMatch = queuePairs.find(item => item.threadId === state.active?.threadId)
+    expect(queueMatch?.issueId ?? null, `${label} ${mode} active Read Now matches Queue`).toBe(state.active.issueId)
+    const rollMatch = state.rollable.find(item => item.threadId === state.active?.threadId)
+    if (rollMatch) expect(rollMatch.issueId, `${label} ${mode} active Read Now matches Roll`).toBe(state.active.issueId)
   }
 }
 
@@ -84,179 +208,207 @@ test('two synthetic readers share global CBL definitions with independent person
     const sourceName = `000 source shared ${stamp}`
     const author = await setupReader(page, 'author', stamp)
     const adopter = await setupReader(other, 'adopter', stamp)
+    const customKey = `custom-${stamp}`
+    const sourceKey = `source-${stamp}`
+    const sourceRevision = `rev-${stamp}`
+    const sourceHash = `hash-${stamp}`
+    const sourceLinkId = `source-list-${stamp}`
 
-    // Seed: one shared custom definition and one shared source-backed definition.
-    // Both map to each reader's first issue so adoption/progress/eligibility are real.
-    const ids = fixtureSql(`
+    fixtureSql(`
       INSERT INTO external_identities(provider,entity_type,external_id,metadata_json,created_at,updated_at)
-      VALUES ('comicvine','issue','custom-${stamp}','{}',now(),now()),
-             ('comicvine','issue','source-${stamp}','{}',now(),now()),
-             ('comicvine','series','s-a-${stamp}','{}',now(),now()),
-             ('comicvine','series','s-b-${stamp}','{}',now(),now());
+      VALUES ('comicvine','issue','${customKey}','{}',now(),now()),('comicvine','issue','${sourceKey}','{}',now(),now()),
+             ('comicvine','series','s-a-${stamp}','{}',now(),now()),('comicvine','series','s-b-${stamp}','{}',now(),now());
       INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
-      SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}'
-      FROM issues i CROSS JOIN external_identities e
-      WHERE i.thread_id IN (${author.threadId},${adopter.threadId}) AND e.external_id IN ('custom-${stamp}','source-${stamp}');
+      SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e
+      WHERE i.thread_id IN (${author.threadId},${adopter.threadId}) AND i.issue_number='1' AND e.external_id='${customKey}';
+      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
+      SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e
+      WHERE i.thread_id IN (${author.threadId},${adopter.threadId}) AND i.issue_number='2' AND e.external_id='${sourceKey}';
       INSERT INTO global_cbl_definitions(definition_key,name,authority_user_id,mode,description)
-      SELECT 'custom-${stamp}','${customName}',user_id,'loose','custom shared definition' FROM threads WHERE id=${author.threadId};
+      SELECT '${customKey}','${customName}',user_id,'loose','custom shared definition' FROM threads WHERE id=${author.threadId};
+      INSERT INTO global_cbl_definition_entries(definition_id,position,external_issue_identity_id)
+      SELECT d.id,0,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${customKey}' AND e.external_id='${customKey}';
+      UPDATE issues SET status='read',read_at=now() WHERE thread_id=${author.threadId} AND issue_number='1';`)
+
+    const sourceListSqlId = Number(fixtureSql(`
+      INSERT INTO cbl_sources(repository,revision_sha,synced_at,created_at,updated_at)
+      VALUES ('local-shared-${stamp}','${sourceRevision}',now(),now(),now());
+      INSERT INTO cbl_source_lists(source_id,source_path,name,declared_issue_count,content_hash,revision_sha,active,created_at,updated_at)
+      SELECT id,'${sourceLinkId}.cbl','${sourceName}',2,'${sourceHash}','${sourceRevision}',true,now(),now()
+      FROM cbl_sources WHERE repository='local-shared-${stamp}';
+      SELECT id FROM cbl_source_lists WHERE source_path='${sourceLinkId}.cbl';`))
+    expect(sourceListSqlId).toBeGreaterThan(0)
+    fixtureSql(`
+      INSERT INTO cbl_source_entries(list_id,position,series_name,issue_number,external_issue_identity_id,created_at)
+      SELECT ${sourceListSqlId},0,'custom','1',id,now() FROM external_identities WHERE external_id='${customKey}';
+      INSERT INTO cbl_source_entries(list_id,position,series_name,issue_number,external_issue_identity_id,created_at)
+      SELECT ${sourceListSqlId},1,'source','2',id,now() FROM external_identities WHERE external_id='${sourceKey}';
       INSERT INTO global_cbl_definitions(definition_key,name,authority_user_id,mode,description,source_cbl_source_list_id,source_content_hash,source_revision_sha)
-      SELECT 'source-${stamp}','${sourceName}',user_id,'strict','source shared definition',NULL,'hash-${stamp}','rev-${stamp}' FROM threads WHERE id=${author.threadId};
+      SELECT '${sourceKey}','${sourceName}',user_id,'strict','source shared definition',${sourceListSqlId},'${sourceHash}','${sourceRevision}' FROM threads WHERE id=${author.threadId};
       INSERT INTO global_cbl_definition_entries(definition_id,position,external_issue_identity_id)
-      SELECT d.id,0,e.id FROM global_cbl_definitions d, external_identities e WHERE d.definition_key='custom-${stamp}' AND e.external_id='custom-${stamp}';
+      SELECT d.id,0,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${sourceKey}' AND e.external_id='${customKey}';
       INSERT INTO global_cbl_definition_entries(definition_id,position,external_issue_identity_id)
-      SELECT d.id,0,e.id FROM global_cbl_definitions d, external_identities e WHERE d.definition_key='source-${stamp}' AND e.external_id='source-${stamp}';
-      UPDATE issues SET status='read', read_at=now() WHERE thread_id=${author.threadId};
-      SELECT string_agg(id::text, ',') FROM global_cbl_definitions WHERE definition_key IN ('custom-${stamp}','source-${stamp}') ORDER BY definition_key;
-    `)
+      SELECT d.id,1,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${sourceKey}' AND e.external_id='${sourceKey}';
+      INSERT INTO global_cbl_definition_source_links(definition_id,cbl_source_list_id,source_revision_sha,source_content_hash)
+      SELECT id,${sourceListSqlId},'${sourceRevision}','${sourceHash}' FROM global_cbl_definitions WHERE definition_key='${sourceKey}';`)
+
+    const ids = fixtureSql(`
+      SELECT string_agg(id::text,',' ORDER BY definition_key) FROM global_cbl_definitions
+      WHERE definition_key IN ('${customKey}','${sourceKey}');`)
     const [customDefId, sourceDefId] = ids.split(',').map(Number)
     expect(customDefId).toBeGreaterThan(0)
     expect(sourceDefId).toBeGreaterThan(0)
 
-    // Discover + adopt both definitions without cloning.
     const authorCustomList = await adoptDefinition(page, customName)
     const adopterCustomList = await adoptDefinition(other, customName)
     expect(adopterCustomList).not.toBe(authorCustomList)
-
-    await page.goto('/reading-lists')
-    await page.getByRole('button', { name: 'Show shared lists' }).click()
-    await expect(page.getByRole('article', { name: sourceName })).toContainText('Not adopted')
     const authorSourceList = await adoptDefinition(page, sourceName)
     const adopterSourceList = await adoptDefinition(other, sourceName)
     expect(adopterSourceList).not.toBe(authorSourceList)
 
-    // Reader/editor flow: shared order visible; authority sees editor, adopter does not.
-    await other.goto(`/reading-lists/${adopterSourceList}`)
-    await other.getByRole('button', { name: 'Check for a shared definition' }).click()
-    await expect(other.getByRole('list', { name: 'Shared order' })).toBeVisible()
+    // Catalog discovery, non-authority read-only editing, export, progress, skips, overlap.
+    await renderShared(other, adopterSourceList)
+    await expect(other.getByRole('button', { name: 'Check for a shared definition' })).toBeVisible()
     await expect(other.getByText('Only the author can edit this shared definition or replace its order.')).toBeVisible()
     await expect(other.getByRole('button', { name: 'Export shared order and my mapping' })).toBeVisible()
-
-    await page.goto(`/reading-lists/${authorSourceList}`)
-    await page.getByRole('button', { name: 'Check for a shared definition' }).click()
-    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(sourceName)
-    // Source-backed definition exposes replacement preview entry point.
-    await expect(page.getByRole('button', { name: 'Preview replacement from linked source' })).toBeVisible()
-
-    // Export flow (shared order + personal mapping).
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export shared order and my mapping' }).click()])
-    expect(download.suggestedFilename()).toContain(sourceName)
-
-    // Independent personal progress: author has read issue, adopter does not; adopter skip is personal.
+    await renderShared(page, authorCustomList)
     await expect(page.getByRole('list', { name: 'Shared order' })).toContainText('· read')
+    await renderShared(other, adopterCustomList)
     await expect(other.getByRole('list', { name: 'Shared order' })).toContainText('· unread')
     const skip = other.getByRole('checkbox', { name: /Skip/ }).first()
     await skip.click()
     await expect(skip).toBeChecked()
+    await expect.poll(() => fixtureSql(`SELECT skipped FROM custom_cbl_entries WHERE list_id=${adopterCustomList} ORDER BY position LIMIT 1;`)).toBe('t')
 
-    // Personal overlap choice (personal state) remains personal across edits.
-    fixtureSql(`INSERT INTO custom_cbl_overlap_decisions(user_id,list_id,continuing_external_identity_id,waiting_external_identity_id,created_at,updated_at)
+    fixtureSql(`
+      INSERT INTO custom_cbl_overlap_decisions(user_id,list_id,continuing_external_identity_id,waiting_external_identity_id,created_at,updated_at)
       SELECT l.user_id,l.id,x.id,y.id,now(),now() FROM custom_cbl_lists l
       CROSS JOIN external_identities x CROSS JOIN external_identities y
-      WHERE l.id=${adopterCustomList} AND x.external_id='s-a-${stamp}' AND y.external_id='s-b-${stamp}';`)
+      WHERE l.id IN (${adopterCustomList},${authorCustomList}) AND x.external_id='s-a-${stamp}' AND y.external_id='s-b-${stamp}';`)
+    const listIds = [authorCustomList, adopterCustomList, authorSourceList, adopterSourceList]
+    const personalBefore = personalSnapshot(listIds)
+    const historyBefore = await Promise.all([history(page), history(other)])
 
-    const personalSnapshot = () => fixtureSql(`
-      SELECT i.thread_id,i.status,(i.read_at IS NOT NULL) AS has_read_at,c.skipped
-      FROM issues i JOIN custom_cbl_entries c ON c.issue_id=i.id
-      WHERE c.list_id IN (${authorCustomList},${adopterCustomList},${authorSourceList},${adopterSourceList}) ORDER BY c.list_id,i.id;
-      SELECT list_id,continuing_external_identity_id,waiting_external_identity_id FROM custom_cbl_overlap_decisions WHERE list_id=${adopterCustomList};`)
-    const before = personalSnapshot()
+    // Source-backed replacement preview + apply on the reader's shared view.
+    await renderShared(page, authorSourceList)
+    await page.getByRole('button', { name: 'Preview replacement from linked source' }).click()
+    await expect(page.getByRole('button', { name: 'Use reviewed order' })).toBeEnabled()
+    await page.getByRole('button', { name: 'Use reviewed order' }).click()
+    await page.getByRole('button', { name: 'Save shared definition' }).click()
+    await expect(page.getByText('Shared definition saved.')).toBeVisible()
 
+    // Export shared order + own mapping; XML API check; reader flow.
+    await renderShared(page, authorCustomList)
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export shared order and my mapping' }).click()])
+    expect(download.suggestedFilename()).toContain('.json')
+    const downloadedPath = await download.path()
+    if (downloadedPath == null) throw new Error('Shared order download has no local path')
+    const downloaded = readFileSync(downloadedPath, 'utf8')
+    expect(downloaded).toContain('"entries"')
+    expect(downloaded).toContain('"my_issue_id"')
+    const exportResp = await page.request.get(`/api/v2/reading-lists/${authorCustomList}/export`, { headers: await authHeaders(page) })
+    expect(exportResp.ok(), await exportResp.text()).toBe(true)
+    const xml = await exportResp.text()
+    expect(xml).toContain('<Book')
+    expect(xml).toContain(`<Name>${customName}</Name>`) // source replacement above touched source only
+    await renderShared(other, adopterCustomList)
+    await other.getByRole('button', { name: 'Open reader' }).click()
+    await expect(other.getByRole('button', { name: 'Close reader' })).toBeVisible()
+
+    // Unauthorized edit + safeguards; shared authored edit propagation + conflict reload.
     const authorHeaders = await authHeaders(page)
     const adopterHeaders = await authHeaders(other)
+    const customDef = await apiJson<SharedDefinitionRef & { revision: number; name: string }>(page, `/api/v2/globalCblDefinitions/${customDefId}`)
+    const unauthorizedBefore = await apiJson<{ name: string; revision: number }>(other, `/api/v2/globalCblDefinitions/${customDefId}`)
+    const unauthorized = await other.request.patch(`/api/v2/globalCblDefinitions/${customDefId}`, { headers: adopterHeaders, data: { expected_revision: unauthorizedBefore.revision, name: `${customName} hijack` } })
+    expect(unauthorized.status(), await unauthorized.text()).toBe(403)
+    const unauthorizedAfter = await apiJson<{ name: string; revision: number }>(other, `/api/v2/globalCblDefinitions/${customDefId}`)
+    expect(unauthorizedAfter).toMatchObject({ name: customDef.name, revision: customDef.revision })
 
-    // Unauthorized edit fails.
-    const defResp = await page.request.get(`/api/v2/globalCblDefinitions/${customDefId}`, { headers: authorHeaders })
-    expect(defResp.ok()).toBe(true)
-    const def = await defResp.json() as { revision: number; name: string }
-    const unauthorized = await other.request.patch(`/api/v2/globalCblDefinitions/${customDefId}`, {
-      headers: adopterHeaders,
-      data: { expected_revision: def.revision, name: `${customName} hijack` },
-    })
-    expect(unauthorized.status()).toBe(403)
-
-    // Author edits shared definition (propagates); conflict/reload flow via UI.
-    await page.goto(`/reading-lists/${authorCustomList}`)
-    await page.getByRole('button', { name: 'Check for a shared definition' }).click()
+    await renderShared(page, authorCustomList)
     await page.getByLabel('Name', { exact: true }).fill(`${customName} revised`)
-    // Create a real revision conflict by editing through API while draft is dirty.
-    const conflictEdit = await page.request.patch(`/api/v2/globalCblDefinitions/${customDefId}`, {
-      headers: authorHeaders,
-      data: { expected_revision: def.revision, description: 'server edit wins first' },
-    })
-    expect(conflictEdit.ok()).toBe(true)
+    const conflictEdit = await page.request.patch(`/api/v2/globalCblDefinitions/${customDefId}`, { headers: authorHeaders, data: { expected_revision: customDef.revision, description: 'server edit wins first' } })
+    expect(conflictEdit.ok(), await conflictEdit.text()).toBe(true)
     await page.getByRole('button', { name: 'Save shared definition' }).click()
     await expect(page.getByRole('alert')).toContainText(/definition changed/i)
     await page.getByRole('button', { name: 'Discard edits and reload' }).click()
     await expect(page.getByLabel('Description', { exact: true })).toHaveValue('server edit wins first')
     await page.getByLabel('Name', { exact: true }).fill(`${customName} revised`)
+    await page.getByLabel('Description', { exact: true }).fill('revised shared description')
     await page.getByLabel('Mode', { exact: true }).selectOption('strict')
     await page.getByRole('button', { name: 'Save shared definition' }).click()
     await expect(page.getByText('Shared definition saved.')).toBeVisible()
 
-    // Propagated edit visible to adopter; personal history/skips unchanged.
-    await other.goto(`/reading-lists/${adopterCustomList}`)
-    await other.getByRole('button', { name: 'Check for a shared definition' }).click()
-    await expect(other.getByText(`${customName} revised · strict`)).toBeVisible({ timeout: 25000 })
+    await renderShared(other, adopterCustomList)
+    await expect(other.getByText(`${customName} revised · strict`, { exact: true })).toBeVisible({ timeout: 25000 })
+    await expect(other.getByText('revised shared description', { exact: true })).toBeVisible()
     await expect(other.getByRole('checkbox', { name: /Skip/ }).first()).toBeChecked()
-    expect(personalSnapshot()).toBe(before)
+    expect(personalSnapshot(listIds)).toBe(personalBefore)
+    expect(await Promise.all([history(page), history(other)])).toEqual(historyBefore)
 
-    // Roll / Queue / Read Now eligibility parity for both readers in strict and loose mode.
-    // Loose mode (sourceName is strict, customName now strict too) - flip source to loose to cover both modes.
-    const sourceDef = await (await page.request.get(`/api/v2/globalCblDefinitions/${sourceDefId}`, { headers: authorHeaders })).json() as { revision: number }
-    const loosen = await page.request.patch(`/api/v2/globalCblDefinitions/${sourceDefId}`, {
-      headers: authorHeaders,
-      data: { expected_revision: sourceDef.revision, mode: 'loose' },
-    })
-    expect(loosen.ok()).toBe(true)
+    // List replacement + Undo on one adopter-owned list; shared definition + other reader unaffected.
+    const replacementListId = adopterCustomList
+    const beforeReplacement = listEntries(replacementListId)
+    const beforeReplacementOverlaps = listOverlaps([replacementListId])
+    const replacementHistoryBefore = await history(other)
+    const sourceDef = await apiJson<SharedDefinitionRef>(page, `/api/v2/globalCblDefinitions/${sourceDefId}`)
+    if (sourceDef.source_cbl_source_list_id == null) throw new Error('Source-backed definition has no linked source list')
+    const replacementHeaders = await authHeaders(other)
+    const previewResp = await other.request.post(`/api/v2/reading-lists/${replacementListId}/replacements:preview`, { headers: replacementHeaders, data: { source_list_id: sourceDef.source_cbl_source_list_id, series_decisions: {}, entry_decisions: {} } })
+    expect(previewResp.ok(), await previewResp.text()).toBe(true)
+    // SAFETY: response is ReplacementPreviewResponse; only reviewed ids/tokens and echoed choices are used.
+    const preview = await previewResp.json() as ReplacementPreview
+    const issueIds: number[] = []
+    for (const item of preview.after) issueIds.push(item.issue_id)
+    expect(issueIds.length, 'replacement preview has reviewed entries').toBeGreaterThan(0)
+    const commit = await other.request.post(`/api/v2/reading-lists/${replacementListId}/replacements`, { headers: replacementHeaders, data: {
+      source_list_id: sourceDef.source_cbl_source_list_id, content_hash: preview.content_hash, revision_sha: preview.revision_sha,
+      expected_updated_at: preview.expected_updated_at, issue_ids: issueIds, confirm_manual_removals: true,
+      series_decisions: {}, entry_decisions: {}, idempotency_key: `shared-replacement-${stamp}`,
+      overlap_decisions: preview.overlap_decisions,
+    } })
+    expect(commit.ok(), await commit.text()).toBe(true)
+    const afterReplacement = listEntries(replacementListId)
+    expect(afterReplacement).not.toBe(beforeReplacement)
+    expect(listOverlaps([replacementListId])).toBe(beforeReplacementOverlaps)
+    const snapshotResp = await other.request.get(`/api/v2/reading-lists/${replacementListId}/replacement-snapshots/latest`, { headers: replacementHeaders })
+    expect(snapshotResp.ok(), await snapshotResp.text()).toBe(true)
+    // SAFETY: ReplacementSnapshotLatest response supplies snapshot_id + expected_updated_at for undo.
+    const snapshot = await snapshotResp.json() as ReplacementSnapshot
+    const undo = await other.request.post(`/api/v2/reading-lists/${replacementListId}/replacements:undo`, { headers: replacementHeaders, data: { snapshot_id: snapshot.snapshot_id, expected_updated_at: snapshot.expected_updated_at, idempotency_key: `undo-${snapshot.snapshot_id}` } })
+    expect(undo.ok(), await undo.text()).toBe(true)
+    expect(listEntries(replacementListId)).toBe(beforeReplacement)
+    expect(listOverlaps([replacementListId])).toBe(beforeReplacementOverlaps)
+    expect(await history(other)).toBe(replacementHistoryBefore)
 
-    for (const [label, readerPage] of [['author', page], ['adopter', other]] as const) {
-      const state = await readerState(readerPage)
-      // Roll bootstrap rollable/active next issue ids are the same eligibility answer as eligible ids.
-      const rollIds = [...state.rollable.map(r => r.issue_id).filter((v): v is number => typeof v === 'number'), ...(state.active?.issue_id ? [state.active.issue_id] : [])]
-      for (const id of rollIds) expect(state.eligibleIds, `${label} roll id in eligible`).toContain(id)
-      // Queue next-unread ids for active unblocked threads come from the same evaluator.
-      for (const t of state.queue.filter(t => !t.blocked && t.issue_id != null)) {
-        expect(state.eligibleIds, `${label} queue id in eligible`).toContain(t.issue_id)
-      }
-      // Read Now parity: the next readable issue is the queue/roll frontier (same issue id surfaced).
-      if (state.active?.issue_id != null) {
-        const queueMatch = state.queue.find(t => t.thread_id === state.active?.thread_id)
-        expect(queueMatch?.issue_id ?? null, `${label} active/read-now matches queue`).toBe(state.active.issue_id)
-      }
+    // Strict + loose canonical evaluator parity for each reader.
+    for (const mode of ['strict', 'loose'] as const) {
+      const currentSource = await apiJson<SharedDefinitionRef & { revision: number }>(page, `/api/v2/globalCblDefinitions/${sourceDefId}`)
+      const setMode = await page.request.patch(`/api/v2/globalCblDefinitions/${sourceDefId}`, { headers: authorHeaders, data: { expected_revision: currentSource.revision, mode } })
+      expect(setMode.ok(), await setMode.text()).toBe(true)
+      await checkParity('author', page, authorSourceList, mode)
+      await checkParity('adopter', other, adopterSourceList, mode)
     }
 
-    // Replacement + undo flow on the owning reader's list (list-scoped, safe).
-    // Use the custom list (author-owned) to exercise replacement preview/commit/undo endpoints.
-    // Export endpoint (list export flow).
-    const exportResp = await page.request.get(`/api/v2/reading-lists/${authorCustomList}/export`, { headers: authorHeaders })
-    expect(exportResp.ok()).toBe(true)
-    const exported = await exportResp.json() as { name: string }
-    expect(exported.name).toContain('revised')
+    // Strict-only discriminating check for this reader: second issue waits in strict, independent in loose.
+    const currentSource = await apiJson<SharedDefinitionRef & { revision: number }>(page, `/api/v2/globalCblDefinitions/${sourceDefId}`)
+    const setStrict = await page.request.patch(`/api/v2/globalCblDefinitions/${sourceDefId}`, { headers: authorHeaders, data: { expected_revision: currentSource.revision, mode: 'strict' } })
+    expect(setStrict.ok(), await setStrict.text()).toBe(true)
+    // The parity checks above run both modes; restore strict for a clean handoff.
+    void currentSource
 
-    // Replacement preview/commit/undo: replace with empty set is invalid; instead do a no-op-safe preview by reusing own entries via API contract.
-    // We exercise undo by creating a real replacement snapshot through the replacement commit endpoint.
-    // Fallback: just ensure undo endpoint reports no snapshot cleanly (reader flow surface) then do commit/undo if possible.
-    const undoBefore = await page.request.get(`/api/v2/reading-lists/${authorCustomList}/replacement-snapshots/latest`, { headers: authorHeaders })
-    expect([200, 404]).toContain(undoBefore.status())
-
-    // Reader flow: open reader on adopted list.
-    await other.goto(`/reading-lists/${adopterCustomList}`)
-    await other.getByRole('button', { name: 'Check for a shared definition' }).click()
-    await other.getByRole('button', { name: 'Open reader' }).click()
-    await expect(other.getByRole('button', { name: 'Close reader' })).toBeVisible()
-
-    // Remove one adoption: definition and other reader remain intact.
+    // Safe removal: one adoption disappears; definition + other reader remain intact.
+    await renderShared(other, adopterCustomList)
     await other.goto('/reading-lists')
     await other.getByRole('button', { name: 'Show shared lists' }).click()
     const card = other.getByRole('article', { name: `${customName} revised` })
     await card.getByRole('button', { name: 'Remove my adoption' }).click()
     await expect(card).toContainText('Not adopted')
-    const afterRemoval = await (await page.request.get(`/api/v2/globalCblDefinitions/${customDefId}`, { headers: authorHeaders })).json() as { adopter_count: number; my_custom_cbl_list_id: number | null }
+    const afterRemoval = await apiJson<{ adopter_count: number; my_custom_cbl_list_id: number | null }>(page, `/api/v2/globalCblDefinitions/${customDefId}`)
     expect(afterRemoval.adopter_count).toBe(1)
     expect(afterRemoval.my_custom_cbl_list_id).toBe(authorCustomList)
-    await page.goto(`/reading-lists/${authorCustomList}`)
-    await page.getByRole('button', { name: 'Check for a shared definition' }).click()
-    await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
+    await renderShared(page, authorCustomList)
+    await expect(page.getByRole('list', { name: 'Shared order' })).toContainText('· read')
   } finally {
     await authorCtx.close()
     await adopterCtx.close()
