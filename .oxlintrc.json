@@ -95,7 +95,6 @@
         "frontend/src/unit/ComicPillar.roll-result.test.tsx",
         "frontend/src/unit/ComicPillarCoverRefresh.test.tsx",
         "frontend/src/unit/ComicPillarWrongComic.test.tsx",
-        "frontend/src/unit/ComicVineSearchDialog.discovery.test.tsx",
         "frontend/src/unit/ComicVineSearchDialog.exactIssueScope.test.tsx",
         "frontend/src/unit/ComicVineSearchDialog.test.tsx",
         "frontend/src/unit/CompactIssueCardTrigger.test.tsx",
