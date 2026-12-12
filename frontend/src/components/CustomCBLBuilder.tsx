@@ -544,12 +544,13 @@ export default function CustomCBLBuilder({
       ? { ...current, entries: reconcileEntryReadStatus(current.entries, issueId, status) }
       : current)
   }, [selectedId])
+  const activeProgressPage = progressActiveIndex >= 0 ? Math.floor(progressActiveIndex / ENTRY_PAGE_SIZE) : 0
   const returnToProgress = () => {
     if (!progressIssue) return
     pendingProgressRevealRef.current = progressIssue.issue_id
     setEntrySearch('')
-    setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
-    if (!entrySearch && currentPage === Math.floor(progressIndex / ENTRY_PAGE_SIZE) && currentIssueRef.current) {
+    setEntryPage(activeProgressPage)
+    if (!entrySearch && currentPage === activeProgressPage && currentIssueRef.current) {
       currentIssueRef.current.scrollIntoView?.({ block: 'center' })
       currentIssueRef.current.focus({ preventScroll: true })
       pendingProgressRevealRef.current = null
