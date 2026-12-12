@@ -264,7 +264,14 @@ behaviors:
     specs: ["issue-5998-creator-roll-analytics.spec.ts"]
     mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
 
-  # ROLL-013 is owned by the in-flight rate-transition work (#6654).
+  - id: ROLL-013
+    area: roll
+    behavior: "The winning cover stays steady from the projected die face into Rate while the full-size original decodes, upgrading by an opacity-only crossfade and keeping warm art on failure"
+    priority: P1
+    status: covered
+    specs: ["issue-6031-rate-transition.spec.ts", "issue-6638-rate-cover-handoff.spec.ts"]
+    mobile: "The shared artwork rectangle and 50% 38% crop hold at phone widths, and Rate controls stay reachable while art decodes."
+
   - id: ROLL-014
     area: roll
     behavior: "The desktop idle Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it hides at narrow widths, while rolling, and in the result view, and the die remains the only roll trigger"

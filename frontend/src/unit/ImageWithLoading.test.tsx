@@ -55,6 +55,20 @@ describe('ImageWithLoading', () => {
     expect(container.querySelectorAll('img')).toHaveLength(1)
   })
 
+  it('can suppress the spinner when warm artwork already fills the surface', () => {
+    const { queryByRole } = render(
+      <ImageWithLoading src="https://example.com/original.jpg" alt="" showSpinner={false} />
+    )
+    expect(queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('overrides the image opacity transition duration', () => {
+    const { container } = render(
+      <ImageWithLoading src="https://example.com/original.jpg" alt="" transitionDurationMs={120} />
+    )
+    expect(getImage(container).style.transitionDuration).toBe('120ms')
+  })
+
   it('shows image when loaded', async () => {
     const { getByRole, queryByRole, findByAltText } = render(
       <ImageWithLoading src="https://example.com/image.jpg" alt="Test image" />

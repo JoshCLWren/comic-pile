@@ -71,7 +71,32 @@ describe('CoverFlight directional transition (#6031)', () => {
       render(<CoverFlight flight={flight} onDone={vi.fn()} />)
       expect(screen.getByTestId('roll-cover-flight')).toHaveAttribute('data-direction', 'forward')
       expect(captured[0]).toMatchObject({ left: '40px', top: '40px', width: '100px', height: '150px' })
-      expect(captured[1]).toMatchObject({ left: '0px', top: '0px', width: '900px', height: '600px', opacity: 0.25 })
+      expect(captured[1]).toMatchObject({ left: '0px', top: '0px', width: '900px', height: '600px', opacity: 0 })
+    } finally {
+      restore()
+    }
+  })
+
+  it('resolves the destination at animation time when none was captured', () => {
+    let captured: Keyframes = []
+    const restore = installAnimate(new Promise<void>(() => undefined), (f) => {
+      captured = f
+    })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(workspaceRect)
+    try {
+      render(
+        <CoverFlight
+          flight={flight}
+          resolveTarget={() => ({ left: 300, top: 250, width: 80, height: 120 })}
+          onDone={vi.fn()}
+        />,
+      )
+      expect(captured[1]).toMatchObject({
+        left: '200px',
+        top: '200px',
+        width: '80px',
+        height: '120px',
+      })
     } finally {
       restore()
     }

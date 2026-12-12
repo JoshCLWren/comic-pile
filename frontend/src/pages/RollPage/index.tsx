@@ -2,7 +2,6 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
-import ImageWithLoading from '../../components/ImageWithLoading'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
 import { useIssueCover } from '../../hooks/useIssueCover'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
@@ -66,7 +65,8 @@ import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
 import { RollBootstrapLoading, RollSessionError } from './components/RollPageFallbacks'
 import { CoverFlight } from './components/CoverFlight'
-import { resolveSettleSignal, withExitTransition } from './rateTransition'
+import { RateCoverBackdrop } from './components/RateCoverBackdrop'
+import { readRateRect, resolveSettleSignal, withExitTransition } from './rateTransition'
 import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
@@ -154,6 +154,9 @@ export default function RollPage() {
   const poolRatingCard = scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
   const cachedRatingCover = useIssueCover(ratingIssueId)
   const ratingArtUrl = poolRatingCard?.cover_image_url ?? cachedRatingCover
+  // The Rate background upgrades to the provider's original only after it has
+  // decoded; the already-loaded medium cover stays visible until then (#6638).
+  const ratingFullArtUrl = coverUrlForDisplay(ratingArtUrl, 'full')
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
@@ -556,21 +559,22 @@ export default function RollPage() {
           data-roll-reverse-face={transition.reverseTargetFace ?? undefined}
           className={`flex flex-col relative ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1 md:surface-panel md:rounded-xl'}`}
         >
-          {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
-            <div className="roll-rate-backdrop" aria-hidden="true">
-              <div className="roll-rate-art">
-                <ImageWithLoading
-                  src={coverUrlForDisplay(ratingArtUrl, 'full') ?? ''}
-                  alt=""
-                  loading="eager"
-                  className="roll-rate-art-image"
-                />
-              </div>
-              <div className="roll-rate-scrim" />
-            </div>
+          {state.isRatingView && !manualReadOpen ? (
+            <RateCoverBackdrop
+              originalUrl={ratingFullArtUrl}
+              warmUrl={transition.warmCover}
+              originalReady={transition.originalReady}
+              showSpinner={transition.warmCover == null && transition.flight == null}
+              transitionDurationMs={transition.warmCover != null ? 0 : 120}
+              onOriginalLoad={transition.markOriginalReady}
+            />
           ) : null}
           {state.isRatingView && !manualReadOpen && transition.flight ? (
-            <CoverFlight flight={transition.flight} onDone={transition.finishFlight} />
+            <CoverFlight
+              flight={transition.flight}
+              resolveTarget={readRateRect}
+              onDone={transition.finishFlight}
+            />
           ) : null}
           <div className={`flex flex-col ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1'}`}>
             {manualReadOpen && state.selectedThread ? (
@@ -621,9 +625,7 @@ export default function RollPage() {
                 />
               </div>
             ) : state.isRatingView ? (
-              <div
-                className={`roll-rate-stage ${transition.flight ? 'roll-rate-stage-entering' : ''}`}
-              >
+              <div className="roll-rate-stage">
                 <RatingView data={transitionedRatingViewData} coverUrl={ratingArtUrl} />
               </div>
             ) : null}
@@ -723,8 +725,6 @@ export default function RollPage() {
               direction="reverse"
               onDone={transition.finishReverse}
             />
-          ) : transition.stage === 'reversing' ? (
-            <div className="roll-reverse-fade" data-testid="roll-reverse-fade" aria-hidden="true" />
           ) : null}
         </div>
 

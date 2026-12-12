@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { RateMutationOutcome } from '../hooks/useRate'
 import { useRollRating } from '../pages/RollPage/useRollRating'
 import { readingOrdersApi } from '../services/api-reading-orders'
 import { dependenciesApi } from '../services/api-dependencies'
@@ -415,5 +416,27 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
     await act(async () => { await Promise.resolve() })
     expect(readRollPendingSelection(1)).toBeNull()
     expect(getController().selection).toBeNull()
+  })
+
+  it('a repeated submit activation writes once until a retryable failure releases it', async () => {
+    let rejectMutate: ((error: Error) => void) | null = null
+    const rateMutate = vi.fn(() => new Promise<RateMutationOutcome>((_resolve, reject) => {
+      rejectMutate = reject
+    }))
+    const { result } = renderUseRollRating(
+      {},
+      { rateMutation: { mutate: rateMutate, isPending: false } },
+    )
+
+    act(() => {
+      void result.current.handleSubmitRating()
+      void result.current.handleSubmitRating()
+    })
+    expect(rateMutate).toHaveBeenCalledTimes(1)
+
+    await act(async () => { rejectMutate?.(new Error('rate failed')) })
+    // The guard releases on a retryable failure, so the next activation retries.
+    act(() => { void result.current.handleSubmitRating() })
+    expect(rateMutate).toHaveBeenCalledTimes(2)
   })
 })
