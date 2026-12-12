@@ -9,211 +9,12 @@
 //!
 //! Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
 
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
-};
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
-use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
-use tower::ServiceExt;
+#[path = "support/reader_history.rs"]
+mod reader_history;
 
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
-
-fn unique_suffix() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
-}
-
-struct Ctx {
-    state: Arc<AppState>,
-    token: String,
-    csrf: String,
-    user_id: i32,
-    _guard: tokio::sync::MutexGuard<'static, ()>,
-}
-
-async fn setup(prefix: &str) -> Ctx {
-    let url = comicpile_roll_service::test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-reader-history-secret".into()),
-            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username).await;
-    Ctx {
-        state,
-        token,
-        csrf,
-        user_id,
-        _guard: guard,
-    }
-}
-
-async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .unwrap_or_else(|| panic!("csrf cookie missing (status {status})"))
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
-}
-
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
-    let response = router(state.clone()).oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
-}
-
-fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
-    let builder = Request::builder()
-        .method(method)
-        .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("x-csrf-token", csrf)
-        .header(header::COOKIE, format!("csrf_token={csrf}"));
-    match body {
-        Some(payload) => builder
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(payload.to_string()))
-            .unwrap(),
-        None => builder.body(Body::empty()).unwrap(),
-    }
-}
-
-struct SeededSeries {
-    thread_id: i32,
-    read_issue_ids: Vec<i32>,
-    rating_event_ids: Vec<i32>,
-}
-
-/// A Black Panther-style synthetic series: 24 issues, 12 read with ratings and
-/// 12 unread, plus one read and one rating event for every read issue.
-async fn seed_series(
-    conn: &deadpool_postgres::Object,
-    user_id: i32,
-    title: &str,
-) -> SeededSeries {
-    let thread_id: i32 = conn
-        .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, \
-                 user_id, created_at, total_issues, reading_progress, is_blocked) \
-             VALUES ($1, 'comic', 12, 1, 'active', $2, NOW() - interval '60 days', 24, \
-                 'in_progress', false) RETURNING id",
-            &[&title, &user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO issues (thread_id, issue_number, status, read_at, created_at, position) \
-         SELECT $1, n::text, \
-                CASE WHEN n <= 12 THEN 'read' ELSE 'unread' END, \
-                CASE WHEN n <= 12 THEN NOW() - interval '30 days' + n * interval '1 day' END, \
-                NOW() - interval '60 days' + n * interval '1 day', n \
-         FROM generate_series(1, 24) n",
-        &[&thread_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, issues_read) \
-         SELECT 'read', i.read_at, $2, i.thread_id, i.id, i.issue_number, 1 \
-         FROM issues i WHERE i.thread_id = $1 AND i.status = 'read'",
-        &[&thread_id, &user_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, rating) \
-         SELECT 'rate', i.read_at + interval '1 minute', $2, i.thread_id, i.id, \
-                i.issue_number, 4.0 + (i.position % 5) \
-         FROM issues i WHERE i.thread_id = $1 AND i.status = 'read'",
-        &[&thread_id, &user_id],
-    )
-    .await
-    .unwrap();
-    let read_issue_ids: Vec<i32> = conn
-        .query(
-            "SELECT id FROM issues WHERE thread_id = $1 AND status = 'read' ORDER BY id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    let rating_event_ids: Vec<i32> = conn
-        .query(
-            "SELECT id FROM events WHERE thread_id = $1 AND type = 'rate' ORDER BY id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    SeededSeries {
-        thread_id,
-        read_issue_ids,
-        rating_event_ids,
-    }
-}
+use axum::http::StatusCode;
+use reader_history::{authed, register_user, seed_series, send, setup, SeededSeries};
+use serde_json::json;
 
 #[tokio::test]
 async fn thread_removal_archives_exact_events_issues_and_thread() {
@@ -470,17 +271,7 @@ async fn queue_exclusion_and_restore_leave_past_records_untouched() {
     let ctx = setup("hist-queue").await;
     let conn = ctx.state.pool.get().await.unwrap();
     let seeded = seed_series(&conn, ctx.user_id, "Queue Only").await;
-    let before: (i64, i64) = {
-        let row = conn
-            .query_one(
-                "SELECT (SELECT count(*) FROM events WHERE thread_id = $1), \
-                        (SELECT count(*) FROM reader_history_records WHERE thread_id = $1)",
-                &[&seeded.thread_id],
-            )
-            .await
-            .unwrap();
-        (row.get(0), row.get(1))
-    };
+    let before = history_counts(&conn, seeded.thread_id).await;
     drop(conn);
 
     let (status, body) = send(
@@ -509,16 +300,96 @@ async fn queue_exclusion_and_restore_leave_past_records_untouched() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
 
     let conn = ctx.state.pool.get().await.unwrap();
-    let after: (i64, i64) = {
-        let row = conn
-            .query_one(
-                "SELECT (SELECT count(*) FROM events WHERE thread_id = $1), \
-                        (SELECT count(*) FROM reader_history_records WHERE thread_id = $1)",
-                &[&seeded.thread_id],
-            )
-            .await
-            .unwrap();
-        (row.get(0), row.get(1))
-    };
+    let after = history_counts(&conn, seeded.thread_id).await;
     assert_eq!(after, before, "queue exclusion/restore only changes the future");
+}
+
+#[tokio::test]
+async fn foreign_thread_removal_is_rejected_atomically_and_keeps_history() {
+    let ctx = setup("hist-owner").await;
+    let other_name = format!(
+        "hist-other-{}-{}",
+        std::process::id(),
+        reader_history::unique_suffix()
+    );
+    let (other_token, other_csrf, _) = register_user(&ctx.state, &other_name).await;
+    let conn = ctx.state.pool.get().await.unwrap();
+    let seeded: SeededSeries = seed_series(&conn, ctx.user_id, "Owned").await;
+    drop(conn);
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "DELETE",
+            &format!("/api/v2/threads/{}", seeded.thread_id),
+            &other_token,
+            &other_csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+
+    let conn = ctx.state.pool.get().await.unwrap();
+    let counts = history_counts(&conn, seeded.thread_id).await;
+    assert_eq!(
+        counts,
+        (24, 0),
+        "the rejected write rolls back and archives nothing"
+    );
+}
+
+#[tokio::test]
+async fn snapshot_cleanup_never_prunes_reader_events() {
+    let ctx = setup("hist-snapshot").await;
+    let conn = ctx.state.pool.get().await.unwrap();
+    let seeded = seed_series(&conn, ctx.user_id, "Snapshot Cleanup").await;
+    let event_id = seeded.rating_event_ids[0];
+    let session_id: i32 = conn
+        .query_one(
+            "INSERT INTO sessions (user_id, start_die) VALUES ($1, 12) RETURNING id",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO snapshots (session_id, event_id, thread_states, created_at) \
+         VALUES ($1, $2, '{}'::json, NOW())",
+        &[&session_id, &event_id],
+    )
+    .await
+    .unwrap();
+
+    conn.execute("DELETE FROM snapshots WHERE session_id = $1", &[&session_id])
+        .await
+        .unwrap();
+
+    let event_kept: i64 = conn
+        .query_one("SELECT count(*) FROM events WHERE id = $1", &[&event_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(event_kept, 1, "snapshot cleanup never prunes durable history");
+    let archived: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reader_history_records WHERE source_id = $1::int",
+            &[&event_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(archived, 0, "no event is rewritten by snapshot cleanup");
+}
+
+async fn history_counts(conn: &deadpool_postgres::Object, thread_id: i32) -> (i64, i64) {
+    let row = conn
+        .query_one(
+            "SELECT (SELECT count(*) FROM events WHERE thread_id = $1), \
+                    (SELECT count(*) FROM reader_history_records WHERE thread_id = $1)",
+            &[&thread_id],
+        )
+        .await
+        .unwrap();
+    (row.get(0), row.get(1))
 }
