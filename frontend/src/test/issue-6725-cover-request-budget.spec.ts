@@ -184,7 +184,7 @@ function expectOnlyOwnedCovers(ledger: CoverLedger, ownedIssueIds: readonly numb
   const owned = new Set(ownedIssueIds)
   for (const request of ledger.requests) {
     expect(request.issueId, `unexpected provider URL ${request.url}`).not.toBeNull()
-    expect(owned.has(request.issueId as number), `cross-issue substitution ${request.url}`).toBe(true)
+    expect(request.issueId !== null && owned.has(request.issueId), `cross-issue substitution ${request.url}`).toBe(true)
   }
 }
 

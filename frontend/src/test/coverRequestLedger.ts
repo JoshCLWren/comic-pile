@@ -11,7 +11,13 @@ import type { Page } from '@playwright/test'
 
 export const COVER_ORIGIN = 'https://comicvine.gamespot.com'
 
-export type CoverVariant = 'scale_small' | 'scale_medium' | 'original'
+const COVER_VARIANTS = ['scale_small', 'scale_medium', 'original'] as const
+export type CoverVariant = (typeof COVER_VARIANTS)[number]
+
+/** Narrow a URL path segment to a known cover variant without a cast. */
+function coverVariant(segment: string | undefined): CoverVariant | null {
+  return COVER_VARIANTS.find((variant) => variant === segment) ?? null
+}
 
 export interface CoverRequest {
   /** Exact requested URL. */
@@ -72,7 +78,7 @@ export async function installCoverRoutes(
     const request: CoverRequest = {
       url,
       issueId: issueMatch ? Number(issueMatch[1]) : null,
-      variant: variantMatch ? (variantMatch[1] as CoverVariant) : null,
+      variant: coverVariant(variantMatch?.[1]),
       sequence: requests.length + 1,
     }
     requests.push(request)
@@ -95,9 +101,8 @@ export async function installCoverRoutes(
     requests,
     urls: () => requests.map((request) => request.url),
     requestsFor: (issueId) => requests.filter((request) => request.issueId === issueId),
-    variantsFor: (issueId) => requests
-      .filter((request) => request.issueId === issueId && request.variant != null)
-      .map((request) => request.variant as CoverVariant),
+    variantsFor: (issueId) => requests.flatMap((request) =>
+      request.issueId === issueId && request.variant != null ? [request.variant] : []),
     countFor: (url) => requests.filter((request) => request.url === url).length,
   }
 }
