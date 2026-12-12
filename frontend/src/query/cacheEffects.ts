@@ -746,6 +746,10 @@ export async function invalidateComicVineHydrationProjections(
     invalidateIssueCards(client),
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+    // The ambient cover gallery samples stored provider covers, so a repaired
+    // or removed cover must invalidate it too instead of surviving the
+    // session-long showcase cache (#6267).
+    client.invalidateQueries({ queryKey: queryKeys.creators.showcase(), exact: true }),
   ])
 }
 

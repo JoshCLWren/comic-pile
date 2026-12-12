@@ -26,5 +26,8 @@ export async function invalidateAfterSeriesMappingCommit(
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     invalidateIssueCards(client),
+    // Confirmed identities rewrite creator attribution and covers, which the
+    // ambient showcase samples; keep its session-long cache coherent (#6267).
+    client.invalidateQueries({ queryKey: queryKeys.creators.showcase(), exact: true }),
   ])
 }

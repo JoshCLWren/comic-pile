@@ -26,7 +26,13 @@ import { queryKeys } from './queryKeys'
  */
 export async function invalidateAfterMappingRecovery(client: QueryClient): Promise<void> {
   notifyReaderProgressChanged()
-  await invalidateAfterReaderProgress(client)
+  await Promise.all([
+    invalidateAfterReaderProgress(client),
+    // A confirmed, replaced or removed identity changes the showcase's creator
+    // attribution and stored cover, so the ambient gallery must not keep the
+    // previous mapping for the rest of the session (#6267).
+    client.invalidateQueries({ queryKey: queryKeys.creators.showcase(), exact: true }),
+  ])
 }
 
 /**
