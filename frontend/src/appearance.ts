@@ -10,7 +10,7 @@
  */
 
 export const APPEARANCE_MODES = ['system', 'light', 'dark'] as const
-export const APPEARANCE_PALETTES = ['night-shift', 'monokai-pro'] as const
+export const APPEARANCE_PALETTES = ['night-shift', 'newsprint'] as const
 
 export type AppearanceMode = (typeof APPEARANCE_MODES)[number]
 export type ResolvedAppearanceMode = 'light' | 'dark'

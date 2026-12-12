@@ -13,7 +13,7 @@
   var LEGACY_KEY = 'comic-pile-theme';
   var LEGACY_DARK_IDS = ['classic', 'ink-gold', 'command-center'];
   var DEFAULT_PALETTE = 'night-shift';
-  var PALETTES = ['night-shift', 'monokai-pro'];
+  var PALETTES = ['night-shift', 'newsprint'];
 
   function isMode(value) {
     return value === 'system' || value === 'light' || value === 'dark';
