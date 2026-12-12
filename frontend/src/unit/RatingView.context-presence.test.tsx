@@ -19,7 +19,6 @@ vi.mock('../components/Tooltip', () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
 vi.mock('../components/IssueCorrectionDialog', () => ({ default: () => null }))
-vi.mock('../components/ContinuityCorrectionDialog', () => ({ default: () => null }))
 vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
   ReadingOrderGroups: () => null,
 }))
@@ -246,7 +245,7 @@ describe('Optional cards replace the generic disclosure (#2764 supersedes #2714)
     expect(screen.getByRole('slider')).toBeInTheDocument()
   })
 
-  it('reveals crossover analytics inside the context card when crossovers exist', () => {
+  it('does not expose retired crossover analytics in context', () => {
     const crossoverContext: ReaderContextResponse = {
       ...populatedContext,
       series: {
@@ -274,8 +273,8 @@ describe('Optional cards replace the generic disclosure (#2764 supersedes #2714)
       ],
     }
     renderRatingView({ readerContext: crossoverContext, readingContextRequested: true })
-    expect(screen.getByText('Crossovers')).toBeInTheDocument()
-    expect(screen.getByText('Secret Wars')).toBeInTheDocument()
+    expect(screen.queryByText('Crossovers')).not.toBeInTheDocument()
+    expect(screen.queryByText('Secret Wars')).not.toBeInTheDocument()
     expect(screen.queryByTestId('reading-boundaries-content')).not.toBeInTheDocument()
   })
 })
