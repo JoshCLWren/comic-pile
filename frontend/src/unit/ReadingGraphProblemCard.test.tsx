@@ -7,6 +7,7 @@ import { readingGraphProblemApi } from '../services/api-reading-graph'
 import type { ReadingGraphResponse } from '../services/api-reading-graph'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
+import { cast } from '../utils/cast'
 vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 vi.mock('../services/api-reading-graph', () => ({
@@ -207,6 +208,31 @@ describe('ReadingGraphProblemCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByText('One constraint removed')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Delete Reading List/ })).toBeInTheDocument()
+  })
+
+  it('renders nothing for a partial payload without a problem status instead of crashing', async () => {
+    // The empty payload models the partial graph response (`{}`) that
+    // crashed the card with "current.cycles is not iterable" in CI; the
+    // component only reads status/cycles from it.
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(cast<typeof healthyGraph>({}))
+    renderCard()
+    await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
+  })
+
+  it('renders an invalid reference payload that omits cycles', async () => {
+    // The payload drops only the cycles field; repairs and the other
+    // fields keep the healthy-graph shape the invalid branch reads.
+    const invalidWithoutCycles = cast<typeof healthyGraph>({
+      ...healthyGraph,
+      status: 'invalid' as const,
+      cycles: undefined,
+    })
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(invalidWithoutCycles)
+    renderCard()
+
+    expect(await screen.findByText('Missing reference')).toBeInTheDocument()
+    expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
   })
 
   it('shows a retryable error when the repair preview fails', async () => {

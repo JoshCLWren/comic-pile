@@ -63,7 +63,7 @@ describe('reading list reference routing', () => {
     ])).toEqual([{ listId: 41, name: 'Owned' }])
   })
 
-  it('collects memberships from both the next and waiting comics', () => {
+  it('does not advertise a waiting comic’s memberships as the next comic’s own', () => {
     const explanation: ReadingBoundaryExplanation = {
       thread_id: 1,
       state: 'blocked',
@@ -83,7 +83,6 @@ describe('reading list reference routing', () => {
 
     expect(readingListReferencesFromBoundary(explanation)).toEqual([
       { listId: 7, name: 'Next list' },
-      { listId: 8, name: 'Waiting list' },
     ])
     expect(readingListReferencesFromBoundary({ ...explanation, state: 'unavailable' })).toEqual([])
     expect(readingListReferencesFromBoundary(null)).toEqual([])
