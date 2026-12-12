@@ -127,10 +127,10 @@ test.describe('#6641 cover-forward composition', () => {
     await installProviderRoutes(page)
     await openRollManualRead(page, 'Layout Origin')
 
-    await expect(page.getByTestId('direct-read-series-publisher')).toHaveTextContent(
+    await expect(page.getByTestId('direct-read-series-publisher')).toContainText(
       'Saga · Image Comics · #3',
     )
-    await expect(page.getByTestId('comic-summary')).toHaveTextContent('A marriage under fire.')
+    await expect(page.getByTestId('comic-summary')).toContainText('A marriage under fire.')
     await expect(page.getByText('Fiona Staples')).toBeVisible()
 
     const boxes = await readBoxes(page, [
