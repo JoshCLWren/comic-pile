@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { matchesMediaQuery, subscribeMediaQuery } from '../utils/mediaQuery'
 
 export interface UseShowcaseSlideshowOptions {
-  /** Number of items in the active scene. */
+  /** Number of exhibits in the rotation (one per creator scene). */
   count: number
   /** Auto-advance interval in milliseconds (12-15s recommended). */
   intervalMs?: number

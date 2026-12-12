@@ -29,6 +29,16 @@ function makeShowcaseResponse() {
           { issue_id: 103, issue_number: '3', thread_id: 10, thread_title: 'Batman', effective_rating: 8.5, cover_url: cover + '&3' },
         ],
       },
+      {
+        canonical_creator_key: 'creator:2',
+        display_name: 'Jeff Lemire',
+        average_rating: 7.1,
+        ratings_count: 20,
+        coverage: { status: 'complete', rated_issue_count: 20, unrated_attributed_issue_count: 0 },
+        issues: [
+          { issue_id: 201, issue_number: '5', thread_id: 20, thread_title: 'Animal Man', effective_rating: 7.5, cover_url: cover + '&4' },
+        ],
+      },
     ],
     fallback: { issues: [] },
   }
@@ -74,8 +84,13 @@ async function assertOnlyControlsFocusable(page: import('@playwright/test').Page
   })
   expect(focusable.length).toBeGreaterThan(0)
   for (const el of focusable) {
+    if (el.tag === 'a') {
+      // The creator link is meaningful foreground navigation, not decoration.
+      expect(el.label).toBe('Grant Morrison')
+      continue
+    }
     expect(el.tag).toBe('button')
-    expect(el.label).toMatch(/Previous cover|Next cover|Pause slideshow|Play slideshow/)
+    expect(el.label).toMatch(/Previous creator|Next creator|Pause slideshow|Play slideshow/)
   }
 }
 
