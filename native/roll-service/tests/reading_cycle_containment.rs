@@ -21,7 +21,7 @@ use reading_plan_test_support::{
     bprd_list_order, cycle_edges, mark_read_and_rate, position_order, register, seed_list,
     seed_plan, seed_thread, send,
 };
-use serde_json::{json, Value};
+use serde_json::json;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
