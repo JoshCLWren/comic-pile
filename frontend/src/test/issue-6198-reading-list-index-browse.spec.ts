@@ -214,6 +214,9 @@ async function mockReadingLists(page: Page) {
       return json({ access_token: 'issue-6198-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) return json({ items: CARDS })
+    if (path.endsWith('/globalCblDefinitions')) {
+      return json({ definitions: [], next_page_token: null })
+    }
     if (path.endsWith('/cblSources')) return json(CBL_BROWSE)
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
@@ -259,10 +262,6 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
   for (const viewport of VIEWPORTS) {
     const context = await browser.newContext({ viewport })
     const page = await context.newPage()
-    page.on('pageerror', (error) => console.log('PAGEERROR', error.stack))
-    page.on('console', (message) => {
-      if (message.type() === 'error') console.log('CONSOLE', message.text())
-    })
     await mockReadingLists(page)
     const readerRequests: string[] = []
     const cardRequests: number[][] = []

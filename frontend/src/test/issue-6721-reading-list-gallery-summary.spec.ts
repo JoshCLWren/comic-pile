@@ -136,6 +136,9 @@ async function mockApis(page: Page) {
       return json({ access_token: 'issue-6721-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) return json({ items: CARDS })
+    if (path.endsWith('/globalCblDefinitions')) {
+      return json({ definitions: [], next_page_token: null })
+    }
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) return json(reader(Number(readerMatch[1])))
     const detailMatch = path.match(/\/reading-lists\/(\d+)$/)
