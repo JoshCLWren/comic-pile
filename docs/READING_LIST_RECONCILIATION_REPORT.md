@@ -59,3 +59,5 @@ Report fields:
 - `conflicts`: recorded definition conflicts with evidence/reason.
 - `adoption_count` and unresolved entries (definition-level and caller-owned unresolved adopter entries).
 - `personal_state`: caller-only immutable rollout snapshot comparison by issue identity for read markers, ratings, queue membership/position, dependencies, exclusions, and effective eligibility.
+
+Shipped contract (local-stack verified by `frontend/src/test/global-cbl-shared-definition.spec.ts`): a shared definition (source-backed or custom) is discoverable and adoptable without cloning; adopters keep independent participation/progress/eligibility and personal history/skips/overlap choices; authority edits propagate to the shared definition while personal state remains unchanged; unauthorized edits fail; removing one adoption leaves the definition and other adopters intact. Roll, Queue, and Read Now eligibility read the same canonical evaluator for both readers in strict and loose modes.

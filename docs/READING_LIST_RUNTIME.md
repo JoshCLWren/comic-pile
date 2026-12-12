@@ -139,6 +139,26 @@ These implementation gaps do not redefine the expected product contract:
   implementation as unresolved compatibility behavior, not the intended final
   boundary.
 
+## Shared CBL definitions (shipped contract)
+
+Global CBL definitions are discoverable and adoptable without cloning. A reader
+adopts a shared definition into their own Reading List participation; adoption
+does not copy another reader's personal state. Each reader keeps independent
+participation, progress, skips/overlap choices, queue membership/position,
+dependencies, exclusions, and eligibility derived from their own state.
+
+Only the definition authority may edit the shared definition or replace its
+authored order. An authorized edit updates the shared definition (name, mode,
+description, ordered entries/gates/checkpoints, or a reviewed source-backed
+replacement) for all adopters while leaving each adopter's personal history and
+personal choices unchanged. Unauthorized edits are rejected (`403`).
+
+Removing one adoption removes only that reader's participation; the shared
+definition and other readers' adoptions/lists remain intact. The shared editor
+exposes export of the shared order plus the reader's own mapping, and source-
+backed definitions expose a reviewed replacement preview before applying a new
+shared order.
+
 ## Reconciliation
 
 `GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation` returns a
