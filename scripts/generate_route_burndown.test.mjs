@@ -406,7 +406,7 @@ test('real releases and dependency fragments retain only canonical v2 browser ro
 // `rust-ingress` and sets COMICPILE_REQUIRE_GENERATED=1 so absence fails there.
 const nativeContractPath = path.join(repoRoot, 'native/contracts/v2-runtime.openapi.json');
 const nativeContractSkip = !existsSync(nativeContractPath) && process.env.COMICPILE_REQUIRE_GENERATED !== '1'
-  ? 'native/contracts/v2-runtime.openapi.json not generated; run node scripts/generate_api_artifacts.mjs --contracts'
+  ? 'native/contracts/v2-runtime.openapi.json not generated; run pnpm run generate:api-contract'
   : false;
 
 test('retired identity-inbox family is absent from source fragments', () => {

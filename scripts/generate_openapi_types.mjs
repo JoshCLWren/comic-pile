@@ -1,39 +1,46 @@
 #!/usr/bin/env node
 /**
- * Generate deterministic TypeScript API types from ComicPile's OpenAPI contracts.
+ * Generate the frontend API types and native client from the committed
+ * OpenAPI snapshot, with Node only (#6751).
  *
- * Node port of scripts/generate_openapi_types.py (#5431). Pipeline: merge the
- * generated contracts into frontend/src/generated/openapi.json, render
- * openapi.ts with the pinned openapi-typescript, then render the native v2
- * request client. `--check` verifies everything is current without writing.
+ * Input: frontend/src/generated/openapi.json, the one tracked API snapshot that
+ * `pnpm run generate:api-contract` derives from the Rust router. Outputs (never
+ * committed): frontend/src/generated/openapi.ts, rendered by the
+ * lockfile-pinned openapi-typescript in tools/openapi-types, and
+ * frontend/src/generated/nativeV2Client.ts. No cargo, network or running
+ * backend is involved. `--check` verifies both outputs without writing.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {main as exportSchema} from './export_openapi_schema.mjs';
-import {CLIENT_OUTPUT, NATIVE_CONTRACT, generateNativeClient, renderNativeClient} from './generate_native_client.mjs';
+import {CLIENT_OUTPUT, generateNativeClient, renderNativeClient} from './generate_native_client.mjs';
 import {parseJsonPreservingFloats} from './export_openapi_schema.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SCHEMA_OUTPUT = 'frontend/src/generated/openapi.json';
-const TYPES_OUTPUT = 'frontend/src/generated/openapi.ts';
-const GENERATOR_PACKAGE = 'openapi-typescript@7.10.1';
+export const SCHEMA_INPUT = 'frontend/src/generated/openapi.json';
+export const TYPES_OUTPUT = 'frontend/src/generated/openapi.ts';
+export const GENERATOR_PACKAGE = 'openapi-typescript@7.10.1';
+/** The lockfile-pinned generator binary, installed by `pnpm install`. */
+export const GENERATOR_BIN = 'tools/openapi-types/node_modules/.bin/openapi-typescript';
 
-export const generatorCommand = (schema, output) => ['pnpm', 'dlx', GENERATOR_PACKAGE, schema, '--output', output];
+export const generatorCommand = (schema, output, root = ROOT) => [path.join(root, GENERATOR_BIN), schema, '--output', output];
 
-function generateTypes(schema, output) {
+function generateTypes(schema, output, root) {
+  const [cmd, ...args] = generatorCommand(schema, output, root);
+  if (!fs.existsSync(cmd)) {
+    throw new Error(`${GENERATOR_PACKAGE} is not installed at ${GENERATOR_BIN}; run \`pnpm install\` first`);
+  }
   fs.mkdirSync(path.dirname(output), {recursive: true});
-  const [cmd, ...args] = generatorCommand(schema, output);
-  const result = spawnSync(cmd, args, {cwd: ROOT, stdio: 'inherit'});
+  const result = spawnSync(cmd, args, {cwd: root, stdio: ['ignore', 'ignore', 'inherit']});
   if (result.status !== 0) throw new Error(`${GENERATOR_PACKAGE} failed (exit ${result.status})`);
 }
 
 const sameBytes = (a, b) => fs.existsSync(a) && fs.readFileSync(a).equals(fs.readFileSync(b));
 
-export function main(argv = process.argv.slice(2)) {
-  let schema = SCHEMA_OUTPUT;
+export function main(argv = process.argv.slice(2), {root = ROOT} = {}) {
+  let schema = SCHEMA_INPUT;
   let output = TYPES_OUTPUT;
   let check = false;
   for (let i = 0; i < argv.length; i += 1) {
@@ -45,21 +52,19 @@ export function main(argv = process.argv.slice(2)) {
       return 2;
     }
   }
-  const defaultSchema = schema === SCHEMA_OUTPUT;
-  const defaultOutputs = defaultSchema && output === TYPES_OUTPUT;
-
-  if (defaultSchema) {
-    const code = exportSchema(check ? ['--check'] : []);
-    if (code !== 0) return code;
+  const defaultOutputs = schema === SCHEMA_INPUT && output === TYPES_OUTPUT;
+  const schemaAbs = path.resolve(root, schema);
+  const outputAbs = path.resolve(root, output);
+  if (!fs.existsSync(schemaAbs)) {
+    console.error(`Missing API snapshot ${schema}; run \`pnpm run generate:api-contract\` (needs cargo).`);
+    return 1;
   }
-  const schemaAbs = path.resolve(ROOT, schema);
-  const outputAbs = path.resolve(ROOT, output);
 
   if (!check) {
-    generateTypes(schemaAbs, outputAbs);
+    generateTypes(schemaAbs, outputAbs, root);
     console.log(`Generated TypeScript API types with ${GENERATOR_PACKAGE}: ${output}`);
     if (defaultOutputs) {
-      generateNativeClient(SCHEMA_OUTPUT, NATIVE_CONTRACT, CLIENT_OUTPUT);
+      generateNativeClient(schemaAbs, path.resolve(root, CLIENT_OUTPUT));
       console.log(`Generated native v2 request client: ${CLIENT_OUTPUT}`);
     }
     return 0;
@@ -68,13 +73,12 @@ export function main(argv = process.argv.slice(2)) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'comic-pile-openapi-'));
   try {
     const generated = path.join(tmp, path.basename(output));
-    generateTypes(schemaAbs, generated);
+    generateTypes(schemaAbs, generated, root);
     const typesCurrent = sameBytes(outputAbs, generated);
     let clientCurrent = true;
     if (defaultOutputs) {
-      const load = (f) => parseJsonPreservingFloats(fs.readFileSync(path.resolve(ROOT, f), 'utf8'));
-      const rendered = renderNativeClient(load(SCHEMA_OUTPUT), load(NATIVE_CONTRACT));
-      const clientAbs = path.resolve(ROOT, CLIENT_OUTPUT);
+      const rendered = renderNativeClient(parseJsonPreservingFloats(fs.readFileSync(schemaAbs, 'utf8')));
+      const clientAbs = path.resolve(root, CLIENT_OUTPUT);
       clientCurrent = fs.existsSync(clientAbs) && fs.readFileSync(clientAbs, 'utf8') === rendered;
     }
     if (typesCurrent && clientCurrent) {
@@ -87,11 +91,16 @@ export function main(argv = process.argv.slice(2)) {
   }
   console.log(
     `Generated TypeScript API artifacts are stale:\n  ${output}\n  ${defaultOutputs ? CLIENT_OUTPUT : 'native v2 client skipped'}\n` +
-      'Run `node scripts/generate_api_artifacts.mjs` (generated files are gitignored build outputs).',
+      'Run `pnpm run generate:api-types`.',
   );
   return 1;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exit(main());
+  try {
+    process.exit(main());
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
 }
