@@ -1,39 +1,39 @@
-utc: 2026-12-12T18:10:54Z
-uptime: 883.28s load: 13.00 6.47 2.72
+utc: 2026-12-12T18:11:11Z
+uptime: 900.05s load: 13.25 6.86 2.91
 processes: 195
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        2117         537          43       13715       13864
+Mem:           15982        2194         290          43       13886       13787
 Swap:           3071         516        2555
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   91G   54G  63% /
-/dev/root       145G   91G   54G  63% /
+/dev/root       145G   94G   51G  65% /
+/dev/root       145G   94G   51G  65% /
 --- top rss (KiB, name only)
-1254608 rust-lld
-1018308 rust-lld
-920940 rust-lld
-799756 rust-lld
-249272 opencode.exe
-153972 rustc
-150408 rustc
-132692 rustc
-106048 rustc
-101684 provjobd3999218
-71176 opencode
-45880 Runner.Listener
-36668 Runner.Worker
-28960 cargo
+1282408 rust-lld
+1135328 rust-lld
+1002176 rust-lld
+790816 rust-lld
+254460 opencode.exe
+220452 rustc
+156684 rustc
+132636 rustc
+105940 rustc
+101672 provjobd3999218
+71204 opencode
+43064 Runner.Listener
+36892 Runner.Worker
+29892 cargo
 24996 dockerd
 --- top cpu (name only)
- 109 rust-lld
-45.0 rust-lld
-27.2 rust-lld
-23.5 rust-lld
-14.5 rustc
-10.8 rustc
-10.6 rustc
- 6.5 rustc
+ 100 ps
+ 100 rust-lld
+31.8 rust-lld
+27.4 rustc
+27.1 rust-lld
+26.7 rust-lld
+14.7 rustc
+ 8.6 rustc
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-12T17:56:22+00:00 runnervm5g69j python3[1348]: 2026-12-12T17:56:22.218636Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=0c3897e7-ac7a-4107-a055-b76857b82055, current=633a34dc-ea31-488d-b00a-c61d1ae361fe). Resetting timestamp watermark due to reboot.
