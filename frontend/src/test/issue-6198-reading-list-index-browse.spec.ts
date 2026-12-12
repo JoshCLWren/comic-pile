@@ -270,7 +270,13 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
         const body = request.postDataJSON() as { issue_ids?: number[] } | null
         cardRequests.push(body?.issue_ids ?? [])
       }
-      if (path.endsWith('/reading-lists') && request.method() === 'GET') listRequests += 1
+      if (
+        path.endsWith('/reading-lists') &&
+        request.method() === 'GET' &&
+        request.resourceType() !== 'document'
+      ) {
+        listRequests += 1
+      }
     })
 
     // Enter through the real toolbar destination, not a deep link.

@@ -165,7 +165,13 @@ test('index renders six large list summaries with one bounded card batch and no 
       const body = request.postDataJSON() as { issue_ids?: number[] } | null
       cardRequests.push(body?.issue_ids ?? [])
     }
-    if (path.endsWith('/reading-lists') && request.method() === 'GET') listRequests += 1
+    if (
+      path.endsWith('/reading-lists') &&
+      request.method() === 'GET' &&
+      request.resourceType() !== 'document'
+    ) {
+      listRequests += 1
+    }
   })
 
   await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
