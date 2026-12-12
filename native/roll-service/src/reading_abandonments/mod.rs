@@ -106,7 +106,7 @@ pub async fn preview(
     user: AuthenticatedUser,
     Json(request): Json<ReadingAbandonmentScopeRequest>,
 ) -> Result<Json<ReadingAbandonmentPreview>, ApiError> {
-    let connection = db::checkout(&state).await?;
+    let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     let scope = load_scope(&tx, user.id(), &request, false).await?;
     Ok(Json(scope.preview()))
