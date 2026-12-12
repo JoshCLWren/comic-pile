@@ -139,7 +139,6 @@
         "frontend/src/unit/Navigation.test.tsx",
         "frontend/src/unit/NavigationIcons.test.tsx",
         "frontend/src/unit/NewReleasesSection.test.tsx",
-        "frontend/src/unit/NightShiftCreatorReturnNavigation.test.tsx",
         "frontend/src/unit/NightShiftCreators.test.tsx",
         "frontend/src/unit/PlanProjectionDialog.test.tsx",
         "frontend/src/unit/QueueBulkMapSeriesDialog.test.tsx",
