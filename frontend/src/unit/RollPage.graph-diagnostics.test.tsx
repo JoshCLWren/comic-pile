@@ -22,7 +22,7 @@ import {
   createRequestRecorder,
   type RecordedCall,
 } from './requestRecorder'
-import { rollCycleGraph, rollV2Bootstrap } from './rollPageBudgetFixtures'
+import { rollCycleGraph } from './rollPageBudgetFixtures'
 
 function Providers({ children }: { children: ReactNode }) {
   return (
@@ -116,7 +116,6 @@ const repairableCycleGraph = {
 describe('Roll reading-graph diagnostics', () => {
   it('never reads the detailed graph on a healthy Roll startup', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') return dieState
       if (call.url === '/v2/roll/eligible-issue-ids') return eligible('ok')
       if (call.url === '/v2/roll/tagFilters') return tagFilters
@@ -199,7 +198,6 @@ describe('Roll reading-graph diagnostics', () => {
     let eligibleReads = 0
     let repairWrites = 0
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') return dieState
       if (call.url === '/v2/roll/eligible-issue-ids') {
         eligibleReads += 1
