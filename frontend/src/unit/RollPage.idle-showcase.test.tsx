@@ -5,21 +5,36 @@
  * creator beside a fixed die, exact-issue accessible labels, explicit pause
  * that survives a Roll round trip, manual start under reduced motion, and no
  * showcase read when the measured stage cannot show the wall.
- *
- * The showcase service is a real object with one spied method (no module
- * mocking): lifecycle tests seed the shared query cache so a scene renders
- * synchronously, while eligibility tests leave the cache empty and assert the
- * bounded HTTP read is issued only when the wall can actually render.
  */
-import { act, fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import type { ReactElement } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
 import { RollStage } from '../pages/RollPage/components/RollStage'
 import { queryKeys } from '../query/queryKeys'
-import { creatorsApi, type CreatorShowcaseResponse } from '../services/api-creators'
+import api from '../services/api'
+import type { CreatorShowcaseResponse } from '../services/api-creators'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+
+const SHOWCASE = 'GET /api/v2/creators/showcase'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let queryClient: QueryClient
+
+/** The showcase query as the real hook registered it, if it was used at all. */
+function showcaseQuery() {
+  return queryClient.getQueryCache().find({ queryKey: queryKeys.creators.showcase() })
+}
+
+function showcaseReads() {
+  return ledger.requests().filter((request) => `${request.method} ${request.path}` === SHOWCASE)
+}
+
+function QueryWrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+}
 
 class FakeMediaQueryList extends EventTarget implements MediaQueryList {
   onchange: MediaQueryList['onchange'] = null
@@ -91,58 +106,37 @@ function makeShowcase(scenes = [SCENE_A, SCENE_B]): CreatorShowcaseResponse {
   return { scenes, fallback: { issues: [] } }
 }
 
-interface QueryRender extends RenderResult {
-  client: QueryClient
-  rerenderWithQuery: (ui: ReactElement) => void
-}
-
-/**
- * Render inside one query client. Seeding the showcase key exercises the
- * presentation synchronously; an empty cache exercises the bounded read.
- */
-function renderWithQuery(ui: ReactElement, { seedShowcase = true } = {}): QueryRender {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  if (seedShowcase) client.setQueryData(queryKeys.creators.showcase(), makeShowcase())
-  const wrap = (node: ReactElement) => (
-    <QueryClientProvider client={client}>
-      <MemoryRouter>{node}</MemoryRouter>
-    </QueryClientProvider>
+function renderGallery(props: Partial<Parameters<typeof AmbientCoverGallery>[0]> = {}) {
+  return render(
+    <MemoryRouter>
+      <AmbientCoverGallery variant="wall" showcase={makeShowcase()} {...props} />
+    </MemoryRouter>,
   )
-  const result = render(wrap(ui))
-  return {
-    ...result,
-    client,
-    rerenderWithQuery: (node: ReactElement) => result.rerender(wrap(node)),
-  }
-}
-
-function renderGallery(
-  props: Partial<Parameters<typeof AmbientCoverGallery>[0]> = {},
-): QueryRender {
-  return renderWithQuery(<AmbientCoverGallery variant="wall" showcase={makeShowcase()} {...props} />)
 }
 
 const pool = [{ id: 1, title: 'Alpha', issue_id: 100 }]
 
-function renderStage(
-  props: Partial<Parameters<typeof RollStage>[0]> = {},
-  options: { seedShowcase?: boolean } = {},
-): QueryRender {
-  return renderWithQuery(
-    <RollStage
-      pool={pool}
-      cardByIssueId={new Map()}
-      dieSlot={
-        <button type="button" data-testid="measured-die">
-          die
-        </button>
-      }
-      selectedThreadId={null}
-      isRolling={false}
-      onThreadClick={vi.fn()}
-      {...props}
-    />,
-    options,
+function renderWithClient(ui: ReactNode) {
+  return render(ui, { wrapper: QueryWrapper })
+}
+
+function renderStage(props: Partial<Parameters<typeof RollStage>[0]> = {}) {
+  return renderWithClient(
+    <MemoryRouter>
+      <RollStage
+        pool={pool}
+        cardByIssueId={new Map()}
+        dieSlot={
+          <button type="button" data-testid="measured-die">
+            die
+          </button>
+        }
+        selectedThreadId={null}
+        isRolling={false}
+        onThreadClick={vi.fn()}
+        {...props}
+      />
+    </MemoryRouter>,
   )
 }
 
@@ -155,18 +149,25 @@ function tileIds(): number[] {
 describe('Roll idle creator showcase (#6515)', () => {
   let stageWidth = 1200
   let stageHeight = 700
-  let getShowcase: MockInstance<typeof creatorsApi.getShowcase>
 
   beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // The idle Roll visit already holds the session's showcase read.
+    queryClient.setQueryData(queryKeys.creators.showcase(), makeShowcase())
+    ledger = installNetworkLedger(api, {
+      handlers: { [SHOWCASE]: () => ({ data: makeShowcase() }) },
+    })
     stageWidth = 1200
     stageHeight = 700
-    getShowcase = vi.spyOn(creatorsApi, 'getShowcase').mockResolvedValue(makeShowcase())
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => stageWidth)
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => stageHeight)
     mockMatchMedia((query) => query === '(min-width: 768px)')
   })
 
   afterEach(() => {
+    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
+    queryClient.clear()
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -228,7 +229,7 @@ describe('Roll idle creator showcase (#6515)', () => {
 
   it('leaves the wall visible after explicit Pause but stops rotation, including across a Roll round trip', () => {
     vi.useFakeTimers()
-    const view = renderGallery()
+    const { rerender } = renderGallery()
     const wall = () => screen.getByTestId('creator-showcase-wall')
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
@@ -237,13 +238,19 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
 
     // Roll initiation hides the wall but keeps the controller mounted.
-    view.rerenderWithQuery(<AmbientCoverGallery variant="wall" showcase={makeShowcase()} suspended />)
+    rerender(
+      <MemoryRouter>
+        <AmbientCoverGallery variant="wall" showcase={makeShowcase()} suspended />
+      </MemoryRouter>,
+    )
     act(() => { vi.advanceTimersByTime(26000) })
     expect(screen.getByTestId('creator-showcase-wall')).toHaveClass('roll-showcase')
 
     // Returning to idle honors the explicit pause instead of auto-resuming.
-    view.rerenderWithQuery(
-      <AmbientCoverGallery variant="wall" showcase={makeShowcase()} suspended={false} />,
+    rerender(
+      <MemoryRouter>
+        <AmbientCoverGallery variant="wall" showcase={makeShowcase()} suspended={false} />
+      </MemoryRouter>,
     )
     act(() => { vi.advanceTimersByTime(26000) })
     expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
@@ -276,51 +283,58 @@ describe('Roll idle creator showcase (#6515)', () => {
 
   it('hides and suspends the wall through rolling and rating while keeping the die', () => {
     vi.useFakeTimers()
-    const view = renderStage()
+    const { rerender } = renderStage()
     const wall = () => screen.getByTestId('creator-showcase-wall')
     expect(wall()).not.toHaveClass('hidden')
+    expect(showcaseQuery()?.isDisabled()).toBe(false)
 
     // An explicit pause is honored while the wall is hidden and after return.
     fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
     act(() => { vi.advanceTimersByTime(26000) })
     expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
 
-    view.rerenderWithQuery(
-      <RollStage
-        pool={pool}
-        cardByIssueId={new Map()}
-        dieSlot={<button type="button" data-testid="measured-die">die</button>}
-        selectedThreadId={null}
-        isRolling
-        onThreadClick={vi.fn()}
-      />,
+    rerender(
+      <MemoryRouter>
+        <RollStage
+          pool={pool}
+          cardByIssueId={new Map()}
+          dieSlot={<button type="button" data-testid="measured-die">die</button>}
+          selectedThreadId={null}
+          isRolling
+          onThreadClick={vi.fn()}
+        />
+      </MemoryRouter>,
     )
     expect(wall()).toHaveClass('hidden')
     expect(screen.getByTestId('measured-die')).toBeInTheDocument()
     act(() => { vi.advanceTimersByTime(26000) })
 
-    view.rerenderWithQuery(
-      <RollStage
-        pool={pool}
-        cardByIssueId={new Map()}
-        dieSlot={<button type="button" data-testid="measured-die">die</button>}
-        selectedThreadId={null}
-        isRolling={false}
-        isRatingView
-        onThreadClick={vi.fn()}
-      />,
+    rerender(
+      <MemoryRouter>
+        <RollStage
+          pool={pool}
+          cardByIssueId={new Map()}
+          dieSlot={<button type="button" data-testid="measured-die">die</button>}
+          selectedThreadId={null}
+          isRolling={false}
+          isRatingView
+          onThreadClick={vi.fn()}
+        />
+      </MemoryRouter>,
     )
     expect(wall()).toHaveClass('hidden')
 
-    view.rerenderWithQuery(
-      <RollStage
-        pool={pool}
-        cardByIssueId={new Map()}
-        dieSlot={<button type="button" data-testid="measured-die">die</button>}
-        selectedThreadId={null}
-        isRolling={false}
-        onThreadClick={vi.fn()}
-      />,
+    rerender(
+      <MemoryRouter>
+        <RollStage
+          pool={pool}
+          cardByIssueId={new Map()}
+          dieSlot={<button type="button" data-testid="measured-die">die</button>}
+          selectedThreadId={null}
+          isRolling={false}
+          onThreadClick={vi.fn()}
+        />
+      </MemoryRouter>,
     )
     act(() => { vi.advanceTimersByTime(26000) })
     expect(wall()).not.toHaveClass('hidden')
@@ -328,24 +342,26 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
   })
 
-  it('does not mount or read the showcase on mobile or without measured spare space', async () => {
+  it('does not mount or read the showcase on mobile or without measured spare space', () => {
+    queryClient.clear()
     mockMatchMedia(() => false)
-    const mobile = renderStage({}, { seedShowcase: false })
+    const { unmount } = renderStage()
     expect(screen.queryByTestId('creator-showcase-wall')).toBeNull()
-    mobile.unmount()
+    unmount()
 
     mockMatchMedia((query) => query === '(min-width: 768px)')
     stageWidth = 900
-    renderStage({}, { seedShowcase: false })
+    renderStage()
     expect(screen.queryByTestId('creator-showcase-wall')).toBeNull()
+    expect(showcaseQuery()?.isDisabled()).toBe(true)
+    expect(showcaseReads()).toEqual([])
     expect(tileIds()).toEqual([])
-    await waitFor(() => expect(getShowcase).not.toHaveBeenCalled())
   })
 
   it('issues one bounded showcase read when the desktop stage has spare space', async () => {
-    renderStage({}, { seedShowcase: false })
-
-    await waitFor(() => expect(getShowcase).toHaveBeenCalledTimes(1))
+    queryClient.clear()
+    renderStage()
+    await waitFor(() => expect(showcaseReads()).toHaveLength(1))
     expect(await screen.findByTestId('creator-showcase-wall')).toBeInTheDocument()
   })
 })
