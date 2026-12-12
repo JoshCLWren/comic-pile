@@ -314,6 +314,33 @@ describe('ImageWithLoading accessibility (issue #3069)', () => {
     expect(container.querySelector('img')).toHaveAttribute('loading', 'lazy')
   })
 
+  it('forwards native fetch priority and keeps ordinary artwork at the browser default', () => {
+    const { container, rerender } = render(
+      <ImageWithLoading
+        src="https://example.com/ambient.jpg"
+        alt=""
+        loading="lazy"
+        fetchPriority="low"
+      />,
+    )
+    expect(container.querySelector('img')).toHaveAttribute('fetchpriority', 'low')
+
+    // Primary artwork omits the prop entirely: the browser chooses its own
+    // priority instead of inheriting the decorative low hint.
+    rerender(<ImageWithLoading src="https://example.com/primary.jpg" alt="" loading="eager" />)
+    expect(container.querySelector('img')).not.toHaveAttribute('fetchpriority')
+
+    rerender(
+      <ImageWithLoading
+        src="https://example.com/primary.jpg"
+        alt=""
+        loading="eager"
+        fetchPriority="high"
+      />,
+    )
+    expect(container.querySelector('img')).toHaveAttribute('fetchpriority', 'high')
+  })
+
   it('allows eager loading for the hero/LCP image', () => {
     const { container } = render(
       <ImageWithLoading

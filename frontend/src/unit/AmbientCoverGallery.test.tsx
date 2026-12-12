@@ -210,6 +210,21 @@ describe('AmbientCoverGallery', () => {
     expect(screen.queryByRole('button', { name: 'Next creator' })).not.toBeInTheDocument()
   })
 
+  it.each(['strip', 'mosaic'] as const)(
+    'marks every %s ambient cover lazy and low priority',
+    (variant) => {
+      const { container } = renderGallery(
+        <AmbientCoverGallery variant={variant} showcase={makeShowcase()} />,
+      )
+      const images = Array.from(container.querySelectorAll('img'))
+      expect(images.length).toBeGreaterThan(0)
+      for (const image of images) {
+        expect(image).toHaveAttribute('loading', 'lazy')
+        expect(image).toHaveAttribute('fetchpriority', 'low')
+      }
+    },
+  )
+
   it('renders the mosaic with aria-hidden art and accessible controls', () => {
     renderGallery(<AmbientCoverGallery variant="mosaic" showcase={makeShowcase()} />)
 
