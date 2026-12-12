@@ -572,3 +572,19 @@ behaviors:
     status: covered
     specs: ["issue-6663-rate-top-scrim.spec.ts"]
     mobile: "At 390px on a bright cover the Back control stays legible over the scrim and still opens Queue, with unchanged cover bounds."
+
+  # Pre-fix probe for #6725: the integrated cover guards run against the code
+  # before #6720-#6724 landed, to record which assertions fail. Not for merge.
+  - id: COVER-BUDGET-001
+    area: performance
+    behavior: "Integrated cover request budgets (pre-fix probe)"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-cover-request-budget.spec.ts", "issue-6725-cover-consumer-variants.spec.ts"]
+
+  - id: COVER-WARM-001
+    area: performance
+    behavior: "Warm cover navigation (pre-fix probe)"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-warm-cover-navigation.spec.ts"]
