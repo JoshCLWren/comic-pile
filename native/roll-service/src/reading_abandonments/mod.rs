@@ -93,11 +93,14 @@ pub struct ReadingAbandonmentRestoreResponse {
     pub restored_issue_ids: Vec<i32>,
 }
 
-
 pub(crate) mod load;
 pub(crate) mod scope;
 
-use scope::Scope;
+use load::{ensure_exclusion, load_scope, thread_volume_of};
+
+fn bad(detail: &str) -> ApiError {
+    ApiError::BadRequest(detail.to_string())
+}
 
 /// `POST /api/v2/reading-abandonments/preview`
 pub async fn preview(
@@ -184,29 +187,28 @@ pub async fn commit(
             let volume = thread_volume_of(&tx, user.id(), target.thread_id).await?;
             let (exclusion_id, created) = match &volume {
                 Some((provider, vol)) => {
-                    ensure_exclusion(&mut &tx, user.id(), Some(provider), Some(vol), None, None)
-                        .await?
+                    ensure_exclusion(&tx, user.id(), Some(provider), Some(vol), None, None).await?
                 }
                 None => {
-                    ensure_exclusion(&mut &tx, user.id(), None, None, Some(target.thread_id), None)
+                    ensure_exclusion(&tx, user.id(), None, None, Some(target.thread_id), None)
                         .await?
                 }
             };
             let was_active: bool = tx
-                .query_one(
+                .query_opt(
                     "UPDATE threads SET status = 'excluded', queue_position = 0, \
                             queue_position_is_manual = false, queue_exclusion_group_id = $3 \
                      WHERE user_id = $1 AND id = $2 AND status = 'active' RETURNING true",
                     &[&user.id(), &target.thread_id, &group_id],
                 )
                 .await
-                .map_err(db::query_error)
-                .map(|_| true)
-                .unwrap_or(false);
+                .map_err(db::query_error)?
+                .is_some();
             if was_active {
                 excluded_thread_ids.push(target.thread_id);
             }
-            let entry_json = serde_json::to_value(&target.entry_ids_to_skip).map_err(db::query_error)?;
+            let entry_json =
+                serde_json::to_value(&target.entry_ids_to_skip).map_err(db::query_error)?;
             tx.execute(
                 "INSERT INTO reading_abandonment_targets \
                      (operation_id, thread_id, scope, collection_exclusion_id, exclusion_created, was_active_queue, skipped_entry_ids) \
@@ -274,7 +276,9 @@ pub async fn restore(
         .await
         .map_err(db::query_error)?;
     let Some(op) = op else {
-        return Err(ApiError::NotFound("Reading abandonment not found".to_string()));
+        return Err(ApiError::NotFound(
+            "Reading abandonment not found".to_string(),
+        ));
     };
     if op.get::<_, String>(0) == "restored" {
         tx.commit().await.map_err(db::query_error)?;
@@ -356,7 +360,6 @@ pub async fn restore(
         restored_issue_ids,
     }))
 }
-
 
 /// Documentation-only operations for the canonical stop-reading family.
 #[utoipa::path(

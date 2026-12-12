@@ -4,7 +4,7 @@ use super::scope::*;
 use crate::{db, ApiError};
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::bad;
+use super::{bad, ReadingAbandonmentAffectedList, ReadingAbandonmentScopeRequest};
 
 pub(crate) async fn load_scope(
     tx: &deadpool_postgres::Transaction<'_>,
@@ -29,7 +29,11 @@ pub(crate) async fn load_scope(
             .await
             .map_err(db::query_error)?;
         let row = row.ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
-        (Some(list_id), Some(row.get::<_, String>(0)), row.get::<_, String>(1))
+        (
+            Some(list_id),
+            Some(row.get::<_, String>(0)),
+            row.get::<_, String>(1),
+        )
     };
 
     // Candidate threads and the issues directly selected by the intent.
@@ -109,7 +113,11 @@ pub(crate) async fn load_scope(
             .map_err(db::query_error)?;
         let issues: Vec<IssueRow> = issue_rows
             .iter()
-            .map(|r| IssueRow { id: r.get(0), thread_id: r.get(1), status: r.get(2) })
+            .map(|r| IssueRow {
+                id: r.get(0),
+                thread_id: r.get(1),
+                status: r.get(2),
+            })
             .collect();
         let ex_rows = tx
             .query(
@@ -135,19 +143,17 @@ pub(crate) async fn load_scope(
             )
             .await
             .map_err(db::query_error)?;
-        rows.iter().map(|r| (r.get(0), r.get::<_, String>(1))).collect()
+        rows.iter()
+            .map(|r| (r.get(0), r.get::<_, String>(1)))
+            .collect()
     };
-    let _ = &thread_titles;
 
     // Thread volumes (confirmed series mapping or catalog series) decide
     // whether an already-excluded volume covers the thread, and which
     // durable exclusion a series-scope stop records.
     let mut thread_volume: BTreeMap<i32, Option<(String, String)>> = BTreeMap::new();
     for thread_id in &candidate_threads {
-        thread_volume.insert(
-            *thread_id,
-            thread_volume_of(tx, user_id, *thread_id).await?,
-        );
+        thread_volume.insert(*thread_id, thread_volume_of(tx, user_id, *thread_id).await?);
     }
     let excluded_threads: BTreeSet<i32> = exclusions_for_user
         .iter()
@@ -329,9 +335,9 @@ pub(crate) async fn load_scope(
             && thread_issues.iter().any(|issue| {
                 unread(issue)
                     && !selected_issues.contains(&issue.id)
-                    && all_entries.iter().any(|e| {
-                        e.issue_id == issue.id && !e.skipped && Some(e.list_id) == list_id
-                    })
+                    && all_entries
+                        .iter()
+                        .any(|e| e.issue_id == issue.id && !e.skipped && Some(e.list_id) == list_id)
             });
         // Crossing outgoing prerequisite: a selected issue blocks a retained
         // unread issue outside the selected set.
@@ -396,20 +402,20 @@ pub(crate) async fn load_scope(
         list_id,
         list_name,
         anchor_issue_id: req.anchor_issue_id,
-        thread_title: req
-            .thread_id
-            .and_then(|id| thread_titles.get(&id).cloned()),
+        thread_title: req.thread_id.and_then(|id| thread_titles.get(&id).cloned()),
         hash,
         already_excluded,
         series: series_targets,
         affected_lists: affected
             .into_iter()
-            .map(|(id, (name, is_source, shared))| ReadingAbandonmentAffectedList {
-                id,
-                name,
-                is_source,
-                shared_issue_count: shared.len() as i32,
-            })
+            .map(
+                |(id, (name, is_source, shared))| ReadingAbandonmentAffectedList {
+                    id,
+                    name,
+                    is_source,
+                    shared_issue_count: shared.len() as i32,
+                },
+            )
             .collect(),
     })
 }
@@ -486,4 +492,3 @@ pub(crate) async fn ensure_exclusion(
         .map_err(db::query_error)?;
     Ok((row.get(0), true))
 }
-

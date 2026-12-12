@@ -413,6 +413,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
+        .merge_from(crate::reading_abandonments::ReadingAbandonmentsApi::openapi())
         // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())

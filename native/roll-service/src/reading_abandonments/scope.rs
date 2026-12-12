@@ -1,11 +1,14 @@
 //! Pure scope types and selection for reading abandonments (#6746).
 
-use crate::db;
+use super::{bad, ReadingAbandonmentScopeRequest};
+use crate::ApiError;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{ReadingAbandonmentAffectedList, ReadingAbandonmentPreview, ReadingAbandonmentSeriesPreview};
+use super::{
+    ReadingAbandonmentAffectedList, ReadingAbandonmentPreview, ReadingAbandonmentSeriesPreview,
+};
 
 pub(crate) struct EntryRow {
     pub(crate) id: i32,
@@ -88,19 +91,19 @@ pub(crate) fn validate_positive(value: Option<i32>, field: &str) -> Result<i32, 
     }
 }
 
-pub(crate) fn hash_scope(
-    req: &ReadingAbandonmentScopeRequest,
-    pub(crate) series: &[SeriesTarget],
-) -> String {
+pub(crate) fn hash_scope(req: &ReadingAbandonmentScopeRequest, series: &[SeriesTarget]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(req.mode.as_bytes());
-    hasher.update(format!(
-        "|{}|{}|{}|{}",
-        req.thread_id.unwrap_or(0),
-        req.list_id.unwrap_or(0),
-        req.anchor_issue_id.unwrap_or(0),
-        req.include_protected_series
-    ).as_bytes());
+    hasher.update(
+        format!(
+            "|{}|{}|{}|{}",
+            req.thread_id.unwrap_or(0),
+            req.list_id.unwrap_or(0),
+            req.anchor_issue_id.unwrap_or(0),
+            req.include_protected_series
+        )
+        .as_bytes(),
+    );
     for target in series {
         hasher.update(format!("|{}:{}", target.thread_id, target.scope).as_bytes());
         for issue_id in &target.issue_ids {
@@ -111,7 +114,11 @@ pub(crate) fn hash_scope(
             hasher.update(format!("{entry_id},").as_bytes());
         }
     }
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Pure branch selection shared by loose lists: `after_previous` chains and
@@ -119,7 +126,7 @@ pub(crate) fn hash_scope(
 pub(crate) fn branch_selected<'a>(
     entries: &'a [EntryRow],
     list_mode: &str,
-    pub(crate) anchor_issue_id: i32,
+    anchor_issue_id: i32,
 ) -> Result<Vec<&'a EntryRow>, ApiError> {
     let active: Vec<&EntryRow> = entries.iter().filter(|e| !e.skipped).collect();
     let anchor = active
@@ -155,7 +162,6 @@ pub(crate) fn branch_selected<'a>(
     Ok(out)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,23 +180,40 @@ mod tests {
 
     #[test]
     fn strict_branch_includes_anchor_and_everything_after_it() {
-        let entries = vec![entry(1, 10, 1, "none"), entry(2, 11, 2, "none"), entry(3, 12, 3, "none")];
+        let entries = vec![
+            entry(1, 10, 1, "none"),
+            entry(2, 11, 2, "none"),
+            entry(3, 12, 3, "none"),
+        ];
         let chosen = branch_selected(&entries, "strict", 11).unwrap();
-        assert_eq!(chosen.iter().map(|e| e.issue_id).collect::<Vec<_>>(), vec![11, 12]);
+        assert_eq!(
+            chosen.iter().map(|e| e.issue_id).collect::<Vec<_>>(),
+            vec![11, 12]
+        );
     }
 
     #[test]
     fn loose_branch_does_not_treat_plain_adjacency_as_a_dependency() {
-        let entries = vec![entry(1, 10, 1, "none"), entry(2, 11, 2, "none"), entry(3, 12, 3, "none")];
+        let entries = vec![
+            entry(1, 10, 1, "none"),
+            entry(2, 11, 2, "none"),
+            entry(3, 12, 3, "none"),
+        ];
         let chosen = branch_selected(&entries, "loose", 10).unwrap();
-        assert_eq!(chosen.iter().map(|e| e.issue_id).collect::<Vec<_>>(), vec![10]);
+        assert_eq!(
+            chosen.iter().map(|e| e.issue_id).collect::<Vec<_>>(),
+            vec![10]
+        );
         let chained = vec![
             entry(1, 10, 1, "none"),
             entry(2, 11, 2, "after_previous"),
             entry(3, 12, 3, "none"),
         ];
         let chosen = branch_selected(&chained, "loose", 10).unwrap();
-        assert_eq!(chosen.iter().map(|e| e.issue_id).collect::<Vec<_>>(), vec![10, 11]);
+        assert_eq!(
+            chosen.iter().map(|e| e.issue_id).collect::<Vec<_>>(),
+            vec![10, 11]
+        );
     }
 
     #[test]
@@ -217,4 +240,3 @@ mod tests {
         assert_ne!(first, hash_scope(&req, &[changed]));
     }
 }
-

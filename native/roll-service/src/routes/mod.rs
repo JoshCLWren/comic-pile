@@ -46,6 +46,7 @@ mod queue;
 mod queue_exclusions;
 mod reader_context;
 mod reader_stats;
+mod reading_abandonments;
 mod reading_boundary;
 mod reading_graph;
 mod reading_list;
@@ -115,6 +116,7 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = queue_exclusions::mount(router);
     let router = reader_context::mount(router);
     let router = reader_stats::mount(router);
+    let router = reading_abandonments::mount(router);
     let router = reading_boundary::mount(router);
     let router = reading_graph::mount(router);
     let router = reading_list::mount(router);
@@ -187,6 +189,7 @@ where
     let router = queue_exclusions::ingress(router, native_dispatch.clone());
     let router = reader_context::ingress(router, native_dispatch.clone());
     let router = reader_stats::ingress(router, native_dispatch.clone());
+    let router = reading_abandonments::ingress(router, native_dispatch.clone());
     let router = reading_boundary::ingress(router, native_dispatch.clone());
     let router = reading_graph::ingress(router, native_dispatch.clone());
     let router = reading_list::ingress(router, native_dispatch.clone());
