@@ -267,6 +267,3 @@ async fn strict_and_loose_lists_project_different_blockers_for_the_same_membersh
         "{loose_entries:?}"
     );
 }
-
-/// Authoritative reads are read-only: collection, progress, ratings, history,
-/// source links and subscription state must be byte-for-byte unchanged.
