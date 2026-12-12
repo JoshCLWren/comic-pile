@@ -22,7 +22,7 @@ import {
   createRequestRecorder,
   type RecordedCall,
 } from './requestRecorder'
-import { rollCycleGraph, rollV2Bootstrap } from './rollPageBudgetFixtures'
+import { rollCycleGraph } from './rollPageBudgetFixtures'
 
 function Providers({ children }: { children: ReactNode }) {
   return (
