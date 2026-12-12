@@ -539,3 +539,12 @@ behaviors:
     status: covered
     specs: ["issue-6665-queue-desktop-drawer.spec.ts"]
     desktop: "The drawer spans the viewport height at the right edge; the phone bottom sheet is unchanged"
+
+  # Phone winning Rate Back placement (#6671), prerequisite of the #6663 scrim.
+  - id: ROLL-017
+    area: roll
+    behavior: "Exactly one Back to queue control is exposed on the winning Rate stage at any width: below md it sits over the cover without moving the artwork rectangle, while desktop and manual Rate keep it in the header"
+    priority: P1
+    status: covered
+    specs: ["issue-6671-rate-back-placement.spec.ts"]
+    mobile: "Below md the control renders over the winning cover and the header copy is display-only; activating it still opens Queue."

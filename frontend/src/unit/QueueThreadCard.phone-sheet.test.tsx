@@ -14,8 +14,11 @@ vi.mock('../utils/responsive', async (importOriginal) => {
 })
 
 vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({
-  default: ({ threadId }: { threadId: number }) => (
-    <div data-testid="mock-queue-next-issue">Exact issue lookup for {threadId}</div>
+  default: ({ threadId, seriesNavigation }: { threadId: number; seriesNavigation?: boolean }) => (
+    <div data-testid="mock-queue-next-issue">
+      Exact issue lookup for {threadId}
+      {seriesNavigation ? ' with series navigation' : ''}
+    </div>
   ),
 }))
 
@@ -48,7 +51,7 @@ describe('QueueThreadCard phone issue sheet (#6643)', () => {
 
     const sheet = screen.getByTestId('queue-issue-sheet')
     expect(sheet).toBeInTheDocument()
-    expect(screen.getByTestId('mock-queue-next-issue')).toHaveTextContent('Exact issue lookup for 7')
+    expect(screen.getByTestId('mock-queue-next-issue')).toHaveTextContent('Exact issue lookup for 7 with series navigation')
     expect(screen.queryByRole('region', { name: /Exact issue actions/ })).not.toBeInTheDocument()
     expect(window.history.pushState).toHaveBeenCalledTimes(1)
   })
