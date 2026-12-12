@@ -362,7 +362,7 @@ test('desktop 1440 names a loose after_previous blocker only when the server sup
   const range = page.getByTestId('reading-list-transit-range')
   const listRows = page.getByTestId('reading-list-reader-entry')
   await expect(listRows).toHaveCount(91)
-  await expect(range).toHaveText('Positions 86–91 of 91')
+  await expect(range).toHaveText('Positions 86–91 · 91 shown')
   await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(6)
   const selected = page.getByTestId('reading-list-transit-selected')
   await expect(selected).toContainText('Position 90 · Ultimate Black Panther #19')
@@ -370,7 +370,7 @@ test('desktop 1440 names a loose after_previous blocker only when the server sup
   await expect(selected.getByRole('list', { name: 'Selected issue blockers' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Show Loose Backlog issue 46, position 46, in the bounded transit map' }).click()
-  await expect(range).toHaveText('Positions 44–49 of 91')
+  await expect(range).toHaveText('Positions 44–49 · 91 shown')
   await expect(selected).toContainText('Position 46 · Loose Backlog #46')
   await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(6)
 

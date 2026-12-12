@@ -137,7 +137,7 @@ describe('issue-6646: bounded transit view acceptance contract', () => {
         />,
       )
       expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent(
-        'All 6 positions shown',
+        'All 6 shown',
       )
     })
 
@@ -152,7 +152,7 @@ describe('issue-6646: bounded transit view acceptance contract', () => {
         />,
       )
       expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent(
-        'Positions 1–6 of 91',
+        'Positions 1–6 · 91 shown',
       )
 
       rerender(
@@ -164,7 +164,7 @@ describe('issue-6646: bounded transit view acceptance contract', () => {
         />,
       )
       expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent(
-        'Positions 86–91 of 91',
+        'Positions 86–91 · 91 shown',
       )
     })
 
@@ -370,7 +370,7 @@ describe('issue-6646: transit map navigation controls', () => {
 
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(toggle).toHaveFocus()
-    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 69 positions shown')
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 69 shown')
     const tracks = screen.getAllByTestId('reading-list-transit-track')
     expect(tracks).toHaveLength(11)
     for (const track of tracks) {
@@ -457,7 +457,7 @@ describe('issue-6646: transit map navigation controls', () => {
       />,
     )
     expect(screen.queryByTestId('reading-list-transit-nav')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 3 positions shown')
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 3 shown')
   })
 
   it('renders nothing for an empty list', () => {

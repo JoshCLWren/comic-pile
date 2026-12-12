@@ -125,7 +125,7 @@ describe('ReadingListTransitMap', () => {
       />,
     )
 
-    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 6 positions shown')
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 6 shown')
     expect(screen.getByRole('heading', { name: 'Julix' })).toBeVisible()
     expect(screen.getByText(/Strict order · 6 included issues/)).toBeVisible()
     expect(screen.getAllByTestId('reading-list-transit-track')).toHaveLength(2)
@@ -155,7 +155,7 @@ describe('ReadingListTransitMap', () => {
         onSelectIssue={() => undefined}
       />,
     )
-    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 1–6 of 91')
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 1–6 · 91 shown')
     expect(screen.getByText(/Nearby saved stops only/)).toBeVisible()
     expect(screen.getAllByTestId('reading-list-transit-stop')).toHaveLength(6)
 
@@ -167,7 +167,7 @@ describe('ReadingListTransitMap', () => {
         onSelectIssue={() => undefined}
       />,
     )
-    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 86–91 of 91')
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 86–91 · 91 shown')
     const stops = screen.getAllByTestId('reading-list-transit-stop')
     expect(stops).toHaveLength(6)
     expect(stops[5]).toHaveAccessibleName('Position 91: Series 101 #91')
