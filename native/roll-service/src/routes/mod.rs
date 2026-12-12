@@ -51,6 +51,7 @@ mod reading_list_replacement;
 mod reading_mode;
 mod reading_orders;
 mod reading_plan_sync;
+mod release_subscriptions;
 mod releases;
 mod retired_aliases;
 mod roll_offer;
@@ -116,6 +117,7 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = reading_mode::mount(router);
     let router = reading_orders::mount(router);
     let router = reading_plan_sync::mount(router);
+    let router = release_subscriptions::mount(router);
     let router = releases::mount(router);
     let router = retired_aliases::mount(router);
     let router = roll_offer::mount(router);
@@ -185,6 +187,7 @@ where
     let router = reading_mode::ingress(router, native_dispatch.clone());
     let router = reading_orders::ingress(router, native_dispatch.clone());
     let router = reading_plan_sync::ingress(router, native_dispatch.clone());
+    let router = release_subscriptions::ingress(router, native_dispatch.clone());
     let router = releases::ingress(router, native_dispatch.clone());
     let router = roll_offer::ingress(router, native_dispatch.clone());
     let router = roll_reset::ingress(router, native_dispatch.clone());

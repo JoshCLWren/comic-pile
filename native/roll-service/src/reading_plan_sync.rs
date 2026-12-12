@@ -57,7 +57,7 @@ fn default_refresh() -> bool {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct SourceSyncFailure {
     pub source_id: i32,
-    pub plan_id: i32,
+    pub reading_list_id: Option<i32>,
     pub thread_id: i32,
     pub volume_id: i32,
     pub error: String,
@@ -93,18 +93,19 @@ pub struct SyncResponse {
     pub result: SyncReport,
 }
 
-const STATUS_SQL: &str = "SELECT rps.id, rps.plan_id, rps.thread_id, \
+const STATUS_SQL: &str = "SELECT rps.id, rps.custom_cbl_list_id, rps.thread_id, \
      rps.external_identity_id, ei.external_id, rps.enabled, rps.last_synced_at \
      FROM reading_plan_release_sources rps \
-     JOIN continuity_plans cp ON cp.id = rps.plan_id \
+     LEFT JOIN continuity_plans cp ON cp.id = rps.plan_id \
+     LEFT JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
      JOIN external_identities ei ON ei.id = rps.external_identity_id \
-     WHERE cp.user_id = $1 \
+     WHERE (l.user_id = $1 OR cp.user_id = $1) \
      ORDER BY rps.created_at";
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct SyncStatusSource {
     pub id: i32,
-    pub reading_plan_id: i32,
+    pub reading_list_id: Option<i32>,
     pub thread_id: i32,
     pub external_identity_id: i32,
     pub provider_volume_id: String,
@@ -150,7 +151,7 @@ pub async fn get_sync_status(
         }
         sources.push(SyncStatusSource {
             id: row.get(0),
-            reading_plan_id: row.get(1),
+            reading_list_id: row.get(1),
             thread_id: row.get(2),
             external_identity_id: row.get(3),
             provider_volume_id: row.get(4),
@@ -231,8 +232,7 @@ fn parse_store_date(value: Option<&Value>) -> Option<DateTime<Utc>> {
 #[derive(Debug, Clone)]
 struct EnabledSourceRow {
     source_id: i32,
-    plan_id: i32,
-    #[allow(dead_code)]
+    plan_id: Option<i32>,
     custom_cbl_list_id: Option<i32>,
     thread_id: i32,
     external_identity_id: i32,
@@ -754,10 +754,11 @@ async fn extend_adopted_issues_to_following_plans(
         .query(
             "SELECT DISTINCT rps.plan_id, rps.custom_cbl_list_id \
              FROM reading_plan_release_sources rps \
-             JOIN continuity_plans cp ON cp.id = rps.plan_id \
+             LEFT JOIN continuity_plans cp ON cp.id = rps.plan_id \
+             LEFT JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
              WHERE rps.thread_id = $1 AND rps.external_identity_id = $2 \
-               AND rps.enabled = TRUE AND cp.user_id = $3 \
-             ORDER BY rps.plan_id",
+               AND rps.enabled = TRUE AND (l.user_id = $3 OR cp.user_id = $3) \
+             ORDER BY rps.plan_id NULLS LAST",
             &[&thread_id, &external_identity_id, &user_id],
         )
         .await
@@ -766,10 +767,9 @@ async fn extend_adopted_issues_to_following_plans(
     let mut list_ids = std::collections::BTreeSet::new();
     let mut plan_ids = std::collections::BTreeSet::new();
     for row in &source_rows {
-        let plan_id: i32 = row.get(0);
         if let Some(list_id) = row.get::<_, Option<i32>>(1) {
             list_ids.insert(list_id);
-        } else {
+        } else if let Some(plan_id) = row.get::<_, Option<i32>>(0) {
             plan_ids.insert(plan_id);
         }
     }
@@ -1019,9 +1019,10 @@ async fn sync_released_issues_for_user_with_rosters(
         .query(
             "SELECT rps.id, rps.plan_id, rps.custom_cbl_list_id, rps.thread_id, rps.external_identity_id, ei.external_id, rps.enabled \
              FROM reading_plan_release_sources rps \
-             JOIN continuity_plans cp ON cp.id = rps.plan_id \
+             LEFT JOIN continuity_plans cp ON cp.id = rps.plan_id \
+             LEFT JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
              JOIN external_identities ei ON ei.id = rps.external_identity_id \
-             WHERE cp.user_id = $1 \
+             WHERE (l.user_id = $1 OR cp.user_id = $1) \
              ORDER BY rps.created_at",
             &[&user_id],
         )
@@ -1082,7 +1083,7 @@ async fn sync_released_issues_for_user_with_rosters(
                     parse_volume_id(&source.provider_volume_id, source.source_id).unwrap_or(-1);
                 failures.push(SourceSyncFailure {
                     source_id: source.source_id,
-                    plan_id: source.plan_id,
+                    reading_list_id: source.custom_cbl_list_id,
                     thread_id: source.thread_id,
                     volume_id,
                     error: error.clone(),
@@ -1138,7 +1139,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 report.failed_sources += 1;
                 report.failures.push(SourceSyncFailure {
                     source_id: source.source_id,
-                    plan_id: source.plan_id,
+                    reading_list_id: source.custom_cbl_list_id,
                     thread_id: source.thread_id,
                     volume_id: -1,
                     error,
@@ -1174,7 +1175,7 @@ async fn sync_released_issues_for_user_with_rosters(
                     report.failed_sources += 1;
                     report.failures.push(SourceSyncFailure {
                         source_id: source.source_id,
-                        plan_id: source.plan_id,
+                        reading_list_id: source.custom_cbl_list_id,
                         thread_id: source.thread_id,
                         volume_id,
                         error: message.clone(),
@@ -1444,7 +1445,7 @@ async fn sync_released_issues_for_user_with_rosters(
                     report.failed_sources += 1;
                     report.failures.push(SourceSyncFailure {
                         source_id: source.source_id,
-                        plan_id: source.plan_id,
+                        reading_list_id: source.custom_cbl_list_id,
                         thread_id: source.thread_id,
                         volume_id,
                         error: msg,
@@ -1752,9 +1753,17 @@ async fn run_scheduled_release_sync(
 
     let owner_rows = lock_transaction
         .query(
-            "SELECT DISTINCT cp.user_id FROM continuity_plans cp \
-             JOIN reading_plan_release_sources rps ON rps.plan_id = cp.id \
-             WHERE rps.enabled = TRUE ORDER BY cp.user_id",
+            "SELECT DISTINCT owner_id FROM ( \
+               SELECT l.user_id AS owner_id \
+               FROM reading_plan_release_sources rps \
+               JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
+               WHERE rps.enabled = TRUE \
+               UNION \
+               SELECT cp.user_id AS owner_id \
+               FROM reading_plan_release_sources rps \
+               JOIN continuity_plans cp ON cp.id = rps.plan_id \
+               WHERE rps.enabled = TRUE \
+             ) owners ORDER BY owner_id",
             &[],
         )
         .await
