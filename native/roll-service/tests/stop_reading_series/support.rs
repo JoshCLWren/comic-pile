@@ -158,28 +158,6 @@ async fn texts(state: &AppState, sql: &str) -> Vec<String> {
         .collect()
 }
 
-async fn eligibility(ctx: &Ctx, thread_id: i32) -> (bool, Vec<i32>) {
-    let (status, body) = send(
-        &ctx.state,
-        authed(
-            "GET",
-            &format!("/api/v2/threads/{thread_id}/eligibility"),
-            &ctx.token,
-            &ctx.csrf,
-            None,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let blocked_by = body["blocking_dependencies"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|dep| dep["issue_id"].as_i64().map(|id| id as i32))
-        .collect();
-    (body["is_blocked"].as_bool().unwrap(), blocked_by)
-}
-
 const BP: i32 = 674401;
 const UXM: i32 = 674402;
 const USM: i32 = 674403;
@@ -466,39 +444,6 @@ async fn seed_ultimate_fixture(ctx: &Ctx, other: i32) {
     exec(&ctx.state, &sql).await;
 }
 
-async fn history_snapshot(ctx: &Ctx) -> Vec<String> {
-    let user = ctx.user_id;
-    let mut out = texts(
-        &ctx.state,
-        &format!(
-            "SELECT id::text || '|' || type || '|' || COALESCE(issue_id::text,'') || '|' || \
-             COALESCE(thread_id::text,'') || '|' || COALESCE(rating::text,'') \
-             FROM events WHERE user_id = {user} ORDER BY id"
-        ),
-    )
-    .await;
-    out.extend(
-        texts(
-            &ctx.state,
-            &format!(
-                "SELECT id::text || '|' || status || '|' || (read_at IS NOT NULL)::text \
-                 FROM issues WHERE thread_id IN ({BP}, {HIST}) ORDER BY id"
-            ),
-        )
-        .await,
-    );
-    out.extend(
-        texts(
-            &ctx.state,
-            "SELECT id::text || '|' || source_issue_id::text || '|' || target_issue_id::text || '|' || \
-             COALESCE(origin,'') || '|' || COALESCE(classification,'') || '|' || COALESCE(provenance,'') || '|' || COALESCE(note,'') \
-             FROM dependencies ORDER BY id",
-        )
-        .await,
-    );
-    out
-}
-
 fn ids(body: &Value, field: &str) -> Vec<i32> {
     body[field]
         .as_array()
@@ -507,4 +452,3 @@ fn ids(body: &Value, field: &str) -> Vec<i32> {
         .map(|v| v.as_i64().unwrap() as i32)
         .collect()
 }
-

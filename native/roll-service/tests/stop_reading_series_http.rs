@@ -7,6 +7,61 @@
 mod support;
 use support::*;
 
+async fn eligibility(ctx: &Ctx, thread_id: i32) -> (bool, Vec<i32>) {
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "GET",
+            &format!("/api/v2/threads/{thread_id}/eligibility"),
+            &ctx.token,
+            &ctx.csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let blocked_by = body["blocking_dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|dep| dep["issue_id"].as_i64().map(|id| id as i32))
+        .collect();
+    (body["is_blocked"].as_bool().unwrap(), blocked_by)
+}
+
+async fn history_snapshot(ctx: &Ctx) -> Vec<String> {
+    let user = ctx.user_id;
+    let mut out = texts(
+        &ctx.state,
+        &format!(
+            "SELECT id::text || '|' || type || '|' || COALESCE(issue_id::text,'') || '|' || \
+             COALESCE(thread_id::text,'') || '|' || COALESCE(rating::text,'') \
+             FROM events WHERE user_id = {user} ORDER BY id"
+        ),
+    )
+    .await;
+    out.extend(
+        texts(
+            &ctx.state,
+            &format!(
+                "SELECT id::text || '|' || status || '|' || (read_at IS NOT NULL)::text \
+                 FROM issues WHERE thread_id IN ({BP}, {HIST}) ORDER BY id"
+            ),
+        )
+        .await,
+    );
+    out.extend(
+        texts(
+            &ctx.state,
+            "SELECT id::text || '|' || source_issue_id::text || '|' || target_issue_id::text || '|' || \
+             COALESCE(origin,'') || '|' || COALESCE(classification,'') || '|' || COALESCE(provenance,'') || '|' || COALESCE(note,'') \
+             FROM dependencies ORDER BY id",
+        )
+        .await,
+    );
+    out
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn stop_reading_series_bypasses_bp_and_preserves_everything_else() {
     let ctx = setup("stopseries").await;
@@ -239,4 +294,3 @@ async fn stop_reading_series_bypasses_bp_and_preserves_everything_else() {
     let (blocked, by) = eligibility(&ctx, UXM).await;
     assert!(blocked && by.contains(&bp_issue(13)), "{by:?}");
 }
-
