@@ -1,116 +1,30 @@
-/**
- * Minimal entry projection used by position and eligibility derivation.
- * Only the fields the derivation reads are required.
- */
-export interface PositionEntry {
-  issue_id: number
-  status: string
-  skipped: boolean
+import { useQuery } from '@tanstack/react-query'
+import { customCBLApi, type ReadingListReader } from '../services/api-custom-cbl'
+import { queryKeys } from '../query/queryKeys'
+
+type SavedEntry = ReadingListReader['entries'][number]
+
+export function useSavedReadingList(listId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.customCBLs.reader(listId ?? 0),
+    queryFn: () => customCBLApi.getReader(listId ?? 0),
+    enabled: listId !== null,
+  })
 }
 
-/** True for an entry that still needs to be read in this list. */
-export function isUnreadPositionEntry(entry: PositionEntry): boolean {
-  return !entry.skipped && entry.status === 'unread'
+/** Present a server decision, never reconstruct it from authored order. */
+export function positionWaitText(entry: SavedEntry | undefined): string | null {
+  if (!entry || entry.skipped || entry.status === 'read') return null
+  if (entry.availability === 'later') return 'After earlier unread issues in this series.'
+  if (entry.availability === 'excluded') return 'Excluded from your collection.'
+  if (entry.availability === 'inactive') return 'Series is inactive.'
+  if (entry.availability !== 'blocked') return null
+  const reasons = [...new Set([
+    ...(entry.explanation?.blocking_dependencies ?? []).map(({ label }) => label),
+    ...(entry.explanation?.blocking_reasons ?? []),
+  ])]
+  if (reasons.length === 0) return 'Waiting; details unavailable.'
+  return reasons.length > 2
+    ? `Waiting: ${reasons[0]} (+${reasons.length - 1} more).`
+    : `Waiting: ${reasons.join('; ')}.`
 }
-
-/** True for an entry whose read status is completed. */
-export function isCompletedPositionEntry(entry: PositionEntry): boolean {
-  return entry.status === 'read'
-}
-
-/**
- * Index of the first unread entry in authored order, or -1 when every
- * non-skipped entry is already read.
- */
-export function getFirstUnreadIndex(entries: readonly PositionEntry[]): number {
-  return entries.findIndex(isUnreadPositionEntry)
-}
-
-/** Issue IDs whose read status is completed. */
-export function getCompletedIssueIdSet(entries: readonly PositionEntry[]): Set<number> {
-  const completed = new Set<number>()
-  for (const entry of entries) {
-    if (isCompletedPositionEntry(entry)) completed.add(entry.issue_id)
-  }
-  return completed
-}
-
-/**
- * Requirement IDs for one entry that are not completed yet. Completed
- * requirements are satisfied and are not live waits.
- */
-export function getUnmetRequirementIds(
-  issueId: number,
-  requirements: ReadonlyMap<number, readonly number[]>,
-  completed: ReadonlySet<number>,
-): number[] {
-  const waits = requirements.get(issueId) ?? []
-  const unmet: number[] = []
-  for (const waitId of waits) {
-    if (!completed.has(waitId)) unmet.push(waitId)
-  }
-  return unmet
-}
-
-export interface ReadingListPositionSummary {
-  /** Index of the first unread entry in authored order; -1 when there is none. */
-  index: number
-  /** Total entry count. */
-  total: number
-  /** The current position entry, or null when everything is read or skipped. */
-  entry: PositionEntry | null
-  /** Unmet requirement IDs of the current position entry. */
-  unmetBlockers: number[]
-  /** Indices of entries that are actually eligible: not skipped and no unmet wait. */
-  eligibleIndices: number[]
-}
-
-/** Whether one entry has no unmet (not yet completed) requirement. */
-export function isEntryActuallyEligible(
-  entry: PositionEntry,
-  requirements: ReadonlyMap<number, readonly number[]>,
-  completed: ReadonlySet<number>,
-): boolean {
-  if (entry.skipped) return false
-  return getUnmetRequirementIds(entry.issue_id, requirements, completed).length === 0
-}
-
-/**
- * Derive the Reading List position summary from the authored order, entry
- * read statuses, and the canonical stored requirements.
- *
- * The first unread entry in authored order is the current position. An entry
- * is actually eligible when it is not skipped and every requirement is
- * completed; requirements on completed entries are not live waits.
- */
-export function summarizeReadingListPosition(
-  entries: readonly PositionEntry[],
-  requirements: ReadonlyMap<number, readonly number[]>,
-): ReadingListPositionSummary {
-  const index = getFirstUnreadIndex(entries)
-  const completed = getCompletedIssueIdSet(entries)
-  const entry = index >= 0 ? entries[index] ?? null : null
-  const unmetBlockers = entry ? getUnmetRequirementIds(entry.issue_id, requirements, completed) : []
-  const eligibleIndices: number[] = []
-  for (let i = 0; i < entries.length; i++) {
-    if (isEntryActuallyEligible(entries[i], requirements, completed)) eligibleIndices.push(i)
-  }
-  return { index, total: entries.length, entry, unmetBlockers, eligibleIndices }
-}
-
-/**
- * Live (unmet) waits per entry. Completed requirements are filtered out so
- * row wait text only reports real blockers.
- */
-export function computeLiveWaits(
-  entries: readonly PositionEntry[],
-  requirements: ReadonlyMap<number, readonly number[]>,
-): Map<number, number[]> {
-  const completed = getCompletedIssueIdSet(entries)
-  const waits = new Map<number, number[]>()
-  for (const entry of entries) {
-    waits.set(entry.issue_id, getUnmetRequirementIds(entry.issue_id, requirements, completed))
-  }
-  return waits
-}
-

@@ -16,26 +16,6 @@ function toGate(value: string): ReadingListGate {
 }
 
 
-function waitDescription(
-  entry: CustomCBLEntry,
-  waitingOn: number[],
-  nameOf: (issueId: number) => string,
-): string | null {
-  // waitingOn carries only live (unmet) waits: requirements on already-read
-  // entries are satisfied and are not reported as waits.
-  if (entry.skipped) {
-    return 'Skipped in this list only; it does not wait and is not waited on.'
-  }
-  const names = waitingOn.map(nameOf)
-  if (names.length > 0) {
-    return names.length > 2
-      ? `Waits on ${names.length} earlier comics, beginning with ${names[0]}.`
-      : `Waits on ${names.join(', ')}.`
-  }
-  return null
-}
-
-
 interface Props {
   entry: CustomCBLEntry
   index: number
@@ -43,8 +23,7 @@ interface Props {
   isNextUnread: boolean
   cardRef?: Ref<HTMLLIElement>
   mode: ReadingListMode
-  waitingOn: number[]
-  nameOf: (issueId: number) => string
+  savedWait?: string | null
   expanded: boolean
   moveDestination: string
   moveTarget: string
@@ -72,14 +51,16 @@ interface Props {
 
 /** A legible full-title card on phones, with per-issue settings revealed on demand. */
 export default function ReadingListEntryCard({
-  entry, index, entryCount, isNextUnread, cardRef, mode, waitingOn, nameOf, expanded,
+  entry, index, entryCount, isNextUnread, cardRef, mode, savedWait, expanded,
   moveDestination, moveTarget, disabled, insertActive, onCheckpoint, onMoveEarlier, onMoveLater,
   onRemove, onToggleOptions, onGate, onSkip, onDestinationChange, onMoveToPosition,
   onMoveTargetChange, onMoveBeforeIssue, onMoveAfterIssue, onInsertBefore, onInsertAfter,
   card, onIssueMutated,
 }: Props) {
   const label = `${entry.series_name} #${entry.issue_number}`
-  const waitText = waitDescription(entry, waitingOn, nameOf)
+  const waitText = entry.skipped
+    ? 'Skipped in this list only; it does not wait and is not waited on.'
+    : entry.status === 'unread' ? savedWait : null
   // The editor owns the visible-page batch; rows never request metadata separately.
   const resolvedCard = card ?? null
   const canonicalIssueId = Number.isInteger(entry.issue_id) && entry.issue_id > 0 ? entry.issue_id : null

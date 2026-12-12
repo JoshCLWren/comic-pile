@@ -32,7 +32,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { computeLiveWaits } from '../utils/readingListPosition'
+import { positionWaitText, useSavedReadingList } from '../utils/readingListPosition'
 
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
@@ -428,15 +428,13 @@ export default function CustomCBLBuilder({
     for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
     return names
   }, [entries])
-  const nameFor = useCallback((issueId: number): string => entryNames.get(issueId) ?? `Issue #${issueId}`, [entryNames])
   const requirements = useMemo(() => computeEntryRequirements(mode, entries), [mode, entries])
   const persistedRequirements = useMemo(
     () => (persisted ? computeEntryRequirements(persisted.mode ?? DEFAULT_MODE, persisted.entries) : new Map<number, number[]>()),
     [persisted],
   )
-  // Live (unmet) waits per entry: completed requirements are filtered out
-  // so the row wait text only reports real blockers.
-  const liveWaits = useMemo(() => computeLiveWaits(entries, requirements), [entries, requirements])
+  const savedReader = useSavedReadingList(open ? selectedId : null)
+  const savedRows = useMemo(() => new Map(savedReader.data?.entries.map((entry) => [entry.issue_id, entry])), [savedReader.data])
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
     [dirty, entries, persisted, persistedRequirements, requirements],
@@ -526,12 +524,14 @@ export default function CustomCBLBuilder({
       ? { ...current, entries: reconcileEntryReadStatus(current.entries, issueId, status) }
       : current)
   }, [selectedId])
+  const revealPosition = (issueId: number, index: number) => {
+    const matchedIndex = matchedEntries.findIndex(({ entry }) => entry.issue_id === issueId)
+    if (matchedIndex < 0) setEntrySearch('')
+    setEntryPage(Math.floor((matchedIndex < 0 ? index : matchedIndex) / ENTRY_PAGE_SIZE))
+    setPendingRevealIssueId(issueId)
+  }
   const returnToProgress = () => {
-    if (!progressIssue) return
-    // Jump to the current position regardless of scroll, search and pagination.
-    setPendingRevealIssueId(progressIssue.issue_id)
-    setEntrySearch('')
-    setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
+    if (progressIssue) revealPosition(progressIssue.issue_id, progressIndex)
   }
   const focusListStart = () => {
     const target = listNavigationRef.current
@@ -671,10 +671,7 @@ export default function CustomCBLBuilder({
     const index = position - 1
     const target = entries[index]
     if (!target) return
-    // Keep the search only when it still matches the target; otherwise the target ordinal would not be visible.
-    if (entrySearch && !matchedEntries.some(({ entry }) => entry.issue_id === target.issue_id)) setEntrySearch('')
-    setEntryPage(Math.floor(index / ENTRY_PAGE_SIZE))
-    setPendingRevealIssueId(target.issue_id)
+    revealPosition(target.issue_id, index)
   }
   const updateGate = (issueId: number, gate: ReadingListGate) => {
     setEntries((current) =>
@@ -947,12 +944,10 @@ export default function CustomCBLBuilder({
               {selectedId != null && (entries.length > 0 || persisted) && (
                 <ReadingListPositionSummary
                   entries={entries}
-                  requirements={requirements}
-                  persistedEntries={persisted?.entries ?? null}
-                  persistedRequirements={persisted ? persistedRequirements : null}
+                  savedEntries={savedReader.data?.entries}
+                  eligibilityPending={savedReader.isPending}
                   name={name || persisted?.name || ''}
                   dirty={dirty}
-                  nameFor={nameFor}
                   onResume={returnToProgress}
                 />
               )}
@@ -1030,8 +1025,7 @@ export default function CustomCBLBuilder({
                       else entryElementsRef.current.set(entry.issue_id, el)
                     }}
                     mode={mode}
-                    waitingOn={liveWaits.get(entry.issue_id) ?? []}
-                    nameOf={nameFor}
+                    savedWait={positionWaitText(savedRows.get(entry.issue_id))}
                     expanded={expandedEntryOptions === entry.issue_id}
                     moveDestination={moveDestinations[entry.issue_id] ?? ''}
                     moveTarget={moveTargets[entry.issue_id] ?? ''}
