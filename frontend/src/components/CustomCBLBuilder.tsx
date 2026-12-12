@@ -200,8 +200,7 @@ export default function CustomCBLBuilder({
     setEntrySearch('')
     const progressIndex = getReadingListProgressIndex(list.entries)
     setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
-    // Reveal the current position (the first unread entry in authored order)
-    // once its row is rendered, regardless of scroll, search and pagination.
+    // Reveal the current position once its row renders, whatever the scroll, search or pagination.
     setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
     setJumpPosition('')
     setExpandedEntryOptions(null)
@@ -503,8 +502,7 @@ export default function CustomCBLBuilder({
   useLayoutEffect(() => {
     // A direct reader URL must not move keyboard focus into the hidden authoring UI.
     if (readerOpen) return
-    // Reveal the pending target (the current position, or an explicit jump to
-    // a position) once its row is rendered. Exactly one scroll effect runs.
+    // Reveal the pending target once its row renders; exactly one scroll effect runs.
     const revealId = pendingRevealIssueId
     if (revealId == null) return
     const target = entryElementsRef.current.get(revealId)
@@ -673,11 +671,8 @@ export default function CustomCBLBuilder({
     const index = position - 1
     const target = entries[index]
     if (!target) return
-    // Keep the search only when it still matches the target; otherwise the
-    // target ordinal would not be visible on the jumped-to page.
-    if (entrySearch && !matchedEntries.some(({ entry }) => entry.issue_id === target.issue_id)) {
-      setEntrySearch('')
-    }
+    // Keep the search only when it still matches the target; otherwise the target ordinal would not be visible.
+    if (entrySearch && !matchedEntries.some(({ entry }) => entry.issue_id === target.issue_id)) setEntrySearch('')
     setEntryPage(Math.floor(index / ENTRY_PAGE_SIZE))
     setPendingRevealIssueId(target.issue_id)
   }
@@ -1031,11 +1026,8 @@ export default function CustomCBLBuilder({
                     entryCount={entries.length}
                     isNextUnread={entry.issue_id === nextUnreadIssueId}
                     cardRef={(el) => {
-                      if (el === null) {
-                        entryElementsRef.current.delete(entry.issue_id)
-                        return
-                      }
-                      entryElementsRef.current.set(entry.issue_id, el)
+                      if (el === null) entryElementsRef.current.delete(entry.issue_id)
+                      else entryElementsRef.current.set(entry.issue_id, el)
                     }}
                     mode={mode}
                     waitingOn={liveWaits.get(entry.issue_id) ?? []}
