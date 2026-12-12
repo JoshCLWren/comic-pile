@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import LoadingSpinner from './LoadingSpinner'
-import { preloadCoverImage } from '../utils/coverImageSource'
 
 export interface ImageSource {
   /** `srcset` for this source variant (e.g. a WebP or AVIF transform). */
@@ -70,6 +69,13 @@ interface ImageWithLoadingProps {
  * source at runtime. Intrinsic ``width``/``height`` reserve the aspect ratio
  * up front to prevent image-driven CLS, and ``loading`` defaults to ``lazy``
  * (use ``eager`` only for the hero/LCP image).
+ *
+ * Network ownership belongs to the rendered `<img>`: the browser's native
+ * lazy scheduler and the HTTP cache decide when an offscreen cover is fetched
+ * (#6720). This component never starts a detached `Image` request on mount, so
+ * ordinary rendering cannot compete with visible artwork or bypass lazy
+ * loading. Deliberate bounded warm-ups (the Roll/Rate transition) call
+ * ``preloadCoverImage`` directly at the transition that needs them.
  */
 export default function ImageWithLoading(props: ImageWithLoadingProps) {
   // A changed source selection owns a fresh element and loading lifecycle. This
@@ -121,13 +127,6 @@ function ImageRequest({
     setIsLoaded(true)
     onError?.()
   }, [onError, requestOf])
-
-  useEffect(() => {
-    // #6111: warm the exact URL once per session. Two surfaces rendering the
-    // same cover share one browser image load; switching variants creates a new
-    // request only when the display size genuinely requires a different one.
-    if (src) void preloadCoverImage(src)
-  }, [src])
 
   useEffect(() => {
     // A complete image with intrinsic dimensions is a cache-hit success. A lazy

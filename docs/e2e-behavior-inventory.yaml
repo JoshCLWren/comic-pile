@@ -572,3 +572,11 @@ behaviors:
     status: covered
     specs: ["issue-6663-rate-top-scrim.spec.ts"]
     mobile: "At 390px on a bright cover the Back control stays legible over the scrim and still opens Queue, with unchanged cover bounds."
+
+  # Shared cover request ownership (#6720).
+  - id: COVER-LAZY-001
+    area: performance
+    behavior: "Shared cover rendering owns its network requests: default lazy covers far outside the native preload distance are not requested before scroll and load exactly once after it, while eager and responsive images request only the URL the DOM selects and never a detached fallback preload"
+    priority: P1
+    status: covered
+    specs: ["issue-6720-lazy-cover-loading.spec.ts"]
