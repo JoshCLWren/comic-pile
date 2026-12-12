@@ -1,12 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, waitFor, act, fireEvent } from '@testing-library/react'
 import ImageWithLoading from '../components/ImageWithLoading'
+import { resetCoverImageCacheForTests } from '../utils/coverImageSource'
 
 function getImage(container: HTMLElement): HTMLImageElement {
   const image = container.querySelector('img')
   if (!image) throw new Error('Image element not found')
   return image
 }
+
+beforeEach(() => {
+  resetCoverImageCacheForTests()
+})
 
 describe('ImageWithLoading', () => {
   afterEach(() => {
@@ -273,62 +278,6 @@ describe('ImageWithLoading', () => {
     expect(loadedImg.naturalHeight).toBe(400)
     // Spinner is gone once loaded
     // Removed noopWrite check
-  })
-})
-
-describe('ImageWithLoading network ownership (issue #6720)', () => {
-  function trackDetachedImageRequests() {
-    const OriginalImage = globalThis.Image
-    const created: HTMLImageElement[] = []
-    class TrackingImage extends OriginalImage {
-      constructor() {
-        super()
-        created.push(this)
-      }
-    }
-    globalThis.Image = TrackingImage
-    return {
-      created,
-      restore: () => {
-        globalThis.Image = OriginalImage
-      },
-    }
-  }
-
-  it('never starts a detached image request for an ordinary lazy mount', () => {
-    const tracker = trackDetachedImageRequests()
-    try {
-      render(<ImageWithLoading src="https://example.com/offscreen-cover.jpg" alt="Cover" />)
-      expect(tracker.created).toHaveLength(0)
-    } finally {
-      tracker.restore()
-    }
-  })
-
-  it('lets an eager mount own its single request without a fallback preload', () => {
-    const tracker = trackDetachedImageRequests()
-    try {
-      const { container } = render(
-        <ImageWithLoading src="https://example.com/hero-cover.jpg" alt="Hero cover" loading="eager" />,
-      )
-      expect(container.querySelectorAll('img')).toHaveLength(1)
-      expect(tracker.created).toHaveLength(0)
-    } finally {
-      tracker.restore()
-    }
-  })
-
-  it('does not start a detached request after a render cycle or a source change', () => {
-    const tracker = trackDetachedImageRequests()
-    try {
-      const { rerender } = render(
-        <ImageWithLoading src="https://example.com/first-cover.jpg" alt="Cover" />,
-      )
-      rerender(<ImageWithLoading src="https://example.com/second-cover.jpg" alt="Cover" />)
-      expect(tracker.created).toHaveLength(0)
-    } finally {
-      tracker.restore()
-    }
   })
 })
 

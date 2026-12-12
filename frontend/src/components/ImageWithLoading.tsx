@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import LoadingSpinner from './LoadingSpinner'
+import { isCoverImageWarm, rememberLoadedCoverImage } from '../utils/coverImageSource'
 
 export interface ImageSource {
   /** `srcset` for this source variant (e.g. a WebP or AVIF transform). */
@@ -93,7 +94,10 @@ function ImageRequest({
   showSpinner = true,
   transitionDurationMs = 300,
 }: ImageWithLoadingProps) {
-  const [isLoaded, setIsLoaded] = useState(false)
+  // A revisit of an exact variant that already painted in this session starts
+  // visible: no spinner and no opacity fade over art the reader has seen
+  // (#6723). A different issue or provider variant is never warm.
+  const [isLoaded, setIsLoaded] = useState(() => isCoverImageWarm(src))
   const [hasError, setHasError] = useState(false)
   const imgRef = useRef<HTMLImageElement | null>(null)
   const loadedRequestRef = useRef<string | null>(null)
@@ -106,6 +110,9 @@ function ImageRequest({
     if (loadedRequestRef.current === request) return
     loadedRequestRef.current = request
     failedRequestRef.current = null
+    // The exact URL just rendered successfully, so a later remount can start
+    // warm without re-litigating spinner or fade.
+    rememberLoadedCoverImage(request, img)
     setIsLoaded(true)
     setHasError(false)
     onLoad?.(img)
