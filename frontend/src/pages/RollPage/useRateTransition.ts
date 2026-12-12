@@ -153,8 +153,13 @@ export function useRateTransition({
     // original now. Upgrade only after the latter so the crossfade never
     // reveals a half-decoded frame (issue #6638).
     if (img?.decode) {
-      void img.decode().then(present, present)
-      return
+      try {
+        void img.decode().then(present, present)
+        return
+      } catch {
+        // A synchronous throw means decode is unusable here; present directly
+        // instead of leaving the warm cover stuck over the original.
+      }
     }
     present()
   }, [])

@@ -148,6 +148,18 @@ describe('Rate transition (#6031)', () => {
     expect(hook.result.current.warmCover).toBeNull()
   })
 
+  it('presents the original when decode throws synchronously', () => {
+    const { hook } = setup()
+    act(() => { hook.result.current.beginSettledPresentation(10, 4, identity) })
+    const img = {
+      decode: () => { throw new TypeError('decode is not supported') },
+    } as unknown as HTMLImageElement
+    act(() => { hook.result.current.markOriginalReady(img) })
+    expect(hook.result.current.originalReady).toBe(true)
+    act(() => { vi.advanceTimersByTime(COVER_CROSSFADE_MS) })
+    expect(hook.result.current.warmCover).toBeNull()
+  })
+
   it('keeps warm art when the original never becomes ready', () => {
     const { hook } = setup()
     act(() => { hook.result.current.beginSettledPresentation(8, 4, identity) })
