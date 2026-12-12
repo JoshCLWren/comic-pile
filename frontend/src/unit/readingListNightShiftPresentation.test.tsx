@@ -146,23 +146,20 @@ it('shows every eligible loose-list entry and distinct empty/complete states', (
   expect(screen.getByText(/Complete/)).toBeVisible()
 })
 
-it('renders saved unattached lists with real covers and one bounded card batch', async () => {
+it('renders saved unattached lists from the summary without opening a reader', async () => {
   const lists: CustomCBLListItem[] = [
-    { id: 7, name: 'Strict saved list', description: 'Held sequence', mode: 'strict', issue_count: 2, updated_at: '2026-11-29T00:00:00Z' },
-    { id: 8, name: 'Loose unattached list', description: null, mode: 'loose', issue_count: 1, updated_at: '2026-11-29T00:00:00Z' },
+    {
+      id: 7, name: 'Strict saved list', description: 'Held sequence', mode: 'strict',
+      issue_count: 2, active_issue_count: 2, read_issue_count: 1,
+      cover_issue_ids: [10, 20], updated_at: '2026-11-29T00:00:00Z',
+    },
+    {
+      id: 8, name: 'Loose unattached list', description: null, mode: 'loose',
+      issue_count: 1, active_issue_count: 1, read_issue_count: 0,
+      cover_issue_ids: [30], updated_at: '2026-11-29T00:00:00Z',
+    },
   ]
   vi.mocked(customCBLApi.list).mockResolvedValue(lists)
-  vi.mocked(customCBLApi.getReader).mockImplementation(async (id) =>
-    reader({
-      list_id: id,
-      name: id === 7 ? 'Strict saved list' : 'Loose unattached list',
-      mode: id === 7 ? 'strict' : 'loose',
-      entries:
-        id === 7
-          ? [entry(10, 1, { status: 'read', availability: 'read' }), entry(20, 2)]
-          : [entry(30, 1)],
-    }),
-  )
   mount(<ReadingListIndexGallery />)
 
   expect(await screen.findByRole('link', { name: /Loose unattached list/ })).toBeVisible()
@@ -172,7 +169,34 @@ it('renders saved unattached lists with real covers and one bounded card batch',
   expect(screen.getByAltText('Cover for Series 10 #10')).toHaveAttribute('src', coverUrl(10))
   expect(screen.getAllByRole('progressbar')[0]).toHaveAttribute('aria-valuenow', '1')
   expect(screen.getAllByRole('progressbar')[0]).toHaveAttribute('aria-valuemax', '2')
-  expect(customCBLApi.getReader).toHaveBeenCalledTimes(2)
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
+})
+
+it('caps six visible tiles at one bounded card batch of at most 30 distinct covers', async () => {
+  const lists: CustomCBLListItem[] = Array.from({ length: 6 }, (_, index) => {
+    const start = index * 5 + 1
+    return {
+      id: 100 + index,
+      name: `Bounded list ${index + 1}`,
+      description: null,
+      mode: 'loose' as const,
+      issue_count: 240,
+      active_issue_count: 200,
+      read_issue_count: index,
+      // The sixth tile intentionally overlaps the first tile's last id.
+      cover_issue_ids: index === 5 ? [4, 5, 6, 7, 8] : [start, start + 1, start + 2, start + 3, start + 4],
+      updated_at: '2026-12-12T00:00:00Z',
+    }
+  })
+  vi.mocked(customCBLApi.list).mockResolvedValue(lists)
+  mount(<ReadingListIndexGallery />)
+
+  expect(await screen.findByRole('link', { name: /Bounded list 6/ })).toBeVisible()
+  const expected = [...new Set(lists.flatMap((list) => list.cover_issue_ids ?? []))].sort((a, b) => a - b)
+  expect(expected).toHaveLength(29)
+  await waitFor(() => expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith(expected))
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
+  expect(screen.getByRole('link', { name: /Bounded list 1/ })).toHaveTextContent('0 / 200 read')
 })
 
 it('shows a useful empty state when no saved Reading Lists exist', async () => {
@@ -180,6 +204,7 @@ it('shows a useful empty state when no saved Reading Lists exist', async () => {
   mount(<ReadingListIndexGallery />)
   expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
   expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
 })
 
 function thirteenLists(): CustomCBLListItem[] {
@@ -191,12 +216,16 @@ function thirteenLists(): CustomCBLListItem[] {
         : position === 8
           ? 'Hellboy Omnibus CBL'
           : `Archive List ${String(position).padStart(2, '0')}`
+    const populated = position === 7 || position === 8
     return {
       id: 300 + position,
       name,
       description: null,
       mode: position === 7 ? 'strict' : 'loose',
-      issue_count: position === 7 || position === 8 ? 2 : 0,
+      issue_count: populated ? 2 : 0,
+      active_issue_count: populated ? 2 : 0,
+      read_issue_count: populated ? 1 : 0,
+      cover_issue_ids: position === 7 ? [10, 20] : position === 8 ? [30, 40] : [],
       updated_at: '2026-12-03T00:00:00Z',
     }
   })

@@ -136,23 +136,23 @@ export function ReadingListIndexGallery() {
       ) : (
         <>
           <ul id="reading-list-results" className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {visibleLists.map((list, index) => {
-              const readerQuery = readerQueries[index]
-              const reader = readersById.get(list.id)
-              const entries = reader?.entries ?? []
-              const active = entries.filter((entry) => !entry.skipped)
-              const readCount = active.filter((entry) => entry.status === 'read').length
-              const total = entries.length > 0 ? active.length : list.issue_count
+            {visibleLists.map((list) => {
+              const summary = list.active_issue_count != null && list.read_issue_count != null
+                ? {
+                    total: list.issue_count > 0 ? list.active_issue_count : list.issue_count,
+                    read: list.read_issue_count,
+                  }
+                : null
+              const total = summary?.total ?? list.issue_count
+              const readCount = summary?.read ?? 0
               const percent = total > 0 ? Math.round((readCount / total) * 100) : 0
-              const progressLabel = readerQuery?.isPending
-                ? 'Loading progress…'
-                : readerQuery?.isError
-                  ? 'Progress unavailable'
-                  : total > 0
-                    ? `${readCount} / ${total} read`
-                    : entries.length > 0
-                      ? 'No active issues'
-                      : 'No issues yet'
+              const progressLabel = summary == null
+                ? 'Progress unavailable'
+                : total > 0
+                  ? `${readCount} / ${total} read`
+                  : list.issue_count > 0
+                    ? 'No active issues'
+                    : 'No issues yet'
               return (
                 <li key={list.id}>
                   <Link
@@ -160,7 +160,7 @@ export function ReadingListIndexGallery() {
                     className="surface-panel block h-full rounded-xl p-3 hover:bg-[var(--theme-bg-hover)] md:p-4"
                   >
                     <ReadingListCoverStrip
-                      issueIds={entries.map((entry) => entry.issue_id)}
+                      issueIds={(list.cover_issue_ids ?? []).slice(0, COVERS_PER_LIST)}
                       cardsByIssue={cardsByIssue}
                       label={`Covers in ${list.name}`}
                     />
@@ -173,7 +173,7 @@ export function ReadingListIndexGallery() {
                     <p className="mt-1 line-clamp-2 text-xs text-[var(--theme-text-muted)]">
                       {list.description ?? 'Saved Reading List'}
                     </p>
-                    {reader && total > 0 ? (
+                    {summary && total > 0 ? (
                       <div
                         role="progressbar"
                         aria-label={`${list.name} progress`}
