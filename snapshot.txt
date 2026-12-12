@@ -1,39 +1,39 @@
-utc: 2026-12-12T06:45:49Z
-uptime: 448.90s load: 12.89 5.53 2.23
+utc: 2026-12-12T06:46:06Z
+uptime: 465.78s load: 13.59 6.16 2.51
 processes: 218
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700        2448         369          51       13269       13251
-Swap:           3071          23        3048
+Mem:           15700        2108         401          22       13548       13592
+Swap:           3071         588        2483
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
-/dev/mapper/cow-root  145G   81G   65G  56% /
-/dev/mapper/cow-root  145G   81G   65G  56% /
+/dev/mapper/cow-root  145G   84G   61G  59% /
+/dev/mapper/cow-root  145G   84G   61G  59% /
 --- top rss (KiB, name only)
-1332384 rust-lld
-1035604 rust-lld
-1011548 rust-lld
-191608 opencode.exe
-176912 Runner.Worker
-168748 cargo
-155808 rustc
-154960 rustc
-153516 rustc
-137388 rustc
-97440 provjobd3648221
-74496 Runner.Listener
-62200 cargo
-48196 opencode
-36608 opencode-pty
+1235364 rust-lld
+1005052 rust-lld
+916548 rust-lld
+173500 rustc
+167108 rustc
+152044 rustc
+95588 provjobd3648221
+82100 opencode.exe
+39140 Runner.Listener
+27424 opencode
+25992 Runner.Worker
+24000 php-fpm8.5
+20820 cargo-clippy
+20132 cargo
+18508 networkd-dispat
 --- top cpu (name only)
- 100 ps
-27.1 rust-lld
-26.6 rust-lld
-24.1 rust-lld
-12.1 rustc
- 8.3 rustc
- 7.6 rustc
- 2.4 provjobd3648221
+ 100 rustc
+51.0 rust-lld
+30.5 rust-lld
+27.0 rust-lld
+18.1 rustc
+17.8 rustc
+14.9 rustc
+ 2.3 provjobd3648221
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-12T06:38:50+00:00 ip-10-0-137-30 hosted-compute-agent[2135]: {"level":"INFO","ts":1797057530.980087,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
