@@ -146,6 +146,21 @@ async fn apply_and_undo_keep_the_original_issue_association() {
         archived_origin, duplicate,
         "the exact pre-merge association is retained"
     );
+    let archived_mapping_origin: i32 = conn
+        .query_one(
+            "SELECT issue_id FROM reader_history_records \
+             WHERE source_table = 'issue_external_identity_mappings' \
+               AND reason = 'issue_identity_mapping_reassociated' \
+             ORDER BY id LIMIT 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        archived_mapping_origin, duplicate,
+        "the mapping's prior owner is retained as provenance"
+    );
 
     let reconciliation_id: i32 = applied["undo_snapshot_id"].as_i64().unwrap() as i32;
     let (status, undone) = send(
