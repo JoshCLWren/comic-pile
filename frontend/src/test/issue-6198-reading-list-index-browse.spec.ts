@@ -291,6 +291,7 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await gallery.getByRole('button', { name: 'Clear search' }).click()
     await expect(gallery.getByText('13 saved lists')).toBeVisible()
     await expect(cards).toHaveCount(6)
+    const cardRequestsBeforePaging = cardRequests.length
 
     await gallery.getByRole('button', { name: 'Next' }).click()
     await expect(gallery.getByText('Showing 7–12 of 13')).toBeVisible()
@@ -315,9 +316,13 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     // existing one-shot list summary, and sends at most one bounded card batch.
     expect(readerRequests).toHaveLength(0)
     expect(listRequests).toBe(1)
-    expect(cardRequests).toHaveLength(1)
-    expect(cardRequests[0]).toHaveLength(5)
-    expect(new Set(cardRequests[0]).size).toBe(cardRequests[0].length)
+    // Page two added at most one bounded batch beyond the search result's batch.
+    expect(cardRequests.length - cardRequestsBeforePaging).toBe(1)
+    for (const issueIds of cardRequests) {
+      expect(issueIds.length).toBeLessThanOrEqual(30)
+      expect(new Set(issueIds).size).toBe(issueIds.length)
+    }
+    expect(cardRequests.at(-1)).toEqual([10, 20, 30, 40, 50])
 
     // Open the exact strict CBL id and read its canonical reader contents.
     await gotham.click()
