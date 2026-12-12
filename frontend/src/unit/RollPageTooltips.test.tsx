@@ -67,11 +67,14 @@ vi.mock('../hooks', async (importOriginal) => {
   }
 })
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
-const mockedUseStaleThreads = vi.mocked(useStaleThreads) as any
-const mockedUseRollDieState = vi.mocked(useRollDieState) as any
-const mockedUseRollEligibleIssueIds = vi.mocked(useRollEligibleIssueIds) as any
-const mockedUseRollIssueCards = vi.mocked(useRollIssueCards) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
+const mockedUseStaleThreads = vi.mocked(useStaleThreads) as any
+// SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
+const mockedUseRollDieState = vi.mocked(useRollDieState) as any
+// SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
+const mockedUseRollEligibleIssueIds = vi.mocked(useRollEligibleIssueIds) as any
+// SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
+const mockedUseRollIssueCards = vi.mocked(useRollIssueCards) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
 const mockedUseSetDie = vi.mocked(useSetDie) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.

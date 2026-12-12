@@ -342,9 +342,15 @@ test('real session and undo fragments retain native-only supported operations', 
     assert.equal(op.dest, '/api/native_api.rs', route);
     assert.equal(op.bucket, 'operations', route);
     const expectedConsumer = method === 'POST'
-      ? 'frontend/src/services/rollBootstrapApi.ts'
+      ? null
       : 'frontend/src/services/api-sessions.ts';
-    assert.ok(op.consumers.includes(expectedConsumer), route);
+    if (expectedConsumer === null) {
+      // The deleted Roll bootstrap client was the only creator; the endpoint
+      // stays served natively with no frontend consumer (#6498).
+      assert.deepEqual(op.consumers, [], route);
+    } else {
+      assert.ok(op.consumers.includes(expectedConsumer), route);
+    }
   }
 
   assert.equal(undo.operations.length, undoExpected.length);

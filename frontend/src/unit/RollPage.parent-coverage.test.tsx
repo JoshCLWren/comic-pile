@@ -78,6 +78,7 @@ vi.mock('../contexts/useBugReportRestore', () => ({
 }))
 vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? ({ data: sessionData, refetch: spies.refetch }) }))
 vi.mock('../hooks/useRollResources', () => {
+  // SAFETY: the hoisted hook value is only ever assigned the mocked Roll resources shape below.
   const o = () => bootstrapHook.value as { data?: BootstrapData; isPending?: boolean; isError?: boolean; error?: unknown } | null
   const f = () => o()?.data ?? rollFixture
   const pool = () => f().roll_pool

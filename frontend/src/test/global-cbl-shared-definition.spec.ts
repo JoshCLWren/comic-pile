@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { isNumber, isObject } from '../utils/runtimeChecks'
 import { authHeaders, createThread, registerUser } from './helpers'
 
 function isLoopbackHost(hostname: string): boolean {
@@ -148,9 +149,11 @@ async function readerState(page: Page): Promise<ReaderState> {
       if (!key?.startsWith(prefix)) continue
       const raw = localStorage.getItem(key)
       if (!raw) continue
-      const stored = JSON.parse(raw) as { threadId?: unknown; issueId?: unknown }
-      if (typeof stored.threadId !== 'number' || typeof stored.issueId !== 'number') continue
-      return { threadId: stored.threadId, issueId: stored.issueId }
+      const stored: unknown = JSON.parse(raw)
+      if (!isObject(stored)) continue
+      const { threadId, issueId } = stored
+      if (!isNumber(threadId) || !isNumber(issueId)) continue
+      return { threadId, issueId }
     }
     return null
   })
