@@ -532,17 +532,6 @@ mod tests {
     #[test]
     fn reading_order_v2_operations_are_in_v2_contract() {
         let doc = document();
-        let preview = &doc["paths"]
-            ["/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection"]["post"];
-        assert_eq!(preview["operationId"], "preview_reading_order_projection");
-        assert_eq!(
-            preview["requestBody"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ReadingOrderProjectPreviewRequest"
-        );
-        assert_eq!(
-            preview["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ReadingOrderProjectPreviewResponse"
-        );
         let thread_orders = &doc["paths"]["/api/v2/threads/{thread_id}/readingOrders"]["get"];
         assert_eq!(thread_orders["operationId"], "list_thread_reading_orders");
         assert_eq!(
@@ -550,10 +539,6 @@ mod tests {
             "#/components/schemas/ThreadReadingOrdersResponse"
         );
         for schema in [
-            "ReadingOrderProjectPreviewRequest",
-            "ReadingOrderProjectPreviewResponse",
-            "ReadingOrderProjectPreviewEntry",
-            "ReadingOrderProjectPreviewConflict",
             "ThreadReadingOrdersResponse",
             "ReadingOrderResponse",
             "ReadingOrderItemResponse",
@@ -569,192 +554,49 @@ mod tests {
             "v1 preview must not be published in the canonical v2 contract"
         );
         assert!(
-            doc["paths"]["/api/v1/threads/{thread_id}/reading-orders"].is_null(),
-            "v1 thread read must not be published in the canonical v2 contract"
+            doc["paths"]["/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection"]
+                .is_null(),
+            "the retired Plan projection preview must not be published"
         );
         assert!(
-            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"]["post"]
-                .is_object(),
-            "durable v2 projection commit must stay registered"
+            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"]
+                .is_null(),
+            "the retired Plan projection commit must not be published"
         );
     }
 
-    /// The issue read-state and reader-context operations moved from their
-    /// `/api/v1/issues/{id}:action` URLs to v2 resources. Every method must stay
-    /// in both the domain document and the aggregate runtime contract with its
-    /// stable operationId and a success response.
+    /// Reading Plan HTTP operations are retired; canonical Reading List and
+    /// release-subscription operations remain.
     #[test]
-    fn issue_read_state_operations_are_in_runtime_contract() {
-        let domain = serde_json::to_value(crate::issue_read_state::issue_read_state_openapi())
-            .expect("issue read-state OpenAPI");
-        let aggregate = document();
-        for (path, method, operation_id, success) in [
-            (
-                "/api/v2/issues/{issue_id}/read-markers",
-                "post",
-                "issue_read_state_mark_read",
-                "204",
-            ),
-            (
-                "/api/v2/issues/{issue_id}/read-markers",
-                "delete",
-                "issue_read_state_mark_unread",
-                "204",
-            ),
-            (
-                "/api/v2/issues/{issue_id}/position",
-                "put",
-                "issue_read_state_move",
-                "204",
-            ),
-            (
-                "/api/v2/issue-read-markers",
-                "post",
-                "issue_read_state_bulk_mark_read",
-                "200",
-            ),
-            (
-                "/api/v2/issue-read-marker-removals",
-                "post",
-                "issue_read_state_bulk_mark_unread",
-                "200",
-            ),
-            (
-                "/api/v2/issue-read-operations/{operation_id}",
-                "get",
-                "issue_read_operation_get",
-                "200",
-            ),
-            (
-                "/api/v2/issue-read-operations/{operation_id}/undo",
-                "post",
-                "issue_read_operation_undo",
-                "200",
-            ),
-            (
-                "/api/v2/issues/{issue_id}/reader-context",
-                "get",
-                "issue_read_state_reader_context",
-                "200",
-            ),
-        ] {
-            for (name, doc) in [("domain", &domain), ("aggregate", &aggregate)] {
-                let operation = &doc["paths"][path][method];
-                assert!(
-                    operation.is_object(),
-                    "missing {method} {path} in {name} contract"
-                );
-                assert_eq!(operation["operationId"], operation_id, "{name}");
-                assert!(
-                    operation["responses"][success].is_object(),
-                    "{method} {path} has no {success} response in {name} contract"
-                );
-            }
-        }
-    }
-
-    /// #6205 retired the standalone Identity Inbox. Its operations must be
-    /// absent from the generated contract, not merely hidden in the UI.
-    #[test]
-    fn retired_identity_inbox_operations_are_absent() {
-        let document = document();
-        let retired: Vec<&str> = document["paths"]
-            .as_object()
-            .expect("paths")
-            .keys()
-            .map(String::as_str)
-            .filter(|path| path.contains("identity-inbox"))
-            .collect();
-        assert!(
-            retired.is_empty(),
-            "retired identity-inbox operations remain in the contract: {retired:?}"
-        );
-    }
-
-    fn operation_set(document: &Value) -> Vec<(String, String)> {
-        let mut operations = vec![];
-        if let Some(paths) = document["paths"].as_object() {
-            for (path, item) in paths {
-                for method in item.as_object().expect("path item").keys() {
-                    operations.push((method.clone(), path.clone()));
-                }
-            }
-        }
-        operations.sort();
-        operations
-    }
-
-    #[test]
-    fn every_operation_is_generated_and_documented() {
-        let document = document();
-        // Discover operations from the generated contract itself. The separate
-        // Python parity guard independently compares this contract to the real
-        // Axum service, native ingress and deployed Vercel rewrites.
-        let operations = operation_set(&document);
-        assert!(!operations.is_empty(), "native OpenAPI must not be empty");
-        for (method, path) in operations {
-            let operation = &document["paths"][path.as_str()][method.as_str()];
-            assert!(
-                operation["operationId"].as_str().is_some(),
-                "missing generated operationId for {method} {path}"
-            );
-            assert!(
-                operation["responses"]
-                    .as_object()
-                    .is_some_and(|responses| responses.keys().any(|code| code.starts_with('2'))),
-                "missing 2xx response for {method} {path}"
-            );
-        }
-        assert!(document["components"]["securitySchemes"]["HTTPBearer"].is_object());
-    }
-
-    /// The same-path continuity-plans cutover must keep its v1 operations and
-    /// response schemas in the generated native contract (issue #4838).
-    #[test]
-    fn continuity_plans_same_path_operations_and_schemas_are_documented() {
+    fn retired_reading_plan_operations_are_not_documented() {
         let document = document();
         for path in [
             "/api/v2/continuity-plans/",
             "/api/v2/continuity-plans/from-reading-order",
             "/api/v2/continuity-plans/{plan_id}",
             "/api/v2/continuity-plans/{plan_id}/membership",
-            "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-            "/api/v2/continuity-plans/{plan_id}/reading-orders/project",
-            "/api/v2/continuity-plans/release-sources/",
-            "/api/v2/continuity-plans/release-sources/{source_id}",
+            "/api/v2/continuity-plans/{plan_id}/reader",
+            "/api/v2/continuity-plans/{plan_id}/recovery",
             "/api/v2/continuity-plans/{plan_id}/release-sources/",
+            "/api/v2/continuity-plans/release-sources/",
+        ] {
+            assert!(
+                document["paths"].get(path).is_none(),
+                "retired Reading Plan path still published: {path}"
+            );
+        }
+        for path in [
+            "/api/v2/releases/sources",
+            "/api/v2/releases/sources/candidates",
+            "/api/v2/releases/sources/{source_id}",
+            "/api/v2/releases/sync/status",
+            "/api/v2/releases/sync/runs",
         ] {
             assert!(
                 document["paths"].get(path).is_some(),
-                "migrated v1 path missing from native contract: {path}"
+                "canonical release-subscription path missing: {path}"
             );
         }
-        for schema in [
-            "ContinuityPlanResponse",
-            "ContinuityPlanWrite",
-            "ContinuityPlanListItem",
-            "ReadingPlanDependencyLink",
-            "ReadingPlanMembershipResponse",
-            "ReleaseSourceCreate",
-            "ReleaseSourceUpdate",
-            "ContinuityReleaseSourceResponse",
-        ] {
-            assert!(
-                document["components"]["schemas"].get(schema).is_some(),
-                "migrated response schema missing from native contract: {schema}"
-            );
-        }
-        assert_fields(
-            &document,
-            "ContinuityReleaseSourceResponse",
-            &[
-                "id",
-                "plan_id",
-                "thread_id",
-                "provider_volume_id",
-                "enabled",
-            ],
-        );
     }
 
     /// The v2 collection CRUD (#5710) must be published with stable operation

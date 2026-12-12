@@ -294,17 +294,22 @@ mod tests {
     }
 
     #[test]
-    fn same_path_contract_claims_reading_plan_sync_status() {
+    fn same_path_contract_claims_release_sync_status() {
         let document = same_path_openapi();
         let item = document
             .paths
             .paths
-            .get("/api/v2/reading-plan-sync/status")
-            .expect("native reading-plan-sync status operation in same-path contract");
+            .get("/api/v2/releases/sync/status")
+            .expect("canonical release-sync status operation");
         let operation = item.get.as_ref().expect("GET status operation");
-        assert_eq!(
-            operation.operation_id.as_deref(),
-            Some("reading_plan_sync_status")
+        assert_eq!(operation.operation_id.as_deref(), Some("release_sync_status"));
+        assert!(
+            document
+                .paths
+                .paths
+                .get("/api/v2/reading-plan-sync/status")
+                .is_none(),
+            "retired Plan sync status must not be published"
         );
     }
 
@@ -319,10 +324,6 @@ mod tests {
             (
                 "/api/v1/catalog/series-mappings/preview",
                 "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
-            ),
-            (
-                "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
-                "preview_plan_projection_api_v1_continuity_plans__plan_id__reading_orders_project_preview_post",
             ),
         ];
         let mut seen = std::collections::HashSet::new();
