@@ -479,7 +479,10 @@ pub async fn list_release_candidates(
             &[&query.list_id, &user.id()],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(|error| {
+            eprintln!("release candidates query error: {error:?}");
+            db::query_error(error)
+        })?;
     let candidates = rows
         .iter()
         .map(|row| {
