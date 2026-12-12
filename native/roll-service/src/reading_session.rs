@@ -310,7 +310,7 @@ pub async fn bootstrap(
 }
 
 /// Bounded, cancellation-safe transactional entry point with deterministic clock for parity.
-/// This GET creates/initializes sessions only; it never rolls, cancels, rates or reorders.
+/// This GET is a read-only projection: it never creates or mutates a session (#4490).
 pub async fn bootstrap_at(
     state: &AppState,
     user: AuthenticatedUser,

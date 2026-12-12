@@ -19,6 +19,8 @@ import QueueMapSeriesDialog from '../../components/QueueMapSeriesDialog'
 import QueueNextIssueCard from './QueueNextIssueCard'
 import QueueMaintenanceIssues from './QueueMaintenanceIssues'
 import { ComicIssueCover } from '../../components/ComicIssueCard'
+import { ReadingListReferenceLinks } from '../../components/ReadingListReferenceLinks'
+import type { ReadingListReference } from '../../utils/readingListReferences'
 
 interface QueueThreadCardProps {
   thread: ThreadListItem
@@ -58,6 +60,11 @@ interface QueueThreadCardProps {
   positionActionsAvailable?: boolean
   sortBy?: 'position' | 'alphabetical' | 'created'
   recoveryLinks?: readonly RecoveryLink[]
+  /**
+   * Exact Reading List memberships for this comic, from the owner's one
+   * batched boundary read. The card stays presentational and never fetches.
+   */
+  readingListReferences?: readonly ReadingListReference[]
 }
 
 type SeriesMetadata = NonNullable<ThreadListItem['series_metadata']>
@@ -124,6 +131,7 @@ export default function QueueThreadCard({
   positionActionsAvailable = true,
   sortBy = 'position',
   recoveryLinks = [],
+  readingListReferences = [],
 }: QueueThreadCardProps) {
   // `total_issues` is optional in the generated list item; absent and null
   // both mean the thread has no known issue total.
@@ -178,6 +186,7 @@ export default function QueueThreadCard({
     <div
       data-testid="queue-thread-item"
       data-scroll-anchor={`thread-${thread.id}`}
+      data-issue-card-open={issueCardOpen ? '' : undefined}
       className="queue-thread-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] hover:border-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset"
       role="link"
       tabIndex={0}
@@ -346,6 +355,14 @@ export default function QueueThreadCard({
               <CrossoverTags groups={crossoverGroups} label={`Crossovers for ${thread.title}`} />
             )}
           </div>
+          {!isBlocked && (
+            <div className="mt-1.5">
+              <ReadingListReferenceLinks
+                references={readingListReferences}
+                heading="Reading orders"
+              />
+            </div>
+          )}
           {isBlocked && (
             <div
               data-testid="queue-thread-blocked-detail"

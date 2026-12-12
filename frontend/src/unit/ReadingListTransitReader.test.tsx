@@ -217,3 +217,37 @@ it('#6640 exposes the map affordance on narrow presentation without changing com
   expect(screen.getByTestId('reading-list-transit-selected')).toHaveTextContent('Position 2 · Second Series #2')
   expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(2)
 })
+
+it('#6646 restores transit scroll through the page scroller via the scroll coordinator, never window.scrollTo', async () => {
+  // Production scrolls #root (`window.scrollY` stays 0); the reader must read
+  // and restore that offset through the single-owner scroll helpers.
+  const root = document.createElement('div')
+  root.id = 'root'
+  root.scrollTop = 999
+  document.body.appendChild(root)
+  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+  const windowScrollTo = vi.spyOn(window, 'scrollTo')
+  window.history.replaceState(
+    { transit: { listId: 2, issueId: 201, mapOpen: false, viewport: { full: false, anchor: null }, y: 321, focus: 'map-toggle' } },
+    '',
+    '/?view=reader',
+  )
+  try {
+    vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, mode: 'loose', entries: [
+      transitEntry(201, 1, { thread_id: 301, series_name: 'First Series' }),
+    ] })
+    mount()
+    expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
+    await waitFor(() => expect(root.scrollTop).toBe(321))
+    expect(windowScrollTo).not.toHaveBeenCalled()
+    // The snapshot writer captures the page-scroller offset, not window.scrollY.
+    root.scrollTop = 456
+    window.dispatchEvent(new Event('scroll'))
+    expect(window.history.state?.transit?.y).toBe(456)
+    expect(window.history.state?.transit?.issueId).toBe(201)
+  } finally {
+    window.history.replaceState(null, '', '/')
+    root.remove()
+    windowScrollTo.mockRestore()
+  }
+})

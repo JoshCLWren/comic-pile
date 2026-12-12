@@ -293,6 +293,10 @@ async function shot(page: Page, name: string) {
 
 test('populated Reading Lists index keeps real cover strips and semantic Night Shift surfaces', async ({ browser }) => {
   const context = await browser.newContext({ viewport: VIEWPORTS[0] })
+  // Pin explicit Dark (#6639): the sampled tokens below are Dark resolved.
+  await context.addInitScript(() => {
+    localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
+  })
   const page = await context.newPage()
   await mockApis(page, 'populated')
   for (const viewport of VIEWPORTS) {

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 import type { BoundaryEditorTarget, BoundaryIssue, ReadingBoundaryExplanation as Explanation } from '../services/api-reading-boundaries'
 import { readingBoundaryEditorHref } from '../utils/boundaryEditorRoutes'
+import { readingListReferencesFromBoundary } from '../utils/readingListReferences'
+import { ReadingListReferenceLinks } from './ReadingListReferenceLinks'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import type { IssueCard } from '../services/issueCardsApi'
 
@@ -90,6 +92,7 @@ export function ReadingBoundaryExplanation({
   if (isError) return <div role="alert" className="text-sm text-[var(--theme-error)]"><p>Reading boundaries could not be loaded.</p><button type="button" className="min-h-11 underline" onClick={onRetry}>Retry reading boundaries</button></div>
   if (isPending) return <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading reading boundaries…</p>
   if (!explanation || explanation.state === 'unavailable') return <>{fallback ?? UNAVAILABLE}</>
+  const references = readingListReferencesFromBoundary(explanation)
   const blockers = explanation.blockers ?? []
   const primaryBlocker =
     blockers.find((blocker) => blocker.kind === 'strict_order' && (blocker.waiting_on?.length ?? 0) > 0) ??
@@ -116,6 +119,7 @@ export function ReadingBoundaryExplanation({
   return (
     <div className="min-w-0 space-y-2 break-words text-sm text-[var(--theme-text-muted)]" data-testid="canonical-reading-boundary">
       <p className={`font-semibold ${explanation.state === 'blocked' ? 'text-[var(--theme-warning)]' : 'text-[var(--theme-text-primary)]'}`}>{explanation.summary}</p>
+      <ReadingListReferenceLinks references={references} heading="Reading orders" />
       {showNext && explanation.next && (
         <div>
           <p>Next: <IssueLabel issue={explanation.next.issue} /></p>

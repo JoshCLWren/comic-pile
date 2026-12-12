@@ -1,0 +1,425 @@
+//! Pre-change/post-change parity for the `issue_volume_rows` evidence projection.
+//!
+//! #6689 replaced the two confirmed-mapping UNION branches with one join. These
+//! fixtures compare the pre-change statement with the current snapshot in both
+//! directions across every evidence shape, keep the unchanged thread-series and
+//! catalog fallbacks in the comparison, and re-run the canonical eligibility
+//! evaluator over both evidence sets so no Roll/Reading List candidate changes.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::MutexGuard;
+
+use crate::db;
+use crate::option_inputs::{self, SnapshotRows};
+use crate::test_support;
+use crate::AppState;
+
+/// Literal pre-#6689 `issue_volume_rows`: the two confirmed-mapping branches
+/// followed by the unchanged thread-series and catalog fallbacks, over the same
+/// owner scope as the snapshot's `owned_threads`/`owned_issues` CTEs.
+const PRE_CHANGE_ISSUE_VOLUMES: &str = r#"
+WITH owned_threads AS MATERIALIZED (
+    SELECT id FROM threads WHERE user_id = $1
+),
+owned_issues AS MATERIALIZED (
+    SELECT i.id, i.thread_id, i.catalog_issue_id
+    FROM issues i JOIN owned_threads t ON t.id = i.thread_id
+    WHERE i.merged_into_issue_id IS NULL
+),
+issue_volume_rows AS (
+    SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
+    FROM owned_issues i
+    JOIN issue_external_identity_mappings ieim ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
+    JOIN external_identities ei ON ei.id = ieim.external_identity_id
+    WHERE ei.entity_type = 'series'
+    UNION
+    SELECT DISTINCT i.id AS issue_id, ei.provider,
+           COALESCE(
+               NULLIF(ei.metadata_json->>'volume_id', ''),
+               NULLIF(ei.metadata_json->'volume'->>'id', '')
+           ) AS external_id
+    FROM owned_issues i
+    JOIN issue_external_identity_mappings ieim ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
+    JOIN external_identities ei ON ei.id = ieim.external_identity_id
+    WHERE COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''), NULLIF(ei.metadata_json->'volume'->>'id', '')) IS NOT NULL
+    UNION
+    SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
+    FROM owned_issues i
+    JOIN thread_external_series_mappings tesm ON tesm.thread_id = i.thread_id AND tesm.status = 'confirmed'
+    JOIN external_identities ei ON ei.id = tesm.external_identity_id
+    WHERE ei.entity_type = 'series'
+    UNION
+    SELECT i.id AS issue_id, e.provider, e.external_id
+    FROM owned_issues i
+    JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
+    JOIN catalog_series s ON s.id = ci.catalog_series_id
+    JOIN external_identities e ON e.id = s.canonical_external_identity_id
+)
+SELECT issue_id, provider, external_id FROM issue_volume_rows
+"#;
+
+fn snapshot_statement() -> String {
+    format!(
+        "WITH me AS (SELECT $1::int AS user_id),\n{},\n{}\nSELECT value::text FROM snapshot",
+        super::SNAPSHOT_CTES,
+        super::SNAPSHOT_PROJECTION
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+struct IssueVolume {
+    issue_id: i32,
+    provider: String,
+    external_id: String,
+}
+
+#[derive(Deserialize)]
+struct SnapshotIssueVolumes {
+    issue_volumes: Vec<IssueVolume>,
+}
+
+fn comicvine(ids: &[&str]) -> BTreeSet<(String, String)> {
+    ids.iter()
+        .map(|id| ("comicvine".to_string(), id.to_string()))
+        .collect()
+}
+
+fn volume_map(rows: &[IssueVolume]) -> BTreeMap<i32, BTreeSet<(String, String)>> {
+    let mut map: BTreeMap<i32, BTreeSet<(String, String)>> = BTreeMap::new();
+    for row in rows {
+        map.entry(row.issue_id)
+            .or_default()
+            .insert((row.provider.clone(), row.external_id.clone()));
+    }
+    map
+}
+
+fn sorted(rows: &[IssueVolume]) -> Vec<IssueVolume> {
+    let mut rows = rows.to_vec();
+    rows.sort();
+    rows
+}
+
+/// One reader exercises every issue-mapping evidence shape while the second
+/// reader owns the same confirmed external identity, so isolation is literal.
+async fn parity_fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
+    let state = test_support::test_state(2)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let guard = test_support::reset_for_test(&state).await;
+    let conn = db::checkout(&state).await.expect("parity connection");
+    conn.batch_execute(
+        r#"
+        INSERT INTO users (id, username, created_at) VALUES
+            (9101, 'parity-a', NOW()), (9102, 'parity-b', NOW());
+
+        INSERT INTO external_identities
+            (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+            (8001, 'comicvine', 'series', '4050-1001', '{}'::json, NOW(), NOW()),
+            (8002, 'comicvine', 'issue', '4050-2002', '{"volume_id":"4050-2002"}'::json, NOW(), NOW()),
+            (8003, 'comicvine', 'issue', '4050-2003', '{"volume":{"id":"4050-2003"}}'::json, NOW(), NOW()),
+            (8004, 'comicvine', 'series', '4050-3001', '{"volume_id":"4050-3002"}'::json, NOW(), NOW()),
+            (8005, 'comicvine', 'series', '4050-4000', '{"volume_id":"4050-4000"}'::json, NOW(), NOW()),
+            (8006, 'comicvine', 'issue', '4050-4001', '{"volume_id":"4050-4000"}'::json, NOW(), NOW()),
+            (8007, 'comicvine', 'issue', '4050-5000', '{}'::json, NOW(), NOW()),
+            (8008, 'comicvine', 'series', '4050-5001', '{}'::json, NOW(), NOW()),
+            (8009, 'comicvine', 'series', '4050-6001', '{}'::json, NOW(), NOW()),
+            (8010, 'comicvine', 'series', '4050-7001', '{}'::json, NOW(), NOW()),
+            (8011, 'comicvine', 'issue', '4050-8000',
+                '{"volume_id":"4050-8001","volume":{"id":"4050-8002"}}'::json, NOW(), NOW()),
+            (8012, 'comicvine', 'issue', '4050-8003',
+                '{"volume_id":"","volume":{"id":"4050-8003"}}'::json, NOW(), NOW()),
+            (8013, 'comicvine', 'issue', '4050-8004', '{"volume_id":"","volume":{}}'::json, NOW(), NOW()),
+            (8020, 'comicvine', 'series', '4050-9001', '{}'::json, NOW(), NOW());
+
+        INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
+        VALUES (1001, 8010, NOW(), NOW());
+        INSERT INTO catalog_issues
+            (id, canonical_external_identity_id, catalog_series_id, created_at, updated_at)
+        VALUES (9001, 8007, 1001, NOW(), NOW());
+
+        INSERT INTO threads
+            (id, user_id, title, issues_remaining, queue_position, status, created_at, catalog_series_id)
+        VALUES
+            (9201, 9101, 'A main', 11, 1, 'active', NOW(), NULL),
+            (9212, 9101, 'A thread fallback', 1, 2, 'active', NOW(), NULL),
+            (9401, 9102, 'B only', 2, 1, 'active', NOW(), NULL);
+
+        INSERT INTO issues
+            (id, thread_id, issue_number, status, created_at, position, catalog_issue_id)
+        VALUES
+            (9201, 9201, '1', 'unread', NOW(), 1, NULL),
+            (9202, 9201, '2', 'unread', NOW(), 2, NULL),
+            (9203, 9201, '3', 'unread', NOW(), 3, NULL),
+            (9204, 9201, '4', 'unread', NOW(), 4, NULL),
+            (9205, 9201, '5', 'unread', NOW(), 5, NULL),
+            (9206, 9201, '6', 'unread', NOW(), 6, NULL),
+            (9207, 9201, '7', 'unread', NOW(), 7, NULL),
+            (9208, 9201, '8', 'unread', NOW(), 8, 9001),
+            (9209, 9201, '9', 'unread', NOW(), 9, NULL),
+            (9210, 9201, '10', 'unread', NOW(), 10, NULL),
+            (9211, 9201, '11', 'unread', NOW(), 11, NULL),
+            (9212, 9212, '1', 'unread', NOW(), 1, NULL),
+            (9401, 9401, '1', 'unread', NOW(), 1, NULL),
+            (9402, 9401, '2', 'unread', NOW(), 2, NULL);
+
+        INSERT INTO issue_external_identity_mappings
+            (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+             created_at, updated_at)
+        VALUES
+            (9301, 9201, 8001, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9302, 9202, 8002, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9303, 9203, 8003, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9304, 9204, 8004, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9305, 9205, 8005, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9306, 9205, 8006, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9307, 9206, 8007, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9308, 9207, 8008, 'candidate', 'parity', '{}'::json, NOW(), NOW()),
+            (9309, 9209, 8011, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9310, 9210, 8012, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9311, 9211, 8013, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9312, 9401, 8020, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9313, 9402, 8001, 'confirmed', 'parity', '{}'::json, NOW(), NOW());
+
+        INSERT INTO thread_external_series_mappings
+            (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES
+            (9601, 9212, 8009, 'confirmed', 'parity', NOW(), NOW()),
+            (9602, 9201, 8001, 'candidate', 'parity', NOW(), NOW());
+
+        INSERT INTO custom_cbl_lists
+            (id, user_id, name, created_at, updated_at, mode)
+        VALUES
+            (9301, 9101, 'A strict', NOW(), NOW(), 'strict'),
+            (9302, 9102, 'B loose', NOW(), NOW(), 'loose');
+        INSERT INTO custom_cbl_entries
+            (id, list_id, issue_id, position, created_at, gate, skipped)
+        VALUES
+            (9501, 9301, 9201, 1, NOW(), 'none', false),
+            (9502, 9301, 9202, 2, NOW(), 'after_previous', false),
+            (9601, 9302, 9401, 1, NOW(), 'none', false),
+            (9602, 9302, 9402, 2, NOW(), 'hold', false);
+        INSERT INTO dependencies
+            (id, created_at, source_issue_id, target_issue_id, origin, classification, provenance)
+        VALUES (9701, NOW(), 9202, 9204, 'reader', 'A', 'parity fixture');
+        INSERT INTO collection_exclusions
+            (id, user_id, provider, external_volume_id, created_at)
+        VALUES (9801, 9101, 'comicvine', '4050-1001', NOW());
+        "#,
+    )
+    .await
+    .expect("seed parity fixture");
+    drop(conn);
+    (state, guard)
+}
+
+async fn old_issue_volumes<C: deadpool_postgres::GenericClient>(
+    conn: &C,
+    user_id: i32,
+) -> Vec<IssueVolume> {
+    conn.query(PRE_CHANGE_ISSUE_VOLUMES, &[&user_id])
+        .await
+        .expect("pre-change issue volumes")
+        .into_iter()
+        .map(|row| IssueVolume {
+            issue_id: row.get(0),
+            provider: row.get(1),
+            external_id: row.get(2),
+        })
+        .collect()
+}
+
+async fn snapshot_json<C: deadpool_postgres::GenericClient>(conn: &C, user_id: i32) -> String {
+    conn.query_one(&snapshot_statement(), &[&user_id])
+        .await
+        .expect("snapshot row")
+        .get(0)
+}
+
+fn frontier_shape(inputs: &crate::reading_constraints::ValidatedReadingInputs) -> Vec<(i32, i32)> {
+    inputs
+        .eligible_frontiers()
+        .expect("eligible frontiers")
+        .iter()
+        .map(|frontier| (frontier.queue_position, frontier.issue_id))
+        .collect()
+}
+
+fn blocker_shape(
+    inputs: &crate::reading_constraints::ValidatedReadingInputs,
+) -> Vec<(i32, i32, usize)> {
+    inputs
+        .frontier_blockers()
+        .expect("frontier blockers")
+        .iter()
+        .map(|frontier| {
+            (
+                frontier.queue_position,
+                frontier.issue_id,
+                frontier.unsatisfied.len(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
+    let (state, _guard) = parity_fixture().await;
+    let mut conn = db::checkout(&state).await.expect("parity connection");
+    let tx = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
+        .read_only(true)
+        .start()
+        .await
+        .expect("parity transaction");
+
+    for (user_id, expected, expected_rows) in [
+        (
+            9101,
+            BTreeMap::from([
+                (9201, comicvine(&["4050-1001"])),
+                (9202, comicvine(&["4050-2002"])),
+                (9203, comicvine(&["4050-2003"])),
+                (9204, comicvine(&["4050-3001", "4050-3002"])),
+                (9205, comicvine(&["4050-4000"])),
+                (9208, comicvine(&["4050-7001"])),
+                (9209, comicvine(&["4050-8001"])),
+                (9210, comicvine(&["4050-8003"])),
+                (9212, comicvine(&["4050-6001"])),
+            ]),
+            10,
+        ),
+        (
+            9102,
+            BTreeMap::from([
+                (9401, comicvine(&["4050-9001"])),
+                (9402, comicvine(&["4050-1001"])),
+            ]),
+            2,
+        ),
+    ] {
+        let old_rows = old_issue_volumes(&tx, user_id).await;
+        let encoded = snapshot_json(&tx, user_id).await;
+        let new: SnapshotIssueVolumes =
+            serde_json::from_str(&encoded).expect("decode issue volumes");
+
+        // Both directions: exact rows, not merely equal counts. UNION keeps set
+        // semantics, so duplicate evidence collapses identically on both sides.
+        assert_eq!(
+            sorted(&old_rows),
+            sorted(&new.issue_volumes),
+            "reader {user_id} evidence rows changed"
+        );
+        assert_eq!(
+            volume_map(&old_rows),
+            volume_map(&new.issue_volumes),
+            "reader {user_id} evidence sets changed"
+        );
+        assert_eq!(
+            volume_map(&new.issue_volumes),
+            expected,
+            "reader {user_id} evidence shape"
+        );
+        assert_eq!(
+            new.issue_volumes.len(),
+            expected_rows,
+            "reader {user_id} rows"
+        );
+    }
+
+    let a = volume_map(
+        &serde_json::from_str::<SnapshotIssueVolumes>(&snapshot_json(&tx, 9101).await)
+            .expect("A volumes")
+            .issue_volumes,
+    );
+    let b = volume_map(
+        &serde_json::from_str::<SnapshotIssueVolumes>(&snapshot_json(&tx, 9102).await)
+            .expect("B volumes")
+            .issue_volumes,
+    );
+    // Missing metadata, unconfirmed mappings and empty/null metadata stay
+    // unknown; flat volume_id wins over nested volume.id; thread mapping is
+    // confirmed-only; catalog fallback survives.
+    for unknown in [9206, 9207, 9211] {
+        assert!(
+            !a.contains_key(&unknown),
+            "issue {unknown} invented evidence"
+        );
+    }
+    assert!(a.keys().all(|id| (9201..=9212).contains(id)));
+    assert!(b.keys().all(|id| (9401..=9402).contains(id)));
+    assert_eq!(a.get(&9209), Some(&comicvine(&["4050-8001"])));
+    assert_eq!(a.get(&9210), Some(&comicvine(&["4050-8003"])));
+
+    tx.rollback().await.expect("rollback parity transaction");
+}
+
+#[tokio::test]
+async fn issue_volume_evidence_keeps_canonical_eligibility_candidates() {
+    let (state, _guard) = parity_fixture().await;
+    let conn = db::checkout(&state).await.expect("eligibility connection");
+
+    for user_id in [9101, 9102] {
+        let old_rows = old_issue_volumes(&conn, user_id).await;
+        let encoded = snapshot_json(&conn, user_id).await;
+        let new_snapshot: SnapshotRows =
+            serde_json::from_str(&encoded).expect("decode new snapshot");
+        let mut value: serde_json::Value =
+            serde_json::from_str(&encoded).expect("decode snapshot json");
+        value["issue_volumes"] =
+            serde_json::to_value(&old_rows).expect("encode pre-change volumes");
+        let old_snapshot: SnapshotRows =
+            serde_json::from_value(value).expect("decode old snapshot");
+
+        let old_inputs =
+            option_inputs::assemble_snapshot(old_snapshot).expect("assemble pre-change snapshot");
+        let new_inputs =
+            option_inputs::assemble_snapshot(new_snapshot).expect("assemble current snapshot");
+        old_inputs
+            .require_resolved()
+            .expect("old snapshot resolved");
+        new_inputs
+            .require_resolved()
+            .expect("new snapshot resolved");
+        assert_eq!(
+            old_inputs.excluded_issue_ids, new_inputs.excluded_issue_ids,
+            "reader {user_id} exclusions changed"
+        );
+        if user_id == 9101 {
+            assert_eq!(
+                new_inputs
+                    .excluded_issue_ids
+                    .iter()
+                    .copied()
+                    .collect::<Vec<_>>(),
+                vec![9201]
+            );
+        } else {
+            assert!(new_inputs.excluded_issue_ids.is_empty());
+        }
+
+        let old_validated =
+            option_inputs::validated_contained(old_inputs).expect("validate old snapshot");
+        let new_validated =
+            option_inputs::validated_contained(new_inputs).expect("validate new snapshot");
+        assert_eq!(
+            frontier_shape(&old_validated),
+            frontier_shape(&new_validated),
+            "reader {user_id} eligible frontiers changed"
+        );
+        assert_eq!(
+            blocker_shape(&old_validated),
+            blocker_shape(&new_validated),
+            "reader {user_id} frontier blockers changed"
+        );
+        assert!(
+            !frontier_shape(&new_validated).is_empty(),
+            "reader {user_id} fixture must exercise a frontier"
+        );
+    }
+}

@@ -10,6 +10,9 @@ import type { IssueIdentityResponse } from '../services/api-comicvine'
 import { getApiErrorDetail } from '../utils/apiError'
 import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 import { DIRECT_RATING_DEFAULT } from './comicIssueRatingScale'
+import { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
+
+export { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 
 /** Responsive presentation variants of one underlying card implementation. */
 export type ComicIssueCardVariant = 'compact' | 'standard' | 'featured'
@@ -228,57 +231,6 @@ export function ComicIssueAvailability({ advisory }: { advisory: string | null |
  * render this control; the die/queue consequence copy stays in DecisionCard
  * so manual mode never promises Roll-only effects.
  */
-export function ComicIssueRatingSlider({
-  value,
-  onChange,
-  disabled = false,
-  inputId = 'comic-issue-rating-input',
-  valueId = 'comic-issue-rating-value',
-  describedBy,
-  showScaleNote = true,
-  showValue = true,
-}: {
-  value: number
-  onChange: (value: string) => void
-  disabled?: boolean
-  inputId?: string
-  valueId?: string
-  /** Overrides the default "value" description for hosts with richer context. */
-  describedBy?: string
-  showScaleNote?: boolean
-  /** Hosts that render their own big rating readout set this to false. */
-  showValue?: boolean
-}) {
-  const fillPct = Math.min(100, Math.max(0, ((value - 0.5) / (5.0 - 0.5)) * 100))
-  const resolvedDescribedBy = describedBy ?? (showValue ? valueId : undefined)
-  return (
-    <div className="min-w-0 flex-1 space-y-1">
-      {showValue && (
-        <p className="text-3xl font-black leading-none text-[var(--theme-personal-accent)]" id={valueId}>
-          {value.toFixed(1)}
-        </p>
-      )}
-      <input
-        type="range"
-        id={inputId}
-        name="rating"
-        min="0.5"
-        max="5.0"
-        step="0.5"
-        value={value}
-        disabled={disabled}
-        className="rating-slider h-4 w-full disabled:opacity-50"
-        // SAFETY: the custom property is read by the slider fill gradient, not by React's CSSProperties
-        style={{ '--slider-fill': `${fillPct}%` } as CSSProperties}
-        aria-label="Rating from 0.5 to 5.0 in steps of 0.5"
-        aria-describedby={resolvedDescribedBy}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {showScaleNote && <p className="text-[11px] text-[var(--theme-text-dim)]">0.5 – 5.0 in half steps</p>}
-    </div>
-  )
-}
-
 export interface ComicIssueCardProps {
   /** Canonical owned issue id — every surface of this card refers to it. */
   issueId: number
@@ -310,6 +262,12 @@ export interface ComicIssueCardProps {
   /** Opens the Add-to-ComicPile flow for provider-only entries. */
   onAddToLibrary?: () => void
   isOwned?: boolean
+  /**
+   * Stack the direct actions full-width in a narrow container (the
+   * cover-forward direct-read panel on mobile). Intrinsic-width buttons return
+   * once the surrounding `@container` is wide enough.
+   */
+  actionsFullWidth?: boolean
 }
 
 /** Build a minimal identity projection for the mapping action from the card batch. */
@@ -356,6 +314,7 @@ export function ComicIssueCard({
   showCover = true,
   onAddToLibrary,
   isOwned = true,
+  actionsFullWidth = false,
 }: ComicIssueCardProps) {
   const queryClient = useQueryClient()
   // Each card instance owns stable, unique ids for its slider controls so
@@ -425,6 +384,14 @@ export function ComicIssueCard({
     'inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50'
   const secondaryClass =
     'inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-bold text-[var(--theme-primary-action)] transition-colors hover:underline disabled:opacity-50'
+  // The direct-read panel is one column on a phone: stack its actions so each
+  // target spans the card instead of wrapping at intrinsic width. The
+  // surrounding `@container` restores the inline row once it is wide enough.
+  const actionRowClass = actionsFullWidth
+    ? 'mt-2 grid grid-cols-1 gap-2 @md:flex @md:flex-wrap @md:items-start @md:gap-1'
+    : 'mt-2 flex flex-wrap items-start gap-1'
+  const actionButtonClass = (base: string) =>
+    actionsFullWidth ? `${base} w-full @md:w-auto` : base
 
   const identityForMapping = buildIdentity(card, resolvedTitle)
   const horizontal = variant !== 'featured'
@@ -493,14 +460,14 @@ export function ComicIssueCard({
           </div>
         </div>
       ) : !editor ? (
-        <div className="mt-2 flex flex-wrap items-start gap-1" data-testid="comic-issue-actions">
+        <div className={actionRowClass} data-testid="comic-issue-actions">
           {!isOwned ? null : resolvedStatus !== 'read' ? (
             <>
               <button
                 type="button"
                 onClick={() => openEditor('read')}
                 disabled={actions.isPending}
-                className={primaryClass}
+                className={actionButtonClass(primaryClass)}
               >
                 Read now
               </button>
@@ -508,7 +475,7 @@ export function ComicIssueCard({
                 type="button"
                 onClick={() => openEditor('read')}
                 disabled={actions.isPending}
-                className={secondaryClass}
+                className={actionButtonClass(secondaryClass)}
               >
                 Rate / Mark read
               </button>
@@ -519,7 +486,7 @@ export function ComicIssueCard({
                 type="button"
                 onClick={() => openEditor('edit')}
                 disabled={actions.isPending}
-                className={secondaryClass}
+                className={actionButtonClass(secondaryClass)}
               >
                 Edit rating
               </button>
@@ -527,7 +494,7 @@ export function ComicIssueCard({
                 type="button"
                 onClick={() => void handleMarkUnread()}
                 disabled={actions.isPending}
-                className={secondaryClass}
+                className={actionButtonClass(secondaryClass)}
               >
                 {actions.isPending ? 'Saving…' : 'Mark unread'}
               </button>
@@ -542,7 +509,7 @@ export function ComicIssueCard({
                 setEditor(null)
               }}
               disabled={actions.isPending}
-              className={secondaryClass}
+              className={actionButtonClass(secondaryClass)}
               data-testid="comic-issue-edit-alias"
             >
               {resolvedAlias ? 'Edit alias' : 'Add alias'}
@@ -566,12 +533,12 @@ export function ComicIssueCard({
               disabled={actions.isPending}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={actionsFullWidth ? 'grid grid-cols-1 gap-2 @md:flex @md:flex-wrap @md:items-center' : 'flex flex-wrap items-center gap-2'}>
             <button
               type="button"
               onClick={() => void handleSave()}
               disabled={actions.isPending}
-              className={primaryClass}
+              className={actionButtonClass(primaryClass)}
             >
               {actions.isPending ? 'Saving…' : editor.mode === 'edit' ? 'Save rating' : 'Mark read & save'}
             </button>
@@ -579,7 +546,7 @@ export function ComicIssueCard({
               type="button"
               onClick={() => setEditor(null)}
               disabled={actions.isPending}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)] disabled:opacity-50"
+              className={actionButtonClass('inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)] disabled:opacity-50')}
             >
               Cancel
             </button>

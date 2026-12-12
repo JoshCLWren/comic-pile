@@ -39,6 +39,8 @@ export interface InfiniteCollectionSpec<TItem, TPage, TToken = PageToken> {
   placeholderData?: InfiniteData<TPage, TToken> | PlaceholderDataFunction<InfiniteData<TPage, TToken>, Error, InfiniteData<TPage, TToken>, readonly unknown[]> | typeof keepPreviousData
   /** Refetch on window focus policy (mirrors `useInfiniteQuery`). */
   refetchOnWindowFocus?: boolean | 'always'
+  /** Background refresh interval in ms, or `false` to disable (mirrors `useInfiniteQuery` `refetchInterval`). */
+  refetchInterval?: number | false
   /** Freshness window (mirrors `useInfiniteQuery`). */
   staleTime?: number
   /** Garbage-collection window (mirrors `useInfiniteQuery`). */
@@ -150,6 +152,9 @@ export function useInfiniteCollection<TItem, TPage, TToken = PageToken>(
   if (spec.placeholderData !== undefined) queryOptions.placeholderData = spec.placeholderData
   if (spec.refetchOnWindowFocus !== undefined) {
     queryOptions.refetchOnWindowFocus = spec.refetchOnWindowFocus
+  }
+  if (spec.refetchInterval !== undefined) {
+    queryOptions.refetchInterval = spec.refetchInterval
   }
   if (spec.staleTime !== undefined) queryOptions.staleTime = spec.staleTime
   if (spec.gcTime !== undefined) queryOptions.gcTime = spec.gcTime
