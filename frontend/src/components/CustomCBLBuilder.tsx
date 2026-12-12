@@ -197,7 +197,11 @@ export default function CustomCBLBuilder({
     setEntries(normalizePositions(list.entries))
     setEntrySearch('')
     const progressIndex = getReadingListProgressIndex(list.entries)
-    setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
+    const seededActive = list.entries.filter((entry) => !entry.skipped)
+    const seededActiveIndex = list.entries[progressIndex]
+      ? seededActive.findIndex((entry) => entry.issue_id === list.entries[progressIndex]?.issue_id)
+      : -1
+    setEntryPage(seededActiveIndex >= 0 ? Math.floor(seededActiveIndex / ENTRY_PAGE_SIZE) : 0)
     pendingProgressRevealRef.current = list.entries[progressIndex]?.issue_id ?? null
     const nextUnreadIssueId = list.entries.find(
       (entry) => !entry.skipped && entry.status === 'unread',
@@ -494,9 +498,12 @@ export default function CustomCBLBuilder({
     // reasserts focus if the navigation node was replaced while cards loaded.
     if (!issueCards.isFetching) pendingNavigationFocusRef.current = null
   }, [currentPage, issueCards.isFetching, issueCards.data, entries])
+  const skippedCount = useMemo(() => entries.reduce((count, entry) => count + (entry.skipped ? 1 : 0), 0), [entries])
+  const activeEntries = useMemo(() => entries.filter((entry) => !entry.skipped), [entries])
   const progressIndex = getReadingListProgressIndex(entries)
   const progressIssue = entries[progressIndex]
-  const nextUnreadIssueId = entries.find((entry) => !entry.skipped && entry.status === 'unread')?.issue_id
+  const progressActiveIndex = progressIssue ? activeEntries.findIndex((entry) => entry.issue_id === progressIssue.issue_id) : -1
+  const nextUnreadIssueId = progressIssue && !progressIssue.skipped ? progressIssue.issue_id : entries.find((entry) => !entry.skipped && entry.status === 'unread')?.issue_id
   useLayoutEffect(() => {
     // A direct reader URL must not move keyboard focus into the hidden authoring UI.
     if (readerOpen) return
