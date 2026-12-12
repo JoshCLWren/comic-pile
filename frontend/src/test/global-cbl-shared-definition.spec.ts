@@ -43,7 +43,7 @@ type ReplacementPreview = {
   content_hash: string
   revision_sha: string
   expected_updated_at: string
-  overlap_decisions?: Record<string, string | number | boolean>
+  overlap_decisions?: Array<{ continuing_external_identity_id: number; waiting_external_identity_id: number }>
 }
 type ReplacementSnapshot = { snapshot_id: number; expected_updated_at: string }
 type SharedDefinitionRef = { revision: string; source_cbl_source_list_id: number | null }
