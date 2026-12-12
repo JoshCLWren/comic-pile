@@ -150,8 +150,8 @@ async fn put_date(
     issue_id: i64,
     body: Value,
 ) -> (StatusCode, Value) {
-    let path = format!("/api/v2/issues/{issue_id}/on-sale-date");
-    send(state, call("PUT", &path, reader, Some(body))).await
+    let path = format!("/api/v2/issues/{issue_id}/onSaleDate");
+    send(state, call("PATCH", &path, reader, Some(body))).await
 }
 
 async fn issue_detail(state: &Arc<AppState>, reader: &Reader, issue_id: i64) -> Value {

@@ -14,8 +14,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route("/api/v2/issues/cards", post(issue_handler::issue_cards))
         .route(
-            "/api/v2/issues/{issue_id}/on-sale-date",
-            put(issue_on_sale_date::put_on_sale_date),
+            "/api/v2/issues/{issue_id}/onSaleDate",
+            patch(issue_on_sale_date::patch_on_sale_date),
         )
 }
 
@@ -27,7 +27,7 @@ where
     router
         .route("/api/v2/issues/cards", post(native_dispatch.clone()))
         .route(
-            "/api/v2/issues/{issue_id}/on-sale-date",
-            put(native_dispatch.clone()),
+            "/api/v2/issues/{issue_id}/onSaleDate",
+            patch(native_dispatch.clone()),
         )
 }

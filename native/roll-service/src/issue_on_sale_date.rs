@@ -5,7 +5,7 @@
 //! from a mapping, or writes one on a schedule. Existing rows stay `NULL`
 //! (unknown) and nothing fabricates a date for them.
 //!
-//! * `PUT /api/v2/issues/{issue_id}/on-sale-date` sets, corrects or clears
+//! * `PATCH /api/v2/issues/{issue_id}/onSaleDate` sets, corrects or clears
 //!   (`null`) the date of one owned canonical issue.
 //! * `POST /api/v2/threads/{thread_id}/issues` accepts an optional
 //!   `on_sale_date` only when the request creates exactly one issue, so a batch
@@ -29,7 +29,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
-/// Body of `PUT /api/v2/issues/{issue_id}/on-sale-date`.
+/// Body of `PATCH /api/v2/issues/{issue_id}/onSaleDate`.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct IssueOnSaleDateRequest {
     /// Exact on-sale day as `YYYY-MM-DD`, or `null` to clear it. The field is
@@ -122,8 +122,8 @@ const WRITE_SQL: &str = "UPDATE issues i SET on_sale_date = $3::text::date \
        AND i.merged_into_issue_id IS NULL \
      RETURNING i.id, to_char(i.on_sale_date, 'YYYY-MM-DD')";
 
-/// `PUT /api/v2/issues/{issue_id}/on-sale-date` — set, correct or clear.
-pub async fn put_on_sale_date(
+/// `PATCH /api/v2/issues/{issue_id}/onSaleDate` — set, correct or clear.
+pub async fn patch_on_sale_date(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Path(issue_id): Path<i32>,
@@ -150,8 +150,8 @@ pub async fn put_on_sale_date(
 
 /// Documentation-only operation for the mounted on-sale date resource.
 #[utoipa::path(
-    put,
-    path = "/api/v2/issues/{issue_id}/on-sale-date",
+    patch,
+    path = "/api/v2/issues/{issue_id}/onSaleDate",
     tag = "issues",
     description = "Set, correct or clear (null) the reader-entered on-sale date of one owned canonical Issue. Date-only, independent of ComicVine; changes nothing else on the Issue.",
     params(("issue_id" = i32, Path, description = "Owned canonical Issue identifier")),
@@ -166,7 +166,7 @@ pub async fn put_on_sale_date(
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn put_on_sale_date_documentation() {}
+pub fn patch_on_sale_date_documentation() {}
 
 #[cfg(test)]
 mod tests {
