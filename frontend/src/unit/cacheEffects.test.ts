@@ -183,6 +183,7 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.customCBLs.readers(),
       queryKeys.readingPlans.all,
       queryKeys.queue.pages(),
+      queryKeys.creators.showcase(),
     ]
     for (const queryKey of invalidated) client.setQueryData(queryKey, {})
 
@@ -220,14 +221,11 @@ describe('recovery cache effects (#6159)', () => {
 describe('creator showcase cache coherence (#6267)', () => {
   it('invalidates the ambient showcase when an exact cover hydration repairs projections', async () => {
     const client = new QueryClient()
-    const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+    client.setQueryData(queryKeys.creators.showcase(), { scenes: [], fallback: { issues: [] } })
 
     await invalidateComicVineHydrationProjections(client)
 
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.creators.showcase(),
-      exact: true,
-    })
+    expect(client.getQueryState(queryKeys.creators.showcase())?.isInvalidated).toBe(true)
   })
 })
 
