@@ -41,6 +41,7 @@ fn policy(method: &Method, path: &str) -> Policy {
         {
             Policy::Revalidate
         }
+        ["api", "v2", "roll", "die-state" | "eligible-issue-ids"] => Policy::Revalidate,
         _ => Policy::NoStore,
     }
 }
@@ -240,11 +241,19 @@ mod tests {
             policy(&Method::GET, "/api/v2/reading-lists/12/reader"),
             Policy::Revalidate
         );
+        // The two read-only scoped Roll resources opt into private revalidation,
+        // including the eligible-IDs query variants (the path carries no query).
+        assert_eq!(
+            policy(&Method::GET, "/api/v2/roll/die-state"),
+            Policy::Revalidate
+        );
+        assert_eq!(
+            policy(&Method::GET, "/api/v2/roll/eligible-issue-ids"),
+            Policy::Revalidate
+        );
         for path in [
             "/api/v2/auth/me",
             "/api/v2/roll/bootstrap",
-            "/api/v2/roll/die-state",
-            "/api/v2/roll/eligible-issue-ids",
             "/api/v2/cron/release-sync",
             "/api/v2/images/proxy",
             "/api/v2/threads/future-sensitive-operation",
