@@ -150,7 +150,7 @@ pub async fn commit(
                  VALUES ($1, 'reading_list', $2, $3) RETURNING id",
                 &[
                     &user.id(),
-                    &scope.list_id.expect("list mode"),
+                    &scope.list_id.ok_or_else(|| ApiError::Internal("list mode requires list_id".into()))?,
                     &scope.list_name.clone().unwrap_or_default(),
                 ],
             )

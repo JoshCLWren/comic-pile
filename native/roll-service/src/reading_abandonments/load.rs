@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{bad, ReadingAbandonmentAffectedList, ReadingAbandonmentScopeRequest};
 
+type ExclusionRow = (Option<String>, Option<String>, Option<i32>, Option<i32>);
+
 pub(crate) async fn load_scope(
     tx: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
@@ -52,7 +54,8 @@ pub(crate) async fn load_scope(
             }
             (BTreeSet::from([thread_id]), BTreeSet::new())
         } else {
-            let list_id = list_id.expect("list mode validated");
+            let list_id =
+                list_id.ok_or_else(|| ApiError::Internal("list mode requires list_id".into()))?;
             let rows = tx
             .query(
                 "SELECT e.id, e.list_id, e.issue_id, i.thread_id, e.position, e.gate, e.skipped \
@@ -128,7 +131,7 @@ pub(crate) async fn load_scope(
             )
             .await
             .map_err(db::query_error)?;
-        let exclusions: Vec<(Option<String>, Option<String>, Option<i32>, Option<i32>)> = ex_rows
+        let exclusions: Vec<ExclusionRow> = ex_rows
             .iter()
             .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3)))
             .collect();
@@ -393,9 +396,7 @@ pub(crate) async fn load_scope(
     }
 
     let already_excluded = mode == "series"
-        && req
-            .thread_id
-            .is_some_and(|thread_id| thread_status_excluded(thread_id))
+        && req.thread_id.is_some_and(thread_status_excluded)
         && series_targets.is_empty();
     let hash = hash_scope(req, &series_targets);
     Ok(Scope {
