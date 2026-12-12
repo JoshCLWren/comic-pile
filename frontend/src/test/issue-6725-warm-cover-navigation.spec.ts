@@ -12,6 +12,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { coverUrl, installCoverRoutes, type CoverLedger } from './coverRequestLedger'
 
 const FIRST_LIST = 1
+/** Hold on a repeated compact request, far longer than the 700 ms repaint window. */
+const REVISIT_HOLD_MS = 2500
 const WARM_IDS = [11, 12, 13]
 const OTHER_IDS = [21, 22, 23]
 /** A genuinely different provider asset persisted by the explicit repair. */
@@ -225,7 +227,19 @@ test.describe('Issue #6725: warm cover navigation', () => {
   test('A→B→A repaints the warm exact variant without a second transfer while a larger surface gets its own URL', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } })
     const page = await context.newPage()
-    const ledger = await installCoverRoutes(page)
+    // Any repeat request for a compact URL is held well past the repaint
+    // window, so only the warm session cache can explain an immediately
+    // visible strip on the revisit (the same hold #6723 uses).
+    const seen = new Map<string, number>()
+    const ledger = await installCoverRoutes(page, {
+      hold: (request) => {
+        const count = (seen.get(request.url) ?? 0) + 1
+        seen.set(request.url, count)
+        return count > 1 && request.variant === 'scale_small'
+          ? new Promise<void>((resolve) => setTimeout(resolve, REVISIT_HOLD_MS))
+          : null
+      },
+    })
     await mockWarmApis(page)
 
     await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })

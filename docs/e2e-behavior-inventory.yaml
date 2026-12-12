@@ -609,4 +609,12 @@ behaviors:
     behavior: "Returning to an already painted exact cover variant remounts it without a spinner or opacity fade and without a second transferred request, a legitimately larger surface may request its own separate provider URL, a failed cover is never retained as stale art and retries the exact issue in a fresh document, and an explicit cover correction invalidates the old projection only after a truthful retry"
     priority: P1
     status: covered
-    specs: ["issue-6725-warm-cover-navigation.spec.ts"]
+    specs: ["issue-6725-warm-cover-navigation.spec.ts", "issue-6723-warm-cover-navigation.spec.ts"]
+
+  # Decorative cover galleries never compete with primary artwork (#6724).
+  - id: COVER-PRIORITY-001
+    area: performance
+    behavior: "The ambient creator mosaic requests only its current scene, every decorative cover stays lazy and low priority, rotation stays bounded, and primary Rate artwork keeps its eager browser-default priority without waiting behind decorative responses"
+    priority: P1
+    status: covered
+    specs: ["issue-6724-ambient-priority.spec.ts"]

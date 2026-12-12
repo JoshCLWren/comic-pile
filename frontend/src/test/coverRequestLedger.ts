@@ -43,9 +43,10 @@ export interface CoverRouteOptions {
   hold?: (request: CoverRequest) => Promise<void> | null
   /** Answer this request with a retryable server error instead of artwork. */
   fail?: (request: CoverRequest) => boolean
-  /** Cache policy sent with successful artwork (default: one hour). */
-  cacheControl?: string
 }
+
+/** Successful artwork is cacheable for one hour, like the provider's CDN. */
+const COVER_CACHE_CONTROL = 'public, max-age=3600'
 
 /** Exact provider URL for one owned issue and display variant. */
 export function coverUrl(issueId: number, variant: CoverVariant): string {
@@ -63,7 +64,7 @@ function coverSvg(issueId: number | null, variant: CoverVariant | null): string 
  * Install the provider cover route and return the recorded ledger.
  *
  * @param page - Browser page whose provider image requests are observed.
- * @param options - Optional hold/failure/cache behavior per request.
+ * @param options - Optional hold and failure behavior per request.
  * @returns The live request ledger.
  */
 export async function installCoverRoutes(
@@ -91,9 +92,7 @@ export async function installCoverRoutes(
     await route.fulfill({
       status: 200,
       contentType: 'image/svg+xml',
-      headers: options.cacheControl
-        ? { 'cache-control': options.cacheControl }
-        : { 'cache-control': 'public, max-age=3600' },
+      headers: { 'cache-control': COVER_CACHE_CONTROL },
       body: coverSvg(request.issueId, request.variant),
     })
   })
