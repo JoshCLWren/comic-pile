@@ -1,9 +1,9 @@
-utc: 2026-12-12T22:22:39Z
-uptime: 6806.67s load: 0.00 0.00 0.00
+utc: 2026-12-12T22:22:56Z
+uptime: 6823.21s load: 0.00 0.00 0.00
 processes: 188
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700         993       11225          54        3862       14707
+Mem:           15700         988       11230          54        3862       14711
 Swap:           3071           0        3071
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
@@ -32,7 +32,7 @@ Filesystem            Size  Used Avail Use% Mounted on
  0.0 Runner.Listener
  0.0 systemd
  0.0 pr/ttyS0
- 0.0 kworker/0:0-mm_percpu_wq
+ 0.0 kworker/0:0-events
  0.0 dockerd
 --- kernel oom/kill
 --- shutdown/session signals
