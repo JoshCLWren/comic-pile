@@ -1,8 +1,10 @@
+import { useEffect } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsPage from '../pages/SettingsPage'
+import { APPEARANCE_STORAGE_KEY, initializeAppearance } from '../appearance'
 
 const mockLogout = vi.fn()
 const mockNavigate = vi.fn()
@@ -53,9 +55,9 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('radiogroup', { name: 'Palette' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Night Shift' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'false')
-    expect(screen.getByText(/Showing Light with the Night Shift palette\. System follows your device\./)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText(/Showing Light with the Monokai Pro palette\. System follows your device\./)).toBeInTheDocument()
   })
 
   it('persists an explicit appearance choice and applies it immediately', async () => {
@@ -71,35 +73,35 @@ describe('SettingsPage', () => {
     })
     expect(document.documentElement.getAttribute('data-appearance-preference')).toBe('light')
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
-    expect(screen.getByText(/Showing Light with the Night Shift palette\./)).toBeInTheDocument()
+    expect(screen.getByText(/Showing Light with the Monokai Pro palette\./)).toBeInTheDocument()
 
     await user.click(screen.getByRole('radio', { name: 'Dark' }))
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
     expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
-    expect(screen.getByText(/Showing Dark with the Night Shift palette\./)).toBeInTheDocument()
+    expect(screen.getByText(/Showing Dark with the Monokai Pro palette\./)).toBeInTheDocument()
   })
 
   it('changes palette independently of mode and keeps both choices', async () => {
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
     const user = userEvent.setup()
 
-    await user.click(screen.getByRole('radio', { name: 'Monokai Pro' }))
-    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(screen.getByRole('radio', { name: 'Newsprint' }))
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
-    expect(document.documentElement.getAttribute('data-appearance-palette')).toBe('monokai-pro')
+    expect(document.documentElement.getAttribute('data-appearance-palette')).toBe('newsprint')
     expect(JSON.parse(localStorage.getItem('comic-pile-appearance:v1') ?? '')).toEqual({
       version: 1,
       mode: 'system',
-      palette: 'monokai-pro',
+      palette: 'newsprint',
     })
 
     await user.click(screen.getByRole('radio', { name: 'Light' }))
-    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
     expect(JSON.parse(localStorage.getItem('comic-pile-appearance:v1') ?? '')).toEqual({
       version: 1,
       mode: 'light',
-      palette: 'monokai-pro',
+      palette: 'newsprint',
     })
   })
 
@@ -107,14 +109,14 @@ describe('SettingsPage', () => {
     localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('radio', { name: 'Night Shift' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('falls back to System when the stored preference is corrupt', () => {
     localStorage.setItem('comic-pile-appearance:v1', '{corrupt')
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
     expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('radio', { name: 'Night Shift' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('moves selection with arrow keys and keeps focus on the radio group', async () => {

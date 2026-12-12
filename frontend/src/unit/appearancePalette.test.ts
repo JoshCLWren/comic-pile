@@ -183,15 +183,15 @@ describe('appearance boot palette resolution (#6647)', () => {
     expect(attributes.get('data-appearance-palette')).toBe('night-shift')
   })
 
-  it('applies a stored Monokai Pro palette before first paint', () => {
+  it('applies a stored Newsprint palette before first paint', () => {
     const attributes = runBoot(
       new Map([
-        ['comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'system', palette: 'monokai-pro' })],
+        ['comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'system', palette: 'newsprint' })],
       ]),
       true,
     )
     expect(attributes.get('data-appearance-mode')).toBe('dark')
-    expect(attributes.get('data-appearance-palette')).toBe('monokai-pro')
+    expect(attributes.get('data-appearance-palette')).toBe('newsprint')
   })
 
   it('uses the default palette for legacy and corrupt records', () => {
