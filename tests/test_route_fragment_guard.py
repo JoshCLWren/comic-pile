@@ -46,6 +46,17 @@ def _fragment(*operations: tuple[str, str]) -> str:
     )
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v2/threads:checkDuplicates",
+        "/api/v2/threads/{thread_id}/issues:reorder",
+        "/api/v2/roll/dismissPending",
+        "/api/v2/threads/{thread_id}/issues-reorder",
+        "/api/v2/roll/reset",
+        "/api/v2/comicvine/issues:import",
+    ],
+)
 def test_resource_policy_rejects_new_action_shaped_routes(path: str) -> None:
     """Colon, bare-verb, and verb-suffixed additions need an exemption."""
     source = "docs/api/route-fragments/test.json"

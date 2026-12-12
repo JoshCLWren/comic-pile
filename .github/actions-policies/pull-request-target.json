@@ -24,7 +24,6 @@
           "pull_request_review",
           "pull_request_review_comment",
           "pull_request_target",
-          "push",
           "schedule",
           "workflow_dispatch",
           "workflow_run"
