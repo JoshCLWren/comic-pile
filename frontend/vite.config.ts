@@ -50,6 +50,13 @@ export default defineConfig(() => ({
     outDir: '../static/react',
     emptyOutDir: true,
     rollupOptions: {
+      // Cover-loading regression harness (#6720). It is a test-only page that
+      // mounts the real shared ImageWithLoading component so Chromium can
+      // observe native lazy/eager and responsive-request behavior directly.
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        coverLoading: path.resolve(__dirname, 'cover-loading.html'),
+      },
       output: {
         manualChunks(id) {
           if (id.includes('three')) return 'three'

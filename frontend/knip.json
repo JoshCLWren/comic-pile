@@ -3,6 +3,8 @@
   "entry": [
     "dice-playground.html",
     "src/dice-playground-main.tsx",
+    "cover-loading.html",
+    "src/cover-loading-main.tsx",
     "playwright.*.config.ts",
     "scripts/**/*.mjs",
     "scripts/**/*.ts"
