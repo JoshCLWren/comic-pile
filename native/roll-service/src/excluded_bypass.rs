@@ -35,9 +35,10 @@ pub(crate) fn bypass_excluded_edges(
     issues: &[Issue],
     excluded: &BTreeSet<i32>,
 ) -> BTreeSet<ConstraintEdge> {
+    let all_excluded = excluded;
     let excluded: BTreeSet<i32> = issues
         .iter()
-        .filter(|issue| issue.status != "read" && excluded.contains(&issue.issue_id))
+        .filter(|issue| issue.status != "read" && all_excluded.contains(&issue.issue_id))
         .map(|issue| issue.issue_id)
         .collect();
     if excluded.is_empty() {
@@ -63,7 +64,12 @@ pub(crate) fn bypass_excluded_edges(
         .collect();
 
     for entry in &edges {
-        if excluded.contains(&entry.source_issue_id) || !excluded.contains(&entry.target_issue_id) {
+        // Only remaining, non-excluded sources originate bypass edges. An
+        // entry whose source is any excluded issue (read or unread) is
+        // skipped: a read-excluded source must not synthesize edges into
+        // the remaining graph, where they would enter strict cycle
+        // validation. Its incident edges stay verbatim in `contracted`.
+        if all_excluded.contains(&entry.source_issue_id) || !excluded.contains(&entry.target_issue_id) {
             continue;
         }
         let mut visited: HashSet<i32> = HashSet::from([entry.target_issue_id]);
