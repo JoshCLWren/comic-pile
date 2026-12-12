@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatePayload, Thread } from '../../types'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import type { RollPoolThread } from '../../types/roll'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
 import { queryClient } from '../../query/queryClient'
 import { queryKeys } from '../../query/queryKeys'
@@ -23,7 +24,7 @@ interface UseRollRatingParams {
    */
   pendingSelection?: RollPendingSelectionController | null
   /** Visible pool threads, used only to refresh identity fields in the rating view. */
-  rollPool?: RollBootstrapThread[]
+  rollPool?: RollPoolThread[]
   /**
    * Exact card-projection cover URL already loaded for the rating view. It is
    * retained in the post-rate notice instead of being fetched again (#6111).

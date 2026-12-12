@@ -1,8 +1,8 @@
 import type { SessionThread } from './index'
-import type { RollPoolReason, RollRecoveryInfo } from './rollBootstrap'
+import type { RollPoolReason, RollRecoveryInfo } from './roll'
 import type { Tag } from '../services/api-tags'
 
-export type { RollBootstrapResponse, RollBootstrapThread } from './rollBootstrap'
+export type { RollBootstrapResponse } from './rollBootstrap'
 
 /** Frozen v2 identity derived-state enum. */
 export type RollV2IdentityState =

@@ -6,13 +6,7 @@ import { queryKeys } from '../../query/queryKeys'
 import { dependenciesApi } from '../../services/api-dependencies'
 import type { IssueDependenciesResponse } from '../../types'
 import type { RollPendingSelection } from '../../state/rollPendingSelection'
-import type {
-  RollRecoveryBlocker,
-  RollRecoveryChainNode,
-  RollRecoveryDiagnostic,
-  RollRecoveryInfo,
-  RollRecoveryPrerequisite,
-} from '../../types/rollBootstrap'
+import type { RollRecoveryBlocker, RollRecoveryChainNode, RollRecoveryDiagnostic, RollRecoveryInfo, RollRecoveryPrerequisite } from '../../types/roll'
 
 /**
  * Bounds for the browser-side recovery walk.

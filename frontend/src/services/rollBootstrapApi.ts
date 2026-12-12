@@ -1,11 +1,8 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { RollV2BootstrapResponse } from '../types/rollV2'
 import { adaptRollV2Bootstrap } from './adaptRollV2Bootstrap'
-import type {
-  RollBootstrapResponse,
-  RollPrerequisiteSwitchRequest,
-  RollPrerequisiteSwitchResponse,
-} from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollPrerequisiteSwitchRequest, RollPrerequisiteSwitchResponse } from '../types/roll'
 
 /**
  * Build the roll-bootstrap service bound to an HTTP client.

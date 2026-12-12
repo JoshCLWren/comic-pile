@@ -14,7 +14,8 @@ import { useRollActions } from '../pages/RollPage/useRollActions'
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import type { SnoozeSessionResponse } from '../types'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/roll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import {
@@ -41,7 +42,7 @@ function bootstrapWith(overrides: Partial<RollBootstrapResponse> = {}): RollBoot
   } as RollBootstrapResponse
 }
 
-function pooledThread(id: number): RollBootstrapThread {
+function pooledThread(id: number): RollPoolThread {
   return { id, title: `Series ${id}` }
 }
 

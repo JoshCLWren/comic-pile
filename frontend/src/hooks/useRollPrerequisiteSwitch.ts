@@ -9,7 +9,7 @@ import {
   writeRollPendingSelection,
   type RollPendingUserId,
 } from '../state/rollPendingSelection'
-import type { RollPrerequisiteSwitchResponse } from '../types/rollBootstrap'
+import type { RollPrerequisiteSwitchResponse } from '../types/roll'
 import { getApiErrorDetail } from '../utils/apiError'
 
 interface RollPrerequisiteSwitchState {

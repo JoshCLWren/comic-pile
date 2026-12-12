@@ -1,4 +1,5 @@
-import type { RollBootstrapResponse, RollPoolReason } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollPoolReason } from '../types/roll'
 import type { RollV2BootstrapResponse } from '../types/rollV2'
 
 const POOL_REASONS: readonly RollPoolReason[] = [

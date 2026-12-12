@@ -46,7 +46,7 @@ import RollPage from '../pages/RollPage'
 import HistoryPage from '../pages/HistoryPage'
 import SessionPage from '../pages/SessionPage'
 import QueuePage from '../pages/QueuePage/QueuePage'
-import type { RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/roll'
 import type { ThreadListItem, RollResponse } from '../types'
 import { rollV2Bootstrap, rollV2BootstrapIdle } from './rollPageBudgetFixtures'
 import {
@@ -173,7 +173,7 @@ function renderSharedProbe(element: ReactNode): ReactNode {
 }
 
 let rollMoveHandle: {
-  pick: (thread: RollBootstrapThread) => void
+  pick: (thread: RollPoolThread) => void
   act: (action: string) => Promise<void>
 } | null = null
 

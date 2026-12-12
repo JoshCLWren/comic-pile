@@ -28,7 +28,7 @@ export interface ProtectedRollMutationApi {
 
 export interface RollBootstrapApi {
   get: (timezone?: string) => Promise<RollBootstrapResponse>
-  switchPrerequisite: (request: import('../types/rollBootstrap').RollPrerequisiteSwitchRequest) => Promise<import('../types/rollBootstrap').RollPrerequisiteSwitchResponse>
+  switchPrerequisite: (request: import('../types/roll').RollPrerequisiteSwitchRequest) => Promise<import('../types/roll').RollPrerequisiteSwitchResponse>
 }
 
 export type SessionApi = ReturnType<typeof import('./api-sessions').createSessionApi>

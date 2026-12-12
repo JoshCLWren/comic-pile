@@ -18,7 +18,8 @@ import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import { useRollSnooze } from '../pages/RollPage/useRollSnooze'
 import { useRollActions } from '../pages/RollPage/useRollActions'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/roll'
 import type { RatingThread } from '../pages/RollPage/types'
 import {
   useRollPendingSelectionController,
@@ -63,7 +64,7 @@ function ratingThread(id: number): RatingThread {
   }
 }
 
-function pooledThread(id: number): RollBootstrapThread {
+function pooledThread(id: number): RollPoolThread {
   return { id, title: `Series ${id}` }
 }
 

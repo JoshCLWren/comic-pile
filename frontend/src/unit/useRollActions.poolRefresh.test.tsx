@@ -26,7 +26,8 @@ import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueu
 import { invalidateAfterQueueMovement } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/roll'
 
 /**
  * The production invalidation pass, bound to the shared query client.
@@ -55,7 +56,7 @@ function bootstrapWith(overrides: Partial<RollBootstrapResponse> = {}): RollBoot
   } as RollBootstrapResponse
 }
 
-function pooledThread(id: number): RollBootstrapThread {
+function pooledThread(id: number): RollPoolThread {
   return { id, title: `Series ${id}` }
 }
 
