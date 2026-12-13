@@ -11,85 +11,13 @@
 
 #[path = "support/reader_history.rs"]
 mod reader_history;
+#[path = "support/reader_history_seed.rs"]
+mod reader_history_seed;
 
 use axum::http::StatusCode;
 use reader_history::{authed, register_user, send, setup};
+use reader_history_seed::{seed_series, SeededSeries};
 use serde_json::json;
-
-struct SeededSeries {
-    thread_id: i32,
-    read_issue_ids: Vec<i32>,
-    rating_event_ids: Vec<i32>,
-}
-
-/// A Black Panther-style synthetic series: 24 issues, 12 read with ratings and
-/// 12 unread, plus one read and one rating event for every read issue.
-async fn seed_series(conn: &deadpool_postgres::Object, user_id: i32, title: &str) -> SeededSeries {
-    let thread_id: i32 = conn
-        .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, \
-                 user_id, created_at, total_issues, reading_progress, is_blocked) \
-             VALUES ($1, 'comic', 12, 1, 'active', $2, NOW() - interval '60 days', 24, \
-                 'in_progress', false) RETURNING id",
-            &[&title, &user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO issues (thread_id, issue_number, status, read_at, created_at, position) \
-         SELECT $1, n::text, \
-                CASE WHEN n <= 12 THEN 'read' ELSE 'unread' END, \
-                CASE WHEN n <= 12 THEN NOW() - interval '30 days' + n * interval '1 day' END, \
-                NOW() - interval '60 days' + n * interval '1 day', n \
-         FROM generate_series(1, 24) n",
-        &[&thread_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, issues_read) \
-         SELECT 'read', i.read_at, $2, i.thread_id, i.id, i.issue_number, 1 \
-         FROM issues i WHERE i.thread_id = $1 AND i.status = 'read'",
-        &[&thread_id, &user_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, rating) \
-         SELECT 'rate', i.read_at + interval '1 minute', $2, i.thread_id, i.id, \
-                i.issue_number, 4.0 + (i.position % 5) \
-         FROM issues i WHERE i.thread_id = $1 AND i.status = 'read'",
-        &[&thread_id, &user_id],
-    )
-    .await
-    .unwrap();
-    let read_issue_ids: Vec<i32> = conn
-        .query(
-            "SELECT id FROM issues WHERE thread_id = $1 AND status = 'read' ORDER BY id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    let rating_event_ids: Vec<i32> = conn
-        .query(
-            "SELECT id FROM events WHERE thread_id = $1 AND type = 'rate' ORDER BY id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    SeededSeries {
-        thread_id,
-        read_issue_ids,
-        rating_event_ids,
-    }
-}
 
 #[tokio::test]
 async fn thread_removal_archives_exact_events_issues_and_thread() {
@@ -105,8 +33,12 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
         archived_before, 0,
         "no history is archived before a mutation"
     );
-    drop(conn);
 
+    // #6742/#6774 retired the HTTP thread-delete route: it is unregistered,
+    // so the router answers 405 before any writer runs and nothing changes.
+    // The DB-layer journal in this PR protects the deletion paths that
+    // remain inside the application (undo restore deletes post-snapshot
+    // threads in `undo_apply.rs`; cascades delete issues/events below it).
     let (status, body) = send(
         &ctx.state,
         authed(
@@ -118,7 +50,23 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{body:?}");
+    let (events_after_405, archived_after_405) = history_counts(&conn, seeded.thread_id).await;
+    assert_eq!(
+        (events_after_405, archived_after_405),
+        (24, 0),
+        "the retired route changes nothing"
+    );
+
+    // Mirror the surviving application deletion (`DELETE FROM threads WHERE
+    // id = ANY($1) AND user_id = $2` in undo restore) against the real
+    // schema: the cascade removes issues and events under the thread.
+    conn.execute(
+        "DELETE FROM threads WHERE id = ANY($1::int[]) AND user_id = $2",
+        &[&vec![seeded.thread_id], &ctx.user_id],
+    )
+    .await
+    .unwrap();
 
     let conn = ctx.state.pool.get().await.unwrap();
     let current_events: i64 = conn
@@ -398,6 +346,8 @@ async fn foreign_thread_removal_is_rejected_atomically_and_keeps_history() {
     let seeded: SeededSeries = seed_series(&conn, ctx.user_id, "Owned").await;
     drop(conn);
 
+    // The HTTP thread-delete route is retired and unregistered (#6742), so
+    // it answers 405 for a foreign reader before any ownership check runs.
     let (status, body) = send(
         &ctx.state,
         authed(
@@ -409,6 +359,26 @@ async fn foreign_thread_removal_is_rejected_atomically_and_keeps_history() {
         ),
     )
     .await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{body:?}");
+
+    // Ownership still fails closed as 404 on the live issue writer: a
+    // foreign correction must not learn that the issue exists, mutate the
+    // current projection, or archive/touch any reader-history row.
+    let issue_id = seeded.read_issue_ids[0];
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            &other_token,
+            &other_csrf,
+            Some(json!({
+                "status": "unread",
+                "idempotency_key": "history-foreign-unread",
+            })),
+        ),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
 
     let conn = ctx.state.pool.get().await.unwrap();
@@ -416,7 +386,7 @@ async fn foreign_thread_removal_is_rejected_atomically_and_keeps_history() {
     assert_eq!(
         counts,
         (24, 0),
-        "the rejected write rolls back and archives nothing"
+        "the rejected writes roll back and archive nothing"
     );
 }
 
