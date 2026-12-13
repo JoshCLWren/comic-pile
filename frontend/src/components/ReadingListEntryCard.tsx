@@ -270,7 +270,6 @@ export default function ReadingListEntryCard({
                   variant="compact"
                   showCover={false}
                   hideIdentity
-                  hideAliasControl
                   onMutated={onIssueMutated}
                 />
               </div>

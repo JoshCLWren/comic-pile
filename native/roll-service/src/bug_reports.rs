@@ -1,16 +1,12 @@
-//! Bug-report family: same-path Rust cutover plus the canonical v2 Create.
+//! Bug-report family: shared validation, GitHub client and rate limiting for
+//! the canonical v2 Create.
 //!
-//! Serves the retired Python `app/api/bug_report.py` wire contract at the
-//! same HTTP methods and exact paths (`POST /api/bug-reports/` and
-//! `POST /api/v1/bug-reports/`); only the implementation moved from Python
-//! FastAPI to the native Roll binary (Python handler deleted in #5162).
-//!
-//! The browser now uses the canonical AIP-133 Create `POST /api/v2/bugReports`
-//! (#5718), which shares the validated submit flow and returns the created
-//! resource with a stable AIP-122 `name`/`id`. No `Location` header is emitted
-//! because no Get method exists for this collection. The old paths stay
-//! mounted until authenticated production proof allows retiring them; they
-//! are not a v2 alias.
+//! The browser uses the AIP-133 Create `POST /api/v2/bugReports` (#5718),
+//! which returns the created resource with a stable AIP-122 `name`/`id`. No
+//! `Location` header is emitted because no Get method exists for this
+//! collection. The native port of the retired Python `app/api/bug_report.py`
+//! (#5162) originally served `/api/bug-reports/` and `/api/v1/bug-reports/`;
+//! #5956 retired both aliases.
 //!
 //! Parity with the retired Python oracle (`app/api/bug_report.py` +
 //! `app/services/github_issue_rate_limit.py`, since removed; the shared
@@ -177,12 +173,6 @@ impl ReportType {
             Self::Feature => "Feature request",
         }
     }
-}
-
-/// Response after successfully creating a GitHub issue.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct BugReportResponse {
-    pub issue_url: String,
 }
 
 /// Outcome of the shared submit flow: either the created issue URL or the
@@ -1426,7 +1416,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::{
         auth::AuthenticatedUser,
-        bug_reports_create::{create, create_with_issuer},
+        bug_reports_create::{create_v2, create_v2_with_issuer},
     };
     use axum::{body::Bytes, extract::State};
     use chrono::TimeZone;
@@ -1504,18 +1494,6 @@ pub(crate) mod tests {
             },
             errors: vec![],
         }
-    }
-
-    #[test]
-    fn request_wire_matches_python_schema() {
-        let value = serde_json::to_value(BugReportResponse {
-            issue_url: "https://github.com/test/repo/issues/1".to_string(),
-        })
-        .expect("serializable response");
-        assert_eq!(
-            value,
-            serde_json::json!({"issue_url": "https://github.com/test/repo/issues/1"})
-        );
     }
 
     #[test]
@@ -2281,7 +2259,7 @@ pub(crate) mod tests {
         let state = Arc::new(AppState::new(config).expect("production test state"));
 
         for (name, body) in cases {
-            let error = create_with_issuer(
+            let error = create_v2_with_issuer(
                 &state,
                 1,
                 Bytes::from(body),
@@ -2403,7 +2381,7 @@ pub(crate) mod tests {
             .expect("test state must install the recording fake outbound client");
         assert!(state.outbound.is_fake());
         fake.clear();
-        let error = create(
+        let error = create_v2(
             State(state.clone()),
             AuthenticatedUser::for_test(1101),
             Bytes::from(r#"{"title":"Something broke","description":"Details"}"#),
@@ -2469,7 +2447,7 @@ pub(crate) mod tests {
 
         let _env = TempGitHubEnv::install();
         let probe = IssuerProbe::new();
-        let error = create_with_issuer(
+        let error = create_v2_with_issuer(
             &state,
             1102,
             Bytes::from(
@@ -2502,7 +2480,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn bug_reports_require_auth_through_service_router() {
+    async fn only_the_v2_bug_report_create_is_mounted_and_requires_auth() {
         use crate::{config::Config, router};
         use axum::{body::Body, http::Request};
         use tower::ServiceExt;
@@ -2514,10 +2492,11 @@ pub(crate) mod tests {
         })
         .unwrap();
         let app = router(Arc::new(AppState::new(config).unwrap()));
-        for uri in [
-            "/api/bug-reports/",
-            "/api/v1/bug-reports/",
-            "/api/v2/bugReports",
+        for (uri, expected) in [
+            ("/api/v2/bugReports", StatusCode::UNAUTHORIZED),
+            // #5956: the retired aliases are no longer mounted.
+            ("/api/bug-reports/", StatusCode::NOT_FOUND),
+            ("/api/v1/bug-reports/", StatusCode::NOT_FOUND),
         ] {
             let response = app
                 .clone()
@@ -2535,8 +2514,8 @@ pub(crate) mod tests {
                 .unwrap();
             assert_eq!(
                 response.status(),
-                StatusCode::UNAUTHORIZED,
-                "{uri} must require auth through the service router"
+                expected,
+                "{uri} through the service router"
             );
         }
     }
