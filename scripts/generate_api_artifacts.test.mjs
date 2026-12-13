@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {pathToFileURL} from 'node:url';
 
 import {stageTypesRepo} from './api_artifacts_test_support.mjs';
 import {CONTRACTS, REGENERATE_COMMAND, SNAPSHOT, STAMP} from './generate_api_artifacts.mjs';
@@ -26,11 +27,19 @@ function stageContractRepo(t, {operationId = 'get_widget'} = {}) {
     paths: {'/api/v2/widget': {get: {operationId, responses: {'204': {description: 'ok'}}}}},
     components: {schemas: {}},
   });
+  // Parse `--example <name>` instead of relying on a positional argument, so
+  // extra flags before the example name do not silently break the fake cargo.
   fs.writeFileSync(path.join(bin, 'cargo'), [
     '#!/bin/sh',
     'set -eu',
-    `[ "$7" = "${CONTRACTS[0].example}" ] && { printf '%s\\n' '${v2}'; exit 0; }`,
-    `[ "$7" = "${CONTRACTS[1].example}" ] && { printf '%s\\n' '{"paths": {}, "components": {"schemas": {}}}'; exit 0; }`,
+    'example=',
+    'prev=',
+    'for arg in "$@"; do',
+    '  if [ "$prev" = "--example" ]; then example="$arg"; break; fi',
+    '  prev="$arg"',
+    'done',
+    `[ "$example" = "${CONTRACTS[0].example}" ] && { printf '%s\\n' '${v2}'; exit 0; }`,
+    `[ "$example" = "${CONTRACTS[1].example}" ] && { printf '%s\\n' '{"paths": {}, "components": {"schemas": {}}}'; exit 0; }`,
     'exit 3',
     '',
   ].join('\n'));
@@ -88,6 +97,23 @@ test('--check-contract fails when cargo cannot regenerate the contract', (t) => 
   const result = run('--check-contract');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /cargo example v2_openapi failed/);
+});
+
+test('the fake cargo parses --example regardless of leading flags', (t) => {
+  const {staged} = stageContractRepo(t);
+  const result = spawnSync(path.join(staged('fake-bin'), 'cargo'), [
+    'run', '--locked', '--quiet', '--verbose', '-p', 'comicpile-roll-service', '--example', CONTRACTS[0].example,
+  ], {encoding: 'utf8'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /get_widget/);
+});
+
+test('the stamp fingerprint changes when the generator binary changes', async (t) => {
+  const {staged} = stageContractRepo(t);
+  const {typesFingerprint} = await import(pathToFileURL(staged('scripts/generate_api_artifacts.mjs')));
+  const before = typesFingerprint(staged('.'));
+  fs.appendFileSync(staged('tools/openapi-types/node_modules/.bin/openapi-typescript'), '\n');
+  assert.notEqual(typesFingerprint(staged('.')), before);
 });
 
 test('--types and --ensure need only Node, and --ensure skips when inputs are unchanged', (t) => {
