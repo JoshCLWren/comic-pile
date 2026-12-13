@@ -118,6 +118,9 @@ for (const count of [16, 10, 2, 20]) {
     await expect(workspace).toHaveAttribute('data-roll-settled-issue-id', '20')
     await expect(page.getByTestId('rating-view-top')).toBeVisible()
     await expect(page.getByTestId('rating-region-comic')).toContainText('Stage Comic 2')
+    await expect(
+      page.getByTestId('rating-region-comic').getByTestId('comic-issue-cover').locator('img'),
+    ).toHaveAttribute('src', FIXTURE_COVER_URL)
     expect(writes).toEqual(['POST /api/v2/roll/offer'])
   })
 }
