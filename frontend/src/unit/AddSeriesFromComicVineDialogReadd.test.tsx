@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
+import { ToastProvider } from '../contexts/ToastContext'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
 /**
  * Regression coverage for #3854: the confirm step must never promise a brand-new
@@ -14,33 +17,10 @@ import type { ReactNode } from 'react'
  * the `staleTime` window serves the pre-import answer to the next selection.
  */
 
-const { importSeriesSpy, searchSeriesSpy, importStatusSpy, toastSpy } = vi.hoisted(() => ({
-  importSeriesSpy: vi.fn(),
-  searchSeriesSpy: vi.fn(),
-  importStatusSpy: vi.fn(),
-  toastSpy: {
-    toasts: [],
-    showToast: vi.fn(() => 'toast-id'),
-    removeToast: vi.fn(),
-  },
-}))
-
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    searchSeries: searchSeriesSpy,
-    importSeries: importSeriesSpy,
-    getSeriesImportStatus: importStatusSpy,
-  },
-}))
-
-vi.mock('../contexts/useToast', () => ({
-  useToast: () => toastSpy,
-}))
-
-vi.mock('../components/Modal', () => ({
-  default: ({ isOpen, title, children, size }: { isOpen: boolean; title: string; children: ReactNode; size?: string }) =>
-    isOpen ? <div role="dialog" data-modal-size={size}><h2>{title}</h2>{children}</div> : null,
-}))
+const SEARCH = 'GET /api/v2/comicvine/search/series'
+const IMPORT_STATUS = 'GET /api/v2/comicvine/series/99/import-status'
+const IMPORT = 'POST /api/v2/comicvine/series:import'
+const originalAdapter = api.defaults.adapter
 
 import AddSeriesFromComicVineDialog from '../components/AddSeriesFromComicVineDialog'
 
@@ -54,6 +34,10 @@ const saga = {
   image_url: null,
 }
 
+function Toasts({ children }: { children: ReactNode }) {
+  return <ToastProvider>{children}</ToastProvider>
+}
+
 const NEW_SERIES_COPY = 'This will create a new series in your queue with 3 issues from the ComicVine volume.'
 const IMPORTED_COPY_FRAGMENT = '"Saga" is already in your queue'
 
@@ -64,47 +48,63 @@ describe('AddSeriesFromComicVineDialog same-session re-add copy (#3854)', () => 
    */
   let queueOwnsVolume = false
 
+  let ledger: NetworkLedger
+
+  /** How many times the page sent `key`. */
+  function sent(key: string): number {
+    return ledger.requests().filter((request) => `${request.method} ${request.path}` === key).length
+  }
+
   beforeEach(() => {
-    vi.clearAllMocks()
-    toastSpy.showToast.mockClear()
-    toastSpy.showToast.mockImplementation(() => 'toast-id')
-    searchSeriesSpy.mockReset()
-    importSeriesSpy.mockReset()
-    importStatusSpy.mockReset()
     queueOwnsVolume = false
-    importStatusSpy.mockImplementation(async () => ({
-      comicvine_volume_id: 99,
-      imported: queueOwnsVolume,
-      thread_id: queueOwnsVolume ? 501 : null,
-      series_name: queueOwnsVolume ? 'Saga' : null,
-      issue_count: queueOwnsVolume ? 3 : null,
-    }))
-    searchSeriesSpy.mockResolvedValue({
-      query: 'saga',
-      results: [saga],
-      total_available: 1,
-      offset: 0,
-      limit: 10,
-      has_more: false,
-      next_offset: null,
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        [SEARCH]: () => ({
+          data: {
+            query: 'saga',
+            results: [saga],
+            total_available: 1,
+            offset: 0,
+            limit: 10,
+            has_more: false,
+            next_offset: null,
+          },
+        }),
+        [IMPORT_STATUS]: () => ({
+          data: {
+            comicvine_volume_id: 99,
+            imported: queueOwnsVolume,
+            thread_id: queueOwnsVolume ? 501 : null,
+            series_name: queueOwnsVolume ? 'Saga' : null,
+            issue_count: queueOwnsVolume ? 3 : null,
+          },
+        }),
+        [IMPORT]: () => {
+          queueOwnsVolume = true
+          return {
+            data: {
+              thread_id: 501,
+              series_name: 'Saga',
+              comicvine_volume_id: 99,
+              total_issues_in_series: 3,
+              issues_adopted: 3,
+              issues_skipped: 0,
+              issues_conflict: 0,
+              issue_results: [],
+              reading_order_id: null,
+              position: null,
+              total_items: null,
+              thread_created: true,
+            },
+          }
+        },
+      },
     })
-    importSeriesSpy.mockImplementation(async () => {
-      queueOwnsVolume = true
-      return {
-        thread_id: 501,
-        series_name: 'Saga',
-        comicvine_volume_id: 99,
-        total_issues_in_series: 3,
-        issues_adopted: 3,
-        issues_skipped: 0,
-        issues_conflict: 0,
-        issue_results: [],
-        reading_order_id: null,
-        position: null,
-        total_items: null,
-        thread_created: true,
-      }
-    })
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   async function selectSaga() {
@@ -122,10 +122,10 @@ describe('AddSeriesFromComicVineDialog same-session re-add copy (#3854)', () => 
       onClose: vi.fn(),
       onAdded: vi.fn(),
     }
-    const { rerender } = render(<AddSeriesFromComicVineDialog isOpen {...props} />)
+    const { rerender } = render(<AddSeriesFromComicVineDialog isOpen {...props} />, { wrapper: Toasts })
 
     await selectSaga()
-    await waitFor(() => expect(importStatusSpy).toHaveBeenCalledWith(99))
+    await waitFor(() => expect(sent(IMPORT_STATUS)).toBe(1))
     expect(screen.getByTestId('add-series-confirm-card')).toHaveTextContent(NEW_SERIES_COPY)
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
@@ -145,5 +145,8 @@ describe('AddSeriesFromComicVineDialog same-session re-add copy (#3854)', () => 
     expect(
       screen.queryByText(/This will create a new series in your queue/),
     ).not.toBeInTheDocument()
+    // The second answer came from a fresh status read, not the cache.
+    expect(sent(IMPORT_STATUS)).toBe(2)
+    expect(sent(IMPORT)).toBe(1)
   })
 })
