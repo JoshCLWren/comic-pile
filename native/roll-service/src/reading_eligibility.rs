@@ -251,6 +251,9 @@ pub fn evaluate(
                     &right.waiting_on_issue_ids,
                 ))
         });
+        if let Some(release_blocker) = release_blocker {
+            blockers.push(release_blocker);
+        }
 
         result.insert(
             thread.id,

@@ -596,6 +596,9 @@ pub struct FrontierBlockers {
     pub issue_id: i32,
     pub queue_position: i32,
     pub unsatisfied: Vec<ConstraintEdge>,
+    /// Future on-sale date (`YYYY-MM-DD`) blocking this frontier on the local
+    /// release day. Unknown dates are `None` and preserve legacy behavior.
+    pub release_date: Option<String>,
 }
 
 pub use crate::pool_reason::{pool_reason, PoolReason};
