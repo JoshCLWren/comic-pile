@@ -71,6 +71,8 @@ describe('edge component behavior', () => {
       { id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
       { id: 2, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
     ], next_page_token: null } })
+    handlers['GET /api/v2/threads/1/issueDependencies'] = () => ({ data: { issues: [] } })
+    handlers['DELETE /api/v2/issues/1/read-markers'] = () => ({ data: {} })
     const onClose = vi.fn(); const onSuccess = vi.fn(); const user = userEvent.setup()
     render(<IssueCorrectionDialog isOpen threadId={1} currentIssueNumber="2" totalIssues={2} threadTitle="Saga" onClose={onClose} onSuccess={onSuccess} />)
     await waitFor(() => expect(screen.getByLabelText('Increase issue number')).toBeInTheDocument())
@@ -80,6 +82,9 @@ describe('edge component behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm bulk read' }))
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
     expect(routes()).toContain('GET /api/v2/threads/1/issues')
+    expect(routes()).toContain('GET /api/v2/threads/1/issueDependencies')
+    expect(routes()).toContain('DELETE /api/v2/issues/1/read-markers')
+    expect(ledger.unhandled().filter(route => route !== 'GET /api/v2/auth/csrf')).toEqual([])
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalled()
   })
