@@ -98,7 +98,6 @@
         "frontend/src/unit/ComicVineSearchDialog.discovery.test.tsx",
         "frontend/src/unit/ComicVineSearchDialog.exactIssueScope.test.tsx",
         "frontend/src/unit/ComicVineSearchDialog.test.tsx",
-        "frontend/src/unit/CompactIssueCardTrigger.test.tsx",
         "frontend/src/unit/ContainerQueueActions.test.tsx",
         "frontend/src/unit/ContinuityPlansIndexPage.test.tsx",
         "frontend/src/unit/CreatorComparisonPage.test.tsx",
