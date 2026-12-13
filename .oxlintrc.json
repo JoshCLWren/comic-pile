@@ -87,6 +87,7 @@
         "frontend/src/unit/ComicPillar.header-overlap.test.tsx",
         "frontend/src/unit/ComicPillarCoverRefresh.test.tsx",
         "frontend/src/unit/ComicPillarWrongComic.test.tsx",
+        "frontend/src/unit/ComicVineSearchDialog.discovery.test.tsx",
         "frontend/src/unit/ComicVineSearchDialog.test.tsx",
         "frontend/src/unit/ContainerQueueActions.test.tsx",
         "frontend/src/unit/ContinuityPlansIndexPage.test.tsx",
