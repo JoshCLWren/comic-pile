@@ -1,26 +1,22 @@
 import { act, StrictMode, useCallback, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { comicVineApi } from '../services/api-comicvine'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import api from '../services/api'
 import type {
   ComicVineIssueIntelligence,
   MetadataRefreshResponse,
 } from '../services/api-comicvine'
 import { useComicVineMetadataHydration } from '../hooks/useComicVineMetadataHydration'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-comicvine', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-comicvine')>('../services/api-comicvine')
-  return {
-    ...actual,
-    comicVineApi: {
-      getIssueIntelligence: vi.fn(),
-      importIssue: vi.fn(),
-      refreshMetadata: vi.fn(),
-    },
-  }
-})
+const REFRESH = 'POST /api/v2/comicvine/issues/1/metadata:refresh'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let refreshAnswer: MetadataRefreshResponse
 
-const refreshMetadata = vi.mocked(comicVineApi.refreshMetadata)
+function refreshCalls() {
+  return ledger.requests().filter(request => `${request.method} ${request.path}` === REFRESH)
+}
 
 function intelligence(metadataStatus: string): ComicVineIssueIntelligence {
   return {
@@ -117,9 +113,7 @@ async function mountStrict(
 
 async function settle() {
   await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
+    await new Promise(resolve => setTimeout(resolve, 0))
   })
 }
 
@@ -145,7 +139,10 @@ async function clickRetry() {
 
 describe('ComicVine hydration under real StrictMode effects (#5841)', () => {
   beforeEach(() => {
-    refreshMetadata.mockReset()
+    refreshAnswer = response()
+    ledger = installNetworkLedger(api, {
+      handlers: { [REFRESH]: () => ({ data: refreshAnswer }) },
+    })
     // SAFETY: React declares IS_REACT_ACT_ENVIRONMENT as an optional boolean on globalThis; this reads that declared flag.
     priorActEnvironment = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
     ; // SAFETY: globalThis is a writable record for React's optional IS_REACT_ACT_ENVIRONMENT flag, so assigning a boolean is valid.
@@ -162,16 +159,18 @@ describe('ComicVine hydration under real StrictMode effects (#5841)', () => {
     liveContainer = null
     ; // SAFETY: priorActEnvironment is the boolean|undefined value captured in beforeEach; restoring it preserves the ambient flag type.
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = priorActEnvironment
+    expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it.each(['not_deep_fetched', 'needs_hydration'] as const)('settles automatic hydration for %s instead of leaving a permanent hydrating state', async (status) => {
-    refreshMetadata.mockResolvedValue(response({ outcome: 'complete' }))
+    refreshAnswer = response({ outcome: 'complete' })
     const metadata = intelligence(status)
 
     await mountStrict(metadata, async () => metadata)
     await settle()
 
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
     expect(hydrating()).toBe('false')
     // A `complete` outcome renders its own truthful success copy instead of
     // falling through to the generic stored "not hydrated" fallback.
@@ -179,21 +178,21 @@ describe('ComicVine hydration under real StrictMode effects (#5841)', () => {
   })
 
   it('settles an explicit Retry to its terminal outcome after StrictMode remount', async () => {
-    refreshMetadata.mockResolvedValue(response({ outcome: 'no_credits' }))
+    refreshAnswer = response({ outcome: 'no_credits' })
     const metadata = intelligence('refresh_pending')
 
     await mountStrict(metadata, async () => metadata)
     await clickRetry()
     await settle()
 
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
     expect(hydrating()).toBe('false')
     expect(presentation()).toBe('no_credits')
     expect(message()).toBe('ComicVine currently has no creator credits')
   })
 
   it('lets the scoped re-read describe an older refreshed response with no outcome field', async () => {
-    refreshMetadata.mockResolvedValue(response({ outcome: undefined }))
+    refreshAnswer = response({ outcome: undefined })
     const hydrated = intelligence('deep_fetched_no_credits')
 
     await mountStrict(intelligence('refresh_pending'), async () => hydrated)
