@@ -432,36 +432,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v2/readingSessions",
-      "sql_budget": {
-        "application_statements": 20,
-        "transaction_control_statements": 2,
-        "total_statements": 22,
-        "grows_with_data": false,
-        "basis": "approximate worst-case session initialization; refine via parity harness",
-        "max_statements": 22,
-        "proof_reference": "native/roll-service/src/bootstrap.rs",
-        "measurement_status": "pending-fixture"
-      }
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/roll/bootstrap",
-      "sql_budget": {
-        "application_statements": 11,
-        "transaction_control_statements": 5,
-        "total_statements": 16,
-        "grows_with_data": false,
-        "basis": "measured authenticated bootstrap: 11 top-level application reads (identity, session, scope, die, candidate/detail/tag projections), two read transactions with START and ROLLBACK plus SET LOCAL (5 controls), and four cold-pool SELECT 1 probes; fixed across 5 and 200 threads",
-        "max_statements": 20,
-        "proof_reference": "native/roll-service/src/bootstrap.rs",
-        "measurement_status": "measured",
-        "measured_test_reference": "native/roll-service/parity/test_http_bootstrap_n1.py",
-        "runtime_overhead_statements": 4
-      }
-    },
-    {
-      "method": "POST",
       "path": "/api/v2/roll/dice-command",
       "sql_budget": {
         "application_statements": 12,
