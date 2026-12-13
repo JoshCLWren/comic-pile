@@ -1,40 +1,45 @@
 import { type ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { MockInstance } from 'vitest'
 import {
   useReroll,
   useRoll,
   useSetDie,
 } from '../hooks/useRoll'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import { rollApi } from '../services/api-roll'
+import type { RollApi } from '../services/apiTypes'
 import { cast } from '../utils/cast'
-import {
-  applyCommittedRollDie,
-  invalidateAfterRollDieModeUpdate,
-  markRollSilentRefresh,
-} from '../query/cacheEffects'
 
-vi.mock('../query/cacheEffects', () => ({
-  invalidateAfterRollDieModeUpdate: vi.fn().mockResolvedValue(undefined),
-  applyCommittedRollDie: vi.fn(),
-  markRollSilentRefresh: vi.fn(),
-}))
+/**
+ * The hooks take their Roll client as an argument, so each test injects a
+ * client whose network methods are spies and keeps every other method real.
+ * The cache effects are the real ones, observed on the shared query client
+ * that the hooks write to.
+ */
+type RollOffer = Awaited<ReturnType<RollApi['roll']>>
+
+const roll = vi.fn<RollApi['roll']>()
+const reroll = vi.fn<RollApi['reroll']>()
+const setDie = vi.fn<RollApi['setDie']>()
+const fakeRollApi: RollApi = { ...rollApi, roll, reroll, setDie }
+
+let invalidateSpy: MockInstance<typeof queryClient.invalidateQueries>
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
-vi.mock('../services/api-roll', () => ({
-  rollApi: {
-    roll: vi.fn(),
-    setDie: vi.fn(),
-    reroll: vi.fn(),
-  },
-}))
-
-const mockedRollApi = vi.mocked(rollApi)
+/** Build an offer response; only the fields named in each test are read. */
+function offer(fields: { die_size?: number; snoozed_thread_id?: number | null } = {}): RollOffer {
+  // SAFETY: the hooks read only die_size and the offer client's
+  // snoozed_thread_id from a Roll response; the rest is never inspected.
+  return cast<RollOffer>(fields)
+}
 
 async function setupMutation<TReturn>(
   hook: () => { mutate: () => Promise<TReturn> },
@@ -55,87 +60,95 @@ async function setupMutation<TArg, TReturn>(
   })
 }
 
+/** How many times the die-state read was invalidated after a die command. */
+function dieStateRefreshes(): number {
+  return invalidateSpy.mock.calls.filter(([filters]) =>
+    JSON.stringify(filters?.queryKey) === JSON.stringify(queryKeys.roll.dieState()) && filters?.exact === true,
+  ).length
+}
+
+function committedDie(): number | undefined {
+  return queryClient.getQueryData<{ die: number }>(queryKeys.roll.dieState())?.die
+}
+
 beforeEach(() => {
-  // SAFETY: Mocked roll payload is not inspected by the assertions; empty object satisfies the success path shape.
-  mockedRollApi.roll.mockResolvedValue(cast<Awaited<ReturnType<typeof mockedRollApi.roll>>>({}))
-  // SAFETY: setDie resolves void; undefined matches the mocked resolution.
-  mockedRollApi.setDie.mockResolvedValue(cast<Awaited<ReturnType<typeof mockedRollApi.setDie>>>(undefined))
-  // SAFETY: reroll mock returns an empty roll success shape that the test does not inspect.
-  mockedRollApi.reroll.mockResolvedValue(cast<Awaited<ReturnType<typeof mockedRollApi.reroll>>>({}))
+  queryClient.clear()
+  roll.mockReset().mockResolvedValue(offer())
+  reroll.mockReset().mockResolvedValue(offer())
+  setDie.mockReset().mockResolvedValue(undefined)
+  invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+})
+
+afterEach(() => {
+  invalidateSpy.mockRestore()
+  queryClient.clear()
 })
 
 it('calls roll mutation', async () => {
-  await setupMutation(useRoll, undefined)
-  expect(mockedRollApi.roll).toHaveBeenCalled()
+  await setupMutation(() => useRoll(fakeRollApi), undefined)
+  expect(roll).toHaveBeenCalled()
 })
 
 it('calls set die mutation', async () => {
-  await setupMutation(useSetDie, 12)
-  expect(mockedRollApi.setDie).toHaveBeenCalledWith(12)
+  await setupMutation(() => useSetDie(fakeRollApi), 12)
+  expect(setDie).toHaveBeenCalledWith(12)
 })
 
 it('refreshes the die and eligible pool after reroll has updated browser snoozes', async () => {
-  vi.mocked(invalidateAfterRollDieModeUpdate).mockClear()
-  await setupMutation(useReroll, undefined)
-  expect(mockedRollApi.reroll).toHaveBeenCalled()
-  expect(invalidateAfterRollDieModeUpdate).toHaveBeenCalledTimes(1)
+  await setupMutation(() => useReroll(fakeRollApi), undefined)
+  expect(reroll).toHaveBeenCalled()
+  expect(dieStateRefreshes()).toBe(1)
+  expect(invalidateSpy).toHaveBeenCalledWith(
+    expect.objectContaining({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+  )
 })
 
 it('forwards the expected pending series when reconciling a reroll', async () => {
-  await setupMutation(useReroll, 7)
-  expect(mockedRollApi.reroll).toHaveBeenCalledWith(7)
+  await setupMutation(() => useReroll(fakeRollApi), 7)
+  expect(reroll).toHaveBeenCalledWith(7)
 })
 
 it('seeds the committed die from the write before the refetch (#6029)', async () => {
-  vi.mocked(applyCommittedRollDie).mockClear()
-  // SAFETY: only die_size is read from the reroll response here.
-  mockedRollApi.reroll.mockResolvedValueOnce(cast<Awaited<ReturnType<typeof mockedRollApi.reroll>>>({ die_size: 8 }))
-  await setupMutation(useReroll, undefined)
-  expect(applyCommittedRollDie).toHaveBeenCalledWith(expect.anything(), 8)
+  reroll.mockResolvedValueOnce(offer({ die_size: 8 }))
+  await setupMutation(() => useReroll(fakeRollApi), undefined)
+  expect(committedDie()).toBe(8)
 
-  vi.mocked(applyCommittedRollDie).mockClear()
-  await setupMutation(useSetDie, 12)
-  expect(applyCommittedRollDie).toHaveBeenCalledWith(expect.anything(), 12)
+  await setupMutation(() => useSetDie(fakeRollApi), 12)
+  expect(committedDie()).toBe(12)
 })
 
 it('marks only a roll with no passed series for a silent pool refresh (#6107)', async () => {
-  vi.mocked(markRollSilentRefresh).mockClear()
-  // SAFETY: only the snooze identity is read from these mocked offer responses.
-  mockedRollApi.roll.mockResolvedValueOnce(cast<Awaited<ReturnType<typeof mockedRollApi.roll>>>({
-    die_size: 6,
-    snoozed_thread_id: null,
-  }))
-  await setupMutation(useRoll, undefined)
-  expect(markRollSilentRefresh).toHaveBeenCalledTimes(1)
+  roll.mockResolvedValueOnce(offer({ die_size: 6, snoozed_thread_id: null }))
+  await setupMutation(() => useRoll(fakeRollApi), undefined)
+  expect(queryClient.getQueryData(queryKeys.roll.silentRefreshAt())).not.toBeUndefined()
 
-  mockedRollApi.roll.mockResolvedValueOnce(cast<Awaited<ReturnType<typeof mockedRollApi.roll>>>({
-    die_size: 8,
-    snoozed_thread_id: 1,
-  }))
-  await setupMutation(useRoll, undefined)
-  expect(markRollSilentRefresh).toHaveBeenCalledTimes(1)
+  queryClient.removeQueries({ queryKey: queryKeys.roll.silentRefreshAt(), exact: true })
+  roll.mockResolvedValueOnce(offer({ die_size: 8, snoozed_thread_id: 1 }))
+  await setupMutation(() => useRoll(fakeRollApi), undefined)
+  expect(queryClient.getQueryData(queryKeys.roll.silentRefreshAt())).toBeUndefined()
 })
 
 it('replays a Roll Again whose committed response was lost, once (#6029)', async () => {
   const lost = Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })
-  mockedRollApi.roll.mockReset()
-  mockedRollApi.roll
+  roll.mockReset()
+  roll
     .mockRejectedValueOnce(lost)
-    // SAFETY: only die_size is read from the replayed offer.
-    .mockResolvedValueOnce(cast<Awaited<ReturnType<typeof mockedRollApi.roll>>>({ die_size: 8 }))
-  await setupMutation(useRoll, undefined)
+    .mockResolvedValueOnce(offer({ die_size: 8 }))
+  await setupMutation(() => useRoll(fakeRollApi), undefined)
   // The offer client reuses the unanswered key, so the second call is a replay
   // of the committed offer, not a second roll.
-  expect(mockedRollApi.roll).toHaveBeenCalledTimes(2)
+  expect(roll).toHaveBeenCalledTimes(2)
+  expect(committedDie()).toBe(8)
 })
 
 it('does not replay a Roll Again the server rejected (#6029)', async () => {
   const rejected = Object.assign(new Error('Request failed with status code 409'), { response: { status: 409 } })
-  mockedRollApi.roll.mockReset()
-  mockedRollApi.roll.mockRejectedValueOnce(rejected)
-  const { result } = renderHook(() => useRoll(), { wrapper })
+  roll.mockReset()
+  roll.mockRejectedValueOnce(rejected)
+  const { result } = renderHook(() => useRoll(fakeRollApi), { wrapper })
   await act(async () => {
     await expect(result.current.mutate()).rejects.toBe(rejected)
   })
-  expect(mockedRollApi.roll).toHaveBeenCalledTimes(1)
+  expect(roll).toHaveBeenCalledTimes(1)
+  expect(dieStateRefreshes()).toBe(0)
 })
