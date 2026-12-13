@@ -54,6 +54,145 @@ fn prerequisite_origin_label_mapping() {
 }
 
 #[test]
+fn release_date_blocker_projects_publication_origin_exact_day_and_keeps_other_reasons() {
+    fn empty_labels() -> BoundaryShadowLabels {
+        BoundaryShadowLabels {
+            threads: HashMap::new(),
+            issues: HashMap::new(),
+            lists: HashMap::new(),
+            prerequisites: HashMap::new(),
+            prerequisite_ids_by_thread: HashMap::new(),
+        }
+    }
+    fn empty_snapshot() -> ReadingEligibilitySnapshot {
+        ReadingEligibilitySnapshot {
+            user_id: 1,
+            threads: HashMap::new(),
+            queued_thread_ids: HashSet::new(),
+            excluded_issue_ids: HashSet::new(),
+            unread_counts: HashMap::new(),
+            issue_numbers: HashMap::new(),
+            issue_labels: HashMap::new(),
+            issue_thread_ids: HashMap::new(),
+            list_labels: HashMap::new(),
+            thread_labels: HashMap::new(),
+            active_prerequisite_ids: HashSet::new(),
+        }
+    }
+    fn gate(
+        blocker: crate::reading_constraints::Blocker,
+        described: Vec<i32>,
+    ) -> crate::reading_blocker_projection::DescribedBlockerGate {
+        crate::reading_blocker_projection::DescribedBlockerGate {
+            blocker,
+            described_issue_ids: described,
+        }
+    }
+
+    let snapshot = empty_snapshot();
+    let labels = empty_labels();
+
+    // Typed release blocker: publication origin, exact day in the reason.
+    let release = project_blocker(
+        &snapshot,
+        &labels,
+        &gate(
+            crate::reading_constraints::Blocker {
+                kind: "release_date".to_string(),
+                list_id: None,
+                waiting_on_issue_ids: vec![],
+                prerequisite_id: None,
+                gate_issue_id: None,
+                origin: None,
+                provenance: vec![],
+                release_date: Some("2026-12-16".to_string()),
+            },
+            vec![],
+        ),
+    );
+    assert!(matches!(release.kind, BlockerKind::ReleaseDate));
+    assert!(matches!(release.origin, BlockerOrigin::Publication));
+    assert_eq!(release.reason, "Not released until 2026-12-16.");
+    assert_eq!(release.release_date.as_deref(), Some("2026-12-16"));
+    assert!(release.waiting_on.is_empty());
+    assert!(release.editor.is_none());
+
+    // A release gate without a stored day still degrades to a readable reason.
+    let unknown = project_blocker(
+        &snapshot,
+        &labels,
+        &gate(
+            crate::reading_constraints::Blocker {
+                kind: "release_date".to_string(),
+                list_id: None,
+                waiting_on_issue_ids: vec![],
+                prerequisite_id: None,
+                gate_issue_id: None,
+                origin: None,
+                provenance: vec![],
+                release_date: None,
+            },
+            vec![],
+        ),
+    );
+    assert_eq!(unknown.reason, "Not released yet.");
+    assert!(unknown.release_date.is_none());
+
+    // Other blocker explanations are untouched by the new kind.
+    let prerequisite = project_blocker(
+        &snapshot,
+        &labels,
+        &gate(
+            crate::reading_constraints::Blocker {
+                kind: "prerequisite".to_string(),
+                list_id: None,
+                waiting_on_issue_ids: vec![2],
+                prerequisite_id: Some(9),
+                gate_issue_id: None,
+                origin: Some("reader".to_string()),
+                provenance: vec!["reader".to_string()],
+                release_date: None,
+            },
+            vec![2],
+        ),
+    );
+    assert!(matches!(prerequisite.kind, BlockerKind::Prerequisite));
+    assert!(matches!(
+        prerequisite.origin,
+        BlockerOrigin::ReaderPrerequisite
+    ));
+    assert_eq!(
+        prerequisite.reason,
+        "Reader prerequisite: read Issue 2 first"
+    );
+    assert!(prerequisite.release_date.is_none());
+
+    let cycle = project_blocker(
+        &snapshot,
+        &labels,
+        &gate(
+            crate::reading_constraints::Blocker {
+                kind: "reading_cycle".to_string(),
+                list_id: None,
+                waiting_on_issue_ids: vec![3, 4],
+                prerequisite_id: None,
+                gate_issue_id: None,
+                origin: None,
+                provenance: vec![],
+                release_date: None,
+            },
+            vec![3, 4],
+        ),
+    );
+    assert!(matches!(cycle.kind, BlockerKind::ReadingCycle));
+    assert_eq!(
+        cycle.reason,
+        "Blocked by a dependency cycle involving Issue 3, Issue 4."
+    );
+    assert!(cycle.release_date.is_none());
+}
+
+#[test]
 fn summary_states_match_python() {
     let mut blockers = vec![];
     let next = Some(BoundaryIssue {
