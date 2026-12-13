@@ -1326,7 +1326,7 @@ async fn sync_released_issues_for_user_with_rosters(
                         let in_thread: Option<i32> = tx
                             .query_opt(
                                 "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = $2 FOR UPDATE",
-                                &[&source.thread_id, number],
+                                &[&source.thread_id, &number],
                             )
                             .await
                             .map_err(db::query_error)?
