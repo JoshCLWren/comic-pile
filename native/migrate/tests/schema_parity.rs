@@ -209,10 +209,10 @@ async fn column_type(client: &Client, table: &str, column: &str) -> String {
     row.get::<_, String>(0)
 }
 
-/// Seed representative rows at the previous-main schema, in the tables
-/// the recent migrations touch (`users` for `V22`'s FK, `issues` for
+/// Seed representative rows at the pre-`V22` production schema, in the
+/// tables the recent migrations touch (`users` for `V22`'s FK, `issues` for
 /// `V23`/`V24`, `threads` for `V24`).
-async fn seed_previous_main_rows(client: &Client) {
+async fn seed_pre_v22_rows(client: &Client) {
     client
         .batch_execute(
             "INSERT INTO public.users (id, username) \
@@ -232,7 +232,7 @@ async fn seed_previous_main_rows(client: &Client) {
 #[tokio::test]
 async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
     let versions = embedded_versions();
-    for recent in [PREVIOUS_MAIN_THROUGH, 22, 23, 24] {
+    for recent in [PRE_V22_THROUGH, 22, 23, 24] {
         assert!(
             versions.contains(&recent),
             "parity split expects migration V{recent} to be embedded"
@@ -241,7 +241,7 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
     let expected_upgrade: Vec<i32> = versions
         .iter()
         .copied()
-        .filter(|version| *version > PREVIOUS_MAIN_THROUGH)
+        .filter(|version| *version > PRE_V22_THROUGH)
         .collect();
 
     // (a) Fresh install: empty database, every migration.
@@ -253,15 +253,15 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
     let fresh_schema = normalize_schema_dump(&pg_dump_schema(&fresh.url));
     fresh.drop_database().await;
 
-    // (b) Incremental upgrade: previous main's set, seeded rows, then
-    // only the remaining migrations via the production runner.
+    // (b) Incremental upgrade: the pre-`V22` production state, seeded
+    // rows, then only the remaining migrations via the production runner.
     let upgraded = Scratch::create().await;
     let mut client = upgraded.client().await;
-    apply_through(&mut client, PREVIOUS_MAIN_THROUGH).await;
-    seed_previous_main_rows(&client).await;
+    apply_through(&mut client, PRE_V22_THROUGH).await;
+    seed_pre_v22_rows(&client).await;
     assert!(
         !has_column(&client, "issues", "on_sale_date").await,
-        "seed state must be the previous main's schema (no V23 column yet)"
+        "seed state must be the pre-`V22` production schema (no V23 column yet)"
     );
 
     let upgrade_report = run(&mut client).await.unwrap();
