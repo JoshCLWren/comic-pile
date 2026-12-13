@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import axios from 'axios'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useReleaseSources, useEnableReleaseSource } from '../hooks/useReleaseSources'
@@ -83,8 +84,7 @@ describe('useReleaseSources', () => {
 
 describe('useEnableReleaseSource', () => {
   it('mutates with correct parameters', async () => {
-    const adapter = api.defaults.adapter
-    if (typeof adapter !== 'function') throw new Error('Expected the network ledger adapter')
+    const adapter = axios.getAdapter(api.defaults.adapter)
     const bodies: unknown[] = []
     api.defaults.adapter = config => {
       if (config.method === 'patch') bodies.push(config.data)
