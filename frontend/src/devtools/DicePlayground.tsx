@@ -85,8 +85,6 @@ function cloneConfig(config: DiceRenderConfig): DiceRenderConfig {
   return JSON.parse(JSON.stringify(config)) as DiceRenderConfig
 }
 
-type FixturePoolMode = 'full' | 'partial' | 'missing' | 'zero' | 'empty'
-
 function SliderControl({
   label,
   value,
@@ -246,7 +244,10 @@ function SelectControl({
 
 export default function DicePlayground() {
   const searchParams = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search)
-  const fixtureMode = searchParams.get('fixture') === 'art'
+  const requestedFixture = searchParams.get('fixture')
+  const fixtureFaceMode: FixtureFaceMode | null = requestedFixture === 'art'
+    ? 'comics'
+    : requestedFixture === 'actions' ? 'actions' : null
   const requestedSides = Number(searchParams.get('sides'))
   const initialSides: DiceSide = isDiceSide(requestedSides) && DICE_LADDER.includes(requestedSides)
     ? requestedSides
@@ -277,10 +278,12 @@ export default function DicePlayground() {
     [sides, renderConfig],
   )
   const fixtureFaceArt = useMemo(
-    () => fixtureMode ? buildFixtureFaceArt(sides, poolMode) : null,
-    [fixtureMode, sides, poolMode],
+    () => fixtureFaceMode ? buildFixtureFaceArt(sides, poolMode, fixtureFaceMode) : null,
+    [fixtureFaceMode, sides, poolMode],
   )
-  const fixtureWinner = fixtureFaceArt?.find((entry) => entry.face === Math.max(1, Math.min(value, sides)))
+  const fixtureWinner = fixtureFaceArt
+    ? getWinningDiceFaceArt(fixtureFaceArt, sides, Math.max(1, Math.min(value, sides)))
+    : undefined
 
   function beginTuning() {
     setIsTuning(true)
@@ -436,15 +439,22 @@ export default function DicePlayground() {
             Inspecting <span data-testid="dice-label">d{sides}</span> face{' '}
             <span data-testid="value-label">{value}</span>
           </div>
-          {fixtureMode && (
+          {fixtureFaceMode !== null && (
             <p
               data-testid="fixture-identity"
               data-die-face={Math.max(1, Math.min(value, sides))}
               data-issue-id={fixtureWinner?.issueId ?? ''}
-              data-face-state={!fixtureWinner ? 'unused' : fixtureWinner.coverUrl ? 'art' : 'missing-art'}
+              data-face-state={fixtureWinner?.state ?? 'unused'}
+              data-action-kind={fixtureWinner?.action?.kind}
               className="text-center text-xs text-[var(--theme-comic-accent)]"
             >
-              {fixtureWinner?.identityLabel ?? `Face ${value} is unused`}
+              {fixtureWinner?.state === 'action' && fixtureWinner.action
+                ? `${diceSpecialFaceLabel(fixtureWinner.action)}${
+                    diceSpecialFaceTargetLabel(fixtureWinner.action)
+                      ? ` · ${diceSpecialFaceTargetLabel(fixtureWinner.action)}`
+                      : ''
+                  }`
+                : fixtureWinner?.identityLabel ?? `Face ${value} is unused`}
             </p>
           )}
 
