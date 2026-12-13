@@ -198,7 +198,10 @@ fn parse_as_of(value: &str) -> Result<DateTime<Utc>, ApiError> {
     ))
 }
 
-fn parse_store_date(value: Option<&Value>) -> Option<DateTime<Utc>> {
+/// Parse a ComicVine `store_date` exactly as release-sync intake does
+/// (#6660): eligibility reuses this parser so a provider date the intake
+/// gate understands is the same date the snapshot gates on.
+pub(crate) fn parse_store_date(value: Option<&Value>) -> Option<DateTime<Utc>> {
     let value = value?;
     if value.is_null() {
         return None;
