@@ -7,6 +7,8 @@ export type IssueCreatePreviewState = {
   range: string
   response: IssueEditPreviewResponse
   selectedStrategy: 'safe_default' | 'numeric_resort'
+  /** Exact on-sale day the reader attached to a single-issue add (#6658). */
+  onSaleDate?: string
 }
 
 /**
@@ -59,6 +61,16 @@ export function IssueCreatePreviewModal({
           Adding <span className="font-bold text-[var(--theme-text-primary)]">{state.range}</span> to {response.thread_title}.
           Existing relative issue order is preserved by default.
         </p>
+
+        {state.onSaleDate && (
+          <p
+            className="rounded-lg border border-[var(--theme-border)] p-3 text-xs text-[var(--theme-text-muted)]"
+            data-testid="preview-on-sale-date"
+          >
+            On-sale date <span className="font-bold text-[var(--theme-text-primary)]">{state.onSaleDate}</span>
+            {' '}will be saved with the added issue. Roll holds it until its release day.
+          </p>
+        )}
 
         <div className="space-y-2">
           <div className={`rounded-xl border p-3 ${state.selectedStrategy === 'safe_default' ? 'border-[var(--theme-primary-action)]' : 'border-[var(--theme-border)]'}`}>

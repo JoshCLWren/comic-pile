@@ -2,7 +2,7 @@ import { normalizedSearch } from './keyNormalization'
 
 export type QueueSort = 'position' | 'alphabetical' | 'created'
 
-export type QueueBrowseKey = 'all' | 'unmapped' | 'missing_cover'
+export type QueueBrowseKey = 'all' | 'unmapped' | 'missing_cover' | 'upcoming'
 
 export interface QueuePageKeyOptions {
   search?: string

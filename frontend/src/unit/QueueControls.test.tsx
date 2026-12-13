@@ -257,7 +257,7 @@ describe('QueueControls', () => {
     const user = userEvent.setup()
     render(<QueueControls {...baseProps} browseFilter="unmapped" />)
 
-    const group = screen.getByRole('group', { name: 'Filter comics by maintenance state' })
+    const group = screen.getByRole('group', { name: 'Filter comics' })
     expect(group).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: 'Unmapped' })).toHaveAttribute(
@@ -267,5 +267,8 @@ describe('QueueControls', () => {
 
     await user.click(screen.getByRole('button', { name: 'Missing covers' }))
     expect(baseProps.onBrowseFilterChange).toHaveBeenCalledExactlyOnceWith('missing_cover')
+
+    await user.click(screen.getByRole('button', { name: 'Upcoming' }))
+    expect(baseProps.onBrowseFilterChange).toHaveBeenLastCalledWith('upcoming')
   })
 })
