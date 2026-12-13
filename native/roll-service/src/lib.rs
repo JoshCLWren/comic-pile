@@ -89,6 +89,7 @@ pub mod recommendation_explanation;
 pub mod releases;
 mod request_timeout;
 pub mod roll_exclusions;
+pub mod roll_faces;
 pub mod roll_offer;
 pub mod roll_pool;
 pub mod roll_reset;
