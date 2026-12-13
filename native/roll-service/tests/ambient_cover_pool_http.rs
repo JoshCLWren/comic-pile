@@ -281,7 +281,7 @@ async fn cover_pool_paginates_without_repeats_and_exhausts() {
     let conn = state.pool.get().await.unwrap();
     let thread_id = thread(&conn, owner, "Many Covers", 1).await;
 
-    let count = 70; // more than one page at the default limit
+    let count: usize = 70; // more than one page at the default limit
     let mut issue_ids = Vec::new();
     for n in 1..=count {
         let issue_id = issue(&conn, thread_id, &n.to_string(), "unread", n).await;
