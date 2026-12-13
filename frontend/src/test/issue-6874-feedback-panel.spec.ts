@@ -30,6 +30,11 @@ async function pinAppearance(page: Page, mode: 'light' | 'dark'): Promise<void> 
 }
 
 async function openFeedback(page: Page): Promise<Locator> {
+  const direct = page.getByRole('button', { name: 'Send feedback' }).first()
+  // Below md the feedback entry lives inside the mobile More menu.
+  if (!(await direct.isVisible())) {
+    await page.getByRole('button', { name: 'More pages' }).click()
+  }
   await page.getByRole('button', { name: 'Send feedback' }).first().click()
   const dialog = page.getByTestId('bug-report-modal')
   await expect(dialog).toBeVisible()
@@ -103,7 +108,7 @@ test('moves by pointer and keyboard without losing the draft, and stays inside t
   await page.locator('main').waitFor({ state: 'visible' })
 
   const dialog = await openFeedback(page)
-  const backdrop = page.locator('[data-overlay-root="true"] [aria-hidden="true"]').last()
+  const backdrop = page.locator('[data-overlay-root="true"] > div > [aria-hidden="true"]').last()
   expect(await backgroundAlpha(backdrop)).toBeGreaterThan(0)
   expect(await backgroundAlpha(backdrop)).toBeLessThan(0.5)
   const panelAlpha = await backgroundAlpha(dialog)
@@ -223,8 +228,13 @@ test('keeps a compact, scrollable panel on phones in both themes', async ({
 
 test('shows the GitHub receipt and keeps a failed draft in the floating panel', async ({
   authenticatedWithThreadsPage,
+  allowExpectedBrowserFailures,
 }) => {
   const page = authenticatedWithThreadsPage
+  allowExpectedBrowserFailures.allow(
+    { category: 'console', message: 'bugReports' },
+    { category: 'console', message: 'Failed to submit report' },
+  )
   await page.setViewportSize(REPORTED_DESKTOP)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
