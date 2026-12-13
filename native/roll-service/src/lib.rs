@@ -470,7 +470,7 @@ impl std::fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-#[derive(Serialize, utoipa::ToSchema)]
+#[derive(Serialize)]
 struct ErrorBody<'a> {
     detail: &'a str,
 }
