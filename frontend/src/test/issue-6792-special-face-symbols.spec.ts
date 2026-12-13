@@ -152,10 +152,21 @@ test.describe('phone readability', () => {
 
     const strokes = symbolStrokes(await page.evaluate(() => window.__diceAtlasStrokes ?? []))
     expect(strokes.length).toBeGreaterThan(0)
+    const tileSpans = new Map<string, { minX: number; maxX: number; minY: number; maxY: number }>()
     for (const stroke of strokes) {
-      const xs = stroke.points.map(([x]) => x)
-      const ys = stroke.points.map(([, y]) => y)
-      const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
+      for (const [x, y] of stroke.points) {
+        const key = `${Math.floor(x / TILE)},${Math.floor(y / TILE)}`
+        const bounds = tileSpans.get(key) ?? { minX: x, maxX: x, minY: y, maxY: y }
+        bounds.minX = Math.min(bounds.minX, x)
+        bounds.maxX = Math.max(bounds.maxX, x)
+        bounds.minY = Math.min(bounds.minY, y)
+        bounds.maxY = Math.max(bounds.maxY, y)
+        tileSpans.set(key, bounds)
+      }
+    }
+    expect(tileSpans.size).toBeGreaterThanOrEqual(ACTION_CASES.length)
+    for (const bounds of tileSpans.values()) {
+      const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY)
       // A readable mark fills a meaningful share of its tile instead of collapsing to a dot.
       expect(span).toBeGreaterThan(TILE * 0.25)
     }
