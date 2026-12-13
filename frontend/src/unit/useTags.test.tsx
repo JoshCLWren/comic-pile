@@ -131,7 +131,6 @@ describe('useEffectiveTags', () => {
   it.each([
     ['Issue' as const, 'issues'],
     ['Thread' as const, 'threads'],
-    ['ContinuityPlan' as const, 'plans'],
   ])('routes %s targets to the matching effective endpoint', async (targetType, segment) => {
     serve(`GET ${TAGS}/effective/${segment}/5`, {
       target_type: targetType,

@@ -236,8 +236,6 @@ export function createTagsApi(client: HttpClient) {
       client.get<ThreadIssuesEffectiveTagsResponse>(
         `/v2/tags/effective/threads/${threadId}/issues`,
       ),
-    effectiveForPlan: (planId: number) =>
-      client.get<EffectiveTagsResponse>(`/v2/tags/effective/plans/${planId}`),
   }
 }
 

@@ -65,12 +65,6 @@ vi.mock('../services/api-tags', async (importOriginal) => {
         direct_tags: [],
         effective_tags: [],
       }),
-      effectiveForPlan: vi.fn().mockResolvedValue({
-        target_type: 'ContinuityPlan',
-        target_id: 0,
-        direct_tags: [],
-        effective_tags: [],
-      }),
       threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
     },
   }

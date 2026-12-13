@@ -48,7 +48,6 @@ vi.mock('../services/api-tags', async (importOriginal) => {
       list: vi.fn(),
       effectiveForIssue: vi.fn(),
       effectiveForThread: vi.fn(),
-      effectiveForPlan: vi.fn(),
       threadIssuesEffective: vi.fn(),
     },
   }

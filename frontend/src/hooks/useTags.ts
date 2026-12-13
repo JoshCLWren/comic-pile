@@ -53,11 +53,13 @@ export function useEffectiveTags(
     queryKey:
       targetType && targetId ? queryKeys.tags.effective(targetType, targetId) : [],
     queryFn: () => {
-      if (targetType === 'Issue') return tagsApi.effectiveForIssue(targetId!)
+      // ContinuityPlan is a historical wire value only (#3678): no
+      // effective-tags endpoint exists for it, and the query stays
+      // disabled for that target type.
       if (targetType === 'Thread') return tagsApi.effectiveForThread(targetId!)
-      return tagsApi.effectiveForPlan(targetId!)
+      return tagsApi.effectiveForIssue(targetId!)
     },
-    enabled: !!targetType && !!targetId,
+    enabled: (targetType === 'Issue' || targetType === 'Thread') && !!targetId,
   })
 }
 

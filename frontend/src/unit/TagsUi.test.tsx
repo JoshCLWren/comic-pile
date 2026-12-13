@@ -36,7 +36,6 @@ vi.mock('../services/api-tags', async (importOriginal) => {
       bulkUnassign: vi.fn(),
       effectiveForIssue: vi.fn(),
       effectiveForThread: vi.fn(),
-      effectiveForPlan: vi.fn(),
     },
   }
 })
@@ -1294,7 +1293,6 @@ describe('TagEditor (issue #3032)', () => {
   })
 
   it('titles a legacy Plan target without naming the retired Reading Plan product', async () => {
-    mockedTagsApi.effectiveForPlan.mockResolvedValue(emptyEffective())
     render(
       <MemoryRouter>
         <TagEditor

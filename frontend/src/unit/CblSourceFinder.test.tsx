@@ -334,7 +334,7 @@ describe('CblReadingListFinder', () => {
       <CblReadingListFinder
         listId={9}
         listName="My Reading List"
-        backTo="/continuity-plans/4"
+        backTo="/reading-lists/4"
         backLabel="Reading Plans"
         testIdPrefix="cbl-reading-list"
       />,
@@ -372,7 +372,7 @@ describe('CblReadingListFinder', () => {
       <CblReadingListFinder
         listId={9}
         listName="My Reading List"
-        backTo="/continuity-plans/4"
+        backTo="/reading-lists/4"
         backLabel="Reading Plans"
         testIdPrefix="cbl-reading-list"
       />,
@@ -395,7 +395,7 @@ describe('CblReadingListFinder', () => {
       <CblReadingListFinder
         listId={9}
         listName="My Reading List"
-        backTo="/continuity-plans/4"
+        backTo="/reading-lists/4"
         backLabel="Reading Plans"
         testIdPrefix="cbl-reading-list"
       />,
