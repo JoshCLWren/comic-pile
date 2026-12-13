@@ -6,7 +6,7 @@ This is the inventory-driven Chromium regression lane. It runs daily and by expl
 
 ## Coverage source of truth
 
-`docs/e2e-behavior-inventory.yaml` maps covered behavior IDs to Playwright specs under `frontend/src/test/`. `scripts/e2e_regression_select.py` resolves a scope and fails closed when a covered behavior names a missing spec.
+`docs/e2e-behavior-inventory/` maps covered behavior IDs to Playwright specs under `frontend/src/test/`, with one `<area>.yaml` fragment per behavior area and the field contract in `_meta.yaml` (#6892). Add a behavior to its area's fragment; a scenario ID used twice in any fragments, or an entry filed under another area, fails selection. `scripts/e2e_regression_select.py` resolves a scope and fails closed when a covered behavior names a missing spec.
 
 | Scope | Priorities | Use |
 | --- | --- | --- |

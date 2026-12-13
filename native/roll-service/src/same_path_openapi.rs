@@ -9,7 +9,6 @@ use utoipa::OpenApi;
 // taste discovery read/dismiss contract retired with the dead Roll taste
 // surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
-    crate::dismiss_pending::dismiss_pending_documentation,
     crate::reading_mode::get_reading_mode_documentation,
     crate::reading_mode::set_reading_mode_documentation,
     crate::reading_mode::dismiss_reading_mode_suggestion_documentation,

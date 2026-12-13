@@ -5,6 +5,15 @@
   "known_unowned_baseline": [],
   "retired_cross_references": [
     {
+      "issue": 4340,
+      "method": "POST",
+      "path": "/api/v2/roll/dismiss-pending",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "notes": "#4340: Cancel clears only the browser-owned pending selection (#6541), and a fresh Roll no longer snoozes the stale stored offer. Absent from the Rust router and the ingress, so the fallback answers 404.",
+      "retired_by_issue": 4340
+    },
+    {
       "issue": 4299,
       "method": "GET",
       "path": "/api/v2/roll/bootstrap",
