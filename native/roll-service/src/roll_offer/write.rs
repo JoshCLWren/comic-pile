@@ -39,12 +39,13 @@ impl OfferSequence {
         let direct_face =
             positive(context.get("direct_face")).unwrap_or_else(|| result.max(1) as usize);
         let resolving_face = positive(context.get("resolving_face")).unwrap_or(direct_face);
-        let landings: Vec<usize> = context
-            .get("face_landings")
-            .and_then(Value::as_array)
-            .map(|faces| faces.iter().filter_map(positive_value).collect())
-            .filter(|faces: &Vec<usize>| !faces.is_empty())
-            .unwrap_or_else(|| vec![direct_face]);
+        // A present key is authoritative even when empty: one-comic Read Now
+        // offers persist `face_landings: []` and must replay exactly. Only a
+        // missing key (legacy events) reconstructs the direct landing.
+        let landings: Vec<usize> = match context.get("face_landings").and_then(Value::as_array) {
+            Some(faces) => faces.iter().filter_map(positive_value).collect(),
+            None => vec![direct_face],
+        };
         Self {
             landings,
             resolving_face,
@@ -127,12 +128,16 @@ pub(crate) const OFFER_EVENT_INSERT: &str = "INSERT INTO events
  VALUES ('roll',$1,$2,$3,$4,$5,$6,$7,'rust_uniform',$8::text::json,NOW())
  RETURNING id";
 
-/// Keep only faces whose thread is still the owner's active queue entry.
+/// Keep only faces still eligible under a fresh Reading List evaluation.
 ///
-/// The Read-only Reading List snapshot is taken before the per-reader write
-/// lock, so a concurrent Roll writer can change the queue between the snapshot
-/// and the lock. One bounded owner-scoped read under the lock reconciles that
-/// composition instead of writing a stale thread into the offer event.
+/// The first Reading List snapshot is taken before the per-reader write lock,
+/// so a concurrent writer can change the queue, a prerequisite or reading
+/// order, or blocked state between that snapshot and the lock while a thread
+/// stays `active`. Status alone cannot see those changes, so this re-runs the
+/// canonical evaluator over one owner-scoped snapshot statement inside the
+/// locked transaction and keeps only exact `(thread, issue)` pairs it still
+/// fronts. That is the whole eligibility invariant, not a second SQL copy of
+/// part of it.
 pub(crate) async fn reconcile_pool(
     tx: &tokio_postgres::Transaction<'_>,
     user: AuthenticatedUser,
@@ -141,23 +146,22 @@ pub(crate) async fn reconcile_pool(
     if pool.is_empty() {
         return Ok(pool);
     }
-    let thread_ids: Vec<i32> = pool.iter().map(|frontier| frontier.thread_id).collect();
-    let rows = tx
-        .query(
-            "SELECT id FROM threads
-             WHERE user_id=$1 AND id = ANY($2) AND status='active'",
-            &[&user.id(), &thread_ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let active: std::collections::HashSet<i32> = rows
-        .iter()
-        .map(|row| row.try_get(0))
-        .collect::<Result<_, _>>()
-        .map_err(db::query_error)?;
+    let validated =
+        crate::option_inputs::load_validated_contained_in_transaction(tx, user).await?;
+    let fresh = validated.eligible_frontiers().map_err(|e| {
+        tracing::debug!(
+            error_kind = crate::error_kind(&e),
+            "preserved underlying error before mapping"
+        );
+        ApiError::Internal("Invalid reading constraints".to_string())
+    })?;
+    let still_eligible: std::collections::HashSet<(i32, i32)> = fresh
+        .into_iter()
+        .map(|frontier| (frontier.thread_id, frontier.issue_id))
+        .collect();
     Ok(pool
         .into_iter()
-        .filter(|frontier| active.contains(&frontier.thread_id))
+        .filter(|frontier| still_eligible.contains(&(frontier.thread_id, frontier.issue_id)))
         .collect())
 }
 
@@ -241,6 +245,19 @@ mod tests {
         });
         let sequence = OfferSequence::replay(&context, 2);
         assert_eq!(sequence.landings, vec![4, 3, 1]);
+        assert_eq!(sequence.resolving_face, 1);
+        assert_eq!(sequence.direct_face, 1);
+    }
+
+    #[test]
+    fn replay_preserves_the_empty_landings_of_a_one_comic_read_now() {
+        let context = json!({
+            "face_landings": [],
+            "resolving_face": 1,
+            "direct_face": 1
+        });
+        let sequence = OfferSequence::replay(&context, 1);
+        assert!(sequence.landings.is_empty());
         assert_eq!(sequence.resolving_face, 1);
         assert_eq!(sequence.direct_face, 1);
     }
