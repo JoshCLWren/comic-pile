@@ -1301,21 +1301,7 @@ async fn sync_released_issues_for_user_with_rosters(
                         continue;
                     };
                     let store_date = parse_store_date(row.get("store_date"));
-                    match store_date {
-                        None => {
-                            source_unknown_date_skips += 1;
-                            continue;
-                        }
-                        Some(date) if date > as_of => {
-                            source_future_skips += 1;
-                            continue;
-                        }
-                        Some(_) => {}
-                    }
-                    let Some(issue_number) = issue_number_from_row(row) else {
-                        source_issue_failures += 1;
-                        continue;
-                    };
+                    let issue_number = issue_number_from_row(row);
 
                     let existing_by_identity: Option<(i32, i32)> = tx
                         .query_opt(
@@ -1336,32 +1322,54 @@ async fn sync_released_issues_for_user_with_rosters(
 
                     let (existing_issue_id, existing_thread_id) = if let Some(found) = existing_by_identity {
                         (Some(found.0), Some(found.1))
-                    } else {
+                    } else if let Some(number) = issue_number.as_deref() {
                         let in_thread: Option<i32> = tx
                             .query_opt(
                                 "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = $2 FOR UPDATE",
-                                &[&source.thread_id, &issue_number],
+                                &[&source.thread_id, number],
                             )
                             .await
                             .map_err(db::query_error)?
                             .map(|r| r.get(0));
                         (in_thread, in_thread.map(|_| source.thread_id))
+                    } else {
+                        (None, None)
                     };
 
                     if let Some(eid) = existing_issue_id {
                         if existing_thread_id == Some(source.thread_id) {
+                            // Reconcile first (#6660): an already-queued manual
+                            // issue maps onto the same canonical row the moment
+                            // ComicVine lists it, even while its store_date is
+                            // still future or unknown, and an already-mapped
+                            // issue absorbs the freshest roster metadata (a
+                            // provider postponement). The date gate below
+                            // still owns creation and sibling-plan adoption,
+                            // so future/unknown rows are reported as skips,
+                            // never created or extended here.
+                            let ext_url = external_url_from_row(row, &issue_id_str);
+                            let metadata = issue_metadata_from_row(row);
+                            let identity_id = upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
+                            if existing_by_identity.is_none() {
+                                ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
+                            }
+                            match store_date {
+                                None => {
+                                    source_unknown_date_skips += 1;
+                                    continue;
+                                }
+                                Some(date) if date > as_of => {
+                                    source_future_skips += 1;
+                                    continue;
+                                }
+                                Some(_) => {}
+                            }
                             let excluded = exclusions.issue_ids.contains(&eid) || exclusions.thread_ids.contains(&source.thread_id);
                             if excluded {
                                 source_excluded_issues += 1;
                             } else {
                                 source_reused += 1;
                                 adopted_for_extension.push(eid);
-                            }
-                            if existing_by_identity.is_none() {
-                                let ext_url = external_url_from_row(row, &issue_id_str);
-                                let metadata = issue_metadata_from_row(row);
-                                let identity_id = upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
-                                ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
                             }
                             releasable_existing.push((eid, excluded));
                         } else {
@@ -1370,6 +1378,24 @@ async fn sync_released_issues_for_user_with_rosters(
                         continue;
                     }
 
+                    // No existing canonical row: the intake gate owns
+                    // creation exactly as before — future/unknown provider
+                    // rows are skipped and never created.
+                    match store_date {
+                        None => {
+                            source_unknown_date_skips += 1;
+                            continue;
+                        }
+                        Some(date) if date > as_of => {
+                            source_future_skips += 1;
+                            continue;
+                        }
+                        Some(_) => {}
+                    }
+                    let Some(issue_number) = issue_number else {
+                        source_issue_failures += 1;
+                        continue;
+                    };
                     to_create.push(ReleasableIssue { cv_issue_id: issue_id_str, issue_number, row: row.clone() });
                 }
 
