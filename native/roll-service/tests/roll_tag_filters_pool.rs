@@ -316,6 +316,7 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     assert_eq!(s, StatusCode::OK, "all: {body}");
     assert!(support::ids_from_response(&body, "issue_ids").is_empty());
     assert_eq!(body["pool_reason"], "all_filtered_out");
+    assert!(body["face_plan"]["faces"].as_array().unwrap().is_empty());
 
     // exclude wins: include ANY [A] but exclude [A] => i1 removed
     let (s, _) = ctx
@@ -388,6 +389,11 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
         eligible_ids.contains(&offered_issue),
         "offered issue {offered_issue} not in {eligible_ids:?}"
     );
+    assert_eq!(
+        offer["result"], offer["direct_face"],
+        "result keeps its existing direct-face meaning"
+    );
+    assert!(!offer["face_landings"].as_array().unwrap().is_empty());
 
     // After filter change, offered issue remains finishable. The offered issue
     // carries tag B, so switching to tag A filters it out of the pool.

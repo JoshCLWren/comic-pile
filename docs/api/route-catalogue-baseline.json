@@ -183,6 +183,16 @@
     },
     {
       "method": "POST",
+      "path": "/api/v2/roll/offer",
+      "runtime": "native-rust",
+      "status": "transitional",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-roll.ts"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v2/roll/reset",
       "runtime": "native-rust",
       "status": "transitional",

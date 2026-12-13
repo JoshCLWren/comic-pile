@@ -10,8 +10,7 @@
     "^/api/v2/roll/tagFilters$",
     "^/api/v2/roll/bootstrap$",
     "^/api/v2/roll/die-state$",
-    "^/api/v2/roll/eligible-issue-ids$",
-    "^/api/v2/roll/offer$"
+    "^/api/v2/roll/eligible-issue-ids$"
   ],
   "defaults": {
     "runtime": "native-rust",
@@ -105,17 +104,6 @@
       "owning_issue": 4595,
       "consumers": [
         "frontend/src/services/rollResourcesApi.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/roll/offer",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/roll/offer$",
-      "owning_issue": 4335,
-      "consumers": [
-        "frontend/src/services/api-roll.ts"
       ]
     }
   ],
