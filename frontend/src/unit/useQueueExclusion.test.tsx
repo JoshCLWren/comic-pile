@@ -1,7 +1,8 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import type { PropsWithChildren } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AxiosAdapter } from 'axios'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   useExcludedThreads,
   useRestoreExclusionGroup,
@@ -10,27 +11,30 @@ import {
   type RestoreThreadApi,
 } from '../hooks/useQueue'
 import { useExcludeThread } from '../hooks/useThread'
-import { threadsApi as realThreadsApi } from '../services/api-threads'
+import api from '../services/api'
+import type { ThreadListResponse } from '../types/threadQueue'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 import type { Thread } from '../types'
 
-// SAFETY: each double stands in for one threadsApi method with that method's
-// own argument list and resolved value, so the module double matches the real
-// service surface these hooks consume.
-const mockListExcluded = vi.fn<typeof realThreadsApi.listExcluded>()
+const LIST = 'GET /api/v2/threads'
+const EXCLUDE = 'POST /api/v2/queue-exclusions'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let listAnswer: LedgerResponse
+let excludeBodies: unknown[]
+
+function calls(key: string) {
+  return ledger.requests().filter(request => `${request.method} ${request.path}` === key)
+}
+
+// The restore hooks take their API as a dependency, so these doubles are
+// passed in directly; only the list and exclude reads go over the transport.
 const mockRestore = vi.fn<RestoreThreadApi['restore']>()
 const mockRestoreGroup = vi.fn<RestoreThreadApi['restoreExclusionGroup']>()
-const mockExclude = vi.fn<typeof realThreadsApi.exclude>()
-
-vi.mock('../services/api-threads', () => ({
-  threadsApi: {
-    listExcluded: (...args: Parameters<typeof realThreadsApi.listExcluded>) =>
-      mockListExcluded(...args),
-    restore: (...args: Parameters<RestoreThreadApi['restore']>) => mockRestore(...args),
-    restoreExclusionGroup: (...args: Parameters<RestoreThreadApi['restoreExclusionGroup']>) =>
-      mockRestoreGroup(...args),
-    exclude: (...args: Parameters<typeof realThreadsApi.exclude>) => mockExclude(...args),
-  },
-}))
 
 const invalidate = vi.fn<QueueInvalidateFn>()
 const restoreApi: RestoreThreadApi = {
@@ -66,18 +70,38 @@ function createWrapper() {
   }
 }
 
+function excludedPage(threads: Thread[]): LedgerResponse {
+  const page: ThreadListResponse = { active_count: threads.length, threads, next_page_token: null }
+  return { data: page }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
-  mockListExcluded.mockResolvedValue({
-    active_count: 1,
-    threads: [makeThread()],
-    next_page_token: null,
+  listAnswer = excludedPage([makeThread()])
+  excludeBodies = []
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      [LIST]: () => listAnswer,
+      // The hooks ignore the write response and reconcile through cache
+      // invalidation, so it only mirrors the v2 wire shape (#5933).
+      [EXCLUDE]: () => ({ data: { group: null, excluded_thread_ids: [7] } }),
+    },
   })
-  // Both hooks ignore the write response and reconcile through cache
-  // invalidation, so the doubles only mirror the v2 wire shapes (#5933).
+  // SAFETY: the ledger installs an axios adapter on the client it is given.
+  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
+  api.defaults.adapter = config => {
+    if (config.method === 'post' && config.url?.endsWith('/v2/queue-exclusions')) {
+      excludeBodies.push(JSON.parse(String(config.data)))
+    }
+    return ledgerAdapter(config)
+  }
   mockRestore.mockResolvedValue({ restored_thread_ids: [7] })
-  mockExclude.mockResolvedValue({ group: null, excluded_thread_ids: [7] })
   invalidate.mockResolvedValue()
+})
+
+afterEach(() => {
+  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+  api.defaults.adapter = originalAdapter
 })
 
 describe('useExcludedThreads', () => {
@@ -87,8 +111,9 @@ describe('useExcludedThreads', () => {
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
 
-    expect(mockListExcluded).toHaveBeenCalledTimes(1)
-    expect(mockListExcluded).toHaveBeenCalledWith(undefined, 'created', null, 50)
+    expect(calls(LIST).map(request => request.query)).toEqual([
+      { collection: ['excluded'], sort: ['created'], page_size: ['50'] },
+    ])
     expect(result.current.threads.map((thread) => thread.id)).toEqual([7])
     expect(result.current.isError).toBe(false)
   })
@@ -97,15 +122,11 @@ describe('useExcludedThreads', () => {
     const wrapper = createWrapper()
     renderHook(() => useExcludedThreads(false), { wrapper })
 
-    expect(mockListExcluded).not.toHaveBeenCalled()
+    expect(calls(LIST)).toEqual([])
   })
 
   it('reports an empty shelf rather than failing when nothing is excluded', async () => {
-    mockListExcluded.mockResolvedValue({
-      active_count: 0,
-      threads: [],
-      next_page_token: null,
-    })
+    listAnswer = excludedPage([])
     const wrapper = createWrapper()
     const { result } = renderHook(() => useExcludedThreads(true), { wrapper })
 
@@ -116,7 +137,7 @@ describe('useExcludedThreads', () => {
   })
 
   it('surfaces a failed library read instead of pretending it is empty', async () => {
-    mockListExcluded.mockRejectedValue(new Error('excluded library unavailable'))
+    listAnswer = { status: 503, data: { detail: 'excluded library unavailable' } }
     const wrapper = createWrapper()
     const { result } = renderHook(() => useExcludedThreads(true), { wrapper })
 
@@ -198,7 +219,7 @@ describe('useExcludeThread', () => {
 
     await result.current.mutate(7)
 
-    expect(mockExclude).toHaveBeenCalledWith(7)
+    expect(excludeBodies).toEqual([{ thread_ids: [7] }])
     expect(result.current.isPending).toBe(false)
   })
 })

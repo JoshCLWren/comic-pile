@@ -81,7 +81,7 @@ describe('QueueThreadCard recovery links (#6158)', () => {
       ctx: { ...baseContext, hasConfirmedIdentity: true, mappingState: 'confirmed', issueNumberAlias: '109', providerIssueNumber: '109' },
       testId: 'recovery-fix-number-alias',
       href: '/thread/34?issue=56#issue-56',
-      label: 'Fix number alias',
+      label: 'Compare issue numbers',
     },
     {
       name: 'resolve-duplicate',
@@ -121,7 +121,7 @@ describe('QueueThreadCard recovery links (#6158)', () => {
 
   it('renders no links for unknown reasons', () => {
     renderBlocked(readingRecoveryLinks({ ...baseContext, reasons: ['Something unrelated'] }))
-    expect(screen.queryByRole('link', { name: /review reading order|map exact issue|fix number alias|resolve duplicate|undo last bulk action|edit blocked prerequisite/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /review reading order|map exact issue|compare issue numbers|resolve duplicate|undo last bulk action|edit blocked prerequisite/i })).not.toBeInTheDocument()
   })
 
   it('does not label a blocked Queue row with the shared Next pointer', () => {

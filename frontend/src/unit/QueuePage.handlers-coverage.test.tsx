@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserRouter, MemoryRouter } from 'react-router-dom'
 import QueuePage from '../pages/QueuePage'
-import { useCreateThread, useUpdateThread, useDeleteThread, useReactivateThread } from '../hooks/useThread'
+import { useCreateThread, useUpdateThread, useReactivateThread } from '../hooks/useThread'
 import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
 import { useCompletedThreads } from '../hooks/useCompletedThreads'
 import { useSnooze } from '../hooks/useSnooze'
@@ -19,7 +19,7 @@ vi.mock('../hooks/useCompletedThreads', () => ({
   })),
 }))
 
-vi.mock('../hooks/useThread', () => ({ useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })), useCreateThread: vi.fn(), useUpdateThread: vi.fn(), useDeleteThread: vi.fn(), useReactivateThread: vi.fn() }))
+vi.mock('../hooks/useThread', () => ({ useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })), useCreateThread: vi.fn(), useUpdateThread: vi.fn(), useReactivateThread: vi.fn() }))
 vi.mock('../hooks/useQueue', () => ({ useExcludedThreads: vi.fn(() => ({ threads: [], isPending: false, isError: false })), useRestoreThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useRestoreExclusionGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })), useMoveToBack: vi.fn(), useMoveToFront: vi.fn(), useMoveToPosition: vi.fn(), useQueueThreads: vi.fn(), useShuffleQueue: vi.fn() }))
 vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
@@ -32,7 +32,7 @@ vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: () => (
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ showToast: toastMocks.showToast, removeToast: toastMocks.removeToast, toasts: [] }) }))
 type CardProps = Record<string, string | (() => void) | ((event: unknown) => void)>
 // SAFETY: mock component receives the exact QueueThreadCard prop callbacks; non-sugar casts expose the minimal callable contract exercised by the tests.
-vi.mock('../pages/QueuePage/QueueThreadCard', () => ({ default: (props: CardProps) => <article><button onClick={props.onCardClick as () => void}>card callback</button><button onClick={() => (props.onDragStart as (event: unknown) => void)({ dataTransfer: { effectAllowed: '', setData: vi.fn() } })}>drag start</button><button onClick={() => (props.onDragOver as (event: unknown) => void)({ preventDefault: vi.fn() })}>drag over</button><button onClick={() => (props.onDrop as (event: unknown) => void)({ preventDefault: vi.fn() })}>drop</button><button onClick={props.onDragEnd as () => void}>drag end</button><button onClick={props.onRead as () => void}>read callback</button><button onClick={props.onEdit as () => void}>edit callback</button><button onClick={props.onSnooze as () => void}>snooze callback</button><button onClick={props.onDelete as () => void}>delete callback</button><button onClick={props.onMoveToFront as () => void}>front callback</button><button onClick={props.onMoveToBack as () => void}>back callback</button><button onClick={props.onReposition as () => void}>reposition callback</button><button onClick={props.onEdit as () => void}>edit modal callback</button><button onClick={props.onDependencies as () => void}>dependencies callback</button></article> }))
+vi.mock('../pages/QueuePage/QueueThreadCard', () => ({ default: (props: CardProps) => <article><button onClick={props.onCardClick as () => void}>card callback</button><button onClick={() => (props.onDragStart as (event: unknown) => void)({ dataTransfer: { effectAllowed: '', setData: vi.fn() } })}>drag start</button><button onClick={() => (props.onDragOver as (event: unknown) => void)({ preventDefault: vi.fn() })}>drag over</button><button onClick={() => (props.onDrop as (event: unknown) => void)({ preventDefault: vi.fn() })}>drop</button><button onClick={props.onDragEnd as () => void}>drag end</button><button onClick={props.onRead as () => void}>read callback</button><button onClick={props.onEdit as () => void}>edit callback</button><button onClick={props.onSnooze as () => void}>snooze callback</button><button onClick={props.onMoveToFront as () => void}>front callback</button><button onClick={props.onMoveToBack as () => void}>back callback</button><button onClick={props.onReposition as () => void}>reposition callback</button><button onClick={props.onEdit as () => void}>edit modal callback</button><button onClick={props.onDependencies as () => void}>dependencies callback</button></article> }))
 vi.mock('../components/Modal', () => ({ default: ({ isOpen, title, children, onClose }: { isOpen: boolean; title: string; children: React.ReactNode; onClose: () => void }) => isOpen ? <section><h2>{title}</h2><button onClick={onClose}>close modal</button>{children}</section> : null }))
 vi.mock('../components/PositionSlider', () => ({ default: ({ onPositionSelect, onCancel }: { onPositionSelect: (n: number) => void; onCancel: () => void }) => <div><button onClick={() => onPositionSelect(0)}>invalid position</button><button onClick={() => onPositionSelect(1)}>confirm position</button><button onClick={onCancel}>cancel position</button></div> }))
 vi.mock('../components/DependencyBuilder', () => ({ default: ({ onClose, onChanged }: { onClose: () => void; onChanged: () => Promise<void> }) => <div><button onClick={onClose}>close dependencies</button><button onClick={() => void onChanged()}>dependency changed</button></div> }))
@@ -80,7 +80,6 @@ beforeEach(() => {
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
   vi.mocked(useUpdateThread).mockReturnValue({ mutate: mocks.mutate, isPending: false } as never)
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useDeleteThread).mockReturnValue({ mutate: mocks.mutate, isPending: false } as never)
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
   vi.mocked(useReactivateThread).mockReturnValue({ mutate: mocks.mutate, isPending: false } as never)
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
@@ -122,7 +121,6 @@ describe('QueuePage callback coverage', () => {
     await user.click(screen.getByText('read callback'))
     await user.click(screen.getByText('edit callback'))
     await user.click(screen.getByText('snooze callback'))
-    await user.click(screen.getByText('delete callback'))
     await user.click(screen.getByText('front callback'))
     await user.click(screen.getByText('back callback'))
     await user.click(screen.getByText('dependencies callback'))
@@ -182,10 +180,6 @@ describe('QueuePage callback coverage', () => {
     mocks.mutate.mockRejectedValue(new Error('mutation failed'))
     await user.click(screen.getByText('snooze callback'))
     await waitFor(() => expect(toastMocks.showToast).toHaveBeenCalled())
-    await user.click(screen.getByText('delete callback'))
-    expect(screen.getByRole('heading', { name: /delete series/i })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /delete series/i }))
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('mutation failed'))
   })
 
   it('covers migrated edit fields, location-driven create, and migration refresh failure', async () => {
@@ -444,19 +438,11 @@ describe('QueuePage callback coverage', () => {
     await waitFor(() => expect(mocks.mutate).toHaveBeenCalled())
   })
 
-  it('covers delete confirmation, move failures, and no-op drops', async () => {
+  it('covers move failures and no-op drops', async () => {
     const user = userEvent.setup()
     const error = new Error('mutation failed')
     mocks.mutate.mockRejectedValue(error)
     renderPage()
-    await user.click(screen.getByText('delete callback'))
-    expect(screen.getByRole('heading', { name: /delete series/i })).toBeInTheDocument()
-    expect(mocks.mutate).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: /cancel/i }))
-    expect(screen.queryByRole('heading', { name: /delete series/i })).not.toBeInTheDocument()
-    await user.click(screen.getByText('delete callback'))
-    await user.click(screen.getByRole('button', { name: /delete series/i }))
-    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledWith(1))
     await user.click(screen.getByText('front callback'))
     await user.click(screen.getByText('back callback'))
     await user.click(screen.getByText('drop'))
