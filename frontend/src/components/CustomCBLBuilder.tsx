@@ -30,6 +30,7 @@ import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
 import ReadingListSkippedManager from './ReadingListSkippedManager'
+import ReadingListSaveBar from './ReadingListSaveBar'
 import ReadingListEntryFinder from './readingLists/ReadingListEntryFinder'
 import ReadingListWaitConfirmationDialog from './ReadingListWaitConfirmationDialog'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
@@ -96,6 +97,8 @@ export default function CustomCBLBuilder({
   // same cache invalidation; the draft below reconciles only its series titles.
   useReadingListsCrossTabSync()
   const issueSearchInput = useRef<HTMLInputElement>(null)
+  // One save request at a time, even for a same-tick double click.
+  const saveLockRef = useRef(false)
   const customCBLHeadingRef = useRef<HTMLHeadingElement>(null)
   const deleteReturnFocusRef = useRef<HTMLElement | null>(null)
   const issueSearchResults = useRef<HTMLDivElement>(null)
@@ -268,6 +271,7 @@ export default function CustomCBLBuilder({
       }
       setMessage('Custom CBL saved.')
     },
+    onSettled: () => { saveLockRef.current = false },
   })
   const deleteMutation = useMutation({
     mutationFn: (listId: number) => customCBLApi.delete(listId),
@@ -428,6 +432,16 @@ export default function CustomCBLBuilder({
       !sameEntries(entries, persisted.entries)
     )
   }, [description, entries, mode, name, persisted])
+  const submitSave = (confirmed: ReadingListPredecessorChange[] | null = null) => {
+    if (saveLockRef.current || !selectedId || !name.trim() || disabled) return
+    saveLockRef.current = true
+    saveMutation.mutate({ confirmed, undo: persisted })
+  }
+  const discardDraft = () => {
+    if (saveMutation.isPending) return
+    saveMutation.reset(); setMessage(null); setLoadedListId(null)
+  }
+  const refreshLatestList = () => { void detailQuery.refetch().then((result) => { if (result.isSuccess) { saveMutation.reset(); setLoadedListId(null) } }) }
   const entryNames = useMemo(() => {
     const names = new Map<number, string>()
     for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
@@ -790,13 +804,11 @@ export default function CustomCBLBuilder({
     }
   }
 
-  const structuredSaveError = confirmationChanges !== null || cycleError !== null || staleWriteError !== null
   const error =
     exportError ??
     (createCycleError ? null : createMutation.error) ??
     deleteMutation.error ??
     applyMutation.error ??
-    (structuredSaveError ? null : saveMutation.error) ??
     detailQuery.error ??
     listsQuery.error
   const errorText = error ? messageFor(error, 'Custom CBL operation failed.') : null
