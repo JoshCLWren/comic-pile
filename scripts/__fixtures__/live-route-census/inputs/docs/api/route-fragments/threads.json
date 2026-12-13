@@ -1,0 +1,31 @@
+{
+  "family": "threads",
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/threads",
+        "owner_issue": 4832,
+        "replacement": "GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]",
+        "rollout_status": "slice-open"
+      },
+      {
+        "prefix": "/api/threads",
+        "owner_issue": 5701,
+        "replacement": "GET /api/v2/threads/{thread_id}",
+        "rollout_status": "compatibility-alias-debt"
+      }
+    ],
+    "overrides": {},
+    "retired_cross_references": [],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  },
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/threads:preview",
+      "owning_issue": 5705,
+      "reason": "action-shaped-subpath"
+    }
+  ]
+}

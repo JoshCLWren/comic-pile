@@ -11,9 +11,9 @@ memory at check time, and no generated file needs protection from edits.
 What remains is the unrelated protection worth keeping: a newly introduced
 action-shaped v2 operation — including colon custom methods and
 verb-suffixed paths — must carry a route-specific, owner-approved
-``action-shaped-subpath`` exemption in
-``docs/api/v2-aip-shapes-baseline.json``. Existing debt is never blocked
-retroactively; only operations added relative to the merge base are judged.
+``action-shaped-subpath`` exemption in the owning route fragment's
+``aip_shapes_baseline`` array. Existing debt is never blocked retroactively;
+only operations added relative to the merge base are judged.
 """
 
 from __future__ import annotations
@@ -29,8 +29,7 @@ type JsonObject = dict[str, object]
 SOURCE_FRAGMENT_PREFIX: Final = "docs/api/route-fragments/"
 
 # Resource-route policy (#5898): a new action-shaped v2 route is only allowed
-# with an owner-approved, route-specific exemption in the AIP baseline.
-ACTION_EXEMPTIONS_PATH: Final = "docs/api/v2-aip-shapes-baseline.json"
+# with an owner-approved, route-specific exemption in its owning fragment.
 ACTION_EXEMPTION_REASON: Final = "action-shaped-subpath"
 ACTION_VERBS: Final = frozenset(
     {
@@ -115,83 +114,26 @@ def _operation_keys(text: str, source: str) -> set[tuple[str, str]]:
     return result
 
 
-def _action_exemptions(
-    text: str, source: str = ACTION_EXEMPTIONS_PATH
-) -> set[tuple[str, str]]:
-    """Read owner-approved action-route exemptions from the AIP baseline."""
-    document = _load_json_object(text, source)
-    entries = document.get("entries", [])
-    if not isinstance(entries, list):
-        raise ValueError(f"{source}.entries must be an array")
-    result: set[tuple[str, str]] = set()
-    for index, value in enumerate(entries):
-        entry = _json_object(value, f"{source}.entries[{index}]")
-        method = entry.get("method")
-        path = entry.get("path")
-        owner = entry.get("owning_issue")
-        reasons = entry.get("reason")
-        if not isinstance(method, str) or not isinstance(path, str):
-            raise ValueError(f"{source}.entries[{index}] needs method and path strings")
-        if (
-            type(owner) is int
-            and owner > 0
-            and isinstance(reasons, str)
-            and ACTION_EXEMPTION_REASON in reasons.split(",")
-        ):
-            result.add((method.upper(), path))
-    return result
-
-
 def _fragment_action_exemptions(fragments: dict[str, str]) -> set[tuple[str, str]]:
-    """Collect action-route exemptions declared inside route fragments."""
+    """Collect owner-approved action-route exemptions from route fragments."""
     result: set[tuple[str, str]] = set()
     for source, text in fragments.items():
         if not text.strip():
             continue
-        try:
-            document = json.loads(text)
-        except json.JSONDecodeError:
-            continue
-        entries = []
-        for key in (
-            "aip_shapes_baseline",
-            "aip_v2_shapes_baseline",
-            "aip_shapes",
-            "aip_baseline",
-        ):
-            value = document.get(key)
-            if isinstance(value, list):
-                entries.extend(value)
-            elif isinstance(value, dict) and isinstance(value.get("entries"), list):
-                entries.extend(value["entries"])
-        # operation-level markers
-        operations = document.get("operations", [])
-        if isinstance(operations, list):
-            for operation in operations:
-                if not isinstance(operation, dict):
-                    continue
-                marker = (
-                    operation.get("aip_shape_debt")
-                    or operation.get("aip_debt")
-                    or operation.get("shape_debt")
-                    or operation.get("aip_shapes_debt")
-                )
-                if marker:
-                    method = operation.get("method")
-                    path = operation.get("path")
-                    if isinstance(method, str) and isinstance(path, str):
-                        reasons = marker if isinstance(marker, str) else ACTION_EXEMPTION_REASON
-                        if ACTION_EXEMPTION_REASON in str(reasons).split(","):
-                            result.add((method.upper(), path))
-        for entry in entries:
-            if not isinstance(entry, dict):
-                continue
+        document = _load_json_object(text, source)
+        entries = document.get("aip_shapes_baseline", [])
+        if not isinstance(entries, list):
+            raise ValueError(f"{source}.aip_shapes_baseline must be an array")
+        for index, value in enumerate(entries):
+            entry = _json_object(value, f"{source}.aip_shapes_baseline[{index}]")
             method = entry.get("method")
             path = entry.get("path")
             owner = entry.get("owning_issue")
             reasons = entry.get("reason")
             if not isinstance(method, str) or not isinstance(path, str):
-                continue
+                raise ValueError(
+                    f"{source}.aip_shapes_baseline[{index}] needs method and path strings"
+                )
             if (
                 type(owner) is int
                 and owner > 0
@@ -205,15 +147,14 @@ def _fragment_action_exemptions(fragments: dict[str, str]) -> set[tuple[str, str
 def find_action_route_violations(
     base_fragments: dict[str, str],
     head_fragments: dict[str, str],
-    exemptions_text: str,
 ) -> list[str]:
     """Reject newly added action-shaped operations without an owned exemption.
 
     Args:
         base_fragments: Source path to JSON text at the merge base.
-        head_fragments: Source path to JSON text at the proposed head.
-        exemptions_text: Proposed AIP baseline JSON. An exemption must name a
-            positive ``owning_issue`` and the ``action-shaped-subpath`` reason.
+        head_fragments: Source path to JSON text at the proposed head. An
+            exemption in ``aip_shapes_baseline`` must name a positive
+            ``owning_issue`` and the ``action-shaped-subpath`` reason.
 
     Returns:
         Sorted, source-labelled violations. Pre-existing operations and real
@@ -222,8 +163,7 @@ def find_action_route_violations(
     base_operations: set[tuple[str, str]] = set()
     for source, text in base_fragments.items():
         base_operations.update(_operation_keys(text, source))
-    exemptions = _action_exemptions(exemptions_text)
-    exemptions = exemptions | _fragment_action_exemptions(head_fragments)
+    exemptions = _fragment_action_exemptions(head_fragments)
     violations: set[str] = set()
     for source, text in head_fragments.items():
         for method, path in _operation_keys(text, source) - base_operations:
@@ -251,8 +191,7 @@ def _action_route_violations_for_refs(
     merge_base = _git_text("merge-base", base, head).strip()
     base_fragments = {path: _text_at_revision(merge_base, path) for path in sources}
     head_fragments = {path: _text_at_revision(head, path) for path in sources}
-    exemptions = _text_at_revision(head, ACTION_EXEMPTIONS_PATH)
-    return find_action_route_violations(base_fragments, head_fragments, exemptions)
+    return find_action_route_violations(base_fragments, head_fragments)
 
 
 def parse_args() -> argparse.Namespace:
@@ -316,7 +255,8 @@ def main() -> int:
     if action_violations:
         print(
             "::error::New action-shaped v2 routes require a route-specific "
-            f"owner-approved exemption in {ACTION_EXEMPTIONS_PATH}."
+            "owner-approved exemption in the owning fragment's "
+            "aip_shapes_baseline."
         )
         for violation in action_violations:
             print(f"  - {violation}")

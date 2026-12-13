@@ -8,7 +8,6 @@ import {fileURLToPath} from 'node:url';
 
 import {
   callerMatchesRoute,
-  deriveDispositions,
   generate,
   normalizeCallerPath,
   parseRouterRoutes,
@@ -17,6 +16,7 @@ import {
   RETIRED_CBL_ROUTE_V2_REPLACEMENTS,
   scanCallers,
 } from './generate_live_route_census.mjs';
+import {deriveDispositions} from './route_debt.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'scripts', 'generate_live_route_census.mjs');
@@ -186,10 +186,10 @@ test('CI gate rejects unresolved ingress and stale baseline debt', t => {
   t.after(() => rmSync(tmp, {recursive: true, force: true}));
   stage(tmp);
   writeFileSync(path.join(tmp, 'vercel.json'), '{"routes":[]}\n');
-  const dispositionsPath = path.join(tmp, 'docs/api/v1-route-dispositions.json');
-  const dispositions = JSON.parse(readFileSync(dispositionsPath, 'utf8'));
-  dispositions.known_unowned_baseline = ['GET /api/v1/retired'];
-  writeFileSync(dispositionsPath, `${JSON.stringify(dispositions, null, 2)}\n`);
+  const dispositionsPath = path.join(tmp, 'docs/api/route-fragments/threads.json');
+  const fragment = JSON.parse(readFileSync(dispositionsPath, 'utf8'));
+  fragment.v1_dispositions.known_unowned_baseline = ['GET /api/v1/retired'];
+  writeFileSync(dispositionsPath, `${JSON.stringify(fragment, null, 2)}\n`);
   const failures = generate(tmp).failures;
   assert.ok(failures.some(failure => failure.includes('no production ingress')), JSON.stringify(failures));
   assert.ok(failures.some(failure => failure.includes('known baseline debt')), JSON.stringify(failures));
@@ -208,16 +208,16 @@ test('declared stale callers owned by an open migration are not new v1 drift', t
   const drift = generate(tmp).failures.filter(failure => failure.includes('migrateToIssues'));
   assert.ok(drift.length > 0, 'an undeclared stale caller must still fail the drift gate');
 
-  const dispositionsPath = path.join(tmp, 'docs/api/v1-route-dispositions.json');
-  const dispositions = JSON.parse(readFileSync(dispositionsPath, 'utf8'));
-  dispositions.known_stale_callers = [
+  const dispositionsPath = path.join(tmp, 'docs/api/route-fragments/threads.json');
+  const fragment = JSON.parse(readFileSync(dispositionsPath, 'utf8'));
+  fragment.v1_dispositions.known_stale_callers = [
     {
       method: 'POST',
       path: '/api/v1/threads/{param}:migrateToIssues',
       owner_issue: 5707,
     },
   ];
-  writeFileSync(dispositionsPath, `${JSON.stringify(dispositions, null, 2)}\n`);
+  writeFileSync(dispositionsPath, `${JSON.stringify(fragment, null, 2)}\n`);
   const after = generate(tmp).failures.filter(failure => failure.includes('migrateToIssues'));
   assert.deepEqual(after, [], 'the declared stale caller must be exempt from drift');
 });
