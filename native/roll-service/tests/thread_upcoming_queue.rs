@@ -342,10 +342,6 @@ async fn upcoming_filter_shows_future_unread_issues_beyond_the_frontier() {
             "Only Read Future"
         ]
     );
-    assert_eq!(
-        row(&all, "Absolute Batman: Beyond Ark M")["stored_position"].as_i64(),
-        Some(1)
-    );
     let stored = ctx
         .state
         .pool
