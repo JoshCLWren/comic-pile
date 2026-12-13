@@ -2,37 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
+import { installReadingListTransport, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-}))
-
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return { ...actual, customCBLApi: mocks }
-})
-
-const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
-
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return { ...actual, cblSourcesApi: cblMocks }
-})
+let transport: ReadingListTransport
 
 const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
@@ -61,23 +37,20 @@ function renderBuilder() {
 beforeEach(() => {
   vi.resetAllMocks()
   fetchCards.mockResolvedValue([])
-  mocks.list.mockResolvedValue([
-    {
-      id: 9,
-      name: existingList.name,
-      description: existingList.description,
-      mode: existingList.mode,
-      issue_count: 2,
-      updated_at: existingList.updated_at,
-    },
-  ])
-  mocks.get.mockResolvedValue(existingList)
+  transport = installReadingListTransport({
+    'GET /api/v2/reading-lists': () => ({ data: [listSummary(existingList)] }),
+    'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
+  })
+})
+
+afterEach(() => {
+  transport.restore()
 })
 
 describe('CustomCBLBuilder canonical card coverage (#5905)', () => {
   it('never requests or renders a shared card for a search result without a canonical issue id', async () => {
     const user = userEvent.setup()
-    mocks.searchIssues.mockResolvedValue([
+    transport.handlers['GET /api/v2/reading-lists/issue-candidates'] = () => ({ data: [
       {
         issue_id: 0,
         thread_id: 9010,
@@ -85,7 +58,7 @@ describe('CustomCBLBuilder canonical card coverage (#5905)', () => {
         issue_number: '1',
         status: 'unread',
       },
-    ])
+    ] })
 
     renderBuilder()
     await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))

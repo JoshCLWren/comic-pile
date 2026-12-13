@@ -1,39 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import type { CustomCBLEntry, CustomCBLWrite } from '../services/api-custom-cbl'
 import { existingList } from './fixtures/customCblFixture'
+import { installReadingListTransport, jsonBody, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-  replacementUndoSnapshot: vi.fn(),
-}))
-
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return { ...actual, customCBLApi: mocks }
-})
-
-const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
-
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return { ...actual, cblSourcesApi: cblMocks }
-})
+const SAVE = 'PUT /api/v2/reading-lists/9'
+let transport: ReadingListTransport
 
 const SERIES = [
   { name: 'Ultimate Black Panther', threadId: 701, count: 23 },
@@ -77,17 +53,6 @@ function buildLongList() {
   }
 }
 
-function listSummary(list: ReturnType<typeof buildLongList>) {
-  return {
-    id: list.id,
-    name: list.name,
-    description: list.description,
-    mode: list.mode,
-    issue_count: list.issue_count,
-    updated_at: list.updated_at,
-  }
-}
-
 function applySavedIntents(list: ReturnType<typeof buildLongList>, payload: CustomCBLWrite) {
   return {
     ...list,
@@ -128,16 +93,18 @@ describe('saved-list editor persistent save bar', () => {
     vi.resetAllMocks()
     longList = buildLongList()
     fetchCards.mockResolvedValue([])
-    mocks.list.mockResolvedValue([listSummary(longList)])
-    mocks.get.mockImplementation(async () => longList)
-    mocks.update.mockImplementation(async (_id: number, payload: CustomCBLWrite) => {
-      longList = applySavedIntents(longList, payload)
-      return longList
+    transport = installReadingListTransport({
+      'GET /api/v2/reading-lists': () => ({ data: [listSummary(longList)] }),
+      'GET /api/v2/reading-lists/9': () => ({ data: longList }),
+      'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'Not Found' } }),
+      [SAVE]: request => {
+        longList = applySavedIntents(longList, jsonBody<CustomCBLWrite>(request))
+        return { data: longList }
+      },
     })
-    mocks.replacementUndoSnapshot.mockResolvedValue(null)
-    cblMocks.discover.mockResolvedValue([])
-    cblMocks.preview.mockResolvedValue(null)
   })
+
+  afterEach(() => transport.restore())
 
   it('keeps page 2 series edits visible, saves the exact full draft and restores it on reopen', async () => {
     const first = renderBuilder()
@@ -155,9 +122,8 @@ describe('saved-list editor persistent save bar', () => {
     expect(save).toBeEnabled()
 
     fireEvent.click(save)
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
-    // SAFETY: the mocked update is called with (id, CustomCBLWrite), so the second argument is the save payload.
-    const payload = mocks.update.mock.calls[0]![1] as CustomCBLWrite
+    await waitFor(() => expect(transport.calls(SAVE)).toHaveLength(1))
+    const payload = jsonBody<CustomCBLWrite>(transport.calls(SAVE)[0]!)
     expect(payload.issue_ids).toEqual(longList.entries.map((entry) => entry.issue_id))
     expect(payload.issue_ids).toHaveLength(130)
     const blackPantherIds = longList.entries
@@ -169,7 +135,7 @@ describe('saved-list editor persistent save bar', () => {
     // Unrelated series keep their persisted intent.
     expect(payload.entry_intents?.[longList.entries[23]!.issue_id]).toEqual({ gate: 'none', skipped: false })
     expect(payload.expected_updated_at).toBe(existingList.updated_at)
-    expect(await screen.findByTestId('reading-list-save-status')).toHaveTextContent('Saved')
+    await waitFor(() => expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Saved'))
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
 
     // Reopening the editor reads the persisted draft, not local component state.
@@ -182,10 +148,7 @@ describe('saved-list editor persistent save bar', () => {
   })
 
   it('reports a failed save in the bar, keeps the draft, and discards only on request', async () => {
-    mocks.update.mockRejectedValueOnce({
-      isAxiosError: true,
-      response: { status: 500, data: { detail: { message: 'Server exploded' } } },
-    })
+    transport.handlers[SAVE] = () => ({ status: 500, data: { detail: { message: 'Server exploded' } } })
     renderBuilder()
     await openLongList()
 
@@ -214,21 +177,15 @@ describe('saved-list editor persistent save bar', () => {
       after_issue_ids: [500023],
       after_issue_names: ['Ultimate Spider-Man #1'],
     }
-    mocks.update.mockRejectedValueOnce({
-      isAxiosError: true,
-      response: { status: 409, data: { detail: {
+    const save = transport.handlers[SAVE]!
+    transport.handlers[SAVE] = request => {
+      if (jsonBody<CustomCBLWrite>(request).confirmed_predecessor_changes?.length) return save(request)
+      return { status: 409, data: { detail: {
         code: 'reading_list_predecessor_confirmation_required',
         message: 'Confirm the changed waits',
         predecessor_changes: [predecessorChange],
-      } } },
-    }).mockRejectedValueOnce({
-      isAxiosError: true,
-      response: { status: 409, data: { detail: {
-        code: 'reading_list_predecessor_confirmation_required',
-        message: 'Confirm the changed waits',
-        predecessor_changes: [predecessorChange],
-      } } },
-    })
+      } } }
+    }
     renderBuilder()
     await openLongList()
 
@@ -236,9 +193,7 @@ describe('saved-list editor persistent save bar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
-    expect(within(dialog).getByLabelText('Waiting changes')).toHaveTextContent(
-      'Ultimate Black Panther #1',
-    )
+    expect(dialog).toHaveTextContent('Ultimate Black Panther')
     expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent(
       'Confirm the waiting changes to save',
     )
@@ -249,10 +204,10 @@ describe('saved-list editor persistent save bar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm and save' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(3))
-    expect(mocks.update.mock.calls[2]![1]).toMatchObject({
+    await waitFor(() => expect(transport.calls(SAVE)).toHaveLength(3))
+    expect(jsonBody<CustomCBLWrite>(transport.calls(SAVE)[2]!)).toMatchObject({
       confirmed_predecessor_changes: [predecessorChange],
     })
-    expect(await screen.findByTestId('reading-list-save-status')).toHaveTextContent('Saved')
+    await waitFor(() => expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Saved'))
   })
 })

@@ -406,6 +406,13 @@ behaviors:
     status: covered
     specs: ["issue-6267-cover-showcase.spec.ts"]
 
+  - id: CREATOR-004
+    area: feature
+    behavior: "The creator showcase wall composes two tight 2×2 banks around the idle desktop Roll die without overlapping the die, caption or candidates control, keeps control bounds stable across a scene swap, suspends behind a real display:none through rolling and rating, and mounts no wall or showcase art on phones or when the measured stage has no spare space"
+    priority: P1
+    status: covered
+    specs: ["issue-6267-cover-showcase.spec.ts"]
+
   - id: RMODE-001
     area: feature
     behavior: "Reading-mode quiz gating and Rust v2 persistence behave per contract; the retired Roll header mode chip stays absent"
@@ -597,13 +604,21 @@ behaviors:
     mobile: "Below md the control renders over the winning cover and the header copy is display-only; activating it still opens Queue."
 
   # Phone winning Rate top scrim (#6663), after the #6671 Back placement.
-  - id: ROLL-018
+  - id: ROLL-019
     area: roll
     behavior: "Below md a short static, pointer-inert, theme-token scrim strip sits at the top of the winning cover behind the Back control without moving or recropping the artwork, intercepting taps, or covering the rest of the image; desktop renders no top scrim"
     priority: P1
     status: covered
     specs: ["issue-6663-rate-top-scrim.spec.ts"]
     mobile: "At 390px on a bright cover the Back control stays legible over the scrim and still opens Queue, with unchanged cover bounds."
+
+  # Roll without the retired Bootstrap and session-initialization operations (#4350 / #6498).
+  - id: ROLL-020
+    area: roll
+    behavior: "Roll, the read/rate commit, the next Roll and cancel/reload run on the scoped Roll resources, and the browser never sends GET /api/v2/roll/bootstrap or POST /api/v2/readingSessions, including after a reload"
+    priority: P1
+    status: covered
+    specs: ["issue-4350-roll-without-bootstrap.spec.ts"]
 
   # Shared cover request ownership (#6720).
   - id: COVER-LAZY-001
