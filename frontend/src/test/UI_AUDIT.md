@@ -14,15 +14,25 @@ This is the self-contained acceptance command. It:
 
 1. starts an isolated Docker Compose audit stack (PostgreSQL, an unused Redis compatibility service, the native Rust migration/service, and nginx; no Python application runtime);
 2. waits for the API at the canonical local E2E/audit address `http://127.0.0.1:8002`;
-3. builds the frontend;
+3. builds the frontend with `BUILD_DICE_PLAYGROUND=1` (a test-only flag;
+   production builds never set it, so the devtools playground page never ships);
 4. runs the rendered audit in Chromium with one worker;
-5. tears the isolated stack down on success or failure.
+5. runs the inventory P0 regression scope against the same stack via
+   `scripts/e2e-regression.mjs --scope p0` — the same selector the scheduled
+   regression lane uses — writing its selection artifact to
+   `frontend/test-results/regression/selection.json`;
+6. tears the isolated stack down on success or failure.
+
+Step 5 requires a Python with PyYAML for the inventory selector. The script
+uses `E2E_SELECTOR_PYTHON` when set, then `<repo>/.venv/bin/python` when it
+exists (e.g. after `uv sync --locked`), and falls back to `python3`.
 
 Generated browser/audit evidence remains on the host after stack cleanup under:
 
 - `frontend/test-results/ui-audit/report.md`
 - `frontend/test-results/ui-audit/report.json`
 - `frontend/test-results/ui-audit/screenshots/`
+- `frontend/test-results/regression/` (`selection.json`, `results.json`, `artifacts/`) — P0 inventory selection and results from step 5
 
 `frontend/test-results/` is already ignored by the repository, so generated audit evidence stays local unless a specific artifact is deliberately promoted later. The output directory is cleared at the beginning of each audit run so stale screenshots cannot masquerade as current evidence.
 
