@@ -51,7 +51,7 @@ import {
   useRollCommittedPool,
   useRollSilentRefreshAt,
 } from './useRollCommittedPool'
-import { diceFaceArtFromPlan } from './rollFacePlan'
+import { countActionFaces, diceFaceArtFromPlan } from './rollFacePlan'
 import { ThreadPool } from './components/ThreadPool'
 import { BlockedPoolRecovery } from './components/BlockedPoolRecovery'
 import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollTagFiltersBar'
@@ -629,6 +629,7 @@ export default function RollPage() {
             {!manualReadOpen && <ThreadPool
               pool={pool}
               dieSize={dieSize}
+              actionFaceCount={countActionFaces(committedPool.facePlan)}
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}
