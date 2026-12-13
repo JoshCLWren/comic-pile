@@ -236,7 +236,7 @@ pub struct ThreadListQuery {
     pub order_by: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
-    /// Issue-level maintenance filter: `all`, `unmapped`, or `missing_cover`.
+    /// Queue browse filter: `all`, `unmapped`, `missing_cover`, or `upcoming`.
     pub browse: Option<String>,
     /// Collection selector: `active` (default), `completed`, `excluded`, or `stale`.
     pub collection: Option<String>,
@@ -1458,7 +1458,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
         ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
         ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
-        ("browse" = Option<String>, Query, description = "all, unmapped, or missing_cover issue-level maintenance filter"),
+        ("browse" = Option<String>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
