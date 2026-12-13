@@ -43,3 +43,38 @@ test('family ingress chains are spliced into the ingress source and kept apart f
     ['GET /api/v2/health', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
   );
 });
+
+function stageTwo(t) {
+  const root = stage(t);
+  // A second, independent family adds only its own file; the central
+  // registration file (mod.rs) is not edited for it (issue #6895).
+  writeFileSync(path.join(root, ROUTES_DIR, 'gadgets.rs'), [
+    'pub(crate) fn mount(router: R) -> R {',
+    '    router\n        .route("/api/v2/gadgets", get(gadgets::list))',
+    '}',
+    '',
+    'pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router {',
+    '    router\n        .route("/api/v2/gadgets", get(native_dispatch.clone()))',
+    '}',
+    '',
+  ].join('\n'));
+  return root;
+}
+
+// Collision-freedom proof (#6895): two branches that each add a different new
+// family module file (only) merge without manual resolution, and both
+// families' routes are exposed. Neither family touches a shared registration
+// list; registration is derived from the files present under the routes dir.
+test('two independent families are both registered without editing a shared list', t => {
+  const root = stageTwo(t);
+  const inner = parseRegisteredRoutes(readInnerRouterSource(root));
+  assert.deepEqual(
+    inner.map(r => `${r.method} ${r.path}`).sort(),
+    ['GET /api/v2/gadgets', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
+  );
+  const ingress = parseRegisteredRoutes(readIngressRouterSource(root));
+  assert.deepEqual(
+    ingress.map(r => `${r.method} ${r.path}`).sort(),
+    ['GET /api/v2/health', 'GET /api/v2/gadgets', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
+  );
+});
