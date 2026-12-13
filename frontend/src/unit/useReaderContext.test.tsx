@@ -1,19 +1,16 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { useReaderContext } from '../hooks/useReaderContext'
-import api from '../services/api'
-import { installNetworkLedger, type LedgerResponse, type NetworkLedger } from '../test/network-budget/requestLedger'
+import { readerContextApi } from '../services/api-reader-context'
 import type { ReaderContextResponse } from '../types'
 
-const READER_CONTEXT = 'GET /api/v2/issues/7/reader-context'
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let answers: Array<() => LedgerResponse>
+vi.mock('../services/api-reader-context', () => ({
+  readerContextApi: { get: vi.fn() },
+}))
 
-/** Reader-context requests the hook sent. */
-const contextRequests = () => ledger.requests().filter(request => `${request.method} ${request.path}` === READER_CONTEXT)
+const mockedGet = vi.mocked(readerContextApi.get)
 
 function createWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -45,16 +42,7 @@ function context(issueId: number): ReaderContextResponse {
 }
 
 beforeEach(() => {
-  answers = []
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [READER_CONTEXT]: () => (answers.shift() ?? (() => ({ data: context(7) })))(),
-    },
-  })
-})
-
-afterEach(() => {
-  api.defaults.adapter = originalAdapter
+  mockedGet.mockReset()
 })
 
 it('never requests reader context while disabled or without an issue id', () => {
@@ -63,23 +51,25 @@ it('never requests reader context while disabled or without an issue id', () => 
   expect(disabled.result.current).toEqual({ context: null, isLoading: false, error: null, refetch: expect.any(Function) })
   const withoutIssue = renderHook(() => useReaderContext(null), { wrapper })
   expect(withoutIssue.result.current).toEqual({ context: null, isLoading: false, error: null, refetch: expect.any(Function) })
-  expect(ledger.requests()).toEqual([])
+  expect(mockedGet).not.toHaveBeenCalled()
 })
 
 it('requests and returns the reader context for an enabled issue id', async () => {
   const wrapper = createWrapper()
+  mockedGet.mockResolvedValue(context(7))
   const { result } = renderHook(() => useReaderContext(7), { wrapper })
   await waitFor(() => expect(result.current.context?.issue_id).toBe(7))
-  expect(contextRequests()).toHaveLength(1)
+  expect(mockedGet).toHaveBeenCalledWith(7)
 })
 
 it('enables a query when it flips from disabled to enabled and returns the empty state when flipped back', async () => {
   const wrapper = createWrapper()
+  mockedGet.mockResolvedValue(context(7))
   const { result, rerender } = renderHook(
     ({ issueId, enabled }: { issueId: number | null; enabled: boolean }) => useReaderContext(issueId, enabled),
     { wrapper, initialProps: { issueId: 7, enabled: false } },
   )
-  expect(ledger.requests()).toEqual([])
+  expect(mockedGet).not.toHaveBeenCalled()
   rerender({ issueId: 7, enabled: true })
   await waitFor(() => expect(result.current.context?.issue_id).toBe(7))
   rerender({ issueId: 7, enabled: false })
@@ -88,29 +78,26 @@ it('enables a query when it flips from disabled to enabled and returns the empty
 
 it('exposes a refetch bound to the enabled query', async () => {
   const wrapper = createWrapper()
-  answers = [() => ({ data: context(7) }), () => ({ data: context(9) })]
+  mockedGet.mockResolvedValueOnce(context(7)).mockResolvedValueOnce(context(9))
   const { result } = renderHook(() => useReaderContext(7), { wrapper })
   await waitFor(() => expect(result.current.context?.issue_id).toBe(7))
   await act(async () => {
     result.current.refetch()
   })
   await waitFor(() => expect(result.current.context?.issue_id).toBe(9))
-  expect(contextRequests()).toHaveLength(2)
+  expect(mockedGet).toHaveBeenCalledTimes(2)
 })
 
-it('normalizes non-Error failures and preserves the transport Error', async () => {
-  answers = [() => {
-    // A transport that rejects with a bare string exercises the non-Error fallback.
-    throw 'string failure'
-  }]
+it('normalizes non-Error failures and preserves Error failures', async () => {
+  mockedGet.mockRejectedValueOnce('string failure')
   const stringWrapper = createWrapper()
   const stringResult = renderHook(() => useReaderContext(7), { wrapper: stringWrapper })
   await waitFor(() => expect(stringResult.result.current.error).toBeInstanceOf(Error))
   expect(stringResult.result.current.error?.message).toBe('Unable to load reader context')
 
-  answers = [() => ({ status: 503 })]
+  mockedGet.mockRejectedValueOnce(new Error('boom'))
   const errorWrapper = createWrapper()
   const errorResult = renderHook(() => useReaderContext(7), { wrapper: errorWrapper })
   await waitFor(() => expect(errorResult.result.current.error).toBeInstanceOf(Error))
-  expect(errorResult.result.current.error?.message).toBe('Request failed with status code 503')
+  expect(errorResult.result.current.error?.message).toBe('boom')
 })

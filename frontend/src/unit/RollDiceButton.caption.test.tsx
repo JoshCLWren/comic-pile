@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
 
+vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
+
 const coveredFace: DiceFaceArt[] = [
   {
     face: 1,

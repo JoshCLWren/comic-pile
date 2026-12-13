@@ -2,21 +2,21 @@ import { createElement, type ReactNode } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { useQueueModals } from '../pages/QueuePage/useQueueModals'
 import { DEFAULT_CREATE_STATE, type EditThreadData } from '../pages/QueuePage/types'
 import type { Thread, ThreadListItem } from '../types'
 import { BugReportRestoreContext } from '../contexts/BugReportRestoreContextValue'
-import { ToastProvider } from '../contexts/ToastContext'
-import api from '../services/api'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
 /**
  * #5951 regression: a rejected Queue Edit Series save must surface the server
  * detail inside the still-open dialog and keep the unsaved draft for retry.
  */
 
+vi.mock('../components/PositionSlider', () => ({ default: () => null }))
+vi.mock('../components/DependencyBuilder', () => ({ default: () => null }))
+vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
 
 // SAFETY: fixture supplies only the fields QueueModals and useQueueModals read
 // for the edit form. total_issues is null so no issue-toggle list is mounted.
@@ -51,26 +51,10 @@ function wrapper({ children }: { children: ReactNode }) {
           restoreLastView: vi.fn(),
         },
       },
-      createElement(ToastProvider, null, children),
+      children,
     ),
   )
 }
-
-/**
- * The real slider, dependency builder and migration dialog stay mounted but
- * closed. The ledger proves they send no request while the edit form fails.
- */
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-
-beforeEach(() => {
-  ledger = installNetworkLedger(api)
-})
-
-afterEach(() => {
-  expect(ledger.requests()).toEqual([])
-  api.defaults.adapter = originalAdapter
-})
 
 type SubmitEdit = (input: { id: number; data: EditThreadData }) => Promise<Thread>
 

@@ -51,8 +51,6 @@ function installTransport() {
         updated_at: currentList.updated_at,
       }] }),
       [`GET ${LIST_PATH}/${currentList.id}`]: () => ({ data: currentList }),
-      // The builder reads the saved reader projection for position/eligibility (#6737).
-      [`GET ${LIST_PATH}/${currentList.id}/reader`]: () => ({ data: { entries: currentList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
       [`PUT ${LIST_PATH}/${currentList.id}`]: saveReply,
       // No reversible replacement exists for this list.
       [`GET ${LIST_PATH}/${currentList.id}/replacement-snapshots/latest`]: () => ({ status: 404, data: { detail: 'Not Found' } }),

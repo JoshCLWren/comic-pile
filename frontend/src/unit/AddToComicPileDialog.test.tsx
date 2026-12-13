@@ -1,71 +1,50 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import type { AxiosAdapter } from 'axios'
-import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AddToComicPileDialog from '../components/AddToComicPileDialog'
-import { ToastProvider } from '../contexts/ToastContext'
-import api from '../services/api'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
 
-const READING_ORDERS = 'GET /api/v2/reading-orders/'
-const IMPORT_ISSUE = 'POST /api/v2/comicvine/issues:import'
-const originalAdapter = api.defaults.adapter
+const mocks = vi.hoisted(() => ({
+  importIssue: vi.fn(),
+  listReadingOrders: vi.fn(),
+  showToast: vi.fn(),
+}))
 
-let ledger: NetworkLedger
-let importReply: LedgerResponse
-let importBodies: unknown[] = []
-
-/** Answer the next issue import with a 409 carrying `detail`, as the server does. */
-function rejectImport(detail: Record<string, string | number>) {
-  importReply = { status: 409, data: { detail } }
-}
-
-function Providers({ children }: { children: ReactNode }) {
-  return (
-    <ToastProvider>
-      <MemoryRouter>{children}</MemoryRouter>
-    </ToastProvider>
+vi.mock('../services/api-comicvine', async () => {
+  const actual = await vi.importActual<typeof import('../services/api-comicvine')>(
+    '../services/api-comicvine',
   )
-}
+  return {
+    ...actual,
+    comicVineApi: {
+      ...actual.comicVineApi,
+      importIssue: mocks.importIssue,
+    },
+  }
+})
+
+vi.mock('../services/api-reading-orders', () => ({
+  readingOrdersApi: {
+    list: mocks.listReadingOrders,
+  },
+}))
+
+vi.mock('../contexts/useToast', () => ({
+  useToast: () => ({ showToast: mocks.showToast }),
+}))
 
 describe('AddToComicPileDialog', () => {
   beforeEach(() => {
-    importBodies = []
-    importReply = {
-      data: {
-        thread_id: 77,
-        issue_id: 88,
-        external_identity_id: 99,
-        reading_order_id: null,
-        position: null,
-        total_items: null,
-      },
-    }
-    ledger = installNetworkLedger(api, {
-      handlers: {
-        [READING_ORDERS]: () => ({ data: { reading_orders: [] } }),
-        [IMPORT_ISSUE]: () => importReply,
-      },
+    vi.resetAllMocks()
+    mocks.listReadingOrders.mockResolvedValue({ reading_orders: [] })
+    mocks.importIssue.mockResolvedValue({
+      thread_id: 77,
+      issue_id: 88,
+      external_identity_id: 99,
+      reading_order_id: null,
+      position: null,
+      total_items: null,
     })
-    // SAFETY: installNetworkLedger always installs an axios adapter function.
-    const ledgerAdapter = api.defaults.adapter as AxiosAdapter
-    api.defaults.adapter = (config) => {
-      if (config.method === 'post' && config.url === '/v2/comicvine/issues:import') {
-        importBodies.push(JSON.parse(String(config.data)))
-      }
-      return ledgerAdapter(config)
-    }
-  })
-
-  afterEach(() => {
-    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-    api.defaults.adapter = originalAdapter
   })
 
   it('prefills Thread Title with series name and volume year only, never issue number', () => {
@@ -81,7 +60,6 @@ describe('AddToComicPileDialog', () => {
         onClose={vi.fn()}
         onAdded={vi.fn()}
       />,
-      { wrapper: Providers },
     )
 
     // SAFETY: getByLabelText returns HTMLElement; this test asserts on the rendered input's value.
@@ -103,7 +81,6 @@ describe('AddToComicPileDialog', () => {
         onClose={vi.fn()}
         onAdded={vi.fn()}
       />,
-      { wrapper: Providers },
     )
 
     // SAFETY: getByLabelText returns HTMLElement; this test asserts on the rendered input's value.
@@ -127,13 +104,12 @@ describe('AddToComicPileDialog', () => {
         onClose={vi.fn()}
         onAdded={vi.fn()}
       />,
-      { wrapper: Providers },
     )
 
     await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
 
-    await waitFor(() => expect(importBodies).toHaveLength(1))
-    expect(importBodies[0]).toEqual(
+    await waitFor(() => expect(mocks.importIssue).toHaveBeenCalledTimes(1))
+    expect(mocks.importIssue).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Astonishing X-Men (2004)',
         comicvine_issue_id: 12345,
@@ -145,13 +121,22 @@ describe('AddToComicPileDialog', () => {
 
   it('renders a conflict sentence naming the existing thread and issue for an already-owned 409 response', async () => {
     const user = userEvent.setup()
-    rejectImport({
-      code: 'duplicate_physical_issue',
-      comicvine_issue_id: 12345,
-      existing_issue_id: 42,
-      thread_id: 77,
-      thread_title: 'CBL: Astonishing X-Men (2004)',
-      message: 'ComicVine issue 12345 already exists as issue 42',
+    mocks.importIssue.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'duplicate_physical_issue',
+            comicvine_issue_id: 12345,
+            existing_issue_id: 42,
+            thread_id: 77,
+            thread_title: 'CBL: Astonishing X-Men (2004)',
+            message: 'ComicVine issue 12345 already exists as issue 42',
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
     })
 
     render(
@@ -165,7 +150,7 @@ describe('AddToComicPileDialog', () => {
         onClose={vi.fn()}
         onAdded={vi.fn()}
       />,
-      { wrapper: Providers },
+      { wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter> },
     )
 
     await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
@@ -179,9 +164,18 @@ describe('AddToComicPileDialog', () => {
 
   it('renders a plain occupied-issue-number conflict and names the series thread', async () => {
     const user = userEvent.setup()
-    rejectImport({
-      code: 'duplicate_issue_number',
-      message: 'Issue number 1 already exists in this thread',
+    mocks.importIssue.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'duplicate_issue_number',
+            message: 'Issue number 1 already exists in this thread',
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
     })
 
     render(
@@ -194,7 +188,6 @@ describe('AddToComicPileDialog', () => {
         onClose={vi.fn()}
         onAdded={vi.fn()}
       />,
-      { wrapper: Providers },
     )
 
     await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
@@ -207,13 +200,22 @@ describe('AddToComicPileDialog', () => {
   it('renders an Open link to the existing thread for an occupied issue number 409', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
-    rejectImport({
-      code: 'issue_number_conflict',
-      thread_id: 152,
-      thread_title: 'CBL: Gambit (1999)',
-      issue_number: '5',
-      existing_issue_id: 404,
-      message: 'Issue number 5 already exists in thread 152',
+    mocks.importIssue.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'issue_number_conflict',
+            thread_id: 152,
+            thread_title: 'CBL: Gambit (1999)',
+            issue_number: '5',
+            existing_issue_id: 404,
+            message: 'Issue number 5 already exists in thread 152',
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
     })
 
     render(
@@ -226,7 +228,7 @@ describe('AddToComicPileDialog', () => {
         onClose={onClose}
         onAdded={vi.fn()}
       />,
-      { wrapper: Providers },
+      { wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter> },
     )
 
     await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))

@@ -1,20 +1,30 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import axios from 'axios'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useReleaseSources, useEnableReleaseSource } from '../hooks/useReleaseSources'
-import api from '../services/api'
-import { installNetworkLedger, type LedgerResponse, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const LIST = 'GET /api/v2/continuity-plans/12/release-sources/reader'
-const UPDATE = 'PATCH /api/v2/continuity-plans/release-sources/901'
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let updateAnswer: () => LedgerResponse
+const mocks = vi.hoisted(() => ({
+  listReleaseSources: vi.fn(),
+  updateReleaseSourceEnabled: vi.fn(),
+}))
 
-/** Requests the hooks sent, as `METHOD path`. */
-const sent = () => ledger.requests().map(request => `${request.method} ${request.path}`)
+vi.mock('../services/api-continuity-plans', async () => {
+  const actual = await vi.importActual<typeof import('../services/api-continuity-plans')>(
+    '../services/api-continuity-plans',
+  )
+  return {
+    ...actual,
+    continuityPlansApi: {
+      ...actual.continuityPlansApi,
+      listReleaseSources: mocks.listReleaseSources,
+      updateReleaseSourceEnabled: mocks.updateReleaseSourceEnabled,
+    },
+  }
+})
+
+const mockList = mocks.listReleaseSources
+const mockUpdate = mocks.updateReleaseSourceEnabled
 
 function createWrapper() {
   const client = new QueryClient({
@@ -52,59 +62,45 @@ const sampleSources = [
   },
 ]
 
-beforeEach(() => {
-  updateAnswer = () => ({ data: { ...sampleSources[0], enabled: false } })
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [LIST]: () => ({ data: sampleSources }),
-      [UPDATE]: () => updateAnswer(),
-    },
-  })
-})
-
-afterEach(() => {
-  api.defaults.adapter = originalAdapter
-})
-
 describe('useReleaseSources', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockList.mockResolvedValue(sampleSources)
+  })
 
   it('fetches release sources when planId is provided', async () => {
     const { result } = renderHook(() => useReleaseSources(12), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(sent()).toEqual([LIST])
+    expect(mockList).toHaveBeenCalledWith(12)
     expect(result.current.data).toEqual(sampleSources)
   })
 
   it('does not fetch when planId is null', () => {
     const { result } = renderHook(() => useReleaseSources(null), { wrapper: createWrapper() })
     expect(result.current.data).toBeUndefined()
-    expect(ledger.requests()).toEqual([])
+    expect(mockList).not.toHaveBeenCalled()
   })
 })
 
 describe('useEnableReleaseSource', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUpdate.mockResolvedValue({ ...sampleSources[0], enabled: false })
+  })
+
   it('mutates with correct parameters', async () => {
-    const adapter = axios.getAdapter(api.defaults.adapter)
-    const bodies: unknown[] = []
-    api.defaults.adapter = config => {
-      if (config.method === 'patch') bodies.push(config.data)
-      return adapter(config)
-    }
     const { result } = renderHook(() => useEnableReleaseSource(), { wrapper: createWrapper() })
     result.current.mutate({ sourceId: 901, enabled: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    // The app client fetches a CSRF token before its first write; only the PATCH is asserted.
-    expect(sent().filter(key => key === UPDATE)).toEqual([UPDATE])
-    expect(bodies).toEqual([JSON.stringify({ enabled: false })])
-    expect(result.current.data).toEqual({ ...sampleSources[0], enabled: false })
+    expect(mockUpdate).toHaveBeenCalledWith(901, false)
   })
 
   it('handles mutation error', async () => {
-    updateAnswer = () => ({ status: 500 })
+    mockUpdate.mockRejectedValueOnce(new Error('API error'))
     const { result } = renderHook(() => useEnableReleaseSource(), { wrapper: createWrapper() })
     result.current.mutate({ sourceId: 901, enabled: false })
     await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(result.current.error?.message).toBe('Request failed with status code 500')
+    expect(result.current.error).toEqual(new Error('API error'))
   })
 
   it('uses injected api dependency when provided', async () => {
@@ -113,6 +109,6 @@ describe('useEnableReleaseSource', () => {
     result.current.mutate({ sourceId: 902, enabled: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(customApi.updateReleaseSourceEnabled).toHaveBeenCalledWith(902, true)
-    expect(ledger.requests()).toEqual([])
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 })

@@ -1,13 +1,37 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
-import { installReadingListTransport, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
-let transport: ReadingListTransport
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  delete: vi.fn(),
+  searchIssues: vi.fn(),
+  apply: vi.fn(),
+  exportXml: vi.fn(),
+}))
+
+vi.mock('../services/api-custom-cbl', async () => {
+  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
+    '../services/api-custom-cbl',
+  )
+  return { ...actual, customCBLApi: mocks }
+})
+
+const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
+
+vi.mock('../services/api-cbl-sources', async () => {
+  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
+    '../services/api-cbl-sources',
+  )
+  return { ...actual, cblSourcesApi: cblMocks }
+})
 
 function renderCanonicalBuilder() {
   const client = new QueryClient({
@@ -34,37 +58,28 @@ describe('canonical Custom CBL deletion accessibility', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     fetchCards.mockResolvedValue([])
-    transport = installReadingListTransport({
-      'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
-      // The builder reads the saved reader projection for position/eligibility (#6737).
-      'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
-      'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
-      'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
-    })
+    mocks.get.mockResolvedValue(existingList)
+    mocks.searchIssues.mockResolvedValue([])
+    cblMocks.discover.mockResolvedValue([])
+    cblMocks.preview.mockResolvedValue(null)
   })
-
-  afterEach(() => {
-    const unhandled = transport.ledger.unhandled()
-    transport.restore()
-    expect(unhandled).toEqual([])
-  })
-
-  const deletes = () => transport.calls('DELETE /api/v2/reading-lists/9')
-  const listReads = () => transport.calls('GET /api/v2/reading-lists')
 
   it('keeps pending deletion focused and undismissable, then restores focus after success', async () => {
     let finishDelete: (() => void) | undefined
     let finishListRefresh: (() => void) | undefined
-    transport.handlers['GET /api/v2/reading-lists'] = () => {
-      if (listReads().length === 1) return { data: [listSummary(existingList)] }
-      // The post-delete refresh stays in flight until the test settles it.
-      return new Promise(resolve => {
-        finishListRefresh = () => resolve({ data: [] })
-      })
-    }
-    transport.handlers['DELETE /api/v2/reading-lists/9'] = () => new Promise(resolve => {
-      finishDelete = () => resolve({ status: 204 })
-    })
+    mocks.list.mockResolvedValueOnce([{
+      id: existingList.id,
+      name: existingList.name,
+      description: existingList.description,
+      mode: existingList.mode,
+      issue_count: existingList.issue_count,
+      updated_at: existingList.updated_at,
+    }]).mockImplementation(() => new Promise((resolve) => {
+      finishListRefresh = () => resolve([])
+    }))
+    mocks.delete.mockImplementation(() => new Promise<void>((resolve) => {
+      finishDelete = resolve
+    }))
 
     renderCanonicalBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -74,7 +89,7 @@ describe('canonical Custom CBL deletion accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete custom CBL' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom CBL' }))
-    await waitFor(() => expect(deletes()).toHaveLength(1))
+    await waitFor(() => expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(9))
 
     await waitFor(() => {
       expect(dialog).toHaveFocus()
@@ -83,13 +98,13 @@ describe('canonical Custom CBL deletion accessibility', () => {
     })
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(dialog).toBeInTheDocument()
-    expect(deletes()).toHaveLength(1)
+    expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(9)
 
     await act(async () => {
       finishDelete?.()
     })
     // The mutation remains pending while the authoritative list cache refreshes.
-    await waitFor(() => expect(listReads()).toHaveLength(2))
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2))
     expect(dialog).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Close modal' })).toBeDisabled()
 
@@ -102,13 +117,17 @@ describe('canonical Custom CBL deletion accessibility', () => {
   })
 
   it('turns a delete authority conflict into a reachable relink link', async () => {
-    transport.handlers['GET /api/v2/reading-lists'] = () => ({ data: [listSummary(existingList)] })
-    transport.handlers['DELETE /api/v2/reading-lists/9'] = () => ({
-      status: 409,
-      data: {
-        detail: 'Reading List is authoritative for Reading Plan "Ultimate Universe" (#10000019). Relink that plan before deleting the list; nothing was changed.',
-      },
-    })
+    mocks.list.mockResolvedValue([{
+      id: existingList.id,
+      name: existingList.name,
+      description: existingList.description,
+      mode: existingList.mode,
+      issue_count: existingList.issue_count,
+      updated_at: existingList.updated_at,
+    }])
+    mocks.delete.mockRejectedValue(new Error(
+      'Reading List is authoritative for Reading Plan "Ultimate Universe" (#10000019). Relink that plan before deleting the list; nothing was changed.',
+    ))
 
     renderCanonicalBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -118,7 +137,7 @@ describe('canonical Custom CBL deletion accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete custom CBL' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom CBL' }))
-    await waitFor(() => expect(deletes()).toHaveLength(1))
+    await waitFor(() => expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(9))
 
     const link = await within(dialog).findByRole('link', { name: 'Open Reading Plan #10000019' })
     expect(link).toHaveAttribute('href', '/continuity-plans/10000019?relink=1')

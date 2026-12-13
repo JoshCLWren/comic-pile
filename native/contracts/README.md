@@ -34,7 +34,7 @@ API version is a wire-contract version, not an implementation language. Retained
 
 ## Domain and historical artifacts
 
-- `issue-v2.openapi.json` and `preferences-v1.openapi.json` are domain contract artifacts with their own Rust drift tests. The bug-report v1 contract was deleted when #5956 retired its aliases.
+- `issue-v2.openapi.json`, `bug-reports-v1.openapi.json`, and `preferences-v1.openapi.json` are domain contract artifacts with their own Rust drift tests.
 - `roll-bootstrap-v1.openapi.json` is a frozen historical schema from the retired Python bootstrap operation. It is provenance, not a live oracle.
 - The retired Python endpoint-oracle scripts/tests and SQL transcript are historical evidence only. Current verification uses Rust contract tests, Node route/generator tests, and DB-backed HTTP tests.
 

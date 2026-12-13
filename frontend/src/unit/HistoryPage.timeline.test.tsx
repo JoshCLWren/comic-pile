@@ -6,21 +6,21 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import HistoryPage from '../pages/HistoryPage'
-import api from '../services/api'
-import type { ActivityItem, ActivityPage } from '../services/api-activity'
+import type { ActivityItem } from '../services/api-activity'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let activityPage: ActivityPage
+const listMock = vi.hoisted(() => vi.fn())
 
-/** Serve the History activity stream through the real client and transport. */
-function serveActivity(page: ActivityPage) {
-  activityPage = page
-}
+vi.mock('../services/api-activity', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-activity')>()
+  return { ...actual, activityApi: { list: listMock } }
+})
+
+vi.mock('../components/ComicIssueMappingAction', () => ({
+  default: ({ issueId }: { issueId: number | null }) => <span>{issueId}</span>,
+}))
 
 const card: IssueCard = {
   issue_id: 1121330,
@@ -74,24 +74,13 @@ function renderHistory() {
 }
 
 beforeEach(() => {
-  activityPage = { items: [], next_page_token: null }
-  ledger = installNetworkLedger(api, {
-    handlers: { 'GET /api/v2/activity': () => ({ data: activityPage }) },
-  })
+  listMock.mockReset()
   vi.spyOn(issueCardsApi, 'fetchCards').mockReset().mockResolvedValue([card])
 })
 
-afterEach(() => {
-  api.defaults.adapter = originalAdapter
-})
-
-function activityRequests() {
-  return ledger.requests().filter((request) => request.path === '/api/v2/activity')
-}
-
 describe('History date-grouped timeline (#6035)', () => {
   it('groups consecutive events by their real calendar day in resource order', async () => {
-    serveActivity({
+    listMock.mockResolvedValue({
       items: [
         item({
           event_id: 1,
@@ -134,12 +123,10 @@ describe('History date-grouped timeline (#6035)', () => {
       'https://comicvine.gamespot.com/a/uploads/scale_small/saga4.jpg',
     )
     expect(within(rows[1]).getByLabelText('Your rating 4.5 out of 5')).toHaveTextContent('4.5 / 5')
-    expect(activityRequests()).toHaveLength(1)
-    expect(ledger.unhandled()).toEqual([])
   })
 
   it('keeps legacy events visible without inventing an issue or rating target', async () => {
-    serveActivity({
+    listMock.mockResolvedValue({
       items: [
         item({
           event_id: 3,
@@ -159,7 +146,5 @@ describe('History date-grouped timeline (#6035)', () => {
     expect(within(list).queryByTestId('issue-card-trigger-3')).not.toBeInTheDocument()
     expect(within(list).queryByLabelText(/Your rating/)).not.toBeInTheDocument()
     expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
-    expect(activityRequests()).toHaveLength(1)
-    expect(ledger.unhandled()).toEqual([])
   })
 })

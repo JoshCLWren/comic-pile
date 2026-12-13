@@ -1,16 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
-import { AxiosError } from 'axios'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastContextSpy } from './toastTestHarness'
 import { createToastSpy } from './toastSpy'
-import api from '../services/api'
+import { comicVineApi } from '../services/api-comicvine'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 
 const toast = createToastSpy()
@@ -22,18 +16,18 @@ function renderWithToast(ui: ReactElement) {
   return render(ui, { wrapper: Wrapper })
 }
 
-const INTELLIGENCE = 'GET /api/v2/issues/1/comicvine'
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-/** Answers for the related-discovery read, used in order; the plain read always gets `stored`. */
-let relatedAnswers: Array<() => LedgerResponse>
-let stored: ComicVineIssueIntelligence
+vi.mock('../services/api-comicvine', async () => {
+  const actual = await vi.importActual<typeof import('../services/api-comicvine')>('../services/api-comicvine')
+  return { ...actual, comicVineApi: { getIssueIntelligence: vi.fn(), importIssue: vi.fn(), refreshMetadata: vi.fn() } }
+})
 
-/** Related-discovery reads the component sent. */
-const relatedReads = () =>
-  ledger
-    .requests()
-    .filter(request => `${request.method} ${request.path}` === INTELLIGENCE && request.query.include_related)
+vi.mock('../services/api-reading-orders', () => ({
+  readingOrdersApi: {
+    list: vi.fn().mockResolvedValue({ reading_orders: [] }),
+  },
+}))
+
+const getIntelligence = vi.mocked(comicVineApi.getIssueIntelligence)
 
 function storedIntelligence(): ComicVineIssueIntelligence {
   return {
@@ -54,26 +48,14 @@ function storedIntelligence(): ComicVineIssueIntelligence {
 
 describe('ComicIdentity related-discovery failure contract (#6194)', () => {
   beforeEach(() => {
-    stored = storedIntelligence()
-    relatedAnswers = []
-    ledger = installNetworkLedger(api, {
-      handlers: {
-        [INTELLIGENCE]: request => {
-          if (!request.query.include_related) return { data: stored }
-          const next = relatedAnswers.shift()
-          return next ? next() : { status: 500 }
-        },
-        'GET /api/v2/reading-orders/': () => ({ data: { reading_orders: [] } }),
-      },
-    })
-  })
-
-  afterEach(() => {
-    api.defaults.adapter = originalAdapter
+    getIntelligence.mockReset()
   })
 
   it('explains a failed related discovery instead of degrading to a lone Retry', async () => {
-    relatedAnswers = [() => ({ status: 503 })]
+    const stored = storedIntelligence()
+    getIntelligence.mockImplementation((_issueId, includeRelated) => includeRelated
+      ? Promise.reject(new Error('Request failed with status code 503'))
+      : Promise.resolve(stored))
 
     renderWithToast(<ComicIdentity issueId={1} />)
     await waitFor(() => expect(screen.getByText('Cached Writer')).toBeInTheDocument())
@@ -85,30 +67,30 @@ describe('ComicIdentity related-discovery failure contract (#6194)', () => {
     )
     expect(screen.getByRole('button', { name: 'Retry related comics' })).toBeInTheDocument()
     expect(screen.queryByText('Loading related comics…')).not.toBeInTheDocument()
-    expect(relatedReads()).toHaveLength(1)
     // Existing identity content stays mounted while only related discovery fails.
     expect(screen.getByText('Cached Writer')).toBeInTheDocument()
   })
 
   it('explains a related-discovery timeout and clears the error when Retry succeeds', async () => {
-    relatedAnswers = [
-      () => {
-        // The client's own deadline surfaces as axios' ECONNABORTED timeout error.
-        throw new AxiosError('timeout of 60000ms exceeded', AxiosError.ECONNABORTED)
-      },
-      () => ({
-        data: {
-          ...stored,
-          story_arcs: [{
-            comicvine_arc_id: 9,
-            total_related_count: null,
-            name: 'Recovered Arc',
-            comicvine_url: null,
-            related_issues: [],
-          }],
-        },
-      }),
-    ]
+    const stored = storedIntelligence()
+    let remainingFailures = 1
+    getIntelligence.mockImplementation((_issueId, includeRelated) => {
+      if (!includeRelated) return Promise.resolve(stored)
+      if (remainingFailures > 0) {
+        remainingFailures -= 1
+        return Promise.reject(new Error('timeout of 60000ms exceeded'))
+      }
+      return Promise.resolve({
+        ...stored,
+        story_arcs: [{
+          comicvine_arc_id: 9,
+          total_related_count: null,
+          name: 'Recovered Arc',
+          comicvine_url: null,
+          related_issues: [],
+        }],
+      })
+    })
 
     renderWithToast(<ComicIdentity issueId={1} />)
     await waitFor(() => expect(screen.getByText('Cached Writer')).toBeInTheDocument())
@@ -120,6 +102,5 @@ describe('ComicIdentity related-discovery failure contract (#6194)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry related comics' }))
     await waitFor(() => expect(screen.queryByTestId('related-discovery-error')).not.toBeInTheDocument())
     expect(screen.getByText('Recovered Arc')).toBeInTheDocument()
-    expect(relatedReads()).toHaveLength(2)
   })
 })

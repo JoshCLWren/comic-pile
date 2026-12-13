@@ -1,18 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { AxiosAdapter } from 'axios'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DuplicateReconciliationPage from '../pages/DuplicateReconciliationPage'
 import { issueDuplicateReconciliationApi } from '../services/api-issue-duplicate-reconciliation'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import api from '../services/api'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
 import type {
   DuplicateCandidateGroup,
   DuplicateDetectionResponse,
@@ -22,45 +15,19 @@ import type {
   ReconcileUndoResponse,
 } from '../types'
 
-const DETECT = 'GET /api/v2/issue-duplicate-reconciliation/detect'
-const PREVIEW = 'POST /api/v2/issue-duplicate-reconciliation/preview'
-const APPLY = 'POST /api/v2/issue-duplicate-reconciliation/apply'
-const UNDO = 'POST /api/v2/issue-duplicate-reconciliation/undo'
-const WRITE_BY_URL = new Map([
-  ['/v2/issue-duplicate-reconciliation/preview', PREVIEW],
-  ['/v2/issue-duplicate-reconciliation/apply', APPLY],
-  ['/v2/issue-duplicate-reconciliation/undo', UNDO],
-])
+vi.mock('../services/api-issue-duplicate-reconciliation', () => ({
+  issueDuplicateReconciliationApi: {
+    detect: vi.fn(),
+    preview: vi.fn(),
+    apply: vi.fn(),
+    undo: vi.fn(),
+  },
+}))
 
-/**
- * The real reconciliation client runs against a network ledger. Each route
- * answers from a queue of one-shot replies, then from its standing reply.
- */
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let standing: Map<string, LedgerResponse>
-let queued: Map<string, LedgerResponse[]>
-let writes: Array<{ route: string; body: unknown }>
-
-function reply(route: string): LedgerResponse {
-  return queued.get(route)?.shift() ?? standing.get(route) ?? { status: 500, data: {} }
-}
-
-function serve(route: string, response: LedgerResponse) {
-  standing.set(route, response)
-}
-
-function serveOnce(route: string, response: LedgerResponse) {
-  queued.set(route, [...(queued.get(route) ?? []), response])
-}
-
-function bodiesSent(route: string): unknown[] {
-  return writes.filter((write) => write.route === route).map((write) => write.body)
-}
-
-function detectCalls(): number {
-  return ledger.requests().filter((request) => `${request.method} ${request.path}` === DETECT).length
-}
+const detect = vi.mocked(issueDuplicateReconciliationApi.detect)
+const preview = vi.mocked(issueDuplicateReconciliationApi.preview)
+const apply = vi.mocked(issueDuplicateReconciliationApi.apply)
+const undo = vi.mocked(issueDuplicateReconciliationApi.undo)
 
 function evidence(overrides: Partial<DuplicateIssueEvidence> = {}): DuplicateIssueEvidence {
   return {
@@ -152,49 +119,23 @@ function undoResponse(overrides: Partial<ReconcileUndoResponse> = {}): Reconcile
 }
 
 async function renderWithGroup(candidateGroup = group()) {
-  serve(DETECT, { data: detections([candidateGroup]) })
+  detect.mockResolvedValue(detections([candidateGroup]))
   render(<DuplicateReconciliationPage />)
   await screen.findByText(candidateGroup.reason)
   await userEvent.click(screen.getByText(candidateGroup.reason))
 }
 
 beforeEach(() => {
-  standing = new Map([
-    [DETECT, { data: detections([]) }],
-    [PREVIEW, { data: previewResponse() }],
-    [APPLY, { data: applyResponse() }],
-    [UNDO, { data: undoResponse() }],
-  ])
-  queued = new Map()
-  writes = []
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [DETECT]: () => reply(DETECT),
-      [PREVIEW]: () => reply(PREVIEW),
-      [APPLY]: () => reply(APPLY),
-      [UNDO]: () => reply(UNDO),
-    },
-  })
-  // SAFETY: installNetworkLedger always installs an axios adapter function.
-  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
-  api.defaults.adapter = (config) => {
-    const route = config.method === 'post' ? WRITE_BY_URL.get(String(config.url)) : undefined
-    if (route) writes.push({ route, body: JSON.parse(String(config.data)) })
-    return ledgerAdapter(config)
-  }
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
-  vi.restoreAllMocks()
-  queryClient.clear()
+  vi.clearAllMocks()
+  detect.mockResolvedValue(detections([]))
+  preview.mockResolvedValue(previewResponse())
+  apply.mockResolvedValue(applyResponse())
+  undo.mockResolvedValue(undoResponse())
 })
 
 describe('DuplicateReconciliationPage', () => {
   it('shows a loading state while detections are pending', () => {
-    // A detection request that never settles keeps the page loading.
-    vi.spyOn(issueDuplicateReconciliationApi, 'detect').mockReturnValue(new Promise(() => undefined))
+    detect.mockReturnValue(new Promise(() => undefined))
 
     render(<DuplicateReconciliationPage />)
 
@@ -202,7 +143,7 @@ describe('DuplicateReconciliationPage', () => {
   })
 
   it('reports a detection load failure', async () => {
-    serve(DETECT, { status: 503, data: { detail: 'detections unavailable' } })
+    detect.mockRejectedValue(new Error('detections unavailable'))
 
     render(<DuplicateReconciliationPage />)
 
@@ -222,7 +163,7 @@ describe('DuplicateReconciliationPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
 
-    await waitFor(() => expect(detectCalls()).toBe(2))
+    await waitFor(() => expect(detect).toHaveBeenCalledTimes(2))
   })
 
   it('shows identity, volume, ratings, read events and memberships with labels', async () => {
@@ -277,9 +218,11 @@ describe('DuplicateReconciliationPage', () => {
     expect(await screen.findByText('Artificial suppression timestamp excluded')).toBeInTheDocument()
     expect(screen.getByText('Link the verified provider mapping')).toBeInTheDocument()
     expect(screen.getByText('Move a conflicting genuine rating')).toBeInTheDocument()
-    expect(bodiesSent(PREVIEW)).toEqual([
-      { canonical_issue_id: 10, duplicate_issue_ids: [11], decisions: {} },
-    ])
+    expect(preview).toHaveBeenCalledWith({
+      canonical_issue_id: 10,
+      duplicate_issue_ids: [11],
+      decisions: {},
+    })
   })
 
   it('offers a reversible safe-link versus keep-distinct choice, applies and undoes', async () => {
@@ -288,8 +231,8 @@ describe('DuplicateReconciliationPage', () => {
     await screen.findByText('Move a conflicting genuine rating')
 
     await userEvent.click(screen.getByRole('button', { name: 'Keep distinct' }))
-    await waitFor(() => expect(bodiesSent(PREVIEW)).toHaveLength(2))
-    expect(bodiesSent(PREVIEW).at(-1)).toEqual({
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(2))
+    expect(preview).toHaveBeenLastCalledWith({
       canonical_issue_id: 10,
       duplicate_issue_ids: [11],
       decisions: { 'cross_volume:11': 'keep_distinct' },
@@ -300,8 +243,8 @@ describe('DuplicateReconciliationPage', () => {
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Safe link (merge)' }))
-    await waitFor(() => expect(bodiesSent(PREVIEW)).toHaveLength(3))
-    expect(bodiesSent(PREVIEW).at(-1)).toEqual({
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
+    expect(preview).toHaveBeenLastCalledWith({
       canonical_issue_id: 10,
       duplicate_issue_ids: [11],
       decisions: { 'cross_volume:11': 'merge' },
@@ -309,25 +252,23 @@ describe('DuplicateReconciliationPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Apply reconciliation' }))
     expect(await screen.findByText('Reconciled. Undo ID: 55')).toBeInTheDocument()
-    expect(bodiesSent(APPLY)).toEqual([
-      {
-        canonical_issue_id: 10,
-        duplicate_issue_ids: [11],
-        decisions: { 'cross_volume:11': 'merge' },
-        preview_token: 'token-1',
-      },
-    ])
+    expect(apply).toHaveBeenCalledWith({
+      canonical_issue_id: 10,
+      duplicate_issue_ids: [11],
+      decisions: { 'cross_volume:11': 'merge' },
+      preview_token: 'token-1',
+    })
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo #55' }))
     expect(await screen.findByText('Undid reconciliation 55')).toBeInTheDocument()
-    expect(bodiesSent(UNDO)).toEqual([{ reconciliation_id: 55 }])
+    expect(undo).toHaveBeenCalledWith({ reconciliation_id: 55 })
   })
 
   it('keeps Undo available when the applied group disappears from detections', async () => {
     await renderWithGroup()
     await userEvent.click(screen.getByRole('button', { name: 'Preview resolution' }))
     await screen.findByText('Move a conflicting genuine rating')
-    serve(DETECT, { data: detections([]) })
+    detect.mockResolvedValue(detections([]))
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
     await waitFor(() => expect(screen.getByText('No duplicate groups detected.')).toBeInTheDocument())
 
@@ -339,7 +280,7 @@ describe('DuplicateReconciliationPage', () => {
 
   it('explains why Apply is disabled and keeps choices reversible when a preview is not applicable', async () => {
     await renderWithGroup()
-    serve(PREVIEW, { data: previewResponse({ can_apply: false }) })
+    preview.mockResolvedValue(previewResponse({ can_apply: false }))
 
     await userEvent.click(screen.getByRole('button', { name: 'Preview resolution' }))
 
@@ -353,37 +294,38 @@ describe('DuplicateReconciliationPage', () => {
 
   it('surfaces preview, apply and undo failures without losing the decision surface', async () => {
     await renderWithGroup()
-    serveOnce(PREVIEW, { status: 500, data: {} })
+    preview.mockRejectedValueOnce(new Error('preview failed'))
 
     await userEvent.click(screen.getByRole('button', { name: 'Preview resolution' }))
-    expect(await screen.findByText('Request failed with status code 500')).toBeInTheDocument()
+    expect(await screen.findByText('preview failed')).toBeInTheDocument()
 
+    preview.mockResolvedValue(previewResponse())
     await userEvent.click(screen.getByRole('button', { name: 'Preview resolution' }))
     await screen.findByText('Move a conflicting genuine rating')
-    serveOnce(APPLY, { status: 409, data: {} })
+    apply.mockRejectedValueOnce(new Error('apply failed'))
 
     await userEvent.click(screen.getByRole('button', { name: 'Apply reconciliation' }))
-    expect(await screen.findByText('Request failed with status code 409')).toBeInTheDocument()
+    expect(await screen.findByText('apply failed')).toBeInTheDocument()
     expect(screen.getByText('Move a conflicting genuine rating')).toBeInTheDocument()
 
-    serve(APPLY, { data: applyResponse({ undo_snapshot_id: 77 }) })
+    apply.mockResolvedValue(applyResponse({ undo_snapshot_id: 77 }))
     await userEvent.click(screen.getByRole('button', { name: 'Apply reconciliation' }))
     expect(await screen.findByRole('button', { name: 'Undo #77' })).toBeInTheDocument()
 
-    serveOnce(UNDO, { status: 503, data: {} })
+    undo.mockRejectedValueOnce(new Error('undo failed'))
     await userEvent.click(screen.getByRole('button', { name: 'Undo #77' }))
-    expect(await screen.findByText('Request failed with status code 503')).toBeInTheDocument()
+    expect(await screen.findByText('undo failed')).toBeInTheDocument()
   })
 
   it('handles non-Error rejections and an apply without an undo snapshot', async () => {
     await renderWithGroup()
-    // Axios always rejects with an Error, so a non-Error rejection needs a spy.
-    vi.spyOn(issueDuplicateReconciliationApi, 'preview').mockRejectedValueOnce('preview offline')
+    preview.mockRejectedValueOnce('preview offline')
 
     await userEvent.click(screen.getByRole('button', { name: 'Preview resolution' }))
     expect(await screen.findByText('Preview failed')).toBeInTheDocument()
 
-    serveOnce(APPLY, { data: applyResponse({ undo_snapshot_id: null }) })
+    preview.mockResolvedValue(previewResponse())
+    apply.mockResolvedValueOnce(applyResponse({ undo_snapshot_id: null }))
     await userEvent.click(screen.getByRole('button', { name: 'Preview resolution' }))
     await screen.findByText('Move a conflicting genuine rating')
     await userEvent.click(screen.getByRole('button', { name: 'Apply reconciliation' }))
@@ -397,9 +339,9 @@ describe('DuplicateReconciliationPage', () => {
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
     const reset = vi.spyOn(queryClient, 'resetQueries').mockResolvedValue()
     try {
-      serveOnce(APPLY, { status: 409, data: {} })
+      apply.mockRejectedValueOnce(new Error('apply failed'))
       await userEvent.click(screen.getByRole('button', { name: 'Apply reconciliation' }))
-      expect(await screen.findByText('Request failed with status code 409')).toBeInTheDocument()
+      expect(await screen.findByText('apply failed')).toBeInTheDocument()
       expect(invalidate).not.toHaveBeenCalled()
       expect(reset).not.toHaveBeenCalled()
 
@@ -419,9 +361,9 @@ describe('DuplicateReconciliationPage', () => {
 
       invalidate.mockClear()
       reset.mockClear()
-      serveOnce(UNDO, { status: 503, data: {} })
+      undo.mockRejectedValueOnce(new Error('undo failed'))
       await userEvent.click(screen.getByRole('button', { name: 'Undo #55' }))
-      expect(await screen.findByText('Request failed with status code 503')).toBeInTheDocument()
+      expect(await screen.findByText('undo failed')).toBeInTheDocument()
       expect(invalidate).not.toHaveBeenCalled()
       expect(reset).not.toHaveBeenCalled()
 
