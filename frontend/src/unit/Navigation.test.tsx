@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { expect, test, beforeEach, vi } from 'vitest'
+import { expect, test, afterEach, beforeEach, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
+import type { AxiosAdapter } from 'axios'
 import { AuthProvider } from '../App'
 import Navigation from '../components/Navigation'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
@@ -10,6 +11,13 @@ import type { ReactElement, ReactNode } from 'react'
 import { createToastSpy } from './toastSpy'
 import { ToastContextSpy } from './toastTestHarness'
 import { createRouterHarness } from './routerTestHarness'
+import api, { getAccessToken, setAccessToken } from '../services/api'
+import type { ApiRequestConfig } from '../services/httpClient'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 
 const toast = createToastSpy()
 
@@ -23,25 +31,22 @@ function renderWithToast(ui: ReactElement) {
 
 
 
-const mockApiGet = vi.fn()
-const mockApiPost = vi.fn()
-const mockSetAccessToken = vi.fn()
-const mockClearAccessToken = vi.fn()
-const mockGetAccessToken = vi.fn(() => 'test-token')
+const ME = 'GET /api/v2/auth/me'
+const LOGOUT = 'POST /api/v2/auth/logout'
+const testUser = { username: 'testuser', email: 'test@test.com' }
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+/** Answers for successive `/auth/me` reads; the last one repeats. */
+let meAnswers: LedgerResponse[]
+let logoutAnswer: LedgerResponse
 
-vi.mock('../services/api', () => {
-  return {
-    default: {
-      get: (...args: Parameters<typeof mockApiGet>) => mockApiGet(...args),
-      post: (...args: Parameters<typeof mockApiPost>) => mockApiPost(...args),
-    },
-    setAccessToken: (...args: Parameters<typeof mockSetAccessToken>) => mockSetAccessToken(...args),
-    clearAccessToken: (...args: Parameters<typeof mockClearAccessToken>) => mockClearAccessToken(...args),
-    getAccessToken: () => mockGetAccessToken(),
-    refreshSession: vi.fn(),
-    isSessionRefreshRejected: () => false,
-  }
-})
+function answerMe(...responses: LedgerResponse[]) {
+  meAnswers = responses
+}
+
+function failure(status: number): LedgerResponse {
+  return { status, data: { detail: `status ${status}` } }
+}
 
 beforeEach(() => {
   const width = 390
@@ -59,16 +64,26 @@ beforeEach(() => {
     return cast<MediaQueryList>({ matches: true, addListener: vi.fn(), removeListener: vi.fn() })
   })
   window.dispatchEvent(new Event('resize'))
-  mockApiGet.mockReset()
-  mockApiPost.mockReset()
-  mockSetAccessToken.mockReset()
-  mockClearAccessToken.mockReset()
+  setAccessToken('test-token')
+  meAnswers = [{ data: testUser }]
+  logoutAnswer = { status: 204 }
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      [ME]: () => (meAnswers.length > 1 ? meAnswers.shift() : meAnswers[0]),
+      [LOGOUT]: () => logoutAnswer,
+      'POST /api/v2/auth/refresh': () => failure(401),
+      'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'csrf' } }),
+    },
+  })
+})
+
+afterEach(() => {
+  expect(ledger.unhandled()).toEqual([])
+  api.defaults.adapter = originalAdapter
+  setAccessToken(null)
 })
 
 const renderWithAuth = (initialEntry = '/') => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-  mockSetAccessToken.mockImplementation(() => undefined)
-
   const { wrapper: RouterWrapper } = createRouterHarness([initialEntry]);
   return renderWithToast(
     <RouterWrapper>
@@ -84,7 +99,7 @@ const renderWithAuth = (initialEntry = '/') => {
 }
 
 const renderWithoutAuth = () => {
-  mockApiGet.mockRejectedValue(new Error('unauthenticated'))
+  answerMe(failure(401))
   const { wrapper: RouterWrapper } = createRouterHarness(['/']);
   return renderWithToast(
     <RouterWrapper>
@@ -195,7 +210,6 @@ test('does not render when not authenticated', async () => {
 })
 
 test('puts the mobile Sign out action inside More', async () => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
   renderWithAuth()
   const user = userEvent.setup()
 
@@ -205,9 +219,7 @@ test('puts the mobile Sign out action inside More', async () => {
 })
 
 test('shows loading and non-auth failure states and logs out gracefully', async () => {
-  mockApiGet.mockResolvedValueOnce({ username: 'user', email: 'user@example.com' })
-    .mockRejectedValueOnce(new Error('server unavailable'))
-    .mockRejectedValueOnce(new Error('server unavailable'))
+  answerMe({ data: { username: 'user', email: 'user@example.com' } }, failure(503))
   const { wrapper: RouterWrapper } = createRouterHarness(['/queue']);
   renderWithToast(
     <RouterWrapper>
@@ -222,14 +234,33 @@ test('shows loading and non-auth failure states and logs out gracefully', async 
   )
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /more pages/i }))
-  mockApiPost.mockRejectedValueOnce(new Error('logout unavailable'))
+  logoutAnswer = failure(503)
   await user.click(screen.getByRole('button', { name: /sign out/i }))
-  await waitFor(() => expect(mockClearAccessToken).toHaveBeenCalled())
+  await waitFor(() => expect(getAccessToken()).toBeNull())
+  expect(ledger.requests().filter(request => request.method === 'POST').map(request => request.path))
+    .toEqual(['/api/v2/auth/logout'])
 
 })
 
 test('does not make a redundant /auth/me call after AuthProvider resolves user', async () => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
+  const meRequests: Array<{
+    timeout: number | undefined
+    skipAuthRedirect: boolean | undefined
+    skipAuthRefresh: boolean | undefined
+  }> = []
+  // SAFETY: the ledger installs an axios adapter on the client it is given.
+  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
+  api.defaults.adapter = config => {
+    if (config.url === '/v2/auth/me') {
+      const requestConfig: ApiRequestConfig = config
+      meRequests.push({
+        timeout: requestConfig.timeout,
+        skipAuthRedirect: requestConfig.skipAuthRedirect,
+        skipAuthRefresh: requestConfig.skipAuthRefresh,
+      })
+    }
+    return ledgerAdapter(config)
+  }
   renderWithAuth()
   
   await waitFor(() => {
@@ -239,17 +270,14 @@ test('does not make a redundant /auth/me call after AuthProvider resolves user',
   // Navigation should not make its own /auth/me call; only AuthProvider does
   // AuthProvider also calls /v2/users/me/preferences via fetchAndApplyPersistedTheme,
   // so we count only the /v2/auth/me calls.
-  const authMeCalls = mockApiGet.mock.calls.filter(
-    (call) => call[0] === '/v2/auth/me',
-  )
+  const authMeCalls = ledger.requests().filter(request => `${request.method} ${request.path}` === ME)
   expect(authMeCalls).toHaveLength(1)
-  expect(mockApiGet).toHaveBeenCalledWith('/v2/auth/me', { skipAuthRedirect: true, skipAuthRefresh: true, timeout: 15000 })
+  expect(authMeCalls[0]?.authenticated).toBe(true)
+  expect(meRequests).toEqual([{ timeout: 15000, skipAuthRedirect: true, skipAuthRefresh: true }])
 })
 
 test('clears authentication when AuthProvider bootstrap returns unauthorized', async () => {
-  mockApiGet
-    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } })
-    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } })
+  answerMe(failure(401))
   const { wrapper: RouterWrapper } = createRouterHarness(['/']);
   renderWithToast(
     <RouterWrapper>
@@ -262,12 +290,12 @@ test('clears authentication when AuthProvider bootstrap returns unauthorized', a
       </AuthProvider>
     </RouterWrapper>,
   )
-  await waitFor(() => expect(mockClearAccessToken).toHaveBeenCalled())
+  await waitFor(() => expect(getAccessToken()).toBeNull())
 })
 
 test('falls back to an empty username when the user profile omits it', async () => {
   // L43 `setUsername(user.username || '')` — username falsy
-  mockApiGet.mockResolvedValue({ username: '', email: 'empty@test.com' })
+  answerMe({ data: { username: '', email: 'empty@test.com' } })
   const { wrapper: RouterWrapper2 } = createRouterHarness(['/']);
   renderWithToast(
     <RouterWrapper2>
