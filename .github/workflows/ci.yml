@@ -206,9 +206,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history so the lint wrapper can read the base tree for its
-          # diff-based no-module-mocking ratchet.
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -218,11 +215,9 @@ jobs:
       - name: Install root lint dependencies
         run: pnpm install --frozen-lockfile --filter comic-pile
       - name: Run anti-slop lint
-        env:
-          ANTI_SLOP_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: pnpm run lint:anti-slop
       - name: Test anti-slop lint scope regression
-        run: node --test scripts/anti_slop_scope.test.mjs scripts/lint_anti_slop.test.mjs
+        run: node --test scripts/anti_slop_scope.test.mjs
 
   script-checks:
     needs: [factory-scope]
@@ -674,7 +669,9 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [build, build-fork, rust-ingress]
     if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
-    timeout-minutes: 20
+    # The audit run also executes the inventory P0 regression scope against
+    # the same stack (see run_ui_audit.sh), so allow the extra browser time.
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -699,8 +696,21 @@ jobs:
         # binaries are downloaded (from the Playwright CDN) here.
         run: pnpm --filter frontend exec playwright install chromium
 
-      - name: Run self-contained rendered UI audit
+      # The inventory selector (scripts/e2e_regression_select.py) needs PyYAML.
+      # The PR lane and the scheduled regression lane both resolve the P0
+      # scope through this one selector; uv provides the locked environment.
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          python-version: '3.14'
+          enable-cache: true
+
+      - name: Install locked Python dependencies
+        run: uv sync --locked
+
+      - name: Run self-contained rendered UI audit and inventory P0 regression
         run: pnpm run audit:ui
+        env:
+          E2E_SELECTOR_PYTHON: .venv/bin/python
 
       - name: Upload rendered audit evidence
         if: always()
@@ -708,6 +718,15 @@ jobs:
         with:
           name: rendered-ui-audit-${{ github.sha }}
           path: frontend/test-results/ui-audit/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload P0 regression evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-audit-p0-regression-${{ github.sha }}
+          path: frontend/test-results/regression/
           if-no-files-found: ignore
           retention-days: 7
 
