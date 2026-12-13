@@ -83,7 +83,10 @@ until [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$AUDIT_B
 done
 echo "Native Rust Roll v2 ingress is ready."
 echo "Building frontend..."
-pnpm --filter frontend run build
+# This is a throwaway, test-only build; emit the devtools dice-playground
+# page so inventory specs that navigate to it can run against this stack.
+# Production builds never set BUILD_DICE_PLAYGROUND and never ship it.
+BUILD_DICE_PLAYGROUND=1 pnpm --filter frontend run build
 
 echo "Running rendered Chromium UI audit..."
 BASE_URL="$AUDIT_BASE_URL" \
@@ -91,4 +94,23 @@ BASE_URL="$AUDIT_BASE_URL" \
     --config=playwright.audit.config.ts \
     --workers=1
 
+echo "Running inventory P0 regression specs against the audit stack..."
+# One selector drives both this PR lane and the scheduled regression lane:
+# scripts/e2e-regression.mjs resolves the P0 scope through
+# scripts/e2e_regression_select.py (the same selector the nightly lane uses)
+# and writes the shared selection artifact to
+# frontend/test-results/regression/selection.json.
+SELECTOR_PYTHON="${E2E_SELECTOR_PYTHON:-}"
+if [ -z "$SELECTOR_PYTHON" ]; then
+  if [ -x "$ROOT_DIR/.venv/bin/python" ]; then
+    SELECTOR_PYTHON="$ROOT_DIR/.venv/bin/python"
+  else
+    SELECTOR_PYTHON="python3"
+  fi
+fi
+BASE_URL="$AUDIT_BASE_URL" \
+E2E_SELECTOR_PYTHON="$SELECTOR_PYTHON" \
+  node "$ROOT_DIR/frontend/scripts/e2e-regression.mjs" --scope p0 --skip-build
+
 echo "Rendered UI audit completed. Evidence: frontend/test-results/ui-audit/"
+echo "P0 regression evidence: frontend/test-results/regression/"

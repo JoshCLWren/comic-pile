@@ -116,3 +116,21 @@ export function getDefaultCollapsedForWidth(width: number): boolean {
 export function getDefaultCollapsed(): boolean {
   return matchMediaMatches(TABLET_QUERY)
 }
+
+/** Width and height of the visible viewport in CSS pixels. */
+export interface ViewportSize {
+  width: number
+  height: number
+}
+
+/**
+ * Size of the visible viewport, preferring `visualViewport` so a pinch-zoomed
+ * mobile viewport is measured as the user sees it. Geometry for positioning
+ * floating surfaces; responsive layout choices still go through the hooks above.
+ */
+export function getVisibleViewportSize(): ViewportSize {
+  return {
+    width: window.visualViewport?.width ?? window.innerWidth,
+    height: window.visualViewport?.height ?? window.innerHeight,
+  }
+}

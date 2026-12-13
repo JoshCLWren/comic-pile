@@ -61,6 +61,10 @@ services:
       RUST_ROLL_DATABASE_URL: postgresql://postgres:postgres@postgres-test:5432/comic_pile_test
       RUST_ROLL_JWT_SECRET: test-secret-key-for-testing-only
       RUST_ROLL_ENV: development
+      # Browser fixture traffic registers users and mutates fixtures at test
+      # speed; disable native in-process auth throttling and pass through the
+      # CSRF middleware exactly as the e2e backend contract requires.
+      TEST_ENVIRONMENT: "true"
       RUST_ROLL_BIND: 127.0.0.1:8010
     network_mode: "service:api-test"
     depends_on:
