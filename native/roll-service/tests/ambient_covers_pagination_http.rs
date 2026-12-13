@@ -14,6 +14,8 @@ use std::collections::HashSet;
 
 const SHARED_COVER: &str = "https://img.test/shared.jpg";
 
+type Page = (Vec<(i64, String)>, Option<String>);
+
 fn references(body: &Value) -> Vec<(i64, String)> {
     body["references"]
         .as_array()
@@ -166,7 +168,7 @@ async fn seeded_traversal_is_distinct_paged_stable_and_owner_scoped() {
     let mut seen_ids: HashSet<i64> = HashSet::new();
     let mut seen_urls: HashSet<String> = HashSet::new();
     let mut sequence: Vec<i64> = Vec::new();
-    let mut pages: Vec<(Vec<(i64, String)>, Option<String>)> = Vec::new();
+    let mut pages: Vec<Page> = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
         let (status, body) = page(&state, &token, &csrf, 16, 7, cursor.as_deref()).await;
