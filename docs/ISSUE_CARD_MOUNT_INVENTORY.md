@@ -28,7 +28,7 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Thread detail | `pages/ThreadDetailView.tsx` | Exact owned issues | `CompactIssueCardTrigger` | One batch for loaded pages. |
 | History | `pages/HistoryPage.tsx` | Exact owned issues when `issue_id` present | `CompactIssueCardTrigger` | Sessionless activity; items without canonical issue ID render no issue action. |
 | Session detail | `pages/SessionPage.tsx` | Legacy events | **Exception: text only** | Legacy events carry no trustworthy canonical issue ID; no fabricated cover. |
-| Crossovers list/detail | `pages/CrossoversPage.tsx`, `pages/CrossoverDetailPage.tsx` | Exact owned issue members | `CompactIssueCardTrigger` | Batched per visible member IDs. |
+| Crossovers list/detail | Retired with the Reading Plan product; canonical Reading Lists own crossover membership | N/A | N/A | No legacy crossover page or mounted projection remains. |
 | Continuity planner lanes | Retired with the Reading Plan product; continuity planning now lives in canonical Reading Lists | N/A | No mounted planner lane surface remains. |
 | Continuity plans index | Retired with the Reading Plan product | N/A | No mounted plan index remains. |
 | Reading plan detail/reader | Retired; the canonical Reading List reader is the only reader | N/A | No mounted plan reader remains. |

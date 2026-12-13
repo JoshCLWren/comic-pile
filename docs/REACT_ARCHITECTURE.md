@@ -230,8 +230,7 @@ Selected current URL patterns (React Router preserves these; `App.tsx` is author
 | `/creators/:creatorKey` | CreatorDetailPage | Creator summaries and analytics |
 | `/history` | HistoryPage | Event log with undo |
 | `/sessions/:id` | SessionPage | Session details and snapshots |
-| `/crossovers`, `/crossovers/:group` | CrossoversPage / CrossoverDetailPage | Crossover groups |
-| `/continuity-plans*` | ContinuityPlannerPage / ContinuityPlansIndexPage | Reading-plan builder |
+| `/reading-lists`, `/reading-lists/:id` | ReadingListEditorPage | Canonical Reading List index, editor and reader; retired `/crossovers*` and `/continuity-plans*` URLs have no legacy replacement |
 | `/whats-new` | WhatsNewPage | Release feed |
 | `/glossary` | HelpPage | Glossary/help |
 | `/login`, `/register` | LoginPage / RegisterPage | Public auth pages |

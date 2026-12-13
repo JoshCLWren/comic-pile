@@ -469,8 +469,9 @@ describe('ReadingContextPillar retired crossover memberships', () => {
 })
 
 it('does not offer legacy crossover authoring even with connected series', () => {
-  // SAFETY: only the connected thread fields consumed by this display are needed.
-  const connectedThreads = [{ id: 9, title: 'Swamp Thing', connection_type: 'dependency' }] as Parameters<typeof ReadingContextPillar>[0]['connectedThreads']
+  const connectedThreads: Parameters<typeof ReadingContextPillar>[0]['connectedThreads'] = [
+    { thread_id: 9, title: 'Swamp Thing', connection_type: 'dependency', dependency_id: 1, is_circular: false },
+  ]
   renderPillar(baseContext, connectedThreads)
   expect(screen.queryByRole('button', { name: /correct continuity/i })).not.toBeInTheDocument()
   expect(screen.queryByText('Continuity Correction')).not.toBeInTheDocument()
