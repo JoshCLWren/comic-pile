@@ -1365,7 +1365,7 @@ export default function CustomCBLBuilder({
         savePending={saveMutation.isPending}
         undoPending={undoReplacementMutation.isPending}
         onCancelSave={() => saveMutation.reset()}
-        onConfirmSave={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted })}
+        onConfirmSave={() => submitSave(saveErrorDetail?.predecessorChanges ?? null)}
         onCancelUndo={() => setUndoConfirmation(null)}
         onConfirmUndo={confirmUndoReplacement}
       />
