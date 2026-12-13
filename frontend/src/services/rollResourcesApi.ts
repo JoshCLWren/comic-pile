@@ -3,22 +3,24 @@ import {
   type DieStateResponse,
   type EligibleIssueIdsResponse,
   type IssueCardsResponse,
-  type RollFace,
-  type RollFaceKind,
-  type RollFacePlan,
   type SwitchPrerequisiteRequest,
   type SwitchPrerequisiteResponse,
 } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 
 export type {
   DieStateResponse,
   EligibleIssueIdsResponse,
   IssueCardsResponse,
-  RollFace,
-  RollFaceKind,
-  RollFacePlan,
 }
+
+/** One physical face of the authoritative die plan (#6791/#6793). */
+export type RollFace = components['schemas']['RollFace']
+/** What landing on one physical face does. */
+export type RollFaceKind = components['schemas']['RollFaceKind']
+/** The ordered, typed faces of the current logical die. */
+export type RollFacePlan = components['schemas']['RollFacePlan']
 export type RollPrerequisiteSwitchRequest = SwitchPrerequisiteRequest['body']
 export type RollPrerequisiteSwitchResponse = SwitchPrerequisiteResponse
 
