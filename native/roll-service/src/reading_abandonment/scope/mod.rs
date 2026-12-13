@@ -161,7 +161,18 @@ fn selected_entries<'a>(
         .filter(|entry| !entry.skipped)
         .collect();
     match mode {
-        "whole_list" => Ok(active),
+        // Contract: whole_list has no anchor (the durable CHECK constraint
+        // requires anchor_issue_id IS NULL for it). Supplying one is a
+        // client error, symmetric with branch mode requiring an anchor:
+        // silently discarding a supplied anchor would mask client bugs.
+        "whole_list" => {
+            if anchor.is_some() {
+                return Err(ApiError::BadRequest(
+                    "anchor_issue_id must be omitted for whole_list mode".to_string(),
+                ));
+            }
+            Ok(active)
+        }
         "branch" => {
             let anchor = anchor.ok_or_else(|| {
                 ApiError::BadRequest("anchor_issue_id is required for branch mode".to_string())

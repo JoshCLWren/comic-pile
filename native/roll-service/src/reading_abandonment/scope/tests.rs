@@ -136,4 +136,10 @@ fn rejected_modes_and_anchors_are_validation_errors() {
         compute(&input(), "branch", Some(999)),
         Err(ApiError::BadRequest(_))
     ));
+    // whole_list takes no anchor: supplying one is a validation error, not
+    // a scope to normalize (the durable CHECK requires anchor NULL).
+    assert!(matches!(
+        compute(&input(), "whole_list", Some(100)),
+        Err(ApiError::BadRequest(_))
+    ));
 }
