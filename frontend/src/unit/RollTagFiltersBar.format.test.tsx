@@ -36,6 +36,45 @@ function savedFrom(update: RollTagFiltersUpdate): RollTagFiltersResponse {
 
 let saved: RollTagFiltersResponse
 let hasPhysical: boolean
+
+const ELIGIBLE_ISSUES = [
+  { id: 10, tags: [500] },
+  { id: 11, tags: [501] },
+  { id: 12, tags: [500, 501] },
+  { id: 13, tags: [] },
+]
+
+/** The eligible pool a saved filter set implies, mirroring the Roll engine rules. */
+function computeEligibleIssueIds(filters: RollTagFiltersResponse): number[] {
+  const include = filters.include_tags.map((tag) => tag.id)
+  const exclude = filters.exclude_tags.map((tag) => tag.id)
+  return ELIGIBLE_ISSUES.flatMap((issue) => {
+    if (issue.tags.some((tagId) => exclude.includes(tagId))) return []
+    if (include.length === 0) return [issue.id]
+    const matches = filters.include_mode === 'all'
+      ? include.every((tagId) => issue.tags.includes(tagId))
+      : include.some((tagId) => issue.tags.includes(tagId))
+    return matches ? [issue.id] : []
+  })
+}
+
+function eligibleQueryFn() {
+  return vi.fn(async () => {
+    const issue_ids = computeEligibleIssueIds(saved)
+    return { die: 6, issue_ids, thread_ids: issue_ids, pool_reason: 'ready', graph_status: 'ok' }
+  })
+}
+
+function observeEligible() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const observer = new QueryObserver(queryClient, {
+    queryKey: queryKeys.roll.eligibleIssueIds([]),
+    queryFn: eligibleQueryFn(),
+  })
+  const unsubscribe = observer.subscribe(() => undefined)
+  return { queryClient, observer, unsubscribe }
+}
+
 const saveFilters = vi.spyOn(rollTagFiltersApi, 'save')
 const listTags = vi.spyOn(tagsApi, 'list')
 const getFilters = vi.spyOn(rollTagFiltersApi, 'get')
@@ -138,32 +177,7 @@ describe('Roll reading format and tag search (#6776)', () => {
   })
 
   it('refetches the actual eligible pool implied by each saved format and clear', async () => {
-    const issues = [
-      { id: 10, tags: [500] },
-      { id: 11, tags: [501] },
-      { id: 12, tags: [500, 501] },
-      { id: 13, tags: [] },
-    ]
-    const eligible = vi.fn(async () => {
-      const include = saved.include_tags.map((tag) => tag.id)
-      const exclude = saved.exclude_tags.map((tag) => tag.id)
-      const issue_ids = issues
-        .filter((issue) => {
-          if (issue.tags.some((tagId) => exclude.includes(tagId))) return false
-          if (include.length === 0) return true
-          return saved.include_mode === 'all'
-            ? include.every((tagId) => issue.tags.includes(tagId))
-            : include.some((tagId) => issue.tags.includes(tagId))
-        })
-        .map((issue) => issue.id)
-      return { die: 6, issue_ids, thread_ids: issue_ids, pool_reason: 'ready', graph_status: 'ok' }
-    })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const observer = new QueryObserver(queryClient, {
-      queryKey: queryKeys.roll.eligibleIssueIds([]),
-      queryFn: eligible,
-    })
-    const unsubscribe = observer.subscribe(() => undefined)
+    const { queryClient, observer, unsubscribe } = observeEligible()
     renderBar(queryClient)
     await screen.findByRole('group', { name: 'Reading format' })
     await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([10, 11, 12, 13]))
@@ -174,6 +188,25 @@ describe('Roll reading format and tag search (#6776)', () => {
     await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([11, 13]))
     fireEvent.click(formatButton('All'))
     await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([10, 11, 12, 13]))
+    unsubscribe()
+  })
+
+  it('refetches eligible IDs combining the format with unrelated filters', async () => {
+    saved = savedFrom({ include_tag_ids: [501], exclude_tag_ids: [], include_mode: 'any' })
+    const { queryClient, observer, unsubscribe } = observeEligible()
+    renderBar(queryClient)
+    await screen.findByRole('group', { name: 'Reading format' })
+    await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([11, 12]))
+
+    fireEvent.click(formatButton('Physical'))
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Use Match all' }))
+    await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([12]))
+    expect(saveFilters).toHaveBeenLastCalledWith({ include_tag_ids: [501, 500], exclude_tag_ids: [], include_mode: 'all' })
+
+    fireEvent.click(formatButton('Digital'))
+    await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([11]))
+    fireEvent.click(formatButton('All'))
+    await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([11, 12]))
     unsubscribe()
   })
 
@@ -188,7 +221,7 @@ describe('Roll reading format and tag search (#6776)', () => {
     }
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tag' }))
-    expect(await screen.findByLabelText('Search tags')).toHaveClass('w-full', 'min-h-11')
+    expect(await screen.findByLabelText('Search tags')).toHaveClass('w-full', 'min-h-11', 'text-base')
     const row = (await screen.findByRole('group', { name: 'arc:000 filter' })).closest('li')
     expect(row).not.toBeNull()
     expect(row).toHaveClass('flex-wrap')

@@ -238,7 +238,7 @@ export function RollTagFiltersBar() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Find a tag, like physical"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-sm text-[var(--theme-text-primary)]"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-base text-[var(--theme-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] md:text-sm"
             />
           </label>
           {selected.length > 0 && (
