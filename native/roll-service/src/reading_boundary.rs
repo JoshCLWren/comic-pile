@@ -384,8 +384,8 @@ fn project_blocker(
             .map(|&id| issue_label(labels, id))
             .collect(),
         editor: blocker_editor(snapshot, labels, blocker),
+        release_date: blocker.release_date.clone(),
     }
-    release_date: None,
 }
 
 fn summary(
