@@ -6,156 +6,12 @@
 //! collection-exclusion and prerequisite-participation changes atomically.
 
 use super::{
-    scope::{self, Commitment, ComputedScope, ScopeEntry, ScopeInput, ScopeIssue},
+    scope::{self, ComputedScope},
     AbandonmentOperation, AbandonmentRequest, MAX_ABANDONMENT_ISSUES,
 };
-use crate::{auth::AuthenticatedUser, db, option_inputs, queue_exclusions, ApiError};
+use crate::{auth::AuthenticatedUser, db, queue_exclusions, ApiError};
 use deadpool_postgres::Transaction;
 use std::collections::{BTreeMap, BTreeSet};
-
-pub(crate) struct ListIdentity {
-    pub id: i32,
-    pub name: String,
-    pub mode: String,
-}
-
-pub(crate) async fn load_list(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    list_id: i32,
-) -> Result<ListIdentity, ApiError> {
-    let row = tx
-        .query_opt(
-            "SELECT l.id, COALESCE(d.name, l.name), COALESCE(d.mode, l.mode) \
-             FROM custom_cbl_lists l \
-             LEFT JOIN global_cbl_definition_adoptions a \
-                    ON a.custom_cbl_list_id = l.id AND a.user_id = l.user_id \
-             LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id \
-             WHERE l.id = $1 AND l.user_id = $2",
-            &[&list_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
-    Ok(ListIdentity {
-        id: row.get(0),
-        name: row.get(1),
-        mode: row.get(2),
-    })
-}
-
-/// Load the canonical owner-scoped inputs used by the pure scope computation.
-pub(crate) async fn load_scope_input(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-    list: &ListIdentity,
-) -> Result<ScopeInput, ApiError> {
-    let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
-    let entry_rows = tx
-        .query(
-            "SELECT id, issue_id, position, skipped, gate \
-             FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position, id",
-            &[&list.id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let issues: Vec<ScopeIssue> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| ScopeIssue {
-            issue_id: issue.id,
-            thread_id: issue.thread_id,
-            status: issue.status.clone(),
-        })
-        .collect();
-    let thread_by_issue: BTreeMap<i32, i32> = issues
-        .iter()
-        .map(|issue| (issue.issue_id, issue.thread_id))
-        .collect();
-    let mut entries = Vec::with_capacity(entry_rows.len());
-    for row in &entry_rows {
-        let issue_id: i32 = row.get(1);
-        let Some(thread_id) = thread_by_issue.get(&issue_id).copied() else {
-            continue;
-        };
-        entries.push(ScopeEntry {
-            entry_id: row.get(0),
-            issue_id,
-            thread_id,
-            position: row.get(2),
-            skipped: row.get(3),
-            gate: row.get(4),
-        });
-    }
-    let mut commitments = Vec::new();
-    for other in &inputs.lists {
-        if other.list_id == list.id {
-            continue;
-        }
-        for entry in other.entries.iter().filter(|entry| !entry.skipped) {
-            if let Some(thread_id) = thread_by_issue.get(&entry.issue_id).copied() {
-                commitments.push(Commitment {
-                    kind: "reading_list".to_string(),
-                    id: other.list_id,
-                    name: other.name.clone(),
-                    issue_id: entry.issue_id,
-                    thread_id,
-                });
-            }
-        }
-    }
-    let plan_rows = tx
-        .query(
-            "SELECT 'reading_plan'::text, p.id, p.name, i.id \
-             FROM reading_plan_issues rpi \
-             JOIN continuity_plans p ON p.id = rpi.plan_id AND p.user_id = $1 \
-             JOIN issues i ON i.id = rpi.issue_id \
-             JOIN threads t ON t.id = i.thread_id AND t.user_id = $1 \
-             UNION \
-             SELECT 'reading_plan'::text, p.id, p.name, e.issue_id \
-             FROM reading_plan_sources s \
-             JOIN continuity_plans p ON p.id = s.plan_id AND p.user_id = $1 \
-             JOIN custom_cbl_entries e ON e.list_id = s.custom_cbl_list_id \
-             JOIN custom_cbl_lists l ON l.id = e.list_id AND l.user_id = $1 \
-             WHERE NOT e.skipped",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in &plan_rows {
-        let issue_id: i32 = row.get(3);
-        if let Some(thread_id) = thread_by_issue.get(&issue_id).copied() {
-            commitments.push(Commitment {
-                kind: row.get(0),
-                id: row.get(1),
-                name: row.get(2),
-                issue_id,
-                thread_id,
-            });
-        }
-    }
-    Ok(ScopeInput {
-        list_id: list.id,
-        list_name: list.name.clone(),
-        list_mode: list.mode.clone(),
-        entries,
-        issues,
-        threads: inputs
-            .core
-            .threads
-            .iter()
-            .map(|thread| (thread.id, thread.title.clone()))
-            .collect(),
-        commitments,
-        prerequisites: inputs
-            .prerequisites
-            .iter()
-            .map(|p| (p.source_issue_id, p.target_issue_id))
-            .collect(),
-        excluded_issue_ids: inputs.excluded_issue_ids,
-    })
-}
 
 pub(crate) async fn preview(
     tx: &Transaction<'_>,
@@ -178,23 +34,6 @@ fn scope_json(scope: &ComputedScope) -> serde_json::Value {
     serde_json::to_value(scope).unwrap_or(serde_json::Value::Null)
 }
 
-async fn insert_collection_exclusion(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    thread_id: Option<i32>,
-    issue_id: Option<i32>,
-) -> Result<Option<i32>, ApiError> {
-    let row = tx
-        .query_opt(
-            "INSERT INTO collection_exclusions (user_id, thread_id, issue_id, created_at) \
-             VALUES ($1, $2, $3, NOW()) ON CONFLICT DO NOTHING RETURNING id",
-            &[&user_id, &thread_id, &issue_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.map(|row| row.get(0)))
-}
-
 /// Commit one abandonment. Caller holds the per-reader queue advisory lock.
 pub(crate) async fn commit(
     tx: &Transaction<'_>,
@@ -204,9 +43,19 @@ pub(crate) async fn commit(
 ) -> Result<AbandonmentOperation, ApiError> {
     // A retry carries the preview token from the durable operation. Resolve it
     // before recomputing: the first commit legitimately changed list entries.
+    // The token alone is not enough: a retry is an idempotent replay only
+    // when it asks for the same operation (same mode and anchor). A
+    // mismatched (mode, anchor) carrying another operation's hash falls
+    // through to recompute and validation (400/409) below instead of
+    // silently replaying that operation.
     if let Some(expected) = request.expected_scope_hash.as_deref() {
         if let Some(operation_id) = existing_operation(tx, user.id(), list_id, expected).await? {
-            return load_operation(tx, user.id(), list_id, operation_id, true).await;
+            let mut existing = load_operation(tx, user.id(), list_id, operation_id, false).await?;
+            if existing.mode == request.mode && existing.anchor_issue_id == request.anchor_issue_id
+            {
+                existing.idempotent = true;
+                return Ok(existing);
+            }
         }
     }
     let (list, scope) = preview(tx, user, list_id, request).await?;
@@ -290,40 +139,102 @@ pub(crate) async fn commit(
         .map_err(db::query_error)?;
     let operation_id: i32 = operation_row.get(0);
 
+    // Durable exclusions and targets are written set-based (no SQL in
+    // loops over rows). ON CONFLICT DO NOTHING + RETURNING preserves the
+    // previous per-row semantics exactly: only newly inserted exclusions
+    // appear in the maps, so a pre-existing (user_id, thread_id) /
+    // (user_id, issue_id) exclusion still yields NULL on its target.
     let mut entry_ids = BTreeSet::new();
+    let mut issue_targets: Vec<(i32, i32)> = Vec::new();
     for series in &scope.series {
-        if series.scope == "series" {
-            let exclusion_id =
-                insert_collection_exclusion(tx, user.id(), Some(series.thread_id), None).await?;
-            tx.execute(
-                "INSERT INTO reading_abandonment_targets \
-                     (operation_id, thread_id, issue_id, scope, collection_exclusion_id, was_active_queue) \
-                 VALUES ($1, $2, NULL, 'series', $3, $4)",
-                &[
-                    &operation_id,
-                    &series.thread_id,
-                    &exclusion_id,
-                    &active_threads.contains(&series.thread_id),
-                ],
+        entry_ids.extend(series.list_entry_ids.iter().copied());
+        if series.scope != "series" {
+            issue_targets.extend(
+                series
+                    .excluded_issue_ids
+                    .iter()
+                    .map(|issue_id| (series.thread_id, *issue_id)),
+            );
+        }
+    }
+    let mut thread_exclusions: BTreeMap<i32, i32> = BTreeMap::new();
+    if !series_threads.is_empty() {
+        let rows = tx
+            .query(
+                "INSERT INTO collection_exclusions (user_id, thread_id, issue_id, created_at) \
+                 SELECT $1, v.thread_id, NULL, NOW() FROM unnest($2::int[]) AS v(thread_id) \
+                 ON CONFLICT DO NOTHING RETURNING thread_id, id",
+                &[&user.id(), &series_threads],
             )
             .await
             .map_err(db::query_error)?;
-            entry_ids.extend(series.list_entry_ids.iter().copied());
+        for row in &rows {
+            thread_exclusions.insert(row.get(0), row.get(1));
+        }
+    }
+    let mut issue_exclusions: BTreeMap<i32, i32> = BTreeMap::new();
+    if !issue_targets.is_empty() {
+        let issue_ids: Vec<i32> = issue_targets
+            .iter()
+            .map(|(_, issue_id)| *issue_id)
+            .collect();
+        let rows = tx
+            .query(
+                "INSERT INTO collection_exclusions (user_id, thread_id, issue_id, created_at) \
+                 SELECT $1, NULL, v.issue_id, NOW() FROM unnest($2::int[]) AS v(issue_id) \
+                 ON CONFLICT DO NOTHING RETURNING issue_id, id",
+                &[&user.id(), &issue_ids],
+            )
+            .await
+            .map_err(db::query_error)?;
+        for row in &rows {
+            issue_exclusions.insert(row.get(0), row.get(1));
+        }
+    }
+    // One bulk INSERT for every target. WITH ORDINALITY + ORDER BY keeps
+    // the serial target ids in the scope's series/issue order, matching
+    // the previous per-row insertion order.
+    let mut target_threads: Vec<i32> = Vec::new();
+    let mut target_issues: Vec<Option<i32>> = Vec::new();
+    let mut target_scopes: Vec<String> = Vec::new();
+    let mut target_exclusions: Vec<Option<i32>> = Vec::new();
+    let mut target_active: Vec<bool> = Vec::new();
+    for series in &scope.series {
+        if series.scope == "series" {
+            target_threads.push(series.thread_id);
+            target_issues.push(None);
+            target_scopes.push("series".to_string());
+            target_exclusions.push(thread_exclusions.get(&series.thread_id).copied());
+            target_active.push(active_threads.contains(&series.thread_id));
         } else {
             for issue_id in &series.excluded_issue_ids {
-                let exclusion_id =
-                    insert_collection_exclusion(tx, user.id(), None, Some(*issue_id)).await?;
-                tx.execute(
-                    "INSERT INTO reading_abandonment_targets \
-                         (operation_id, thread_id, issue_id, scope, collection_exclusion_id) \
-                     VALUES ($1, $2, $3, 'issue', $4)",
-                    &[&operation_id, &series.thread_id, issue_id, &exclusion_id],
-                )
-                .await
-                .map_err(db::query_error)?;
+                target_threads.push(series.thread_id);
+                target_issues.push(Some(*issue_id));
+                target_scopes.push("issue".to_string());
+                target_exclusions.push(issue_exclusions.get(issue_id).copied());
+                target_active.push(false);
             }
-            entry_ids.extend(series.list_entry_ids.iter().copied());
         }
+    }
+    if !target_threads.is_empty() {
+        tx.execute(
+            "INSERT INTO reading_abandonment_targets \
+                 (operation_id, thread_id, issue_id, scope, collection_exclusion_id, was_active_queue) \
+             SELECT $1, v.thread_id, v.issue_id, v.scope, v.exclusion_id, v.was_active \
+             FROM unnest($2::int[], $3::int[], $4::text[], $5::int[], $6::bool[]) \
+                  WITH ORDINALITY AS v(thread_id, issue_id, scope, exclusion_id, was_active, ord) \
+             ORDER BY v.ord",
+            &[
+                &operation_id,
+                &target_threads,
+                &target_issues,
+                &target_scopes,
+                &target_exclusions,
+                &target_active,
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
     }
 
     if !active_threads.is_empty() {
@@ -352,11 +263,13 @@ pub(crate) async fn commit(
             )
             .await
             .map_err(db::query_error)?;
-        for row in &rows {
+        let flipped_ids: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
+        if !flipped_ids.is_empty() {
             tx.execute(
                 "INSERT INTO reading_abandonment_entries \
-                     (operation_id, entry_id, previous_skipped) VALUES ($1, $2, false)",
-                &[&operation_id, &row.get::<_, i32>(0)],
+                     (operation_id, entry_id, previous_skipped) \
+                 SELECT $1, v.entry_id, false FROM unnest($2::int[]) AS v(entry_id)",
+                &[&operation_id, &flipped_ids],
             )
             .await
             .map_err(db::query_error)?;
@@ -433,31 +346,35 @@ pub(crate) async fn restore(
         .map_err(db::query_error)?;
     }
 
-    let entries = tx
-        .query(
-            "SELECT id, entry_id, previous_skipped FROM reading_abandonment_entries \
-             WHERE operation_id = $1 AND restored_at IS NULL ORDER BY id",
-            &[&operation_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for entry in &entries {
-        let entry_id: i32 = entry.get(1);
-        let previous: bool = entry.get(2);
-        tx.execute(
-            "UPDATE custom_cbl_entries SET skipped = $2 \
-             WHERE id = $1 AND skipped = true",
-            &[&entry_id, &previous],
-        )
-        .await
-        .map_err(db::query_error)?;
-        tx.execute(
-            "UPDATE reading_abandonment_entries SET restored_at = NOW() WHERE id = $1",
-            &[&entry.get::<_, i32>(0)],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
+    // Return each recorded entry to its previous participation in one
+    // set-based UPDATE. An entry is left skipped when a later committed
+    // abandonment (not yet restored) also recorded it: that later skip is
+    // the newer intent, and restoring this older operation must not undo
+    // it. The caller holds the per-reader queue lock, so no newer commit
+    // can land between this check and the update.
+    tx.execute(
+        "UPDATE custom_cbl_entries e SET skipped = a.previous_skipped \
+         FROM reading_abandonment_entries a \
+         WHERE a.operation_id = $1 AND a.restored_at IS NULL \
+           AND e.id = a.entry_id AND e.skipped = true \
+           AND NOT EXISTS ( \
+               SELECT 1 FROM reading_abandonment_entries later \
+               JOIN reading_abandonment_operations lop ON lop.id = later.operation_id \
+               WHERE later.entry_id = a.entry_id \
+                 AND later.operation_id > a.operation_id \
+                 AND later.restored_at IS NULL \
+                 AND lop.status = 'committed' AND lop.user_id = $2 AND lop.list_id = $3)",
+        &[&operation_id, &user_id, &list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "UPDATE reading_abandonment_entries SET restored_at = NOW() \
+         WHERE operation_id = $1 AND restored_at IS NULL",
+        &[&operation_id],
+    )
+    .await
+    .map_err(db::query_error)?;
 
     tx.execute(
         "UPDATE reading_abandonment_targets SET restored_at = NOW() \
@@ -478,4 +395,6 @@ pub(crate) async fn restore(
 }
 
 mod read;
-pub(crate) use read::{existing_operation, list_operations, load_operation};
+pub(crate) use read::{
+    existing_operation, list_operations, load_list, load_operation, load_scope_input, ListIdentity,
+};
