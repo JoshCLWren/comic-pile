@@ -226,7 +226,11 @@ async fn reconcile_pool(
         )
         .await
         .map_err(db::query_error)?;
-    let active: HashSet<i32> = rows.iter().map(|row| row.get(0)).collect();
+    let active: HashSet<i32> = rows
+        .iter()
+        .map(|row| row.try_get(0))
+        .collect::<Result<_, _>>()
+        .map_err(db::query_error)?;
     Ok(pool
         .into_iter()
         .filter(|frontier| active.contains(&frontier.thread_id))
