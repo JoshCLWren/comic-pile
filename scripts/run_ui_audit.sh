@@ -72,7 +72,7 @@ done
 
 echo "UI audit backend is ready."
 echo "Waiting for the native Rust Roll v2 ingress (expecting unauthenticated 401)..."
-until [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$AUDIT_BASE_URL/api/v2/roll/bootstrap" || true)" = "401" ]; do
+until [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$AUDIT_BASE_URL/api/v2/roll/die-state" || true)" = "401" ]; do
   if (( SECONDS >= deadline )); then
     echo "Native Rust Roll v2 ingress did not become ready."
     compose ps || true

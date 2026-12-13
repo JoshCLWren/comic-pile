@@ -1936,36 +1936,41 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn canonical_bootstrap_preserves_auth_and_query_through_rust_ingress() {
-        let request = Request::builder()
-            .method("GET")
-            .uri("/api/v2/roll/bootstrap?timezone=America%2FChicago")
-            .header("authorization", "Bearer synthetic-test-token")
-            .body(Body::empty())
-            .expect("canonical request");
-        assert_eq!(
-            request.uri().to_string(),
-            "/api/v2/roll/bootstrap?timezone=America%2FChicago"
-        );
-        assert_eq!(
-            request.headers().get("authorization"),
-            Some(&axum::http::HeaderValue::from_static(
-                "Bearer synthetic-test-token"
-            ))
-        );
-
-        // Exercise the actual production Axum router with no special-case URL rewrite.
-        let mut router = app();
-        let response = router.call(request).await.expect("Rust response");
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime"),
-            Some(&axum::http::HeaderValue::from_static("rust"))
-        );
-        assert!(
-            response.status() == StatusCode::SERVICE_UNAVAILABLE
-                || response.status() == StatusCode::UNAUTHORIZED,
-            "canonical path must reach Rust startup or bearer authentication"
-        );
+    async fn retired_roll_bootstrap_and_session_initialization_return_json_404() {
+        // #4299: the retired bootstrap read and session-init POST answer the
+        // inner JSON 404. After the #6754 collapse a bearer POST without CSRF
+        // is rejected by the inner CSRF layer first, so the POST probe is
+        // anonymous, as in vercel_ingress_404_405_csrf_and_private_path_semantics.
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                for (method, uri, bearer) in [
+                    (
+                        "GET",
+                        "/api/v2/roll/bootstrap?timezone=America%2FChicago",
+                        true,
+                    ),
+                    ("POST", "/api/v2/readingSessions", false),
+                ] {
+                    let mut builder = Request::builder().method(method).uri(uri);
+                    if bearer {
+                        builder = builder.header("authorization", "Bearer synthetic-test-token");
+                    }
+                    let response = app()
+                        .call(builder.body(Body::empty()).unwrap())
+                        .await
+                        .expect("router response");
+                    assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+                    let bytes = to_bytes(response.into_body(), 8192)
+                        .await
+                        .expect("body bytes");
+                    assert_eq!(
+                        String::from_utf8_lossy(&bytes),
+                        r#"{"detail":"Not Found"}"#,
+                        "{method} {uri}"
+                    );
+                }
+            })
+            .await;
     }
 
     #[tokio::test]

@@ -67,13 +67,28 @@ const WHATS_NEW_NAV_ITEM: NavItem = {
   ariaLabel: "What's new page",
 }
 
-const DESKTOP_DIRECT_PATHS = new Set([
-  ...READING_NAV_ITEMS.map((item) => item.path),
-  ...EXPLORE_NAV_ITEMS.map((item) => item.path),
-  '/settings',
-  WHATS_NEW_NAV_ITEM.path,
-  '/more',
-])
+// #6886: every secondary destination sits directly in the desktop sidebar;
+// the mobile tray reuses the same lists because the bottom bar has no room.
+const MANAGE_NAV_ITEMS: NavItem[] = [
+  { path: '/duplicate-reconciliation', label: 'Duplicate reconciliation', icon: 'duplicate-reconciliation', ariaLabel: 'Duplicate reconciliation page' },
+  { path: '/cbl-sources', label: 'CBL sources', icon: 'cbl-sources', ariaLabel: 'CBL sources page' },
+  { path: '/continuity-plans', label: 'Reading Plans', icon: 'lists', ariaLabel: 'Reading Plans page' },
+]
+
+const ACCOUNT_NAV_ITEMS: NavItem[] = [
+  { path: '/settings', label: 'Settings', icon: 'settings', ariaLabel: 'Settings page' },
+  WHATS_NEW_NAV_ITEM,
+  { path: '/glossary', label: 'Glossary & help', icon: 'glossary', ariaLabel: 'Glossary page' },
+  { path: '/demo', label: 'Public demo', icon: 'demo', ariaLabel: 'Public demo page' },
+]
+
+const MORE_GROUPS: MoreGroup[] = [
+  { title: 'Explore', items: EXPLORE_NAV_ITEMS },
+  { title: 'Management', items: MANAGE_NAV_ITEMS },
+  { title: 'Account & help', items: ACCOUNT_NAV_ITEMS },
+]
+
+const MORE_PATHS = MORE_GROUPS.flatMap((group) => group.items.map((item) => item.path)).concat(['/more'])
 
 function NavIcon({ name }: { name: NavIconName }) {
   const icons: Record<NavIconName, React.ReactNode> = {
@@ -189,37 +204,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   const isActive = useCallback((path: string) =>
     location.pathname === path || (path !== '/' && location.pathname.startsWith(`${path}/`)), [location.pathname])
 
-  const moreGroups: MoreGroup[] = [
-    {
-      title: 'Explore',
-      items: [
-        { path: '/creators', label: 'Creators', icon: 'creators', ariaLabel: 'Creators page' },
-        { path: '/search', label: 'Search', icon: 'search', ariaLabel: 'Search page' },
-      ],
-    },
-    {
-      title: 'Management',
-      items: [
-        { path: '/duplicate-reconciliation', label: 'Duplicate reconciliation', icon: 'duplicate-reconciliation', ariaLabel: 'Duplicate reconciliation page' },
-        { path: '/cbl-sources', label: 'CBL sources', icon: 'cbl-sources', ariaLabel: 'CBL sources page' },
-        { path: '/continuity-plans', label: 'Reading Plans', icon: 'lists', ariaLabel: 'Reading Plans page' },
-      ],
-    },
-    {
-      title: 'Account & help',
-      items: [
-        { path: '/settings', label: 'Settings', icon: 'settings', ariaLabel: 'Settings page' },
-        WHATS_NEW_NAV_ITEM,
-        { path: '/glossary', label: 'Glossary & help', icon: 'glossary', ariaLabel: 'Glossary page' },
-        { path: '/demo', label: 'Public demo', icon: 'demo', ariaLabel: 'Public demo page' },
-      ],
-    },
-  ]
-
-  const morePaths = new Set(moreGroups.flatMap((g) => g.items.map((i) => i.path)).concat(['/more']))
-  const isMoreRoute = location.pathname === '/more' || [...morePaths].some((p) => isActive(p))
-  const isDesktopMoreRoute = location.pathname === '/more'
-    || [...morePaths].some((p) => !DESKTOP_DIRECT_PATHS.has(p) && isActive(p))
+  const isMoreRoute = location.pathname === '/more' || MORE_PATHS.some((p) => isActive(p))
 
   useEffect(() => { setIsMoreOpen(false) }, [location.pathname])
 
@@ -329,12 +314,14 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
           {!effectiveCollapsed && <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Explore</p>}
           {EXPLORE_NAV_ITEMS.map((item) => renderDesktopItem(item))}
 
+          <div className="my-2 border-t border-[var(--theme-border)]" aria-hidden="true" />
+          {!effectiveCollapsed && <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Manage</p>}
+          {MANAGE_NAV_ITEMS.map((item) => renderDesktopItem(item))}
+
           <div className="mt-auto pt-2">
             <div className="my-2 border-t border-[var(--theme-border)]" aria-hidden="true" />
-            {!effectiveCollapsed && <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Manage</p>}
-            {renderDesktopItem({ path: '/settings', label: 'Settings', icon: 'settings', ariaLabel: 'Settings page' })}
-            {renderDesktopItem(WHATS_NEW_NAV_ITEM)}
-            {renderDesktopItem({ path: '/more', label: 'More', icon: 'more', ariaLabel: 'More page' }, isDesktopMoreRoute)}
+            {!effectiveCollapsed && <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Account &amp; help</p>}
+            {ACCOUNT_NAV_ITEMS.map((item) => renderDesktopItem(item))}
           </div>
         </div>
 
@@ -405,7 +392,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
             aria-label="More pages"
             className="fixed bottom-[calc(var(--mobile-nav-height)+0.5rem+env(safe-area-inset-bottom))] right-3 max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-nav)] p-2 shadow-2xl md:bottom-24 md:right-6"
           >
-            {moreGroups.map((group) => (
+            {MORE_GROUPS.map((group) => (
               <div key={group.title} className="py-1">
                 <p className="px-4 pb-1 pt-2 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">{group.title}</p>
                 {group.items.map((item) => (

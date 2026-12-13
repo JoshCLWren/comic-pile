@@ -1,0 +1,45 @@
+{
+  "family": "threads",
+  "owned_path_patterns": [],
+  "defaults": {
+    "runtime": "python-fastapi",
+    "status": "transitional",
+    "owning_issue": null,
+    "consumers": [
+      "frontend/src/services/api-dependencies.ts",
+      "frontend/src/services/api-dependency-groups.ts",
+      "frontend/src/services/api-issues.ts",
+      "frontend/src/services/api-migration.ts",
+      "frontend/src/services/api-reading-orders.ts",
+      "frontend/src/services/api-threads.ts"
+    ]
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/eligibility",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[^/]+/eligibility$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5976,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/threads:explainEligibility",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads:explainEligibility$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5976,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
+    }
+  ]
+}
