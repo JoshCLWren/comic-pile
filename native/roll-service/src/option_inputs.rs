@@ -384,7 +384,7 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
                 status: i.status.clone(),
                 issue_number: i.issue_number.clone(),
                 // Effective date (#6660): the reader-entered date wins; only
-                // an exact confirmed provider `store_date` fills a cleared or
+                // a valid confirmed provider `store_date` fills a cleared or
                 // never-entered date. Resolution is strict and total, so a
                 // malformed provider value can never crash or gate a snapshot.
                 on_sale_date: crate::issue_on_sale_date::effective_on_sale_date(
