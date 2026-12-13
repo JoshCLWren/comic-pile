@@ -549,6 +549,16 @@ export interface RollResponse {
   explanation?: string | null;
   /** Last rolled result for active thread context (when present) */
   last_rolled_result?: number | null;
+  /**
+   * One-based physical faces the die landed on, in order, as recorded by the
+   * authoritative offer (#6791). Absent only from pre-sequence callers; the
+   * automatic Roll Again reroll it names never issues another offer.
+   */
+  face_landings?: number[];
+  /** One-based physical face that resolved this offer (#6791). */
+  resolving_face?: number;
+  /** One-based direct comic face of the final comic (#6791); equals `result`. */
+  direct_face?: number;
 }
 
 /**
