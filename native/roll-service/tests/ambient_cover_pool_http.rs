@@ -283,7 +283,7 @@ async fn cover_pool_paginates_without_repeats_and_exhausts() {
 
     let count: usize = 70; // more than one page at the default limit
     let mut issue_ids = Vec::new();
-    for n in 1..=count {
+    for n in 1..=(count as i32) {
         let issue_id = issue(&conn, thread_id, &n.to_string(), "unread", n).await;
         mark_read(&conn, issue_id).await;
         let identity_id = identity(
