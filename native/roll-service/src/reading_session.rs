@@ -1027,16 +1027,14 @@ mod tests {
     ///
     /// This tests the core #3230 behavior: sessions with `ended_at = null`
     /// (open sessions) are handled correctly without event resurrection.
+    #[test]
     fn ended_at_null_decodes_correctly() {
         let value = session_json();
         let session = decode_session_json(&value.to_string()).unwrap();
         assert_eq!(session.ended_at, None);
     }
 
-    /// Test that `ended_at` field set to a timestamp string decodes correctly.
-    ///
-    /// Verifies that when a session is retired (ended_at set), the field is
-    /// properly decoded and does not cause deserialization failures.
+    #[test]
     fn ended_at_timestamp_decodes_correctly() {
         let mut value = session_json();
         value["ended_at"] = json!("2026-10-30T08:00:00+00:00");
@@ -1047,11 +1045,7 @@ mod tests {
         );
     }
 
-    /// Test that repair handles `ended_at` field correctly.
-    ///
-    /// Ensures that optional string fields like `ended_at` are properly
-    /// repaired when they have unusable values, preserving the session identity
-    /// without losing retired state.
+    #[test]
     fn ended_at_field_repair() {
         let mut value = session_json();
         value["ended_at"] = json!("not-a-timestamp");
