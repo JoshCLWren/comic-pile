@@ -93,7 +93,9 @@ describe('Roll die caption (#6177)', () => {
     expect(caption).toHaveTextContent('Face 2 of 6')
     expect(caption).toHaveTextContent('Deep Cut')
     expect(caption).toHaveTextContent('Saga #7')
-    expect(screen.getByText('Deep Cut')).toHaveAttribute('data-face-kind', 'action')
+    expect(screen.getByText('Deep Cut')).toHaveClass('roll-dice-caption-title-text')
+    expect(screen.getByText('Deep Cut').closest('.roll-dice-caption-title'))
+      .toHaveAttribute('data-face-kind', 'action')
     expect(screen.getByTestId('main-die-3d')).toHaveAccessibleName(
       'Roll the dice. Deep Cut: Saga #7, oldest last read',
     )
@@ -121,7 +123,9 @@ describe('Roll die caption (#6177)', () => {
     expect(caption).toHaveAttribute('data-face-kind', 'action')
     expect(caption).toHaveTextContent('Face 3 of 20')
     expect(caption).toHaveTextContent('Roll Again')
-    expect(screen.getByText('Roll Again')).toHaveAttribute('data-face-kind', 'action')
+    expect(screen.getByText('Roll Again')).toHaveClass('roll-dice-caption-title-text')
+    expect(screen.getByText('Roll Again').closest('.roll-dice-caption-title'))
+      .toHaveAttribute('data-face-kind', 'action')
     // The action title is never ellipsized; only optional target detail may truncate.
     expect(document.querySelector('.roll-dice-caption-action-target')).toBeNull()
     expect(screen.getByTestId('main-die-3d')).toHaveAccessibleName(

@@ -6,6 +6,7 @@ import {
   diceSpecialFaceAriaLabel,
   diceSpecialFaceLabel,
   diceSpecialFaceTargetLabel,
+  normalizeDiceSpecialFace,
 } from '../../../components/diceSpecialFaces'
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
 import { resolveHeroCameraDistance } from '../rollStageLayout'
@@ -62,7 +63,7 @@ export function RollDiceButton({
   const [hovered, setHovered] = useState(false)
   const displaySides = isDiceSide(sides) ? sides : 6
   const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
-  const focusedAction = focused?.state === 'action' ? focused.action ?? null : null
+  const focusedAction = normalizeDiceSpecialFace(focused?.action)
   const isCoin = displaySides === 2
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'

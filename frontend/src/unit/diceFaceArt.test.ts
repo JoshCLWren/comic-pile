@@ -134,7 +134,7 @@ describe('comic-faced dice artwork resolution', () => {
         expect(faces).toHaveLength(sides)
         expect(faces[1]).toMatchObject({ face: 2, state: 'action', action })
         expect(faces[0].state).toBe('unused')
-        expect(faces[2].state).toBe('unused')
+        expect(faces.slice(2).every((face) => face.state === 'unused')).toBe(true)
       }
     },
   )
