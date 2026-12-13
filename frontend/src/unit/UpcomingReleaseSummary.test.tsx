@@ -22,9 +22,11 @@ describe('UpcomingReleaseSummary', () => {
     expect(screen.getByText('Upcoming')).toBeVisible()
     expect(screen.getByText('next Dec 16')).toBeVisible()
     expect(screen.getByText('3 upcoming issues')).toBeVisible()
-    expect(screen.getByText('#1', { exact: false })).toBeVisible()
-    expect(screen.getByText('#2', { exact: false })).toBeVisible()
-    expect(screen.getByText('#3', { exact: false })).toBeVisible()
+    // Native `details` keeps the issue rows available to keyboard and
+    // screen-reader users without expanding the card by default.
+    expect(screen.getByText('#1', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText('#2', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText('#3', { exact: false })).toBeInTheDocument()
   })
 
   it('discloses the bounded projection when more issues exist', () => {
@@ -35,7 +37,7 @@ describe('UpcomingReleaseSummary', () => {
     )
 
     expect(screen.getByText('25 upcoming issues')).toBeVisible()
-    expect(screen.getByText('More upcoming issues are not shown.')).toBeVisible()
+    expect(screen.getByText('More upcoming issues are not shown.')).toBeInTheDocument()
   })
 
   it('renders nothing without an upcoming projection', () => {
