@@ -295,15 +295,15 @@ export default function Modal({
         ? current
         : clamped
     })
-  })
+  }, [floatingPosition, isDesktop, isFloating, isOpen])
 
   // The media query hook only rerenders at the md boundary; a resize inside the
-  // desktop band still has to pull a panel back from the new edge.
+  // desktop band, a software keyboard, or a taller error/receipt body still has
+  // to pull the panel back from the new edge.
   useEffect(() => {
-    if (!isOpen || !isFloating || !isDesktop) return
+    if (!isOpen || !isFloating || !isDesktop || !modalRef.current) return
+    const panel = modalRef.current
     const clampToViewport = () => {
-      const panel = modalRef.current
-      if (!panel) return
       const rect = panel.getBoundingClientRect()
       const width = rect.width || panel.offsetWidth
       const height = rect.height || panel.offsetHeight
@@ -316,9 +316,12 @@ export default function Modal({
     }
     window.addEventListener('resize', clampToViewport)
     window.visualViewport?.addEventListener('resize', clampToViewport)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(clampToViewport)
+    observer?.observe(panel)
     return () => {
       window.removeEventListener('resize', clampToViewport)
       window.visualViewport?.removeEventListener('resize', clampToViewport)
+      observer?.disconnect()
     }
   }, [isDesktop, isFloating, isOpen])
 
