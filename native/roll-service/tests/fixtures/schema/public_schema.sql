@@ -4457,6 +4457,7 @@ CREATE TABLE public.collection_exclusions (
     thread_id integer,
     issue_id integer,
     created_at timestamp with time zone NOT NULL,
+    origin_thread_id integer,
     CONSTRAINT ck_collection_exclusion_exactly_one_target CHECK (((num_nonnulls(external_volume_id, thread_id, issue_id) = 1) AND ((provider IS NULL) = (external_volume_id IS NULL)))),
     CONSTRAINT ck_collection_exclusion_positive_ids CHECK ((((thread_id IS NULL) OR (thread_id > 0)) AND ((issue_id IS NULL) OR (issue_id > 0))))
 );

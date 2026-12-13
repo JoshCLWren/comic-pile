@@ -11,20 +11,23 @@
 //! with no fabricated reads or ratings and no history touched. The projected
 //! graph is validated strictly before commit; a cycle or any other failure
 //! rolls the whole operation back. Resume restores only the requested
-//! thread and removes only the exclusion rows attributable to it; a shared
-//! volume row is retained while another owned thread carrying that volume is
-//! still excluded, so one thread's resume cannot silently re-admit a sibling
+//! thread. It removes thread-scoped rows for that exact thread and volume
+//! rows a stop-reading call created (recorded as `origin_thread_id`, V24);
+//! a volume row that predates stop-reading is retained, because resume must
+//! not delete durable exclusions no stop created. A stop-created volume row
+//! is also retained while another owned thread carrying that volume is still
+//! excluded, so one thread's resume cannot silently re-admit a sibling
 //! series that the same stop excluded.
 
 use crate::{
     auth::AuthenticatedUser,
-    db, option_inputs, queue,
+    db, queue,
     queue_exclusions::{renormalize_active_queue, restore_locked_excluded_ids},
     stop_reading_support::{
-        bad_request, conflict, load_existing_exclusions, load_thread_volumes, lock_thread,
-        lock_threads, parse_scope, resolve_scope, validate_and_refresh_blocked, validate_thread_id,
-        EffectiveScope, ResumeReadingSeriesRequest, ResumeReadingSeriesResponse,
-        StopReadingSeriesRequest, StopReadingSeriesResponse,
+        conflict, load_existing_exclusions, load_thread_volumes, lock_thread, lock_threads,
+        parse_scope, parse_supplied_volume, resolve_scope, validate_and_refresh_blocked,
+        validate_thread_id, validate_volume_key, EffectiveScope, ResumeReadingSeriesRequest,
+        ResumeReadingSeriesResponse, StopReadingSeriesRequest, StopReadingSeriesResponse,
     },
     ApiError, AppState,
 };
@@ -40,13 +43,9 @@ pub async fn stop_reading_series(
 ) -> Result<Json<StopReadingSeriesResponse>, ApiError> {
     validate_thread_id(request.thread_id)?;
     let scope_request = parse_scope(request.scope.as_deref())?;
-    let supplied_volume = match request.comicvine_volume_id.as_deref() {
-        Some(raw) if raw.trim().is_empty() => {
-            return Err(bad_request("comicvine_volume_id must not be empty"))
-        }
-        Some(raw) => Some(option_inputs::normalize_volume("comicvine", raw)),
-        None => None,
-    };
+    // Bound the supplied identity before opening the transaction: a value
+    // longer than varchar(100) is a 400 here, not a database 500 at INSERT.
+    let supplied_volume = parse_supplied_volume(request.comicvine_volume_id.as_deref())?;
 
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
@@ -66,6 +65,12 @@ pub async fn stop_reading_series(
         .unwrap_or_default();
     let effective = resolve_scope(&scope_request, supplied_volume.as_ref(), &target_volumes)
         .map_err(conflict)?;
+    // The effective identity may come from the thread's confirmed mapping
+    // rather than the caller; bound it before any write so an over-long
+    // stored identity is also a 400 (transaction rolls back), never a 500.
+    if let EffectiveScope::Volume(key) = &effective {
+        validate_volume_key(key)?;
+    }
 
     let (scope_name, volume_key, affected_thread_ids) = match &effective {
         EffectiveScope::Thread => ("thread".to_string(), None, vec![request.thread_id]),
@@ -103,9 +108,9 @@ pub async fn stop_reading_series(
             } else {
                 tx.query_one(
                     "INSERT INTO collection_exclusions \
-                         (user_id, provider, external_volume_id, created_at) \
-                     VALUES ($1, $2, $3, NOW()) RETURNING id",
-                    &[&user.id(), provider, value],
+                         (user_id, provider, external_volume_id, origin_thread_id, created_at) \
+                     VALUES ($1, $2, $3, $4, NOW()) RETURNING id",
+                    &[&user.id(), provider, value, &request.thread_id],
                 )
                 .await
                 .map_err(db::query_error)?
@@ -237,10 +242,12 @@ pub async fn stop_reading_series(
 }
 
 /// `POST /api/v2/queue-exclusions:resumeReadingSeries` — remove the durable
-/// exclusion attributable to one exact thread and restore only that thread.
-/// A volume row still carried by other excluded threads is retained and
-/// reported via `volume_exclusion_retained`. List skips and history are
-/// preserved.
+/// exclusions attributable to one exact thread and restore only that thread.
+/// Thread-scoped rows are attributable by their thread id; volume rows are
+/// removed only when a stop-reading call created them (recorded
+/// `origin_thread_id`), never when they predate stop-reading. A volume row
+/// still carried by other excluded threads is retained and reported via
+/// `volume_exclusion_retained`. List skips and history are preserved.
 pub async fn resume_reading_series(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -271,11 +278,22 @@ pub async fn resume_reading_series(
     let mut removed_volume: Option<(String, String)> = None;
     let mut volume_exclusion_retained = false;
     if let Some(key) = &sole_volume {
-        let matched: Vec<i32> = existing
+        // Provenance partition: a volume row a stop-reading call created
+        // records its originating thread (V24) and may be removed here (once
+        // no excluded sibling still depends on it). A row without an origin
+        // predates stop-reading — e.g. a legacy manual volume exclusion —
+        // and resume must not delete a durable exclusion it did not create.
+        let matched_stop_created: Vec<i32> = existing
             .iter()
-            .filter(|row| row.volume.as_ref() == Some(key))
+            .filter(|row| row.volume.as_ref() == Some(key) && row.origin_thread_id.is_some())
             .map(|row| row.id)
             .collect();
+        let matched_pre_existing: Vec<i32> = existing
+            .iter()
+            .filter(|row| row.volume.as_ref() == Some(key) && row.origin_thread_id.is_none())
+            .map(|row| row.id)
+            .collect();
+        let matched = matched_stop_created.len() + matched_pre_existing.len();
         // A sole volume can still be shared with other owned threads that one
         // stop call excluded together with this one. Deleting the shared
         // volume row while a sibling thread remains status = 'excluded'
@@ -301,13 +319,21 @@ pub async fn resume_reading_series(
             .map_err(db::query_error)?
             .get::<_, i64>(0)
         };
-        if !matched.is_empty() {
+        if matched > 0 {
             if shared_excluded_siblings > 0 {
                 volume_exclusion_retained = true;
             } else {
-                removed_volume = Some(key.clone());
-                removed_scopes.push("volume".to_string());
-                remove_ids.extend(matched);
+                if !matched_pre_existing.is_empty() {
+                    // Deliberately retained: this row predates stop-reading,
+                    // so removing it here would silently undo a durable
+                    // exclusion the reader recorded through another path.
+                    volume_exclusion_retained = true;
+                }
+                if !matched_stop_created.is_empty() {
+                    removed_volume = Some(key.clone());
+                    removed_scopes.push("volume".to_string());
+                    remove_ids.extend(matched_stop_created);
+                }
             }
         }
     } else if target_volumes.len() > 1

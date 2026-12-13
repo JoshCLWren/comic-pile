@@ -66,11 +66,13 @@ pub struct ResumeReadingSeriesResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_volume_id: Option<String>,
     /// True when a matching volume row is deliberately retained: either
-    /// several confirmed volumes make it unattributable, or other owned
-    /// threads sharing the sole volume are still excluded by the stop, so
-    /// dropping the row would silently re-admit their issues. The requested
-    /// thread is still restored; the shared volume row stays until the last
-    /// excluded sibling resumes.
+    /// several confirmed volumes make it unattributable, the row predates
+    /// stop-reading (no originating stop thread recorded, so resume does not
+    /// remove durable exclusions it did not create), or other owned threads
+    /// sharing the sole volume are still excluded by the stop, so dropping
+    /// the row would silently re-admit their issues. The requested thread is
+    /// still restored; the shared volume row stays until the last excluded
+    /// sibling resumes.
     pub volume_exclusion_retained: bool,
     pub restored_thread_ids: Vec<i32>,
     /// Personal list skips are never undone by resume: a skip recorded before
@@ -115,6 +117,36 @@ pub(crate) fn validate_thread_id(thread_id: i32) -> Result<(), ApiError> {
         return Err(bad_request("thread_id must be positive"));
     }
     Ok(())
+}
+
+/// `collection_exclusions.provider` is `varchar(50)` and
+/// `external_volume_id` is `varchar(100)`; an identity longer than its column
+/// must be a client error (400), never a database error (500) at INSERT.
+pub(crate) fn validate_volume_key(key: &(String, String)) -> Result<(), ApiError> {
+    if key.0.chars().count() > 50 || key.1.chars().count() > 100 {
+        return Err(bad_request(
+            "comicvine volume identity is too long (provider at most 50 characters, volume id at most 100)",
+        ));
+    }
+    Ok(())
+}
+
+/// Validate and normalize the caller-supplied ComicVine volume id before any
+/// transaction opens. The provider is always the literal `comicvine`.
+pub(crate) fn parse_supplied_volume(
+    raw: Option<&str>,
+) -> Result<Option<(String, String)>, ApiError> {
+    match raw {
+        None => Ok(None),
+        Some(raw) if raw.trim().is_empty() => {
+            Err(bad_request("comicvine_volume_id must not be empty"))
+        }
+        Some(raw) => {
+            let key = option_inputs::normalize_volume("comicvine", raw);
+            validate_volume_key(&key)?;
+            Ok(Some(key))
+        }
+    }
 }
 
 fn describe_volumes(volumes: &BTreeSet<(String, String)>) -> String {
@@ -186,6 +218,10 @@ pub(crate) struct ExistingExclusion {
     pub(crate) id: i32,
     pub(crate) volume: Option<(String, String)>,
     pub(crate) thread_id: Option<i32>,
+    /// Thread whose stop-reading call created a volume row (#6744, V24).
+    /// `None` marks a pre-existing durable exclusion that resume must not
+    /// remove, because no stop created it.
+    pub(crate) origin_thread_id: Option<i32>,
 }
 
 pub(crate) async fn load_existing_exclusions(
@@ -194,7 +230,7 @@ pub(crate) async fn load_existing_exclusions(
 ) -> Result<Vec<ExistingExclusion>, ApiError> {
     let rows = tx
         .query(
-            "SELECT id, provider, external_volume_id, thread_id \
+            "SELECT id, provider, external_volume_id, thread_id, origin_thread_id \
              FROM collection_exclusions WHERE user_id = $1 ORDER BY id",
             &[&user_id],
         )
@@ -212,6 +248,7 @@ pub(crate) async fn load_existing_exclusions(
             id: row.get(0),
             volume: normalized,
             thread_id: row.get(3),
+            origin_thread_id: row.get(4),
         });
     }
     Ok(out)
@@ -384,6 +421,41 @@ mod tests {
         );
         assert_eq!(
             validate_thread_id(0).expect_err("zero").status(),
+            axum::http::StatusCode::BAD_REQUEST
+        );
+    }
+
+    #[test]
+    fn supplied_volume_is_bounded_before_any_transaction() {
+        assert_eq!(parse_supplied_volume(None).expect("absent"), None);
+        assert_eq!(
+            parse_supplied_volume(Some(" 4050-0156647 ")).expect("normalized"),
+            Some(("comicvine".to_string(), "156647".to_string()))
+        );
+        // Exactly at the varchar(100) limit is accepted; one past it is a
+        // 400, not a database 500 at INSERT time.
+        let at_limit = "9".repeat(100);
+        assert!(parse_supplied_volume(Some(&at_limit)).is_ok());
+        let over_limit = "9".repeat(101);
+        assert_eq!(
+            parse_supplied_volume(Some(&over_limit))
+                .expect_err("over limit")
+                .status(),
+            axum::http::StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            parse_supplied_volume(Some("   "))
+                .expect_err("blank")
+                .status(),
+            axum::http::StatusCode::BAD_REQUEST
+        );
+        // The provider column is varchar(50); a confirmed identity carried
+        // by the thread must be bounded the same way.
+        let long_provider = ("p".repeat(51), "156647".to_string());
+        assert_eq!(
+            validate_volume_key(&long_provider)
+                .expect_err("provider over limit")
+                .status(),
             axum::http::StatusCode::BAD_REQUEST
         );
     }

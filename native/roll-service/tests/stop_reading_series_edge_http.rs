@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Edge-case HTTP regressions for stop-reading-series (#6744): ambiguous
-//! volume identity and cycle rollback.
+//! volume identity, cycle rollback, and oversized volume identity.
 
 #[path = "stop_reading_series/support.rs"]
 #[allow(dead_code)]
@@ -183,5 +183,45 @@ async fn stop_rolls_back_when_bypass_would_create_a_cycle() {
     assert_eq!(
         texts(&ctx.state, "SELECT status FROM threads WHERE id = 674703").await,
         vec!["active".to_string()]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn oversized_comicvine_volume_id_is_a_client_error_not_a_database_error() {
+    let ctx = setup(
+        "stoplongvol",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
+    let user = ctx.user_id;
+
+    // external_volume_id is varchar(100): a longer supplied identity is
+    // rejected with 400 before any transaction, never a database 500.
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": BP, "comicvine_volume_id": "9".repeat(101)})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+    assert!(
+        body["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("too long"),
+        "{body:?}"
+    );
+    assert_eq!(
+        texts(
+            &ctx.state,
+            &format!("SELECT count(*)::text FROM collection_exclusions WHERE user_id = {user}")
+        )
+        .await,
+        vec!["0".to_string()]
     );
 }

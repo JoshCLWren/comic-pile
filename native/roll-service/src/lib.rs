@@ -153,8 +153,7 @@ pub struct AppState {
     pub refresh_token_expire_days: i64,
     /// Deployment environment; used for environment-aware error sanitization (e.g. validation details are omitted in production).
     pub environment: config::Environment,
-    /// Validate a checked-out socket with a read-only probe before a handler can
-    /// use it, replacing one that cannot carry a statement (#4732).
+    /// Validate a checked-out socket with a read-only probe before a handler can use it, replacing one that cannot carry a statement (#4732).
     ///
     /// Production always enables this. The regression suite disables it to prove
     /// the first-statement failure it prevents; no environment variable can.
