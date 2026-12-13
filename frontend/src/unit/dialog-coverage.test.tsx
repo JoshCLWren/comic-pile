@@ -1,17 +1,35 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
-
-const issues = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), move: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), bulkMarkRead: vi.fn(), bulkMarkUnread: vi.fn(), undoReadOperation: vi.fn() }))
-const deps = vi.hoisted(() => ({ listForThread: vi.fn().mockResolvedValue({ issues: [] }) }))
-vi.mock('../services/api-issues', () => ({ issuesApi: issues }))
-vi.mock('../services/api-dependencies', () => ({ issueDependenciesApi: deps }))
-vi.mock('../components/Modal', () => ({ default: ({ isOpen, title, onClose, children }: { isOpen: boolean; title: string; onClose: () => void; children: ReactNode }) => isOpen ? <div role="dialog"><h2>{title}</h2><button type="button" aria-label="Close modal" onClick={onClose}>×</button>{children}</div> : null }))
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import api from '../services/api'
+import {
+  installNetworkLedger,
+  type HandlerMap,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 import BugReportModal from '../components/BugReportModal'
 import IssueCorrectionDialog from '../components/IssueCorrectionDialog'
 
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let handlers: HandlerMap
+
+/** Requests the dialogs sent, as `METHOD path`, without the client's CSRF prefetch. */
+const routes = () =>
+  ledger
+    .requests()
+    .map(request => `${request.method} ${request.path}`)
+    .filter(route => route !== 'GET /api/v2/auth/csrf')
+
 describe('bug report and issue correction dialogs', () => {
+  beforeEach(() => {
+    handlers = { 'GET /api/v2/threads/2/issueDependencies': () => ({ data: { issues: [] } }) }
+    ledger = installNetworkLedger(api, { handlers })
+  })
+
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter
+  })
   it('validates, submits, cancels, and reports bug submission errors', async () => {
     const user = userEvent.setup(); const onSubmit = vi.fn().mockRejectedValue(new Error('failed')); const onClose = vi.fn()
     // SAFETY: the diagnostic fixture supplies only the fields the modal reports
@@ -62,7 +80,7 @@ describe('bug report and issue correction dialogs', () => {
   })
 
   it('loads issues and submits an existing issue correction', async () => {
-    issues.list.mockResolvedValue({ issues: [{ id: 1, thread_id: 2, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' }], next_page_token: null })
+    handlers['GET /api/v2/threads/2/issues'] = () => ({ data: { issues: [{ id: 1, thread_id: 2, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' }], next_page_token: null } })
     const onSuccess = vi.fn(); const onClose = vi.fn(); const user = userEvent.setup()
     render(<IssueCorrectionDialog isOpen threadId={2} currentIssueNumber="1" totalIssues={3} threadTitle="Saga" onClose={onClose} onSuccess={onSuccess} />)
     await waitFor(() => expect(screen.getByRole('textbox', { name: /What issue/ })).toHaveValue('1'))
@@ -70,11 +88,14 @@ describe('bug report and issue correction dialogs', () => {
     await screen.findByTestId('bulk-read-preview')
     await user.click(screen.getByRole('button', { name: 'Confirm bulk read' }))
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    // Issue #1 is already the current issue, so the correction reads but writes nothing.
+    expect(routes().filter(route => !route.startsWith('GET '))).toEqual([])
+    expect(ledger.unhandled()).toEqual([])
   })
 
   it('creates a missing issue and handles keyboard and close paths', async () => {
-    issues.list.mockResolvedValue({ issues: [], next_page_token: null })
-    issues.create.mockResolvedValue({ issues: [{ id: 9, thread_id: 2, issue_number: '5', status: 'unread', read_at: null, created_at: 'now' }] })
+    handlers['GET /api/v2/threads/2/issues'] = () => ({ data: { issues: [], next_page_token: null } })
+    handlers['POST /api/v2/threads/2/issues'] = () => ({ data: { issues: [{ id: 9, thread_id: 2, issue_number: '5', status: 'unread', read_at: null, created_at: 'now' }] } })
     const onSuccess = vi.fn(); const onClose = vi.fn(); const user = userEvent.setup()
     render(<IssueCorrectionDialog isOpen threadId={2} currentIssueNumber={null} totalIssues={10} threadTitle="Saga" onClose={onClose} onSuccess={onSuccess} />)
     await waitFor(() => expect(screen.getByText(/What issue/)).toBeInTheDocument())
@@ -82,7 +103,8 @@ describe('bug report and issue correction dialogs', () => {
     await user.clear(input); await user.type(input, '5'); fireEvent.keyDown(input, { key: 'Enter' })
     await screen.findByTestId('bulk-read-preview')
     await user.click(screen.getByRole('button', { name: 'Confirm bulk read' }))
-    await waitFor(() => expect(issues.create).toHaveBeenCalled())
+    await waitFor(() => expect(routes()).toContain('POST /api/v2/threads/2/issues'))
+    expect(ledger.unhandled().filter(route => route !== 'GET /api/v2/auth/csrf')).toEqual([])
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
     expect(onClose).toHaveBeenCalled()
   })
