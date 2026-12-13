@@ -66,11 +66,11 @@ regenerate one large generated file and conflict with every other
 migration PR, so the owner chose the derived check instead, accepting the
 loss of a reviewed golden diff. The replacement guarantee is broader than
 dump determinism: `native/migrate/tests/schema_parity.rs` proves a fresh
-install and an incremental upgrade from the previous main's migration set
-(seeded with representative rows) converge on the identical normalized
-schema, asserts the objects the recent migrations are intended to create
-(`V22`–`V24`) explicitly, and asserts the seeded rows survive the upgrade
-semantically — so a migration that only works on one path, or silently
+install and an incremental upgrade from an earlier production state
+(through `V21`, seeded with representative rows) converge on the identical
+normalized schema, asserts the objects the recent migrations are intended to
+create (`V22`–`V24`) explicitly, and asserts the seeded rows survive the
+upgrade semantically — so a migration that only works on one path, or silently
 does nothing, fails. New migrations are included automatically. There is
 nothing to regenerate.
 
