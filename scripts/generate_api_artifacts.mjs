@@ -35,7 +35,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {clientOpenapiSchema, renderOpenapiSchema} from './export_openapi_schema.mjs';
 import {CLIENT_OUTPUT} from './generate_native_client.mjs';
-import {GENERATOR_PACKAGE, SCHEMA_INPUT, TYPES_OUTPUT, main as generateTypes} from './generate_openapi_types.mjs';
+import {GENERATOR_BIN, GENERATOR_PACKAGE, SCHEMA_INPUT, TYPES_OUTPUT, main as generateTypes} from './generate_openapi_types.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SNAPSHOT = SCHEMA_INPUT;
@@ -94,10 +94,14 @@ export function checkSnapshot(rendered, root = ROOT) {
 
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 
-/** Fingerprint of everything the Node-only type step reads. */
+/** Fingerprint of everything the Node-only type step reads, including the generator binary itself. */
 export function typesFingerprint(root = ROOT) {
+  // A manually replaced generator binary must not keep a stale stamp valid:
+  // hash the binary (the lockfile-pinned .bin shim follows at generation time).
+  const binPath = path.join(root, GENERATOR_BIN);
+  const binaryHash = fs.existsSync(binPath) ? sha256(fs.readFileSync(binPath)) : 'missing';
   const parts = STAMP_INPUTS.map((rel) => `${rel}:${sha256(fs.readFileSync(path.join(root, rel)))}`);
-  return `${GENERATOR_PACKAGE}\n${parts.join('\n')}\n`;
+  return `${GENERATOR_PACKAGE}\n${GENERATOR_BIN}:${binaryHash}\n${parts.join('\n')}\n`;
 }
 
 export function typesAreCurrent(root = ROOT) {
