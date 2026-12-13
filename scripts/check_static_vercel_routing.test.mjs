@@ -78,8 +78,8 @@ test('an explicit API rewrite, second Rust build, or method restriction fails cl
 test('derived catalogue preserves the pre-change operation counts and retired records', () => {
   const inventory = deriveInventory(ROOT);
   // +1: PUT /api/v2/issues/{issue_id}/on-sale-date (#6656); -2: GET /api/v2/roll/bootstrap
-  // and POST /api/v2/readingSessions retired (#4299).
-  assert.equal(inventory.operations.length, 210);
+  // and POST /api/v2/readingSessions retired (#4299); +1: GET /api/v2/ambientCovers (#6863).
+  assert.equal(inventory.operations.length, 211);
   assert.equal(inventory.v1_operations.length, 8);
   assert.equal(inventory.unversioned_operations.length, 0);
   assert.equal(inventory.retired_legacy_operations.length, 6);
