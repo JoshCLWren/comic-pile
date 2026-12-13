@@ -78,7 +78,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     const before = snapshot()
     const headers = await authHeaders(page)
     const history = async (reader: Page) => {
-      const response = await reader.request.get('/api/v2/readingSessions', { headers: await authHeaders(reader) })
+      const response = await reader.request.get('/api/v2/activity?limit=100', { headers: await authHeaders(reader) })
       expect(response.ok()).toBe(true)
       return response.json()
     }

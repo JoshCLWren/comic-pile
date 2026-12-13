@@ -25,7 +25,6 @@ export interface ProtectedRollMutationApi {
   snooze: (expectedPendingThreadId?: number) => Promise<SnoozeSessionResponse>
 }
 
-export type SessionApi = ReturnType<typeof import('./api-sessions').createSessionApi>
 
 export interface CacheEffectsApi {
   applyRatedThreadCache: (

@@ -13,8 +13,8 @@ import { isFunction } from '../utils/runtimeChecks'
  *
  * Bounded *data* prefetching is limited to the one retained screen that reads
  * through a TanStack Query contract today: the Queue list first page
- * (`useQueueThreads` via the canonical `useInfiniteCollection`). Roll bootstrap, thread detail,
- * and session reads still flow through legacy hooks that bypass the query
+ * (`useQueueThreads` via the canonical `useInfiniteCollection`). Roll and thread detail
+ * reads still flow through legacy hooks that bypass the query
  * cache, so prefetching those keys would fetch into a cache no consumer reads.
  * Those keys stay excluded until their screens adopt bounded query contracts;
  * this keeps the "no broad full-library hydration" guarantee intact (#706).
@@ -80,29 +80,18 @@ const LIKELY_NEXT_CHUNKS: ReadonlyArray<{
     chunks: ['queue'],
     data: 'queueFirstPage',
   },
-  {
-    path: '/history',
-    from: 'History',
-    // Session rows open the session screen.
-    chunks: ['session'],
-  },
-  {
-    path: '/sessions/:id',
-    from: 'Session',
-    // Back-navigation target for session browsing.
-    chunks: ['history'],
-  },
 ]
 
 /**
  * Retained screens deliberately excluded from chunk prefetching because no
  * measured navigation benefit justifies the speculative fetch:
  * Crossovers, What's New, and Glossary are low-frequency, static, or
- * non-primary destinations.
+ * non-primary destinations. History had only the session screen as a likely
+ * next chunk, which #5886 retired.
  *
  * Retained screens deliberately excluded from *data* prefetching because
  * their reads bypass the TanStack Query cache (legacy hooks): Roll bootstrap,
- * thread detail/summaries, session current/pages/detail. A warmed entry for
+ * thread detail/summaries. A warmed entry for
  * those keys has no consumer until the screens migrate.
  */
 
@@ -158,12 +147,6 @@ function matchLikelyNext(pathname: string): readonly RouteModuleKey[] | null {
     ) {
       return candidate.chunks
     }
-    if (
-      candidate.path === '/sessions/:id'
-      && /^\/sessions\/\d+$/i.test(path)
-    ) {
-      return candidate.chunks
-    }
   }
   return null
 }
@@ -180,12 +163,6 @@ function matchLikelyNextData(pathname: string): BoundedDataPrefetch | null {
     if (
       candidate.path === '/thread/:id'
       && /^\/thread\/\d+$/i.test(path)
-    ) {
-      return candidate.data
-    }
-    if (
-      candidate.path === '/sessions/:id'
-      && /^\/sessions\/\d+$/i.test(path)
     ) {
       return candidate.data
     }

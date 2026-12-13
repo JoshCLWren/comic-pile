@@ -163,8 +163,6 @@
         "frontend/src/unit/RollPage.workspace-chrome.test.tsx",
         "frontend/src/unit/RollPageTooltips.test.tsx",
         "frontend/src/unit/SearchPage.test.tsx",
-        "frontend/src/unit/SessionPage.issue-card-gate.test.tsx",
-        "frontend/src/unit/SessionPage.test.tsx",
         "frontend/src/unit/SettingsPage.test.tsx",
         "frontend/src/unit/SiblingSeriesMappingOffer.test.tsx",
         "frontend/src/unit/TagSourceNavigation.test.tsx",

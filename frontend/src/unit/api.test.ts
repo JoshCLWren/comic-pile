@@ -19,7 +19,6 @@ const {
   preferencesApi,
   queueApi,
   rollApi,
-  sessionApi,
   threadsApi,
   undoApi,
 } = createApiServiceSet(client)
@@ -163,10 +162,7 @@ it('calls every remaining API resource endpoint', async () => {
   await rollApi.dismissPending()
   await rollApi.reroll()
   await rollApi.setDie(6)
-  await sessionApi.getDetails('2')
-  await sessionApi.getSnapshots(2)
   await undoApi.undo(1, 'snap')
-  await undoApi.listSnapshots(1)
   await dependenciesApi.getIssueDependencies(2)
   await dependenciesApi.getConnectedThreads(1)
   await dependenciesApi.updateDependency(3, null)
@@ -198,29 +194,12 @@ it('calls every remaining API resource endpoint', async () => {
 })
 
 
-it('uses only v2 session detail/snapshot paths and v2 undo paths', async () => {
-  await sessionApi.getDetails(7)
-  await sessionApi.getSnapshots(7)
+it('keeps only the v2 issue-create undo restore after the session reads retired (#5886)', async () => {
   await undoApi.undo(7, 3)
-  await undoApi.listSnapshots(7)
 
-  expect(get).toHaveBeenCalledWith('/v2/readingSessions/7/details')
-  expect(get).toHaveBeenCalledWith('/v2/readingSessions/7/snapshots')
   expect(post).toHaveBeenCalledWith('/v2/undo/7/snapshots/3/restore')
-  expect(get).toHaveBeenCalledWith('/v2/undo/7/snapshots')
-  expect(get.mock.calls.map(([url]) => String(url)).join(' ')).not.toContain('/v1/sessions')
-})
-
-it('uses the canonical event-derived session list/get and drops v1 lifecycle reads (#5708, #4343)', async () => {
-  expect(sessionApi).toHaveProperty('list')
-  expect(sessionApi).toHaveProperty('get')
-  expect(sessionApi).not.toHaveProperty('getCurrent')
-  expect(sessionApi).not.toHaveProperty('restoreSessionStart')
-
-  await sessionApi.list()
-  await sessionApi.get(7)
-  expect(get).toHaveBeenCalledWith('/v2/readingSessions', { params: { page_size: 50 } })
-  expect(get).toHaveBeenCalledWith('/v2/readingSessions/7')
+  expect(undoApi).not.toHaveProperty('listSnapshots')
+  expect(get).not.toHaveBeenCalled()
 })
 
 it('adds auth and csrf headers to mutating requests', async () => {
@@ -249,8 +228,6 @@ it('handles request defaults and issue dependency payloads', async () => {
   expect(post).toHaveBeenCalledWith('/v2/dependencies/', {
     source_type: 'issue', source_id: 8, target_type: 'issue', target_id: 9,
   })
-  await sessionApi.getDetails(7)
-  expect(get).toHaveBeenCalledWith('/v2/readingSessions/7/details')
 })
 
 it('handles missing request URLs and cookies while sharing csrf bootstrap work', async () => {

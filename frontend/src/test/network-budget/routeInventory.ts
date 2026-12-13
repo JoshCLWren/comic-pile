@@ -47,7 +47,6 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
   { path: '/creators/:creatorKey', auth: 'protected', spec: 'unit/creatorDiscoveryRequestBudget.test.tsx' },
   { path: '/history', auth: 'protected', spec: 'unit/coreRouteRequestBudget.test.tsx' },
   { path: '/reader-stats', auth: 'protected', spec: 'test/issue-5694-reader-stats.spec.ts' },
-  { path: '/sessions/:id', auth: 'protected', spec: 'unit/coreRouteRequestBudget.test.tsx' },
   { path: '/creators', auth: 'protected', spec: 'unit/creatorDiscoveryRequestBudget.test.tsx' },
   { path: '/crossovers', auth: 'protected', spec: 'unit/App.test.tsx' },
   { path: '/crossovers/:group', auth: 'protected', spec: 'unit/creatorDiscoveryRequestBudget.test.tsx' },

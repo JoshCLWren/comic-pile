@@ -14,7 +14,7 @@ import {
   getLastRating,
   getOverlapDecisions,
   getReadingList,
-  getReadingSessions,
+  getActivityHistory,
   isThreadBlocked,
   saveOverlapDecision,
   seedThreadSeriesVolume,
@@ -342,7 +342,7 @@ test.describe('CBL replacement review', () => {
     })
     expect(rating.ok(), await rating.text()).toBeTruthy()
     expect(await getLastRating(page, rated.id)).toBe(4.5)
-    const sessionsBeforeUndo = await getReadingSessions(page)
+    const historyBeforeUndo = await getActivityHistory(page)
     const readStateBeforeUndo = await getIssueReadState(page, rated.id, ratedIssueId)
     expect(readStateBeforeUndo.status).toBe('read')
     expect(readStateBeforeUndo.read_at).not.toBeNull()
@@ -356,7 +356,7 @@ test.describe('CBL replacement review', () => {
     // The post-commit rating, the ReadingSession history it created, and the
     // issue's read state are all exactly as they were before Undo.
     expect(await getLastRating(page, rated.id)).toBe(4.5)
-    expect(await getReadingSessions(page)).toEqual(sessionsBeforeUndo)
+    expect(await getActivityHistory(page)).toEqual(historyBeforeUndo)
     expect(await getIssueReadState(page, rated.id, ratedIssueId)).toEqual(readStateBeforeUndo)
   })
 

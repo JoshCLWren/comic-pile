@@ -20,9 +20,7 @@ function createWrapper() {
 const api = vi.hoisted(() => ({
   queueApi: { moveToPosition: vi.fn(), moveToFront: vi.fn(), moveToBack: vi.fn(), shuffle: vi.fn() },
   rollApi: { roll: vi.fn(), dismissPending: vi.fn(), setDie: vi.fn(), reroll: vi.fn(), unsnooze: vi.fn() },
-  undoApi: { listSnapshots: vi.fn(), undo: vi.fn() },
   threadsApi: { listStale: vi.fn() },
-  sessionApi: { getDetails: vi.fn(), getSnapshots: vi.fn() },
   migrationApi: { migrateThread: vi.fn() },
   bugReportsApi: { create: vi.fn() },
 }))
@@ -32,8 +30,6 @@ vi.mock('../services/api-bug-reports', () => ({ bugReportsApi: api.bugReportsApi
 vi.mock('../services/api-threads', () => ({ threadsApi: api.threadsApi }))
 vi.mock('../services/api-roll', () => ({ rollApi: api.rollApi }))
 vi.mock('../services/api-queue', () => ({ queueApi: api.queueApi }))
-vi.mock('../services/api-undo', () => ({ undoApi: api.undoApi }))
-vi.mock('../services/api-sessions', () => ({ sessionApi: api.sessionApi }))
 vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn(), create: vi.fn(), get: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), bulkMarkRead: vi.fn(), bulkMarkUnread: vi.fn(), move: vi.fn(), reorder: vi.fn(), delete: vi.fn(), migrateThread: vi.fn(), getReaderContext: vi.fn() } }))
 vi.mock('../services/protectedRollMutationApi', () => ({ protectedRollMutationApi: protectedApi }))
 const toast = createToastSpy()
@@ -41,8 +37,6 @@ const toast = createToastSpy()
 import { useMoveToBack, useMoveToFront, useMoveToPosition, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks/useRate'
 import { useDismissPending, useReroll, useRoll, useSetDie, useUnsnooze } from '../hooks/useRoll'
-import { useSessionDetails, useSessionSnapshots } from '../hooks/useSession'
-import { useSnapshots, useUndo } from '../hooks/useUndo'
 import { useStaleThreads } from '../hooks/useThread'
 
 beforeEach(() => {
@@ -126,63 +120,6 @@ describe('mutation hook success and failure paths', () => {
 })
 
 describe('data hooks', () => {
-  it('loads snapshots', async () => {
-    api.undoApi.listSnapshots.mockResolvedValue({ snapshots: [] })
-    const snapshots = renderHook(() => useSnapshots(1), { wrapper: createWrapper() })
-    await waitFor(() => expect(snapshots.result.current.data).toEqual({ snapshots: [] }))
-    const empty = renderHook(() => useSnapshots(null), { wrapper: createWrapper() })
-    expect(empty.result.current.data).toBeNull()
-
-    api.undoApi.listSnapshots.mockRejectedValueOnce(new Error('snapshots failed'))
-    const failedSnapshots = renderHook(() => useSnapshots(2), { wrapper: createWrapper() })
-    await waitFor(() => expect(failedSnapshots.result.current.isError).toBe(true))
-  })
-
-  it('loads session details from the v2 resource', async () => {
-    api.sessionApi.getDetails.mockResolvedValue({ session_id: 1 })
-    const details = renderHook(() => useSessionDetails(1), { wrapper: createWrapper() })
-    await waitFor(() => expect(details.result.current.data).toEqual({ session_id: 1 }))
-    expect(api.sessionApi.getDetails).toHaveBeenCalledWith(1)
-    api.sessionApi.getDetails.mockRejectedValueOnce('details failed')
-    const failed = renderHook(() => useSessionDetails(2), { wrapper: createWrapper() })
-    await waitFor(() => expect(failed.result.current.isError).toBe(true))
-    expect(failed.result.current.error?.message).toBe('Failed to fetch session details')
-    const noDetails = renderHook(() => useSessionDetails(null), { wrapper: createWrapper() })
-    expect(noDetails.result.current.isPending).toBe(false)
-  })
-
-  it('loads session snapshots and handles undo', async () => {
-    api.sessionApi.getSnapshots.mockResolvedValue({ snapshots: [] })
-    const snapshots = renderHook(() => useSessionSnapshots(1), { wrapper: createWrapper() })
-    await waitFor(() => expect(snapshots.result.current.data).toEqual({ snapshots: [] }))
-    api.undoApi.undo.mockResolvedValue(undefined)
-    const undo = renderHook(() => useUndo(), { wrapper: createWrapper() })
-    await act(async () => await undo.result.current.mutate({ sessionId: 1, snapshotId: 2 }))
-
-    api.undoApi.undo.mockRejectedValueOnce(new Error('undo failed'))
-    const failedUndo = renderHook(() => useUndo(), { wrapper: createWrapper() })
-    await act(async () => expect(failedUndo.result.current.mutate({ sessionId: 1, snapshotId: 2 })).rejects.toThrow('undo failed'))
-  })
-
-  it('covers session error and empty-id branches', async () => {
-    api.sessionApi.getDetails.mockRejectedValueOnce('details failed')
-    const details = renderHook(() => useSessionDetails(9), { wrapper: createWrapper() })
-    await waitFor(() => expect(details.result.current.isError).toBe(true))
-    api.sessionApi.getSnapshots.mockRejectedValueOnce('snapshots failed')
-    const snapshots = renderHook(() => useSessionSnapshots(9), { wrapper: createWrapper() })
-    await waitFor(() => expect(snapshots.result.current.isError).toBe(true))
-    const emptySnapshots = renderHook(() => useSessionSnapshots(null), { wrapper: createWrapper() })
-    expect(emptySnapshots.result.current.isPending).toBe(false)
-  })
-
-  it('ignores snapshots that resolve after unmount', async () => {
-    let resolveSnapshots!: (value: unknown) => void
-    api.undoApi.listSnapshots.mockImplementationOnce(() => new Promise((resolve) => { resolveSnapshots = resolve }))
-    const snapshots = renderHook(() => useSnapshots(44), { wrapper: createWrapper() })
-    snapshots.unmount()
-    await act(async () => resolveSnapshots({ snapshots: [{ id: 44 }] }))
-  })
-
   it('covers stale thread error path', async () => {
     api.threadsApi.listStale.mockRejectedValueOnce(new Error('stale fetch failed'))
     const stale = renderHook(() => useStaleThreads(), { wrapper: createWrapper() })

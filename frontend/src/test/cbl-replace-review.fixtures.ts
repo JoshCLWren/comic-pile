@@ -148,18 +148,19 @@ export async function getLastRating(page: Page, threadId: number): Promise<numbe
 }
 
 /**
- * The reader's full ReadingSession history. Comparing this before and after
- * an Undo proves the replacement left read history untouched.
+ * The reader's newest activity history page. Comparing this before and after
+ * an Undo proves the replacement left read history untouched. The read-only
+ * session collection this used to read was retired in #5886.
  */
-export async function getReadingSessions(page: Page): Promise<{
-  reading_sessions: unknown[]
+export async function getActivityHistory(page: Page): Promise<{
+  items: unknown[]
   next_page_token: string | null
 }> {
   const headers = await authHeaders(page)
-  const response = await page.request.get('/api/v2/readingSessions?page_size=100', { headers })
+  const response = await page.request.get('/api/v2/activity?limit=100', { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test compares the whole session list verbatim across Undo
-  return (await response.json()) as { reading_sessions: unknown[]; next_page_token: string | null }
+  // SAFETY: the test compares the whole activity page verbatim across Undo
+  return (await response.json()) as { items: unknown[]; next_page_token: string | null }
 }
 
 /** One issue's durable read state (status + read_at) from the thread detail. */

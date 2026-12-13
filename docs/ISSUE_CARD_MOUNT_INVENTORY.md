@@ -27,7 +27,6 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Roll decision/rating | `DecisionCard.tsx`, `ComicPillar.tsx` | Exact offered issue | `ComicIssueRatingSlider` / `ComicIssueIdentity` | Roll completion semantics preserved; no direct mutation of pending offer. |
 | Thread detail | `pages/ThreadDetailView.tsx` | Exact owned issues | `CompactIssueCardTrigger` | One batch for loaded pages. |
 | History | `pages/HistoryPage.tsx` | Exact owned issues when `issue_id` present | `CompactIssueCardTrigger` | Sessionless activity; items without canonical issue ID render no issue action. |
-| Session detail | `pages/SessionPage.tsx` | Legacy events | **Exception: text only** | Legacy events carry no trustworthy canonical issue ID; no fabricated cover. |
 | Crossovers list/detail | `pages/CrossoversPage.tsx`, `pages/CrossoverDetailPage.tsx` | Exact owned issue members | `CompactIssueCardTrigger` | Batched per visible member IDs. |
 | Continuity planner lanes | `pages/continuity-planner/PlannerLanes.tsx` | Owned issue nodes + series/thread nodes | `ComicIssueCover` | Issue nodes use batched issue cards; thread nodes use representative `series_cover_image_url`; crossover/synthetic nodes get no fabricated cover. |
 | Continuity plans index | `pages/ContinuityPlansIndexPage.tsx` | Reading plans, not comics | N/A (no comic rows) | Plan cards show plan metadata; no individual comic cover expected. |
@@ -50,7 +49,6 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 
 | Surface | Reason |
 |---|---|
-| `pages/SessionPage.tsx` legacy events | No trustworthy canonical issue ID; showing guessed cover would be wrong. |
 | `pages/ContinuityPlansIndexPage.tsx` | Plan records, not comic/series rows. |
 | `pages/CreatorsPage.tsx` | Creator people records, not comic/series rows. |
 | Native `<select>` option text in `DependencyBuilder` / `continuity/ComicSelectors` | Browser-native controls cannot render images. |

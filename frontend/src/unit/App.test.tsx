@@ -55,7 +55,6 @@ vi.mock('../pages/RollPage', () => ({ default: () => <div data-testid="roll-page
 vi.mock('../pages/RatePage', () => ({ default: () => <div data-testid="rate-page">Rate</div> }))
 vi.mock('../pages/QueuePage', () => ({ default: () => <div data-testid="queue-page">Queue</div> }))
 vi.mock('../pages/HistoryPage', () => ({ default: () => <div data-testid="history-page">History</div> }))
-vi.mock('../pages/SessionPage', () => ({ default: () => <div data-testid="session-page">Session</div> }))
 vi.mock('../pages/ThreadDetailView', () => ({ default: () => <div data-testid="thread-detail-page">Thread detail</div> }))
 vi.mock('../pages/ContinuityPlansIndexPage', () => ({ default: () => <div data-testid="continuity-plans-page">Continuity plans</div> }))
 vi.mock('../pages/CrossoversPage', () => ({ default: () => <div data-testid="crossovers-page">Crossovers</div> }))
@@ -184,7 +183,6 @@ test('loads each retained authenticated lazy route', async () => {
   const routes = {
     '/queue': 'queue-page',
     '/history': 'history-page',
-    '/sessions/1': 'session-page',
     '/glossary': 'help-page',
     '/thread/1': 'thread-detail-page',
   }

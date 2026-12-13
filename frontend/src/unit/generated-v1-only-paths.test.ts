@@ -37,10 +37,7 @@ describe('generated OpenAPI client surface', () => {
       '/api/v2/releases',
       '/api/v2/roll/dismiss-pending',
       '/api/v2/roll/switch-prerequisite',
-      '/api/v2/readingSessions',
-      '/api/v2/readingSessions/{session_id}',
-      '/api/v2/readingSessions/{session_id}/details',
-      '/api/v2/readingSessions/{session_id}/snapshots',
+      '/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore',
     ]) {
       expect(paths).toContain(path)
     }
@@ -48,6 +45,19 @@ describe('generated OpenAPI client surface', () => {
 
   it('does not publish the retired Roll bootstrap or session initialization (#4299)', () => {
     expect(Object.keys(schema.paths)).not.toContain('/api/v2/roll/bootstrap')
-    expect(schema.paths['/api/v2/readingSessions']).not.toHaveProperty('post')
+    expect(Object.keys(schema.paths)).not.toContain('/api/v2/readingSessions')
+  })
+
+  it('does not publish the retired read-only session and snapshot reads (#5886)', () => {
+    const paths = Object.keys(schema.paths)
+    for (const path of [
+      '/api/v2/readingSessions',
+      '/api/v2/readingSessions/{session_id}',
+      '/api/v2/readingSessions/{session_id}/details',
+      '/api/v2/readingSessions/{session_id}/snapshots',
+      '/api/v2/undo/{session_id}/snapshots',
+    ]) {
+      expect(paths).not.toContain(path)
+    }
   })
 })

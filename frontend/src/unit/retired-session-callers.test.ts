@@ -26,6 +26,9 @@ const RETIRED_CALLS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: 'retired current-session read', pattern: /sessions\/current/ },
   { label: 'retired restore-session-start action', pattern: /restore-session-start/ },
   { label: 'retired v1/unversioned undo reads', pattern: /\/v1\/undo|\/api\/undo/ },
+  { label: 'retired v2 read-only session reads (#5886)', pattern: /['"`]\/v2\/readingSessions|\b(?:listReadingSessions|getReadingSession|getSessionDetails|listSessionSnapshots)\(/ },
+  { label: 'retired v2 undo snapshot listing (#5886)', pattern: /\/snapshots`|\b(?:listUndoSnapshots|listSnapshots)\b/ },
+  { label: 'retired session page route (#5886)', pattern: /\/sessions\/:id|`\/sessions\/\$\{/ },
 ]
 
 const RETIRED_SESSION_WIRE_TYPES = /\b(?:SessionCurrent|SessionSummary|SessionListResponse)\b/
@@ -79,26 +82,24 @@ describe('retired session/undo callers (#4839)', () => {
     expect(RETIRED_SESSION_WIRE_TYPES.test(typeSource)).toBe(false)
   })
 
-  it('no longer ships the retired session pager hook or current-session read', () => {
-    const hookSource = readFileSync(resolve(srcRoot, 'hooks/useSession.ts'), 'utf-8')
+  it('no longer ships the read-only session client, hooks or page (#5886)', () => {
+    for (const retired of [
+      'hooks/useSession.ts',
+      'hooks/useUndo.ts',
+      'services/api-sessions.ts',
+      'pages/SessionPage.tsx',
+    ]) {
+      expect(existsSync(resolve(srcRoot, retired)), retired).toBe(false)
+    }
     const barrelSource = readFileSync(resolve(srcRoot, 'hooks/index.ts'), 'utf-8')
-    const serviceSource = readFileSync(resolve(srcRoot, 'services/api-sessions.ts'), 'utf-8')
-
-    expect(hookSource).not.toMatch(/\buseSessions\b/)
-    expect(barrelSource).not.toMatch(/\buseSessions\b/)
-    expect(serviceSource).not.toMatch(/\bgetCurrent\b/)
-    expect(serviceSource).not.toMatch(/\brestoreSessionStart\b/)
+    expect(barrelSource).not.toMatch(/useSession|useSnapshots|useUndo/)
   })
 
-  it('keeps the supported session and undo reads on canonical v2 paths', () => {
-    const serviceSource = readFileSync(resolve(srcRoot, 'services/api-sessions.ts'), 'utf-8')
+  it('keeps only the issue-create undo restore on its canonical v2 path', () => {
     const undoSource = readFileSync(resolve(srcRoot, 'services/api-undo.ts'), 'utf-8')
 
-    expect(serviceSource).toMatch(/listReadingSessions/)
-    expect(serviceSource).toMatch(/getReadingSession/)
-    expect(serviceSource).not.toMatch(/reading-sessions/)
-    expect(undoSource).toContain('/v2/undo/${sessionId}/snapshots')
     expect(undoSource).toContain('/v2/undo/${sessionId}/snapshots/${snapshotId}/restore')
+    expect(undoSource).not.toMatch(/client\.get\b/)
   })
 
   it('does not rebuild the retired session current/index cache namespace (#4839)', () => {

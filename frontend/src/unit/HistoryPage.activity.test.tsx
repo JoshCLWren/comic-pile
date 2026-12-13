@@ -313,7 +313,7 @@ describe('History activity timeline (#4822)', () => {
     expect(await screen.findByText('Failed to load more activity')).toBeInTheDocument()
   })
 
-  it('links an activity row to its session detail when session_id is present (#5437)', async () => {
+  it('no longer links activity rows to the retired session page (#5886)', async () => {
     serve({
       items: [
         item({
@@ -345,11 +345,10 @@ describe('History activity timeline (#4822)', () => {
 
     const list = await screen.findByRole('list', { name: 'Activity history' })
     const rows = within(list).getAllByRole('listitem')
-    expect(within(rows[0]).getByRole('link', { name: 'Session' })).toHaveAttribute(
-      'href',
-      '/sessions/1019132',
-    )
-    expect(within(rows[1]).queryByRole('link', { name: 'Session' })).not.toBeInTheDocument()
+    for (const row of rows) {
+      expect(within(row).queryByRole('link', { name: 'Session' })).not.toBeInTheDocument()
+    }
+    expect(list.querySelector('a[href^="/sessions/"]')).toBeNull()
   })
 
   it('applies combined text, series, type and local-date filters on the server', async () => {

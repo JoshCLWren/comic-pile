@@ -127,7 +127,7 @@ function personalSnapshot(listIds: number[]): string {
 }
 
 async function history(page: Page): Promise<string> {
-  const response = await page.request.get('/api/v2/readingSessions', { headers: await authHeaders(page) })
+  const response = await page.request.get('/api/v2/activity?limit=100', { headers: await authHeaders(page) })
   expect(response.ok(), await response.text()).toBe(true)
   return JSON.stringify(await response.json())
 }

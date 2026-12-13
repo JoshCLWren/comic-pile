@@ -143,36 +143,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v2/reading-sessions",
-      "runtime": "native-rust",
-      "status": "transitional",
-      "owning_issue": 4335,
-      "consumers": [
-        "frontend/src/services/rollBootstrapApi.ts"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/reading-sessions/{session_id}/details",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4839,
-      "consumers": [
-        "frontend/src/services/api-sessions.ts"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/reading-sessions/{session_id}/snapshots",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4839,
-      "consumers": [
-        "frontend/src/services/api-sessions.ts"
-      ]
-    },
-    {
-      "method": "POST",
       "path": "/api/v2/roll/dice-command",
       "runtime": "native-rust",
       "status": "transitional",
