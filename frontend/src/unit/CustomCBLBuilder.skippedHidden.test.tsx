@@ -38,8 +38,21 @@ const PANTHER_POSITIONS = new Set(Array.from({ length: 23 }, (_, k) => 4 + k * 5
 /**
  * Synthetic 130-entry Ultimate-style list: 23 Ultimate Black Panther entries
  * spread through it, all skipped (the first 12 read, 11 unread), between
- * unrelated series. Panther #24 exists outside this list and is never shown.
+ * unrelated series.
+ *
+ * Panther #24 (`OUTSIDE_PANTHER_24_ISSUE_ID`) is unread and exists only
+ * outside this list. It is served by the issue-candidates search below and
+ * asserted in its own test to appear nowhere in this list's sequence,
+ * in-list search, counts or saved membership — only as an Add candidate.
  */
+const OUTSIDE_PANTHER_24_ISSUE_ID = 50_024
+const outsidePanther24 = {
+  issue_id: OUTSIDE_PANTHER_24_ISSUE_ID,
+  thread_id: PANTHER,
+  series_name: 'Ultimate Black Panther',
+  issue_number: '24',
+  status: 'unread',
+}
 function ultimateEntries(): CustomCBLEntry[] {
   let panther = 0
   let other = 0
@@ -90,6 +103,7 @@ describe('#6735 skipped series are hidden from the saved-list editor', () => {
     served.set('GET /api/v2/reading-lists', [{ id: 9, name: 'Ultimate Universe', description: null, mode: 'loose', issue_count: 130, updated_at: existingList.updated_at }])
     served.set('GET /api/v2/reading-lists/9', ultimateList)
     served.set('PUT /api/v2/reading-lists/9', ultimateList)
+    served.set('GET /api/v2/reading-lists/issue-candidates', [outsidePanther24])
     api.defaults.adapter = transport
   })
   afterEach(() => {
@@ -113,6 +127,52 @@ describe('#6735 skipped series are hidden from the saved-list editor', () => {
     // Search never surfaces a skipped entry.
     fireEvent.change(screen.getByLabelText('Find an issue in this reading list'), { target: { value: 'Black Panther' } })
     expect(screen.getByText(/No active issues match this search/)).toBeInTheDocument()
+  })
+
+  it('keeps an unread issue outside the list out of the sequence, search, counts and saved membership', async () => {
+    await openUltimate()
+
+    // Membership is exactly the 130 saved entries: the outside unread issue
+    // appears on no page of the visible sequence.
+    const seen: string[] = []
+    for (let page = 0; page < 4; page += 1) {
+      seen.push(...visibleTitles())
+      if (page < 3) fireEvent.click(screen.getAllByRole('button', { name: 'Next 30' })[0]!)
+    }
+    expect(seen).toHaveLength(107)
+    expect(seen.some((title) => title.includes('Ultimate Black Panther'))).toBe(false)
+
+    // The in-list finder matches neither the skipped series nor the exact
+    // outside issue.
+    const finder = screen.getByLabelText('Find an issue in this reading list')
+    fireEvent.change(finder, { target: { value: 'Black Panther #24' } })
+    expect(screen.getByText(/No active issues match this search/)).toBeInTheDocument()
+    fireEvent.change(finder, { target: { value: '' } })
+
+    // The outside issue really exists in the search universe: it is served
+    // as an Add candidate, and only there. It is not in the ordered list.
+    const addSearch = screen.getByLabelText('Search issues for custom CBL')
+    fireEvent.change(addSearch, { target: { value: 'Ultimate Black Panther' } })
+    fireEvent.submit(addSearch.closest('form')!)
+    expect(await screen.findByRole('button', { name: 'Ultimate Black Panther #24 Series ID 3186 Add' })).toBeInTheDocument()
+    expect(screen.getByText('Ordered issues (107 of 130)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Remove Ultimate Black Panther #24/ })).not.toBeInTheDocument()
+
+    // Skipped counts describe members only: 23 entries, 11 unread. Counting
+    // the outside unread #24 would report 12 unread.
+    fireEvent.click(screen.getByRole('button', { name: /Manage skipped issues \(23\)/ }))
+    expect(screen.getByText(/1 series · 12 read, 11 unread/)).toBeInTheDocument()
+
+    // Saving after an exact-entry restore persists exactly the stored 130
+    // members; the outside issue gains no membership or skip intent.
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Ultimate Black Panther #13' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    await waitFor(() => expect(listUpdates()).toHaveLength(1))
+    // SAFETY: the save above sends the CustomCBLBuilder write payload as the PUT body.
+    const payload = listUpdates()[0]!.body as { issue_ids: number[]; entry_intents: Record<number, { skipped: boolean }> }
+    expect(payload.issue_ids).toEqual(ultimateList.entries.map((entry) => entry.issue_id))
+    expect(payload.issue_ids).not.toContain(OUTSIDE_PANTHER_24_ISSUE_ID)
+    expect(payload.entry_intents[OUTSIDE_PANTHER_24_ISSUE_ID]).toBeUndefined()
   })
 
   it('summarizes skipped series on request and restores one exact entry or the whole series', async () => {
