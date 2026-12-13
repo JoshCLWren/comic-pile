@@ -1213,17 +1213,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
         </button>
       </div>
       {addIssueCount === 1 && (
-        <OnSaleDateField
-          id={`${addInputId}-on-sale-date`}
-          value={addOnSaleDate}
-          onChange={(value) => {
-            setAddOnSaleDate(value)
-            setAddError(null)
-          }}
+        <OnSaleDateField id={`${addInputId}-on-sale-date`} value={addOnSaleDate}
+          onChange={(value) => { setAddOnSaleDate(value); setAddError(null) }}
           label="On-sale date for this issue (optional)"
           helperText="Roll holds this issue until its release day. Leave empty when unknown."
-          compact
-        />
+          compact />
       )}
       {undoActions.length > 0 && (
         <PostCreateUndoBar
