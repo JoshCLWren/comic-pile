@@ -242,7 +242,8 @@ pub fn writer(id: i64, name: &str) -> Value {
 }
 
 /// One rated headline series: a thread with one read issue per rating, each
-/// credited to `creator_id` and carrying that personal rating.
+/// credited to `creator_id`, carrying that personal rating and its own stored
+/// cover (ranked scenes show only issues with usable art, #6864).
 pub async fn seed_rated_series(
     conn: &Conn,
     user_id: i32,
@@ -261,18 +262,19 @@ pub async fn seed_rated_series(
             "read",
         )
         .await;
-        credit_identity(
+        credit_identity_with_cover(
             conn,
             issue_id,
             &format!("cv-{title}-{}", index + 1),
             json!([writer(creator_id, creator_name)]),
+            &format!("https://img/{title}-{}.jpg", index + 1),
         )
         .await;
         rate(conn, user_id, thread_id, issue_id, *rating).await;
     }
 }
 
-/// Like [`seed_rated_series`], but every issue also stores the same cover URL.
+/// Like [`seed_rated_series`], but every issue stores the same cover URL.
 pub async fn seed_cover_series(
     conn: &Conn,
     user_id: i32,
