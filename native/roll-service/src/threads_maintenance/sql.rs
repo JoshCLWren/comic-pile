@@ -80,6 +80,7 @@ page AS (
     WHERE t.status = 'active'
       AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
       {browse_filter}
+      {upcoming_filter}
       {cursor}
       {queue_membership}
     ORDER BY page_ord
@@ -214,7 +215,8 @@ SELECT json_build_object(
                        JOIN me ON t.user_id = me.user_id
                        WHERE t.status = 'active' AND t.queue_position >= 1
                          AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
-                         {browse_filter}),
+                         {browse_filter}
+                         {upcoming_filter}),
     -- #6292: the authored list name lives on the single shared definition;
     -- the owned custom_cbl_lists row is only the caller's participation
     -- projection. The adoption join is one-to-one and stays set-based, with
@@ -312,6 +314,7 @@ pub fn build_threads_sql(
     cursor_sql: &str,
     blocked: &str,
     browse: QueueBrowseFilter,
+    upcoming_param: &str,
 ) -> String {
     THREADS_SQL_PREFIX
         .replace("t.status = 'active'", &format!("t.status = '{status}'"))
@@ -328,6 +331,10 @@ pub fn build_threads_sql(
         .replace("{blocked}", blocked)
         .replace("{queue_membership}", queue_membership_clause(status))
         .replace("{browse_filter}", &browse.page_filter())
+        .replace(
+            "{upcoming_filter}",
+            &upcoming_filter(browse, upcoming_param),
+        )
         .replace("{maintenance_predicate}", &browse.predicate("mi"))
         .replace("{affected_rank_predicate}", &browse.source_predicate())
         .replace("{confirmed_issue_lateral}", &confirmed_issue_lateral("i"))
