@@ -7,10 +7,15 @@ import { getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import type { DiceFaceArt, DiceRenderConfig, DiceSide } from '../components/diceTypes'
 import { cast } from '../utils/cast'
 
+const webglState = vi.hoisted(() => ({ fail: false }))
+
 vi.mock('three', async (importOriginal) => {
   const actual = await importOriginal<typeof import('three')>()
   class FakeWebGLRenderer {
     domElement = document.createElement('canvas')
+    constructor() {
+      if (webglState.fail) throw new Error('WebGL unavailable')
+    }
     setSize() {}
     setPixelRatio() {}
     setClearColor() {}
@@ -102,6 +107,7 @@ function resetRecording(): void {
 beforeEach(() => {
   frameCallbacks.length = 0
   frameClockMs = 0
+  webglState.fail = false
   resetRecording()
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frameCallbacks.push(callback))
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
@@ -140,18 +146,20 @@ function expectPathsInsideTile(face: number, sides: DiceSide): void {
 const SOLIDS: DiceSide[] = [4, 6, 8, 10, 12, 20, 30]
 
 describe('typed special faces on the real dice atlas', () => {
-  it.each(SOLIDS)('paints each action mark inside its exact d%i tile', (sides) => {
+  it.each(SOLIDS)('paints every action mark inside its exact d%i tile', (sides) => {
     const face = Math.min(3, sides)
-    const art: DiceFaceArt[] = [
-      { face, issueId: null, threadId: null, coverUrl: null, action: { kind: 'deep-cut' } },
-    ]
-    const { unmount } = render(<Dice3D sides={sides} value={face} lockMotion faceArt={art} />)
-    stepFrames(1)
+    for (const kind of ['roll-again', 'deep-cut', 'finish-him'] as const) {
+      const art: DiceFaceArt[] = [
+        { face, issueId: null, threadId: null, coverUrl: null, action: { kind } },
+      ]
+      const { unmount } = render(<Dice3D sides={sides} value={face} lockMotion faceArt={art} />)
+      stepFrames(1)
 
-    expectPathsInsideTile(face, sides)
-    expect(paths.every((path) => path.color === getDiceRenderConfigForSides(sides).textColor)).toBe(true)
-    unmount()
-    resetRecording()
+      expectPathsInsideTile(face, sides)
+      expect(paths.every((path) => path.color === getDiceRenderConfigForSides(sides).textColor)).toBe(true)
+      unmount()
+      resetRecording()
+    }
   })
 
   it('keeps action, cover, missing-cover and unused faces separate on one die', () => {
@@ -208,6 +216,20 @@ describe('typed special faces on the real dice atlas', () => {
         && border.y >= tile.y && border.y < tile.y + tile.size)).toBe(true)
     },
   )
+
+  it('uses the typed action fallback when WebGL is unavailable', () => {
+    webglState.fail = true
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const art: DiceFaceArt[] = [
+      { face: 1, issueId: null, coverUrl: null, action: { kind: 'deep-cut' } },
+    ]
+    const { getByTestId } = render(<Dice3D sides={6} value={1} faceArt={art} />)
+
+    expect(getByTestId('dice-3d-fallback')).toHaveAttribute('data-face-state', 'action')
+    expect(getByTestId('dice-3d-fallback')).toHaveAttribute('data-action-kind', 'deep-cut')
+    expect(getByTestId('dice-special-face-icon')).toHaveAttribute('data-special-face', 'deep-cut')
+    expect(errorSpy).toHaveBeenCalled()
+  })
 })
 
 describe('special faces on the exact-identity fallback surface', () => {
