@@ -43,9 +43,11 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+  // Restore the shared adapter before asserting so a failed assertion cannot
+  // leak the ledger into later tests in this file.
   api.defaults.adapter = originalAdapter
   queryClient.clear()
+  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
 })
 
 describe('useQueueRestore', () => {
