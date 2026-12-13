@@ -33,7 +33,7 @@ The directory contains P0 core-journey specs (`p0-*.spec.ts`) and issue/behavior
 - `issue-3923-comicvine-mapping.spec.ts`
 - `issue-3068-seo-route-cleanup.spec.ts`
 
-Treat this as a navigation sample, not an exhaustive inventory. The canonical inventory-driven lane uses `docs/e2e-behavior-inventory.yaml` and `frontend/playwright.regression.config.ts`; see `docs/E2E_CHROMIUM_REGRESSION.md`.
+Treat this as a navigation sample, not an exhaustive inventory. The canonical inventory-driven lane uses the per-area fragments in `docs/e2e-behavior-inventory/` and `frontend/playwright.regression.config.ts`; see `docs/E2E_CHROMIUM_REGRESSION.md`.
 
 ## Fixtures and helpers
 

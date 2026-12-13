@@ -12738,10 +12738,24 @@
             "format": "int32",
             "type": "integer"
           },
+          "rated_at": {
+            "description": "When the effective rating shown was recorded (RFC 3339 UTC).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rating": {
             "format": "double",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "read_at": {
+            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -12773,10 +12787,24 @@
           "issue_number": {
             "type": "string"
           },
+          "rated_at": {
+            "description": "When the effective rating shown was recorded (RFC 3339 UTC).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rating": {
             "format": "double",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "read_at": {
+            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -12797,15 +12825,27 @@
           "issue_number": {
             "type": "string"
           },
+          "rated_at": {
+            "description": "When this effective rating was recorded (RFC 3339 UTC).",
+            "type": "string"
+          },
           "rating": {
             "format": "double",
             "type": "number"
+          },
+          "read_at": {
+            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "issue_id",
           "issue_number",
-          "rating"
+          "rating",
+          "rated_at"
         ],
         "type": "object"
       },
@@ -16847,7 +16887,7 @@
         "additionalProperties": false,
         "properties": {
           "expected_pending_thread_id": {
-            "description": "A Queue action may only reroll the exact pending thread shown to the user.",
+            "description": "Roll Again and Queue actions name the exact pending thread they pass;\nonly a named offer is snoozed. Omit it for a fresh Roll.",
             "format": "int32",
             "type": [
               "integer",
@@ -30961,25 +31001,6 @@
           }
         ],
         "summary": "Documentation-only operation for the mounted v2 Roll die-state read.",
-        "tags": [
-          "roll"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/roll/dismiss-pending": {
-      "post": {
-        "operationId": "dismiss_pending_documentation",
-        "responses": {
-          "204": {
-            "description": "No Content. Pending thread cleared."
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "tags": [
           "roll"
         ],

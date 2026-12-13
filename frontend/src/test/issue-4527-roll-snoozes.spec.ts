@@ -29,10 +29,6 @@ for (const count of [1, 25]) {
         pending = 2
         return route.fulfill({ json: { ...thread(2), thread_id: 2, die_size: 20, result: 1, snoozed_thread_id: 1 } })
       }
-      if (path.endsWith('/roll/dismiss-pending')) {
-        pending = 0
-        return route.fulfill({ json: {} })
-      }
       if (path.endsWith('/roll/reset')) {
         resets += 1
         pending = 0
