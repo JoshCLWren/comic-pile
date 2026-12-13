@@ -50,9 +50,16 @@ async function installAtlasStrokeRecorder(page: Page): Promise<void> {
       current.push([x, y])
       return lineTo.call(this, x, y)
     }
+    // The DOM lib types stroke as requiring a Path2D; the browser call needs
+    // no argument to stroke the current path, so invoke it through a typed
+    // zero-argument interface instead of Reflect.apply.
+    interface StrokeInvoker {
+      call(thisArg: CanvasRenderingContext2D): void
+    }
     proto.stroke = function () {
       strokes.push({ style: String(this.strokeStyle), points: current.slice() })
-      return stroke.call(this)
+      const invokeStroke: StrokeInvoker = stroke
+      invokeStroke.call(this)
     }
   })
 }

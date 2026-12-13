@@ -4,9 +4,9 @@ import Dice3D from '../components/Dice3D'
 import { DiceFallbackSurface } from '../components/DiceFallbackSurface'
 import { createComicTextureAtlas } from '../components/diceComicAtlas'
 import { getWinningDiceFaceArt } from '../components/diceFaceArt'
-import { getDiceRenderConfigForSides } from '../components/diceRenderConfig'
+import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import type { DiceSymbolBox } from '../components/diceSpecialFaces'
-import type { DiceFaceArt, DiceRenderConfig, DiceSide } from '../components/diceTypes'
+import type { DiceFaceArt, DiceRenderConfig, DiceRenderGlobalConfig, DiceSide } from '../components/diceTypes'
 import { cast } from '../utils/cast'
 
 interface PathRecord {
