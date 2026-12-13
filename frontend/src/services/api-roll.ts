@@ -1,5 +1,10 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import { createNativeV2Client, type GetTagFiltersResponse } from '../generated/nativeV2Client'
+import {
+  createNativeV2Client,
+  type GetTagFiltersResponse,
+  type OfferRequest,
+  type OfferResponse,
+} from '../generated/nativeV2Client'
 import type { RollResponse } from '../types'
 import type { RollUnsnoozeResponse } from './apiTypes'
 import { hasProperty, isNumber, isObject, isString } from '../utils/runtimeChecks'
@@ -10,14 +15,14 @@ type ManualDieCommand = {
   idempotency_key: string
 }
 
-type RollOfferPayload = {
-  timezone?: string
-  snoozed_thread_ids: number[]
-  idempotency_key: string
-  expected_pending_thread_id?: number
-}
-
-type RollOfferResponse = RollResponse & { snoozed_thread_id?: number | null }
+/**
+ * The offer request/response is the generated native v2 contract (#6791):
+ * `OfferRequest['body']` owns the payload and `OfferResponse` carries the
+ * authoritative face plan sequence (`face_landings`, `resolving_face`,
+ * `direct_face`) plus the snoozed thread id.
+ */
+type RollOfferPayload = OfferRequest['body']
+type RollOfferResponse = OfferResponse
 
 type PendingOffer = { key: string; expectedPendingThreadId?: number }
 
@@ -176,6 +181,7 @@ function clearPendingManualDie(key: string): void {
  * unanswered intent reuses its original key. Successful responses clear it.
  */
 export function createRollApi(client: HttpClient) {
+  const nativeV2 = createNativeV2Client(client)
   let unresolvedManual: PendingManualDie | null = readPendingManualDie()
   let unresolvedOffer: PendingOffer | null = readPendingOfferKey()
   let unresolvedResetKey: string | null = readPendingResetKey()
@@ -198,10 +204,9 @@ export function createRollApi(client: HttpClient) {
     if (expectedPendingThreadId !== undefined) {
       payload.expected_pending_thread_id = expectedPendingThreadId
     }
-    const response = await client.post<RollOfferResponse, RollOfferPayload>(
-      '/v2/roll/offer',
-      payload,
-    )
+    // The generated native v2 client owns the offer URL, method and body
+    // contract; the response is the authoritative sequence shape (#6791).
+    const response = await nativeV2.offer({ body: payload })
     if (unresolvedOffer?.key === key) unresolvedOffer = null
     clearPendingOfferKey(key)
     if (response.snoozed_thread_id) {
