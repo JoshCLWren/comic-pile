@@ -179,6 +179,7 @@ node_modules
 # npm lockfiles (project uses pnpm; keep these ignored as a safety net)
 package-lock.json
 frontend/package-lock.json
+frontend/pnpm-lock.yaml
 
 # Pipeline artifacts (never commit these)
 review_critique.md
