@@ -50,6 +50,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  expect(transport.ledger.unhandled()).toEqual([])
   transport.restore()
   vi.restoreAllMocks()
 })

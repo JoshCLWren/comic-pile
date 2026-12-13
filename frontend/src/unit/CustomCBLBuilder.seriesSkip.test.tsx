@@ -68,6 +68,7 @@ describe('saved-list editor series skip controls', () => {
   })
 
   afterEach(() => {
+    expect(transport.ledger.unhandled()).toEqual([])
     transport.restore()
   })
 
