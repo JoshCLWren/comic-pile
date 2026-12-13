@@ -182,6 +182,7 @@ function makeRollShowcaseResponse(issueCount = 8) {
     ratingsCount: number,
     issueBase: number,
     seriesTitle: string,
+    scoreFor: (index: number) => number,
   ) => ({
     canonical_creator_key: creatorKey,
     display_name: displayName,
@@ -193,14 +194,16 @@ function makeRollShowcaseResponse(issueCount = 8) {
       issue_number: String(index + 1),
       thread_id: Math.floor(issueBase / 100),
       thread_title: seriesTitle,
-      effective_rating: 9 - index * 0.2,
+      effective_rating: scoreFor(index),
       cover_url: rollCoverUrl(issueBase + index),
     })),
   })
   return {
     scenes: [
-      scene('creator:1', 'Grant Morrison', 8.4, 12, 101, 'Batman'),
-      scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man'),
+      // Disjoint art, issue scores and aggregate ratings so a scene swap is
+      // observable in every one of them (#6515 acceptance).
+      scene('creator:1', 'Grant Morrison', 8.4, 12, 101, 'Batman', (index) => 9 - index * 0.2),
+      scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man', (index) => 7.5 - index * 0.1),
     ],
     fallback: { issues: [] },
   }
@@ -260,6 +263,8 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
     await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
+    const issueList = wall.getByTestId('creator-showcase-issue-list')
+    await expect(issueList).toContainText('Batman #1, rated 9.0')
     const tiles = wall.locator('[data-showcase-issue-id]')
     await expect(tiles).toHaveCount(8)
 
@@ -294,13 +299,17 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     expect(new Set(right.map((box) => Math.round(box.x))).size).toBe(2)
     expect(new Set(right.map((box) => Math.round(box.y))).size).toBe(2)
 
-    // The center stays clear: die, caption and candidate control.
+    // The center stays clear: die, caption, candidate control and the
+    // header's die-ladder navigation (#6515: clear die/caption/candidates/
+    // navigation/controls).
     const caption = await page.locator('.roll-dice-caption').boundingBox()
     const candidates = await page.getByTestId('roll-candidates-trigger').boundingBox()
+    const navigation = await page.locator('#die-selector').boundingBox()
     const reserved = [
       dieBox,
       { id: -2, x: caption?.x ?? 0, y: caption?.y ?? 0, width: caption?.width ?? 0, height: caption?.height ?? 0 },
       { id: -3, x: candidates?.x ?? 0, y: candidates?.y ?? 0, width: candidates?.width ?? 0, height: candidates?.height ?? 0 },
+      { id: -4, x: navigation?.x ?? 0, y: navigation?.y ?? 0, width: navigation?.width ?? 0, height: navigation?.height ?? 0 },
     ]
     for (const box of boxes) {
       for (const other of reserved) expect(intersects(box, other)).toBe(false)
