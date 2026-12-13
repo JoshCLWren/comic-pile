@@ -43,7 +43,7 @@ const unmappedCard: IssueCard = {
 }
 
 const metadata: ComicVineIssueIntelligence = {
-  comicvine_issue_id: null,
+  comicvine_issue_id: '',
   comicvine_url: null,
   series_name: null,
   series_id: null,
