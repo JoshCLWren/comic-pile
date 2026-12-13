@@ -298,6 +298,23 @@ async fn die_state_and_eligible_ids_are_the_same_faces_the_offer_can_pick() {
     assert_eq!(eligible["graph_status"], "ok");
     assert_eq!(ints(&eligible, "issue_ids"), vec![100, 200, 300, 400]);
     assert_eq!(ints(&eligible, "thread_ids"), vec![10, 20, 30, 40]);
+    let plan = &eligible["face_plan"];
+    assert_eq!(plan["die"], 4);
+    assert_eq!(plan["comic_count"], 4);
+    assert_eq!(plan["requires_roll"], true);
+    assert_eq!(
+        ints(plan, "resolving_faces"),
+        vec![1, 2, 3, 4],
+        "a full d4 has no vacancies"
+    );
+    let faces = plan["faces"].as_array().expect("faces array");
+    assert_eq!(faces.len(), 4);
+    for (index, face) in faces.iter().enumerate() {
+        assert_eq!(face["number"], index + 1);
+        assert_eq!(face["kind"], "comic");
+        assert_eq!(face["thread_id"], (index as i64 + 1) * 10);
+        assert_eq!(face["issue_id"], (index as i64 + 1) * 100);
+    }
 
     let (status, snoozed_eligible) = fixture
         .get(
@@ -312,6 +329,21 @@ async fn die_state_and_eligible_ids_are_the_same_faces_the_offer_can_pick() {
         "the reported pool is the offer pool for the same browser snoozes"
     );
     assert_eq!(ints(&snoozed_eligible, "thread_ids"), expected_threads);
+    assert_eq!(
+        ints(&snoozed_eligible["face_plan"], "resolving_faces"),
+        vec![1, 2, 3, 4]
+    );
+    let faces = snoozed_eligible["face_plan"]["faces"]
+        .as_array()
+        .expect("faces array");
+    assert_eq!(
+        faces
+            .iter()
+            .map(|face| face["thread_id"].as_i64().unwrap() as i32)
+            .collect::<Vec<_>>(),
+        expected_threads,
+        "the face plan keeps the same ordered pool as the existing arrays"
+    );
     // The next two eligible series replace the snoozed faces.
     assert_eq!(
         ints(&snoozed_eligible, "issue_ids"),
@@ -386,6 +418,11 @@ async fn empty_library_reports_no_series_at_eligible_ids() {
     assert_eq!(status, StatusCode::OK);
     assert!(ints(&eligible, "issue_ids").is_empty());
     assert!(ints(&eligible, "thread_ids").is_empty());
+    assert_eq!(eligible["face_plan"]["comic_count"], 0);
+    assert!(eligible["face_plan"]["faces"]
+        .as_array()
+        .expect("faces array")
+        .is_empty());
     assert_eq!(eligible["graph_status"], "ok");
     assert_eq!(
         eligible["pool_reason"], "no_series",
@@ -430,6 +467,16 @@ async fn two_readers_never_see_the_other_readers_die_threads_or_rolls() {
     );
     assert_eq!(ints(&eligible_two, "thread_ids"), vec![110]);
     assert!(!ints(&eligible_two, "thread_ids").contains(&70));
+    // One comic is Read Now: the plan has exactly one face and no vacancies.
+    assert_eq!(eligible_two["face_plan"]["comic_count"], 1);
+    assert_eq!(eligible_two["face_plan"]["requires_roll"], false);
+    assert_eq!(
+        eligible_two["face_plan"]["faces"]
+            .as_array()
+            .expect("faces array")
+            .len(),
+        1
+    );
 }
 
 #[tokio::test]
