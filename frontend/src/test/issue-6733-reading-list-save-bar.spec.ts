@@ -122,7 +122,11 @@ test('page-2 series skip keeps Save changes in viewport and persists one full-dr
   expect(mobileNav).not.toBeNull()
   expect(phoneBar!.y + phoneBar!.height).toBeLessThanOrEqual(mobileNav!.y + 1)
 
-  // Desktop/tablet: the floating bar stays in view and clear of the sidebar.
+  // Tablet: the floating bar remains fully in view above the content.
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await expect(save).toBeInViewport({ ratio: 1 })
+
+  // Desktop: the floating bar stays in view and clear of the sidebar.
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(save).toBeInViewport({ ratio: 1 })
   const desktopBar = await bar.boundingBox()
