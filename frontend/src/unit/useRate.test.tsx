@@ -136,7 +136,7 @@ it('keeps an ambiguous timeout unresolved when the rated issue is still eligible
     await act(async () => {
       await expect(request()).rejects.toBe(timeout)
     })
-    expect(scopedRefreshes()).toBeGreaterThan(0)
+    expect(scopedRefreshes()).toBe(1)
     expect(globalThis.document.cookie).not.toContain('%5B1%5D')
     expect(result.current.isError).toBe(true)
   }
