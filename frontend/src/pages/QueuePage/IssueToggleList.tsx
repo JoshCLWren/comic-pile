@@ -17,7 +17,11 @@ import { undoApi as defaultUndoApi } from '../../services/api-undo'
 import { issueDependenciesApi } from '../../services/api-dependencies'
 import type { ThreadIssueDependenciesResponse } from '../../services/api-dependencies'
 import { getApiErrorDetail } from '../../utils/apiError'
-import { validateIssueRangeForStaging } from '../../utils/issueParser'
+import { parseIssueRangeDetailed, validateIssueRangeForStaging } from '../../utils/issueParser'
+import IssueOnSaleDateEditor, {
+  OnSaleDateField,
+  onSaleDateInputError,
+} from '../../components/IssueOnSaleDateEditor'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
 import { AliasSkipNotice, PostCreateUndoBar } from './IssueEditPreviewParts'
@@ -100,6 +104,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [addRange, setAddRange] = useState('')
+  const [addOnSaleDate, setAddOnSaleDate] = useState('')
   const [isAdding, setIsAdding] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -115,6 +120,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     range: string
     response: IssueEditPreviewResponse
     selectedStrategy: 'safe_default' | 'numeric_resort'
+    onSaleDate?: string
   } | null>(null)
   const [isPreviewing, setIsPreviewing] = useState(false)
   /** Preview fetch failure, surfaced in a retryable modal (#4654). */
@@ -204,6 +210,14 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   )
   const addValidationError = addRangeValidation.error
   const isAddRangeValid = addRangeValidation.valid
+  // A date describes one issue. Multi-issue ranges never show or send it.
+  const addIssueCount = useMemo(
+    () => (isAddRangeValid ? parseIssueRangeDetailed(addRange).total : 0),
+    [addRange, isAddRangeValid],
+  )
+  useEffect(() => {
+    if (addIssueCount !== 1) setAddOnSaleDate('')
+  }, [addIssueCount])
   const addErrorDescription = [
     addValidationError ? addValidationErrorId : null,
     addError ? addServerErrorId : null,

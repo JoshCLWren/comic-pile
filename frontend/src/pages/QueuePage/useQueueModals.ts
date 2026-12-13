@@ -392,25 +392,12 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
 
         if (hasIssueRange && result?.id) {
           try {
-            const rangeMatch = createForm.issues.trim().match(/^(\d+)-(\d+)$/)
-            const isSimpleRange = Boolean(rangeMatch) && Number(rangeMatch![1]) === 1
-
-            if (isSimpleRange) {
-              const requestedLastRead = Number(createForm.lastIssueRead)
-              const lastRead = Math.max(0, Math.min(requestedLastRead, issuesRemaining))
-              await issuesApi.migrateThread(result.id, lastRead, issuesRemaining)
-            } else {
-              const issueListResponse = await issuesApi.create(result.id, createForm.issues.trim())
-              const requestedLastRead = Number(createForm.lastIssueRead)
-              const lastRead = Math.max(
-                0,
-                Math.min(requestedLastRead, issueListResponse.issues.length),
-              )
-              if (lastRead > 0 && issueListResponse.issues.length > 0) {
-                const issuesToMark = issueListResponse.issues.slice(0, lastRead)
-                await issuesApi.bulkMarkRead(issuesToMark.map((issue) => issue.id))
-              }
-            }
+            await createSeriesIssues({
+              threadId: result.id,
+              issueRange: createForm.issues,
+              lastIssueRead: Number(createForm.lastIssueRead),
+              onSaleDate: createForm.onSaleDate,
+            })
           } catch (issueError: unknown) {
             console.error('Thread created but failed to create issues:', issueError)
             showToast(
