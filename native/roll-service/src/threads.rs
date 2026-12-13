@@ -22,7 +22,6 @@ use axum::http::StatusCode;
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
-    thread_upcoming::ThreadUpcomingSummary,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
@@ -42,6 +41,7 @@ use tokio_postgres::Transaction;
 use unicode_casefold::UnicodeCaseFold;
 
 use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
+use self::thread_upcoming::ThreadUpcomingSummary;
 
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
@@ -1154,11 +1154,8 @@ impl ReadingProjection {
                     .collect(),
             );
         }
-        let upcoming = crate::thread_upcoming::summarize(
-            &inputs.core,
-            &inputs.excluded_issue_ids,
-            inputs.as_of_date,
-        );
+        let upcoming =
+            thread_upcoming::summarize(&inputs.core, &inputs.excluded_issue_ids, inputs.as_of_date);
         Ok(Self {
             candidates,
             unread_counts,
@@ -1431,8 +1428,8 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         QueueSeriesMetadata,
         crate::threads_maintenance::ThreadMaintenanceSummary,
         crate::threads_maintenance::ThreadMaintenanceIssue,
-        crate::thread_upcoming::ThreadUpcomingSummary,
-        crate::thread_upcoming::ThreadUpcomingIssue,
+        crate::threads::thread_upcoming::ThreadUpcomingSummary,
+        crate::threads::thread_upcoming::ThreadUpcomingIssue,
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
