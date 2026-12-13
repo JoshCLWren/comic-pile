@@ -10,6 +10,8 @@ use comicpile_migrate::{
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
+#[path = "support/local_server.rs"]
+mod local_server;
 #[path = "support/schema_dump.rs"]
 mod schema_dump;
 use schema_dump::{
