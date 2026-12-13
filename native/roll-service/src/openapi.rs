@@ -74,7 +74,6 @@ use utoipa::OpenApi;
         crate::legacy_dependencies::get_documentation,
         crate::legacy_dependencies::update_documentation,
         crate::issue_mutation::create_issues_documentation,
-        crate::issue_mutation::delete_issue_documentation,
         crate::issue_mutation::issue_order_documentation,
         crate::issue_mutation::preview_issue_create_documentation,
         crate::issue_mutation::preview_issue_structure_documentation,

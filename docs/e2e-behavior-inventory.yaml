@@ -102,7 +102,7 @@ behaviors:
   # ---- Core thread management (P0) ----
   - id: THREAD-001
     area: thread
-    behavior: "Users can create, edit, and delete thread topics"
+    behavior: "Users can create and edit thread topics; Delete Series is not offered (#6742), and Remove from Queue keeps the series and its history"
     priority: P0
     status: covered
     specs: ["p0-thread-management.spec.ts"]
