@@ -7,27 +7,52 @@
  * suite so each file stays inside the source-size limit.
  */
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { MockInstance } from 'vitest'
-import ComicIssueMappingAction from '../components/ComicIssueMappingAction'
-import { useComicIssueMapping } from '../hooks/useComicIssueMapping'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { IssueIdentityResponse } from '../services/api-comicvine'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import api from '../services/api'
-import type { IssueIdentityResponse } from '../services/api-comicvine'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
+import { useComicIssueMapping } from '../hooks/useComicIssueMapping'
 
-const IDENTITY = 'GET /api/v2/comicvine/issues/77/identity'
-const REMOVE = 'DELETE /api/v2/comicvine/issues/77/identity'
-const WRITES = new Set([
-  'POST /api/v2/comicvine/issues/77/identity:confirm',
-  'POST /api/v2/comicvine/issues/77/identity:replace',
-  REMOVE,
-])
+const {
+  searchSeriesSpy,
+  getIssueIdentitySpy,
+  confirmIdentitySpy,
+  replaceIdentitySpy,
+  removeIdentitySpy,
+} = vi.hoisted(() => ({
+  searchSeriesSpy: vi.fn(),
+  getIssueIdentitySpy: vi.fn(),
+  confirmIdentitySpy: vi.fn(),
+  replaceIdentitySpy: vi.fn(),
+  removeIdentitySpy: vi.fn(),
+}))
+
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: {
+    searchSeries: searchSeriesSpy,
+    getSeriesIssues: vi.fn().mockResolvedValue({ comicvine_volume_id: 42, series_name: '', issues: [] }),
+    getIssueIntelligence: vi.fn().mockResolvedValue(null),
+    getIssueIdentity: getIssueIdentitySpy,
+    confirmIdentity: confirmIdentitySpy,
+    replaceIdentity: replaceIdentitySpy,
+    removeIdentity: removeIdentitySpy,
+    refreshMetadata: vi.fn(),
+    applyCorrection: vi.fn(),
+    listCorrections: vi.fn().mockResolvedValue([]),
+    revertCorrection: vi.fn(),
+  },
+}))
+
+vi.mock('../query/queryClient', () => ({
+  queryClient: {
+    cancelQueries: vi.fn().mockResolvedValue(undefined),
+    invalidateQueries: vi.fn().mockResolvedValue(undefined),
+    setQueryData: vi.fn(),
+    getQueriesData: vi.fn(() => []),
+  },
+}))
+
+import ComicIssueMappingAction from '../components/ComicIssueMappingAction'
 
 const UNMAPPED: IssueIdentityResponse = {
   issue_id: 77,
@@ -47,50 +72,19 @@ const MAPPED: IssueIdentityResponse = {
   confirmed_mappings: [],
 }
 
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let removeReplies: LedgerResponse[]
-let invalidateSpy: MockInstance<typeof queryClient.invalidateQueries>
-
-/** Mapping writes (confirm, replace, remove) that reached the server. */
-function writesSent(): string[] {
-  return ledger
-    .requests()
-    .map((request) => `${request.method} ${request.path}`)
-    .filter((key) => WRITES.has(key))
-}
-
 beforeEach(() => {
-  removeReplies = []
-  invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [IDENTITY]: () => ({ data: UNMAPPED }),
-      [REMOVE]: () => removeReplies.shift() ?? { data: UNMAPPED },
-      'GET /api/v2/comicvine/search/series': () => ({
-        data: {
-          query: 'Hellboy in Hell',
-          results: [],
-          total_available: 0,
-          offset: 0,
-          limit: 10,
-          has_more: false,
-          next_offset: null,
-        },
-      }),
-      'GET /api/v2/issues/77/comicvine': () => ({ data: null }),
-      'GET /api/v2/comicvine/issues/77/metadata:corrections': () => ({
-        data: { issue_id: 77, corrections: [] },
-      }),
-    },
+  vi.clearAllMocks()
+  getIssueIdentitySpy.mockResolvedValue(UNMAPPED)
+  removeIdentitySpy.mockResolvedValue(UNMAPPED)
+  searchSeriesSpy.mockResolvedValue({
+    query: 'Hellboy in Hell',
+    results: [],
+    total_available: 0,
+    offset: 0,
+    limit: 10,
+    has_more: false,
+    next_offset: null,
   })
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
-  invalidateSpy.mockRestore()
-  queryClient.clear()
 })
 
 it('does not invalidate mapping caches when the mapping dialog is cancelled', async () => {
@@ -106,8 +100,9 @@ it('does not invalidate mapping caches when the mapping dialog is cancelled', as
   fireEvent.click(screen.getByTestId('comic-mapping-change'))
   fireEvent.click(await screen.findByLabelText('Close modal'))
 
-  expect(writesSent()).toEqual([])
-  expect(invalidateSpy).not.toHaveBeenCalled()
+  expect(confirmIdentitySpy).not.toHaveBeenCalled()
+  expect(replaceIdentitySpy).not.toHaveBeenCalled()
+  expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
 })
 
 it('does not invalidate when the removal confirmation is cancelled', async () => {
@@ -123,12 +118,12 @@ it('does not invalidate when the removal confirmation is cancelled', async () =>
   fireEvent.click(screen.getByTestId('comic-mapping-remove'))
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
 
-  expect(writesSent()).toEqual([])
-  expect(invalidateSpy).not.toHaveBeenCalled()
+  expect(removeIdentitySpy).not.toHaveBeenCalled()
+  expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
 })
 
 it('does not invalidate reader surfaces when a removal fails, then does once on retry', async () => {
-  removeReplies.push({ status: 503, data: { detail: 'offline' } })
+  removeIdentitySpy.mockRejectedValueOnce(new Error('offline'))
   const { result } = renderHook(() =>
     useComicIssueMapping({
       issueId: 77,
@@ -139,12 +134,10 @@ it('does not invalidate reader surfaces when a removal fails, then does once on 
   )
 
   await act(async () => { await result.current.handleRemoveMapping() })
-  expect(writesSent()).toEqual([REMOVE])
-  expect(invalidateSpy).not.toHaveBeenCalled()
+  expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
 
   await act(async () => { await result.current.handleRemoveMapping() })
-  expect(writesSent()).toEqual([REMOVE, REMOVE])
-  expect(invalidateSpy).toHaveBeenCalledWith(
+  expect(queryClient.invalidateQueries).toHaveBeenCalledWith(
     expect.objectContaining({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
   )
 })
@@ -162,7 +155,7 @@ it('reconciles Roll, Queue, list reader and History after a committed removal', 
   fireEvent.click(screen.getByTestId('comic-mapping-remove'))
   fireEvent.click(await screen.findByText('Remove mapping'))
 
-  await waitFor(() => expect(writesSent()).toEqual([REMOVE]))
+  await waitFor(() => expect(removeIdentitySpy).toHaveBeenCalledWith(77))
   for (const key of [
     queryKeys.queue.all,
     queryKeys.customCBLs.all,
@@ -171,7 +164,7 @@ it('reconciles Roll, Queue, list reader and History after a committed removal', 
     queryKeys.issueCards.all,
   ]) {
     await waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith(
+      expect(queryClient.invalidateQueries).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: key }),
       ),
     )

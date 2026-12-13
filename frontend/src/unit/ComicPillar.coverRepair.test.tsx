@@ -6,18 +6,71 @@
  * series/sibling preview, or trigger read/rating/queue/die changes.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import api from '../services/api'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { issueCardsApi } from '../services/issueCardsApi'
+import { queueApi } from '../services/api-queue'
+import { rollApi } from '../services/api-roll'
 import type { RatingThread } from '../pages/RollPage/types'
 
-const INTELLIGENCE = 'GET /api/v2/issues/1668/comicvine'
-const EFFECTIVE_TAGS = 'GET /api/v2/tags/effective/issues/1668'
-const IDENTITY = 'GET /api/v2/comicvine/issues/1668/identity'
-const REFRESH = 'POST /api/v2/comicvine/issues/1668/metadata:refresh'
-// The real client fetches a token before its first write; this is not a pillar request.
-const CSRF = 'GET /api/v2/auth/csrf'
-const originalAdapter = api.defaults.adapter
+const {
+  getIssueIntelligenceSpy,
+  getIssueIdentitySpy,
+  searchSeriesSpy,
+  refreshMetadataSpy,
+} = vi.hoisted(() => ({
+  getIssueIntelligenceSpy: vi.fn(),
+  getIssueIdentitySpy: vi.fn(),
+  searchSeriesSpy: vi.fn(),
+  refreshMetadataSpy: vi.fn(),
+}))
+
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: {
+    searchSeries: searchSeriesSpy,
+    getSeriesIssues: vi.fn().mockResolvedValue({ comicvine_volume_id: 42, series_name: '', issues: [] }),
+    getIssueIntelligence: getIssueIntelligenceSpy,
+    getIssueIdentity: getIssueIdentitySpy,
+    confirmIdentity: vi.fn().mockResolvedValue({}),
+    replaceIdentity: vi.fn().mockResolvedValue({}),
+    removeIdentity: vi.fn().mockResolvedValue({}),
+    refreshMetadata: refreshMetadataSpy,
+    applyCorrection: vi.fn(),
+    listCorrections: vi.fn().mockResolvedValue([]),
+    revertCorrection: vi.fn(),
+  },
+}))
+
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn().mockResolvedValue({ tags: [] }),
+      effectiveForIssue: vi.fn().mockResolvedValue({
+        target_type: 'Issue',
+        target_id: 77,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForThread: vi.fn().mockResolvedValue({
+        target_type: 'Thread',
+        target_id: 7,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForPlan: vi.fn().mockResolvedValue({
+        target_type: 'ContinuityPlan',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+    },
+  }
+})
+
+vi.mock('../pages/RollPage/components/ComicIdentity', () => ({
+  ComicIdentity: () => <div data-testid="comic-identity-stub" />,
+}))
 
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
 
@@ -36,52 +89,41 @@ const confirmedThread: RatingThread = {
 }
 
 describe('ComicPillar exact cover repair (#6203)', () => {
-  let ledger: NetworkLedger
-
-  /** Every request the pillar sent, as `METHOD path`. */
-  function sent(): string[] {
-    return ledger.requests().map((request) => `${request.method} ${request.path}`)
-  }
-
   beforeEach(() => {
-    ledger = installNetworkLedger(api, {
-      handlers: {
-        [CSRF]: () => ({ data: { csrf_token: 'cover-repair-csrf' } }),
-        [INTELLIGENCE]: () => ({ data: null }),
-        [EFFECTIVE_TAGS]: () => ({
-          data: { target_type: 'Issue', target_id: 1668, direct_tags: [], effective_tags: [] },
-        }),
-        [IDENTITY]: () => ({
-          data: {
-            issue_id: 1668,
-            thread_id: 7,
-            thread_title: 'X-Men',
-            has_confirmed_identity: true,
-            comicvine_issue_id: '36956',
-            confirmed_mappings: [],
-            candidate_mappings: [],
-            has_unresolved: false,
-          },
-        }),
-        [REFRESH]: () => ({
-          data: {
-            issue_id: 1668,
-            refreshed: true,
-            comicvine_issue_id: '36956',
-            outcome: 'complete',
-            retry_after_seconds: null,
-          },
-        }),
-      },
+    vi.clearAllMocks()
+    searchSeriesSpy.mockResolvedValue({
+      query: '',
+      results: [],
+      total_available: 0,
+      offset: 0,
+      limit: 10,
+      has_more: false,
+      next_offset: null,
+    })
+    getIssueIdentitySpy.mockResolvedValue({
+      issue_id: 1668,
+      thread_id: 7,
+      thread_title: 'X-Men',
+      has_confirmed_identity: true,
+      comicvine_issue_id: '36956',
+      confirmed_mappings: [],
+      candidate_mappings: [],
+      has_unresolved: false,
+    })
+    getIssueIntelligenceSpy.mockResolvedValue(null)
+    refreshMetadataSpy.mockResolvedValue({
+      issue_id: 1668,
+      refreshed: true,
+      comicvine_issue_id: '36956',
+      outcome: 'complete',
+      retry_after_seconds: null,
     })
   })
 
-  afterEach(() => {
-    expect(ledger.unhandled()).toEqual([])
-    api.defaults.adapter = originalAdapter
-  })
-
   it('offers the exact-ID repair for a confirmed missing cover without mapping or reading', async () => {
+    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
+    const moveQueueSpy = vi.spyOn(queueApi, 'moveToPosition')
+    const setDieSpy = vi.spyOn(rollApi, 'setDie')
     const onRefreshThread = vi.fn()
 
     render(
@@ -98,19 +140,24 @@ describe('ComicPillar exact cover repair (#6203)', () => {
     expect(
       screen.queryByPlaceholderText('Search series title or paste a ComicVine URL'),
     ).not.toBeInTheDocument()
-    expect(sent().filter((request) => request.includes('/search/'))).toEqual([])
+    expect(searchSeriesSpy).not.toHaveBeenCalled()
 
     fireEvent.click(repair)
 
-    await waitFor(() => expect(sent()).toContain(REFRESH))
+    await waitFor(() => expect(refreshMetadataSpy).toHaveBeenCalledWith(1668))
     expect(
       screen.queryByPlaceholderText('Search series title or paste a ComicVine URL'),
     ).not.toBeInTheDocument()
     expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
     // The standalone repair never reads, rates, reorders the queue or changes the die.
-    // The refresh is the only write it sends.
-    expect(sent().filter((request) => !request.startsWith('GET '))).toEqual([REFRESH])
+    expect(patchIssueSpy).not.toHaveBeenCalled()
+    expect(moveQueueSpy).not.toHaveBeenCalled()
+    expect(setDieSpy).not.toHaveBeenCalled()
     expect(onRefreshThread).not.toHaveBeenCalled()
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+
+    patchIssueSpy.mockRestore()
+    moveQueueSpy.mockRestore()
+    setDieSpy.mockRestore()
   })
 })

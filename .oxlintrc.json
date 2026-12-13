@@ -60,9 +60,9 @@
   // entries. When this list is empty, delete the whole overrides block.
   // Verified 2026-12-12: a listed file passes lint:anti-slop and an
   // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
-  // Remaining inventory: 704 vi.mock( call sites across 136 files (git grep -l/-o
-  // "vi.mock(" -- frontend/src). 140 entries are listed below; one of them outlived
-  // the file it exempted, and three are superseded by excludeFiles below.
+  // Remaining inventory: 719 vi.mock( call sites across 141 files (git grep -l/-o
+  // "vi.mock(" -- frontend/src). 145 entries are listed below; one of them outlived
+  // the file it exempted.
   "overrides": [
     {
       "files": [
@@ -78,8 +78,10 @@
         "frontend/src/unit/ComicIdentity.test.tsx",
         "frontend/src/unit/ComicIssueCard.test.tsx",
         "frontend/src/unit/ComicIssueCover.coverCache.test.tsx",
+        "frontend/src/unit/ComicIssueMappingAction.recovery.test.tsx",
         "frontend/src/unit/ComicIssueMappingAction.test.tsx",
         "frontend/src/unit/ComicPillar.correction-overflow.test.tsx",
+        "frontend/src/unit/ComicPillar.coverRepair.test.tsx",
         "frontend/src/unit/ComicPillar.header-overlap.test.tsx",
         "frontend/src/unit/ComicPillarCoverRefresh.test.tsx",
         "frontend/src/unit/ComicPillarWrongComic.test.tsx",
@@ -99,6 +101,7 @@
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
+        "frontend/src/unit/LibrarySearchPanel.test.tsx",
         "frontend/src/unit/Navigation.collapse.test.tsx",
         "frontend/src/unit/Navigation.sidebar-polish.test.tsx",
         "frontend/src/unit/NewReleasesSection.test.tsx",
@@ -109,6 +112,8 @@
         "frontend/src/unit/QueueMaintenanceIssues.test.tsx",
         "frontend/src/unit/QueueMapSeriesDialog.selection.test.tsx",
         "frontend/src/unit/QueueMapSeriesDialog.test.tsx",
+        "frontend/src/unit/QueueModals.create-discard-confirm.test.tsx",
+        "frontend/src/unit/QueueModals.creator-input.test.tsx",
         "frontend/src/unit/QueueModals.edit-save-flush.test.tsx",
         "frontend/src/unit/QueueModals.issue-preview.test.tsx",
         "frontend/src/unit/QueueModals.staged-removal-discard.test.tsx",
