@@ -66,17 +66,9 @@
       "files": [
         "frontend/src/test/network-budget/publicRoutes.network.test.tsx",
         "frontend/src/unit/AddSeriesFromComicVineDialog.test.tsx",
-<<<<<<< HEAD
-        "frontend/src/unit/AddToComicPileDialog.test.tsx",
         "frontend/src/unit/AmbientCoverGallery.creatorRotation.test.tsx",
         "frontend/src/unit/AnalyticsRoute.test.tsx",
         "frontend/src/unit/App.test.tsx",
-        "frontend/src/unit/AuthHardRefresh.test.tsx",
-=======
-        "frontend/src/unit/AmbientCoverGallery.creatorRotation.test.tsx",
-        "frontend/src/unit/AnalyticsRoute.test.tsx",
-        "frontend/src/unit/App.test.tsx",
->>>>>>> origin/main
         "frontend/src/unit/BulkTagToolbar.test.tsx",
         "frontend/src/unit/CblAdoptionCoverStrip.test.tsx",
         "frontend/src/unit/CblBrowserPage.fixture.tsx",
@@ -101,14 +93,7 @@
         "frontend/src/unit/CreatorsPage.test.tsx",
         "frontend/src/unit/CreatorsPageDiscovery.test.tsx",
         "frontend/src/unit/CrossoverDetailPage.test.tsx",
-<<<<<<< HEAD
-        "frontend/src/unit/CustomCBLBuilder.julix.test.tsx",
         "frontend/src/unit/CustomCBLBuilder.readerIntent.test.tsx",
-        "frontend/src/unit/CustomCBLBuilder.replacement.test.tsx",
-        "frontend/src/unit/CustomCBLBuilder.test.tsx",
-=======
-        "frontend/src/unit/CustomCBLBuilder.readerIntent.test.tsx",
->>>>>>> origin/main
         "frontend/src/unit/DeleteThreadDialog.test.tsx",
         "frontend/src/unit/Dice3D.art.test.tsx",
         "frontend/src/unit/Dice3D.test.tsx",
@@ -120,15 +105,8 @@
         "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.test.tsx",
-<<<<<<< HEAD
-        "frontend/src/unit/MigrationDialog.test.tsx",
         "frontend/src/unit/Navigation.collapse.test.tsx",
         "frontend/src/unit/Navigation.sidebar-polish.test.tsx",
-        "frontend/src/unit/Navigation.test.tsx",
-=======
-        "frontend/src/unit/Navigation.collapse.test.tsx",
-        "frontend/src/unit/Navigation.sidebar-polish.test.tsx",
->>>>>>> origin/main
         "frontend/src/unit/NewReleasesSection.test.tsx",
         "frontend/src/unit/NightShiftCreators.test.tsx",
         "frontend/src/unit/PlanProjectionDialog.test.tsx",
@@ -247,15 +225,7 @@
         "frontend/src/unit/useQueueThreadActions.test.tsx",
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
         "frontend/src/unit/useRate.test.tsx",
-<<<<<<< HEAD
-        "frontend/src/unit/useReaderContext.test.tsx",
-        "frontend/src/unit/useReleaseSources.test.tsx",
-        "frontend/src/unit/useReplacementUndoSnapshot.test.tsx",
         "frontend/src/unit/useRoll.test.tsx",
-        "frontend/src/unit/useSession.test.tsx",
-=======
-        "frontend/src/unit/useRoll.test.tsx",
->>>>>>> origin/main
         "frontend/src/unit/useTags.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssueCreators.test.tsx",

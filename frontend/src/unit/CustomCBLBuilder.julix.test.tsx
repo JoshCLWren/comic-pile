@@ -186,15 +186,9 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     fireEvent.change(within(tailEntry).getByLabelText(/Move .* to position/), { target: { value: '83' } })
     fireEvent.click(within(tailEntry).getByRole('button', { name: 'Move here' }))
 
-<<<<<<< HEAD
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalled())
-    const payload = mocks.update.mock.calls[0][1]
-=======
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => expect(saves()).toHaveLength(1))
     const payload = savePayload(0)
->>>>>>> origin/main
     expect(payload.issue_ids).toHaveLength(467)
     expect(payload.issue_ids[82]).toBe(tail.issue_id)
     expect(payload.issue_ids[83]).toBe(julixList.entries[82]!.issue_id)
@@ -237,15 +231,9 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
       data: { detail: { code: 'reading_list_stale_write', message: 'Reading list changed' } },
     })
 
-<<<<<<< HEAD
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
-    expect(mocks.update.mock.calls[0][1].expected_updated_at).toBe(julixList.updated_at)
-=======
-    await user.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => expect(saves()).toHaveLength(1))
     expect(savePayload(0).expected_updated_at).toBe(julixList.updated_at)
->>>>>>> origin/main
     await user.click(await screen.findByRole('button', { name: 'Refresh latest list' }))
     await waitFor(() => expect(screen.getByLabelText('Name', { exact: true })).toHaveValue('Remote edit'))
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
@@ -374,15 +362,9 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     const unreadWaits = (strictWaits.get(lastUnread.issue_id) ?? []).filter((id) => statusById.get(id) === 'unread')
     expect(unreadWaits[0]).toBe(tail.issue_id)
 
-<<<<<<< HEAD
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalled())
-    const payload = mocks.update.mock.calls[0][1]
-=======
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => expect(saves()).toHaveLength(1))
     const payload = savePayload(0)
->>>>>>> origin/main
     expect(payload.issue_ids).toHaveLength(467)
     expect(payload.issue_ids[82]).toBe(tail.issue_id)
     expect(payload.issue_ids[84]).toBe(inserted.issue_id)

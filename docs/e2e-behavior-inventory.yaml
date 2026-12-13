@@ -471,17 +471,17 @@ behaviors:
 
   - id: LIST-008
     area: order
-<<<<<<< HEAD
-    behavior: "The Reading List editor keeps its save surface in the viewport while editing any page of a long list, reports unsaved, saving, saved and failure states, and saves the whole draft exactly once"
-    priority: P1
-    status: covered
-    specs: ["issue-6733-reading-list-save-bar.spec.ts"]
-=======
     behavior: "The Reading List reader omits list-locally skipped entries from the displayed sequence, active counts and transit map at desktop and narrow widths, shows the skipped-hidden note with a manage link, labels transit ranges with the saved total rather than the visible count, and shows the all-skipped panel (zero rows, no map, no skipped note) when every saved entry is skipped"
     priority: P1
     status: covered
     specs: ["issue-6735-reader-skipped-visibility.spec.ts"]
->>>>>>> origin/main
+
+  - id: LIST-009
+    area: order
+    behavior: "The Reading List editor keeps its save surface in the viewport while editing any page of a long list, reports unsaved, saving, saved and failure states, and saves the whole draft exactly once"
+    priority: P1
+    status: covered
+    specs: ["issue-6733-reading-list-save-bar.spec.ts"]
 
   # ---- Secondary features (P2) ----
   - id: CONT-001
@@ -611,13 +611,9 @@ behaviors:
     mobile: "Below md the control renders over the winning cover and the header copy is display-only; activating it still opens Queue."
 
   # Phone winning Rate top scrim (#6663), after the #6671 Back placement.
-<<<<<<< HEAD
-  - id: ROLL-019
-=======
   # Renumbered from a duplicate ROLL-019: the die-stage-gap entry owns
   # ROLL-019; this later entry takes the otherwise-unused ROLL-018.
   - id: ROLL-018
->>>>>>> origin/main
     area: roll
     behavior: "Below md a short static, pointer-inert, theme-token scrim strip sits at the top of the winning cover behind the Back control without moving or recropping the artwork, intercepting taps, or covering the rest of the image; desktop renders no top scrim"
     priority: P1

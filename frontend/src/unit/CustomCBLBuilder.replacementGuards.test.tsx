@@ -73,27 +73,19 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
     transport = installReadingListTransport({
       'GET /api/v2/reading-lists': () => ({ data: [listSummary(existingList)] }),
       'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
-<<<<<<< HEAD
-      'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
-=======
       // The builder reads the saved reader projection for position/eligibility (#6737).
       'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
       'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
       'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
->>>>>>> origin/main
       [PREVIEW]: () => ({ data: serverReplacementPreview }),
       [COMMIT]: () => ({ data: commitResult }),
     })
   })
 
   afterEach(() => {
-<<<<<<< HEAD
-    transport.restore()
-=======
     const unhandled = transport.ledger.unhandled()
     transport.restore()
     expect(unhandled).toEqual([])
->>>>>>> origin/main
     vi.restoreAllMocks()
   })
 

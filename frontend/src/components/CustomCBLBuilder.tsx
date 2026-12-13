@@ -29,22 +29,15 @@ import ReadingListPositionSummary from './ReadingListPositionSummary'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
-<<<<<<< HEAD
 import ReadingListSaveBar, { type ReadingListSaveState } from './ReadingListSaveBar'
-=======
 import ReadingListSkippedManager from './ReadingListSkippedManager'
 import ReadingListEntryFinder from './readingLists/ReadingListEntryFinder'
->>>>>>> origin/main
 import ReadingListWaitConfirmationDialog from './ReadingListWaitConfirmationDialog'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-<<<<<<< HEAD
-=======
 import { positionWaitText, useSavedReadingList } from '../utils/readingListPosition'
-
->>>>>>> origin/main
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath } from '../utils/readingListAuthoring'
 import {
@@ -1291,11 +1284,7 @@ export default function CustomCBLBuilder({
               </div>
               {semanticPreview && semanticPreview.totalChanged > 0 && <CustomCBLChangePreview preview={semanticPreview} />}
               <div className="flex flex-wrap gap-2">
-<<<<<<< HEAD
-=======
-                <button type="button" onClick={() => saveMutation.mutate({ confirmed: null, undo: persisted })} disabled={!dirty || !name.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save custom CBL'}</button>
-                <button type="button" onClick={() => { saveMutation.reset(); setMessage(null); setLoadedListId(null); }} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
->>>>>>> origin/main
+
                 {planId && (<button type="button" onClick={() => applyMutation.mutate()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-continuity-accent)] disabled:opacity-50">{applyMutation.isPending ? 'Applying…' : 'Apply to this Reading Plan'}</button>)}
                 <button type="button" onClick={() => void exportList()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Export .cbl</button>
                 <button type="button" onClick={() => { deleteMutation.reset(); deleteReturnFocusRef.current = null; setConfirmDeleteOpen(true) }} disabled={disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-danger)] px-4 text-sm font-bold text-[var(--theme-danger)] disabled:opacity-50">Delete</button>
@@ -1360,11 +1349,7 @@ export default function CustomCBLBuilder({
         savePending={saveMutation.isPending}
         undoPending={undoReplacementMutation.isPending}
         onCancelSave={() => saveMutation.reset()}
-<<<<<<< HEAD
         onConfirmSave={() => saveDraft(confirmationChanges)}
-=======
-        onConfirmSave={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted })}
->>>>>>> origin/main
         onCancelUndo={() => setUndoConfirmation(null)}
         onConfirmUndo={confirmUndoReplacement}
       />

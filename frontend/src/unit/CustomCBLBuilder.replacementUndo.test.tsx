@@ -54,12 +54,9 @@ describe('CustomCBLBuilder replacement undo', () => {
           mode: existingList.mode, issue_count: 1, updated_at: '2026-09-14T04:00:00Z' },
       ] }),
       'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
-<<<<<<< HEAD
-=======
       // The builder reads the saved reader projection for position/eligibility (#6737).
       'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
       'GET /api/v2/reading-lists/10/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
->>>>>>> origin/main
       'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
       [UNDO]: () => ({ data: {
         target_list_id: 9,
@@ -75,13 +72,9 @@ describe('CustomCBLBuilder replacement undo', () => {
   })
 
   afterEach(() => {
-<<<<<<< HEAD
-    transport.restore()
-=======
     const unhandled = transport.ledger.unhandled()
     transport.restore()
     expect(unhandled).toEqual([])
->>>>>>> origin/main
     vi.restoreAllMocks()
   })
 

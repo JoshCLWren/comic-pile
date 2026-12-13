@@ -278,10 +278,6 @@ export default function QueueThreadCard({
               onMoveToBack={() => onMoveToBack()}
               onEdit={() => onEdit()}
               onDependencies={() => onDependencies()}
-<<<<<<< HEAD
-              onDelete={() => onDelete()}
-=======
->>>>>>> origin/main
               onRemoveFromQueue={onRemoveFromQueue}
               positionActionsAvailable={positionActionsAvailable}
               snoozeLabel={snoozeLabel}
