@@ -540,6 +540,11 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
             .or_default()
             .insert(hit.tag_id);
     }
+    let as_of_date = snapshot
+        .release_context
+        .as_ref()
+        .and_then(|ctx| ctx.as_of_date.as_deref())
+        .and_then(|raw| chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok());
     Ok(OptionInputs {
         core,
         thread_volumes,
@@ -549,6 +554,7 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
         unresolved,
         roll_tag_filter: snapshot.roll_tag_filter,
         roll_filter_issue_tag_hits,
+        as_of_date,
     })
 }
 struct Pending(Option<Object>);
