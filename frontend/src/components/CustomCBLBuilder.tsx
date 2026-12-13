@@ -421,9 +421,9 @@ export default function CustomCBLBuilder({
   // The draft and its concurrency token must describe the same revision. A
   // background refetch can update the cache without reseeding the draft.
   const persisted = draftBaseline?.id === selectedId ? draftBaseline : null
-  const editorReady = Boolean(selectedId && persisted && !shared.summary && !shared.pending)
   const sharedLookup = useSharedListLookup(open ? selectedId : null)
   const shared = sharedLookup.shared
+  const editorReady = selectedId !== null && persisted !== null && !shared.summary && !shared.pending
   const dirty = useMemo(() => {
     if (!persisted) return false
     return (
@@ -901,7 +901,7 @@ export default function CustomCBLBuilder({
           {selectedId != null && !shared.summary && !dirty && <SharedDefinitionCheck lookup={sharedLookup} disabled={disabled || isPending} />}
           {shared.summary && planId && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => applyMutation.mutate()}>Apply to this Reading Plan</button>}
           {shared.summary && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => void exportList()}>Export .cbl (mapped issues)</button>}
-          {editorReady && (
+          {selectedId && persisted && !shared.summary && !shared.pending && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
               <ReadingListSaveBar
                 dirty={dirty}
