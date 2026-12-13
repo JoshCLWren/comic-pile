@@ -60,8 +60,8 @@
   // entries. When this list is empty, delete the whole overrides block.
   // Verified 2026-12-12: a listed file passes lint:anti-slop and an
   // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
-  // Remaining inventory: 722 vi.mock( call sites across 142 files (git grep -l/-o
-  // "vi.mock(" -- frontend/src). 146 entries are listed below; one of them outlived
+  // Remaining inventory: 700 vi.mock( call sites across 132 files (git grep -l/-o
+  // "vi.mock(" -- frontend/src). 136 entries are listed below; one of them outlived
   // the file it exempted, and three are superseded by excludeFiles below.
   "overrides": [
     {
@@ -182,7 +182,6 @@
         "frontend/src/unit/ThreadDetailView.scale.test.tsx",
         "frontend/src/unit/ThreadDetailView.test.tsx",
         "frontend/src/unit/YourContextPillar.test.tsx",
-        "frontend/src/unit/auth-bootstrap-retry-budget.test.tsx",
         "frontend/src/unit/auth-provider-recovery.test.tsx",
         "frontend/src/unit/breadcrumbs.threadDetail.test.tsx",
         "frontend/src/unit/creatorViewsDeslopify.test.tsx",
@@ -201,8 +200,6 @@
         "frontend/src/unit/useQueueCompletedSearch.test.tsx",
         "frontend/src/unit/useQueueThreadActions.test.tsx",
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
-        "frontend/src/unit/useRate.test.tsx",
-        "frontend/src/unit/useRoll.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],

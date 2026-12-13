@@ -20,6 +20,9 @@
   },
   "scripts": {
     "build": "pnpm --filter frontend run build",
+    "generate:api-contract": "node scripts/generate_api_artifacts.mjs --contract",
+    "generate:api-types": "node scripts/generate_api_artifacts.mjs --types",
+    "check:api-contract": "node scripts/generate_api_artifacts.mjs --check-contract",
     "audit:ui": "bash scripts/run_ui_audit.sh",
     "lint": "pnpm --filter frontend run lint",
     "lint:fix": "pnpm --filter frontend exec eslint . --fix",
