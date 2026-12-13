@@ -73,7 +73,6 @@ function QueueRows({ removedIds }: { removedIds: number[] }) {
             onReposition={vi.fn()}
             onEdit={vi.fn()}
             onDependencies={vi.fn()}
-            onDelete={vi.fn()}
             onOpenIssueSheet={issueSheet.openIssueSheet}
           />
         ))}

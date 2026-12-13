@@ -46,7 +46,6 @@ interface QueueThreadCardProps {
   onEdit: () => void
   onDependencies: () => void
   onMigrate?: () => void
-  onDelete: () => void
   onRemoveFromQueue?: () => void
   /**
    * Page-owned phone sheet opener (#6666). When supplied, the exact-issue
@@ -87,7 +86,6 @@ export default function QueueThreadCard({
   onEdit,
   onDependencies,
   onMigrate,
-  onDelete,
   onRemoveFromQueue,
   onOpenIssueSheet,
   positionActionsAvailable = true,
@@ -264,7 +262,6 @@ export default function QueueThreadCard({
               onMoveToBack={() => onMoveToBack()}
               onEdit={() => onEdit()}
               onDependencies={() => onDependencies()}
-              onDelete={() => onDelete()}
               onRemoveFromQueue={onRemoveFromQueue}
               positionActionsAvailable={positionActionsAvailable}
               snoozeLabel={snoozeLabel}

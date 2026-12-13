@@ -1,4 +1,4 @@
-export { useThread, useStaleThreads, useCreateThread, useUpdateThread, useDeleteThread, useReactivateThread } from './useThread'
+export { useThread, useStaleThreads, useCreateThread, useUpdateThread, useReactivateThread } from './useThread'
 export { useMoveToPosition, useMoveToFront, useMoveToBack, useQueueThreads } from './useQueue'
 export { useRate } from './useRate'
 export { useRoll, useDismissPending, useSetDie, useResetDice, useReroll } from './useRoll'

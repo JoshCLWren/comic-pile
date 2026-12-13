@@ -119,6 +119,7 @@ const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
+const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const CUSTOM_LIST_SEVEN_RELEASE_SOURCES = GET('/api/v2/releases/sources', { list_id: 7 })
 const CUSTOM_LIST_SEVEN_RELEASE_CANDIDATES = GET('/api/v2/releases/sources/candidates', { list_id: 7 })
 
@@ -191,14 +192,16 @@ describe('/reading-lists', () => {
 })
 
 describe('/reading-lists/:id', () => {
-  it('cold load requests the list index, selected list, replacement undo lookup and release sources once', async () => {
+  it('cold load requests the list index, selected list, saved reader projection, replacement undo lookup and release sources once', async () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
     await settle(5)
-    // Release subscriptions now live on the canonical List (#3678), so the
-    // editor reads its sources and follow candidates once each.
+    // The position summary shows saved eligibility from the existing reader
+    // projection (#6737); it shares the reader's cache key, so one read serves both.
+    // Release subscriptions live on the canonical List (#3678), so the editor
+    // also reads its sources and follow candidates once each.
     expectExact([
-      CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO,
+      CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_READER, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO,
       CUSTOM_LIST_SEVEN_RELEASE_SOURCES, CUSTOM_LIST_SEVEN_RELEASE_CANDIDATES,
     ])
   })

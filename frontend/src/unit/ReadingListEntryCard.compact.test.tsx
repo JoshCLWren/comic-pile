@@ -145,6 +145,8 @@ beforeEach(() => {
         { id: 9, name: 'Ultimate Universe', description: '', mode: 'loose', issue_count: 130, updated_at: '2026-09-14T03:00:00Z' },
       ] }),
       'GET /api/v2/reading-lists/9': () => ({ data: servedList }),
+      // The builder reads the saved reader projection for position/eligibility (#6737).
+      'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
       'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
       'GET /api/v2/cblSources': () => ({ data: { items: [] } }),
     },
