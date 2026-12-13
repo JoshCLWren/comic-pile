@@ -44,6 +44,7 @@ function installPanelRect() {
       const top = isPanel && element.style.top ? Number.parseFloat(element.style.top) : isPanel ? 100 : 0
       const width = isPanel ? PANEL_WIDTH : 32
       const height = isPanel ? PANEL_HEIGHT : 32
+      // SAFETY: the panel position code reads only the box fields set here, never DOMRect methods.
       return {
         x: left,
         y: top,

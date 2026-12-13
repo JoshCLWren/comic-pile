@@ -181,13 +181,12 @@ export function useFloatingPanelPosition({
       return
     }
     const step = event.shiftKey ? 40 : 12
-    const deltas: Record<string, { left: number; top: number }> = {
-      ArrowLeft: { left: -step, top: 0 },
-      ArrowRight: { left: step, top: 0 },
-      ArrowUp: { left: 0, top: -step },
-      ArrowDown: { left: 0, top: step },
-    }
-    const delta = deltas[event.key]
+    const delta =
+      event.key === 'ArrowLeft' ? { left: -step, top: 0 }
+      : event.key === 'ArrowRight' ? { left: step, top: 0 }
+      : event.key === 'ArrowUp' ? { left: 0, top: -step }
+      : event.key === 'ArrowDown' ? { left: 0, top: step }
+      : null
     if (!delta) return
     const bounds = readPanelBounds(panelRef.current)
     if (!bounds) return

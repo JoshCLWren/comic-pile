@@ -359,18 +359,7 @@ body {
     0 10px 10px -5px rgba(0, 0, 0, 0.2);
 }
 
-/* #6874: a movable inspection panel stays readable over the page it describes
-   without hiding that page. The short translucent backdrop is the matching
-   overlay treatment in Modal's floating presentation. */
-.surface-floating {
-  background: color-mix(in srgb, var(--theme-bg-panel) 92%, transparent);
-  border: 1px solid var(--theme-border);
-  border-radius: 0.75rem;
-  box-shadow:
-    0 20px 25px -5px rgba(0, 0, 0, 0.3),
-    0 10px 10px -5px rgba(0, 0, 0, 0.2);
-  backdrop-filter: blur(14px) saturate(1.05);
-}
+/* #6874: a movable inspection panel stays readable over the page it describes without hiding it; Modal's floating presentation uses the matching short translucent backdrop. */ .surface-floating { background: color-mix(in srgb, var(--theme-bg-panel) 92%, transparent); border: 1px solid var(--theme-border); border-radius: 0.75rem; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 10px 10px -5px rgba(0, 0, 0, 0.2); backdrop-filter: blur(14px) saturate(1.05); }
 
 /* #6043: quiet non-destructive supporting controls. */ .action-quiet { background: transparent; border: 1px solid var(--theme-border); color: var(--theme-text-muted); transition: background-color 0.15s, border-color 0.15s, color 0.15s; } .action-quiet:hover:not(:disabled) { background: var(--theme-bg-hover); color: var(--theme-text-primary); } .action-quiet:focus-visible { outline: none; border-color: var(--theme-focus-ring); box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-focus-ring) 30%, transparent); } .action-quiet-emphasis { border-color: color-mix(in srgb, var(--theme-comic-accent) 40%, transparent); color: var(--theme-comic-accent); } .action-quiet:disabled { opacity: 0.5; cursor: not-allowed; }
 .form-control {
