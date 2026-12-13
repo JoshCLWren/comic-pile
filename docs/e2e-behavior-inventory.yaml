@@ -631,6 +631,13 @@ behaviors:
     specs: ["issue-6792-special-face-symbols.spec.ts"]
     mobile: "At 390x844 the action title, target line and painted symbol stay inside the viewport without horizontal overflow."
 
+  - id: ROLL-022
+    area: roll
+    behavior: "On the real Roll page the server’s typed d20 plan fills spare faces, plays repeated Roll Again landings in one offer, and hands the exact winning issue to Rate. Clearing filters restores the full die, and a lone comic remains readable without rolling."
+    priority: P1
+    status: covered
+    specs: ["issue-6793-roll-landings.spec.ts"]
+
   # Shared cover request ownership (#6720).
   - id: COVER-LAZY-001
     area: performance

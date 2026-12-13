@@ -264,7 +264,7 @@ export function useRollActions({
     const seq = sequenceRef.current
     if (seq == null || seq.token !== token) return
     const step = seq.steps[seq.stepIndex]
-    if (step == null) return
+    if (step == null || step.face !== face || announceTimeoutRef.current !== null) return
     clearSettleTimeout()
 
     if (!isFinalLanding(token)) {

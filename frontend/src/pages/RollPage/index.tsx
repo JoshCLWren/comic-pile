@@ -629,7 +629,7 @@ export default function RollPage() {
             {!manualReadOpen && <ThreadPool
               pool={pool}
               dieSize={dieSize}
-              actionFaceCount={countActionFaces(committedPool.facePlan)}
+              actionFaceCount={committedPool.facePlan?.die === displayDie ? countActionFaces(committedPool.facePlan) : 0}
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}
