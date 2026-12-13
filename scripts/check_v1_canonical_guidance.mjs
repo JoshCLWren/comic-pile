@@ -9,14 +9,14 @@
  *
  * Checks, all deterministic and database-free:
  *
- * 1. Every operation in the live v1 surface (`full_surface.v1_operations` of the
- *    committed inventory merged with the source route fragments) is served by
- *    native Rust. A retained v1 path is a compatibility operation, never a
- *    surviving Python handler, and the v2-only inventory count is not v1
- *    retirement proof.
- * 2. `docs/API_V1_CANONICAL.md` states that same live v1 operation count. The
- *    fragments are included because the committed inventory is regenerated only
- *    after merge; a retirement PR must be checked against its live surface.
+ * 1. Every operation in the live v1 surface (the v1 bucket of the catalogue
+ *    derived in memory from the source route fragments plus the residual
+ *    baseline, scripts/route_inventory.mjs) is served by native Rust. A
+ *    retained v1 path is a compatibility operation, never a surviving Python
+ *    handler, and the v2-only catalogue count is not v1 retirement proof.
+ * 2. `docs/API_V1_CANONICAL.md` states that same live v1 operation count, so
+ *    a retirement PR is checked against its live surface in the same PR —
+ *    there is no post-merge regeneration step to wait for (#6752).
  * 3. No active guidance document instructs new code to use v1. Files carrying the
  *    `docs-path-check: historical` marker are archival and are not scanned; the
  *    canonical catalogue itself is always scanned because it is the file that
@@ -27,13 +27,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {
-  _loadRouteFragments,
-  _mergeRouteFragments,
-} from './generate_route_burndown.mjs';
+import {deriveInventory} from './route_inventory.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
+export const CATALOGUE_BASELINE_PATH = 'docs/api/route-catalogue-baseline.json';
 export const CANONICAL_DOC_PATH = 'docs/API_V1_CANONICAL.md';
 export const ROUTE_FRAGMENTS_DIR = 'docs/api/route-fragments';
 export const HISTORICAL_MARKER = '<!-- docs-path-check: historical -->';
@@ -64,17 +61,14 @@ const COUNT_STATEMENT = /There are (\d+) retained `\/api\/v1` operations/;
 /**
  * Return the retained v1 operations recorded by the live route surface.
  *
- * The committed inventory is a bot-owned artifact regenerated post-merge, so a
- * route-retirement PR must not be forced to wait for it to drop the removed
- * operations. Merging the committed inventory with the current source fragments
- * yields the same operation list the generator will publish after merge.
+ * The catalogue is derived in memory from the current source fragments plus
+ * the residual baseline (#6752), so a route-retirement PR is checked against
+ * exactly the surface it leaves behind — no bot regeneration is involved.
  */
-export function liveV1Operations(inventory, root = ROOT) {
-  const fragments = _loadRouteFragments(path.join(root, ROUTE_FRAGMENTS_DIR));
-  const merged = _mergeRouteFragments(inventory, fragments);
-  const operations = merged?.full_surface?.v1_operations;
+export function liveV1Operations(root = ROOT) {
+  const operations = deriveInventory(root)?.v1_operations;
   if (!Array.isArray(operations)) {
-    throw new Error(`${INVENTORY_PATH}: full_surface.v1_operations is missing`);
+    throw new Error(`${CATALOGUE_BASELINE_PATH}: derived v1_operations is missing`);
   }
   return operations;
 }
@@ -106,14 +100,13 @@ export function findV1Instructions(text) {
 
 export function checkRepository(root = ROOT) {
   const failures = [];
-  const inventory = JSON.parse(fs.readFileSync(path.join(root, INVENTORY_PATH), 'utf8'));
-  const operations = liveV1Operations(inventory);
+  const operations = liveV1Operations(root);
 
   for (const operation of operations) {
     const runtime = operationRuntime(operation);
     if (runtime !== 'native-rust') {
       failures.push(
-        `${INVENTORY_PATH}: ${operation?.method ?? '?'} ${operation?.path ?? '?'} is attributed to `
+        `${CATALOGUE_BASELINE_PATH}: ${operation?.method ?? '?'} ${operation?.path ?? '?'} is attributed to `
         + `runtime "${runtime || 'unknown'}"; every retained v1 operation must be native-rust`,
       );
     }
