@@ -28,7 +28,6 @@ import {
   getRollSettleIdentity,
   resolveRollLandingSequence,
   snapshotRollFaces,
-  type RollFaceSnapshot,
   type RollLandingStep,
 } from './rollSpin'
 
@@ -584,6 +583,7 @@ export function useRollActions({
       if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
       if (settleTimeoutRef.current) clearTimeout(settleTimeoutRef.current)
+      if (announceTimeoutRef.current) clearTimeout(announceTimeoutRef.current)
     }
   }, [rollIntervalRef, rollTimeoutRef])
 
@@ -598,5 +598,6 @@ export function useRollActions({
     handleKeyDown,
     spin,
     handleSettled,
+    landingAnnouncement,
   }
 }
