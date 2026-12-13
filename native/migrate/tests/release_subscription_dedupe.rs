@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! DB-backed regression for the release-subscription list-ownership
-//! migration (V24 in PR #6726): duplicate (list, thread, volume) rows
+//! migration (V25 in PR #6726): duplicate (list, thread, volume) rows
 //! produced by the V3 backfill keep one list link and preserve the
 //! detached rows' plan provenance. Split out of `runner.rs` so that
 //! file stays within its ratcheted size cap.
@@ -199,7 +199,7 @@ async fn release_list_duplicate_subscriptions_keep_one_list_and_preserve_detache
         (versions_after(2), versions_through(2))
     );
 
-    // V3 links every row through its plan, then V24 keeps the enabled,
+    // V3 links every row through its plan, then V25 keeps the enabled,
     // most recently updated row on the list and detaches the duplicates
     // without deleting their plan provenance.
     let rows = client
@@ -233,7 +233,7 @@ async fn release_list_duplicate_subscriptions_keep_one_list_and_preserve_detache
         .get(0);
     assert!(
         unique_index,
-        "V24 must allow one subscription per list, thread and volume"
+        "V25 must allow one subscription per list, thread and volume"
     );
 
     let again = run(&mut client).await.unwrap();
