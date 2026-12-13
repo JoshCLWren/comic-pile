@@ -12,6 +12,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {classifyV2Path} from './aip_v2_shape_classifier.mjs';
+import {loadFragments} from './route_inventory.mjs';
 
 export const FRAGMENTS_DIR = 'docs/api/route-fragments';
 export const CATALOGUE_BASELINE_PATH = 'docs/api/route-catalogue-baseline.json';
@@ -193,14 +194,24 @@ function mergeDispositions(target, document, source) {
     retiredKeys.add(key);
     target.retired_cross_references.push(reference);
   }
-  target.known_unowned_baseline.push(...asArray(
+  for (const key of asArray(
     value.known_unowned_baseline,
     `${source}.v1_dispositions.known_unowned_baseline`,
-  ));
-  target.known_stale_callers.push(...asArray(
+  )) {
+    if (!isString(key)) {
+      throw new Error(`${source}.v1_dispositions.known_unowned_baseline entries must be strings`);
+    }
+    target.known_unowned_baseline.push(key);
+  }
+  for (const caller of asArray(
     value.known_stale_callers,
     `${source}.v1_dispositions.known_stale_callers`,
-  ));
+  )) {
+    if (!isObject(caller) || !isString(caller.method) || !isString(caller.path)) {
+      throw new Error(`${source}.v1_dispositions.known_stale_callers entries need method and path`);
+    }
+    target.known_stale_callers.push(caller);
+  }
 }
 
 /**
@@ -212,9 +223,9 @@ function mergeDispositions(target, document, source) {
  */
 export function deriveDispositions(root = DEFAULT_ROOT) {
   const result = emptyDispositions();
-  for (const name of fragmentFiles(root)) {
-    const source = `${FRAGMENTS_DIR}/${name}`;
-    mergeDispositions(result, readJson(path.join(root, source)), source);
+  for (const fragment of loadFragments(root)) {
+    const source = `${FRAGMENTS_DIR}/${fragment.file}`;
+    mergeDispositions(result, fragment.raw, source);
   }
   const cataloguePath = path.join(root, CATALOGUE_BASELINE_PATH);
   if (existsSync(cataloguePath)) {
