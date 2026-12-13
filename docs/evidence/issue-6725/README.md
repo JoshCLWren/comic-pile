@@ -100,9 +100,20 @@ or delete owner data just to test.
 
 ## Exact-head result
 
-Run [49023521829](https://github.com/JoshCLWren/comic-pile/actions/runs/49023521829)
+At `e39e32b8dc` (repair head after merging `82d773074`), all nine tests in the
+three #6725 specs passed in a local serial Chromium run against the slot
+runtime above (`--workers=1`, 9 passed). The same run at the prior head
+`e475ed4175` failed two tests deterministically: the Roll/Rate test crashed
+in the ambient creator wall because the shared Roll fixture had no
+`/creators/showcase` mock (#6701), and the budget test's blanket compact
+assertion caught the reader's per-entry standard direct-read cards requesting
+their deliberate `scale_medium` variant (#6722) while transit stops stayed
+compact. Both repairs are in the repair commit; this README-only commit does
+not change spec or app code.
+
+The earlier documented run [49023521829](https://github.com/JoshCLWren/comic-pile/actions/runs/49023521829)
 ran the `p1-p2` inventory lane on Chromium at `5858af1f47`. All nine tests in
-the three #6725 specs passed:
+the three #6725 specs passed there:
 
 - `issue-6725-cover-consumer-variants.spec.ts`: 4 of 4 passed.
 - `issue-6725-cover-request-budget.spec.ts`: 2 of 2 passed.
