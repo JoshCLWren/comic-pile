@@ -217,7 +217,6 @@
         "frontend/src/unit/auth-provider-recovery.test.tsx",
         "frontend/src/unit/boundedThreadQuery.guard.test.tsx",
         "frontend/src/unit/breadcrumbs.threadDetail.test.tsx",
-        "frontend/src/unit/component-coverage.test.tsx",
         "frontend/src/unit/creatorViewsDeslopify.test.tsx",
         "frontend/src/unit/dialog-coverage.test.tsx",
         "frontend/src/unit/diceRigidRegistration.test.tsx",
