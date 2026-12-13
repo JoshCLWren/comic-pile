@@ -27,13 +27,32 @@ function api(eligible: number[] = [101, 102]): RollResourcesApi {
       }),
     ),
     eligibleIssueIds: vi.fn(
-      async (): Promise<EligibleIssueIdsResponse> => ({
-        die: 20,
-        issue_ids: eligible,
-        thread_ids: eligible.map((_, index) => index + 1),
-        pool_reason: eligible.length > 0 ? 'ready' : 'no_series',
-        graph_status: 'ok',
-      }),
+      async (): Promise<EligibleIssueIdsResponse> => {
+        const threadIds = eligible.map((_, index) => index + 1)
+        const faces: EligibleIssueIdsResponse['face_plan']['faces'] = threadIds.map((threadId, index) => ({
+          number: index + 1,
+          kind: 'comic' as const,
+          thread_id: threadId,
+          issue_id: eligible[index],
+        }))
+        if (threadIds.length >= 2) {
+          for (let number = threadIds.length + 1; number <= 20; number += 1) faces.push({ number, kind: 'roll_again' })
+        }
+        return {
+          die: 20,
+          issue_ids: eligible,
+          thread_ids: threadIds,
+          pool_reason: eligible.length > 0 ? 'ready' : 'no_series',
+          graph_status: 'ok',
+          face_plan: {
+            die: 20,
+            comic_count: threadIds.length,
+            requires_roll: threadIds.length >= 2,
+            resolving_faces: threadIds.map((_, index) => index + 1),
+            faces,
+          },
+        }
+      },
     ),
     issueCards: vi.fn(async (): Promise<IssueCardsResponse> => ({ items: [] })),
     switchPrerequisite: vi.fn(),
@@ -60,6 +79,7 @@ describe('useRollResourceSnapshot', () => {
         thread_ids: [],
         pool_reason: 'no_series',
         graph_status: 'ok',
+        face_plan: { die: 20, comic_count: 0, requires_roll: false, resolving_faces: [], faces: [] },
       }),
     )
 

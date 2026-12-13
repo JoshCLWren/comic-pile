@@ -191,6 +191,8 @@ interface CreateIssuesPayload {
   strategy?: 'safe_default' | 'numeric_resort'
   expected_issue_ids?: number[]
   accepted_alias_numbers?: string[]
+  /** Exact `YYYY-MM-DD` day; the server accepts it only for one new issue (#6656). */
+  on_sale_date?: string
 }
 
 /** Options shared by the create and preview create calls (#4654). */
@@ -199,6 +201,14 @@ export interface IssueCreateOptions {
   strategy?: 'safe_default' | 'numeric_resort'
   expected_issue_ids?: number[]
   accepted_alias_numbers?: string[]
+  /** Exact `YYYY-MM-DD` day for a single created issue; never sent to preview. */
+  on_sale_date?: string
+}
+
+/** Response of `PATCH /v2/issues/{issue_id}/onSaleDate` (#6656). */
+export interface IssueOnSaleDateResponse {
+  issue_id: number
+  on_sale_date: string | null
 }
 
 /** A source-preserving alternative to creating a physical duplicate. */
@@ -327,6 +337,7 @@ export function createIssuesApi(client: HttpClient) {
       if (options?.accepted_alias_numbers) {
         payload.accepted_alias_numbers = options.accepted_alias_numbers
       }
+      if (options?.on_sale_date) payload.on_sale_date = options.on_sale_date
 
       return client.post(`/v2/threads/${threadId}/issues`, payload)
     },
@@ -369,6 +380,20 @@ export function createIssuesApi(client: HttpClient) {
      */
     get: async (issueId: number): Promise<Issue> => {
       return client.get(`/v2/issues/${issueId}`)
+    },
+
+    /**
+     * Set, postpone or clear the on-sale date of one exact owned issue (#6656).
+     * `null` clears the date; the write changes no other issue field.
+     */
+    onSaleDate: async (
+      issueId: number,
+      onSaleDate: string | null,
+    ): Promise<IssueOnSaleDateResponse> => {
+      return client.patch<IssueOnSaleDateResponse, { on_sale_date: string | null }>(
+        `/v2/issues/${issueId}/onSaleDate`,
+        { on_sale_date: onSaleDate },
+      )
     },
 
     /**
