@@ -89,7 +89,7 @@ async fn reader_context_reports_series_crossovers_local_chain_and_edges() {
         let owner = if thread_id == foreign { user2 } else { user_id };
         conn.execute(
             "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, rating)
-             VALUES ('rate', $6::timestamptz - ($5::int * INTERVAL '1 minute'), $1, $2, $3, $4)",
+             VALUES ('rate', $6::text::timestamptz - ($5::int * INTERVAL '1 minute'), $1, $2, $3, $4)",
             &[&owner, &thread_id, &issue_id, &rating, &minutes_ago, &NOON],
         )
         .await
@@ -354,7 +354,7 @@ async fn reader_context_rows_carry_actual_read_and_rating_dates() {
     ] {
         conn.execute(
             "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, rating, context)
-             VALUES ('rate', $1::timestamptz + ($2::int * INTERVAL '1 minute'), $3, $4, $5, $6, $7::text::json)",
+             VALUES ('rate', $1::text::timestamptz + ($2::int * INTERVAL '1 minute'), $3, $4, $5, $6, $7::text::json)",
             &[&NOON, &minutes_later, &user_id, &thread, &t[2], &rating, &context],
         )
         .await
