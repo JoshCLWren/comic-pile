@@ -1,0 +1,70 @@
+{
+  "family": "threads",
+  "owned_path_patterns": [],
+  "defaults": {
+    "runtime": "python-fastapi",
+    "status": "transitional",
+    "owning_issue": null,
+    "consumers": [
+      "frontend/src/services/api-dependencies.ts",
+      "frontend/src/services/api-dependency-groups.ts",
+      "frontend/src/services/api-issues.ts",
+      "frontend/src/services/api-migration.ts",
+      "frontend/src/services/api-reading-orders.ts",
+      "frontend/src/services/api-threads.ts"
+    ]
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/reading-order-group-memberships",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[^/]+/reading-order-group-memberships$",
+      "runtime": "native-rust",
+      "status": "target",
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ],
+      "owning_issue": 4841
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/readingOrders",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[^/]+/readingOrders$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5715,
+      "consumers": [
+        "frontend/src/services/api-reading-orders.ts",
+        "frontend/src/hooks/useReaderContext.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/connections",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[^/]+/connections$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5977,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/dependency-order-check",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+/dependency\\-order\\-check$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4832,
+      "exclude_from_inventory": true
+    }
+  ]
+}
