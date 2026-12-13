@@ -89,6 +89,7 @@
         "frontend/src/unit/ComicIssueMappingAction.recovery.test.tsx",
         "frontend/src/unit/ComicIssueMappingAction.test.tsx",
         "frontend/src/unit/ComicPillar.correction-overflow.test.tsx",
+        "frontend/src/unit/ComicPillar.coverRepair.test.tsx",
         "frontend/src/unit/ComicPillar.header-metadata.test.tsx",
         "frontend/src/unit/ComicPillar.header-overlap.test.tsx",
         "frontend/src/unit/ComicPillar.roll-result.test.tsx",
