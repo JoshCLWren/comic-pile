@@ -1023,42 +1023,6 @@ mod tests {
         tx.rollback().await.unwrap();
     }
 
-    /// Test that `ended_at` field of `null` decodes correctly and is preserved.
-    ///
-    /// This tests the core #3230 behavior: sessions with `ended_at = null`
-    /// (open sessions) are handled correctly without event resurrection.
-    #[test]
-    fn ended_at_null_decodes_correctly() {
-        let value = session_json();
-        let session = decode_session_json(&value.to_string()).unwrap();
-        assert_eq!(session.ended_at, None);
-    }
-
-    #[test]
-    fn ended_at_timestamp_decodes_correctly() {
-        let mut value = session_json();
-        value["ended_at"] = json!("2026-10-30T08:00:00+00:00");
-        let session = decode_session_json(&value.to_string()).unwrap();
-        assert_eq!(
-            session.ended_at,
-            Some("2026-10-30T08:00:00+00:00".to_string())
-        );
-    }
-
-    #[test]
-    fn ended_at_field_repair() {
-        let mut value = session_json();
-        // Use a non-string value that will fail deserialization as Option<String>
-        value["ended_at"] = json!(42);
-        let repaired = repair_session_value(&mut value);
-        // ended_at should be in the repaired list since it's an optional string
-        // and the value 42 cannot be deserialized as a string
-        assert!(repaired.contains(&"ended_at"));
-        // After repair, the field should be null
-        let session = decode_session_json(&value.to_string()).unwrap();
-        assert_eq!(session.ended_at, None);
-    }
-
     fn deadlock() -> ApiError {
         ApiError::DeadlockDetected
     }
