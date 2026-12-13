@@ -327,7 +327,11 @@ test('renders desktop navigation sections on a desktop viewport', async () => {
   expect(within(desktopNav).getByRole('link', { name: /creators page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /search page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /settings page/i })).toBeInTheDocument()
-  expect(within(desktopNav).getByRole('link', { name: /more page/i })).toBeInTheDocument()
+  for (const name of [/duplicate reconciliation page/i, /cbl sources page/i, /reading plans page/i, /what's new page/i, /glossary page/i, /public demo page/i]) {
+    expect(within(desktopNav).getByRole('link', { name })).toBeInTheDocument()
+  }
+  // #6886: every destination sits in the sidebar itself, with no More link.
+  expect(within(desktopNav).queryByRole('link', { name: /^more page$/i })).not.toBeInTheDocument()
   expect(within(desktopNav).queryByRole('button', { name: /more pages/i })).not.toBeInTheDocument()
 })
 
@@ -350,7 +354,8 @@ test('More menu exposes duplicate reconciliation without an inbox badge request'
 
   await user.click(await screen.findByRole('button', { name: /more pages/i }))
   await waitFor(() => {
-    expect(screen.getByRole('link', { name: /duplicate reconciliation page/i })).toBeInTheDocument()
+    const moreNavigation = screen.getByRole('navigation', { name: /more pages/i })
+    expect(within(moreNavigation).getByRole('link', { name: /duplicate reconciliation page/i })).toBeInTheDocument()
   })
   expect(screen.queryByRole('link', { name: /identity inbox/i })).not.toBeInTheDocument()
 })
