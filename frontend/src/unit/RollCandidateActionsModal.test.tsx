@@ -101,6 +101,15 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(patchIssue).not.toHaveBeenCalled()
   })
 
+  it('exposes Stop reading for the exact series without leaving Roll (#6746)', async () => {
+    setup(modal(knownThread))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop reading Saga' }))
+    const dialog = await screen.findByTestId('stop-reading-dialog')
+    expect(within(dialog).getByTestId('stop-reading-content')).toHaveTextContent('Stop reading Saga?')
+    expect(within(dialog).getByTestId('confirm-stop-reading')).toBeInTheDocument()
+  })
+
   it('resolves one bounded next-unread issue and never adopts a different card id', async () => {
     listIssues.mockResolvedValue(issueList([{ id: 88, issue_number: '12', status: 'unread' }]))
     fetchCards.mockResolvedValue([{
