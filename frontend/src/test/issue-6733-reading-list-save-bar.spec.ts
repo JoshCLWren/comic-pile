@@ -208,8 +208,9 @@ for (const viewport of [
     }
     await save.click()
     await expect(builder.getByTestId('reading-list-save-status')).toHaveText('Saved')
-    // Saving never resets the reader's selected page.
-    await expect(builder.getByText(/Page 2 of 5/)).toBeVisible()
+    // Saving never resets the reader's selected page. The saved skips now hide
+    // their 23 entries (#6775), so the same page 2 is of 4 pages, not 5.
+    await expect(builder.getByText(/Page 2 of 4/)).toBeVisible()
 
     // One save, carrying the whole 130-entry draft with only the series intent changed.
     expect(state.saves).toHaveLength(1)
@@ -228,10 +229,10 @@ for (const viewport of [
     })
 
     // The last page keeps the same persistent surface.
-    for (let pageIndex = 2; pageIndex < 5; pageIndex += 1) {
+    for (let pageIndex = 2; pageIndex < 4; pageIndex += 1) {
       await builder.getByRole('button', { name: 'Next 30' }).first().click()
     }
-    await expect(builder.getByText(/Page 5 of 5/)).toBeVisible()
+    await expect(builder.getByText(/Page 4 of 4/)).toBeVisible()
     await expect(builder.getByRole('button', { name: 'Save changes' })).toBeInViewport()
 
     // Reopening reads the persisted skip intents back from the server fixture.
