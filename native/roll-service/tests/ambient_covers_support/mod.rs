@@ -8,9 +8,7 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use comicpile_roll_service::{
-    config::Config, outbound::RecordingFakeOutbound, router, AppState,
-};
+use comicpile_roll_service::{config::Config, outbound::RecordingFakeOutbound, router, AppState};
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -115,7 +113,10 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 pub fn get(path: &str, token: &str, csrf: &str) -> Request<Body> {

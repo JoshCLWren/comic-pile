@@ -44,9 +44,7 @@ async fn page(
     cursor: Option<&str>,
 ) -> (StatusCode, Value) {
     let path = match cursor {
-        Some(cursor) => format!(
-            "/api/v2/ambientCovers?limit={limit}&seed={seed}&cursor={cursor}"
-        ),
+        Some(cursor) => format!("/api/v2/ambientCovers?limit={limit}&seed={seed}&cursor={cursor}"),
         None => format!("/api/v2/ambientCovers?limit={limit}&seed={seed}"),
     };
     send(state, get(&path, token, csrf)).await
@@ -55,8 +53,7 @@ async fn page(
 #[tokio::test]
 async fn seeded_traversal_is_distinct_paged_stable_and_owner_scoped() {
     let (state, outbound, token, csrf, owner_id, _guard) = setup_user("ambient-owner").await;
-    let (other_token, other_csrf, other_id) =
-        register_extra_user(&state, "ambient-other").await;
+    let (other_token, other_csrf, other_id) = register_extra_user(&state, "ambient-other").await;
     let conn = state.pool.get().await.unwrap();
 
     let owner_thread = thread(&conn, owner_id, "Owner Series").await;
@@ -80,8 +77,7 @@ async fn seeded_traversal_is_distinct_paged_stable_and_owner_scoped() {
     // Five issues share one URL: the canonical traversal keeps exactly one.
     let mut shared_issue_ids = Vec::new();
     for n in 1..=5i32 {
-        let issue_id =
-            issue(&conn, owner_thread, &format!("shared-{n}"), 100 + n, "read").await;
+        let issue_id = issue(&conn, owner_thread, &format!("shared-{n}"), 100 + n, "read").await;
         cover_identity(&conn, issue_id, &format!("shared-{n}"), SHARED_COVER).await;
         shared_issue_ids.push(issue_id);
     }
@@ -168,20 +164,15 @@ async fn seeded_traversal_is_distinct_paged_stable_and_owner_scoped() {
     let mut pages: Vec<(Vec<(i64, String)>, Option<String>)> = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
-        let (status, body) = page(
-            &state,
-            &token,
-            &csrf,
-            16,
-            7,
-            cursor.as_deref(),
-        )
-        .await;
+        let (status, body) = page(&state, &token, &csrf, 16, 7, cursor.as_deref()).await;
         assert_eq!(status, StatusCode::OK, "{body:?}");
         let refs = references(&body);
         for (issue_id, cover_url) in &refs {
             assert!(seen_ids.insert(*issue_id), "repeated issue id {issue_id}");
-            assert!(seen_urls.insert(cover_url.clone()), "repeated url {cover_url}");
+            assert!(
+                seen_urls.insert(cover_url.clone()),
+                "repeated url {cover_url}"
+            );
             sequence.push(*issue_id);
         }
         let next = next_cursor(&body);
@@ -212,7 +203,10 @@ async fn seeded_traversal_is_distinct_paged_stable_and_owner_scoped() {
     );
 
     // Replaying the cursor that produced the final page is idempotent.
-    let final_cursor = pages[pages.len() - 2].1.clone().expect("penultimate cursor");
+    let final_cursor = pages[pages.len() - 2]
+        .1
+        .clone()
+        .expect("penultimate cursor");
     let (status, replay) = page(&state, &token, &csrf, 16, 7, Some(&final_cursor)).await;
     assert_eq!(status, StatusCode::OK, "{replay:?}");
     assert_eq!(references(&replay), pages.last().unwrap().0);
@@ -251,12 +245,15 @@ async fn seeded_traversal_is_distinct_paged_stable_and_owner_scoped() {
     assert!(next_cursor(&second).is_none(), "{second:?}");
 
     // A different seed for an existing cursor is rejected, not silently mixed.
-    let (status, mixed) =
-        page(&state, &token, &csrf, 16, 99, Some(&final_cursor)).await;
+    let (status, mixed) = page(&state, &token, &csrf, 16, 99, Some(&final_cursor)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{mixed:?}");
 
     // The second reader only ever sees its own four references.
-    let (status, other) = send(&state, get("/api/v2/ambientCovers", &other_token, &other_csrf)).await;
+    let (status, other) = send(
+        &state,
+        get("/api/v2/ambientCovers", &other_token, &other_csrf),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{other:?}");
     let other_refs = references(&other);
     assert_eq!(other_refs.len(), 4, "{other:?}");
