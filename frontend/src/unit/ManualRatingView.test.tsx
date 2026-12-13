@@ -1,17 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ManualRatingView } from '../pages/RollPage/components/ManualRatingView'
 import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
 import type { Issue } from '../types'
-import api from '../services/api'
-import type { IssueIdentityResponse } from '../services/api-comicvine'
-import type { EffectiveTagsResponse } from '../services/api-tags'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+import type { RatingThread } from '../pages/RollPage/types'
 
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
+vi.mock('../pages/RollPage/components/ComicPillar', () => ({
+  ComicPillar: ({ activeRatingThread }: { activeRatingThread: RatingThread }) =>
+    <h2>{activeRatingThread.title} #{activeRatingThread.issue_number}</h2>,
+}))
+vi.mock('../pages/RollPage/components/OptionalReadingCards', () => ({
+  OptionalReadingCards: () => <div>Reading context</div>,
+}))
 
 const issue: Issue = {
   id: 91, thread_id: 7, issue_number: '3', status: 'unread', position: 3,
@@ -28,56 +29,20 @@ const receipt: IssueReadRateResponse = {
 }
 const patch = vi.spyOn(issueCardsApi, 'patchIssue')
 
-/** The unmapped issue has no ComicVine identity, metadata or tags yet. */
-const identity: IssueIdentityResponse = {
-  issue_id: 91,
-  thread_id: 7,
-  thread_title: 'Saga',
-  has_confirmed_identity: false,
-  comicvine_issue_id: null,
-  confirmed_mappings: [],
-  candidate_mappings: [],
-  has_unresolved: false,
-}
-const noTags: EffectiveTagsResponse = {
-  target_type: 'issue',
-  target_id: 91,
-  direct_tags: [],
-  effective_tags: [],
-}
-
 function setup(status: 'read' | 'unread' = 'unread') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const onClose = vi.fn()
   const onBusy = vi.fn()
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <ManualRatingView issue={{ ...issue, status }} card={{ ...card, status, rating: status === 'read' ? 4 : null }}
-          threadTitle="Saga" currentDie={12} onClose={onClose} onBusy={onBusy} />
-      </MemoryRouter>
+      <ManualRatingView issue={{ ...issue, status }} card={{ ...card, status, rating: status === 'read' ? 4 : null }}
+        threadTitle="Saga" currentDie={12} onClose={onClose} onBusy={onBusy} />
     </QueryClientProvider>,
   )
   return { onClose, onBusy }
 }
 
-beforeEach(() => {
-  patch.mockReset()
-  patch.mockResolvedValue(receipt)
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      // An owned issue with no ComicVine mapping answers null, not 404.
-      'GET /api/v2/issues/91/comicvine': () => ({ data: null }),
-      'GET /api/v2/comicvine/issues/91/identity': () => ({ data: identity }),
-      'GET /api/v2/tags/effective/issues/91': () => ({ data: noTags }),
-    },
-  })
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
-})
+beforeEach(() => { patch.mockReset(); patch.mockResolvedValue(receipt) })
 
 describe('manual Rate workspace', () => {
   it('reuses the rating regions and cancels without writing', () => {

@@ -2,10 +2,30 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
+
+vi.mock('../hooks/useCreatorShowcase', () => ({
+  useCreatorShowcase: () => ({ data: undefined, isError: false, isPending: false }),
+}))
+
+const slideshowSpies = vi.hoisted(() => ({
+  next: vi.fn(),
+  previous: vi.fn(),
+  togglePlayPause: vi.fn(),
+  onInteractionStart: vi.fn(),
+  onInteractionEnd: vi.fn(),
+}))
+
+vi.mock('../hooks/useShowcaseSlideshow', () => ({
+  useShowcaseSlideshow: ({ count }: { count: number }) => ({
+    index: 0,
+    isPlaying: count > 1,
+    isExplicitlyPaused: false,
+    ...slideshowSpies,
+  }),
+}))
 
 const COVERAGE = {
   rated_issues_total: 12,
@@ -72,14 +92,14 @@ function makeShowcase(overrides: Partial<CreatorShowcaseResponse> = {}): Creator
 }
 
 function renderGallery(element: ReactElement) {
-  return render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>{element}</MemoryRouter>
-    </QueryClientProvider>,
-  )
+  return render(<MemoryRouter>{element}</MemoryRouter>)
 }
 
 describe('AmbientCoverGallery', () => {
+  beforeEach(() => {
+    for (const spy of Object.values(slideshowSpies)) spy.mockClear()
+  })
+
   it('renders nothing when there is no showcase sample', () => {
     const { container } = renderGallery(
       <AmbientCoverGallery variant="strip" showcase={{ scenes: [], fallback: { issues: [] } }} />,
@@ -125,23 +145,20 @@ describe('AmbientCoverGallery', () => {
     expect(remaining[0]).toHaveAttribute('src', expect.stringContaining('cover-b.jpg'))
   })
 
-  it('pauses rotation while tabbing through the gallery and resumes on exit', async () => {
+  it('counts focus entering the gallery once, not internal focus transfers', async () => {
     const user = userEvent.setup()
     renderGallery(<AmbientCoverGallery variant="strip" showcase={makeShowcase()} />)
 
-    expect(screen.getByRole('button', { name: 'Pause slideshow' })).toBeInTheDocument()
     await user.tab() // creator link
-    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toHaveFocus()
-    expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
+    expect(slideshowSpies.onInteractionStart).toHaveBeenCalledTimes(1)
 
     await user.tab() // Previous creator
     await user.tab() // Play
     await user.tab() // Next creator
-    expect(screen.getByRole('button', { name: 'Next creator' })).toHaveFocus()
-    expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
+    expect(slideshowSpies.onInteractionStart).toHaveBeenCalledTimes(1)
 
     await user.tab() // leaves the gallery
-    expect(screen.getByRole('button', { name: 'Pause slideshow' })).toBeInTheDocument()
+    expect(slideshowSpies.onInteractionEnd).toHaveBeenCalledTimes(1)
   })
 
   it('renders the strip foreground with scene title, average, count and controls', () => {

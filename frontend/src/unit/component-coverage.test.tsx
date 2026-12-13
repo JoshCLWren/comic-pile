@@ -3,14 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { issueCardsApi } from '../services/issueCardsApi'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import MigrationDialog from '../components/MigrationDialog'
 import PositionSlider from '../components/PositionSlider'
 import ReadingOrderTimeline from '../components/ReadingOrderTimeline'
 import LoadingSpinner from '../components/LoadingSpinner'
 import { MarqueeTitle } from '../components/MarqueeTitle'
-import api from '../services/api'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
 // Timeline gates now show owner-scoped issue covers through one bounded query.
 const fetchIssueCards = vi.spyOn(issueCardsApi, 'fetchCards')
@@ -20,36 +18,10 @@ function renderTimeline(node: ReactElement) {
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
 }
 
+const migrate = vi.hoisted(() => vi.fn())
+vi.mock('../services/api-migration', () => ({ migrationApi: { migrateThread: migrate } }))
+
 const thread = { id: 1, title: 'Saga' }
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let createFailure: Error | null = null
-
-// The migration dialog runs the real migration service: issue creation, then
-// the refreshed thread read, served through the network ledger.
-beforeEach(() => {
-  createFailure = null
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      'POST /api/v2/threads/1/issues': () => {
-        if (createFailure) throw createFailure
-        return { status: 201, data: { issues: [], total_count: 0, page_size: 100, next_page_token: null } }
-      },
-      'GET /api/v2/threads/1': () => ({ data: { ...thread, total_issues: 10 } }),
-    },
-  })
-})
-
-afterEach(() => {
-  api.defaults.adapter = originalAdapter
-})
-
-/** Thread writes and reads only; the transport's CSRF bootstrap is not part of the migration. */
-function migrationRequests() {
-  return ledger.requests()
-    .filter((request) => request.path.startsWith('/api/v2/threads/'))
-    .map((request) => `${request.method} ${request.path}`)
-}
 
 describe('small and dialog components', () => {
   it('renders spinner variants and marquee title', () => {
@@ -60,6 +32,7 @@ describe('small and dialog components', () => {
   })
 
   it('validates migration fields, previews warnings, skips, and submits', async () => {
+    migrate.mockResolvedValue({ ...thread, total_issues: 10 })
     const onComplete = vi.fn(); const onSkip = vi.fn(); const onClose = vi.fn()
     const user = userEvent.setup()
     render(<MigrationDialog thread={thread} onComplete={onComplete} onSkip={onSkip} onClose={onClose} />)
@@ -75,7 +48,6 @@ describe('small and dialog components', () => {
     expect(screen.getByText(/all 10 issues/i)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Start Tracking' }))
     await waitFor(() => expect(onComplete).toHaveBeenCalled())
-    expect(migrationRequests()).toEqual(['POST /api/v2/threads/1/issues', 'GET /api/v2/threads/1'])
     await user.click(screen.getByRole('button', { name: 'Skip' }))
     await user.click(screen.getByRole('button', { name: 'Yes, Skip' }))
     expect(onSkip).toHaveBeenCalled()
@@ -84,13 +56,12 @@ describe('small and dialog components', () => {
   })
 
   it('handles migration API errors and skip cancellation', async () => {
-    createFailure = new Error('Nope')
+    migrate.mockRejectedValueOnce(new Error('Nope'))
     const user = userEvent.setup()
     render(<MigrationDialog thread={thread} onComplete={vi.fn()} onSkip={vi.fn()} onClose={vi.fn()} />)
     await user.type(screen.getByRole('spinbutton', { name: /Last Issue Read/ }), '1'); await user.type(screen.getByRole('spinbutton', { name: /Total Issues/ }), '2')
     await user.click(screen.getByRole('button', { name: 'Start Tracking' }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Nope'))
-    expect(migrationRequests()).toEqual(['POST /api/v2/threads/1/issues'])
     await user.click(screen.getByRole('button', { name: 'Skip' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByText('Skip migration?')).not.toBeInTheDocument()

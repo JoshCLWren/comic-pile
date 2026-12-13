@@ -14,9 +14,8 @@ pub(crate) mod issue_alias_offers;
 use self::issue_alias_offers::detect_alias_offers;
 pub use self::issue_alias_offers::IssueEditAliasOffer;
 use crate::{
-    auth::AuthenticatedUser, db, issue_on_sale_date, option_inputs,
-    reading_constraints::ValidatedReadingInputs, thread_issues::natural_issue_order, ApiError,
-    AppState,
+    auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
+    thread_issues::natural_issue_order, ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -61,8 +60,6 @@ pub struct CreateIssuesRequest {
     /// preview is stale; the edit is refused before any write (#4654).
     #[serde(default)]
     pub expected_issue_ids: Option<Vec<i32>>,
-    /// Exact `YYYY-MM-DD` on-sale day; only when creating exactly one issue (#6656).
-    pub on_sale_date: Option<String>,
     /// Requested numbers the reader explicitly accepted as aliases of already
     /// mapped issues instead of creating physical duplicates (#4654).
     #[serde(default)]
@@ -440,8 +437,6 @@ pub async fn create_issues(
     Json(request): Json<CreateIssuesRequest>,
 ) -> Result<(StatusCode, Json<IssueListResponse>), ApiError> {
     let requested = parse_issue_numbers(&request.issue_range)?;
-    let on_sale_date =
-        issue_on_sale_date::for_new_issues(request.on_sale_date.as_deref(), requested.len())?;
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
@@ -710,7 +705,6 @@ pub async fn create_issues(
     .await
     .map_err(db::query_error)?;
     let created_ids: Vec<i32> = created.iter().map(|item| item.id).collect();
-    issue_on_sale_date::stamp_created(&tx, &created_ids, on_sale_date).await?;
     let undo_point =
         insert_edit_undo_snapshot(&tx, user.id(), thread_id, issue_changes, &created_ids).await?;
     let total: i32 = tx

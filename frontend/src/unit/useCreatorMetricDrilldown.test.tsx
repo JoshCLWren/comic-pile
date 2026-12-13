@@ -1,24 +1,22 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   useCreatorMetricDrilldown,
   useDrilldownPresentation,
 } from '../hooks/useCreatorMetricDrilldown'
-import api from '../services/api'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+import { creatorMetricDrilldownApi } from '../services/creatorMetricDrilldownApi'
 import type { CreatorMetricDrilldown } from '../types/index'
 
-const METRIC_TYPES = ['average-rating', 'rating-distribution', 'role-stats', 'series-stats'] as const
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
+vi.mock('../services/creatorMetricDrilldownApi', () => ({
+  creatorMetricDrilldownApi: {
+    getMetricDrilldown: vi.fn(),
+  },
+}))
 
-/** Drilldown reads the hook sent, as `metric path → query`. */
-const metricReads = () => ledger.requests()
-  .filter(request => request.path.startsWith('/api/v2/creators/'))
-  .map(request => ({ path: request.path, query: request.query }))
+const mockedGetMetric = vi.mocked(creatorMetricDrilldownApi.getMetricDrilldown)
 
 function makeResponse(): CreatorMetricDrilldown {
   return {
@@ -45,16 +43,8 @@ function createWrapper() {
 }
 
 beforeEach(() => {
-  ledger = installNetworkLedger(api, {
-    handlers: Object.fromEntries(METRIC_TYPES.map(metricType => [
-      `GET /api/v2/creators/creator:1/metrics/${metricType}`,
-      () => ({ data: makeResponse() }),
-    ])),
-  })
-})
-
-afterEach(() => {
-  api.defaults.adapter = originalAdapter
+  vi.clearAllMocks()
+  mockedGetMetric.mockResolvedValue(makeResponse())
 })
 
 describe('useCreatorMetricDrilldown', () => {
@@ -65,9 +55,8 @@ describe('useCreatorMetricDrilldown', () => {
     )
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
-    expect(metricReads()).toEqual([
-      { path: '/api/v2/creators/creator:1/metrics/average-rating', query: { page: ['2'] } },
-    ])
+    expect(mockedGetMetric).toHaveBeenCalledTimes(1)
+    expect(mockedGetMetric).toHaveBeenCalledWith('creator:1', 'average-rating', { page: 2 })
     expect(result.current.data?.total_count).toBe(1)
   })
 
@@ -77,20 +66,20 @@ describe('useCreatorMetricDrilldown', () => {
     })
 
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(metricReads()).toHaveLength(0)
+    expect(mockedGetMetric).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['rating-distribution', { ratingValue: '5.0', page: 1 }, { rating_value: ['5.0'], page: ['1'] }],
-    ['role-stats', { role: 'writer' }, { role: ['writer'] }],
-    ['series-stats', { seriesKey: 'thread:7' }, { series_key: ['thread:7'] }],
-  ] as const)('passes %s filters through the live generic query', async (metricType, params, query) => {
+    ['rating-distribution', { ratingValue: '5.0', page: 1 }],
+    ['role-stats', { role: 'writer' }],
+    ['series-stats', { seriesKey: 'thread:7' }],
+  ] as const)('passes %s filters through the live generic query', async (metricType, params) => {
     const { result } = renderHook(
       () => useCreatorMetricDrilldown('creator:1', metricType, params),
       { wrapper: createWrapper() },
     )
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(metricReads()).toEqual([{ path: `/api/v2/creators/creator:1/metrics/${metricType}`, query }])
+    expect(mockedGetMetric).toHaveBeenCalledWith('creator:1', metricType, params)
   })
 })
 

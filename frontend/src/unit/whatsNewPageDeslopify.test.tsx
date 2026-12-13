@@ -1,21 +1,20 @@
 import '@testing-library/jest-dom/vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WhatsNewPage, { RELEASE_PAGE_SIZE } from '../pages/WhatsNewPage'
-import api from '../services/api'
-import type { Release, ReleaseListResponse } from '../services/api-releases'
-import { installNetworkLedger, type LedgerResponse } from '../test/network-budget/requestLedger'
+import { releasesApi, type Release } from '../services/api-releases'
 
-const originalAdapter = api.defaults.adapter
+vi.mock('../services/api-releases', () => ({
+  releasesApi: {
+    list: vi.fn(),
+  },
+}))
 
-/** Serve the release list read with `answer`. */
-function serveReleases(answer: () => LedgerResponse | Promise<LedgerResponse>) {
-  installNetworkLedger(api, { handlers: { 'GET /api/v2/releases': answer } })
-}
+const api = vi.mocked(releasesApi)
 
 function renderPage() {
   const client = new QueryClient({
@@ -43,15 +42,18 @@ function release(overrides: Partial<Release> = {}): Release {
   } as Release
 }
 
-afterEach(() => {
-  api.defaults.adapter = originalAdapter
+beforeEach(() => {
+  vi.clearAllMocks()
 })
 
 describe('WhatsNewPage presentation (issue #6403)', () => {
   it('renders day sections and release cards without nested bordered panels', async () => {
-    serveReleases(() => ({
-      data: { releases: [release({ id: 10 })], total: 1, limit: RELEASE_PAGE_SIZE, offset: 0 },
-    }))
+    api.list.mockResolvedValue({
+      releases: [release({ id: 10 })],
+      total: 1,
+      limit: RELEASE_PAGE_SIZE,
+      offset: 0,
+    })
 
     renderPage()
     expect(await screen.findByText('Queue cards open details')).toBeInTheDocument()
@@ -66,10 +68,10 @@ describe('WhatsNewPage presentation (issue #6403)', () => {
   })
 
   it('uses primary text for the error message and the shared primary retry action', async () => {
-    serveReleases(() => ({ status: 503, data: { detail: 'release API unavailable' } }))
+    api.list.mockRejectedValueOnce(new Error('release API unavailable'))
     renderPage()
 
-    const message = await screen.findByText('Request failed with status code 503')
+    const message = await screen.findByText('release API unavailable')
     expect(message.className).toContain('text-[var(--theme-text-primary)]')
 
     const retry = screen.getByRole('button', { name: 'Try again' })
@@ -77,10 +79,8 @@ describe('WhatsNewPage presentation (issue #6403)', () => {
   })
 
   it('renders loading and empty states as plain text', async () => {
-    let resolveList: ((value: ReleaseListResponse) => void) | undefined
-    serveReleases(() => new Promise<LedgerResponse>(resolve => {
-      resolveList = data => resolve({ data })
-    }))
+    let resolveList: ((value: { releases: Release[]; total: number; limit: number; offset: number }) => void) | undefined
+    api.list.mockImplementation(() => new Promise(resolve => { resolveList = resolve }))
 
     renderPage()
     const loadingStatus = screen.getByRole('status')
@@ -88,7 +88,6 @@ describe('WhatsNewPage presentation (issue #6403)', () => {
     expect(loadingStatus.tagName).toBe('P')
     expect(loadingStatus.className).not.toMatch(/border|bg-/)
 
-    await waitFor(() => expect(resolveList).toBeDefined())
     resolveList?.({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, offset: 0 })
     const emptyState = await screen.findByText('No release notes have been published yet.')
     expect(emptyState).toBeInTheDocument()
