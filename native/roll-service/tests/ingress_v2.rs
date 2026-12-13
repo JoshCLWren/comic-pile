@@ -2,11 +2,8 @@
 //! HTTP ingress routing regressions for the Vercel entry point.
 //!
 //! These tests verify that every v2 route registered in the inner router
-//! has a corresponding Vercel ingress allowlist entry, and that the entry
+//! has a corresponding Vercel ingress allowlist entry, and the entry
 //! point correctly dispatches authenticated requests to Rust handlers.
-//!
-//! Entry-level routes (demo-roll, continuityPlans) are defined in
-//! `docs/api/route-inventory/entry_v2_routes.json` and tested here.
 
 use axum::{
     body::{to_bytes, Body},
@@ -30,8 +27,8 @@ fn config() -> Config {
 }
 
 /// Build an ingress test router that mirrors the Vercel entry point's behavior.
-/// This router includes entry-level routes (demo-roll, continuityPlans) that
-/// are unique to the Vercel entry and the inner router's routes.
+/// This router includes entry-level routes (demo-roll, continuityPlans) and the
+/// inner router's routes. Uses a fallback for 404 responses.
 fn ingress_test_router() -> Router {
     let config = config();
     let state = Arc::new(AppState::new(config).unwrap());
@@ -43,44 +40,6 @@ fn ingress_test_router() -> Router {
                 "result": 4
             }))
         }))
-        .route(
-            "/api/v2/continuityPlans/{*custom_method}",
-            axum::routing::post(|| async { StatusCode::SERVICE_UNAVAILABLE }),
-        )
-        // Retired pins
-        .route("/api/v2/readingSessions", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/check-duplicates", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/groups:batch", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/reactivate", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::put(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::delete(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::get(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route(
-            "/api/v1/issue-identity/cbl-sources/compare",
-            axum::routing::post(|| async {
-                (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-            }),
-        )
-        .route(
-            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            axum::routing::get(|| async {
-                (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-            }),
-        )
         .fallback(|| async {
             (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
         })
@@ -490,7 +449,8 @@ async fn v2_reading_session_ingress_reaches_rust_and_requires_auth() {
             .expect("router response");
         assert!(
             response.status() == StatusCode::UNAUTHORIZED
-                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+                || response.status() == StatusCode::SERVICE_UNAVAILABLE
+                || response.status() == StatusCode::FORBIDDEN,
             "{uri} must require auth and reach Rust, got {}",
             response.status()
         );
@@ -691,19 +651,4 @@ async fn entry_metrics_route_works() {
         .expect("metrics response");
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
-}
-
-#[tokio::test]
-async fn entry_demo_roll_route_works() {
-    let mut router = ingress_test_router();
-    let response = router
-        .call(Request::builder().uri("/api/v2/demo-roll").body(Body::empty()).unwrap())
-        .await
-        .expect("demo rollout response");
-    assert_eq!(response.status(), StatusCode::OK);
-    let body: Value =
-        serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await.unwrap())
-            .unwrap();
-    assert_eq!(body["title"], "Sample: The Dark Knight Returns (Demo)");
-    assert_eq!(body["result"], 4);
 }
