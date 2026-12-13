@@ -569,7 +569,6 @@ function collectAipEntriesFromDocument(document) {
 
 
 
-import {existsSync, readFileSync, readdirSync} from 'node:fs';
 
 function readJsonIfExists(file) {
   if (!existsSync(file)) return null;

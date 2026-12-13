@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 import {
   callerMatchesRoute,
+  deriveDispositions,
   generate,
   normalizeCallerPath,
   parseRouterRoutes,
@@ -93,9 +94,7 @@ test('the retirement allowlist is derived in memory and never written', t => {
 
 test('retired CBL compare and candidate discovery are tombstoned, not live', () => {
   const census = generate(repoRoot).census;
-  const dispositions = JSON.parse(
-    readFileSync(path.join(repoRoot, 'docs/api/v1-route-dispositions.json'), 'utf8'),
-  );
+  const dispositions = deriveDispositions(repoRoot);
   for (const key of RETIRED_CBL_ROUTE_KEYS) {
     // The disposition override now describes a 404 tombstone owned by #6502,
     // and the retirement itself is recorded in retired_cross_references.
