@@ -68,6 +68,13 @@ interface ThreadPoolProps {
   tagFilters?: ReactNode
   /** Clear action offered when the saved tag filters hide every face (#6512). */
   filteredOutAction?: ReactNode
+  /**
+   * Faces of the active die that carry a special action instead of a comic,
+   * from the authoritative face plan (#6791). The die size and the comic
+   * count are always reported separately; this only annotates the vacancy
+   * note when actions occupy the remaining faces (#6793).
+   */
+  actionFaceCount?: number
 }
 
 export function ThreadPool({
@@ -99,6 +106,7 @@ export function ThreadPool({
   candidatesTriggerRef,
   tagFilters,
   filteredOutAction,
+  actionFaceCount = 0,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const wasRatingView = useRef(isRatingView)
@@ -170,7 +178,9 @@ export function ThreadPool({
                 {displayPool.length} of {dieSize} faces in play
               </summary>
               <p>
-                Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
+                {actionFaceCount > 0
+                  ? `${displayPool.length} of d{dieSize} faces show an in-play series and ${actionFaceCount} carry a special action — the roll picks among all ${dieSize} faces.`
+                  : `Only ${displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.`}
               </p>
             </details>
           )}
