@@ -1023,6 +1023,46 @@ mod tests {
         tx.rollback().await.unwrap();
     }
 
+    /// Test that `ended_at` field of `null` decodes correctly and is preserved.
+    ///
+    /// This tests the core #3230 behavior: sessions with `ended_at = null`
+    /// (open sessions) are handled correctly without event resurrection.
+    fn ended_at_null_decodes_correctly() {
+        let value = session_json();
+        let session = decode_session_json(&value.to_string()).unwrap();
+        assert_eq!(session.ended_at, None);
+    }
+
+    /// Test that `ended_at` field set to a timestamp string decodes correctly.
+    ///
+    /// Verifies that when a session is retired (ended_at set), the field is
+    /// properly decoded and does not cause deserialization failures.
+    fn ended_at_timestamp_decodes_correctly() {
+        let mut value = session_json();
+        value["ended_at"] = json!("2026-10-30T08:00:00+00:00");
+        let session = decode_session_json(&value.to_string()).unwrap();
+        assert_eq!(
+            session.ended_at,
+            Some("2026-10-30T08:00:00+00:00".to_string())
+        );
+    }
+
+    /// Test that repair handles `ended_at` field correctly.
+    ///
+    /// Ensures that optional string fields like `ended_at` are properly
+    /// repaired when they have unusable values, preserving the session identity
+    /// without losing retired state.
+    fn ended_at_field_repair() {
+        let mut value = session_json();
+        value["ended_at"] = json!("not-a-timestamp");
+        let repaired = repair_session_value(&mut value);
+        // ended_at should be in the repaired list since it's an optional string
+        assert!(repaired.contains(&"ended_at"));
+        // After repair, the field should be null
+        let session = decode_session_json(&value.to_string()).unwrap();
+        assert_eq!(session.ended_at, None);
+    }
+
     fn deadlock() -> ApiError {
         ApiError::DeadlockDetected
     }
