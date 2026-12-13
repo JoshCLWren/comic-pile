@@ -40,6 +40,7 @@ beforeEach(() => {
   transport = installReadingListTransport({
     'GET /api/v2/reading-lists': () => ({ data: [listSummary(existingList)] }),
     'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
+    'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement snapshot' } }),
   })
 })
 

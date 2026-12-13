@@ -131,6 +131,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
         data: [{ issue_id: 999001, thread_id: 7777, series_name: 'JLA Classified', issue_number: '1', status: 'unread' }],
       }),
       'PUT /api/v2/reading-lists/2': () => saveResponses.shift(),
+      'GET /api/v2/reading-lists/2/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement snapshot' } }),
     })
   })
 
