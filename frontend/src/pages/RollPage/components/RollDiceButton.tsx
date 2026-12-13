@@ -139,10 +139,21 @@ export function RollDiceButton({
       <div
         className="roll-dice-caption"
         data-testid="roll-dice-caption"
-        data-face-kind={focusedAction ? 'action' : focused ? 'comic' : undefined}
-        data-action-kind={focusedAction?.kind}
+        data-face-kind={announcement ? 'action' : focusedAction ? 'action' : focused ? 'comic' : undefined}
+        data-action-kind={announcement?.kind ?? focusedAction?.kind}
       >
-        {focused && !isRolling && (
+        {announcement && (
+          <>
+            <span className="roll-dice-caption-meta">Face {announcement.face} of {displaySides}</span>
+            <span className="roll-dice-caption-title" data-face-kind="action">
+              <span className="roll-dice-caption-title-text">{announcement.label}</span>
+            </span>
+            {announcement.detail && (
+              <span className="roll-dice-caption-action-target">{announcement.detail}</span>
+            )}
+          </>
+        )}
+        {!announcement && focused && !isRolling && (
           <>
             <span className="roll-dice-caption-meta">Face {focused.face} of {displaySides}</span>
             <span className="roll-dice-caption-title" data-face-kind={focusedAction ? 'action' : 'comic'}>
