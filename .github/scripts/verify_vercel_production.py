@@ -1,97 +1,91 @@
 #!/usr/bin/env python3
-"""Read the SHA serving the production alias, failing closed on uncertain data.
+"""Deploy-production entrypoint for the shared deployed-revision verdict.
 
-This is a *read-only* Vercel API call used to reconcile a canceled duplicate
-CLI deployment. It must never treat a queued, building, unaliased, failed,
-preview, or wrong-project deployment as production.
+This script name and CLI contract are stable for ``deploy-production.yml``:
+print the verified production-alias SHA and exit 0 only when the alias
+verifies, otherwise print nothing to stdout and exit 1. The decision itself
+is owned by ``scripts/deployed_revision.py`` (alias API = deployment truth);
+this module only adapts its environment configuration to that shared
+function and preserves the historical helper names.
 """
 
 from __future__ import annotations
 
-import json
+import importlib
 import os
 import re
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
-from collections.abc import Mapping
+from pathlib import Path
 
-PRODUCTION_ALIAS = "comic-pile.vercel.app"
-EXPECTED_ORG = "JoshCLWren"
-EXPECTED_REPO = "comic-pile"
+# Running ``python3 .github/scripts/verify_vercel_production.py`` puts this
+# directory (not the repository root) on sys.path; add the root so the shared
+# scripts package resolves, then bind its names without a non-top import.
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+_deployed = importlib.import_module("scripts.deployed_revision")
+EXPECTED_ORG = _deployed.EXPECTED_ORG
+EXPECTED_REPO = _deployed.EXPECTED_REPO
+EXPECTED_VERCEL_ORG = _deployed.EXPECTED_VERCEL_ORG
+EXPECTED_VERCEL_REPO = _deployed.EXPECTED_VERCEL_REPO
+PRODUCTION_ALIAS = _deployed.PRODUCTION_ALIAS
+DeployedRevisionVerdict = _deployed.DeployedRevisionVerdict
+fetch_alias_revision = _deployed.fetch_alias_revision
+fetch_deployed_revision_verdict = _deployed.fetch_deployed_revision_verdict
+verified_alias_sha = _deployed.verified_alias_sha
+
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
+
+__all__ = [
+    "EXPECTED_ORG",
+    "EXPECTED_REPO",
+    "EXPECTED_VERCEL_ORG",
+    "EXPECTED_VERCEL_REPO",
+    "PRODUCTION_ALIAS",
+    "SHA_PATTERN",
+    "DeployedRevisionVerdict",
+    "fetch_deployed_revision_verdict",
+    "fetch_production_sha",
+    "main",
+    "verified_sha",
+]
 
 
 def verified_sha(payload: object, project_id: str) -> str | None:
     """Return the SHA only when Vercel confirms the exact live production target."""
-    if not isinstance(payload, Mapping):
-        return None
-    deployment = payload.get("deployment", payload)
-    if not isinstance(deployment, Mapping):
-        return None
-    project = deployment.get("project")
-    actual_project_id = deployment.get("projectId")
-    if actual_project_id is None and isinstance(project, Mapping):
-        actual_project_id = project.get("id")
-    if actual_project_id != project_id:
-        return None
-    if (deployment.get("readyState") or deployment.get("state")) != "READY":
-        return None
-    if deployment.get("target") != "production" or deployment.get("aliasError") is not None:
-        return None
-    aliases = deployment.get("alias")
-    if not isinstance(aliases, list) or PRODUCTION_ALIAS not in aliases:
-        return None
-    meta = deployment.get("meta")
-    if not isinstance(meta, Mapping):
-        return None
-    if (
-        meta.get("githubCommitRef") != "main"
-        or meta.get("githubOrg") != EXPECTED_ORG
-        or meta.get("githubRepo") != EXPECTED_REPO
-    ):
-        return None
-    sha = meta.get("githubCommitSha")
-    if not isinstance(sha, str) or SHA_PATTERN.fullmatch(sha) is None:
-        return None
-    return sha
+    return verified_alias_sha(payload, project_id)
 
 
 def fetch_production_sha(*, token: str, team_id: str, project_id: str) -> str | None:
     """Inspect the actual production hostname, not the most recent READY row."""
-    url = (
-        "https://api.vercel.com/v13/deployments/"
-        + urllib.parse.quote(PRODUCTION_ALIAS, safe="")
-        + "?"
-        + urllib.parse.urlencode({"teamId": team_id})
-    )
-    request = urllib.request.Request(
-        url,
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-    )
-    with urllib.request.urlopen(request, timeout=15) as response:
-        payload = json.load(response)
-    return verified_sha(payload, project_id)
+    return fetch_alias_revision(token=token, team_id=team_id, project_id=project_id)
 
 
 def main() -> int:
-    """Emit a safe 40-character SHA only when every live-alias check passes."""
-    token = os.environ.get("VERCEL_TOKEN", "")
-    team_id = os.environ.get("VERCEL_ORG_ID", "")
-    project_id = os.environ.get("VERCEL_PROJECT_ID", "")
-    if not token or not team_id or not project_id:
-        print("Vercel alias verification unavailable: configuration missing", file=sys.stderr)
+    """Emit the alias SHA only when the shared verdict confirms deployment.
+
+    Content (health) lag does not fail this deploy-verification entrypoint:
+    ``deployed`` follows alias truth, and the deploy workflow's later health
+    smoke confirms content convergence. Recovery publication additionally
+    requires publishable content containment in the same shared verdict.
+    """
+    verdict = fetch_deployed_revision_verdict(
+        None,
+        vercel_token=os.environ.get("VERCEL_TOKEN", ""),
+        vercel_team_id=os.environ.get("VERCEL_ORG_ID", ""),
+        vercel_project_id=os.environ.get("VERCEL_PROJECT_ID", ""),
+    )
+    if not verdict.deployed or verdict.alias_revision is None:
+        detail = verdict.alias_error or "alias did not verify as READY production"
+        print(f"Vercel alias verification unavailable: {detail}", file=sys.stderr)
         return 1
-    try:
-        sha = fetch_production_sha(token=token, team_id=team_id, project_id=project_id)
-    except (OSError, ValueError, urllib.error.HTTPError, json.JSONDecodeError) as exc:
-        print(f"Vercel alias verification unavailable: {type(exc).__name__}", file=sys.stderr)
-        return 1
-    if sha is None:
-        print("Vercel alias did not verify as READY production at the expected project", file=sys.stderr)
-        return 1
-    print(sha)
+    if verdict.content_error is not None:
+        print(
+            f"Vercel alias verified; content revision unavailable: {verdict.content_error}",
+            file=sys.stderr,
+        )
+    print(verdict.alias_revision)
     return 0
 
 
