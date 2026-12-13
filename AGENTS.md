@@ -75,6 +75,21 @@ derived in memory from `docs/api/route-fragments/*.json` plus the residual
 publish after merge from the release ledger; a publication delay never blocks an
 implementation PR.
 
+## Design for parallel work
+
+Many agents work this repository at once, so a change that every branch must
+edit in one shared file is a merge conflict waiting to happen. Question the
+sharing before you add coordination. Prefer, in order: eliminate the redundant
+copy; derive it from one canonical source; co-locate the declaration with the
+code it describes; distribute it into one file per area in a discoverable
+directory; coordinate (locks, ordering, owners) only when none of these work.
+Success is collisions that never happen, not better ways to resolve them.
+Worked examples:
+[lint exemptions](https://github.com/JoshCLWren/comic-pile/issues/6891), [E2E inventory](https://github.com/JoshCLWren/comic-pile/issues/6892),
+[route debt baselines](https://github.com/JoshCLWren/comic-pile/issues/6893), [threads route fragment](https://github.com/JoshCLWren/comic-pile/issues/6894),
+[route registration](https://github.com/JoshCLWren/comic-pile/issues/6895), [ingress tests](https://github.com/JoshCLWren/comic-pile/issues/6896),
+[frontend query keys and cache effects](https://github.com/JoshCLWren/comic-pile/issues/6897).
+
 ## API version is not implementation language
 
 `v1` / `v2` in a path is a contract version, not a runtime. Before changing an
