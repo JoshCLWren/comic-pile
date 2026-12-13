@@ -132,7 +132,7 @@ These are the checks that actually exist and run:
 ```bash
 node scripts/check_v1_canonical_guidance.mjs   # this catalogue vs live surface (derived catalogue), no v1 instructions
 python3 scripts/check_route_fragment_guard.py  # new action-shaped routes need an owned exemption
-node scripts/generate_api_artifacts.mjs         # generate the (gitignored) OpenAPI contracts, schema, types and native client
+pnpm run check:api-contract                     # committed OpenAPI snapshot matches the Rust router
 python3 scripts/check_markdown_docs.py         # Markdown policy
 ```
 

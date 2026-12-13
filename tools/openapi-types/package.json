@@ -1,0 +1,9 @@
+{
+  "name": "@comic-pile/openapi-types",
+  "private": true,
+  "description": "Pinned openapi-typescript for Node-only API type generation from the committed OpenAPI snapshot (#6751).",
+  "devDependencies": {
+    "openapi-typescript": "7.10.1",
+    "typescript": "5.9.3"
+  }
+}

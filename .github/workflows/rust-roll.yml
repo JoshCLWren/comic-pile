@@ -102,12 +102,32 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - name: Verify unified Cargo workspace lockfile
+      # #6751: the Rust tests run without Node. The full lockfile guard (which
+      # needs node) runs in rust-lint and rust-vercel-release; here the digest
+      # build.rs asserts is the plain sha256 of the root Cargo.lock.
+      - name: Export the Cargo.lock digest without Node
         run: |
           set -euo pipefail
-          node check-rust-workspace-lock.mjs
-          lock_sha256="$(node check-rust-workspace-lock.mjs --lock-sha256)"
+          lock_sha256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
           printf 'COMICPILE_EXPECTED_LOCK_SHA256=%s\n' "$lock_sha256" >> "$GITHUB_ENV"
+      - name: Hide Node, npm and pnpm from the Rust test steps
+        run: |
+          set -euo pipefail
+          shim="$RUNNER_TEMP/no-node"
+          mkdir -p "$shim"
+          for tool in node npm npx pnpm corepack; do
+            printf '#!/bin/sh\necho "%s is not available in the Rust-only test job (#6751)" >&2\nexit 127\n' "$tool" > "$shim/$tool"
+            chmod +x "$shim/$tool"
+          done
+          echo "$shim" >> "$GITHUB_PATH"
+      - name: Assert the Rust-only toolchain (no working node or pnpm)
+        run: |
+          for tool in node npm npx pnpm corepack; do
+            if "$tool" --version >/dev/null 2>&1; then
+              echo "::error::$tool works in the Rust-only test job"
+              exit 1
+            fi
+          done
       - name: Unit and integration tests
         # Each test is its own process with its own cloned database, so tests
         # spend most of their time waiting on Postgres: run more than one per core.
