@@ -34,6 +34,7 @@ export default defineConfig({
         'src/main.tsx',
         'src/fallback-main.tsx',
         'src/dice-playground-main.tsx',
+        'src/ambient-canvas-main.tsx',
         '**/*.d.ts',
       ],
     },

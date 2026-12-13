@@ -112,10 +112,11 @@ jobs:
       - name: Build frontend
         env:
           CARGO_TARGET_DIR: native/roll-service/target
-          # Emit the devtools dice-playground page so inventory specs that
-          # navigate to it are served by the ingress; production builds
-          # never set this and never ship the playground.
+          # Emit the devtools fixture pages so inventory specs that
+          # navigate to them are served by the ingress; production builds
+          # never set these and never ship the fixtures.
           BUILD_DICE_PLAYGROUND: '1'
+          BUILD_AMBIENT_CANVAS: '1'
         run: pnpm --filter frontend run build
 
       - name: Install Chromium browser binaries
