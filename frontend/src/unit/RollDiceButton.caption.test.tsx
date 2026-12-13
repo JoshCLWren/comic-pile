@@ -1,9 +1,18 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
 
-vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
+const dicePreview = vi.hoisted(() => ({
+  handler: null as ((face: number | null) => void) | null,
+}))
+
+vi.mock('../components/LazyDice3D', () => ({
+  default: (props: { onPreviewFace?: (face: number | null) => void }) => {
+    dicePreview.handler = props.onPreviewFace ?? null
+    return <div data-testid="dice" />
+  },
+}))
 
 const coveredFace: DiceFaceArt[] = [
   {
@@ -51,5 +60,72 @@ describe('Roll die caption (#6177)', () => {
 
     expect(screen.getByText('Face 1 is unused')).toHaveClass('roll-dice-caption-title-text')
     expect(document.querySelector('.roll-dice-caption-issue')).toBeNull()
+  })
+
+  it('names a ranked action, its target and its reason in the lower third', () => {
+    const faceArt: DiceFaceArt[] = [
+      { face: 1, issueId: 11, threadId: 7, coverUrl: null, identityLabel: 'Saga #7' },
+      {
+        face: 2,
+        issueId: null,
+        threadId: null,
+        coverUrl: null,
+        action: {
+          kind: 'deep-cut',
+          target: { issueId: 11, identityLabel: 'Saga #7', reason: 'oldest last read' },
+        },
+      },
+    ]
+    render(
+      <RollDiceButton
+        sides={6}
+        value={2}
+        isRolling={false}
+        hasRolled
+        faceArt={faceArt}
+        onRoll={vi.fn()}
+      />,
+    )
+
+    const caption = screen.getByTestId('roll-dice-caption')
+    expect(caption).toHaveAttribute('data-face-kind', 'action')
+    expect(caption).toHaveAttribute('data-action-kind', 'deep-cut')
+    expect(caption).toHaveTextContent('Face 2 of 6')
+    expect(caption).toHaveTextContent('Deep Cut')
+    expect(caption).toHaveTextContent('Saga #7')
+    expect(screen.getByText('Deep Cut')).toHaveAttribute('data-face-kind', 'action')
+    expect(screen.getByTestId('main-die-3d')).toHaveAccessibleName(
+      'Roll the dice. Deep Cut: Saga #7, oldest last read',
+    )
+  })
+
+  it('updates the caption when the idle die previews an action, with no truncated action title', () => {
+    const faceArt: DiceFaceArt[] = [
+      { face: 1, issueId: 11, threadId: 7, coverUrl: null, identityLabel: 'Saga #7' },
+      { face: 3, issueId: null, coverUrl: null, action: { kind: 'roll-again' } },
+    ]
+    render(
+      <RollDiceButton
+        sides={20}
+        value={1}
+        isRolling={false}
+        hasRolled={false}
+        faceArt={faceArt}
+        onRoll={vi.fn()}
+      />,
+    )
+
+    act(() => dicePreview.handler?.(3))
+
+    const caption = screen.getByTestId('roll-dice-caption')
+    expect(caption).toHaveAttribute('data-face-kind', 'action')
+    expect(caption).toHaveTextContent('Face 3 of 20')
+    expect(caption).toHaveTextContent('Roll Again')
+    expect(screen.getByText('Roll Again')).toHaveAttribute('data-face-kind', 'action')
+    // The action title is never ellipsized; only optional target detail may truncate.
+    expect(document.querySelector('.roll-dice-caption-action-target')).toBeNull()
+    expect(screen.getByTestId('main-die-3d')).toHaveAccessibleName(
+      'Roll the dice. Roll Again: roll this die again',
+    )
   })
 })
