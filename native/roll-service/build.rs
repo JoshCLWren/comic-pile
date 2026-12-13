@@ -24,14 +24,13 @@ fn main() {
         env::current_dir().expect("Cargo sets the current directory to the crate root");
     let mut families: Vec<(String, String, bool)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            name.ends_with(".rs") && name != "mod.rs"
-        })
         .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().to_string();
+            let entry = entry.ok()?;
+            let file_name = entry.file_name();
+            let name = file_name.to_string_lossy().to_string();
+            if !name.ends_with(".rs") || name == "mod.rs" {
+                return None;
+            }
             let family = name.trim_end_matches(".rs").to_string();
             let path = crate_root.join(routes_dir).join(&name);
             let source = fs::read_to_string(&path).unwrap_or_default();
