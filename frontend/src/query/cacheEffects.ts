@@ -10,6 +10,7 @@ import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
 import { isTransientQueryFailure } from './outageRetryBudget'
+import { applyEditedThreadToQueuePages } from './creatorsCacheEffects'
 
 /**
  * Centralized cache effects for all React Query mutations in ComicPile.
