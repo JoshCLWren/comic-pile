@@ -160,10 +160,14 @@ fn frontier_release_dates(validated: &ValidatedReadingInputs) -> HashSet<(i32, S
 }
 
 fn blocked_on(date: &str) -> HashSet<(i32, String)> {
-    [(T_PROVIDER, date), (T_PRECEDENCE, "2026-12-16"), (T_RAW_ONLY, "2026-12-16")]
-        .into_iter()
-        .map(|(thread, day)| (thread, day.to_string()))
-        .collect()
+    [
+        (T_PROVIDER, date),
+        (T_PRECEDENCE, "2026-12-16"),
+        (T_RAW_ONLY, "2026-12-16"),
+    ]
+    .into_iter()
+    .map(|(thread, day)| (thread, day.to_string()))
+    .collect()
 }
 
 #[tokio::test]
@@ -196,8 +200,14 @@ async fn confirmed_provider_store_date_gates_like_a_reader_date() {
     assert_eq!(
         eligible_threads(&validated),
         HashSet::from([
-            T_PROVIDER, T_PARTIAL, T_COVER_ONLY, T_CANDIDATE, T_PRECEDENCE, T_ALIAS,
-            T_UNMAPPED, T_RAW_ONLY,
+            T_PROVIDER,
+            T_PARTIAL,
+            T_COVER_ONLY,
+            T_CANDIDATE,
+            T_PRECEDENCE,
+            T_ALIAS,
+            T_UNMAPPED,
+            T_RAW_ONLY,
         ])
     );
     assert_eq!(
@@ -252,7 +262,10 @@ async fn confirmed_provider_store_date_gates_like_a_reader_date() {
     // eligibility derived it, nothing backfilled the issue row.
     let conn = db::checkout(&state).await.expect("verification connection");
     let stored: Option<String> = conn
-        .query_one("SELECT on_sale_date::text FROM issues WHERE id = $1", &[&I_PROVIDER])
+        .query_one(
+            "SELECT on_sale_date::text FROM issues WHERE id = $1",
+            &[&I_PROVIDER],
+        )
         .await
         .expect("provider issue row")
         .get(0);
@@ -300,7 +313,10 @@ async fn snapshot_and_core_transaction_loaders_resolve_the_same_effective_dates(
     assert_eq!(core_dates, snapshot_dates, "loaders must agree per issue");
     // Spot-check the resolution itself, not just the agreement.
     assert_eq!(core_dates[&I_PROVIDER].as_deref(), Some("2026-12-16"));
-    assert_eq!(core_dates[&I_READER_OVERRIDE].as_deref(), Some("2026-12-23"));
+    assert_eq!(
+        core_dates[&I_READER_OVERRIDE].as_deref(),
+        Some("2026-12-23")
+    );
     assert_eq!(core_dates[&I_ALIAS_CANONICAL], None);
     assert!(
         !core_dates.contains_key(&9728),
