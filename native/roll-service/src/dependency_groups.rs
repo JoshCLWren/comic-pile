@@ -15,7 +15,6 @@
 //! The six membership operations moved to their v2-only resources in #5711:
 //!
 //! * `GET /api/v2/threads/{thread_id}/reading-order-group-memberships`
-//! * `GET /api/v2/reading-order-groups/{group_id}/reading-plans`
 //! * `POST /api/v2/reading-order-groups:resolveMemberships`
 //! * `POST /api/v2/reading-order-groups/{group_id}/members`
 //! * `POST /api/v2/reading-order-groups/{group_id}/issue-ranges`
@@ -1874,25 +1873,6 @@ pub fn remove_member_v2_documentation() {}
 #[allow(dead_code)]
 pub fn set_group_order_documentation() {}
 
-/// Documentation-only operation for listing linked continuity plans (v2).
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-order-groups/{group_id}/reading-plans",
-    tag = "reading-order-groups",
-    operation_id = "dependency_groups_v2_list_reading_plans",
-    params(("group_id" = i32, Path, description = "Owned group identifier")),
-    responses(
-        (status = 200, description = "Linked continuity plans", body = Vec<DependencyGroupSummary>),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Group not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_reading_plans_v2_documentation() {}
-
 /// Documentation-only operation for the bounded v2 membership batch action.
 #[utoipa::path(
     post,
@@ -2011,7 +1991,6 @@ pub fn reading_order_groups_v2_openapi() -> utoipa::openapi::OpenApi {
     paths(
         resolve_memberships_documentation,
         list_thread_group_memberships_documentation,
-        list_reading_plans_v2_documentation,
         add_member_v2_documentation,
         add_issue_range_v2_documentation,
         remove_member_v2_documentation
@@ -2506,12 +2485,11 @@ mod tests {
     }
 
     #[test]
-    fn v2_contract_documents_all_six_membership_operations() {
+    fn v2_contract_documents_all_five_membership_operations() {
         let document = serde_json::to_value(dependency_groups_v2_openapi()).unwrap();
         for path in [
             "/api/v2/reading-order-groups:resolveMemberships",
             "/api/v2/threads/{thread_id}/reading-order-group-memberships",
-            "/api/v2/reading-order-groups/{group_id}/reading-plans",
             "/api/v2/reading-order-groups/{group_id}/members",
             "/api/v2/reading-order-groups/{group_id}/issue-ranges",
             "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
