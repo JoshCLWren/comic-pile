@@ -6,7 +6,7 @@
 //! tautological. This test instead proves three independent properties:
 //!
 //! 1. Parity: a fresh empty database that applies every migration and a
-//!    database first brought to the previous main's migration set
+//!    database first brought to an earlier production state
 //!    (`V1`..=`V21`, seeded with representative rows) and then upgraded
 //!    with only the remaining migrations reach the identical normalized
 //!    schema. A migration that only works on fresh installs, or only on
@@ -35,10 +35,12 @@ use schema_dump::{first_diff_context, normalize_schema_dump, pg_dump_schema};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
-/// The previous main's migration set at this PR's base: everything
-/// through `V21`. The upgrade leg applies only versions above this,
-/// exactly as a production database already at the previous main would.
-const PREVIOUS_MAIN_THROUGH: i32 = 21;
+/// An earlier production state, through `V21` (the pre-`V22` state). Main
+/// has since advanced to `V24`, so this is deliberately not "the previous
+/// main's set": keeping the split at 21 makes the upgrade leg exercise
+/// `V22`–`V24` on seeded rows, exactly as a production database at that
+/// earlier state would.
+const PRE_V22_THROUGH: i32 = 21;
 
 /// P0 guard (2026-11-18 production wipe): this harness creates and drops
 /// databases, so the server must be local.
