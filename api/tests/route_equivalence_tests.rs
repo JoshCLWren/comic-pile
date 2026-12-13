@@ -246,7 +246,8 @@ async fn vercel_ingress_404_405_csrf_and_private_path_semantics() {
     // CSRF-before-handler for bearer-authenticated mutations. The
     // explicitly classified changes are:
     //   * wrong method on an inner path: empty 405 -> JSON 405 body;
-    //   * bearer-without-CSRF to a retired/unknown mutating path:
+    //   * bearer-without-CSRF to other retired/unknown mutating paths
+    //     (except the #4299 pre-dispatch retirement):
     //     outer 404 -> inner CSRF 403 (anonymous and CSRF-valid
     //     requests still get the tombstone/fallback 404).
     // Unaffected: wrong method on an exception path (still the outer
@@ -382,4 +383,95 @@ async fn vercel_ingress_404_405_csrf_and_private_path_semantics() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn batch_get_reaches_real_thread_handler_without_relying_on_registration_syntax() {
+    // #6753 uses a helper, not a literal .route() scanned above. A handler-
+    // specific validation failure proves extraction, auth and dispatch.
+    let url = disposable_schema_url().await;
+    TEST_ROLL_STATE
+        .scope(test_state(&url), async {
+            let (access, csrf, _) = register_session("pilot-probe").await;
+            let ids: Vec<i32> = (1..=201).collect();
+            let (status, _, _, text) = call_app(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v2/threads:batchGet")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {access}"))
+                    .header(header::COOKIE, format!("csrf_token={csrf}"))
+                    .header("x-csrf-token", csrf)
+                    .body(Body::from(
+                        serde_json::json!({"thread_ids":ids}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+            assert!(text.contains("at most 200"), "{text}");
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn retired_session_init_does_not_mask_live_list_or_other_verbs() {
+    TEST_ROLL_STATE
+        .scope(delegated_test_state(), async {
+            for (method, uri, expected) in [
+                ("GET", "/api/v2/readingSessions", StatusCode::UNAUTHORIZED),
+                ("POST", "/api/v2/readingSessions", StatusCode::NOT_FOUND),
+                ("PATCH", "/api/v2/readingSessions", StatusCode::FORBIDDEN),
+                ("GET", "/api/v2/roll/bootstrap", StatusCode::NOT_FOUND),
+                ("POST", "/api/v2/roll/bootstrap", StatusCode::FORBIDDEN),
+            ] {
+                let response = app()
+                    .call(
+                        Request::builder()
+                            .method(method)
+                            .uri(uri)
+                            .header(header::AUTHORIZATION, "Bearer synthetic-test-token")
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), expected, "{method} {uri}");
+            }
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn configured_bootstrap_and_anonymous_session_init_still_return_json_404() {
+    TEST_ROLL_STATE
+        .scope(delegated_test_state(), async {
+            for (method, uri, bearer) in [
+                (
+                    "GET",
+                    "/api/v2/roll/bootstrap?timezone=America%2FChicago",
+                    true,
+                ),
+                ("POST", "/api/v2/readingSessions", false),
+            ] {
+                let mut builder = Request::builder().method(method).uri(uri);
+                if bearer {
+                    builder = builder.header("authorization", "Bearer synthetic-test-token");
+                }
+                let response = app()
+                    .call(builder.body(Body::empty()).unwrap())
+                    .await
+                    .expect("router response");
+                assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+                let bytes = to_bytes(response.into_body(), 8192)
+                    .await
+                    .expect("body bytes");
+                assert_eq!(
+                    String::from_utf8_lossy(&bytes),
+                    r#"{"detail":"Not Found"}"#,
+                    "{method} {uri}"
+                );
+            }
+        })
+        .await;
 }
