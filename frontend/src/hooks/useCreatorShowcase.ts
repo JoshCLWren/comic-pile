@@ -16,15 +16,11 @@ export interface CreatorShowcaseApi {
  * and uses an infinite stale time with no refetch/polling so a page visit
  * issues at most one showcase request.
  */
-export function useCreatorShowcase(
-  api?: CreatorShowcaseApi,
-  options: { enabled?: boolean } = {},
-) {
+export function useCreatorShowcase(api?: CreatorShowcaseApi) {
   const creatorsApi = api ?? defaultCreatorsApi
   return useQuery<CreatorShowcaseResponse>({
     queryKey: queryKeys.creators.showcase(),
     queryFn: () => creatorsApi.getShowcase(),
-    enabled: options.enabled ?? true,
     staleTime: Infinity,
     gcTime: Infinity,
     refetchOnMount: false,

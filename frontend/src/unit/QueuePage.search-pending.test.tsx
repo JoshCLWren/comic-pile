@@ -8,6 +8,7 @@ import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useS
 import { useSnooze } from '../hooks/useSnooze'
 import {
   useCreateThread,
+  useDeleteThread,
   useReactivateThread,
   useUpdateThread,
 } from '../hooks/useThread'
@@ -24,6 +25,7 @@ vi.mock('../hooks/useThread', () => ({
   useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useCreateThread: vi.fn(),
   useUpdateThread: vi.fn(),
+  useDeleteThread: vi.fn(),
   useReactivateThread: vi.fn(),
 }))
 
@@ -98,6 +100,7 @@ beforeEach(() => {
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
   vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
+  vi.mocked(useDeleteThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
   vi.mocked(useReactivateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type

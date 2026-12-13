@@ -12,36 +12,19 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { AxiosAdapter } from 'axios'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import HistoryPage from '../pages/HistoryPage'
-import api from '../services/api'
 import type { ActivityItem } from '../services/api-activity'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-  type QueryValues,
-} from '../test/network-budget/requestLedger'
+import { issueCardsApi } from '../services/issueCardsApi'
 
-const ACTIVITY = 'GET /api/v2/activity'
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-/** Answers for successive activity reads; the last one repeats. `pending` never settles. */
-let answers: Array<LedgerResponse | 'pending'>
-let current: LedgerResponse | undefined
-/** Query of every activity read the page sent, settled or not. */
-let activityReads: QueryValues[]
+const listMock = vi.hoisted(() => vi.fn())
 
-function answer(...responses: Array<LedgerResponse | 'pending'>) {
-  answers = responses
-}
+vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
-function page(items: ActivityItem[], nextPageToken: string | null = null): LedgerResponse {
-  return { data: { items, next_page_token: nextPageToken } }
-}
-
-const failure: LedgerResponse = { status: 503, data: { detail: 'network down' } }
+vi.mock('../services/api-activity', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-activity')>()
+  return { ...actual, activityApi: { list: listMock } }
+})
 
 const rolled: ActivityItem = {
   event_id: 9001,
@@ -94,39 +77,12 @@ function expectNoExportSummary() {
 }
 
 beforeEach(() => {
-  answers = []
-  current = undefined
-  activityReads = []
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [ACTIVITY]: () => current,
-      'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    },
-  })
-  // SAFETY: the ledger installs an axios adapter on the client it is given.
-  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
-  api.defaults.adapter = config => {
-    if (!String(config.url).endsWith('/v2/activity')) return ledgerAdapter(config)
-    const params = new URLSearchParams()
-    Object.entries(config.params ?? {}).forEach(([key, value]) => params.append(key, String(value)))
-    const query: QueryValues = {}
-    params.forEach((value, key) => { query[key] = [...(query[key] ?? []), value] })
-    activityReads.push(query)
-    const next = answers.length > 1 ? answers.shift() : answers[0]
-    if (next === 'pending') return new Promise(() => undefined)
-    current = next
-    return ledgerAdapter(config)
-  }
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter(route => route !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
+  listMock.mockReset()
 })
 
 describe('History page contracts', () => {
   it('renders the empty activity state without an Export Summary control (issue #3572)', async () => {
-    answer(page([]))
+    listMock.mockResolvedValue({ items: [], next_page_token: null })
 
     renderHistory()
 
@@ -137,7 +93,7 @@ describe('History page contracts', () => {
   })
 
   it('renders the activity list without an Export Summary control (issue #3572)', async () => {
-    answer(page([rolled, snoozed]))
+    listMock.mockResolvedValue({ items: [rolled, snoozed], next_page_token: null })
 
     renderHistory()
 
@@ -151,7 +107,7 @@ describe('History page contracts', () => {
   })
 
   it('holds a bare spinner before any initial attempt has failed (issue #3429)', () => {
-    answer('pending')
+    listMock.mockReturnValue(new Promise(() => undefined))
 
     renderHistory()
 
@@ -162,14 +118,16 @@ describe('History page contracts', () => {
 
   it('keeps bounded recovery copy visible while the first page retries (issue #3429)', async () => {
     const user = userEvent.setup()
-    answer(failure, 'pending')
+    listMock
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockReturnValue(new Promise(() => undefined))
 
     renderHistory()
 
     expect(await screen.findByText('Failed to load activity')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
-    await waitFor(() => expect(activityReads).toHaveLength(2))
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2))
     expect(
       await screen.findByText('Still loading your history… your library is safe.'),
     ).toBeInTheDocument()
@@ -180,7 +138,10 @@ describe('History page contracts', () => {
 
   it('offers an in-place retry when a later activity page fails', async () => {
     const user = userEvent.setup()
-    answer(page([rolled], 'page-2'), failure, page([snoozed]))
+    listMock
+      .mockResolvedValueOnce({ items: [rolled], next_page_token: 'page-2' })
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce({ items: [snoozed], next_page_token: null })
 
     renderHistory()
 
@@ -190,20 +151,26 @@ describe('History page contracts', () => {
     expect(await screen.findByText('Failed to load more activity')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
-    await waitFor(() => expect(activityReads).toHaveLength(3))
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3))
     await waitFor(() =>
       expect(
         screen.getByRole('list', { name: 'Activity history' }).querySelectorAll('[role="listitem"]'),
       ).toHaveLength(2),
     )
-    // The retry asks for the same continuation page with no filters set.
-    expect(activityReads.at(-1)).toEqual({ ...activityReads[0], page_token: ['page-2'] })
-    expect(Object.keys(activityReads[0] ?? {})).toEqual(['limit'])
+    expect(listMock).toHaveBeenLastCalledWith('page-2', {
+      q: '',
+      series: '',
+      type: '',
+      dateFrom: '',
+      dateTo: '',
+    })
   })
 
   it('shows a bounded indicator while a later activity page is loading', async () => {
     const user = userEvent.setup()
-    answer(page([rolled], 'page-2'), 'pending')
+    listMock
+      .mockResolvedValueOnce({ items: [rolled], next_page_token: 'page-2' })
+      .mockReturnValue(new Promise(() => undefined))
 
     renderHistory()
 

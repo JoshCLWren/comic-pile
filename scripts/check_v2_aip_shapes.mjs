@@ -2,12 +2,12 @@
 /**
  * Block newly introduced non-Google-compliant `/api/v2` URL shapes (issue #5720).
  *
- * Route fragments in `docs/api/route-fragments/*.json` are the contributor
- * editable catalogue source; the residual operations not yet in a fragment
- * live in `docs/api/route-catalogue-baseline.json` (#6752). Vercel routing
- * is a static catch-all in the reviewed `vercel.json` and is not derived
- * from either. The guard therefore lints fragments plus the baseline, so a
- * route change is checked in the same PR that introduces it.
+ * Route fragments in `docs/api/route-fragments/*.json` are the only contributor
+ * editable source for the live v2 ingress; `vercel.json`,
+ * `docs/api/v2-route-inventory.json` and
+ * `docs/api/route-fragments/vercel-rewrites.json` are generated from them. The
+ * guard therefore lints fragments, so a route change is checked in the same PR
+ * that introduces it and generated contracts inherit the result.
  *
  * Design contract (Google AIP):
  * - AIP-122: plural lowerCamelCase collection identifiers, so no hyphenated or
@@ -36,8 +36,10 @@ import {fileURLToPath} from 'node:url';
 
 export const V2_PREFIX = '/api/v2';
 export const FRAGMENTS_DIR = 'docs/api/route-fragments';
-export const CATALOGUE_BASELINE_PATH = 'docs/api/route-catalogue-baseline.json';
+export const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
 export const BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
+/** Generated rewrite artifact: owned by the post-merge regeneration bot. */
+export const GENERATED_FRAGMENT = 'vercel-rewrites.json';
 
 /** Methods the API may accept at all. */
 const KNOWN_METHODS = new Set(['GET', 'POST', 'PATCH', 'DELETE', 'PUT']);
@@ -183,7 +185,7 @@ export function classifyV2Path(method, apiPath) {
  */
 export function loadFragmentOperations(fragmentsDirectory) {
   const fileNames = readdirSync(fragmentsDirectory)
-    .filter(name => name.endsWith('.json'))
+    .filter(name => name.endsWith('.json') && name !== GENERATED_FRAGMENT)
     .sort();
   /** @type {Array<{method: string, path: string, owning_issue: number|null, source: string}>} */
   const operations = [];
@@ -205,22 +207,22 @@ export function loadFragmentOperations(fragmentsDirectory) {
 }
 
 /**
- * Read the residual catalogue baseline operations.
+ * Read the generated live-operation inventory.
  *
- * A few historical v2 operations are not yet declared in a fragment; they
- * are catalogued in the baseline (#6752) and are still live operations, so
- * the shape contract covers them.
+ * A few historical v2 ingress routes are declared directly in `vercel.json` and
+ * therefore appear in the generated inventory without a fragment. They are still
+ * live operations, so the shape contract covers them.
  *
- * @param {string} baselineFile Path to `docs/api/route-catalogue-baseline.json`.
+ * @param {string} inventoryFile Path to `docs/api/v2-route-inventory.json`.
  * @returns {Array<{method: string, path: string, owning_issue: number|null, source: string}>}
  */
-export function loadCatalogueOperations(baselineFile) {
-  const document = JSON.parse(readFileSync(baselineFile, 'utf8'));
+export function loadInventoryOperations(inventoryFile) {
+  const document = JSON.parse(readFileSync(inventoryFile, 'utf8'));
   return (document?.operations ?? []).map(operation => ({
     method: String(operation?.method ?? ''),
     path: String(operation?.path ?? ''),
     owning_issue: operation?.owning_issue ?? null,
-    source: path.basename(baselineFile),
+    source: path.basename(inventoryFile),
   }));
 }
 
@@ -346,13 +348,13 @@ export function renderBaseline(violations, fallbackIssue) {
       + ' issue that retires them. scripts/check_v2_aip_shapes.mjs fails any'
       + ' violation that is not listed here. Remove an entry when its route is'
       + ' renamed or retired.',
-  )},\n  "generated_from": "docs/api/route-fragments/*.json + docs/api/route-catalogue-baseline.json",\n  "entries": [\n${rows}\n  ]\n}\n`;
+  )},\n  "generated_from": "docs/api/route-fragments/*.json + docs/api/v2-route-inventory.json",\n  "entries": [\n${rows}\n  ]\n}\n`;
 }
 
 function parseArgs(argv) {
   const options = {
     fragments: FRAGMENTS_DIR,
-    catalogueBaseline: CATALOGUE_BASELINE_PATH,
+    inventory: INVENTORY_PATH,
     baseline: BASELINE_PATH,
     printBaseline: false,
   };
@@ -361,8 +363,8 @@ function parseArgs(argv) {
     if (argument === '--fragments') {
       options.fragments = argv[index + 1];
       index += 1;
-    } else if (argument === '--catalogue-baseline') {
-      options.catalogueBaseline = argv[index + 1];
+    } else if (argument === '--inventory') {
+      options.inventory = argv[index + 1];
       index += 1;
     } else if (argument === '--baseline') {
       options.baseline = argv[index + 1];
@@ -386,14 +388,14 @@ function main(argv) {
   if (options.help) {
     console.log(
       'usage: node scripts/check_v2_aip_shapes.mjs [--fragments DIR]'
-        + ' [--catalogue-baseline FILE] [--baseline FILE] [--print-baseline]'
+        + ' [--inventory FILE] [--baseline FILE] [--print-baseline]'
         + ' [--fallback-issue N]',
     );
     return 0;
   }
   const operations = mergeOperations(
     loadFragmentOperations(options.fragments),
-    loadCatalogueOperations(options.catalogueBaseline),
+    loadInventoryOperations(options.inventory),
   );
 
   if (options.printBaseline) {

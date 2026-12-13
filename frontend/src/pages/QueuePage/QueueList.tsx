@@ -1,4 +1,3 @@
-import './queueSearchLayout.css'
 import type { ReactNode } from 'react'
 import { CubeIcon } from '@heroicons/react/24/outline'
 import type { QueueBrowseFilter, ThreadListItem } from '../../types'
@@ -78,7 +77,7 @@ export function QueueList({
   // resolves to a single column, which keeps the original list path intact.
   const { isMobile, isTablet, isDesktop } = useResponsive()
   const isWide = useMatchMedia(`(min-width: ${BREAKPOINTS.xl}px)`)
-  const columns = isSearching ? (isWide ? 2 : 1) : isMobile ? 1 : isTablet ? 2 : isWide ? 4 : isDesktop ? 3 : 1
+  const columns = isMobile ? 1 : isTablet ? 2 : isWide ? 4 : isDesktop ? 3 : 1
 
   // The current filtered page can be empty while its replacement request is
   // still loading. Use the whole-queue total, not the loaded row count, to
@@ -214,16 +213,14 @@ export function QueueList({
           {reorderError}
         </div>
       )}
-      <div className={isSearching ? 'queue-compact-results' : undefined}>
-        <VirtualizedThreadList
-          threads={filteredThreads}
-          renderItem={renderItem}
-          sentinelRef={sentinelRef}
-          hasNextPage={hasNextPage}
-          useVirtualizer={useVirtualizer}
-          columns={columns}
-        />
-      </div>
+      <VirtualizedThreadList
+        threads={filteredThreads}
+        renderItem={renderItem}
+        sentinelRef={sentinelRef}
+        hasNextPage={hasNextPage}
+        useVirtualizer={useVirtualizer}
+        columns={columns}
+      />
     </>
   )
 }

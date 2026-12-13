@@ -1,21 +1,20 @@
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CreatorMetricDrilldownModal } from '../components/CreatorMetricDrilldownModal'
 import { queryKeys } from '../query/queryKeys'
-import api from '../services/api'
-import { installNetworkLedger, type LedgerResponse } from '../test/network-budget/requestLedger'
+import { creatorMetricDrilldownApi } from '../services/creatorMetricDrilldownApi'
 import type { CreatorMetricDrilldown } from '../types/index'
 
-const DRILLDOWN_READ = 'GET /api/v2/creators/creator:1/metrics/average-rating'
-const originalAdapter = api.defaults.adapter
+vi.mock('../services/creatorMetricDrilldownApi', () => ({
+  creatorMetricDrilldownApi: {
+    getMetricDrilldown: vi.fn(),
+  },
+}))
 
-/** Serve the drilldown read with `answer`; a pending promise holds it in flight. */
-function serveDrilldown(answer: () => LedgerResponse | Promise<LedgerResponse>) {
-  installNetworkLedger(api, { handlers: { [DRILLDOWN_READ]: answer } })
-}
+const mockedGetMetricDrilldown = vi.mocked(creatorMetricDrilldownApi.getMetricDrilldown)
 
 const DRILLDOWN: CreatorMetricDrilldown = {
   metric_type: 'average-rating',
@@ -83,12 +82,10 @@ function renderModal(drilldown: CreatorMetricDrilldown | undefined) {
 
 describe('CreatorMetricDrilldownModal', () => {
   beforeEach(() => {
-    // By default the read never settles, so the loading test is deterministic.
-    serveDrilldown(() => new Promise<LedgerResponse>(() => {}))
-  })
-
-  afterEach(() => {
-    api.defaults.adapter = originalAdapter
+    mockedGetMetricDrilldown.mockReset()
+    // By default a fetch never settles, so the loading test is deterministic and
+    // no test depends on jsdom's real network behavior.
+    mockedGetMetricDrilldown.mockImplementation(() => new Promise<CreatorMetricDrilldown>(() => {}))
   })
 
   it('renders the calculation with supporting and excluded issues', () => {
@@ -110,7 +107,7 @@ describe('CreatorMetricDrilldownModal', () => {
   })
 
   it('surfaces a failed fetch instead of spinning forever (issue #3460)', async () => {
-    serveDrilldown(() => ({ status: 503, data: { detail: 'drilldown unavailable' } }))
+    mockedGetMetricDrilldown.mockRejectedValue(new Error('drilldown unavailable'))
     renderModal(undefined)
 
     expect(

@@ -1,14 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { RateMutationOutcome } from '../hooks/useRate'
 import { useRollRating } from '../pages/RollPage/useRollRating'
-import api from '../services/api'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
+import { readingOrdersApi } from '../services/api-reading-orders'
+import { dependenciesApi } from '../services/api-dependencies'
 import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
 import type { RatingThread, ThreadMetadata } from '../pages/RollPage/types'
 import {
@@ -18,17 +14,19 @@ import {
   type RollPendingSelectionController,
 } from '../state/rollPendingSelection'
 
-const READING_ORDERS = '/api/v2/threads/1/readingOrders'
-const CONNECTIONS = '/api/v2/threads/1/connections'
-const originalAdapter = api.defaults.adapter
+vi.mock('../services/api-reading-orders', () => ({
+  readingOrdersApi: { getForThread: vi.fn() },
+}))
+vi.mock('../services/api-dependencies', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-dependencies')>()
+  return {
+    ...actual,
+    dependenciesApi: { getConnectedThreads: vi.fn() },
+  }
+})
 
-let ledger: NetworkLedger
-let readingOrdersReply: LedgerResponse
-let connectionsReply: LedgerResponse
-
-function sent(path: string): number {
-  return ledger.requests().filter((request) => request.path === path).length
-}
+const getForThread = vi.mocked(readingOrdersApi.getForThread)
+const getConnectedThreads = vi.mocked(dependenciesApi.getConnectedThreads)
 
 const ACTIVE_THREAD: RatingThread = {
   id: 1,
@@ -140,19 +138,10 @@ function renderUseRollRating(
 
 beforeEach(() => {
   localStorage.clear()
-  readingOrdersReply = { data: { reading_orders: [] } }
-  connectionsReply = { data: { thread_id: ACTIVE_THREAD.id, connected_threads: [] } }
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [`GET ${READING_ORDERS}`]: () => readingOrdersReply,
-      [`GET ${CONNECTIONS}`]: () => connectionsReply,
-    },
-  })
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
+  getForThread.mockReset()
+  getConnectedThreads.mockReset()
+  getForThread.mockResolvedValue({ reading_orders: [] })
+  getConnectedThreads.mockResolvedValue({ thread_id: ACTIVE_THREAD.id, connected_threads: [] })
 })
 
 it('fresh rating entry triggers none of reader context, reading orders, or connected threads', async () => {
@@ -164,8 +153,8 @@ it('fresh rating entry triggers none of reader context, reading orders, or conne
 
   // Let any effect/query scheduling settle before asserting the network stayed quiet.
   await act(async () => { await Promise.resolve() })
-  expect(sent(READING_ORDERS)).toBe(0)
-  expect(sent(CONNECTIONS)).toBe(0)
+  expect(getForThread).not.toHaveBeenCalled()
+  expect(getConnectedThreads).not.toHaveBeenCalled()
 })
 
 it('requesting Reading Context fetches reading orders and connected threads exactly once', async () => {
@@ -177,10 +166,10 @@ it('requesting Reading Context fetches reading orders and connected threads exac
   expect(result.current.readingBoundariesRequested).toBe(false)
   expect(result.current.readerContextRequested).toBe(true)
 
-  await waitFor(() => expect(sent(READING_ORDERS)).toBe(1))
-  await waitFor(() => expect(sent(CONNECTIONS)).toBe(1))
-  expect(sent(READING_ORDERS)).toBe(1)
-  expect(sent(CONNECTIONS)).toBe(1)
+  await waitFor(() => expect(getForThread).toHaveBeenCalledWith(ACTIVE_THREAD.id))
+  await waitFor(() => expect(getConnectedThreads).toHaveBeenCalledWith(ACTIVE_THREAD.id))
+  expect(getForThread).toHaveBeenCalledTimes(1)
+  expect(getConnectedThreads).toHaveBeenCalledTimes(1)
 })
 
 it('requesting Reading Boundaries alone fetches no reading orders and no connected threads', async () => {
@@ -193,8 +182,8 @@ it('requesting Reading Boundaries alone fetches no reading orders and no connect
   expect(result.current.readerContextRequested).toBe(false)
 
   await act(async () => { await Promise.resolve() })
-  expect(sent(READING_ORDERS)).toBe(0)
-  expect(sent(CONNECTIONS)).toBe(0)
+  expect(getForThread).not.toHaveBeenCalled()
+  expect(getConnectedThreads).not.toHaveBeenCalled()
 })
 
 it('requesting one surface does not mark the other surface requested', async () => {
@@ -223,7 +212,7 @@ it('request state and its fetches reset when entering a new rating view', async 
   const { result } = renderUseRollRating()
 
   act(() => { result.current.fetchReadingContext(ACTIVE_THREAD.id) })
-  await waitFor(() => expect(sent(READING_ORDERS)).toBe(1))
+  await waitFor(() => expect(getForThread).toHaveBeenCalledTimes(1))
 
   await act(async () => {
     await result.current.enterRatingView(ACTIVE_THREAD.id, null, THREAD_METADATA)
@@ -234,19 +223,19 @@ it('request state and its fetches reset when entering a new rating view', async 
   expect(result.current.readerContextRequested).toBe(false)
 
   await act(async () => { await Promise.resolve() })
-  expect(sent(READING_ORDERS)).toBe(1)
-  expect(sent(CONNECTIONS)).toBe(1)
+  expect(getForThread).toHaveBeenCalledTimes(1)
+  expect(getConnectedThreads).toHaveBeenCalledTimes(1)
 })
 
 it('a failed reading-orders request stays local and leaves rating actions usable', async () => {
-  readingOrdersReply = { status: 503, data: { detail: 'reading orders unavailable' } }
+  getForThread.mockRejectedValue(new Error('reading orders unavailable'))
   const setErrorMessage = vi.fn()
   const { result } = renderUseRollRating({ setErrorMessage })
 
   act(() => { result.current.fetchReadingContext(ACTIVE_THREAD.id) })
 
   await waitFor(() => expect(result.current.readingOrdersIsError).toBe(true))
-  expect(result.current.readingOrdersError?.message).toBe('Request failed with status code 503')
+  expect(result.current.readingOrdersError?.message).toBe('reading orders unavailable')
   expect(result.current.readingOrdersIsLoading).toBe(false)
   expect(result.current.connectedThreadsError).toBeNull()
 
@@ -263,18 +252,18 @@ it('a failed reading-orders request stays local and leaves rating actions usable
   expect(mockRefetchBootstrap).not.toHaveBeenCalled()
   // Those actions only ever clear the channel; the optional failure never wrote to it.
   for (const call of setErrorMessage.mock.calls) {
-    expect(call[0]).not.toContain('status code 503')
+    expect(call[0]).not.toContain('reading orders')
   }
 })
 
 it('a failed connected-threads request stays local', async () => {
-  connectionsReply = { status: 503, data: { detail: 'connected threads unavailable' } }
+  getConnectedThreads.mockRejectedValue(new Error('connected threads unavailable'))
   const { result } = renderUseRollRating()
 
   act(() => { result.current.fetchReadingContext(ACTIVE_THREAD.id) })
 
   await waitFor(() => expect(result.current.connectedThreadsIsError).toBe(true))
-  expect(result.current.connectedThreadsError?.message).toBe('Request failed with status code 503')
+  expect(result.current.connectedThreadsError?.message).toBe('connected threads unavailable')
   expect(result.current.connectedThreadsIsLoading).toBe(false)
   expect(result.current.readingOrdersError).toBeNull()
 })
@@ -354,8 +343,8 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
   }))
   // Migration does not auto-rate or step the die; those remain explicit actions.
   expect(mockRateMutation.mutate).not.toHaveBeenCalled()
-  expect(sent(READING_ORDERS)).toBe(0)
-  expect(sent(CONNECTIONS)).toBe(0)
+  expect(getForThread).not.toHaveBeenCalled()
+  expect(getConnectedThreads).not.toHaveBeenCalled()
 })
 
 describe('browser pending selection lifetime through rating (#6493)', () => {

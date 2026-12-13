@@ -32,8 +32,6 @@ export interface RollStageFixtureOptions {
   longTitle?: boolean
   /** Optional cover URL override for missing/partial cover states. */
   coverUrl?: string | null
-  /** Creator showcase payload for the idle Roll wall (#6515). */
-  showcase?: unknown
 }
 
 const COVER_DATA_URI =
@@ -131,9 +129,6 @@ export async function installFixtures(
     }
     if (path.endsWith('/v2/threads')) {
       return route.fulfill({ json: { threads: [], active_count: 0, next_page_token: null, filtered_count: 0 } })
-    }
-    if (path.endsWith('/v2/creators/showcase')) {
-      return route.fulfill({ json: options.showcase ?? { scenes: [], fallback: { issues: [] } } })
     }
     if (path.includes('/tags')) return route.fulfill({ json: { tags: [], direct_tags: [], effective_tags: [] } })
     if (path.endsWith('/comicvine')) return route.fulfill({ json: null })

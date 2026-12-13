@@ -887,13 +887,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn bug_report_ingress_serves_only_the_v2_create() {
-        // #5956 retired `/api/bug-reports/` and `/api/v1/bug-reports/`; only
-        // `POST /api/v2/bugReports` reaches Rust and requires auth.
+    async fn bug_report_ingress_preserves_same_paths_and_requires_auth() {
         for uri in [
-            "/api/v2/bugReports",
             "/api/bug-reports/",
             "/api/v1/bug-reports/",
+            "/api/v2/bugReports",
         ] {
             let mut router = app();
             let response = router
@@ -907,22 +905,16 @@ mod tests {
                 )
                 .await
                 .expect("router response");
-            let status = response.status();
+            assert!(
+                response.status() == StatusCode::UNAUTHORIZED
+                    || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+                "{uri} must require auth and reach Rust, got {}",
+                response.status()
+            );
             assert_eq!(
                 response.headers().get("x-comicpile-api-runtime").unwrap(),
                 "rust"
             );
-            if uri == "/api/v2/bugReports" {
-                let auth = [StatusCode::UNAUTHORIZED, StatusCode::SERVICE_UNAVAILABLE];
-                assert!(
-                    auth.contains(&status),
-                    "{uri} must require auth, got {status}"
-                );
-                continue;
-            }
-            assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
-            let bytes = to_bytes(response.into_body(), 8192).await.expect("body");
-            assert_eq!(String::from_utf8_lossy(&bytes), r#"{"detail":"Not Found"}"#);
         }
     }
 
@@ -1262,12 +1254,12 @@ mod tests {
     #[tokio::test]
     async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
         // #5950: the item route is the only authority for Edit Series rename
-        // (`PATCH`). If this Vercel entry table omits it, the request
-        // terminates at native_not_found and the UI reports the bare detail
-        // "Not Found" instead of reaching the Rust handler. Series delete was
-        // retired in #6742 and is checked separately below.
+        // (`PATCH`) and delete (`DELETE`). If this Vercel entry table omits it,
+        // the request terminates at native_not_found and the UI reports the
+        // bare detail "Not Found" instead of reaching the Rust handler.
         for (method, uri) in [
             ("PATCH", "/api/v2/threads/42"),
+            ("DELETE", "/api/v2/threads/42"),
             ("POST", "/api/v2/threads"),
             ("GET", "/api/v2/issue-duplicate-reconciliation/detect"),
             ("POST", "/api/v2/issue-duplicate-reconciliation/preview"),
@@ -1297,14 +1289,6 @@ mod tests {
                 "{method} {uri} must reach Rust dispatch, got {}",
                 response.status()
             );
-        }
-
-        // #6742: series and issue delete are unregistered, so the ingress
-        // refuses them with 405 before any handler or database write runs.
-        for uri in ["/api/v2/threads/42", "/api/v2/issues/42"] {
-            let request = Request::delete(uri).body(Body::empty()).unwrap();
-            let response = app().call(request).await.expect("retired delete");
-            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
         }
     }
 
@@ -1709,7 +1693,6 @@ mod tests {
                      id integer PRIMARY KEY,
                      thread_id integer NOT NULL,
                      issue_number varchar NOT NULL,
-                     on_sale_date date,
                      position integer NOT NULL,
                      status varchar NOT NULL,
                      merged_into_issue_id integer,
@@ -2812,7 +2795,6 @@ mod issue_ingress_tests {
                      id integer PRIMARY KEY,
                      thread_id integer NOT NULL,
                      issue_number text NOT NULL,
-                     on_sale_date date,
                      issue_number_alias varchar(50),
                      status text NOT NULL,
                      position integer NOT NULL,

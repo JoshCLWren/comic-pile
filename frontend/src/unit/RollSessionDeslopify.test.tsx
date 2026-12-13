@@ -12,6 +12,11 @@ import type { ConnectedThreadInfo, ReaderContextResponse } from '../types'
 import type { RollPoolThread } from '../types/roll'
 import type { ReadingOrder } from '../services/api-reading-orders'
 
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-router-dom')>(),
+  useNavigate: () => vi.fn(),
+}))
+
 const thread: RollPoolThread = {
   id: 71,
   title: 'Saga',
@@ -27,17 +32,15 @@ function mountModal(overrides: Partial<ModalProps> = {}) {
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <RollCandidateActionsModal
-          isOpen
-          thread={thread}
-          pendingThreadId={71}
-          snoozedThreads={[]}
-          onClose={vi.fn()}
-          onAction={vi.fn()}
-          {...overrides}
-        />
-      </MemoryRouter>
+      <RollCandidateActionsModal
+        isOpen
+        thread={thread}
+        pendingThreadId={71}
+        snoozedThreads={[]}
+        onClose={vi.fn()}
+        onAction={vi.fn()}
+        {...overrides}
+      />
     </QueryClientProvider>,
   )
 }

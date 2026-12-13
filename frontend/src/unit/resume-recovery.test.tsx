@@ -1,27 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { InvalidateQueryFilters } from '@tanstack/react-query'
 import ResumeRecovery from '../components/ResumeRecovery'
-import { queryClient } from '../query/queryClient'
-import { queryKeys } from '../query/queryKeys'
-import type { MockInstance } from 'vitest'
 
-const revalidateSession = vi.fn()
-const recoverSession = vi.fn()
+const { revalidateSession, recoverSession, invalidateSessionRecoveryCache, invalidateAfterResumeRecovery } = vi.hoisted(() => ({
+  revalidateSession: vi.fn(),
+  recoverSession: vi.fn(),
+  invalidateSessionRecoveryCache: vi.fn(),
+  invalidateAfterResumeRecovery: vi.fn(),
+}))
 
-/**
- * The real resume set runs against the app's query client. Every completed
- * recovery invalidates the activity stream exactly once, so counting that key
- * counts recoveries without replacing the cache-effects module.
- */
-function isActivityInvalidation(filters?: InvalidateQueryFilters): boolean {
-  return JSON.stringify(filters?.queryKey) === JSON.stringify(queryKeys.activity.all)
-}
-
-let invalidateQueries: MockInstance<typeof queryClient.invalidateQueries>
-
-function resumeRefreshes(): number {
-  return invalidateQueries.mock.calls.filter(([filters]) => isActivityInvalidation(filters)).length
-}
+vi.mock('../query/cacheEffects', () => ({
+  invalidateSessionRecoveryCache,
+  invalidateAfterResumeRecovery,
+}))
 
 function dispatchPageShow(persisted: boolean): void {
   const event = new Event('pageshow')
@@ -48,7 +38,8 @@ describe('ResumeRecovery', () => {
   beforeEach(() => {
     revalidateSession.mockReset()
     recoverSession.mockReset()
-    invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
+    invalidateSessionRecoveryCache.mockReset()
+    invalidateAfterResumeRecovery.mockReset()
     setVisibilityState('visible')
   })
 
@@ -59,6 +50,7 @@ describe('ResumeRecovery', () => {
 
   it('revalidates auth and cached application data silently after a BFCache restore', async () => {
     revalidateSession.mockResolvedValue(undefined)
+    invalidateAfterResumeRecovery.mockResolvedValue(undefined)
 
     renderRecovery()
     dispatchPageShow(true)
@@ -68,7 +60,7 @@ describe('ResumeRecovery', () => {
     await waitFor(() => expect(revalidateSession).toHaveBeenCalledWith(15000))
     // Scoped resume set (#2582): current session, roll bootstrap, queue
     // pages — never an unscoped invalidate of every query.
-    await waitFor(() => expect(resumeRefreshes()).toBe(1))
+    await waitFor(() => expect(invalidateAfterResumeRecovery).toHaveBeenCalledOnce())
     expect(recoverSession).not.toHaveBeenCalled()
   })
 
@@ -80,12 +72,13 @@ describe('ResumeRecovery', () => {
       .spyOn(Element.prototype, 'scrollIntoView')
       .mockImplementation(() => undefined)
     revalidateSession.mockResolvedValue(undefined)
+    invalidateAfterResumeRecovery.mockResolvedValue(undefined)
 
     renderRecovery()
     dispatchPageShow(true)
 
     await waitFor(() => expect(revalidateSession).toHaveBeenCalledWith(15000))
-    await waitFor(() => expect(resumeRefreshes()).toBeGreaterThan(0))
+    await waitFor(() => expect(invalidateAfterResumeRecovery).toHaveBeenCalled())
     expect(scrollTo).not.toHaveBeenCalled()
     expect(scrollIntoView).not.toHaveBeenCalled()
     scrollTo.mockRestore()
@@ -132,6 +125,7 @@ describe('ResumeRecovery', () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
     revalidateSession.mockRejectedValue(new Error('server still waking'))
     recoverSession.mockResolvedValue(undefined)
+    invalidateSessionRecoveryCache.mockResolvedValue(undefined)
 
     renderRecovery()
     dispatchPageShow(true)
@@ -151,7 +145,7 @@ describe('ResumeRecovery', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(resumeRefreshes()).toBe(1)
+    expect(invalidateAfterResumeRecovery).toHaveBeenCalledOnce()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
@@ -164,6 +158,7 @@ describe('ResumeRecovery', () => {
         finishExplicitRecovery = resolve
       }),
     )
+    invalidateSessionRecoveryCache.mockResolvedValue(undefined)
 
     renderRecovery()
     dispatchPageShow(true)
@@ -188,7 +183,7 @@ describe('ResumeRecovery', () => {
       finishExplicitRecovery?.()
     })
 
-    expect(resumeRefreshes()).toBe(1)
+    expect(invalidateAfterResumeRecovery).toHaveBeenCalledOnce()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
@@ -197,6 +192,7 @@ describe('ResumeRecovery', () => {
     revalidateSession
       .mockRejectedValueOnce(new Error('radio still waking'))
       .mockResolvedValueOnce(undefined)
+    invalidateSessionRecoveryCache.mockResolvedValue(undefined)
 
     renderRecovery()
 
@@ -214,23 +210,34 @@ describe('ResumeRecovery', () => {
     })
 
     expect(revalidateSession).toHaveBeenCalledTimes(2)
-    expect(resumeRefreshes()).toBe(1)
+    expect(invalidateAfterResumeRecovery).toHaveBeenCalledOnce()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('runs a second automatic recovery once the throttle window has passed', async () => {
+  it('does not let an older invalidation hide a newer recovery attempt', async () => {
+    let finishFirstInvalidation: (() => void) | undefined
     const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
     revalidateSession.mockResolvedValue(undefined)
+    invalidateSessionRecoveryCache
+      .mockImplementationOnce(
+        () => new Promise<void>((resolve) => {
+          finishFirstInvalidation = resolve
+        }),
+      )
+      .mockResolvedValueOnce(undefined)
 
     renderRecovery()
     dispatchPageShow(true)
-    await waitFor(() => expect(resumeRefreshes()).toBe(1))
+    await waitFor(() => expect(invalidateAfterResumeRecovery).toHaveBeenCalledOnce())
 
     now.mockReturnValue(10_000 + 61000)
     fireEvent(document, new Event('visibilitychange'))
     await waitFor(() => expect(revalidateSession).toHaveBeenCalledTimes(2))
 
-    await waitFor(() => expect(resumeRefreshes()).toBe(2))
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    await act(async () => {
+      finishFirstInvalidation?.()
+    })
+
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
   })
 })

@@ -25,9 +25,10 @@ where
     T: 'static,
 {
     router
-        // #6742: issue delete is retired, so only PATCH (rating/read state)
-        // stays on this ingress entry and DELETE answers 405.
-        .route("/api/v2/issues/{issue_id}", patch(native_dispatch.clone()))
+        .route(
+            "/api/v2/issues/{issue_id}",
+            delete(native_dispatch.clone()).patch(native_dispatch.clone()),
+        )
         .route("/api/v2/issues/{issue_id}", get(native_dispatch.clone()))
         .route(
             "/api/v2/issues/{issue_id}/dependencies",

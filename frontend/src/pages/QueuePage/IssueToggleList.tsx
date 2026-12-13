@@ -9,7 +9,7 @@ import {
   useImperativeHandle,
 } from 'react'
 import type { DragEvent } from 'react'
-import { ArrowDownIcon, ArrowUpIcon } from '@heroicons/react/24/outline'
+import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import type { Issue, IssueDependenciesResponse, IssueListResponse } from '../../types'
 import { issuesApi } from '../../services/api-issues'
 import type { IssueCreateOptions, IssueEditPreviewResponse, IssueListParams } from '../../services/api-issues'
@@ -20,6 +20,7 @@ import { getApiErrorDetail } from '../../utils/apiError'
 import { validateIssueRangeForStaging } from '../../utils/issueParser'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
+import DeleteIssueDialog from './DeleteIssueDialog'
 import { AliasSkipNotice, PostCreateUndoBar } from './IssueEditPreviewParts'
 import { IssueCreatePreviewModal } from './IssueCreatePreviewModal'
 import { IssuePreviewErrorModal } from './IssuePreviewErrorModal'
@@ -105,12 +106,14 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const [actionError, setActionError] = useState<string | null>(null)
   const [reorderAnnouncement, setReorderAnnouncement] = useState('')
   const [toggling, setToggling] = useState<Set<number>>(new Set())
+  const [deleting, setDeleting] = useState<Set<number>>(new Set())
   const [draggedIssueId, setDraggedIssueId] = useState<number | null>(null)
   const [dragOverIssueId, setDragOverIssueId] = useState<number | null>(null)
   const [dependencies, setDependencies] = useState<Record<number, IssueDependenciesResponse>>({})
   const [selectedDepsIssue, setSelectedDepsIssue] = useState<Issue | null>(null)
   const [isExpanded, setIsExpanded] = useState(false)
   const [isReorderMode, setIsReorderMode] = useState(false)
+  const [deleteDialogIssue, setDeleteDialogIssue] = useState<Issue | null>(null)
   const [previewState, setPreviewState] = useState<{
     range: string
     response: IssueEditPreviewResponse
@@ -251,6 +254,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const syncOptimisticIssues = useCallback((baseIssues: Issue[], pendingMutations: IssueMutation[]) => {
     setIssues(applyIssueMutations(baseIssues, pendingMutations))
     setToggling(getPendingIssueIds(pendingMutations, 'toggle'))
+    setDeleting(getPendingIssueIds(pendingMutations, 'delete'))
     setPendingCreates(getPendingCreates(pendingMutations))
   }, [])
 
@@ -338,6 +342,9 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
         } else {
           await issuesService.markUnread(mutation.issueId)
         }
+        return
+      case 'delete':
+        await issuesService.delete(mutation.issueId)
         return
       case 'reorder': {
         // Capture the exact pre-edit ID order while baseIssuesRef is still the
@@ -739,7 +746,13 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   } = useIssueStructurePreview({
     threadId,
     deferred,
+    previewDelete: issuesService.previewDelete,
     previewReorder: issuesService.previewReorder,
+    onDelete: (issueId: number) => {
+      setActionError(null)
+      setStagedStructural(false)
+      enqueueIssueMutation({ type: 'delete', issueId })
+    },
     onReorder: (nextIssues, options) => {
       if (enqueueIssueReorder(nextIssues, options)) {
         setStagedStructural(false)
@@ -758,7 +771,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
    */
   const requestStructuralEdit = useCallback((edit: StructuralEdit) => {
     structuralEditRef.current = edit
-    if (deferred && hasStructuralPreview) {
+    const hasPreview = edit.type === 'delete'
+      ? Boolean(issuesService.previewDelete)
+      : hasStructuralPreview
+    if (deferred && hasPreview && edit.type === 'reorder') {
       setDraftReorder({
         nextIssues: edit.nextIssues,
         announcement: edit.announcement,
@@ -770,14 +786,18 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     }
     setStructurePreviewError(null)
     void requestStructuralPreview(edit)
-  }, [deferred, hasStructuralPreview, requestStructuralPreview, setStagedStructural])
+  }, [deferred, hasStructuralPreview, issuesService.previewDelete, requestStructuralPreview, setStagedStructural])
 
   const cancelDraftReorder = useCallback(() => {
     setDraftReorder(null)
     setStructurePreviewError(null)
     setActionError(null)
-    // Withdrawing a reorder withdraws the staged change.
-    setStagedStructural(false)
+    // Withdrawing a reorder withdraws the staged change. A delete preview
+    // cancellation does not revoke the removal intent committed in the
+    // destructive dialog: keep the draft dirty until Save or Discard.
+    if (structuralEditRef.current?.type === 'reorder') {
+      setStagedStructural(false)
+    }
     cancelStructurePreview()
   }, [cancelStructurePreview, setStagedStructural])
 
@@ -842,6 +862,31 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const handleDragEnd = () => {
     setDraggedIssueId(null)
     setDragOverIssueId(null)
+  }
+
+  function handleDeleteIssue(issue: Issue) {
+    setDeleteDialogIssue(issue)
+  }
+
+  function handleConfirmDelete() {
+    if (!deleteDialogIssue) return
+
+    const issueId = deleteDialogIssue.id
+    // Close the destructive dialog before opening the preview: stacking two
+    // modals would trap focus inside the Edit Series dialog (#3267). The delete
+    // is queued only after the reader confirms the projected before/after rows,
+    // but confirming "Remove from series" already stages a draft change: the
+    // Edit Series close control must warn even while the preview is pending or
+    // has failed (MQA-QUEUE-008 / #5864).
+    setDeleteDialogIssue(null)
+    setStagedStructural(true)
+    requestStructuralEdit({ type: 'delete', issueId })
+  }
+
+  function handleCancelDelete() {
+    // Opening a confirmation is not itself a change; only confirming the
+    // removal stages one. Keep any earlier staged intent intact.
+    setDeleteDialogIssue(null)
   }
 
   function handleMoveIssue(issue: Issue, direction: 'up' | 'down') {
@@ -946,7 +991,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       {isReorderMode ? (
         <div className="space-y-1 max-h-64 overflow-auto" data-testid="issue-reorder-list">
           {displayIssues.map((issue, index) => {
-            const isBusy = toggling.has(issue.id)
+            const isBusy = toggling.has(issue.id) || deleting.has(issue.id)
 
             return (
               <div
@@ -1006,7 +1051,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       <div className="flex flex-wrap gap-1 max-h-40 overflow-auto">
         {visibleIssues.map((issue) => {
     const fullIndex = displayIssues.findIndex((i) => i.id === issue.id)
-    const isBusy = toggling.has(issue.id)
+    const isBusy = toggling.has(issue.id) || deleting.has(issue.id)
     const isDragOver = dragOverIssueId === issue.id
     const isDragged = draggedIssueId === issue.id
     const canMoveUp = fullIndex > 0
@@ -1091,6 +1136,22 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    <ArrowDownIcon className="h-4 w-4" aria-hidden="true" />
                  </button>
                </div>
+               <button
+                 type="button"
+                 onClick={() => {
+                   void handleDeleteIssue(issue)
+                 }}
+                 disabled={deleting.has(issue.id)}
+                 className={[
+                   'min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] flex items-center justify-center pr-2 text-[10px] font-black text-[var(--theme-text-dim)] transition-colors',
+                   'hover:text-[var(--theme-error)] disabled:opacity-50',
+                 ].join(' ')}
+                 aria-label={`Delete issue #${issue.issue_number}`}
+                 data-testid={`issue-delete-${issue.id}`}
+                 title={`Delete issue #${issue.issue_number}`}
+               >
+                 <XMarkIcon className="h-4 w-4" aria-hidden="true" />
+               </button>
              </div>
            )
          })}
@@ -1286,6 +1347,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       )}
       {structurePreview && (
         <IssueStructurePreviewModal
+          kind={structurePreview.edit.type}
           response={structurePreview.response}
           isPreviewing={isPreviewingStructure}
           onConfirm={() => {
@@ -1338,6 +1400,12 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           </div>
         </Modal>
       )}
+      <DeleteIssueDialog
+        issue={deleteDialogIssue}
+        onConfirm={handleConfirmDelete}
+        onCancel={handleCancelDelete}
+        deferred={deferred}
+      />
     </div>
   )
 })

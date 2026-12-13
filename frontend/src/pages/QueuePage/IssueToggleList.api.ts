@@ -18,10 +18,12 @@ export interface IssueToggleListApi {
     issueRange: string,
     options?: IssueCreateOptions,
   ) => Promise<IssueEditPreviewResponse>
-  /** Optional structural preview seam; the production API supplies it. */
+  /** Optional structural preview seams; the production API supplies both. */
+  previewDelete?: (threadId: number, issueId: number) => Promise<IssueEditPreviewResponse>
   previewReorder?: (threadId: number, issueIds: number[]) => Promise<IssueEditPreviewResponse>
   markRead: (issueId: number) => Promise<void>
   markUnread: (issueId: number) => Promise<void>
+  delete: (issueId: number) => Promise<void>
   reorder: (threadId: number, issueIds: number[]) => Promise<void>
 }
 

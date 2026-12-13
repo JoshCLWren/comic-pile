@@ -12,16 +12,15 @@ function createSpiedClient() {
 
 describe('invalidateAfterSeriesMappingCommit', () => {
   // #6346: a series-mapping commit writes confirmed issue identities and
-  // covers. It must refresh the card, Queue, issue-intelligence and ambient
-  // showcase projections without discarding Roll bootstrap, session/history or
-  // excluded state.
-  it('touches only the card, Queue, issue-intelligence and showcase keys', async () => {
+  // covers. It must refresh the card, Queue and issue-intelligence projections
+  // without discarding Roll bootstrap, session/history or excluded state.
+  it('touches only the card, Queue and issue-intelligence keys', async () => {
     const { client, invalidateQueries, cancelQueries } = createSpiedClient()
 
     await invalidateAfterSeriesMappingCommit(client, [2, 3])
 
     const keys = invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey)
-    expect(keys).toHaveLength(6)
+    expect(keys).toHaveLength(5)
     expect(keys).toEqual(
       expect.arrayContaining([
         queryKeys.comicVine.issueIntelligence(2),
@@ -29,16 +28,14 @@ describe('invalidateAfterSeriesMappingCommit', () => {
         queryKeys.queue.pages(),
         queryKeys.roll.issueCardsAll(),
         queryKeys.issueCards.all,
-        queryKeys.creators.showcase(),
       ]),
     )
-    // Nothing outside the owned spaces may be invalidated.
+    // Nothing outside the three owned spaces may be invalidated.
     for (const key of keys) {
       const head = String(key?.[0] ?? '')
-      expect(['comicVine', 'queue', 'roll', 'issueCards', 'creators']).toContain(head)
+      expect(['comicVine', 'queue', 'roll', 'issueCards']).toContain(head)
       if (head === 'roll') expect(key).toEqual(queryKeys.roll.issueCardsAll())
       if (head === 'queue') expect(key).toEqual(queryKeys.queue.pages())
-      if (head === 'creators') expect(key).toEqual(queryKeys.creators.showcase())
     }
     // The previous identity's in-flight request is canceled before its bucket
     // is cleared, so a late response cannot repaint the old cover (#5695).

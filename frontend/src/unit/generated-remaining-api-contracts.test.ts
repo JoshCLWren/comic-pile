@@ -2,6 +2,7 @@ import { describe, expectTypeOf, it } from 'vitest'
 
 import type { components } from '../generated/openapi'
 import type {
+  BugReportResponse,
   BugReportV2Response,
   IssueDependenciesResponse,
   IssueDependencyEdge,
@@ -17,7 +18,10 @@ describe('remaining generated API contracts', () => {
     >()
   })
 
-  it('keeps the bug report response identical to OpenAPI', () => {
+  it('keeps bug report responses identical to OpenAPI', () => {
+    expectTypeOf<BugReportResponse>().toEqualTypeOf<
+      components['schemas']['BugReportResponse']
+    >()
     expectTypeOf<BugReportV2Response>().toEqualTypeOf<
       components['schemas']['BugReportV2Response']
     >()

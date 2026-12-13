@@ -7,37 +7,61 @@
  * result-card surface that closes that loop.
  */
 import { render, screen } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RatingThread } from '../pages/RollPage/types'
+
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: {
+    searchSeries: vi.fn(),
+    getSeriesIssues: vi.fn(),
+    getIssueIntelligence: vi.fn().mockResolvedValue(null),
+    getIssueIdentity: vi.fn().mockResolvedValue({
+      has_confirmed_identity: false,
+      comicvine_issue_id: null,
+      confirmed_mappings: [],
+    }),
+    confirmIdentity: vi.fn(),
+    replaceIdentity: vi.fn(),
+    refreshMetadata: vi.fn(),
+    applyCorrection: vi.fn(),
+    listCorrections: vi.fn(),
+    revertCorrection: vi.fn(),
+  },
+}))
+
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn().mockResolvedValue({ tags: [] }),
+      effectiveForIssue: vi.fn().mockResolvedValue({
+        target_type: 'Issue',
+        target_id: 43,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForThread: vi.fn().mockResolvedValue({
+        target_type: 'Thread',
+        target_id: 7,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForPlan: vi.fn().mockResolvedValue({
+        target_type: 'ContinuityPlan',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+    },
+  }
+})
+
+vi.mock('../pages/RollPage/components/ComicIdentity', () => ({
+  ComicIdentity: () => <div data-testid="comic-identity-stub" />,
+}))
+
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
-import api from '../services/api'
-import type { IssueIdentityResponse } from '../services/api-comicvine'
-import type { EffectiveTagsResponse } from '../services/api-tags'
-import { queryClient } from '../query/queryClient'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
-
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-
-/** The rolled issue has no ComicVine identity, metadata or tags yet. */
-const identity: IssueIdentityResponse = {
-  issue_id: 77,
-  thread_id: 7,
-  thread_title: 'Stormwatch Vol. 1',
-  has_confirmed_identity: false,
-  comicvine_issue_id: null,
-  confirmed_mappings: [],
-  candidate_mappings: [],
-  has_unresolved: false,
-}
-const noTags: EffectiveTagsResponse = {
-  target_type: 'issue',
-  target_id: 77,
-  direct_tags: [],
-  effective_tags: [],
-}
 
 function rolledThread(overrides: Partial<RatingThread> = {}): RatingThread {
   return {
@@ -58,31 +82,13 @@ function rolledThread(overrides: Partial<RatingThread> = {}): RatingThread {
 
 function renderResultCard(thread: RatingThread | null, currentDie?: number) {
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <ComicPillar activeRatingThread={thread} currentDie={currentDie} onRefreshThread={vi.fn()} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <ComicPillar activeRatingThread={thread} currentDie={currentDie} onRefreshThread={vi.fn()} />,
   )
 }
 
 describe('Roll result provenance on the result card (#3126)', () => {
   beforeEach(() => {
-    queryClient.clear()
-    ledger = installNetworkLedger(api, {
-      handlers: {
-        // An owned issue with no ComicVine mapping answers null, not 404.
-        'GET /api/v2/issues/77/comicvine': () => ({ data: null }),
-        'GET /api/v2/comicvine/issues/77/identity': () => ({ data: identity }),
-        'GET /api/v2/tags/effective/issues/77': () => ({ data: noTags }),
-      },
-    })
-  })
-
-  afterEach(() => {
-    expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-    api.defaults.adapter = originalAdapter
-    queryClient.clear()
+    vi.clearAllMocks()
   })
 
   it('names the winning face and the queue position of the picked series', async () => {

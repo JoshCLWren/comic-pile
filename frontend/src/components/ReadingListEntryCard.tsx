@@ -17,6 +17,31 @@ function toGate(value: string): ReadingListGate {
 }
 
 
+function waitDescription(
+  entry: CustomCBLEntry,
+  mode: ReadingListMode,
+  waitingOn: number[],
+  nameOf: (issueId: number) => string,
+): string | null {
+  const names = waitingOn.map(nameOf)
+  const parts: string[] = []
+  if (entry.skipped) {
+    parts.push('Skipped in this list only; it does not wait and is not waited on.')
+  } else if (names.length > 0) {
+    parts.push(names.length > 2
+      ? `Waits on ${names.length} earlier comics, beginning with ${names[0]}.`
+      : `Waits on ${names.join(', ')}.`)
+  } else if (entry.gate === 'after_previous') {
+    parts.push('Waits on the previous entry.')
+  }
+  if (entry.gate === 'hold' && !entry.skipped) {
+    parts.push('Every later entry stays blocked until this milestone is read.')
+  } else if (mode === 'strict' && entry.gate === 'none' && !entry.skipped && names.length > 0) {
+    parts.push('Strict mode: waits on every earlier entry.')
+  }
+  return parts.length > 0 ? parts.join(' ') : null
+}
+
 
 interface Props {
   entry: CustomCBLEntry
@@ -25,7 +50,8 @@ interface Props {
   isNextUnread: boolean
   cardRef?: Ref<HTMLLIElement>
   mode: ReadingListMode
-  savedWait?: string | null
+  waitingOn: number[]
+  nameOf: (issueId: number) => string
   expanded: boolean
   moveDestination: string
   moveTarget: string
@@ -62,16 +88,14 @@ interface Props {
  * source, so collapsed rows issue no per-row fetches.
  */
 export default function ReadingListEntryCard({
-  entry, index, entryCount, isNextUnread, cardRef, mode, savedWait, expanded,
+  entry, index, entryCount, isNextUnread, cardRef, mode, waitingOn, nameOf, expanded,
   moveDestination, moveTarget, disabled, insertActive, onCheckpoint, onMoveEarlier, onMoveLater,
   onRemove, onToggleOptions, onGate, onSkip, onDestinationChange, onMoveToPosition,
   onMoveTargetChange, onMoveBeforeIssue, onMoveAfterIssue, onInsertBefore, onInsertAfter,
   card, onIssueMutated,
 }: Props) {
   const panelId = useId()
-  const waitText = entry.skipped
-    ? 'Skipped in this list only; it does not wait and is not waited on.'
-    : entry.status === 'unread' ? savedWait : null
+  const waitText = waitDescription(entry, mode, waitingOn, nameOf)
   // The editor owns the visible-page batch; rows never request metadata separately.
   const resolvedCard = card ?? null
   const canonicalIssueId = Number.isInteger(entry.issue_id) && entry.issue_id > 0 ? entry.issue_id : null
@@ -103,6 +127,7 @@ export default function ReadingListEntryCard({
             <span className="sr-only">Position {index + 1} of {entryCount}. </span>
             <span className={isRead ? 'font-semibold text-[var(--theme-success)]' : 'font-semibold text-[var(--theme-text-dim)]'}>{statusLabel}</span>
             {isNextUnread && <span className="inline-block rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-continuity-accent)]">Up next</span>}
+            {entry.skipped && <span className={badgeClass}>Skipped in this list</span>}
             {entry.is_checkpoint && <span className={badgeClass}>Checkpoint</span>}
           </p>
         </div>
@@ -245,6 +270,7 @@ export default function ReadingListEntryCard({
                   variant="compact"
                   showCover={false}
                   hideIdentity
+                  hideAliasControl
                   onMutated={onIssueMutated}
                 />
               </div>

@@ -76,6 +76,8 @@ export function applyIssueMutation(issues: Issue[], mutation: IssueMutation): Is
             }
           : issue
       ))
+    case 'delete':
+      return issues.filter((issue) => issue.id !== mutation.issueId)
     case 'reorder': {
       const normalizedIssueIds = normalizeIssueOrder(issues, mutation.issueIds)
       const issueMap = new Map(issues.map((issue) => [issue.id, issue]))
@@ -95,7 +97,7 @@ export function applyIssueMutations(issues: Issue[], mutations: IssueMutation[])
   return mutations.reduce((currentIssues, mutation) => applyIssueMutation(currentIssues, mutation), issues)
 }
 
-export function getPendingIssueIds(mutations: IssueMutation[], type: 'toggle'): Set<number> {
+export function getPendingIssueIds(mutations: IssueMutation[], type: 'delete' | 'toggle'): Set<number> {
   const pendingIssueIds = new Set<number>()
 
   for (const mutation of mutations) {

@@ -43,6 +43,7 @@ function makeRoot(t) {
   writeFileSync(
     path.join(root, 'vercel.json'),
     JSON.stringify({routes: [
+      {src: '/api/v2/creators', methods: ['GET'], dest: '/api/native_api.rs'},
       {src: '/api(?:/.*)?', dest: '/api/native_api.rs'},
       {src: '/(.*)', dest: 'static/404.html'},
     ]}),
@@ -140,7 +141,7 @@ test('a retired rewrite src that is still registered fails', t => {
   );
 });
 
-test('an explicit legacy ingress src in vercel.json fails', t => {
+test('a legacy src surviving Vercel regeneration fails', t => {
   const root = makeRoot(t);
   addLegacyIngress(root);
   const violations = collectViolations(root, ALLOWED);
@@ -158,12 +159,7 @@ test('an explicit legacy ingress src in vercel.json fails', t => {
   );
 });
 
-test('a retired rewrite declaration does not excuse an explicit legacy ingress (#6752)', t => {
-  // Before #6752 the regeneration workflow dropped declared retired srcs
-  // from the generated vercel.json. Routing is now a reviewed source
-  // config: an explicit legacy route added back to vercel.json fails here
-  // (and check_static_vercel_routing.mjs forbids explicit API routes
-  // entirely), whatever a fragment declares.
+test('a declared retired rewrite src is absent from regenerated Vercel ingress', t => {
   const root = makeRoot(t);
   addLegacyIngress(root);
   const fragment = path.join(root, FRAGMENT_DIR, 'creators.json');
@@ -172,11 +168,7 @@ test('a retired rewrite declaration does not excuse an explicit legacy ingress (
     retired_rewrite_srcs: ['/api/v1/roll/dismiss-pending'],
   };
   writeFileSync(fragment, JSON.stringify(config));
-  assert.ok(
-    collectViolations(root, ALLOWED).some(v => v.includes('registered legacy ingress')
-      && v.includes('/api/v1/roll/dismiss-pending')),
-    JSON.stringify(collectViolations(root, ALLOWED)),
-  );
+  assert.deepEqual(collectViolations(root, ALLOWED), []);
 });
 
 test('when scoped owners land an emptied allowlist rejects remaining v1 routes', t => {

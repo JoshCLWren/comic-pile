@@ -41,6 +41,7 @@ vi.mock('../components/PositionMenu', () => ({
     onMoveToFront,
     onMoveToBack,
     onEdit,
+    onDelete,
     onSnooze,
     snoozeLabel,
     snoozeDisabled,
@@ -49,6 +50,7 @@ vi.mock('../components/PositionMenu', () => ({
     onMoveToFront: () => void
     onMoveToBack: () => void
     onEdit: () => void
+    onDelete: () => void
     onSnooze?: (thread: ThreadListItem) => void
     snoozeLabel?: string
     snoozeDisabled?: boolean
@@ -76,6 +78,9 @@ vi.mock('../components/PositionMenu', () => ({
       )}
       <button type="button" data-testid="mock-position-dependencies" onClick={onDependencies}>
         Dependencies
+      </button>
+      <button type="button" data-testid="mock-position-delete" onClick={onDelete}>
+        Delete
       </button>
     </div>
   ),
