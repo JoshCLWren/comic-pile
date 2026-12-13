@@ -421,6 +421,7 @@ export default function CustomCBLBuilder({
   // The draft and its concurrency token must describe the same revision. A
   // background refetch can update the cache without reseeding the draft.
   const persisted = draftBaseline?.id === selectedId ? draftBaseline : null
+  const editorReady = Boolean(selectedId && persisted && !shared.summary && !shared.pending)
   const sharedLookup = useSharedListLookup(open ? selectedId : null)
   const shared = sharedLookup.shared
   const dirty = useMemo(() => {
@@ -874,7 +875,7 @@ export default function CustomCBLBuilder({
       </div>
 
       {open && (
-        <div className="mt-4 space-y-4 border-t border-[var(--theme-border)] pt-4">
+        <div className={`mt-4 space-y-4 border-t border-[var(--theme-border)] pt-4 ${editorReady ? 'pb-28 md:pb-24' : ''}`}>
           <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
             <input aria-label="New custom CBL name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="New custom CBL name" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
             <button type="submit" disabled={!newName.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">Create</button>
@@ -900,8 +901,20 @@ export default function CustomCBLBuilder({
           {selectedId != null && !shared.summary && !dirty && <SharedDefinitionCheck lookup={sharedLookup} disabled={disabled || isPending} />}
           {shared.summary && planId && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => applyMutation.mutate()}>Apply to this Reading Plan</button>}
           {shared.summary && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => void exportList()}>Export .cbl (mapped issues)</button>}
-          {selectedId && persisted && !shared.summary && !shared.pending && (
+          {editorReady && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
+              <ReadingListSaveBar
+                dirty={dirty}
+                canSave={dirty && Boolean(name.trim()) && !disabled && !isPending && confirmationChanges === null}
+                saving={saveMutation.isPending}
+                needsConfirmation={confirmationChanges !== null}
+                nameMissing={!name.trim()}
+                saveError={confirmationChanges ? null : cycleError ?? staleWriteError ?? (saveMutation.error ? messageFor(saveMutation.error, 'Unable to save this Reading List.') : null)}
+                staleWrite={staleWriteError !== null}
+                onSave={() => submitSave(null)}
+                onDiscard={discardDraft}
+                onRefresh={refreshLatestList}
+              />
               {selectedId != null && (entries.length > 0 || persisted) && (
                 <ReadingListPositionSummary
                   entries={entries}
@@ -1291,8 +1304,8 @@ export default function CustomCBLBuilder({
               </div>
               {semanticPreview && semanticPreview.totalChanged > 0 && <CustomCBLChangePreview preview={semanticPreview} />}
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => saveMutation.mutate({ confirmed: null, undo: persisted })} disabled={!dirty || !name.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save custom CBL'}</button>
-                <button type="button" onClick={() => { saveMutation.reset(); setMessage(null); setLoadedListId(null); }} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
+                <button type="button" onClick={() => submitSave(null)} disabled={!dirty || !name.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save custom CBL'}</button>
+                <button type="button" onClick={discardDraft} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
                 {planId && (<button type="button" onClick={() => applyMutation.mutate()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-continuity-accent)] disabled:opacity-50">{applyMutation.isPending ? 'Applying…' : 'Apply to this Reading Plan'}</button>)}
                 <button type="button" onClick={() => void exportList()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Export .cbl</button>
                 <button type="button" onClick={() => { deleteMutation.reset(); deleteReturnFocusRef.current = null; setConfirmDeleteOpen(true) }} disabled={disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-danger)] px-4 text-sm font-bold text-[var(--theme-danger)] disabled:opacity-50">Delete</button>
@@ -1317,13 +1330,6 @@ export default function CustomCBLBuilder({
                   {[...cycleEditorLinks].map(([threadId, issueName]) => (<li key={threadId}><Link className="text-[var(--theme-continuity-accent)] underline" to={`/thread/${threadId}?prerequisites=1`}>Review prerequisites for {issueName}</Link></li>))}
                 </ul>
               )}
-            </div>
-          )}
-          {cycleError && <p role="alert" className="text-sm text-[var(--theme-warning)]">{cycleError}</p>}
-          {staleWriteError && (
-            <div role="alert" className="space-y-2 rounded-xl border border-[var(--theme-warning)]/60 p-3">
-              <p className="text-sm text-[var(--theme-warning)]">{staleWriteError}</p>
-              <button type="button" onClick={() => { void detailQuery.refetch().then((result) => { if (result.isSuccess) { saveMutation.reset(); setLoadedListId(null) } }) }} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)]">Refresh latest list</button>
             </div>
           )}
           {message && <p role="status" className="text-sm text-[var(--theme-success)]">{message}</p>}
