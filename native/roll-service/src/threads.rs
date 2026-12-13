@@ -22,6 +22,7 @@ use axum::http::StatusCode;
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
+    thread_upcoming::ThreadUpcomingSummary,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
