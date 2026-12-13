@@ -212,7 +212,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const isAddRangeValid = addRangeValidation.valid
   // A date describes one issue. Multi-issue ranges never show or send it.
   const addIssueCount = useMemo(
-    () => (isAddRangeValid ? parseIssueRangeDetailed(addRange).total : 0),
+    () => (addRange.trim() && isAddRangeValid ? parseIssueRangeDetailed(addRange).total : 0),
     [addRange, isAddRangeValid],
   )
   useEffect(() => {
@@ -695,11 +695,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     }
     setIsAdding(true)
     try {
-      await issuesService.create(
-        threadId,
-        range,
-        exactDate ? { on_sale_date: exactDate } : undefined,
-      )
+      if (exactDate) {
+        await issuesService.create(threadId, range, { on_sale_date: exactDate })
+      } else {
+        await issuesService.create(threadId, range)
+      }
       setAddRange('')
       setAddOnSaleDate('')
       await loadIssues()
