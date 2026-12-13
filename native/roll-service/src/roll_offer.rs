@@ -51,6 +51,12 @@ pub struct RollOfferResponse {
     pub queue_position: i32,
     pub die_size: i32,
     pub result: i32,
+    /// One-based physical faces the die landed on, in order.
+    pub face_landings: Vec<usize>,
+    /// One-based face that resolved this offer.
+    pub resolving_face: usize,
+    /// One-based direct comic face of the final comic.
+    pub direct_face: usize,
     pub offset: i32,
     pub snoozed_count: i32,
     pub issue_id: Option<i32>,
@@ -160,6 +166,7 @@ fn response(
     die: i32,
     result: i32,
     snoozed_thread_id: Option<i32>,
+    sequence: &OfferSequence,
 ) -> RollOfferResponse {
     RollOfferResponse {
         thread_id: metadata.thread_id,
@@ -168,6 +175,9 @@ fn response(
         queue_position: metadata.queue_position,
         die_size: die,
         result,
+        face_landings: sequence.landings.clone(),
+        resolving_face: sequence.resolving_face,
+        direct_face: sequence.direct_face,
         offset: 0,
         snoozed_count: i32::from(snoozed_thread_id.is_some()),
         next_issue_id: issue_id,
@@ -190,6 +200,36 @@ fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Resul
         ));
     }
     Ok(())
+}
+
+/// Keep only faces whose thread is still the owner's active queue entry.
+///
+/// The Read-only Reading List snapshot is taken before the per-reader write
+/// lock, so a concurrent Roll writer can change the queue between the snapshot
+/// and the lock. One bounded owner-scoped read under the lock reconciles that
+/// composition instead of writing a stale thread into the offer event.
+async fn reconcile_pool(
+    tx: &tokio_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+    pool: Vec<crate::reading_constraints::EligibleFrontier>,
+) -> Result<Vec<crate::reading_constraints::EligibleFrontier>, ApiError> {
+    if pool.is_empty() {
+        return Ok(pool);
+    }
+    let thread_ids: Vec<i32> = pool.iter().map(|frontier| frontier.thread_id).collect();
+    let rows = tx
+        .query(
+            "SELECT id FROM threads
+             WHERE user_id=$1 AND id = ANY($2) AND status='active'",
+            &[&user.id(), &thread_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let active: HashSet<i32> = rows.iter().map(|row| row.get(0)).collect();
+    Ok(pool
+        .into_iter()
+        .filter(|frontier| active.contains(&frontier.thread_id))
+        .collect())
 }
 
 pub async fn offer(
@@ -265,6 +305,7 @@ pub async fn offer(
             stored.die,
             stored.result,
             stored.snoozed_thread_id,
+            &stored.sequence,
         )));
     }
 
@@ -318,14 +359,24 @@ pub async fn offer(
         &eligible_threads,
     ));
 
-    let pool = offer_frontiers(&candidates, &excluded, die);
+    let pool = reconcile_pool(&tx, user, offer_frontiers(&candidates, &excluded, die)).await?;
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(empty_pool(!candidates.is_empty()));
     }
-    let index = rand::rng().random_range(0..pool.len());
-    let selected = pool[index];
-    let result = index as i32 + 1;
+    // The eligible read and this offer compose the same ordered plan. The draw
+    // is pure: an automatic Roll Again repeats on the frozen plan and never
+    // re-enters the snooze/die-step path above.
+    let plan = roll_face_plan::plan_pool(&pool, die);
+    let drawn: FaceDraw = roll_faces::draw(&plan, &mut SystemFaceRng)
+        .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
+    let selected = pool
+        .get(drawn.direct_face - 1)
+        .copied()
+        .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
+    // `result` keeps its existing meaning: the one-based direct comic face.
+    let result = drawn.direct_face as i32;
+    let sequence = OfferSequence::from_draw(&drawn);
 
     let issue_number = validated
         .inputs()
@@ -346,6 +397,7 @@ pub async fn offer(
             result,
             idempotency_key: &request.idempotency_key,
             snoozed_thread_id,
+            sequence: &sequence,
         },
     )
     .await?;
