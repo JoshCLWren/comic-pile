@@ -112,7 +112,6 @@
         "frontend/src/unit/QueueMaintenanceIssues.test.tsx",
         "frontend/src/unit/QueueMapSeriesDialog.selection.test.tsx",
         "frontend/src/unit/QueueMapSeriesDialog.test.tsx",
-        "frontend/src/unit/QueueModals.creator-input.test.tsx",
         "frontend/src/unit/QueueModals.edit-save-flush.test.tsx",
         "frontend/src/unit/QueueModals.issue-preview.test.tsx",
         "frontend/src/unit/QueueModals.staged-removal-discard.test.tsx",
