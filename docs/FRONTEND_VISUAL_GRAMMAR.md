@@ -217,7 +217,7 @@ The fixed navigation and safe-area padding are shell responsibilities. Feature p
 
 ### Modal/dialog surfaces
 
-Use the shared `Modal` behavior for modal interactions unless a distinct interaction model is required. Its current behavior establishes the contract: portal layering, focus trapping/restoration, Escape/backdrop ownership for the topmost dialog, root scroll locking, mobile bottom-sheet presentation, desktop centered presentation, safe-area accommodation, and viewport-bounded scrolling.
+Use the shared `Modal` behavior for modal interactions unless a distinct interaction model is required. Its current behavior establishes the contract: portal layering, focus trapping/restoration, Escape/backdrop ownership for the topmost dialog, root scroll locking, mobile bottom-sheet presentation, desktop centered presentation, safe-area accommodation, and viewport-bounded scrolling. The opt-in `floating` presentation (#6874) is reserved for tool panels the user fills in while looking at the screen behind them, such as Send feedback: a compact `.surface-floating` panel over a nearly clear backdrop that does not dismiss on click, movable from `md` up by its header or the arrow keys and clamped to the viewport, and a short sheet below `md`.
 
 Dialogs must fit within the dynamic viewport. Their chrome remains reachable while the dialog body scrolls. Do not solve overflow by allowing buttons or titles to disappear beyond the viewport.
 

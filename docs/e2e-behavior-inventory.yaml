@@ -661,3 +661,13 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6724-ambient-priority.spec.ts"]
+
+  # Floating, movable feedback panel (#6874).
+  - id: FEEDBACK-001
+    area: feature
+    behavior: "Send feedback opens a compact translucent panel over a nearly clear, inert backdrop; on desktop it moves by its header or the arrow keys, stays inside the viewport on every move and window resize, and keeps the typed draft; on a phone it is a short sheet with no horizontal overflow and reachable actions"
+    priority: P2
+    status: covered
+    specs: ["issue-6874-feedback-panel.spec.ts"]
+    desktop: "A corner panel at 1760x850 and 1280x720 that can be moved off the content it covers"
+    mobile: "A short bottom sheet that leaves the top of the screen visible"
