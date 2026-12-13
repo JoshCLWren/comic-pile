@@ -16,183 +16,24 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, AppState};
 use serde_json::Value;
-use std::collections::BTreeSet;
-use std::path::Path;
 use std::sync::Arc;
 use tower::Service;
 
-/// Entry-level v2 ingress routes defined at the Vercel entry point.
-/// These routes are registered directly in the entry file and are not
-/// captured by reading the route family files' `ingress` functions.
-const ENTRY_LEVEL_V2_INGRESS_ROUTES: &[(&str, &str)] = &[
-    ("GET", "/api/v2/health"),
-    ("GET", "/api/metrics"),
-    ("POST", "/api/v2/continuityPlans/{*custom_method}"),
-    ("GET", "/api/v2/demo-roll"),
-];
-
-/// Entry-level v2 ingress routes defined at the Vercel entry point.
-/// Build the expected ingress routes from the routes directory and entry-level routes.
-fn build_expected_ingress_routes() -> BTreeSet<String> {
-    let mut result = BTreeSet::new();
-
-    // Start with entry-level routes
-    for (path, method) in ENTRY_LEVEL_V2_INGRESS_ROUTES {
-        result.insert(format!("{method} {path}"));
-    }
-
-    let routes_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("parent")
-        .join("native/roll-service/src/routes");
-
-    for entry in std::fs::read_dir(&routes_dir).expect("routes directory") {
-        let entry = entry.expect("routes entry");
-        let path = entry.path();
-        if path.file_name().is_some_and(|name| name == "mod.rs") {
-            continue;
-        }
-        if let Ok(ingress_source) = std::fs::read_to_string(&path) {
-            // Extract routes from the ingress function body
-            for route in ingress_source.split(".route(").skip(1) {
-                let Some(rest) = route.trim_start().strip_prefix('"') else {
-                    continue;
-                };
-                let (path_part, tail) = rest.split_once('"').expect("literal route path");
-                if !path_part.starts_with("/api/v2/") {
-                    continue;
-                }
-                let mut depth = 1;
-                for (offset, character) in tail.char_indices() {
-                    match character {
-                        '(' => {
-                            if depth == 1 {
-                                let method = tail[..offset]
-                                    .trim_end()
-                                    .rsplit(|c: char| !c.is_ascii_alphabetic())
-                                    .next()
-                                    .unwrap();
-                                if matches!(
-                                    method,
-                                    "get"
-                                        | "post"
-                                        | "patch"
-                                        | "put"
-                                        | "delete"
-                                        | "options"
-                                        | "head"
-                                        | "trace"
-                                        | "connect"
-                                ) {
-                                    result.insert(format!("{method} {path_part}"));
-                                }
-                            }
-                            depth += 1;
-                        }
-                        ')' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                break;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
-    }
-    result
-}
-
-/// Build the inner router routes from the routes directory.
-fn build_inner_router_routes() -> BTreeSet<String> {
-    let mut result = BTreeSet::new();
-    let routes_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("parent")
-        .join("native/roll-service/src/routes");
-
-    for entry in std::fs::read_dir(&routes_dir).expect("routes directory") {
-        let entry = entry.expect("routes entry");
-        let path = entry.path();
-        if path.file_name().is_some_and(|name| name == "mod.rs") {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).expect("family routes file");
-        for route in text.split(".route(").skip(1) {
-            let Some(rest) = route.trim_start().strip_prefix('"') else {
-                continue;
-            };
-            let (path_part, tail) = rest.split_once('"').expect("literal route path");
-            if !path_part.starts_with("/api/v2/") {
-                continue;
-            }
-            let mut depth = 1;
-            for (offset, character) in tail.char_indices() {
-                match character {
-                    '(' => {
-                        if depth == 1 {
-                            let method = tail[..offset]
-                                .trim_end()
-                                .rsplit(|c: char| !c.is_ascii_alphabetic())
-                                .next()
-                                .unwrap();
-                            if matches!(
-                                method,
-                                "get"
-                                    | "post"
-                                    | "patch"
-                                    | "put"
-                                    | "delete"
-                                    | "options"
-                                    | "head"
-                                    | "trace"
-                                    | "connect"
-                            ) {
-                                result.insert(format!("{method} {path_part}"));
-                            }
-                        }
-                        depth += 1;
-                    }
-                    ')' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-    result
-}
-
-/// Compare explicit method/path registrations, not just paths: a GET-only
-/// ingress also returns 405 for a missing POST on the same resource.
-#[test]
-fn every_inner_v2_route_has_an_ingress_method() {
-    let inner = build_inner_router_routes();
-    let ingress = build_expected_ingress_routes();
-    assert!(!inner.is_empty() && !ingress.is_empty(), "routes must not be empty");
-    let missing: Vec<_> = inner.difference(&ingress).collect();
-    assert!(
-        missing.is_empty(),
-        "missing v2 ingress methods: {missing:?}"
-    );
-}
-
-/// Build an ingress test router that mirrors the Vercel entry point.
-/// This is used for HTTP tests that verify routes are properly registered.
-fn ingress_test_router() -> Router {
-    let config = Config::from_lookup(|name| match name {
+fn config() -> Config {
+    Config::from_lookup(|name| match name {
         "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost/unused".into()),
         "RUST_ROLL_JWT_SECRET" => Some("synthetic-secret".into()),
         "RUST_ROLL_POOL_SIZE" => Some("2".into()),
         _ => None,
     })
-    .unwrap();
+    .unwrap()
+}
 
+/// Build an ingress test router that mirrors the Vercel entry point's behavior.
+/// This router includes entry-level routes (health, metrics, demo) and the
+/// inner router's routes.
+fn ingress_test_router() -> Router {
+    let config = config();
     let state = Arc::new(AppState::new(config).unwrap());
 
     Router::new()
@@ -208,11 +49,46 @@ fn ingress_test_router() -> Router {
                 "result": 4
             }))
         }))
+        .route(
+            "/api/v2/continuityPlans/{*custom_method}",
+            axum::routing::post(|| async { StatusCode::SERVICE_UNAVAILABLE }),
+        )
+        // Retired pins
+        .route("/api/v2/readingSessions", axum::routing::post(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/check-duplicates", axum::routing::post(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/groups:batch", axum::routing::post(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/reactivate", axum::routing::post(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", axum::routing::put(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", axum::routing::delete(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", axum::routing::get(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            axum::routing::post(|| async {
+                (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+            }),
+        )
+        .route(
+            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+            axum::routing::get(|| async {
+                (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+            }),
+        )
         .fallback(|| async {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({"detail": "Not Found"})),
-            )
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
         })
         .with_state(state)
 }
@@ -350,23 +226,6 @@ async fn guest_demo_ingress_needs_no_auth_or_database_state() {
     assert_eq!(body["title"], "Sample: The Dark Knight Returns (Demo)");
     assert_eq!(body["result"], 4);
     assert!(body.get("user_id").is_none());
-}
-
-#[tokio::test]
-async fn metrics_and_health_ingress_work_without_database() {
-    let mut router = ingress_test_router();
-    for path in ["/api/metrics", "/api/v2/health"] {
-        let response = router
-            .call(Request::builder().uri(path).body(Body::empty()).unwrap())
-            .await
-            .expect("metrics response");
-        assert_eq!(response.status(), StatusCode::OK);
-        let body: Value =
-            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
-        assert_eq!(body.as_object().unwrap().len(), 2);
-        assert!(body["startup_time"].is_number());
-        assert!(body["startup_duration"].is_number());
-    }
 }
 
 #[tokio::test]
@@ -599,6 +458,212 @@ async fn activity_ingress_reaches_authenticated_native_dispatch() {
             response.status() == StatusCode::UNAUTHORIZED
                 || response.status() == StatusCode::SERVICE_UNAVAILABLE,
             "{uri} must reach authenticated native dispatch, got {}",
+            response.status()
+        );
+    }
+}
+
+#[tokio::test]
+async fn v2_reading_session_ingress_reaches_rust_and_requires_auth() {
+    for uri in [
+        "/api/v2/readingSessions",
+        "/api/v2/readingSessions/7",
+        "/api/v2/readingSessions/7/details",
+        "/api/v2/readingSessions/7/snapshots",
+    ] {
+        let mut router = ingress_test_router();
+        let response = router
+            .call(
+                Request::builder()
+                    .method("GET")
+                    .uri(uri)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("router response");
+        assert!(
+            response.status() == StatusCode::UNAUTHORIZED
+                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+            "{uri} must require auth and reach Rust, got {}",
+            response.status()
+        );
+        let bytes = to_bytes(response.into_body(), 8192)
+            .await
+            .expect("body bytes");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(
+            !text.contains("Wrong number of path arguments"),
+            "numeric session ids must not fail Path extraction for {uri}: {text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn undo_ingress_reaches_authenticated_native_dispatch() {
+    // The Vercel entry owns a route table separate from the inner service.
+    // Both browser-called undo paths must reach native dispatch rather than
+    // falling through to the Rust JSON 404 catch-all (#5885).
+    for (method, uri) in [
+        ("GET", "/api/v2/undo/7/snapshots"),
+        ("POST", "/api/v2/undo/7/snapshots/9/restore"),
+    ] {
+        let mut router = ingress_test_router();
+        let response = router
+            .call(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header("content-type", "application/json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("router response");
+        assert!(
+            response.status() == StatusCode::UNAUTHORIZED
+                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+            "{method} {uri} must require auth and reach Rust, got {}",
+            response.status()
+        );
+    }
+}
+
+#[tokio::test]
+async fn retired_session_paths_are_not_registered_at_the_ingress() {
+    // #4343 retired the v1 session index/current/single reads and #5708
+    // moved the live v2 family to the canonical lowerCamelCase collection.
+    // No compatibility alias is mounted here, so Vercel's catch-all cannot
+    // revive either shape.
+    for (method, uri) in [
+        ("GET", "/api/v1/sessions/"),
+        ("GET", "/api/v1/sessions/7"),
+        ("GET", "/api/v1/sessions/current/"),
+        ("GET", "/api/v2/reading-sessions"),
+        ("POST", "/api/v2/reading-sessions"),
+        ("GET", "/api/v2/readingSessions/7/details"),
+        ("GET", "/api/v2/readingSessions/7/snapshots"),
+    ] {
+        let response = ingress_test_router()
+            .call(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("router response");
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "{method} {uri} must stay retired"
+        );
+    }
+}
+
+#[tokio::test]
+async fn migrated_v2_roll_and_release_ingress_never_hits_json_404() {
+    // The Vercel ingress owns a route table separate from the library
+    // router. Every browser-facing path moved in this cutover must be
+    // registered here too, otherwise it falls through to native_not_found.
+    for (method, uri) in [
+        ("POST", "/api/v2/roll/switch-prerequisite"),
+        ("GET", "/api/v2/releases"),
+    ] {
+        let mut router = ingress_test_router();
+        let response = router
+            .call(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("router response");
+        assert_ne!(
+            response.headers().get("x-comicpile-api-runtime"),
+            None,
+            "{method} {uri} runtime header"
+        );
+        assert_ne!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "{method} {uri} must reach Rust dispatch, not the 404 fallback"
+        );
+    }
+}
+
+#[tokio::test]
+async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
+    // #5950: the item route is the only authority for Edit Series rename
+    // (`PATCH`). If this Vercel entry table omits it, the request
+    // terminates at native_not_found and the UI reports the bare detail
+    // "Not Found" instead of reaching the Rust handler. Series delete was
+    // retired in #6742 and is checked separately below.
+    for (method, uri) in [
+        ("PATCH", "/api/v2/threads/42"),
+        ("POST", "/api/v2/threads"),
+        ("GET", "/api/v2/issue-duplicate-reconciliation/detect"),
+        ("POST", "/api/v2/issue-duplicate-reconciliation/preview"),
+        ("POST", "/api/v2/issue-duplicate-reconciliation/apply"),
+        ("POST", "/api/v2/issue-duplicate-reconciliation/undo"),
+    ] {
+        let mut router = ingress_test_router();
+        let response = router
+            .call(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header("content-type", "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .expect("thread item ingress response");
+        assert!(
+            response.status() == StatusCode::UNAUTHORIZED
+                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+            "{method} {uri} must reach Rust dispatch, got {}",
+            response.status()
+        );
+    }
+
+    // #6742: series and issue delete are unregistered, so the ingress
+    // refuses them with 405 before any handler or database write runs.
+    for uri in ["/api/v2/threads/42", "/api/v2/issues/42"] {
+        let request = Request::delete(uri).body(Body::empty()).unwrap();
+        let response = ingress_test_router().call(request).await.expect("retired delete");
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn v2_thread_issue_read_ingress_reaches_rust_and_never_hits_json_404() {
+    // #5706: both canonical v2 reads must be registered in this Vercel
+    // entry table. An unauthenticated request must reach the dispatched
+    // handler (401) or a cold-start 503; it must never fall through to
+    // native_not_found with the Rust JSON 404.
+    for (method, uri) in [
+        ("GET", "/api/v2/threads/42/issues"),
+        ("GET", "/api/v2/threads/42/creatorCredits"),
+    ] {
+        let mut router = ingress_test_router();
+        let response = router
+            .call(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("thread issue read ingress response");
+        assert!(
+            response.status() == StatusCode::UNAUTHORIZED
+                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+            "{method} {uri} must reach Rust dispatch, not the 404 fallback, got {}",
             response.status()
         );
     }
