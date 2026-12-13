@@ -1209,11 +1209,18 @@ impl ValidatedReadingInputs {
                     .filter(|edge| edge.target_issue_id == *issue_id)
                     .cloned()
                     .collect();
+                let on_sale = on_sale_by_issue
+                    .get(issue_id)
+                    .and_then(|date| date.as_deref());
+                let release_date = is_future_release(on_sale, as_of_date)
+                    .then(|| on_sale.unwrap_or_default().to_string())
+                    .filter(|date| !date.is_empty());
                 Some(FrontierBlockers {
                     thread_id: stored.thread_id,
                     issue_id: *issue_id,
                     queue_position: stored.queue_position,
                     unsatisfied,
+                    release_date,
                 })
             })
             .collect();
