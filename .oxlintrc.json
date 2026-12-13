@@ -66,17 +66,26 @@
       "files": [
         "frontend/src/test/network-budget/publicRoutes.network.test.tsx",
         "frontend/src/unit/AddSeriesFromComicVineDialog.test.tsx",
+<<<<<<< HEAD
         "frontend/src/unit/AddToComicPileDialog.test.tsx",
         "frontend/src/unit/AmbientCoverGallery.creatorRotation.test.tsx",
         "frontend/src/unit/AnalyticsRoute.test.tsx",
         "frontend/src/unit/App.test.tsx",
         "frontend/src/unit/AuthHardRefresh.test.tsx",
+=======
+        "frontend/src/unit/AmbientCoverGallery.creatorRotation.test.tsx",
+        "frontend/src/unit/AnalyticsRoute.test.tsx",
+        "frontend/src/unit/App.test.tsx",
+>>>>>>> origin/main
         "frontend/src/unit/BulkTagToolbar.test.tsx",
         "frontend/src/unit/CblAdoptionCoverStrip.test.tsx",
         "frontend/src/unit/CblBrowserPage.fixture.tsx",
         "frontend/src/unit/CblSourceDetailPanel.test.tsx",
         "frontend/src/unit/ComicIdentity.creatorAnalytics.test.tsx",
+<<<<<<< HEAD
         "frontend/src/unit/ComicIdentity.related-discovery.test.tsx",
+=======
+>>>>>>> origin/main
         "frontend/src/unit/ComicIdentity.test.tsx",
         "frontend/src/unit/ComicIssueCard.test.tsx",
         "frontend/src/unit/ComicIssueCover.coverCache.test.tsx",
@@ -96,14 +105,19 @@
         "frontend/src/unit/CreatorsPage.test.tsx",
         "frontend/src/unit/CreatorsPageDiscovery.test.tsx",
         "frontend/src/unit/CrossoverDetailPage.test.tsx",
+<<<<<<< HEAD
         "frontend/src/unit/CustomCBLBuilder.julix.test.tsx",
         "frontend/src/unit/CustomCBLBuilder.readerIntent.test.tsx",
         "frontend/src/unit/CustomCBLBuilder.replacement.test.tsx",
         "frontend/src/unit/CustomCBLBuilder.test.tsx",
+=======
+        "frontend/src/unit/CustomCBLBuilder.readerIntent.test.tsx",
+>>>>>>> origin/main
         "frontend/src/unit/DeleteThreadDialog.test.tsx",
         "frontend/src/unit/Dice3D.art.test.tsx",
         "frontend/src/unit/Dice3D.test.tsx",
         "frontend/src/unit/DirectReadIssuePanel.readingDetails.test.tsx",
+<<<<<<< HEAD
         "frontend/src/unit/DuplicateReconciliationRequestBudget.test.tsx",
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
         "frontend/src/unit/HistoryPage.issue-card.test.tsx",
@@ -114,6 +128,15 @@
         "frontend/src/unit/Navigation.collapse.test.tsx",
         "frontend/src/unit/Navigation.sidebar-polish.test.tsx",
         "frontend/src/unit/Navigation.test.tsx",
+=======
+        "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
+        "frontend/src/unit/HistoryPage.timeline.test.tsx",
+        "frontend/src/unit/LazyDice3D.test.tsx",
+        "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
+        "frontend/src/unit/LibrarySearchPanel.test.tsx",
+        "frontend/src/unit/Navigation.collapse.test.tsx",
+        "frontend/src/unit/Navigation.sidebar-polish.test.tsx",
+>>>>>>> origin/main
         "frontend/src/unit/NewReleasesSection.test.tsx",
         "frontend/src/unit/NightShiftCreators.test.tsx",
         "frontend/src/unit/PlanProjectionDialog.test.tsx",
@@ -204,7 +227,6 @@
         "frontend/src/unit/auth-bootstrap-retry-budget.test.tsx",
         "frontend/src/unit/auth-chrome-copy.test.tsx",
         "frontend/src/unit/auth-provider-recovery.test.tsx",
-        "frontend/src/unit/boundedThreadQuery.guard.test.tsx",
         "frontend/src/unit/breadcrumbs.threadDetail.test.tsx",
         "frontend/src/unit/creatorViewsDeslopify.test.tsx",
         "frontend/src/unit/diceRigidRegistration.test.tsx",
@@ -223,7 +245,6 @@
         "frontend/src/unit/setup.ts",
         "frontend/src/unit/testUtils/dice3dHarness.ts",
         "frontend/src/unit/useComicIssueActions.pending-selection.test.tsx",
-        "frontend/src/unit/useComicVineIssueIntelligence.test.tsx",
         "frontend/src/unit/useComicVineMetadataHydration.outcomes.test.tsx",
         "frontend/src/unit/useComicVineMetadataHydration.strictmode.test.tsx",
         "frontend/src/unit/useCreatorsList.test.tsx",
@@ -232,6 +253,7 @@
         "frontend/src/unit/useQueueThreadActions.test.tsx",
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
         "frontend/src/unit/useRate.test.tsx",
+<<<<<<< HEAD
         "frontend/src/unit/useReaderContext.test.tsx",
         "frontend/src/unit/useReleaseSources.test.tsx",
         "frontend/src/unit/useReplacementUndoSnapshot.test.tsx",
@@ -240,9 +262,22 @@
         "frontend/src/unit/useTags.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssueCreators.test.tsx",
+=======
+        "frontend/src/unit/useRoll.test.tsx",
+        "frontend/src/unit/useTags.test.tsx",
+        "frontend/src/unit/useThread.test.tsx",
+>>>>>>> origin/main
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
-      "rules": { "anti-slop/no-module-mocking": "off" }
+      "rules": { "anti-slop/no-module-mocking": "off" },
+      // These three no longer mock modules. Excluding them from this legacy
+      // override applies the repo-wide "error" rule; the shared burndown list
+      // is reconciled with main separately so every batch PR does not conflict.
+      "excludeFiles": [
+        "frontend/src/unit/AnalyticsRoute.test.tsx",
+        "frontend/src/unit/HistoryPage.timeline.test.tsx",
+        "frontend/src/unit/RollDiceButton.caption.test.tsx"
+      ]
     }
   ]
 }
