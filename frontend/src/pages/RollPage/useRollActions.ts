@@ -505,8 +505,7 @@ export function useRollActions({
 
     if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
     if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
-    clearSettleTimeout()
-    pendingSettleRef.current = null
+    clearSequence()
     // Snapshot before the command: pool refreshes and recovered offers must not
     // retarget the spin to a face that was not mapped when the offer was made.
     const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
@@ -523,8 +522,8 @@ export function useRollActions({
         // One authoritative command per activation, issued immediately. Motion
         // never decides the winner and never delays state correctness.
         const response = await rollMutation.mutate()
-        const face = resolveRollWinningFace(snapshot, response)
-        if (face == null) {
+        const sequence = resolveRollLandingSequence(snapshot, response)
+        if (sequence == null || sequence.steps.length === 0) {
           rollGuardRef.current = false
           suppressPendingAutoOpenRef.current = false
           setIsRolling(false)
@@ -533,25 +532,23 @@ export function useRollActions({
         }
         // Seed the browser-owned pending selection from the offer response
         // (#6493): this is now the restore source after a reload. Seeding
-        // only after the face matched keeps an unmappable response from
+        // only after the sequence resolved keeps an unmappable response from
         // installing a selection the die tap would reopen instead of re-rolling.
         pendingSelection?.seedFromOffer(response)
-        const token = ++spinTokenRef.current
-        pendingSettleRef.current = { token, face, response }
-        setSpin({ ...getRollSettleIdentity(snapshot, face), token })
-        if (reducedMotion) {
-          // Reduced-motion readers reach the same authoritative result without
-          // waiting for decorative frames (#6046).
-          handleSettled(token, face)
-        } else {
-          settleTimeoutRef.current = setTimeout(
-            () => handleSettled(token, face),
-            ROLL_SETTLE_TIMEOUT_MS,
-          )
+        // The whole authoritative landing sequence is frozen here, at command
+        // time, and played back step by step: every action landing is announced
+        // and followed by the next commanded face without another offer call
+        // (#6791/#6793).
+        sequenceRef.current = {
+          token: 0,
+          steps: sequence.steps,
+          stepIndex: 0,
+          response,
+          snapshot,
         }
+        commandStep(sequenceRef.current, 0)
       } catch (error: unknown) {
-        clearSettleTimeout()
-        pendingSettleRef.current = null
+        clearSequence()
         const status = getApiErrorStatus(error)
         const detail = getApiErrorDetail(error)
         if (status === 409 || isAmbiguousNetworkFailure(error)) {
