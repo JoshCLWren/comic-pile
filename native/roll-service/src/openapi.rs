@@ -45,7 +45,6 @@ use utoipa::OpenApi;
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
-        crate::ambient_cover_pool::cover_pool_documentation,
         crate::reader_stats::reader_stats_documentation,
         crate::dice_api::manual_die_documentation,
         crate::roll_offer::offer_documentation,
@@ -174,8 +173,6 @@ use utoipa::OpenApi;
     ),
     components(schemas(
         crate::activity::ActivityTypeFilter,
-        crate::ambient_cover_pool::CoverRef,
-        crate::ambient_cover_pool::CoverPoolResponse,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,
         crate::auth::dto::RefreshTokenRequest,
@@ -411,7 +408,7 @@ impl utoipa::Modify for NativeSecurityAddon {
 /// scheme. Merge order is deterministic and the surfaces are disjoint.
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     NativeSurfaceApi::openapi()
-        .merge_from(crate::ambient_cover_pool::openapi::AmbientCoverPoolApi::openapi())
+        .merge_from(crate::ambient_cover_pool::AmbientCoverPoolApi::openapi())
         .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
