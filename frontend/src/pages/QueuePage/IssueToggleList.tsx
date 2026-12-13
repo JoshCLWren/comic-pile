@@ -1093,6 +1093,17 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    status={issue.status === 'read' ? 'read' : 'unread'}
                    onMutated={onDirectIssueMutated}
                  />
+                 {issuesService.onSaleDate && (
+                   <IssueOnSaleDateEditor
+                     issueId={issue.id}
+                     threadId={threadId}
+                     initialDate={issue.on_sale_date ?? null}
+                     issueLabel={`#${issue.issue_number}`}
+                     compact
+                     saveDate={issuesService.onSaleDate}
+                     onSaved={(date) => onOnSaleDateSaved(issue.id, date)}
+                   />
+                 )}
               <IssueDependencyIndicator
                 issue={issue}
                 dependencies={dependencies[issue.id]}
