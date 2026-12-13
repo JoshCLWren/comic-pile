@@ -115,6 +115,10 @@ pub struct RollEligibleIssueIdsResponse {
     /// unaffected series still supply eligible faces, so the reader can reach
     /// the repair card without Roll hiding the problem behind a full d20.
     pub graph_status: crate::reading_graph::ReadingGraphStatus,
+    /// Ordered, typed faces of the same bounded pool the next offer draws from.
+    /// Comic faces keep the pool order, so `issue_ids`/`thread_ids` stay the
+    /// existing consumer contract while the plan names every physical face.
+    pub face_plan: crate::roll_face_plan::RollFacePlan,
 }
 
 /// Query parameters for `GET /api/v2/roll/eligible-issue-ids`.
@@ -341,6 +345,7 @@ fn select_eligible(
     })?;
     let die = dice_state::projected_die(die_after);
     let pool = offer_frontiers(&candidates, snoozed, die);
+    let face_plan = crate::roll_face_plan::describe(&crate::roll_face_plan::plan_pool(&pool, die), die);
     // A single reason, derived from the same validated inputs, keeps the
     // empty pool state truthful without re-materializing whole-library
     // diagnostics and without adding database work. It intentionally uses
@@ -360,6 +365,7 @@ fn select_eligible(
         thread_ids: pool.iter().map(|item| item.thread_id).collect(),
         pool_reason,
         graph_status,
+        face_plan,
     })
 }
 
