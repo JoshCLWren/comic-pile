@@ -204,6 +204,7 @@ export function RollTagFiltersBar() {
         <RollReadingFormatControl
           physicalId={physicalTag.id}
           filters={draft ?? draftFromSavedFilters(saved)}
+          editorOpen={draft !== null}
           disabled={isSaving}
           onChange={applyFormat}
         />

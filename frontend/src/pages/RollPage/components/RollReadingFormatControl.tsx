@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { RollTagFilterDraft } from '../../../hooks/useRollTagFilters'
 import { formatOf, withFormat, type ReadingFormat } from '../rollReadingFormat'
 
@@ -16,6 +16,8 @@ interface Props {
   physicalId: number
   /** The filters the choice applies to: the open draft, or the saved filters. */
   filters: RollTagFilterDraft
+  /** True while the tag editor draft is open, so closing it drops a pending prompt. */
+  editorOpen: boolean
   disabled: boolean
   onChange: (next: RollTagFilterDraft) => void
 }
@@ -25,18 +27,31 @@ interface Props {
  * saved tag filters. It never hardcodes a tag: the parent passes the reader's
  * own `physical` tag id, and unrelated include and exclude tags are kept.
  */
-export function RollReadingFormatControl({ physicalId, filters, disabled, onChange }: Props) {
-  const [pending, setPending] = useState<{ draft: RollTagFilterDraft; otherIncludeCount: number } | null>(null)
+export function RollReadingFormatControl({ physicalId, filters, editorOpen, disabled, onChange }: Props) {
+  const [pending, setPending] = useState<{ otherIncludeCount: number } | null>(null)
   const current = formatOf(filters, physicalId)
+  // Any filter or editor change invalidates the Match all prompt: confirming it
+  // must never apply a snapshot the reader already discarded (Cancel, Reset, Clear).
+  const filterKey = `${filters.includeMode}|${[...filters.includeTagIds].sort((a, b) => a - b).join(',')}|${[...filters.excludeTagIds].sort((a, b) => a - b).join(',')}`
+
+  useEffect(() => {
+    setPending(null)
+  }, [editorOpen, filterKey])
 
   const choose = (format: ReadingFormat) => {
     const change = withFormat(filters, physicalId, format)
     if (change.kind === 'needs-match-all') {
-      setPending({ draft: change.draft, otherIncludeCount: change.otherIncludeCount })
+      setPending({ otherIncludeCount: change.otherIncludeCount })
       return
     }
     setPending(null)
     onChange(change.draft)
+  }
+
+  const confirmMatchAll = () => {
+    setPending(null)
+    const change = withFormat({ ...filters, includeMode: 'all' }, physicalId, 'physical')
+    if (change.kind === 'apply') onChange(change.draft)
   }
 
   return (
@@ -72,11 +87,7 @@ export function RollReadingFormatControl({ physicalId, filters, disabled, onChan
             <button
               type="button"
               disabled={disabled}
-              onClick={() => {
-                const next = pending.draft
-                setPending(null)
-                onChange(next)
-              }}
+              onClick={confirmMatchAll}
               className="min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-3 font-semibold text-[var(--theme-primary-action-text)] disabled:opacity-50"
             >
               Use Match all

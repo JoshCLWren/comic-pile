@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RollTagFiltersBar } from '../pages/RollPage/components/RollTagFiltersBar'
+import { queryKeys } from '../query/queryKeys'
 import { rollTagFiltersApi, type RollTagFiltersResponse, type RollTagFiltersUpdate } from '../services/api-roll'
 import { tagsApi, type Tag } from '../services/api-tags'
 
@@ -59,8 +60,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function renderBar() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderBar(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
@@ -68,6 +68,7 @@ function renderBar() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 function formatButton(name: 'All' | 'Physical' | 'Digital') {
