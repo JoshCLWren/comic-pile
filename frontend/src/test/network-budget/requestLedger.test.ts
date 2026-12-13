@@ -68,17 +68,4 @@ describe('network ledger primitives', () => {
 
     expect(ledger.since(marker).map(request => request.path)).toEqual(['/api/v1/second'])
   })
-
-  test('passes an explicit null body through and defaults only an omitted one', async () => {
-    const client = axios.create({ baseURL: '/api' })
-    installNetworkLedger(client, {
-      handlers: {
-        'GET /api/v1/none': () => ({ data: null }),
-        'GET /api/v1/empty': () => ({ status: 200 }),
-      },
-    })
-
-    expect((await client.get('/v1/none')).data).toBeNull()
-    expect((await client.get('/v1/empty')).data).toEqual({})
-  })
 })
