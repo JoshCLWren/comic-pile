@@ -204,8 +204,6 @@
         "frontend/src/unit/useQueueCompletedSearch.test.tsx",
         "frontend/src/unit/useQueueThreadActions.test.tsx",
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
-        "frontend/src/unit/useRate.test.tsx",
-        "frontend/src/unit/useRoll.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
