@@ -80,7 +80,6 @@
         "frontend/src/unit/ComicIssueMappingAction.recovery.test.tsx",
         "frontend/src/unit/ComicIssueMappingAction.test.tsx",
         "frontend/src/unit/ComicPillar.correction-overflow.test.tsx",
-        "frontend/src/unit/ComicPillar.coverRepair.test.tsx",
         "frontend/src/unit/ComicPillar.header-overlap.test.tsx",
         "frontend/src/unit/ComicPillarCoverRefresh.test.tsx",
         "frontend/src/unit/ComicPillarWrongComic.test.tsx",
@@ -227,12 +226,11 @@
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
       "rules": { "anti-slop/no-module-mocking": "off" },
-      // These files no longer mock modules. Excluding them from this legacy
+      // These three no longer mock modules. Excluding them from this legacy
       // override applies the repo-wide "error" rule; the shared burndown list
       // is reconciled with main separately so every batch PR does not conflict.
       "excludeFiles": [
         "frontend/src/unit/AnalyticsRoute.test.tsx",
-        "frontend/src/unit/ComicPillar.coverRepair.test.tsx",
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
         "frontend/src/unit/RollDiceButton.caption.test.tsx"
       ]
