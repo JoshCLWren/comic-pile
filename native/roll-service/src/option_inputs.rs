@@ -184,6 +184,13 @@ pub(crate) struct RollFilterIssueTagHitRow {
     pub tag_id: i32,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ReleaseContextRow {
+    pub as_of_date: Option<String>,
+    #[serde(default)]
+    pub timezone: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct SnapshotRows {
     threads: Vec<ThreadRow>,
@@ -199,6 +206,8 @@ pub(crate) struct SnapshotRows {
     roll_tag_filter: Option<RollTagFilterRow>,
     #[serde(default)]
     roll_filter_issue_tag_hits: Vec<RollFilterIssueTagHitRow>,
+    #[serde(default)]
+    release_context: Option<ReleaseContextRow>,
 }
 #[derive(Debug, Deserialize)]
 struct ThreadRow {
