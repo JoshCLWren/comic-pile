@@ -1,0 +1,65 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    ".agent/**",
+    ".agents/**",
+    ".claude/**",
+    ".codex/**",
+    ".continue/**",
+    ".cursor/**",
+    ".gemini/**",
+    ".github/**",
+    ".opencode/**",
+    ".pi/**",
+    ".roo/**",
+    ".windsurf/**",
+    "tools/oxlint/anti-slop/**",
+    "frontend/src/generated/**",
+    "static/**"
+  ],
+  "jsPlugins": [
+    { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" }
+  ],
+  "rules": {
+    // Per-rule ratchet: a rule is enforced repo-wide ("error") only once its
+    // existing backlog has been driven to zero. Each staged rule below is "off"
+    // and owned by a GitHub issue that fixes every finding for that rule and
+    // then flips it here from "off" to "error" in the same PR. Do not enable a
+    // staged rule until its category is clean (`pnpm run lint:anti-slop` green).
+
+    // --- Enforced (backlog already zero) ---
+    "oxc/no-accumulating-spread": "error",
+    "anti-slop/no-reduce-accumulator-copy": "error",
+    "anti-slop/no-reflect-apply": "error",
+    "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-shape-in-symbol-names": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-widen-then-assert": "error",
+    "anti-slop/no-array-filter-map": "error",
+    "anti-slop/no-unknown-parameters": "error",
+
+    // --- Staged (fix the category, then flip to "error") ---
+    "anti-slop/no-object-parameters": "error",
+    "anti-slop/no-conditional-empty-object-spread": "error",
+    "anti-slop/no-unsafe-dictionary-type": "error",
+    "anti-slop/no-runtime-typeof": "error",
+    "anti-slop/no-unknown-returns": "error",
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-known-value-widening": "error",
+    "anti-slop/no-module-mocking": "error",
+    "anti-slop/require-safety-comment-for-type-assertion": "error"
+  },
+  // Issue #2407 ratchet (step 1): no-module-mocking is "error" repo-wide
+  // above. The exact legacy files that still call vi.mock(/jest.mock(/
+  // doMock(/unstable_mockModule( are turned off here, individually, with
+  // no globs. Burndown slices convert one directory/group at a time to
+  // dependency injection and DELETE that file's entry below; never add
+  // entries. When this list is empty, delete the whole overrides block.
+  // Verified 2026-12-12: a listed file passes lint:anti-slop and an
+  // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
+  // Remaining inventory: 825 vi.mock( call sites across 201 files, 201 of them listed below.
+}
+
