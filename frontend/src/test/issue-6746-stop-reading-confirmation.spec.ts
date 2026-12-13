@@ -104,7 +104,10 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     const dialog = page.getByTestId('stop-reading-dialog')
     await expect(dialog).toBeVisible()
     await expect(dialog.getByText(/18 series · 147 unread issues will stop/)).toBeVisible()
+    await expect(dialog.getByText(/Scope: 16 series stop everywhere \(whole-series\) · 2 series stop only in this list \(issue-scoped\)/)).toBeVisible()
     await expect(dialog.getByText(/Those stay protected/)).toBeVisible()
+    await expect(dialog.getByText(/20 unread issues in those series stay protected/)).toBeVisible()
+    await expect(dialog.getByTestId('confirm-stop-reading')).toHaveText('Stop in this list only')
 
     // No scrolling: the whole dialog and its confirm action sit inside the
     // viewport as rendered, before any scroll-into-view action is taken.

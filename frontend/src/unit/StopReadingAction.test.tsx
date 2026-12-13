@@ -288,8 +288,19 @@ describe('StopReadingAction (whole list / branch)', () => {
     await user.click(screen.getByRole('button', { name: 'Abandon remaining list' }))
     const dialog = await screen.findByTestId('stop-reading-dialog')
     expect(await within(dialog).findByText(/18 series · 147 unread issues will stop/)).toBeInTheDocument()
+    // Mixed scope is named from the server preview, not collapsed into the totals:
+    // whole-series stops everywhere, issue-scoped stops only in this list.
+    expect(
+      within(dialog).getByText(
+        /Scope: 16 series stop everywhere \(whole-series\) · 2 series stop only in this list \(issue-scoped\)/,
+      ),
+    ).toBeInTheDocument()
     expect(within(dialog).getByText(/also in another active commitment \(Elsewhere\)/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Those stay protected/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/20 unread issues in those series stay protected/)).toBeInTheDocument()
+    // The concise choice the preview supports: proceed here only, or Cancel.
+    expect(within(dialog).getByText(/Cancel to change nothing/)).toBeInTheDocument()
+    expect(within(dialog).getByTestId('confirm-stop-reading')).toHaveTextContent('Stop in this list only')
     expect(transport.calls(AUTHORITY_PREVIEW_KEY)).toHaveLength(1)
     expect(abandonmentBody(transport.calls(AUTHORITY_PREVIEW_KEY)[0])).toEqual({
       mode: 'whole_list',
@@ -321,15 +332,47 @@ describe('StopReadingAction (whole list / branch)', () => {
     expect(transport.calls(AUTHORITY_COMMIT_KEY)).toHaveLength(0)
   })
 
-  it('preserves the dialog on commit failure', async () => {
-    transport.handlers[AUTHORITY_COMMIT_KEY] = () => ({ status: 409, data: { detail: 'Boom' } })
+  it('refetches the preview after a rejected commit and retries with the fresh scope hash', async () => {
+    // First preview: hash-auth / 147 unread. The server then rejects that
+    // hash as stale; the refetched preview is hash-auth-v2 / 140 unread and
+    // only a commit carrying the fresh hash succeeds. A stub that ignored
+    // expected_scope_hash (the old test) could not prove this.
+    let previewCalls = 0
+    transport.handlers[AUTHORITY_PREVIEW_KEY] = () => {
+      previewCalls += 1
+      return previewCalls === 1
+        ? { data: authorityPreview }
+        : { data: { ...authorityPreview, scope_hash: 'hash-auth-v2', unread_issue_count: 140 } }
+    }
+    transport.handlers[AUTHORITY_COMMIT_KEY] = (request) =>
+      abandonmentBody(request).expected_scope_hash === 'hash-auth-v2'
+        ? { data: authorityCommit }
+        : { status: 409, data: { detail: 'Scope changed since preview' } }
     const user = userEvent.setup()
     renderWholeList()
     await user.click(screen.getByRole('button', { name: 'Abandon remaining list' }))
     const dialog = await screen.findByTestId('stop-reading-dialog')
     await user.click(await within(dialog).findByTestId('confirm-stop-reading'))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Boom/)
-    expect(within(dialog).getByText(/147 unread issues will stop/)).toBeInTheDocument()
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Scope changed since preview/)
+    // The failed commit refetched the preview; confirm stays disabled while
+    // that refetch is in flight, then the fresh summary is what shows.
+    await waitFor(() => expect(transport.calls(AUTHORITY_PREVIEW_KEY)).toHaveLength(2))
+    await waitFor(() =>
+      expect(within(dialog).getByTestId('confirm-stop-reading')).toBeEnabled(),
+    )
+    expect(within(dialog).getByText(/140 unread issues will stop/)).toBeInTheDocument()
+    expect(abandonmentBody(transport.calls(AUTHORITY_COMMIT_KEY)[0]).expected_scope_hash).toBe(
+      'hash-auth',
+    )
+
+    await user.click(within(dialog).getByTestId('confirm-stop-reading'))
+    await waitFor(() => expect(transport.calls(AUTHORITY_COMMIT_KEY)).toHaveLength(2))
+    expect(abandonmentBody(transport.calls(AUTHORITY_COMMIT_KEY)[1]).expected_scope_hash).toBe(
+      'hash-auth-v2',
+    )
+    expect(
+      await screen.findByText(/Abandoned the remaining The Authority\. 18 series and 147 unread issues stopped/),
+    ).toBeInTheDocument()
   })
 
   it('branch abandonment targets the exact anchor issue', async () => {

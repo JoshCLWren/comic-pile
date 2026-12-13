@@ -305,11 +305,11 @@ export default function StopReadingAction(props: StopReadingActionProps) {
               </p>
               {preview.issue_scoped_count > 0 && (
                 <p className="text-sm text-[var(--theme-text-muted)]">
-                  {preview.whole_series_count} whole-series{' '}
+                  Scope: {preview.whole_series_count}{' '}
                   {plural(preview.whole_series_count, 'series stops', 'series stop')} everywhere
-                  · {preview.issue_scoped_count} issue-scoped{' '}
+                  (whole-series) · {preview.issue_scoped_count}{' '}
                   {plural(preview.issue_scoped_count, 'series stops', 'series stop')} only in
-                  this list.
+                  this list (issue-scoped).
                 </p>
               )}
               {preview.protected_series_count > 0 ? (
