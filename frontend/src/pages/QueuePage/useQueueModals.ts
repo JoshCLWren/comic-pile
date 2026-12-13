@@ -183,6 +183,7 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
         notes: thread.notes || '',
         issues: '',
         lastIssueRead: 0,
+        onSaleDate: '',
         manualCreatorCredits: getManualCreatorCreditList(thread),
       })
       setIsIssuesLoading(issuesLoadRequired)
@@ -195,6 +196,7 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
           notes: thread.notes || '',
           issues: '',
           lastIssueRead: 0,
+          onSaleDate: '',
           manualCreatorCredits: getManualCreatorCreditList(thread),
         })
         setIsIssuesLoading(issuesLoadRequired)
