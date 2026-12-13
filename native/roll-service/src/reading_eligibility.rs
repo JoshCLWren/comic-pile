@@ -121,7 +121,13 @@ pub fn evaluate(
             .filter(|e| !read_issues.contains(&e.source_issue_id))
             .collect();
 
-        if blocked_edges.is_empty() {
+        let release_blocker = issue_on_sale
+            .get(&next_issue_id)
+            .and_then(|d| d.as_deref())
+            .filter(|d| crate::reading_constraints::is_future_release(Some(*d), as_of_date))
+            .map(crate::reading_constraints::release_date_blocker);
+
+        if blocked_edges.is_empty() && release_blocker.is_none() {
             result.insert(
                 thread.id,
                 ThreadEligibility {
@@ -129,6 +135,18 @@ pub fn evaluate(
                     next_issue_id: Some(next_issue_id),
                     eligible: true,
                     blockers: vec![],
+                },
+            );
+            continue;
+        }
+        if blocked_edges.is_empty() {
+            result.insert(
+                thread.id,
+                ThreadEligibility {
+                    thread_id: thread.id,
+                    next_issue_id: Some(next_issue_id),
+                    eligible: false,
+                    blockers: release_blocker.into_iter().collect(),
                 },
             );
             continue;
