@@ -334,3 +334,55 @@ pub async fn seed_showcase(conn: &Conn, user_id: i32) {
     credit_identity(conn, c1, "cv-c1", json!([writer(300, "Writer Three")])).await;
     // C#1 is read but unrated: no rate event.
 }
+
+/// Scene creator keys in response order. The order is a seeded shuffle
+/// (#6867), so callers that do not pin a seed should compare sorted keys.
+pub fn scene_keys(body: &Value) -> Vec<String> {
+    body["scenes"]
+        .as_array()
+        .expect("scenes array")
+        .iter()
+        .map(|scene| scene["canonical_creator_key"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Sorted scene creator keys, independent of the shuffle seed.
+pub fn sorted_scene_keys(body: &Value) -> Vec<String> {
+    let mut keys = scene_keys(body);
+    keys.sort();
+    keys
+}
+
+/// The scene for `key`; panics when that creator has no scene on this page.
+pub fn scene_for<'a>(body: &'a Value, key: &str) -> &'a Value {
+    body["scenes"]
+        .as_array()
+        .expect("scenes array")
+        .iter()
+        .find(|scene| scene["canonical_creator_key"] == key)
+        .unwrap_or_else(|| panic!("no scene for {key}: {body:?}"))
+}
+
+/// Every page of the showcase for `seed`, following `next_page_token` until
+/// it runs out (bounded so a paging bug fails instead of looping forever).
+pub async fn showcase_pages(
+    state: &Arc<AppState>,
+    token: &str,
+    csrf: &str,
+    seed: u32,
+) -> Vec<Value> {
+    let mut pages: Vec<Value> = Vec::new();
+    let mut path = format!("/api/v2/creators/showcase?seed={seed}");
+    for _ in 0..64 {
+        let (status, body) = send(state, get(&path, token, csrf)).await;
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+        assert_eq!(body["seed"], seed, "{body:?}");
+        let next = body["next_page_token"].as_str().map(str::to_owned);
+        pages.push(body);
+        match next {
+            Some(token) => path = format!("/api/v2/creators/showcase?page_token={token}"),
+            None => return pages,
+        }
+    }
+    panic!("showcase paging did not end within 64 pages for seed {seed}");
+}

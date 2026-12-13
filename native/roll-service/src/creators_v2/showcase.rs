@@ -1,8 +1,11 @@
 //! Bounded read-only creator showcase projection: `GET /api/v2/creators/showcase`.
 //!
-//! Returns up to four ranked creator scenes (up to eight rated issues each, at
-//! most 32 distinct issues total) plus an unranked mixed-collection fallback
-//! scene capped at six issues. Ranked scenes are independent exhibitions:
+//! Returns up to four creator scenes (up to eight rated issues each, at most
+//! 32 distinct issues total) plus an unranked mixed-collection fallback scene
+//! capped at six issues. Creators come in a seed-stable shuffled order, four
+//! scenes a page: `seed` repeats an order and `next_page_token` walks it until
+//! every creator with usable art has exhibited once (#6867). Scenes are
+//! independent exhibitions:
 //! a shared issue or cover may appear in more than one creator's scene, and
 //! issue/cover distinctness applies only within a single scene (#6862). A
 //! ranked scene shows only issues with a usable stored cover: missing and
@@ -22,13 +25,29 @@ use crate::{
     db::{checkout, query_error},
     issue_cover, ApiError, AppState,
 };
-use axum::{extract::State, Json};
+use axum::{
+    extract::{rejection::QueryRejection, Query, State},
+    Json,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
+
+mod order;
+
+/// Paging for the shuffled exhibition (#6867). Send `seed` to repeat an
+/// order; send the previous response's `next_page_token` for the next page.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CreatorShowcaseQuery {
+    /// Shuffle seed; the server picks one when neither this nor a token is sent.
+    pub seed: Option<u32>,
+    /// Opaque cursor from a previous response's `next_page_token`.
+    pub page_token: Option<String>,
+}
 
 /// A creator scene issue: display identity, personal rating and stored cover.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -66,6 +85,10 @@ pub struct CreatorShowcaseFallback {
 pub struct CreatorShowcaseResponse {
     pub scenes: Vec<CreatorShowcaseScene>,
     pub fallback: CreatorShowcaseFallback,
+    /// The seed this page's order came from.
+    pub seed: u32,
+    /// Cursor for the next page; `null` once every eligible creator was reached.
+    pub next_page_token: Option<String>,
 }
 
 const MAX_SCENES: usize = 4;
@@ -233,15 +256,13 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
             rated_issue_ids: rated_ids,
         });
     }
-    // Rank by average rating desc, deterministic ties by creator key; a null
-    // (small-sample) average ranks after every reliable creator.
-    pools.sort_by(|a, b| {
-        b.average_rating
-            .partial_cmp(&a.average_rating)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.key.cmp(&b.key))
-    });
     pools
+}
+
+/// Order the pools for one seed (#6867): a stable hash of seed and creator
+/// key, ties broken by key, so one seed always walks creators the same way.
+fn shuffle_pools(pools: &mut [CreatorPool], seed: u32) {
+    pools.sort_by_cached_key(|pool| (order::shuffle_key(seed, &pool.key), pool.key.clone()));
 }
 
 /// All issue IDs attributed to any creator (for the mixed fallback), deduplicated.
@@ -258,10 +279,16 @@ fn all_attributed_issue_ids(library: &super::CreatorLibrary) -> Vec<i64> {
 pub async fn get_showcase(
     State(state): State<Arc<AppState>>,
     claims: crate::auth::VerifiedAccessClaims,
+    query: Result<Query<CreatorShowcaseQuery>, QueryRejection>,
 ) -> Result<Json<CreatorShowcaseResponse>, ApiError> {
+    let Query(query) = query.map_err(|_| super::validation_failed())?;
+    let cursor = order::resolve(query.seed, query.page_token.as_deref(), rand::random::<u32>)?;
     let user_id = super::resolve_user_id(&state, &claims).await?;
     let library = super::load_library(&state, user_id, super::LibraryScope::Full, false).await?;
-    let pools = build_pools(&library);
+    let mut pools = build_pools(&library);
+    shuffle_pools(&mut pools, cursor.seed);
+    let start = cursor.offset.min(pools.len());
+    let mut next_offset = start;
 
     // Fill ranked scenes creator by creator (#6864). Covers load in one
     // set-based query per batch of candidate creators, so the next eligible
@@ -269,7 +296,7 @@ pub async fn get_showcase(
     // usual case of four well-covered creators costs one query.
     let mut covers: HashMap<i64, Option<String>> = HashMap::new();
     let mut scenes: Vec<CreatorShowcaseScene> = Vec::new();
-    for batch in pools.chunks(COVER_BATCH_POOLS) {
+    for batch in pools[start..].chunks(COVER_BATCH_POOLS) {
         if scenes.len() >= MAX_SCENES {
             break;
         }
@@ -285,6 +312,7 @@ pub async fn get_showcase(
             if scenes.len() >= MAX_SCENES {
                 break;
             }
+            next_offset += 1;
             let issues = scene_issues(pool, &library, &covers);
             if issues.is_empty() {
                 continue;
@@ -372,11 +400,19 @@ pub async fn get_showcase(
         total -= 1;
     }
 
+    let next_page_token = (next_offset < pools.len()).then(|| {
+        order::encode(order::Cursor {
+            seed: cursor.seed,
+            offset: next_offset,
+        })
+    });
     Ok(Json(CreatorShowcaseResponse {
         scenes,
         fallback: CreatorShowcaseFallback {
             issues: fallback_issues,
         },
+        seed: cursor.seed,
+        next_page_token,
     }))
 }
 
@@ -385,8 +421,10 @@ pub async fn get_showcase(
 // ---------------------------------------------------------------------------
 
 #[utoipa::path(get, path = "/api/v2/creators/showcase", tag = "creators",
-    operation_id = "creators_showcase",
+    operation_id = "creators_showcase", params(CreatorShowcaseQuery),
     responses((status = 200, description = "Creator showcase", body = CreatorShowcaseResponse),
-        (status = 401, description = "Not authenticated")),
+        (status = 400, description = "Invalid page_token, or a seed that does not match it"),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Validation failed")),
     security(("HTTPBearer" = [])))]
 pub fn showcase_documentation() {}

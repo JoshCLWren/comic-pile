@@ -100,24 +100,36 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
     }
     seed_rated_series(&conn, user_id, "Spare", 600, "Spare Writer", &[3.0; 5]).await;
 
-    let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_scene_covers_usable_and_distinct(&body);
-
-    let scenes = body["scenes"].as_array().expect("scenes array");
-    let keys: Vec<&str> = scenes
-        .iter()
-        .map(|scene| scene["canonical_creator_key"].as_str().unwrap())
-        .collect();
+    // Walk the whole seeded traversal (#6867): the coverless creator never
+    // takes a slot, and every covered creator exhibits exactly once.
+    let pages = showcase_pages(&state, &token, &csrf, 7).await;
+    let mut keys: Vec<String> = Vec::new();
+    for page in &pages {
+        assert_scene_covers_usable_and_distinct(page);
+        assert!(scene_keys(page).len() <= 4, "{page:?}");
+        keys.extend(scene_keys(page));
+    }
+    keys.sort();
     assert_eq!(
         keys,
-        ["creator:100", "creator:300", "creator:400", "creator:500"],
-        "the coverless creator gives its slot to the next eligible one: {body:?}"
+        [
+            "creator:100",
+            "creator:300",
+            "creator:400",
+            "creator:500",
+            "creator:600"
+        ],
+        "the coverless creator gives its slot to the next eligible one: {pages:?}"
     );
+    let body = pages
+        .iter()
+        .find(|page| scene_keys(page).iter().any(|key| key == "creator:100"))
+        .expect("page with creator 100");
+    let first = scene_for(body, "creator:100");
 
     // Creator 100 skips its three coverless issues and the repeated cover,
     // then fills all eight slots from later usable issues.
-    let ids: Vec<i64> = scenes[0]["issues"]
+    let ids: Vec<i64> = first["issues"]
         .as_array()
         .expect("issues array")
         .iter()
@@ -127,11 +139,15 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
     expected.extend_from_slice(&gaps[5..12]);
     assert_eq!(ids, expected, "{body:?}");
     // Averages still cover the full rated population, not the shown covers.
-    assert_eq!(scenes[0]["ratings_count"], 13, "{body:?}");
+    assert_eq!(first["ratings_count"], 13, "{body:?}");
 
     // Covered creators with fewer than eight issues stop when they run out.
-    for scene in &scenes[1..] {
-        assert_eq!(scene["issues"].as_array().unwrap().len(), 5, "{scene:?}");
+    for page in &pages {
+        for scene in page["scenes"].as_array().unwrap() {
+            if scene["canonical_creator_key"] != "creator:100" {
+                assert_eq!(scene["issues"].as_array().unwrap().len(), 5, "{scene:?}");
+            }
+        }
     }
 }
 
@@ -140,18 +156,24 @@ async fn showcase_reaches_a_covered_creator_beyond_the_first_cover_batch() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-backfill-batch").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Nine top-ranked creators have no art, more than one cover batch holds.
+    // Nine creators with no art come first in seed 4's order (#6867), more
+    // than one cover batch holds; creator 900 comes tenth.
     for creator_id in 100..109i64 {
         let title = format!("Bare {creator_id}");
         seed_coverless_series(&conn, user_id, &title, creator_id, &[5.0; 5]).await;
     }
     seed_rated_series(&conn, user_id, "Late", 900, "Late Writer", &[4.0; 5]).await;
 
-    let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
+    let path = "/api/v2/creators/showcase?seed=4";
+    let (status, body) = send(&state, get(path, &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_scene_covers_usable_and_distinct(&body);
     let scenes = body["scenes"].as_array().expect("scenes array");
     assert_eq!(scenes.len(), 1, "only one creator has usable art: {body:?}");
     assert_eq!(scenes[0]["canonical_creator_key"], "creator:900");
     assert_eq!(scenes[0]["issues"].as_array().unwrap().len(), 5);
+    assert!(
+        body["next_page_token"].is_null(),
+        "every creator was reached: {body:?}"
+    );
 }
