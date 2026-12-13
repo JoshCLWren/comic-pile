@@ -5,7 +5,7 @@
 //! has a corresponding Vercel ingress allowlist entry, and that the entry
 //! point correctly dispatches authenticated requests to Rust handlers.
 //!
-//! Entry-level routes (health, metrics, demo) are defined in
+//! Entry-level routes (demo-roll, continuityPlans) are defined in
 //! `docs/api/route-inventory/entry_v2_routes.json` and tested here.
 
 use axum::{
@@ -30,25 +30,60 @@ fn config() -> Config {
 }
 
 /// Build an ingress test router that mirrors the Vercel entry point's behavior.
-/// This router includes entry-level routes (health, metrics, demo) and the
-/// inner router's routes.
+/// This router includes entry-level routes (demo-roll, continuityPlans) that
+/// are unique to the Vercel entry and the inner router's routes.
 fn ingress_test_router() -> Router {
     let config = config();
     let state = Arc::new(AppState::new(config).unwrap());
 
     Router::new()
-        .route("/api/v2/health", get(|| async {
-            Json(serde_json::json!({"status": "ok", "runtime": "rust", "service": "roll"}))
-        }))
-        .route("/api/metrics", get(|| async {
-            Json(serde_json::json!({"uptime": 0, "request_count": 0}))
-        }))
         .route("/api/v2/demo-roll", get(|| async {
             Json(serde_json::json!({
                 "title": "Sample: The Dark Knight Returns (Demo)",
                 "result": 4
             }))
         }))
+        .route(
+            "/api/v2/continuityPlans/{*custom_method}",
+            axum::routing::post(|| async { StatusCode::SERVICE_UNAVAILABLE }),
+        )
+        // Retired pins
+        .route("/api/v2/readingSessions", axum::routing::post(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/check-duplicates", axum::routing::post(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/groups:batch", axum::routing::post(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/reactivate", axum::routing::post(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", axum::routing::put(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", axum::routing::delete(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", axum::routing::get(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            axum::routing::post(|| async {
+                (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+            }),
+        )
+        .route(
+            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+            axum::routing::get(|| async {
+                (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+            }),
+        )
+        .fallback(|| async {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
+        })
         .merge(router(state))
 }
 
