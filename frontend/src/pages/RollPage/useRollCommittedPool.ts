@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { skipToken, useQuery } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
-import type { EligibleIssueIdsResponse } from '../../services/rollResourcesApi'
+import type { EligibleIssueIdsResponse, RollFacePlan } from '../../services/rollResourcesApi'
 import type { IssueCard } from '../../services/issueCardsApi'
 import type { RollPoolThread } from '../../types/roll'
 
@@ -37,6 +37,13 @@ export interface RollCommittedPool {
   status: RollPoolStatus
   /** The committed pool in queue order; empty unless `status` is `ready`. */
   pool: RollPoolThread[]
+  /**
+   * The ordered, typed face plan of the same current read (`face_plan`), so
+   * the die can paint action faces exactly where the server planned them
+   * (#6791/#6793). Null whenever the pool is withheld: a stale or failed
+   * read never contributes a plan.
+   */
+  facePlan: RollFacePlan | null
 }
 
 interface EligibleRead {
