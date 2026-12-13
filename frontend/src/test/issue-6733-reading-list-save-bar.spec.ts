@@ -236,9 +236,11 @@ for (const viewport of [
     await expect(builder.getByRole('button', { name: 'Save changes' })).toBeInViewport()
 
     // Reopening reads the persisted skip intents back from the server fixture.
+    // The skipped Black Panther rows themselves are hidden (#6775), so anchor
+    // on the series control, which stays rendered with its persisted state.
     await page.reload()
     await expect(
-      builder.getByText('Ultimate Black Panther #1', { exact: true }).first(),
+      builder.getByLabel('Skip Ultimate Black Panther series in this list'),
     ).toBeVisible()
     await expect(builder.getByLabel('Skip Ultimate Black Panther series in this list')).toBeChecked()
     await expect(builder.getByLabel('Skip Ultimate Spider-Man series in this list')).not.toBeChecked()
