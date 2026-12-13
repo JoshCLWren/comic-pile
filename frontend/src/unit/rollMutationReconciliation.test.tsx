@@ -25,7 +25,14 @@ function dieState(roll: LastRoll): DieStateResponse {
 }
 
 function eligible(issueIds: number[]): EligibleIssueIdsResponse {
-  return { die: 6, issue_ids: issueIds, thread_ids: [], pool_reason: 'ready', graph_status: 'ok' }
+  return {
+    die: 6,
+    issue_ids: issueIds,
+    thread_ids: [],
+    pool_reason: 'ready',
+    graph_status: 'ok',
+    face_plan: { die: 6, comic_count: 0, requires_roll: false, resolving_faces: [], faces: [] },
+  }
 }
 
 /**
