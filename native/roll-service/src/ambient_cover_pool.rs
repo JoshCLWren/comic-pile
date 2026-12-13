@@ -6,7 +6,7 @@
 //! no migrations, provider calls, per-issue reads, or cover binary downloads.
 //! Every request runs a single set-backed SQL statement against durable rows.
 
-use crate::{auth::AuthenticatedUser, db, issue_cover, ApiError, AppState};
+use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Query, State},
     Json,
@@ -21,7 +21,7 @@ mod sql;
 
 pub use openapi::AmbientCoverPoolApi;
 
-use filters::Filters;
+use filters::{encode_cursor, normalize};
 
 /// Maximum references returned on one page.
 pub const MAX_PAGE: i64 = 64;
@@ -59,23 +59,23 @@ pub async fn cover_pool(
     user: AuthenticatedUser,
     Query(query): Query<CoverPoolQuery>,
 ) -> Result<Json<CoverPoolResponse>, ApiError> {
-    let filters = filters::normalize(&query)?;
+    let normalized = normalize(&query)?;
     // Fetch one extra row so continuation is proven, not guessed. The reader
     // never sees the extra row.
-    let fetch_limit = filters.limit + 1;
+    let fetch_limit = normalized.limit + 1;
     let connection = db::checkout(&state).await?;
     let rows = connection
         .query(
             &*sql::COVER_POOL_SQL,
-            &[&user.id(), &filters.after_id, &fetch_limit],
+            &[&user.id(), &normalized.after_id, &fetch_limit],
         )
         .await
         .map_err(db::query_error)?;
 
-    let has_more = rows.len() > filters.limit as usize;
+    let has_more = rows.len() > normalized.limit as usize;
     let items: Vec<CoverRef> = rows
         .iter()
-        .take(filters.limit as usize)
+        .take(normalized.limit as usize)
         .map(|row| CoverRef {
             issue_id: row.get("issue_id"),
             issue_number: row.get("issue_number"),
@@ -83,7 +83,7 @@ pub async fn cover_pool(
         })
         .collect();
     let next_page_token = if has_more && !items.is_empty() {
-        Some(filters::encode_cursor(items[items.len() - 1].issue_id))
+        Some(encode_cursor(items[items.len() - 1].issue_id))
     } else {
         None
     };
@@ -103,14 +103,14 @@ mod tests {
             limit: Some(i64::MAX),
             ..CoverPoolQuery::default()
         };
-        assert_eq!(filters::normalize(&query).unwrap().limit, MAX_PAGE);
+        assert_eq!(normalize(&query).unwrap().limit, MAX_PAGE);
         let query = CoverPoolQuery {
             limit: Some(-5),
             ..CoverPoolQuery::default()
         };
-        assert_eq!(filters::normalize(&query).unwrap().limit, 1);
+        assert_eq!(normalize(&query).unwrap().limit, 1);
         let query = CoverPoolQuery::default();
-        assert_eq!(filters::normalize(&query).unwrap().limit, DEFAULT_PAGE);
+        assert_eq!(normalize(&query).unwrap().limit, DEFAULT_PAGE);
     }
 
     #[test]
