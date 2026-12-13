@@ -146,9 +146,9 @@ routine label corrections.
 
 Vercel routes every `/api` request to the one Rust function
 (`api/native_api.rs`) via the static catch-all in `vercel.json`; API version
-is not implementation language. The per-operation catalogue (211 v2 + 8
-retained v1 operations at #6752) is derived in memory by
-`scripts/route_inventory.mjs` from `docs/api/route-fragments/*.json` plus
+is not implementation language. The per-operation catalogue is derived in
+memory by `scripts/route_inventory.mjs` (`deriveInventory`) from
+`docs/api/route-fragments/*.json` plus
 `docs/api/route-catalogue-baseline.json`, and the live census
 (`scripts/generate_live_route_census.mjs --check`) derives owners/consumers
 from the real router. There is no generated inventory to refresh.

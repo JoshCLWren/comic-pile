@@ -3,10 +3,9 @@
  * Derive the route operation catalogue in memory (#6752).
  *
  * Before #6752 the catalogue merged into a tracked generated inventory
- * (`docs/api/v2-route-inventory.json`, 211 operations) that a scheduled
- * workflow regenerated in a bot PR after every fragment change. That file
- * is deleted. The catalogue is now derived at check time from two reviewed
- * sources and nothing generated is committed:
+ * that a scheduled workflow regenerated in a bot PR after every fragment
+ * change. That inventory is deleted. The catalogue is now derived at
+ * check time from two reviewed sources and nothing generated is committed:
  *
  *   - contributor-owned fragments in `docs/api/route-fragments/*.json`
  *     (each operation merged with its family `defaults`), and
