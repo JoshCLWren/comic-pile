@@ -1,41 +1,41 @@
-import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { useState, type ReactElement } from 'react'
+import { render as rtlRender, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '../contexts/ToastContext'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import {
   DEFAULT_CREATE_STATE,
   type QueueFormState,
 } from '../pages/QueuePage/types'
 
-vi.mock('../components/Modal', () => ({
-  default: ({
-    isOpen,
-    title,
-    children,
-  }: {
-    isOpen: boolean
-    title: string
-    children: React.ReactNode
-  }) => (isOpen ? <section aria-label={title}>{children}</section> : null),
-}))
+/**
+ * The real Modal, slider, dependency builder, migration dialog and issue
+ * toggle list are mounted. The ledger proves that editing manual creator
+ * credits on an unsaved Add Series draft sends nothing to the server.
+ */
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
-vi.mock('../components/PositionSlider', () => ({
-  default: () => null,
-}))
+beforeEach(() => {
+  ledger = installNetworkLedger(api)
+})
 
-vi.mock('../components/DependencyBuilder', () => ({
-  default: () => null,
-}))
+afterEach(() => {
+  expect(ledger.requests()).toEqual([])
+  api.defaults.adapter = originalAdapter
+})
 
-vi.mock('../components/MigrationDialog', () => ({
-  default: () => null,
-}))
-
-vi.mock('../pages/QueuePage/IssueToggleList', () => ({
-  IssueToggleList: () => null,
-}))
-
+function render(ui: ReactElement) {
+  return rtlRender(
+    <MemoryRouter>
+      <ToastProvider>{ui}</ToastProvider>
+    </MemoryRouter>,
+  )
+}
 
 function Harness() {
   const [createForm, setCreateForm] = useState<QueueFormState>(DEFAULT_CREATE_STATE)

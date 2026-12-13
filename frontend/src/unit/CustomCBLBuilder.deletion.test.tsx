@@ -36,14 +36,17 @@ describe('canonical Custom CBL deletion accessibility', () => {
     fetchCards.mockResolvedValue([])
     transport = installReadingListTransport({
       'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
+      // The builder reads the saved reader projection for position/eligibility (#6737).
+      'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
       'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
       'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
     })
   })
 
   afterEach(() => {
-    expect(transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    const unhandled = transport.ledger.unhandled()
     transport.restore()
+    expect(unhandled).toEqual([])
   })
 
   const deletes = () => transport.calls('DELETE /api/v2/reading-lists/9')

@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../hooks/useCreatorShowcase', () => ({
-  useCreatorShowcase: () => ({ data: undefined, isError: false, isPending: false }),
-}))
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
 class FakeMediaQueryList extends EventTarget implements MediaQueryList {
   onchange: MediaQueryList['onchange'] = null
@@ -95,10 +97,13 @@ function makeShowcase(
 }
 
 function renderGallery(showcase: CreatorShowcaseResponse, variant: 'strip' | 'mosaic' = 'strip') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <MemoryRouter>
-      <AmbientCoverGallery variant={variant} showcase={showcase} />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <AmbientCoverGallery variant={variant} showcase={showcase} />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
@@ -106,11 +111,15 @@ describe('AmbientCoverGallery creator rotation', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mockMatchMedia(false)
+    ledger = installNetworkLedger(api)
   })
 
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    // An injected showcase replaces the bounded read, so the gallery sends nothing.
+    expect(ledger.requests()).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('switches the whole exhibit between creators on Next and Previous', () => {

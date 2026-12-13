@@ -1,15 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 import type { RollPoolThread } from '../types/roll'
 
-const navigate = vi.fn()
-
-vi.mock('react-router-dom', async (importOriginal) => ({
-  ...await importOriginal<typeof import('react-router-dom')>(),
-  useNavigate: () => navigate,
-}))
+/** Shows where the pool navigated to and the state it carried. */
+function QueueProbe() {
+  const location = useLocation()
+  return (
+    <div data-testid="queue-probe" data-state={JSON.stringify(location.state ?? null)}>
+      {location.pathname}
+    </div>
+  )
+}
 
 type PoolProps = Parameters<typeof ThreadPool>[0]
 
@@ -28,47 +31,56 @@ const baseProps: PoolProps = {
   shuffleIsPending: false,
 }
 
+function expectQueue(state: unknown) {
+  const probe = screen.getByTestId('queue-probe')
+  expect(probe).toHaveTextContent('/queue')
+  expect(JSON.parse(probe.getAttribute('data-state') ?? 'null')).toEqual(state)
+}
+
 function mount(overrides: Partial<PoolProps> = {}) {
   return render(
-    <MemoryRouter>
-      <ThreadPool {...baseProps} {...overrides} />
+    <MemoryRouter initialEntries={['/roll']}>
+      <Routes>
+        <Route path="/roll" element={<ThreadPool {...baseProps} {...overrides} />} />
+        <Route path="/queue" element={<QueueProbe />} />
+      </Routes>
     </MemoryRouter>,
   )
 }
 
 describe('ThreadPool empty-pool branch coverage', () => {
   it('navigates to the queue from the blocked branch', () => {
-    navigate.mockClear()
     mount({ pool: [], emptyPoolReason: 'all_blocked' })
     fireEvent.click(screen.getByRole('button', { name: 'Go to Queue' }))
-    expect(navigate).toHaveBeenCalledWith('/queue')
+    expectQueue(null)
   })
 
   it('opens create from the completed branch', () => {
-    navigate.mockClear()
     mount({ pool: [], emptyPoolReason: 'all_completed' })
     fireEvent.click(screen.getByRole('button', { name: '+ Add a Series' }))
-    expect(navigate).toHaveBeenCalledWith('/queue', { state: { openCreate: true } })
+    expectQueue({ openCreate: true })
   })
 
   it('navigates to the queue from the out-of-pool branch', () => {
-    navigate.mockClear()
     mount({ pool: [], emptyPoolReason: 'all_out_of_pool' })
     fireEvent.click(screen.getByRole('button', { name: 'Go to Queue' }))
-    expect(navigate).toHaveBeenCalledWith('/queue')
+    expectQueue(null)
   })
 
   it('opens create and navigates to the queue from the zero-choice branch', () => {
-    navigate.mockClear()
-    mount({
+    const zeroChoice: Partial<PoolProps> = {
       pool: [],
       snoozedThreads: [{ id: 2, title: 'Paused' }],
       onResetDice: vi.fn(),
-    })
+    }
+    const first = mount(zeroChoice)
     fireEvent.click(screen.getByRole('button', { name: 'Add Comics' }))
-    expect(navigate).toHaveBeenCalledWith('/queue', { state: { openCreate: true } })
+    expectQueue({ openCreate: true })
+    first.unmount()
+
+    mount(zeroChoice)
     fireEvent.click(screen.getByRole('button', { name: 'Go to Queue' }))
-    expect(navigate).toHaveBeenCalledWith('/queue')
+    expectQueue(null)
   })
 
   it('reconciles browser snoozes with a no_series reason to show reset', () => {

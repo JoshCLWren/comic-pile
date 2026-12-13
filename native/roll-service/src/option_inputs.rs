@@ -66,6 +66,11 @@ pub struct OptionInputs {
     /// issue_id -> effective tag ids that intersect the active filter's tag set.
     #[serde(skip_serializing)]
     pub(crate) roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>>,
+    /// Local release day (`America/Chicago` by documented policy) used by the
+    /// canonical evaluator to gate future on-sale issues. Deterministic tests
+    /// set this explicitly.
+    #[serde(skip_serializing)]
+    pub as_of_date: Option<chrono::NaiveDate>,
 }
 impl OptionInputs {
     /// Refuse incomplete constraints before an evaluator can use this snapshot.
@@ -184,6 +189,13 @@ pub(crate) struct RollFilterIssueTagHitRow {
     pub tag_id: i32,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ReleaseContextRow {
+    pub as_of_date: Option<String>,
+    #[serde(default)]
+    pub timezone: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct SnapshotRows {
     threads: Vec<ThreadRow>,
@@ -199,6 +211,8 @@ pub(crate) struct SnapshotRows {
     roll_tag_filter: Option<RollTagFilterRow>,
     #[serde(default)]
     roll_filter_issue_tag_hits: Vec<RollFilterIssueTagHitRow>,
+    #[serde(default)]
+    release_context: Option<ReleaseContextRow>,
 }
 #[derive(Debug, Deserialize)]
 struct ThreadRow {
@@ -216,6 +230,12 @@ struct IssueRow {
     position: i32,
     status: String,
     issue_number: String,
+    #[serde(default)]
+    on_sale_date: Option<String>,
+    /// Raw confirmed ComicVine `store_date` (#6660); resolved against the
+    /// reader-entered date in `assemble_snapshot`, never trusted as-is.
+    #[serde(default)]
+    provider_on_sale_date: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 struct ListRow {
@@ -363,6 +383,14 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
                 position: i.position,
                 status: i.status.clone(),
                 issue_number: i.issue_number.clone(),
+                // Effective date (#6660): the reader-entered date wins; only
+                // a valid confirmed provider `store_date` fills a cleared or
+                // never-entered date. Resolution is strict and total, so a
+                // malformed provider value can never crash or gate a snapshot.
+                on_sale_date: crate::issue_on_sale_date::effective_on_sale_date(
+                    i.on_sale_date.as_deref(),
+                    i.provider_on_sale_date.as_deref(),
+                ),
             })
             .collect(),
         stored: snapshot
@@ -523,6 +551,19 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
             .or_default()
             .insert(hit.tag_id);
     }
+    let release = snapshot.release_context.as_ref();
+    if let Some(timezone) = release.and_then(|ctx| ctx.timezone.as_deref()) {
+        if timezone != crate::reading_constraints::DEFAULT_RELEASE_TIMEZONE {
+            tracing::warn!(
+                timezone,
+                expected = crate::reading_constraints::DEFAULT_RELEASE_TIMEZONE,
+                "snapshot release context timezone differs from the documented policy"
+            );
+        }
+    }
+    let as_of_date = release
+        .and_then(|ctx| ctx.as_of_date.as_deref())
+        .and_then(|raw| chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok());
     Ok(OptionInputs {
         core,
         thread_volumes,
@@ -532,6 +573,7 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
         unresolved,
         roll_tag_filter: snapshot.roll_tag_filter,
         roll_filter_issue_tag_hits,
+        as_of_date,
     })
 }
 struct Pending(Option<Object>);
@@ -738,6 +780,7 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+            as_of_date: None,
         };
         assert!(inputs.require_resolved().is_ok());
         inputs.lists.push(ReadingList {

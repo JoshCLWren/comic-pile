@@ -543,7 +543,7 @@ async fn bprd_legacy_numeric_reorder_reproduces_exact_cycle_but_reads_survive() 
 }
 
 #[tokio::test]
-async fn referenced_issue_delete_is_refused_and_readding_label_does_not_heal() {
+async fn retired_issue_delete_changes_nothing_and_readding_label_does_not_heal() {
     let Some((state, _db)) = database().await else {
         return;
     };
@@ -563,6 +563,8 @@ async fn referenced_issue_delete_is_refused_and_readding_label_does_not_heal() {
     let original_two = su["2"];
     let history = mark_read_and_rate(&state, owner, su["1"], Some(4.5)).await;
 
+    // #6742: destructive issue delete is retired. The route is not
+    // registered, so the router answers 405 before any writer runs.
     let (status, rejected) = send(
         &state,
         auth,
@@ -571,10 +573,7 @@ async fn referenced_issue_delete_is_refused_and_readding_label_does_not_heal() {
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{rejected}");
-    let detail = rejected["detail"].as_str().unwrap();
-    assert!(detail.contains("QA Destructive A"), "{detail}");
-    assert!(detail.contains("nothing was changed"), "{detail}");
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{rejected}");
 
     // Nothing was mutated: issue, list entry, plan source and history survive.
     let conn = state.pool.get().await.unwrap();

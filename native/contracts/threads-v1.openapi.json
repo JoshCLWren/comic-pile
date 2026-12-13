@@ -148,47 +148,6 @@
             "HTTPBearer": []
           }
         ]
-      },
-      "delete": {
-        "tags": [
-          "threads"
-        ],
-        "description": "Delete a thread and prune dependent session and continuity state.",
-        "operationId": "delete_thread_documentation",
-        "parameters": [
-          {
-            "name": "thread_id",
-            "in": "path",
-            "description": "Owned thread identifier",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Deleted"
-          },
-          "400": {
-            "description": "The database refused the deletion"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread not found"
-          },
-          "422": {
-            "description": "Validation failed"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
       }
     }
   },
@@ -570,6 +529,17 @@
               "null"
             ],
             "format": "int32"
+          },
+          "upcoming": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ThreadUpcomingSummary",
+                "description": "Future unread on-sale issues and their bounded rows (#6659). Absent\nwhen the thread has none; independent of mapping and reading-order state."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -815,6 +785,60 @@
           },
           "updated_at": {
             "type": "string"
+          }
+        }
+      },
+      "ThreadUpcomingIssue": {
+        "type": "object",
+        "description": "One upcoming exact issue shown on its series card.",
+        "required": [
+          "issue_id",
+          "issue_number",
+          "on_sale_date"
+        ],
+        "properties": {
+          "issue_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issue_number": {
+            "type": "string"
+          },
+          "on_sale_date": {
+            "type": "string",
+            "description": "Exact on-sale day (`YYYY-MM-DD`)."
+          }
+        }
+      },
+      "ThreadUpcomingSummary": {
+        "type": "object",
+        "description": "Per-thread upcoming-release summary and its bounded issue rows.",
+        "required": [
+          "issue_count",
+          "next_on_sale_date",
+          "issues",
+          "issue_limit_reached"
+        ],
+        "properties": {
+          "issue_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Every upcoming unread canonical issue in the thread, not just the\nbounded rows below."
+          },
+          "issue_limit_reached": {
+            "type": "boolean",
+            "description": "True when `issue_count` exceeds the returned `issues`."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadUpcomingIssue"
+            },
+            "description": "Bounded rows in series order (position, id)."
+          },
+          "next_on_sale_date": {
+            "type": "string",
+            "description": "Earliest on-sale day across the whole thread (`YYYY-MM-DD`)."
           }
         }
       },

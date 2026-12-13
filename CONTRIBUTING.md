@@ -96,15 +96,16 @@ application runtime to install.
   edits only its family file; `native/roll-service/src/lib.rs`, `native/roll-service/src/routes/mod.rs` and `api/native_api.rs` change
   only for a brand-new family or a non-dispatch ingress exception.
 - Request/response types are Rust `serde`/`utoipa` DTOs. Generated native contracts
-  (`native/contracts/{v2-runtime,same-path-runtime}.openapi.json`) and the merged client
-  contract (`frontend/src/generated/`) are gitignored build outputs: never commit them.
+  (`native/contracts/{v2-runtime,same-path-runtime}.openapi.json`), `frontend/src/generated/openapi.ts`
+  and `frontend/src/generated/nativeV2Client.ts` are gitignored build outputs. The one committed API file is the
+  snapshot `frontend/src/generated/openapi.json`.
 - Database access uses `deadpool-postgres`/`tokio-postgres`; shared pool and SQL
   helpers live in `native/roll-service/src/db.rs`.
 - Add new client resources under `/api/v2/*`. Catalogue the operation in
   `docs/api/route-fragments/*.json`; new routes need no `vercel.json` change
   (one static catch-all forwards every `/api` request to Rust).
-- Regenerate with `node scripts/generate_api_artifacts.mjs` (frontend pnpm hooks do it
-  automatically), then run the Rust tests for the route module you changed.
+- After a DTO or route change, run `pnpm run generate:api-contract` and commit the
+  snapshot, then run the Rust tests for the route module you changed.
 
 ### Route fragments and static Vercel routing
 

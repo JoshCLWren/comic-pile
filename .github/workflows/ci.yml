@@ -112,11 +112,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      # The Rust runtime contracts and the frontend schema/types/client are
-      # build outputs, never committed (owner rule: parallel PRs must not share
-      # generated files). This is the single producer; every frontend job and
-      # the Docker image build download them from the artifact below. A failing
-      # generator fails this required job.
+      # #6751: the one committed API file is the snapshot
+      # frontend/src/generated/openapi.json. This job is its exact-head drift
+      # guard: it regenerates the snapshot from Rust into a temporary directory
+      # and fails unless the committed file matches. Frontend jobs render the
+      # TypeScript types and client from the snapshot with Node only, so they
+      # download no API files.
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2.9.3
@@ -124,12 +125,29 @@ jobs:
           workspaces: native/roll-service -> target
           shared-key: rust-api-contracts
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Enable repository pnpm version
-        run: corepack enable
-      - name: Generate API contracts, OpenAPI schema, TypeScript types and native client
+      - name: Exact-head API snapshot drift guard
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
-        run: node scripts/generate_api_artifacts.mjs
+        run: node scripts/generate_api_artifacts.mjs --check-contract
+      - name: Drift guard rejects an intentionally stale snapshot
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
+        run: |
+          set -euo pipefail
+          snapshot=frontend/src/generated/openapi.json
+          cp "$snapshot" "$RUNNER_TEMP/openapi.json"
+          printf '\n' >> "$snapshot"
+          if node scripts/generate_api_artifacts.mjs --check-contract > "$RUNNER_TEMP/drift.log" 2>&1; then
+            echo "::error::the drift guard accepted a stale snapshot"
+            exit 1
+          fi
+          grep -Fx 'pnpm run generate:api-contract' "$RUNNER_TEMP/drift.log"
+          cp "$RUNNER_TEMP/openapi.json" "$snapshot"
+          git diff --exit-code -- "$snapshot"
+      - name: Generate the Rust contracts the route checks read
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
+        run: node scripts/generate_api_artifacts.mjs --contracts
 
       - name: Validate static Vercel routing contract
         env:
@@ -139,17 +157,11 @@ jobs:
           node scripts/check_static_vercel_routing.mjs
           node --test scripts/check_static_vercel_routing.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_ui_audit_ingress.test.mjs scripts/vercel_builds.test.mjs
 
-      - name: Publish static ingress config and generated API files for frontend jobs
+      - name: Publish static ingress config for frontend jobs
         uses: actions/upload-artifact@v7
         with:
           name: static-ingress-${{ github.sha }}
-          path: |
-            vercel.json
-            native/contracts/v2-runtime.openapi.json
-            native/contracts/same-path-runtime.openapi.json
-            frontend/src/generated/openapi.json
-            frontend/src/generated/openapi.ts
-            frontend/src/generated/nativeV2Client.ts
+          path: vercel.json
           if-no-files-found: error
           retention-days: 1
 
@@ -231,7 +243,10 @@ jobs:
       - name: Final legacy route guard (inner router, ingress, fragments and redirects)
         run: node scripts/check_final_legacy_route_guard.mjs
       # generate_openapi_types tests need the generated contracts and run in
-      # rust-ingress.
+      # rust-ingress. The API artifact pipeline tests use a fake cargo and
+      # generator, so they run here with Node only (#6751).
+      - name: Test the API snapshot pipeline and drift guard
+        run: node --test scripts/generate_api_artifacts.test.mjs
       - name: Test standalone prebuilt deployment guard
         run: node --test scripts/check_vercel_prebuilt.test.mjs
       - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
@@ -254,7 +269,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download generated API files (gitignored build outputs)
+      - name: Download resolved ingress (vercel.json)
         uses: actions/download-artifact@v8
         with:
           name: static-ingress-${{ github.sha }}
@@ -302,7 +317,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Download generated API files (gitignored build outputs)
+      - name: Download resolved ingress (vercel.json)
         uses: actions/download-artifact@v8
         with:
           name: static-ingress-${{ github.sha }}
@@ -332,7 +347,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download generated API files (gitignored build outputs)
+      - name: Download resolved ingress (vercel.json)
         uses: actions/download-artifact@v8
         with:
           name: static-ingress-${{ github.sha }}
@@ -341,6 +356,13 @@ jobs:
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         uses: ./.github/actions/fork-ci-toolchain
+
+      - name: Assert Node-only toolchain (no cargo or rustc on PATH)
+        run: |
+          if command -v cargo || command -v rustc; then
+            echo "::error::frontend jobs must build without Rust (#6751)"
+            exit 1
+          fi
 
       - name: Restore frontend toolchain from CI image
         run: |
@@ -361,9 +383,9 @@ jobs:
       - name: Report unused production frontend files and exports
         run: pnpm --filter frontend exec knip --production --include files,exports --no-exit-code
 
-      # Typecheck runs against freshly generated types (the pretypecheck hook
-      # regenerates the schema, types and client from the contracts produced by
-      # rust-ingress), so an API change that breaks a caller fails here.
+      # Typecheck runs against types the pretypecheck hook renders from the
+      # committed snapshot with Node only; rust-ingress proves the snapshot
+      # matches Rust, so an API change that breaks a caller fails here.
       - name: Run frontend typecheck
         run: pnpm --filter frontend run typecheck
 
@@ -540,12 +562,25 @@ jobs:
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         uses: ./.github/actions/fork-ci-toolchain
 
+      - name: Assert Node-only toolchain (no cargo or rustc on PATH)
+        run: |
+          if command -v cargo || command -v rustc; then
+            echo "::error::frontend jobs must build without Rust (#6751)"
+            exit 1
+          fi
+
       - name: Restore frontend toolchain from CI image
         run: |
           mkdir -p static
           rm -rf frontend/node_modules static/react
           cp -a /opt/ci-assets/static/react static/react
           pnpm install --frozen-lockfile
+
+      # The vitest shards invoke vitest directly, so the pnpm pretest hook does
+      # not run; render openapi.ts and nativeV2Client.ts from the committed
+      # snapshot here (Node only) before the tests import them.
+      - name: Render generated API artifacts from the snapshot
+        run: pnpm --filter frontend run ensure:api-types
 
       - name: Run vitest shard
         run: >-
@@ -587,6 +622,13 @@ jobs:
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         uses: ./.github/actions/fork-ci-toolchain
+
+      - name: Assert Node-only toolchain (no cargo or rustc on PATH)
+        run: |
+          if command -v cargo || command -v rustc; then
+            echo "::error::frontend jobs must build without Rust (#6751)"
+            exit 1
+          fi
 
       - name: Restore frontend toolchain from CI image
         run: |

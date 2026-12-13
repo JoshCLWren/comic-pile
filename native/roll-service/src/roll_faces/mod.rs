@@ -26,6 +26,8 @@
 //!
 //! Runtime callers use [`SystemFaceRng`]; tests script a [`FaceRng`].
 
+pub mod plan;
+
 /// One exact comic on the die.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ComicPair {

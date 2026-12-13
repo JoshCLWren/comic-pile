@@ -41,7 +41,6 @@ vi.mock('../components/PositionMenu', () => ({
     onMoveToFront,
     onMoveToBack,
     onEdit,
-    onDelete,
     onSnooze,
     snoozeLabel,
     snoozeDisabled,
@@ -50,7 +49,6 @@ vi.mock('../components/PositionMenu', () => ({
     onMoveToFront: () => void
     onMoveToBack: () => void
     onEdit: () => void
-    onDelete: () => void
     onSnooze?: (thread: ThreadListItem) => void
     snoozeLabel?: string
     snoozeDisabled?: boolean
@@ -78,9 +76,6 @@ vi.mock('../components/PositionMenu', () => ({
       )}
       <button type="button" data-testid="mock-position-dependencies" onClick={onDependencies}>
         Dependencies
-      </button>
-      <button type="button" data-testid="mock-position-delete" onClick={onDelete}>
-        Delete
       </button>
     </div>
   ),
@@ -178,5 +173,24 @@ describe('QueueThreadCard maintenance rows', () => {
       expect(screen.queryByRole('button', { name: 'Retry cover' })).not.toBeInTheDocument(),
     )
     expect(screen.getByText(/provider has no usable cover/)).toBeInTheDocument()
+  })
+
+  it('shows the upcoming date separately from missing mapping', () => {
+    const thread = createMockThread({
+      title: 'Absolute Batman: Beyond Ark M',
+      upcoming: {
+        issue_count: 1,
+        next_on_sale_date: '2026-12-16',
+        issues: [{ issue_id: 7, issue_number: '1', on_sale_date: '2026-12-16' }],
+        issue_limit_reached: false,
+      },
+    })
+    renderCard(thread)
+
+    expect(screen.getByTestId('queue-upcoming-summary')).toBeInTheDocument()
+    expect(screen.getByText('next Dec 16')).toBeVisible()
+    expect(screen.getByText('1 upcoming issue')).toBeVisible()
+    // Mapping absence keeps its own independent indicator.
+    expect(screen.getByTestId('series-unmapped')).toBeVisible()
   })
 })

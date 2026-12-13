@@ -128,6 +128,10 @@ pub struct Blocker {
     pub origin: Option<String>,
     #[serde(default)]
     pub provenance: Vec<String>,
+    /// Exact reader-entered on-sale day (`YYYY-MM-DD`) when this blocker is a
+    /// future-release gate. Present only for `kind == "release_date"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
 }
 
 /// An active Thread's derived frontier and every applicable restriction.
@@ -589,9 +593,48 @@ pub struct FrontierBlockers {
     pub issue_id: i32,
     pub queue_position: i32,
     pub unsatisfied: Vec<ConstraintEdge>,
+    /// Future on-sale date (`YYYY-MM-DD`) blocking this frontier on the local
+    /// release day. Unknown dates are `None` and preserve legacy behavior.
+    pub release_date: Option<String>,
 }
 
 pub use crate::pool_reason::{pool_reason, PoolReason};
+
+/// Documented release-day timezone policy: on-sale dates are date-only and are
+/// compared against the reader's local day in this timezone. America/Chicago is
+/// the existing owner/session convention; we never unlock on UTC midnight.
+pub const DEFAULT_RELEASE_TIMEZONE: &str = "America/Chicago";
+
+/// True when a reader-entered on-sale date is known and still in the future on
+/// the local release day. Unknown/unparseable dates preserve legacy behavior.
+pub(crate) fn is_future_release(
+    on_sale_date: Option<&str>,
+    as_of_date: Option<chrono::NaiveDate>,
+) -> bool {
+    let Some(raw) = on_sale_date else {
+        return false;
+    };
+    let Ok(on_sale) = chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d") else {
+        return false;
+    };
+    let Some(today) = as_of_date else {
+        return false;
+    };
+    on_sale > today
+}
+
+pub(crate) fn release_date_blocker(on_sale_date: &str) -> Blocker {
+    Blocker {
+        kind: "release_date".to_string(),
+        list_id: None,
+        waiting_on_issue_ids: vec![],
+        prerequisite_id: None,
+        gate_issue_id: None,
+        origin: None,
+        provenance: vec![],
+        release_date: Some(on_sale_date.to_string()),
+    }
+}
 
 /// One concrete cycle, with the edges that close it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1097,7 +1140,7 @@ impl ValidatedReadingInputs {
         Ok(self
             .frontier_blockers()?
             .into_iter()
-            .filter(|frontier| frontier.unsatisfied.is_empty())
+            .filter(|frontier| frontier.unsatisfied.is_empty() && frontier.release_date.is_none())
             .map(|frontier| EligibleFrontier {
                 thread_id: frontier.thread_id,
                 issue_id: frontier.issue_id,
@@ -1114,6 +1157,14 @@ impl ValidatedReadingInputs {
     pub fn frontier_blockers(&self) -> Result<Vec<FrontierBlockers>, ValidationError> {
         let edges = self.unsatisfied_edges()?;
         let excluded = &self.inputs.excluded_issue_ids;
+        let as_of_date = self.inputs.as_of_date;
+        let on_sale_by_issue: HashMap<i32, Option<String>> = self
+            .inputs
+            .core
+            .issues
+            .iter()
+            .map(|issue| (issue.id, issue.on_sale_date.clone()))
+            .collect();
         let mut next_unread: BTreeMap<i32, (i32, i32)> = BTreeMap::new();
         for issue in &self.inputs.core.issues {
             if issue.status != "unread"
@@ -1155,11 +1206,18 @@ impl ValidatedReadingInputs {
                     .filter(|edge| edge.target_issue_id == *issue_id)
                     .cloned()
                     .collect();
+                let on_sale = on_sale_by_issue
+                    .get(issue_id)
+                    .and_then(|date| date.as_deref());
+                let release_date = is_future_release(on_sale, as_of_date)
+                    .then(|| on_sale.unwrap_or_default().to_string())
+                    .filter(|date| !date.is_empty());
                 Some(FrontierBlockers {
                     thread_id: stored.thread_id,
                     issue_id: *issue_id,
                     queue_position: stored.queue_position,
                     unsatisfied,
+                    release_date,
                 })
             })
             .collect();
@@ -1192,6 +1250,7 @@ mod tests {
                         position: 1,
                         status: "read".into(),
                         issue_number: "1".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 13,
@@ -1199,6 +1258,7 @@ mod tests {
                         position: 2,
                         status: "unread".into(),
                         issue_number: "2".into(),
+                        on_sale_date: None,
                     },
                 ],
                 stored: vec![],
@@ -1210,6 +1270,7 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+            as_of_date: None,
         }
     }
     #[test]
@@ -1229,6 +1290,7 @@ mod tests {
                 position: 1,
                 status: "unread".into(),
                 issue_number: "1".into(),
+                on_sale_date: None,
             });
             source.core.stored.extend([
                 StoredThreadEligibility {
@@ -1466,6 +1528,7 @@ mod tests {
                     position: 1,
                     status: issue_status.into(),
                     issue_number: "1".into(),
+                    on_sale_date: None,
                 }],
                 stored: vec![StoredThreadEligibility {
                     thread_id: 8,
@@ -1481,6 +1544,7 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+            as_of_date: None,
         };
         if excluded {
             source.excluded_issue_ids.insert(13);
@@ -1540,6 +1604,7 @@ mod tests {
             position: 1,
             status: "unread".into(),
             issue_number: "1".into(),
+            on_sale_date: None,
         });
         blocked.core.stored.push(StoredThreadEligibility {
             thread_id: 9,
@@ -1579,6 +1644,7 @@ mod tests {
                         position: 1,
                         status: "unread".into(),
                         issue_number: "130".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 12,
@@ -1586,6 +1652,7 @@ mod tests {
                         position: 2,
                         status: "unread".into(),
                         issue_number: "139".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 13,
@@ -1593,6 +1660,7 @@ mod tests {
                         position: 3,
                         status: "unread".into(),
                         issue_number: "140".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 14,
@@ -1600,6 +1668,7 @@ mod tests {
                         position: 4,
                         status: "unread".into(),
                         issue_number: "142".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 21,
@@ -1607,6 +1676,7 @@ mod tests {
                         position: 1,
                         status: "unread".into(),
                         issue_number: "1".into(),
+                        on_sale_date: None,
                     },
                 ],
                 stored: vec![
@@ -1648,6 +1718,7 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+            as_of_date: None,
         }
     }
 
@@ -1678,6 +1749,7 @@ mod tests {
                         position: 1,
                         status: "unread".into(),
                         issue_number: "1".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 102,
@@ -1685,6 +1757,7 @@ mod tests {
                         position: 2,
                         status: "unread".into(),
                         issue_number: "2".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 201,
@@ -1692,6 +1765,7 @@ mod tests {
                         position: 1,
                         status: "unread".into(),
                         issue_number: "1".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 202,
@@ -1699,6 +1773,7 @@ mod tests {
                         position: 2,
                         status: "unread".into(),
                         issue_number: "2".into(),
+                        on_sale_date: None,
                     },
                     ReadingIssue {
                         id: 301,
@@ -1706,6 +1781,7 @@ mod tests {
                         position: 1,
                         status: "unread".into(),
                         issue_number: "1".into(),
+                        on_sale_date: None,
                     },
                 ],
                 stored: vec![
@@ -1773,6 +1849,7 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+            as_of_date: None,
         }
     }
 
@@ -1847,6 +1924,7 @@ mod tests {
                         position: id,
                         status: if read.contains(&id) { "read" } else { "unread" }.into(),
                         issue_number: id.to_string(),
+                        on_sale_date: None,
                     })
                     .collect(),
                 stored: vec![StoredThreadEligibility {
@@ -1876,6 +1954,7 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+            as_of_date: None,
         }
     }
 
@@ -1976,6 +2055,7 @@ mod tests {
             position: 3,
             status: "unread".into(),
             issue_number: "3".into(),
+            on_sale_date: None,
         });
         source.core.issues.push(ReadingIssue {
             id: 15,
@@ -1983,6 +2063,7 @@ mod tests {
             position: 4,
             status: "unread".into(),
             issue_number: "4".into(),
+            on_sale_date: None,
         });
         source.core.stored = vec![StoredThreadEligibility {
             thread_id: 8,
@@ -2024,187 +2105,8 @@ mod tests {
             vec![13]
         );
     }
-
-    #[test]
-    fn loose_list_after_previous_named_handoff_issue_4199() {
-        // Issue #4199: loose multi-series list. Independent titles advance,
-        // but an entry with after_previous waits for the immediately preceding
-        // included entry. Here: Ultimate Black Panther #19 (bp19) before
-        // Ultimate Spider-Man #20 (sm20). Other loose-list series not stalled.
-        //
-        // Threads: USM (thread 1), UBP (thread 2), UXM (thread 3, independent)
-        // USM:  #19 read (sm19), #20 unread (sm20, after_previous behind bp19)
-        // UBP:  #11 unread (bp11), #19 unread (bp19)
-        // UXM:  #5  unread (xm5) - independent, gate none
-        let source = OptionInputs {
-            core: CoreReadingInputs {
-                threads: vec![
-                    ReadingThread {
-                        id: 1,
-                        status: "active".into(),
-                        title: "Ultimate Spider-Man".into(),
-                    },
-                    ReadingThread {
-                        id: 2,
-                        status: "active".into(),
-                        title: "Ultimate Black Panther".into(),
-                    },
-                    ReadingThread {
-                        id: 3,
-                        status: "active".into(),
-                        title: "Ultimate X-Men".into(),
-                    },
-                ],
-                issues: vec![
-                    ReadingIssue {
-                        id: 101,
-                        thread_id: 1,
-                        position: 19,
-                        status: "read".into(),
-                        issue_number: "19".into(),
-                    },
-                    ReadingIssue {
-                        id: 102,
-                        thread_id: 1,
-                        position: 20,
-                        status: "unread".into(),
-                        issue_number: "20".into(),
-                    },
-                    ReadingIssue {
-                        id: 201,
-                        thread_id: 2,
-                        position: 11,
-                        status: "unread".into(),
-                        issue_number: "11".into(),
-                    },
-                    ReadingIssue {
-                        id: 219,
-                        thread_id: 2,
-                        position: 19,
-                        status: "unread".into(),
-                        issue_number: "19".into(),
-                    },
-                    ReadingIssue {
-                        id: 301,
-                        thread_id: 3,
-                        position: 5,
-                        status: "unread".into(),
-                        issue_number: "5".into(),
-                    },
-                ],
-                stored: vec![
-                    StoredThreadEligibility {
-                        thread_id: 1,
-                        next_issue_id: None,
-                        is_blocked: false,
-                        queue_position: 1,
-                    },
-                    StoredThreadEligibility {
-                        thread_id: 2,
-                        next_issue_id: None,
-                        is_blocked: false,
-                        queue_position: 2,
-                    },
-                    StoredThreadEligibility {
-                        thread_id: 3,
-                        next_issue_id: None,
-                        is_blocked: false,
-                        queue_position: 3,
-                    },
-                ],
-            },
-            thread_volumes: BTreeMap::new(),
-            lists: vec![ReadingList {
-                list_id: 1000008,
-                mode: "loose".into(),
-                name: "Ultimate Universe".into(),
-                entries: vec![
-                    ReadingEntry {
-                        issue_id: 101,
-                        gate: "none".into(),
-                        skipped: false,
-                    }, // SM #19 read
-                    ReadingEntry {
-                        issue_id: 201,
-                        gate: "none".into(),
-                        skipped: false,
-                    }, // BP #11
-                    ReadingEntry {
-                        issue_id: 219,
-                        gate: "none".into(),
-                        skipped: false,
-                    }, // BP #19
-                    ReadingEntry {
-                        issue_id: 102,
-                        gate: "after_previous".into(),
-                        skipped: false,
-                    }, // SM #20 waits for BP #19
-                    ReadingEntry {
-                        issue_id: 301,
-                        gate: "none".into(),
-                        skipped: false,
-                    }, // UXM #5 independent
-                ],
-                overlap_decisions: vec![],
-            }],
-            prerequisites: vec![],
-            excluded_issue_ids: BTreeSet::new(),
-            unresolved: vec![],
-            roll_tag_filter: None,
-            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
-        };
-
-        // Before BP #19 is read: SM #20 blocked by after_previous on BP #19.
-        // BP #19 itself is behind BP #11 by natural series order, so BP #11 is
-        // the BP frontier; BP #11 remains eligible/snoozable (not stalled).
-        let contained =
-            ValidatedReadingInputs::contained(source.clone(), &BTreeMap::new()).unwrap();
-        assert!(contained.graph_problem().is_none());
-        let frontiers: Vec<i32> = contained
-            .eligible_frontiers()
-            .unwrap()
-            .into_iter()
-            .map(|f| f.issue_id)
-            .collect();
-        assert!(
-            frontiers.contains(&201),
-            "BP #11 should be eligible/snoozable: {frontiers:?}"
-        );
-        assert!(
-            !frontiers.contains(&219),
-            "BP #19 blocked by natural order behind BP #11: {frontiers:?}"
-        );
-        assert!(
-            frontiers.contains(&301),
-            "UXM #5 should be eligible (independent loose-list series): {frontiers:?}"
-        );
-        assert!(
-            !frontiers.contains(&102),
-            "SM #20 must NOT be rollable before BP #19 read: {frontiers:?}"
-        );
-
-        // After BP #11 and BP #19 are read in natural order: SM #20 becomes eligible.
-        let mut after = source;
-        for id in [201, 219] {
-            if let Some(issue) = after.core.issues.iter_mut().find(|i| i.id == id) {
-                issue.status = "read".into();
-            }
-        }
-        let contained_after = ValidatedReadingInputs::contained(after, &BTreeMap::new()).unwrap();
-        assert!(contained_after.graph_problem().is_none());
-        let frontiers_after: Vec<i32> = contained_after
-            .eligible_frontiers()
-            .unwrap()
-            .into_iter()
-            .map(|f| f.issue_id)
-            .collect();
-        assert!(
-            frontiers_after.contains(&102),
-            "SM #20 should be eligible after BP #19 read: {frontiers_after:?}"
-        );
-        assert!(
-            frontiers_after.contains(&301),
-            "UXM #5 still eligible: {frontiers_after:?}"
-        );
-    }
 }
+#[cfg(test)]
+mod after_previous_tests;
+#[cfg(test)]
+mod release_gate_tests;
