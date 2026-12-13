@@ -42,8 +42,8 @@ fn blocker(kind: &str, list_id: i32, waiting: Vec<i32>, gate: Option<i32>) -> Bl
         prerequisite_id: None,
         origin: None,
         provenance: Vec::new(),
+        release_date: None,
     }
-    release_date: None,
 }
 
 #[allow(clippy::too_many_arguments)]

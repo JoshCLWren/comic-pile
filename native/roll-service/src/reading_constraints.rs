@@ -1266,8 +1266,8 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
-        }
             as_of_date: None,
+        }
     }
     #[test]
     fn reading_frontier_uses_live_graph_and_next_unread_not_stale_stored_flags() {
@@ -1287,7 +1287,6 @@ mod tests {
                 status: "unread".into(),
                 issue_number: "1".into(),
                 on_sale_date: None,
-                                    on_sale_date: None,
                 });
             source.core.stored.extend([
                 StoredThreadEligibility {
@@ -1522,7 +1521,6 @@ mod tests {
                     status: issue_status.into(),
                     issue_number: "1".into(),
                     on_sale_date: None,
-                                    on_sale_date: None,
                 }],
                 stored: vec![StoredThreadEligibility {
                     thread_id: 8,
@@ -1543,7 +1541,6 @@ mod tests {
             source.excluded_issue_ids.insert(13);
         }
         source
-            as_of_date: None,
     }
 
     fn reason(source: OptionInputs) -> PoolReason {
@@ -1599,7 +1596,6 @@ mod tests {
             status: "unread".into(),
             issue_number: "1".into(),
             on_sale_date: None,
-                                    on_sale_date: None,
                 });
         blocked.core.stored.push(StoredThreadEligibility {
             thread_id: 9,
@@ -1640,7 +1636,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "130".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 12,
@@ -1649,7 +1644,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "139".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 13,
@@ -1658,7 +1652,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "140".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 14,
@@ -1667,7 +1660,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "142".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 21,
@@ -1676,7 +1668,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "1".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                 ],
                 stored: vec![
@@ -1718,8 +1709,8 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
-        }
             as_of_date: None,
+        }
     }
 
     fn muse_inputs() -> OptionInputs {
@@ -1750,7 +1741,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "1".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 102,
@@ -1759,7 +1749,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "2".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 201,
@@ -1768,7 +1757,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "1".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 202,
@@ -1777,7 +1765,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "2".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 301,
@@ -1786,7 +1773,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "1".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                 ],
                 stored: vec![
@@ -1854,8 +1840,8 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
-        }
             as_of_date: None,
+        }
     }
 
     #[test]
@@ -1930,7 +1916,6 @@ mod tests {
                         status: if read.contains(&id) { "read" } else { "unread" }.into(),
                         issue_number: id.to_string(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 })
                     .collect(),
                 stored: vec![StoredThreadEligibility {
@@ -1960,8 +1945,8 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
-        }
             as_of_date: None,
+        }
     }
 
     #[test]
@@ -2062,7 +2047,6 @@ mod tests {
             status: "unread".into(),
             issue_number: "3".into(),
             on_sale_date: None,
-                                    on_sale_date: None,
                 });
         source.core.issues.push(ReadingIssue {
             id: 15,
@@ -2071,7 +2055,6 @@ mod tests {
             status: "unread".into(),
             issue_number: "4".into(),
             on_sale_date: None,
-                                    on_sale_date: None,
                 });
         source.core.stored = vec![StoredThreadEligibility {
             thread_id: 8,
@@ -2152,7 +2135,6 @@ mod tests {
                         status: "read".into(),
                         issue_number: "19".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 102,
@@ -2161,7 +2143,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "20".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 201,
@@ -2170,7 +2151,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "11".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 219,
@@ -2179,7 +2159,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "19".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 301,
@@ -2188,7 +2167,6 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "5".into(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                 ],
                 stored: vec![

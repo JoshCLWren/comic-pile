@@ -346,7 +346,6 @@ mod tests {
                         status: "read".to_string(),
                         issue_number: "1".to_string(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 11,
@@ -355,7 +354,6 @@ mod tests {
                         status: "unread".to_string(),
                         issue_number: "2".to_string(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                     ReadingIssue {
                         id: 20,
@@ -364,7 +362,6 @@ mod tests {
                         status: "unread".to_string(),
                         issue_number: "1".to_string(),
                         on_sale_date: None,
-                                    on_sale_date: None,
                 },
                 ],
                 stored: vec![
@@ -387,8 +384,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             ..Default::default()
-        }
             as_of_date: None,
+        }
     }
 
     #[test]
@@ -444,7 +441,6 @@ mod tests {
             status: "read".into(),
             issue_number: "30".into(),
             on_sale_date: None,
-                                    on_sale_date: None,
                 });
         inputs.core.threads.push(ReadingThread {
             id: 3,
@@ -458,7 +454,6 @@ mod tests {
             status: "unread".into(),
             issue_number: "1".into(),
             on_sale_date: None,
-                                    on_sale_date: None,
                 });
         inputs.core.stored.push(StoredThreadEligibility {
             thread_id: 3,
@@ -478,7 +473,6 @@ mod tests {
             status: "read".into(),
             issue_number: "27".into(),
             on_sale_date: None,
-                                    on_sale_date: None,
                 });
         inputs.core.stored.push(StoredThreadEligibility {
             thread_id: 4,
@@ -582,7 +576,6 @@ mod tests {
                 status: "unread".into(),
                 issue_number: "3".into(),
                 on_sale_date: None,
-                                    on_sale_date: None,
                 },
             ReadingIssue {
                 id: 30,
@@ -591,7 +584,6 @@ mod tests {
                 status: "unread".into(),
                 issue_number: "1".into(),
                 on_sale_date: None,
-                                    on_sale_date: None,
                 },
             ReadingIssue {
                 id: 40,
@@ -600,7 +592,6 @@ mod tests {
                 status: "unread".into(),
                 issue_number: "5".into(),
                 on_sale_date: None,
-                                    on_sale_date: None,
                 },
             ReadingIssue {
                 id: 50,
@@ -609,7 +600,6 @@ mod tests {
                 status: "read".into(),
                 issue_number: "8".into(),
                 on_sale_date: None,
-                                    on_sale_date: None,
                 },
         ]);
         inputs.core.stored[1].queue_position = 320;
@@ -745,7 +735,6 @@ mod tests {
             status: "read".into(),
             issue_number: "milestone".into(),
             on_sale_date: None,
-                                    on_sale_date: None,
                 });
         inputs.core.stored.push(StoredThreadEligibility {
             thread_id: 3,
@@ -800,7 +789,6 @@ mod tests {
             status: "unread".to_string(),
             issue_number: "1".to_string(),
             on_sale_date: None,
-                                    on_sale_date: None,
                 });
         inputs.core.stored.push(StoredThreadEligibility {
             thread_id: 3,
