@@ -8,7 +8,10 @@
     "^/api/v2/roll/dismiss-pending$",
     "^/api/v2/roll/switch-prerequisite$",
     "^/api/v2/roll/tagFilters$",
-    "^/api/v2/roll/bootstrap$"
+    "^/api/v2/roll/bootstrap$",
+    "^/api/v2/roll/die-state$",
+    "^/api/v2/roll/eligible-issue-ids$",
+    "^/api/v2/roll/offer$"
   ],
   "defaults": {
     "runtime": "native-rust",
@@ -81,6 +84,39 @@
       "status": "transitional",
       "owning_issue": 4299,
       "consumers": []
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/roll/die-state",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/roll/die-state$",
+      "owning_issue": 4595,
+      "consumers": [
+        "frontend/src/services/rollResourcesApi.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/roll/eligible-issue-ids",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/roll/eligible-issue-ids$",
+      "owning_issue": 4595,
+      "consumers": [
+        "frontend/src/services/rollResourcesApi.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/roll/offer",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/roll/offer$",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-roll.ts"
+      ]
     }
   ],
   "vercel_generation": {
