@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { getVisibleViewportSize } from '../utils/responsive'
 
 interface FloatingPosition {
   left: number
@@ -37,8 +38,7 @@ export function clampFloatingPosition(
   width: number,
   height: number,
 ): FloatingPosition {
-  const viewportWidth = window.visualViewport?.width ?? window.innerWidth
-  const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+  const { width: viewportWidth, height: viewportHeight } = getVisibleViewportSize()
   const maxLeft = Math.max(FLOATING_MARGIN, viewportWidth - width - FLOATING_MARGIN)
   const maxTop = Math.max(FLOATING_MARGIN, viewportHeight - height - FLOATING_MARGIN)
   return {
