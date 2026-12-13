@@ -70,7 +70,7 @@ const UNMAPPED_STATES = new Set(['unmapped', 'candidate', 'provisional'])
 export const RECOVERY_LABELS: Readonly<Record<RecoveryKind, string>> = {
   'review-reading-order': 'Review reading order',
   'map-exact-issue': 'Map exact issue',
-  'fix-number-alias': 'Fix number alias',
+  'fix-number-alias': 'Compare issue numbers',
   'resolve-duplicate': 'Resolve duplicate',
   'undo-bulk-action': 'Undo last bulk action',
   'edit-blocked-prerequisite': 'Edit blocked prerequisite',
