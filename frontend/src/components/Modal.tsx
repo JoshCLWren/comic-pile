@@ -287,7 +287,6 @@ export default function Modal({
     const rect = panel.getBoundingClientRect()
     const width = rect.width || panel.offsetWidth
     const height = rect.height || panel.offsetHeight
-    console.log('floating-layout', { isOpen, isFloating, isDesktop, rect: { left: rect.left, top: rect.top, width, height } })
     if (!width || !height) return
     setFloatingPosition((current) => {
       const base = current ?? { left: rect.left, top: rect.top }
@@ -296,7 +295,7 @@ export default function Modal({
         ? current
         : clamped
     })
-  }, [floatingPosition, isDesktop, isFloating, isOpen])
+  }, [floatingPosition, isDesktop, isFloating, isOpen, overlayElement])
 
   // The media query hook only rerenders at the md boundary; a resize inside the
   // desktop band, a software keyboard, or a taller error/receipt body still has
@@ -324,7 +323,7 @@ export default function Modal({
       window.visualViewport?.removeEventListener('resize', clampToViewport)
       observer?.disconnect()
     }
-  }, [isDesktop, isFloating, isOpen])
+  }, [isDesktop, isFloating, isOpen, overlayElement])
 
   const moveFloatingPanel = (left: number, top: number) => {
     const panel = modalRef.current
