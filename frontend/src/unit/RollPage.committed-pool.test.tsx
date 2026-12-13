@@ -4,7 +4,7 @@
  * pool, using the issue's deterministic example: ordered series 1-12, series 1
  * passed by Roll Again (so it is in the browser snooze cookie).
  *
- * The server builds bootstrap `roll_pool` and the scoped eligible ids from the
+ * The server builds the scoped eligible ids from the
  * same committed die and cookie; the page must render exactly that window,
  * including replenished faces, never a preview of the next reroll or a d6
  * fallback when a scoped read fails after a successful write.
