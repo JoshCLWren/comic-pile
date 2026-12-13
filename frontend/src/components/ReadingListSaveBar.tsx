@@ -65,7 +65,7 @@ export default function ReadingListSaveBar({
       role="region"
       aria-label="Reading List save actions"
       data-testid="reading-list-save-bar"
-      data-save-state={saving ? 'saving' : saveError ? 'failed' : dirty ? 'dirty' : 'saved'}
+      data-save-state={saving ? 'saving' : needsConfirmation ? 'confirming' : saveError ? 'failed' : dirty ? 'dirty' : 'saved'}
       className="fixed inset-x-0 bottom-[calc(var(--mobile-nav-height)+env(safe-area-inset-bottom))] z-30 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 shadow-lg md:bottom-4 md:left-auto md:right-4 md:w-[min(36rem,calc(100vw-2rem))] md:rounded-xl md:border"
     >
       <div className="mx-auto flex max-w-lg flex-wrap items-center gap-x-3 gap-y-2 md:max-w-none">
