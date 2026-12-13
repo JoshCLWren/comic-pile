@@ -4,11 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import { useRate } from '../hooks/useRate'
-import {
-  applyCommittedRollDie,
-  applyRatedThreadCache,
-  invalidateRollResourcesAfterSnooze,
-} from '../query/cacheEffects'
+import { applyRatedThreadCache } from '../query/cacheEffects'
+import { applyCommittedRollDie, invalidateRollResourcesAfterSnooze } from '../query/rollCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import type { CacheEffectsApi, ProtectedRollMutationApi } from '../services/apiTypes'
 import type { RatePayload, RateResponsePayload } from '../types'
