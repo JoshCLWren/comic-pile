@@ -6,12 +6,29 @@ import { useRollEligibleIssueIds } from '../hooks/useRollResources'
 import { rollResourcesApi, type EligibleIssueIdsResponse, type RollResourcesApi } from '../services/rollResourcesApi'
 
 function eligible(threadIds: number[]): EligibleIssueIdsResponse {
+  const issueIds = threadIds.map((id) => id * 10)
+  const faces: EligibleIssueIdsResponse['face_plan']['faces'] = threadIds.map((threadId, index) => ({
+    number: index + 1,
+    kind: 'comic' as const,
+    thread_id: threadId,
+    issue_id: issueIds[index],
+  }))
+  if (threadIds.length >= 2) {
+    for (let number = threadIds.length + 1; number <= 6; number += 1) faces.push({ number, kind: 'roll_again' })
+  }
   return {
     die: 6,
     graph_status: 'ok',
     pool_reason: 'ready',
     thread_ids: threadIds,
-    issue_ids: threadIds.map((id) => id * 10),
+    issue_ids: issueIds,
+    face_plan: {
+      die: 6,
+      comic_count: threadIds.length,
+      requires_roll: threadIds.length >= 2,
+      resolving_faces: threadIds.map((_, index) => index + 1),
+      faces,
+    },
   }
 }
 
