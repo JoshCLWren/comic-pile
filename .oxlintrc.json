@@ -237,6 +237,7 @@
       // is reconciled with main separately so every batch PR does not conflict.
       "excludeFiles": [
         "frontend/src/unit/AnalyticsRoute.test.tsx",
+        "frontend/src/unit/ComicPillar.coverRepair.test.tsx",
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
         "frontend/src/unit/RollDiceButton.caption.test.tsx"
       ]
