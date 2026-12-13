@@ -1,0 +1,51 @@
+/* Ambient cover canvas (#6865): decorative full-bleed tiled cover wall.
+   Root is absolutely positioned inside a positioned parent; the foreground
+   layer owns z-index and remains fully interactive because the whole canvas
+   is pointer-inert. */
+
+.ambient-cover-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--theme-bg-page);
+}
+
+.ambient-cover-canvas__grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  align-content: start;
+  width: max-content;
+}
+
+.ambient-cover-canvas__tile {
+  position: relative;
+  overflow: hidden;
+}
+
+.ambient-cover-canvas__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Theme-aware scrim: heavier behind the central foreground so controls stay
+   readable, thinner at the edges so the wall still reads as artwork. */
+.ambient-cover-canvas__scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      130% 100% at 50% 42%,
+      color-mix(in srgb, var(--theme-bg-page) 88%, transparent) 0%,
+      color-mix(in srgb, var(--theme-bg-page) 58%, transparent) 55%,
+      color-mix(in srgb, var(--theme-bg-page) 24%, transparent) 100%
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--theme-bg-page) 30%, transparent),
+      color-mix(in srgb, var(--theme-bg-page) 30%, transparent)
+    );
+}
