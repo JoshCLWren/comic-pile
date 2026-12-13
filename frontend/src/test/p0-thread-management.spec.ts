@@ -60,7 +60,7 @@ test.describe('THREAD-001: Thread management', () => {
     ).toBeVisible({ timeout: 10000 })
   })
 
-  test('series actions offer Remove from Queue and no Delete Series (#6742)', async ({
+  test('user can delete a thread with confirmation', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -68,21 +68,28 @@ test.describe('THREAD-001: Thread management', () => {
     await waitForQueueReady(page)
 
     await page.getByRole('button', { name: /add series/i }).first().click()
-    await page.locator('#create-thread-title').fill('Keep History Thread')
+    await page.locator('#create-thread-title').fill('Delete Target Thread')
     await page.locator('#create-thread-issues').fill('1-2')
     await page.getByRole('button', { name: /create series/i }).click()
     await expect(
-      page.getByTestId('queue-thread-item').filter({ hasText: 'Keep History Thread' }),
+      page.getByTestId('queue-thread-item').filter({ hasText: 'Delete Target Thread' }),
     ).toBeVisible({ timeout: 10000 })
     await dismissRollNudgeIfPresent(page)
 
-    const threadItem = page.getByTestId('queue-thread-item').filter({ hasText: 'Keep History Thread' })
+    const threadItem = page.getByTestId('queue-thread-item').filter({ hasText: 'Delete Target Thread' })
     await threadItem.locator('button[aria-label="Series actions"]').click()
     const menu = page.getByRole('menu')
     await expect(menu).toBeVisible()
 
-    await expect(menu.getByRole('menuitem', { name: /remove from queue/i })).toBeVisible()
-    await expect(menu.getByRole('menuitem', { name: /delete/i })).toHaveCount(0)
+    await menu.getByRole('menuitem', { name: /delete/i }).click()
+    await expect(page.getByRole('heading', { name: 'Delete Series' })).toBeVisible()
+    await page.getByRole('button', { name: /delete series/i }).click()
+    await expect(page.getByText('Deleted "Delete Target Thread"')).toBeVisible({
+      timeout: 10000,
+    })
+    await expect(
+      page.getByTestId('queue-thread-item').filter({ hasText: 'Delete Target Thread' }),
+    ).toHaveCount(0, { timeout: 10000 })
   })
 
   test('queue displays threads in order after creation', async ({

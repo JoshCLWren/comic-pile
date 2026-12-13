@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../query/queryKeys'
 import { rememberIssueCover } from '../query/cacheEffects'
 import {
@@ -35,12 +35,6 @@ export function useRollEligibleIssueIds(
   return useQuery({
     queryKey: queryKeys.roll.eligibleIssueIds(snoozedThreadIds),
     queryFn: () => api.eligibleIssueIds(snoozedThreadIds),
-    // Snoozing or unsnoozing changes the browser snooze list, so the key moves
-    // to an entry with no data yet. Without the previous read as a placeholder
-    // the Roll page drops back to its full-page loader, which looks like a page
-    // refresh (#6778). The committed-pool projection still ignores this
-    // placeholder until the new read lands, so no stale faces render.
-    placeholderData: keepPreviousData,
   })
 }
 

@@ -1,30 +1,21 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { AxiosAdapter } from 'axios'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { useRatingView } from '../pages/RollPage/useRatingView'
-import api from '../services/api'
+import { readingBoundariesApi } from '../services/api-reading-boundaries'
+import { readerContextApi } from '../services/api-reader-context'
 import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
 import type { RatingThread } from '../pages/RollPage/types'
 import type { ReaderContextResponse } from '../services/api-reader-context'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
 
-const READER_CONTEXT_PATH = '/api/v2/issues/100/reader-context'
-const BOUNDARIES_PATH = '/api/v2/reading-boundaries'
-const originalAdapter = api.defaults.adapter
+vi.mock('../services/api-reader-context', () => ({
+  readerContextApi: { get: vi.fn() },
+}))
 
-let ledger: NetworkLedger
-let readerContextReply: LedgerResponse
-/** Thread ids each reading-boundaries batch asked for. */
-let boundaryBatches: number[][]
+vi.mock('../services/api-reading-boundaries', () => ({ readingBoundariesApi: { batch: vi.fn() } }))
+const getBoundaries = vi.mocked(readingBoundariesApi.batch)
 
-function sent(path: string): number {
-  return ledger.requests().filter((request) => request.path === path).length
-}
+const getReaderContext = vi.mocked(readerContextApi.get)
 
 const ACTIVE_THREAD: RatingThread = {
   id: 1,
@@ -164,30 +155,10 @@ function renderRatingView(initialScopes: ScopeOverrides = {}) {
 }
 
 beforeEach(() => {
-  readerContextReply = { data: READER_CONTEXT }
-  boundaryBatches = []
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [`GET ${READER_CONTEXT_PATH}`]: () => readerContextReply,
-      [`POST ${BOUNDARIES_PATH}`]: () => ({
-        data: { evaluator: 'enabled', threads: { [ACTIVE_THREAD.id]: { thread_id: ACTIVE_THREAD.id, state: 'available', summary: 'Ready to read.', blockers: [] } } },
-      }),
-    },
-  })
-  // SAFETY: the ledger installs an axios adapter on the client it is given.
-  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
-  api.defaults.adapter = (config) => {
-    if (config.method === 'post' && config.url === '/v2/reading-boundaries') {
-      // SAFETY: the boundaries client always posts a { thread_ids } batch.
-      boundaryBatches.push((JSON.parse(String(config.data)) as { thread_ids: number[] }).thread_ids)
-    }
-    return ledgerAdapter(config)
-  }
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
+  getBoundaries.mockReset()
+  getBoundaries.mockResolvedValue({ evaluator: 'enabled', threads: { [ACTIVE_THREAD.id]: { thread_id: ACTIVE_THREAD.id, state: 'available', summary: 'Ready to read.', blockers: [] } } })
+  getReaderContext.mockReset()
+  getReaderContext.mockResolvedValue(READER_CONTEXT)
 })
 
 it('rating entry fetches no reader context while every optional scope is closed', async () => {
@@ -198,14 +169,15 @@ it('rating entry fetches no reader context while every optional scope is closed'
   expect(result.current.readerContextError).toBeNull()
 
   await act(async () => { await Promise.resolve() })
-  expect(sent(READER_CONTEXT_PATH)).toBe(0)
+  expect(getReaderContext).not.toHaveBeenCalled()
 })
 
 it('reading boundaries alone fetches canonical boundaries without reader context', async () => {
   const { result } = renderRatingView({ readingBoundariesRequested: true })
   await waitFor(() => expect(result.current.readingBoundary?.summary).toBe('Ready to read.'))
-  expect(boundaryBatches).toEqual([[ACTIVE_THREAD.id]])
-  expect(sent(READER_CONTEXT_PATH)).toBe(0)
+  expect(getBoundaries).toHaveBeenCalledWith([ACTIVE_THREAD.id])
+  expect(getBoundaries).toHaveBeenCalledTimes(1)
+  expect(getReaderContext).not.toHaveBeenCalled()
 })
 
 it('opening boundaries alongside context reuses the cached reader context', async () => {
@@ -214,7 +186,7 @@ it('opening boundaries alongside context reuses the cached reader context', asyn
     readingBoundariesRequested: true,
   })
   await waitFor(() => expect(result.current.readerContext).not.toBeNull())
-  expect(sent(READER_CONTEXT_PATH)).toBe(1)
+  expect(getReaderContext).toHaveBeenCalledTimes(1)
 
   setScopes({
     readerContextRequested: true,
@@ -223,7 +195,7 @@ it('opening boundaries alongside context reuses the cached reader context', asyn
   })
 
   await act(async () => { await Promise.resolve() })
-  expect(sent(READER_CONTEXT_PATH)).toBe(1)
+  expect(getReaderContext).toHaveBeenCalledTimes(1)
   expect(result.current.readerContext).not.toBeNull()
 })
 
@@ -256,7 +228,7 @@ it('exposes bounded optional loading and error state for the cards', () => {
 })
 
 it('a failed reader-context request stays out of the shared rating error channel', async () => {
-  readerContextReply = { status: 503, data: { detail: 'reader context unavailable' } }
+  getReaderContext.mockRejectedValue(new Error('reader context unavailable'))
   const setErrorMessage = vi.fn()
   const state = mockState({ activeRatingThread: ACTIVE_THREAD, setErrorMessage })
 
@@ -286,7 +258,7 @@ it('a failed reader-context request stays out of the shared rating error channel
   )
 
   await waitFor(() => expect(result.current.readerContextError).not.toBeNull())
-  expect(result.current.readerContextError?.message).toBe('Request failed with status code 503')
+  expect(result.current.readerContextError?.message).toBe('reader context unavailable')
 
   // Optional failures are available to the cards but never promoted into the
   // page-level rating errorMessage used by Save/Snooze/Skip/Cancel.

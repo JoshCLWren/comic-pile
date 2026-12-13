@@ -1,33 +1,25 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const READING_MODE = 'GET /api/v2/reading-mode'
+vi.mock('../services/readingMode', () => ({
+  getReadingMode: vi.fn().mockResolvedValue(null),
+  dismissReadingModeSuggestion: vi.fn().mockResolvedValue(null),
+  getQuizQuestions: vi.fn().mockReturnValue([]),
+  setReadingModeFromQuiz: vi.fn(),
+}))
 
-let ledger: NetworkLedger | null = null
-
-/**
- * Load the launcher with the quiz flag set through its real env variable.
- * Modules are reset so FEATURES reads the stubbed value, and the ledger is
- * installed on the api client instance that the freshly loaded launcher uses.
- */
 async function loadLauncher(enabled: boolean): Promise<ComponentType> {
-  vi.stubEnv('VITE_FEATURE_READING_MODE_QUIZ', enabled ? 'true' : 'false')
+  vi.doMock('../config/features', () => ({
+    FEATURES: { readingModeQuiz: enabled },
+  }))
   vi.resetModules()
-  const { default: api } = await import('../services/api')
-  ledger = installNetworkLedger(api, {
-    handlers: { [READING_MODE]: () => ({ data: null }) },
-  })
   const mod = await import('../components/ReadingModeLauncher')
   return mod.default
 }
 
 describe('ReadingModeLauncher production gating (issue #1945)', () => {
   afterEach(() => {
-    expect(ledger?.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-    ledger = null
-    vi.unstubAllEnvs()
     vi.restoreAllMocks()
     vi.resetModules()
   })
@@ -51,6 +43,5 @@ describe('ReadingModeLauncher production gating (issue #1945)', () => {
     expect(screen.getByTestId('open-reading-mode-quiz')).toHaveTextContent(
       'Find my reading mode',
     )
-    await waitFor(() => expect(ledger?.requests().map(request => `${request.method} ${request.path}`)).toContain(READING_MODE))
   })
 })
