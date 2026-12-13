@@ -640,6 +640,9 @@ pub fn unsnooze_documentation() {}
 pub fn offer_documentation() {}
 
 #[cfg(test)]
+mod face_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
