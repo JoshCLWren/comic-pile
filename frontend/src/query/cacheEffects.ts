@@ -605,59 +605,7 @@ export async function invalidateAfterDependencyChange(
   ])
 }
 
-/**
- * Apply a created custom CBL to the cache and refresh the list view.
- * Mirrors the pattern used in CustomCBLBuilder.tsx create mutation.
- */
-export async function applyCreatedCustomCBL(
-  client: QueryClient,
-  created: CustomCBL,
-): Promise<void> {
-  client.setQueryData(queryKeys.customCBLs.detail(created.id), created)
-  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
-  await invalidateReadingEligibility(client)
-}
 
-/**
- * Apply an updated custom CBL to the cache and refresh the list view.
- * Mirrors the pattern used in CustomCBLBuilder.tsx save mutation.
- */
-export async function applyUpdatedCustomCBL(
-  client: QueryClient,
-  saved: CustomCBL,
-): Promise<void> {
-  client.setQueryData(queryKeys.customCBLs.detail(saved.id), saved)
-  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definitions })
-  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
-  await client.invalidateQueries({
-    queryKey: queryKeys.cblSources.readingListCandidates(saved.id),
-    exact: true,
-  })
-  await invalidateReadingEligibility(client)
-}
-
-/** Cache (or clear with an explicit null) one exact list's replacement Undo token. */
-export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
-  const key = queryKeys.customCBLs.replacementUndo(listId)
-  client.setQueryData(key, snapshot)
-  if (snapshot === null) {
-    // Revalidate so mounted hooks converge on the server's cleared state.
-    void client.invalidateQueries({ queryKey: key, exact: true })
-  }
-}
-
-/**
- * Remove a custom CBL from the cache and refresh the list view.
- * Mirrors the pattern used in CustomCBLBuilder.tsx delete mutation.
- */
-export async function applyDeletedCustomCBL(
-  client: QueryClient,
-  deletedId: number,
-): Promise<void> {
-  client.removeQueries({ queryKey: queryKeys.customCBLs.detail(deletedId), exact: true })
-  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
-  await invalidateReadingEligibility(client)
-}
 
 /**
  * Invalidate all queries affected by session recovery in ResumeRecovery.
@@ -737,32 +685,6 @@ export function optimisticallyReorderIssues(
 }
 
 /**
- * Invalidate crossover group caches after a mutation that changes group
- * membership or metadata (create, rename, delete, addMember, addIssueRange,
- * removeMember). The list query is invalidated so the CrossoversPage refetches
- * the full group list with updated membership counts.
- */
-export async function invalidateAfterCrossoverMutation(
-  client: QueryClient,
-): Promise<void> {
-  await client.invalidateQueries({ queryKey: queryKeys.crossover.all })
-}
-
-/**
- * Refresh the batched crossover-membership lookup for a specific thread set.
- * Used to retry a failed overlap check without invalidating unrelated caches.
- */
-export async function invalidateCrossoverGroupsForThreads(
-  client: QueryClient,
-  threadIds: number[],
-): Promise<void> {
-  if (threadIds.length === 0) return
-  await client.invalidateQueries({
-    queryKey: queryKeys.crossover.groups(threadIds),
-  })
-}
-
-/**
  * Apply a migrated thread to the cache and invalidate thread list.
  * Used after a thread is migrated to issue tracking.
  */
@@ -773,25 +695,6 @@ export async function applyMigratedThreadCache(
   client.setQueryData(queryKeys.thread.detail(thread.id), thread)
   client.setQueryData(queryKeys.thread.summary(thread.id), thread)
   await client.invalidateQueries({ queryKey: queryKeys.thread.list() })
-}
-
-/**
- * Refresh every surface a tag mutation rewrites (issue #3032).
- *
- * Tag creates/updates/deletes and (bulk) assignment changes rewrite the tag
- * list, usage counts, and the effective tags of every touched target. Other
- * entity caches (queue pages, thread detail) do not embed tags and stay
- * untouched.
- *
- * TanStack Query refetches invalidated active queries — callers must not also
- * call `refetch()` for a key this helper already refreshes.
- */
-export async function invalidateAfterTagMutation(
-  client: QueryClient,
-): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.tags.all }),
-  ])
 }
 
 interface ReadingEligibilityInvalidationOptions {
