@@ -61,6 +61,7 @@ export function RollDiceButton({
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
   const [hovered, setHovered] = useState(false)
+  const [hasFocus, setHasFocus] = useState(false)
   const displaySides = isDiceSide(sides) ? sides : 6
   const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
   const focusedAction = normalizeDiceSpecialFace(focused?.action)
@@ -100,6 +101,8 @@ export function RollDiceButton({
         onKeyDown={handleKeyDown}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
         onPointerLeave={() => setHovered(false)}
+        onFocus={() => setHasFocus(true)}
+        onBlur={() => setHasFocus(false)}
         disabled={disabled || isRolling}
         aria-label={accessibleLabel}
         aria-busy={isRolling}
@@ -120,7 +123,7 @@ export function RollDiceButton({
             spin={spin}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
-            idlePaused={hovered}
+            idlePaused={hovered || hasFocus}
             onPreviewFace={setPreviewFace}
           />
         </span>

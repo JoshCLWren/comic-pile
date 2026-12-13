@@ -2,10 +2,10 @@
  * Issue #6792: typed special faces (Roll Again, Deep Cut, Finish Him!) are
  * painted into the real dice atlas on the existing playground. This spec
  * records the actual 2D atlas strokes in Chromium, proves each action lands on
- * its exact physical tile, and preserves a screenshot per type.
+ * its exact physical tile, and preserves a screenshot per type as a Playwright
+ * attachment so the inventory-driven regression lane uploads the evidence.
  */
-import { expect, test, type Page } from '@playwright/test'
-import path from 'node:path'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
 
 test.use({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 })
 
@@ -26,6 +26,14 @@ declare global {
   interface Window {
     __diceAtlasStrokes?: AtlasStroke[]
   }
+}
+
+async function attachScreenshot(
+  testInfo: TestInfo,
+  name: string,
+  screenshot: () => Promise<Buffer>,
+): Promise<void> {
+  await testInfo.attach(name, { body: await screenshot(), contentType: 'image/png' })
 }
 
 async function installAtlasStrokeRecorder(page: Page): Promise<void> {
@@ -72,17 +80,20 @@ async function openActionFixture(page: Page, face: number) {
   return dieRoot
 }
 
-test('typed action symbols are painted on their exact physical d6 faces', async ({ page }) => {
+function symbolStrokes(strokes: AtlasStroke[]): AtlasStroke[] {
+  return strokes.filter((stroke) => stroke.points.length > 1)
+}
+
+test('typed action symbols are painted on their exact physical d6 faces', async ({ page }, testInfo) => {
   await installAtlasStrokeRecorder(page)
   const dieRoot = await openActionFixture(page, 3)
 
-  const strokes = await page.evaluate(() => window.__diceAtlasStrokes ?? [])
-  const symbolStrokes = strokes.filter((stroke) => stroke.points.length > 1)
-  expect(symbolStrokes.length).toBeGreaterThanOrEqual(ACTION_CASES.length)
-  expect(new Set(symbolStrokes.map((stroke) => stroke.style))).toEqual(new Set(['#111111']))
+  const strokes = symbolStrokes(await page.evaluate(() => window.__diceAtlasStrokes ?? []))
+  expect(strokes.length).toBeGreaterThanOrEqual(ACTION_CASES.length)
+  expect(new Set(strokes.map((stroke) => stroke.style))).toEqual(new Set(['#111111']))
 
   const tiles = new Set<string>()
-  for (const stroke of symbolStrokes) {
+  for (const stroke of strokes) {
     const xs = stroke.points.map(([x]) => x)
     const ys = stroke.points.map(([, y]) => y)
     const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
@@ -103,8 +114,56 @@ test('typed action symbols are painted on their exact physical d6 faces', async 
     await expect(identity).toHaveAttribute('data-face-state', 'action')
     await expect(identity).toHaveAttribute('data-action-kind', entry.kind)
     await expect(identity).toContainText(entry.label)
-    await dieRoot.screenshot({
-      path: path.resolve(process.cwd(), '../docs/evidence', `issue-6792-d6-face-${entry.face}-${entry.kind}.png`),
-    })
+    await attachScreenshot(
+      testInfo,
+      `issue-6792-d6-face-${entry.face}-${entry.kind}.png`,
+      () => dieRoot.screenshot(),
+    )
   }
+})
+
+test.describe('phone readability', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 })
+
+  test('keeps the action title, target and painted symbol readable at 390x844', async ({ page }, testInfo) => {
+    await installAtlasStrokeRecorder(page)
+    const dieRoot = await openActionFixture(page, 3)
+
+    const identity = page.getByTestId('fixture-identity')
+    await expect(identity).toHaveAttribute('data-action-kind', 'deep-cut')
+    await expect(identity).toContainText('Deep Cut')
+    await expect(identity).toContainText('Fixture issue #1001 on face 1')
+    await expect(identity).toBeVisible()
+
+    const identityBox = await identity.boundingBox()
+    expect(identityBox).not.toBeNull()
+    expect(identityBox?.x ?? -1).toBeGreaterThanOrEqual(0)
+    expect((identityBox?.x ?? 0) + (identityBox?.width ?? 0)).toBeLessThanOrEqual(390)
+
+    const dieBox = await dieRoot.boundingBox()
+    expect(dieBox).not.toBeNull()
+    expect(dieBox?.width ?? 0).toBeGreaterThanOrEqual(240)
+    expect((dieBox?.x ?? 0) + (dieBox?.width ?? 0)).toBeLessThanOrEqual(390)
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+
+    const strokes = symbolStrokes(await page.evaluate(() => window.__diceAtlasStrokes ?? []))
+    expect(strokes.length).toBeGreaterThan(0)
+    for (const stroke of strokes) {
+      const xs = stroke.points.map(([x]) => x)
+      const ys = stroke.points.map(([, y]) => y)
+      const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
+      // A readable mark fills a meaningful share of its tile instead of collapsing to a dot.
+      expect(span).toBeGreaterThan(TILE * 0.25)
+    }
+
+    await attachScreenshot(
+      testInfo,
+      'issue-6792-phone-deep-cut.png',
+      () => page.screenshot(),
+    )
+  })
 })
