@@ -58,7 +58,9 @@ def test_pr_lane_runs_p0_scope_through_the_shared_runner() -> None:
 def test_regression_runner_invokes_the_shared_selector() -> None:
     runner = E2E_REGRESSION_RUNNER.read_text(encoding="utf-8")
     assert "e2e_regression_select.py" in runner
-    assert SHARED_SELECTION_PATH in runner
+    # The default selection artifact is frontend/test-results/regression/selection.json,
+    # built via path.join segments.
+    assert "'test-results', 'regression', 'selection.json'" in runner
 
 
 def test_nightly_workflow_invokes_the_same_selector() -> None:
