@@ -169,7 +169,6 @@
         "frontend/src/unit/RatingViewReadingOrderGroups.test.tsx",
         "frontend/src/unit/ReadingContextPillar.test.tsx",
         "frontend/src/unit/ReadingContextPillar.typography.test.tsx",
-        "frontend/src/unit/ReadingGraphProblemCard.test.tsx",
         "frontend/src/unit/ReadingListAuthoritySection.test.tsx",
         "frontend/src/unit/ReadingListEditorPage.test.tsx",
         "frontend/src/unit/ReadingListOrderCorrection.test.tsx",
