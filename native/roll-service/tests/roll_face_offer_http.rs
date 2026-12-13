@@ -384,6 +384,8 @@ async fn read_and_offer_align_across_d20_sixteen_ten_full_and_zero_one() {
                 .collect::<Vec<_>>(),
             (1..=faces.len() as u64).collect::<Vec<_>>()
         );
+        let offer = reader.offer(&[]).await;
+        assert_offer_matches_plan(&offer, &ladder["face_plan"]);
     }
 
     // One comic is Read Now: one face, no physical roll.
