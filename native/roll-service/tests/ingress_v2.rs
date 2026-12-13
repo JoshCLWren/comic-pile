@@ -10,11 +10,10 @@
 
 use axum::{
     body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
-    routing::get,
-    Router,
+    http::{Request, StatusCode},
+    Json, Router,
 };
-use comicpile_roll_service::{config::Config, routes, test_support, AppState};
+use comicpile_roll_service::config::Config;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -24,14 +23,14 @@ use tower::Service;
 /// Entry-level v2 ingress routes defined at the Vercel entry point.
 /// These routes are registered directly in the entry file and are not
 /// captured by reading the route family files' `ingress` functions.
-const ENTRY_LEVEL_V2_INGRESS_ROUTES: &[(&str, &str)] = &[
+const ENTRY_LEVEL_V2_INGRESS_ROUTES: &[(&'static str, &'static str)] = &[
     ("GET", "/api/v2/health"),
     ("GET", "/api/metrics"),
     ("POST", "/api/v2/continuityPlans/{*custom_method}"),
     ("GET", "/api/v2/demo-roll"),
 ];
 
-fn extract_routes(source: &str) -> BTreeSet<(&str, &str)> {
+fn extract_routes(source: &str) -> BTreeSet<(&'static str, &'static str)> {
     let mut result = BTreeSet::new();
     for route in source.split(".route(").skip(1) {
         let Some(rest) = route.trim_start().strip_prefix('"') else {
