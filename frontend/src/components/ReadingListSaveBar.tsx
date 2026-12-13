@@ -5,6 +5,8 @@ interface Props {
   dirty: boolean
   /** Save is allowed now: dirty, named, idle and not awaiting confirmation. */
   canSave: boolean
+  /** Discard is allowed now: the draft is dirty and no write is in flight. */
+  canDiscard: boolean
   /** A save request is in flight. */
   saving: boolean
   /** The server asked for explicit confirmation of waiting changes. */
@@ -35,6 +37,7 @@ interface Props {
 export default function ReadingListSaveBar({
   dirty,
   canSave,
+  canDiscard,
   saving,
   needsConfirmation,
   nameMissing,
@@ -91,7 +94,7 @@ export default function ReadingListSaveBar({
             type="button"
             data-testid="reading-list-discard-button"
             onClick={onDiscard}
-            disabled={!dirty || saving}
+            disabled={!canDiscard}
             className="min-h-11 rounded-xl border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50"
           >
             Discard changes

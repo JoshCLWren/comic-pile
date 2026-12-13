@@ -904,6 +904,7 @@ export default function CustomCBLBuilder({
               <ReadingListSaveBar
                 dirty={dirty}
                 canSave={dirty && Boolean(name.trim()) && !disabled && !isPending && confirmationChanges === null}
+                canDiscard={dirty && !isPending}
                 saving={saveMutation.isPending}
                 needsConfirmation={confirmationChanges !== null}
                 nameMissing={!name.trim()}
