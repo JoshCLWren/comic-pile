@@ -279,3 +279,53 @@ async fn seeded_traversal_is_distinct_paged_stable_and_owner_scoped() {
         "the ambient projection must not make outbound calls"
     );
 }
+
+#[tokio::test]
+async fn compact_art_is_distinct_before_page_limit() {
+    let (state, outbound, token, csrf, owner_id, _guard) = setup("ambient-art").await;
+    let conn = state.pool.get().await.unwrap();
+    let owner_thread = thread(&conn, owner_id, "Cover variants").await;
+    const COMPACT: &str = "https://comicvine.gamespot.com/a/uploads/scale_small/2/25/123.jpg?q=1";
+    const CROP: &str = "https://comicvine.gamespot.com/a/uploads/square_small/2/25/123.jpg?q=1";
+    const OTHER: &str = "https://img.test/a/uploads/original/2/25/123.jpg?q=1";
+    let mut ids = Vec::new();
+    for (index, url) in [
+        " https://comicvine.gamespot.com/a/uploads/original/2/25/123.jpg?q=1 ",
+        "https://comicvine.gamespot.com/a/uploads/scale_large/2/25/123.jpg?q=1",
+        "https://comicvine.gamespot.com/a/uploads/scale_medium/2/25/123.jpg?q=1",
+        COMPACT,
+        CROP,
+        OTHER,
+        "not a cover URL",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let number = (index + 1).to_string();
+        let id = issue(&conn, owner_thread, &number, index as i32 + 1, "read").await;
+        cover_identity(&conn, id, &number, url).await;
+        ids.push(i64::from(id));
+    }
+    drop(conn);
+    outbound.clear();
+
+    let (status, first) = page(&state, &token, &csrf, 2, 17, None).await;
+    assert_eq!(status, StatusCode::OK, "{first:?}");
+    let cursor = next_cursor(&first).expect("three compact assets");
+    let (status, last) = page(&state, &token, &csrf, 2, 17, Some(&cursor)).await;
+    assert_eq!(status, StatusCode::OK, "{last:?}");
+    assert!(next_cursor(&last).is_none(), "{last:?}");
+    let mut actual = references(&first);
+    assert_eq!(actual.len(), 2);
+    actual.extend(references(&last));
+    actual.sort();
+    assert_eq!(
+        actual,
+        vec![
+            (ids[0], COMPACT.to_owned()),
+            (ids[4], CROP.to_owned()),
+            (ids[5], OTHER.to_owned()),
+        ]
+    );
+    assert!(outbound.calls().is_empty());
+}

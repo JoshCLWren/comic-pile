@@ -11,7 +11,7 @@
 //! (`md5(seed:issue_id)`). The opaque cursor carries the seed plus the last
 //! order key, so a traversal is stable across requests: continuation advances,
 //! exhaustion is idempotent, and a client cannot accidentally mix seeds. Cover
-//! URLs are trimmed and deduplicated over the whole traversal before the page
+//! URLs are normalized and deduplicated over the whole traversal before the page
 //! limit is applied, so repeated provider art never consumes a page slot while
 //! distinct art exists.
 
@@ -55,7 +55,7 @@ pub struct AmbientCoversQuery {
 pub struct AmbientCoverReference {
     /// Owned issue id.
     pub issue_id: i64,
-    /// Trimmed direct provider cover URL, never proxied or rehosted.
+    /// Direct provider URL for compact art, never proxied or rehosted.
     pub cover_url: String,
 }
 
@@ -130,7 +130,7 @@ fn decode_cursor(value: &str) -> Result<(u64, String, i64), ApiError> {
 ///
 /// `candidate_issues` keeps only owned, unmerged read/rated issues with a
 /// confirmed provider mapping and a non-blank stored cover. `canonical` picks
-/// one deterministic issue per distinct trimmed URL, so URL/ID repetition is
+/// one deterministic issue per distinct compact URL, so URL/ID repetition is
 /// impossible within a traversal. The seeded order is a hash of the issue id,
 /// and the cursor compares the composite `(sort_key, issue_id)` so ties and
 /// continuation are stable.
@@ -140,7 +140,13 @@ static AMBIENT_COVERS_SQL: LazyLock<String> = LazyLock::new(|| {
         r#"
 WITH candidate_issues AS (
     SELECT i.id::bigint AS issue_id,
-           btrim(mapping.cover_url) AS cover_url
+           -- Match coverUrlForDisplay(url, 'compact') before deduplication:
+           -- size variants share pixels. Preserve unknown hosts, crops and query strings.
+           regexp_replace(
+               mapping.cover_url,
+               '^(https?://comicvine[.]gamespot[.]com/(?:[^/?#]+/)*uploads/)(?:original|scale_large|scale_medium)/',
+               '\1scale_small/'
+           ) AS cover_url
     FROM issues i
     JOIN threads t ON t.id = i.thread_id
     JOIN LATERAL (
@@ -168,8 +174,7 @@ WITH candidate_issues AS (
                 AND ev.context->>'undone_by_snapshot_id' IS NULL
           )
       )
-      AND mapping.cover_url IS NOT NULL
-      AND btrim(mapping.cover_url) <> ''
+      AND mapping.cover_url ~* '^https?://[^/?#[:space:]]+/[^[:space:]]+$'
 ),
 canonical AS (
     SELECT DISTINCT ON (cover_url) issue_id, cover_url
