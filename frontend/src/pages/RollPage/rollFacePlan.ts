@@ -37,10 +37,10 @@ export function diceSpecialFaceFromPlanFace(face: RollFace): DiceSpecialFace | n
     case 'deep_cut':
     case 'finish_him': {
       const target = planActionTarget(face)
-      return {
-        kind: face.kind === 'deep_cut' ? 'deep-cut' : 'finish-him',
-        ...(target ? { target } : {}),
+      if (target) {
+        return face.kind === 'deep_cut' ? { kind: 'deep-cut', target } : { kind: 'finish-him', target }
       }
+      return face.kind === 'deep_cut' ? { kind: 'deep-cut' } : { kind: 'finish-him' }
     }
     default:
       return null

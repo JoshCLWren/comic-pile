@@ -105,8 +105,14 @@ function usableFace(snapshot: RollFaceSnapshot, face: number): ResolvedDiceFaceA
   return resolved
 }
 
+/** The exact comic identity one face resolves to, for identity matching. */
+export interface RollFaceIdentity {
+  issueId: number | null
+  threadId: number | null
+}
+
 /** The comic a face resolves to (direct or ranked-action target), for identity matching. */
-function faceResolvesTo(face: ResolvedDiceFaceArt): { issueId: number | null; threadId: number | null } {
+function faceResolvesTo(face: ResolvedDiceFaceArt): RollFaceIdentity {
   if (face.state === 'action' && face.action && 'target' in face.action) {
     const target = face.action.target
     return {
@@ -163,7 +169,7 @@ export function resolveRollLandingSequence(
   if (response == null) return null
 
   const hasIdentity = isPositiveInteger(response.thread_id) || isIssueId(response.issue_id)
-  let resolving = null as ResolvedDiceFaceArt | null
+  let resolving: ResolvedDiceFaceArt | null = null
   if (isPositiveInteger(response.resolving_face)) {
     const candidate = usableFace(snapshot, response.resolving_face)
     if (candidate && (!hasIdentity || faceMatchesIdentity(candidate, response.thread_id, response.issue_id))) {

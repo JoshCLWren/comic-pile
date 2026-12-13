@@ -111,6 +111,129 @@ describe('authoritative Roll spin target (#6046)', () => {
     expect(getRollDisplayFace(20, 6)).toBe(6)
   })
 
+  // #6793: the authoritative landing sequence (#6791) against the snapshot.
+  function actionPool(): DiceFaceArt[] {
+    const faces = fullPool(6)
+    faces[4] = {
+      face: 5,
+      issueId: null,
+      threadId: null,
+      coverUrl: null,
+      identityLabel: 'Roll Again',
+      action: { kind: 'roll-again' },
+    }
+    faces[5] = {
+      face: 6,
+      issueId: 1001,
+      threadId: 9001,
+      coverUrl: null,
+      identityLabel: 'Series 2 #2',
+      action: {
+        kind: 'deep-cut',
+        target: { issueId: 1001, threadId: 9001, reason: 'oldest unread' },
+      },
+    }
+    return faces
+  }
+
+  it('plays a typed Roll Again landing before the resolving comic face (#6793)', () => {
+    const snapshot = snapshotRollFaces(actionPool(), 6)
+    const sequence = resolveRollLandingSequence(snapshot, {
+      thread_id: 9002,
+      issue_id: 1002,
+      result: 3,
+      face_landings: [5],
+      resolving_face: 3,
+      direct_face: 3,
+    })
+    expect(sequence?.resolvingFace).toBe(3)
+    expect(sequence?.directFace).toBe(3)
+    expect(sequence?.steps.map((step) => step.face)).toEqual([5, 3])
+    expect(sequence?.steps[0]).toMatchObject({
+      action: { kind: 'roll-again' },
+      isResolving: false,
+      issueId: null,
+    })
+    expect(sequence?.steps[1]).toMatchObject({
+      isResolving: true,
+      issueId: 1002,
+      threadId: 9002,
+    })
+  })
+
+  it('repeats an action landing and drops a duplicated resolving landing (#6793)', () => {
+    const snapshot = snapshotRollFaces(actionPool(), 6)
+    const sequence = resolveRollLandingSequence(snapshot, {
+      thread_id: 9002,
+      issue_id: 1002,
+      result: 3,
+      face_landings: [5, 5, 3],
+      resolving_face: 3,
+      direct_face: 3,
+    })
+    expect(sequence?.steps.map((step) => step.face)).toEqual([5, 5, 3])
+  })
+
+  it('resolves a ranked action face to its exact target comic (#6793)', () => {
+    const snapshot = snapshotRollFaces(actionPool(), 6)
+    const sequence = resolveRollLandingSequence(snapshot, {
+      thread_id: 9001,
+      issue_id: 1001,
+      result: 2,
+      face_landings: [5, 6],
+      resolving_face: 6,
+      direct_face: 2,
+    })
+    expect(sequence?.resolvingFace).toBe(6)
+    expect(sequence?.directFace).toBe(2)
+    expect(sequence?.steps.map((step) => step.face)).toEqual([5, 6])
+    expect(sequence?.steps[1]).toMatchObject({
+      isResolving: true,
+      issueId: 1001,
+      threadId: 9001,
+      reason: 'oldest unread',
+    })
+    expect(sequence?.steps[1]?.action).toMatchObject({ kind: 'deep-cut' })
+  })
+
+  it('lets identity win over a stale resolving face and drops unmapped landings (#6793)', () => {
+    const snapshot = snapshotRollFaces(actionPool(), 6)
+    const sequence = resolveRollLandingSequence(snapshot, {
+      thread_id: 9001,
+      issue_id: 1001,
+      result: 4,
+      face_landings: [99, 5],
+      resolving_face: 4,
+      direct_face: 4,
+    })
+    expect(sequence?.resolvingFace).toBe(2)
+    expect(sequence?.steps.map((step) => step.face)).toEqual([5, 2])
+  })
+
+  it('bounds animated landings and rejects an out-of-range direct face (#6793)', () => {
+    const snapshot = snapshotRollFaces(actionPool(), 6)
+    const bounded = resolveRollLandingSequence(snapshot, {
+      thread_id: 9002,
+      issue_id: 1002,
+      result: 3,
+      face_landings: Array.from({ length: 12 }, () => 5),
+      resolving_face: 3,
+      direct_face: 3,
+    })
+    expect(bounded?.steps).toHaveLength(9)
+    expect(bounded?.steps.map((step) => step.face)).toEqual([5, 5, 5, 5, 5, 5, 5, 5, 3])
+
+    const outOfRange = resolveRollLandingSequence(snapshot, {
+      thread_id: 9002,
+      issue_id: 1002,
+      result: 3,
+      face_landings: [5],
+      resolving_face: 3,
+      direct_face: 99,
+    })
+    expect(outOfRange?.directFace).toBeNull()
+  })
+
   it('returns a fully empty identity for a face that is not in the snapshot', () => {
     // SAFETY: a manually sparse snapshot is intentional here: the real resolver pads every
     // face, so this is the only way to exercise the defensive unmapped-face path.
