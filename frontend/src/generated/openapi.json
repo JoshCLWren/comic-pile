@@ -1190,18 +1190,6 @@
         ],
         "type": "object"
       },
-      "BugReportResponse": {
-        "description": "Response after successfully creating a GitHub issue.",
-        "properties": {
-          "issue_url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "issue_url"
-        ],
-        "type": "object"
-      },
       "BugReportV2Response": {
         "description": "AIP-133 Create response for `POST /api/v2/bugReports` (#5718).\n\nThe created GitHub issue is the resource: `id` is its stable issue number\nand `name` is the AIP-122 collection-qualified resource name. `issue_url`\nremains on the wire so the feedback UI and downstream issue/email behavior\nkeep working unchanged.",
         "properties": {
@@ -3931,6 +3919,13 @@
           "issue_range": {
             "description": "Reader-facing range, e.g. `1-3, 5` or `Annual 1`.",
             "type": "string"
+          },
+          "on_sale_date": {
+            "description": "Exact `YYYY-MM-DD` on-sale day; only when creating exactly one issue (#6656).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "strategy": {
             "$ref": "#/components/schemas/IssuePlacementStrategy",
@@ -9016,6 +9011,13 @@
               "null"
             ]
           },
+          "on_sale_date": {
+            "description": "Reader-entered on-sale day (`YYYY-MM-DD`); `null` when unknown (#6656).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "position": {
             "format": "int32",
             "type": "integer"
@@ -9484,6 +9486,42 @@
           "thread_id",
           "issue_number",
           "status"
+        ],
+        "type": "object"
+      },
+      "IssueOnSaleDateRequest": {
+        "description": "Body of `PATCH /api/v2/issues/{issue_id}/onSaleDate`.",
+        "properties": {
+          "on_sale_date": {
+            "description": "Exact on-sale day as `YYYY-MM-DD`, or `null` to clear it. The field is\nrequired so an omitted key can never clear a date by accident.",
+            "example": "2026-12-16",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "IssueOnSaleDateResponse": {
+        "description": "The issue's on-sale date after the write.",
+        "properties": {
+          "issue_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "on_sale_date": {
+            "description": "Exact on-sale day as `YYYY-MM-DD`; `null` when unknown.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "issue_id"
         ],
         "type": "object"
       },
@@ -21199,57 +21237,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v1/bug-reports/": {
-      "post": {
-        "operationId": "create_v1_documentation",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BugReportCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BugReportResponse"
-                }
-              }
-            },
-            "description": "GitHub issue created"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "422": {
-            "description": "Invalid or blank title/description, or invalid diagnostics"
-          },
-          "429": {
-            "description": "Non-admin GitHub issue rate limit reached"
-          },
-          "502": {
-            "description": "GitHub issue creation failed"
-          },
-          "503": {
-            "description": "GitHub integration not configured"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for the mounted versioned create.",
-        "tags": [
-          "bug-reports"
-        ]
-      }
-    },
     "/api/v1/catalog/series-mappings/preview": {
       "post": {
         "operationId": "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
@@ -28154,49 +28141,6 @@
       }
     },
     "/api/v2/issues/{issue_id}": {
-      "delete": {
-        "description": "Delete one owned Issue only when no Reading List, prerequisite, plan or reading-history row references it. A referenced Issue is refused before any write with the owning names.",
-        "operationId": "delete_issue_documentation",
-        "parameters": [
-          {
-            "description": "Owned Issue identifier",
-            "in": "path",
-            "name": "issue_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Issue deleted and positions compacted"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Issue not found"
-          },
-          "409": {
-            "description": "Issue is referenced; nothing was changed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for the mounted issue delete resource.",
-        "tags": [
-          "issues"
-        ],
-        "x-comicpile-native-v2": true
-      },
       "get": {
         "description": "Return one owner-scoped issue: {id, thread_id, issue_number, position, status, read_at, created_at}. Missing or foreign issues return 404 with the Python detail text.",
         "operationId": "get_issue_documentation",
@@ -28404,6 +28348,68 @@
           }
         ],
         "summary": "Documentation-only operation for the mounted issue-dependencies read.",
+        "tags": [
+          "issues"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/issues/{issue_id}/onSaleDate": {
+      "patch": {
+        "description": "Set, correct or clear (null) the reader-entered on-sale date of one owned canonical Issue. Date-only, independent of ComicVine; changes nothing else on the Issue.",
+        "operationId": "patch_on_sale_date_documentation",
+        "parameters": [
+          {
+            "description": "Owned canonical Issue identifier",
+            "in": "path",
+            "name": "issue_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueOnSaleDateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueOnSaleDateResponse"
+                }
+              }
+            },
+            "description": "Stored on-sale date"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Issue not found, not owned, or a merged alias"
+          },
+          "422": {
+            "description": "Missing field or not an exact YYYY-MM-DD date"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the mounted on-sale date resource.",
         "tags": [
           "issues"
         ],
@@ -32796,48 +32802,6 @@
       }
     },
     "/api/v2/threads/{thread_id}": {
-      "delete": {
-        "description": "Delete an owned Thread (AIP-135). A second delete, or a delete of a foreign or already deleted Thread, returns 404. Never 403.",
-        "operationId": "delete_thread_v2_documentation",
-        "parameters": [
-          {
-            "description": "Owned thread identifier",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Deleted"
-          },
-          "400": {
-            "description": "The database refused the deletion"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread not found"
-          },
-          "422": {
-            "description": "Validation failed"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "threads"
-        ],
-        "x-comicpile-native-v2": true
-      },
       "get": {
         "operationId": "get_thread_detail_v2_documentation",
         "parameters": [
