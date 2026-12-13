@@ -43,7 +43,7 @@ owned_issues AS MATERIALIZED (
            i.catalog_issue_id,
            to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date,
            -- #6660: inline copy of CONFIRMED_PROVIDER_STORE_DATE_SQL (see its
-           -- doc comment); keep the two expressions identical.
+           -- doc comment), keep the two expressions identical.
            (SELECT COALESCE(
               NULLIF(ei.metadata_json::jsonb ->> 'store_date', ''),
               NULLIF(ei.metadata_json::jsonb -> 'raw_provider_payload' ->> 'store_date', ''))
