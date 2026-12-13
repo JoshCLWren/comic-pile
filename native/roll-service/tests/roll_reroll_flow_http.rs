@@ -172,8 +172,7 @@ impl Reader {
         )
     }
 
-    /// Roll like the browser: with an offer pending this is Roll Again, which
-    /// names the offer it passes (#4340); otherwise it is a fresh Roll.
+    /// Roll Again names the pending offer; a fresh Roll names none (#4340).
     async fn offer(&self, snoozes: &[i32]) -> Value {
         let (status, body) = self.offer_with_key(snoozes, &key("roll-offer-")).await;
         assert_eq!(status, StatusCode::OK, "offer: {body}");
@@ -182,29 +181,19 @@ impl Reader {
 
     async fn offer_with_key(&self, snoozes: &[i32], idempotency_key: &str) -> (StatusCode, Value) {
         let expected = self.pending().await;
-        self.offer_naming(snoozes, idempotency_key, expected).await
+        self.roll(snoozes, idempotency_key, expected).await
     }
 
-    /// A fresh Roll after a browser-only Cancel: the stale stored pointer is
-    /// not named, so nothing is snoozed and the die does not step.
     async fn fresh_offer(&self, snoozes: &[i32]) -> Value {
-        let (status, body) = self.offer_naming(snoozes, &key("roll-offer-"), None).await;
+        let (status, body) = self.roll(snoozes, &key("roll-offer-"), None).await;
         assert_eq!(status, StatusCode::OK, "fresh offer: {body}");
         body
     }
 
-    async fn offer_naming(
-        &self,
-        snoozes: &[i32],
-        idempotency_key: &str,
-        expected_pending: Option<i32>,
-    ) -> (StatusCode, Value) {
-        let mut body = json!({
-            "timezone": "America/Chicago",
-            "snoozed_thread_ids": snoozes,
-            "idempotency_key": idempotency_key,
-        });
-        if let Some(pending) = expected_pending {
+    async fn roll(&self, snoozes: &[i32], idem: &str, named: Option<i32>) -> (StatusCode, Value) {
+        let mut body = json!({"timezone": "America/Chicago", "snoozed_thread_ids": snoozes});
+        body["idempotency_key"] = json!(idem);
+        if let Some(pending) = named {
             body["expected_pending_thread_id"] = json!(pending);
         }
         self.send("POST", "/api/v2/roll/offer", Some(body), snoozes)
@@ -451,8 +440,7 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     assert_eq!(ints(&d8, "thread_ids").len(), 8);
     assert_eq!(reader.pending().await, Some(b));
 
-    // Each fresh offer below replaces the pending winner; Cancel is a
-    // browser-only clear since #4340, so no server dismissal sits between.
+    // Each fresh offer replaces the pending winner (Cancel is browser-only, #4340).
     // Every manual die keeps the snooze and replenishes from the queue.
     for (die, expected) in [(2, 2), (4, 4), (6, 6), (8, 8), (10, 10), (12, 12), (20, 20)] {
         reader.manual(die).await;
@@ -794,9 +782,8 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
 
 #[tokio::test]
 async fn a_fresh_roll_after_cancel_neither_snoozes_nor_steps_the_die() {
-    // #4340: Cancel clears only the browser's pending selection, so the stored
-    // pointer still names the cancelled offer. The next Roll does not name it
-    // and must behave as a fresh roll, not as Roll Again.
+    // #4340: Cancel clears only the browser's selection, so the stored pointer
+    // still names the cancelled offer; an unnamed Roll is fresh, not Roll Again.
     let (reader, _threads) = reader_with_series(12).await;
     let cancelled = reader.offer(&[]).await;
     let cancelled_id = cancelled["thread_id"].as_i64().unwrap() as i32;
@@ -808,16 +795,11 @@ async fn a_fresh_roll_after_cancel_neither_snoozes_nor_steps_the_die() {
     assert_eq!(reader.die().await, 6);
     assert_eq!(reader.snooze_events().await, 0, "no snooze is recorded");
     let winner = fresh["thread_id"].as_i64().unwrap() as i32;
-    assert_eq!(
-        reader.pending().await,
-        Some(winner),
-        "the new offer is pending"
-    );
+    assert_eq!(reader.pending().await, Some(winner), "new offer pending");
 
     // A Roll Again that names a thread other than the stored offer conflicts.
-    let (status, body) = reader
-        .offer_naming(&[], &key("roll-offer-"), Some(cancelled_id + 100_000))
-        .await;
+    let wrong = Some(cancelled_id + 100_000);
+    let (status, body) = reader.roll(&[], &key("roll-offer-"), wrong).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
 }
 

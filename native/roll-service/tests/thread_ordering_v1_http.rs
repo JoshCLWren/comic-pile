@@ -1493,8 +1493,7 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
     .await
     .unwrap();
 
-    // Roll Again names the pending thread it passes (#4340); this snoozes it,
-    // advances the die and records the snoozed thread on the session.
+    // Roll Again names the pending thread (#4340), snoozing it and stepping the die.
     let (offer_status, offer_body) = send(
         &state,
         post(
