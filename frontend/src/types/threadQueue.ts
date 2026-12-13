@@ -56,6 +56,11 @@ export type ThreadListItem = Omit<components['schemas']['QueueThreadListItem'], 
    * replaces it.
    */
   series_cover_image_url?: string | null
+  /**
+   * Future unread on-sale issues from the native Queue projection (#6659).
+   * A native extension of the frozen Python list schema, like `maintenance`.
+   */
+  upcoming?: ThreadUpcomingSummary | null
 }
 
 /**
