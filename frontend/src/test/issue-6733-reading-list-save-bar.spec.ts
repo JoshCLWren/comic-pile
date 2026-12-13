@@ -104,8 +104,9 @@ test('page-2 series skip keeps Save changes in viewport and persists one full-dr
   await expect(page.getByTestId('reading-list-save-status')).toHaveText('Saved')
 
   // The reported walkthrough was on page 2 of a five-page 130-entry list.
-  await page.getByRole('button', { name: 'Next 30' }).click()
-  await expect(page.getByRole('button', { name: 'Previous 30' })).toBeEnabled()
+  const navigation = page.getByLabel('Reading List navigation')
+  await navigation.getByRole('button', { name: 'Next 30' }).click()
+  await expect(navigation.getByRole('button', { name: 'Previous 30' })).toBeEnabled()
 
   await page.getByLabel('Skip Ultimate Black Panther series in this list').click()
   const bar = page.getByTestId('reading-list-save-bar')
