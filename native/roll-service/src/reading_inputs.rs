@@ -175,6 +175,7 @@ mod tests {
                 position: 1,
                 status: "read".into(),
                 issue_number: "1".into(),
+                on_sale_date: None,
             }],
             stored: vec![StoredThreadEligibility {
                 thread_id: 20,
