@@ -14,6 +14,7 @@ import { test } from './fixtures'
 const REPORTED_DESKTOP = { width: 1760, height: 850 }
 const SMALL_DESKTOP = { width: 1024, height: 700 }
 const PHONE = { width: 390, height: 844 }
+const SHORT_PHONE = { width: 390, height: 600 }
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -172,6 +173,7 @@ test('keeps a compact, scrollable panel on phones in both themes', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' })
 
   for (const mode of ['dark', 'light'] as const) {
+    await page.setViewportSize(PHONE)
     await pinAppearance(page, mode)
     const dialog = await openFeedback(page)
     await expect(dialog.getByTestId('feedback-panel-handle')).toBeHidden()
@@ -180,15 +182,6 @@ test('keeps a compact, scrollable panel on phones in both themes', async ({
     const box = await panelBox(dialog)
     expect(box.y).toBeGreaterThan(0)
     expect(box.height).toBeLessThan(PHONE.height - 24)
-
-    // The dialog body is the internal scroller; the page behind stays put.
-    const scrolls = await dialog.evaluate((element) => {
-      const scroller = Array.from(element.querySelectorAll('div')).find(
-        (candidate) => getComputedStyle(candidate).overflowY === 'auto',
-      )
-      return scroller ? scroller.scrollHeight > scroller.clientHeight : false
-    })
-    expect(scrolls).toBe(true)
 
     const overflow = await page.evaluate(() => ({
       document: document.documentElement.scrollWidth,
@@ -204,12 +197,26 @@ test('keeps a compact, scrollable panel on phones in both themes', async ({
     }))
     expect(contrastRatio(titleColors.color, titleColors.background)).toBeGreaterThanOrEqual(4.5)
 
+    // A short viewport (or the software keyboard) turns the body into the
+    // internal scroller while the actions stay reachable.
+    await page.setViewportSize(SHORT_PHONE)
+    await expect
+      .poll(async () =>
+        dialog.evaluate((element) => {
+          const scroller = Array.from(element.querySelectorAll('div')).find(
+            (candidate) => getComputedStyle(candidate).overflowY === 'auto',
+          )
+          return scroller ? scroller.scrollHeight > scroller.clientHeight : false
+        }),
+      )
+      .toBe(true)
     const submit = dialog.getByRole('button', { name: 'Submit Report' })
     await submit.scrollIntoViewIfNeeded()
     await expect(submit).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible()
-
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    const cancel = dialog.getByRole('button', { name: 'Cancel' })
+    await cancel.scrollIntoViewIfNeeded()
+    await expect(cancel).toBeVisible()
+    await cancel.click()
     await expect(dialog).toHaveCount(0)
   }
 })

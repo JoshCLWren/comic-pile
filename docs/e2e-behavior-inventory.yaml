@@ -661,3 +661,12 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6724-ambient-priority.spec.ts"]
+
+  # Movable feedback inspection panel (#6874).
+  - id: FEEDBACK-001
+    area: feature
+    behavior: "The feedback panel keeps the page it describes identifiable behind a lightly translucent backdrop, moves by pointer and keyboard within the viewport without losing the draft, report type or diagnostics, keeps Escape and receipt/error behavior, and stays compact and scrollable without horizontal overflow on phones"
+    priority: P1
+    status: covered
+    specs: ["issue-6874-feedback-panel.spec.ts"]
+    mobile: "At 390px the panel keeps a bounded height with internal scrolling on short viewports and leaves the underlying page visible where space allows."
