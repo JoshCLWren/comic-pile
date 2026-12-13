@@ -216,6 +216,8 @@ struct IssueRow {
     position: i32,
     status: String,
     issue_number: String,
+    #[serde(default)]
+    on_sale_date: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 struct ListRow {
