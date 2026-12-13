@@ -14,8 +14,9 @@ pub(crate) mod issue_alias_offers;
 use self::issue_alias_offers::detect_alias_offers;
 pub use self::issue_alias_offers::IssueEditAliasOffer;
 use crate::{
-    auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
-    thread_issues::natural_issue_order, ApiError, AppState,
+    auth::AuthenticatedUser, db, issue_on_sale_date, option_inputs,
+    reading_constraints::ValidatedReadingInputs, thread_issues::natural_issue_order, ApiError,
+    AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -60,6 +61,8 @@ pub struct CreateIssuesRequest {
     /// preview is stale; the edit is refused before any write (#4654).
     #[serde(default)]
     pub expected_issue_ids: Option<Vec<i32>>,
+    /// Exact `YYYY-MM-DD` on-sale day; only when creating exactly one issue (#6656).
+    pub on_sale_date: Option<String>,
     /// Requested numbers the reader explicitly accepted as aliases of already
     /// mapped issues instead of creating physical duplicates (#4654).
     #[serde(default)]
@@ -113,25 +116,6 @@ pub struct IssueOrderRequest {
 )]
 #[allow(dead_code)]
 pub fn create_issues_documentation() {}
-
-/// Documentation-only operation for the mounted issue delete resource.
-#[utoipa::path(
-    delete,
-    path = "/api/v2/issues/{issue_id}",
-    tag = "issues",
-    description = "Delete one owned Issue only when no Reading List, prerequisite, plan or reading-history row references it. A referenced Issue is refused before any write with the owning names.",
-    params(("issue_id" = i32, Path, description = "Owned Issue identifier")),
-    responses(
-        (status = 204, description = "Issue deleted and positions compacted"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Issue not found"),
-        (status = 409, description = "Issue is referenced; nothing was changed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn delete_issue_documentation() {}
 
 /// Documentation-only operation for the mounted issue-order resource.
 #[utoipa::path(
@@ -437,6 +421,8 @@ pub async fn create_issues(
     Json(request): Json<CreateIssuesRequest>,
 ) -> Result<(StatusCode, Json<IssueListResponse>), ApiError> {
     let requested = parse_issue_numbers(&request.issue_range)?;
+    let on_sale_date =
+        issue_on_sale_date::for_new_issues(request.on_sale_date.as_deref(), requested.len())?;
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
@@ -705,6 +691,7 @@ pub async fn create_issues(
     .await
     .map_err(db::query_error)?;
     let created_ids: Vec<i32> = created.iter().map(|item| item.id).collect();
+    issue_on_sale_date::stamp_created(&tx, &created_ids, on_sale_date).await?;
     let undo_point =
         insert_edit_undo_snapshot(&tx, user.id(), thread_id, issue_changes, &created_ids).await?;
     let total: i32 = tx
@@ -728,141 +715,6 @@ pub async fn create_issues(
             undo_snapshot_id: undo_point.map(|(_, snapshot_id)| snapshot_id),
         }),
     ))
-}
-
-async fn reference_names(
-    tx: &Transaction<'_>,
-    issue_id: i32,
-    user_id: i32,
-) -> Result<Vec<String>, ApiError> {
-    let lists = tx
-        .query(
-            "SELECT DISTINCT l.name FROM custom_cbl_entries e
-             JOIN custom_cbl_lists l ON l.id=e.list_id
-             WHERE e.issue_id=$1 AND l.user_id=$2 ORDER BY l.name",
-            &[&issue_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let plans = tx
-        .query(
-            "SELECT DISTINCT p.name FROM reading_plan_issues r
-             JOIN continuity_plans p ON p.id=r.plan_id
-             WHERE r.issue_id=$1 AND p.user_id=$2 ORDER BY p.name",
-            &[&issue_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let node_plans = tx
-        .query(
-            "SELECT DISTINCT p.name FROM continuity_plans p
-             WHERE p.user_id=$1
-               AND json_typeof(p.nodes_json) = 'array'
-               AND EXISTS (
-                   SELECT 1 FROM json_array_elements(p.nodes_json) node
-                   WHERE (node->>'ref_id') ~ '^[0-9]+$'
-                     AND (node->>'ref_id')::int=$2
-               )
-             ORDER BY p.name",
-            &[&user_id, &issue_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let dependencies: i64 = tx
-        .query_one(
-            "SELECT count(*) FROM dependencies WHERE source_issue_id=$1 OR target_issue_id=$1",
-            &[&issue_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let events: i64 = tx
-        .query_one(
-            "SELECT count(*) FROM events WHERE issue_id=$1 AND user_id=$2",
-            &[&issue_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let mut names: Vec<String> = lists
-        .iter()
-        .chain(plans.iter())
-        .chain(node_plans.iter())
-        .map(|row| row.get(0))
-        .collect();
-    names.sort();
-    names.dedup();
-    if dependencies > 0 {
-        names.push(format!("{dependencies} prerequisite edge(s)"));
-    }
-    if events > 0 {
-        names.push(format!("{events} reading-history event(s)"));
-    }
-    Ok(names)
-}
-
-/// `DELETE /api/v2/issues/{issue_id}`
-pub async fn delete_issue(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(issue_id): Path<i32>,
-) -> Result<StatusCode, ApiError> {
-    let mut conn = db::checkout(&state).await?;
-    let tx = conn
-        .build_transaction()
-        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
-        .start()
-        .await
-        .map_err(db::query_error)?;
-    lock_reader(&tx, user.id()).await?;
-    let row = tx
-        .query_opt(
-            "SELECT i.thread_id, i.issue_number, i.position
-             FROM issues i JOIN threads t ON t.id=i.thread_id
-             WHERE i.id=$1 AND t.user_id=$2",
-            &[&issue_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let Some(row) = row else {
-        tx.rollback().await.map_err(db::query_error)?;
-        return Err(ApiError::NotFound(format!("Issue {issue_id} not found")));
-    };
-    let thread_id: i32 = row.get(0);
-    let issue_number: String = row.get(1);
-    let position: i32 = row.get(2);
-    lock_thread(&tx, thread_id, user.id()).await?;
-
-    let references = reference_names(&tx, issue_id, user.id()).await?;
-    if !references.is_empty() {
-        tx.rollback().await.map_err(db::query_error)?;
-        return Err(ApiError::Conflict(format!(
-                "Issue {issue_number} is referenced by {}. Remove those references first; nothing was changed.",
-                references.join(", ")
-            )));
-    }
-
-    tx.execute("DELETE FROM issues WHERE id=$1", &[&issue_id])
-        .await
-        .map_err(db::query_error)?;
-    tx.execute(
-        "UPDATE issues SET position=position-1
-         WHERE thread_id=$1 AND position>$2",
-        &[&thread_id, &position],
-    )
-    .await
-    .map_err(db::query_error)?;
-    recreate_tracking_state(&tx, thread_id, user.id()).await?;
-    graph_preflight(&tx, user).await?;
-    tx.execute(
-        "INSERT INTO events (type, user_id, thread_id, issue_number, timestamp)
-         VALUES ('issue_deleted',$1,$2,$3,NOW())",
-        &[&user.id(), &thread_id, &issue_number],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.commit().await.map_err(db::query_error)?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `PUT /api/v2/threads/{thread_id}/issue-order`

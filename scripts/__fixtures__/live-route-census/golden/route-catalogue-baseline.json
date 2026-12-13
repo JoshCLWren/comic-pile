@@ -1,0 +1,4 @@
+{
+  "schema_version": 1,
+  "fixture_note": "Historical census fixture stub. The tracked generated inventory it referenced was deleted in #6752; the derived catalogue now comes from docs/api/route-fragments/*.json plus docs/api/route-catalogue-baseline.json (see scripts/route_inventory.mjs)."
+}

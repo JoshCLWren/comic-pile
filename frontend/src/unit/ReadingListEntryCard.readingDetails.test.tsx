@@ -64,8 +64,6 @@ function CardUnderTest() {
           entryCount={1}
           isNextUnread={false}
           mode="strict"
-          waitingOn={[]}
-          nameOf={() => 'Saga #3'}
           expanded={expanded}
           moveDestination="1"
           moveTarget="1"
