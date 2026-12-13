@@ -8,7 +8,7 @@
  * offering it too. Every other direct write leaves the selection alone.
  */
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useComicIssueActions } from '../hooks/useComicIssueActions'
@@ -21,6 +21,12 @@ import {
   writeRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
+import api from '../services/api'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 import type { RollResponse } from '../types'
 
 const PENDING_USER_ID = 5
@@ -36,13 +42,16 @@ const AUTH_VALUE = cast<AuthContextValue>({
   user: { id: PENDING_USER_ID },
 })
 
-vi.mock('../services/issueCardsApi', () => ({
-  issueCardsApi: { patchIssue: vi.fn() },
-  newDirectIssueKey: vi.fn(() => 'direct-test-key'),
-}))
+/** The direct read/rating write for the rolled issue, answered by the ledger. */
+const PATCH_PENDING_ISSUE = `PATCH /api/v2/issues/${PENDING_ISSUE_ID}`
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let patchAnswer: LedgerResponse
 
-const { issueCardsApi } = await import('../services/issueCardsApi')
-const mockedPatchIssue = vi.mocked(issueCardsApi.patchIssue)
+/** How many direct read/rating writes reached the server. */
+function patchCount(): number {
+  return ledger.requests().filter(request => `${request.method} ${request.path}` === PATCH_PENDING_ISSUE).length
+}
 
 function readRateResponse(id: number): IssueReadRateResponse {
   // The direct-write response shape this hook consumes (issue + thread ids);
@@ -101,7 +110,13 @@ function announceToOtherTabs() {
 
 beforeEach(() => {
   localStorage.clear()
-  vi.clearAllMocks()
+  patchAnswer = { data: readRateResponse(PENDING_ISSUE_ID) }
+  ledger = installNetworkLedger(api, { handlers: { [PATCH_PENDING_ISSUE]: () => patchAnswer } })
+})
+
+afterEach(() => {
+  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+  api.defaults.adapter = originalAdapter
 })
 
 describe('a Queue read/rating clears the browser-owned Roll pending selection (#6494)', () => {
@@ -114,7 +129,6 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
     expect(secondTab.result.current?.issueId).toBe(PENDING_ISSUE_ID)
 
-    mockedPatchIssue.mockResolvedValue(readRateResponse(PENDING_ISSUE_ID))
     await act(async () => {
       await rollPage.result.current.actions.markReadAndRate(4)
     })
@@ -133,7 +147,6 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     })
     const rollPage = renderRollPageReader()
 
-    mockedPatchIssue.mockResolvedValue(readRateResponse(PENDING_ISSUE_ID))
     await act(async () => {
       await rollPage.result.current.actions.updateRating(3.5)
     })
@@ -147,12 +160,12 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     })
     const rollPage = renderRollPageReader()
 
-    mockedPatchIssue.mockResolvedValue(readRateResponse(OTHER_ISSUE_ID))
+    patchAnswer = { data: readRateResponse(OTHER_ISSUE_ID) }
     await act(async () => {
       await rollPage.result.current.actions.markReadAndRate(4)
     })
 
-    await waitFor(() => expect(mockedPatchIssue).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(patchCount()).toBe(1))
     expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
   })
 
@@ -162,9 +175,11 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     })
     const rollPage = renderRollPageReader()
 
-    mockedPatchIssue.mockRejectedValue(new Error('network down'))
+    patchAnswer = { status: 503, data: { detail: 'unavailable' } }
     await act(async () => {
-      await expect(rollPage.result.current.actions.markReadAndRate(4)).rejects.toThrow('network down')
+      await expect(rollPage.result.current.actions.markReadAndRate(4)).rejects.toMatchObject({
+        response: { status: 503 },
+      })
     })
 
     expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
@@ -176,12 +191,11 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     })
     const rollPage = renderRollPageReader()
 
-    mockedPatchIssue.mockResolvedValue(readRateResponse(PENDING_ISSUE_ID))
     await act(async () => {
       await rollPage.result.current.actions.markUnread()
     })
 
-    await waitFor(() => expect(mockedPatchIssue).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(patchCount()).toBe(1))
     expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
   })
 })

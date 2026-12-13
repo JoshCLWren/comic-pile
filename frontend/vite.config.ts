@@ -8,6 +8,18 @@ import { createApiProxy } from './scripts/api-proxy.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+// The dice playground is a devtools test harness, never shipped to
+// production; the inventory regression lane builds with
+// BUILD_DICE_PLAYGROUND=1 so its ingress can serve the page the
+// playground specs navigate to.
+const rollupInput =
+  process.env.BUILD_DICE_PLAYGROUND === '1'
+    ? {
+        main: path.resolve(__dirname, 'index.html'),
+        'dice-playground': path.resolve(__dirname, 'dice-playground.html'),
+      }
+    : undefined
+
 function sitemapPlugin() {
   return {
     name: 'sitemap-generator',
@@ -50,6 +62,7 @@ export default defineConfig(() => ({
     outDir: '../static/react',
     emptyOutDir: true,
     rollupOptions: {
+      input: rollupInput,
       output: {
         manualChunks(id) {
           if (id.includes('three')) return 'three'

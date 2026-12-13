@@ -6,18 +6,37 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ComicIssueCard } from '../components/ComicIssueCard'
+import api from '../services/api'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../components/ComicIssueMappingAction', () => ({
-  default: ({ coverMissing }: { coverMissing?: boolean }) => (
-    <span
-      data-testid="mapping-action"
-      data-cover-missing={coverMissing === undefined ? 'unknown' : String(coverMissing)}
-    />
-  ),
-}))
+// The real mapping action renders; the card supplies the identity, so opening
+// a card sends no request. The ledger proves that and keeps it off the network.
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+
+beforeEach(() => {
+  ledger = installNetworkLedger(api)
+})
+
+afterEach(() => {
+  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+  api.defaults.adapter = originalAdapter
+})
+
+function expectRepairOffered() {
+  expect(
+    screen.getByRole('button', { name: 'Refresh ComicVine cover and details for issue #Annual 1' }),
+  ).toBeVisible()
+}
+
+function expectNoRepair() {
+  expect(screen.getByTestId('comic-mapping-action')).toBeInTheDocument()
+  expect(screen.queryByTestId('comic-mapping-cover-repair')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Refresh ComicVine cover/ })).not.toBeInTheDocument()
+}
 
 const card: IssueCard = {
   issue_id: 75,
@@ -66,7 +85,7 @@ describe('ComicIssueCard cover repair scope (#6203)', () => {
       },
       'unread',
     )
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
+    expectRepairOffered()
     // Exactly the same exact-identity repair is offered without reading or rating.
     expect(patchIssueSpy).not.toHaveBeenCalled()
     patchIssueSpy.mockRestore()
@@ -83,7 +102,7 @@ describe('ComicIssueCard cover repair scope (#6203)', () => {
       },
       'read',
     )
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
+    expectRepairOffered()
     expect(patchIssueSpy).not.toHaveBeenCalled()
     patchIssueSpy.mockRestore()
   })
@@ -95,7 +114,7 @@ describe('ComicIssueCard cover repair scope (#6203)', () => {
       comicvine_issue_id: '987',
       cover_image_url: null,
     })
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
+    expectRepairOffered()
   })
 
   it('does not offer repair when the confirmed cover is present', () => {
@@ -105,12 +124,12 @@ describe('ComicIssueCard cover repair scope (#6203)', () => {
       comicvine_issue_id: '987',
       cover_image_url: 'https://comicvine.gamespot.com/cable-annual-1.jpg',
     })
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'false')
+    expectNoRepair()
   })
 
   it('does not offer repair for an unmapped issue or unknown cover state', () => {
     renderCard({ mapping_state: 'unmapped', has_confirmed_identity: false })
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'false')
+    expectNoRepair()
   })
 
   it('leaves cover state unknown when there is no card projection', () => {
@@ -124,6 +143,6 @@ describe('ComicIssueCard cover repair scope (#6203)', () => {
       />,
       { wrapper },
     )
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'unknown')
+    expectNoRepair()
   })
 })
