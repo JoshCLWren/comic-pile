@@ -120,7 +120,8 @@ test('moves by pointer and keyboard without losing the draft, and stays inside t
 
   await dialog.getByLabel('Title').fill('Draft survives the move')
   await dialog.getByLabel('Description').fill('Visible evidence underneath stays readable.')
-  await dialog.getByRole('radio', { name: 'Feature request' }).check()
+  // The radio input is visually replaced by its label, so the reader clicks the label.
+  await dialog.getByText('Feature request', { exact: true }).click()
 
   const before = await panelBox(dialog)
   const handle = dialog.getByTestId('feedback-panel-handle')
