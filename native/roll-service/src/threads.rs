@@ -188,6 +188,10 @@ pub struct ThreadListItem {
     /// rows for the maintenance browse filters (#6204).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub maintenance: Option<ThreadMaintenanceSummary>,
+    /// Future unread on-sale issues and their bounded rows (#6659). Absent
+    /// when the thread has none; independent of mapping and reading-order state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upcoming: Option<ThreadUpcomingSummary>,
 }
 
 /// Paginated reader threads collection.
@@ -951,6 +955,7 @@ impl PageRow {
             queue_exclusion_group: None,
             series_cover_image_url: self.series_cover_image_url,
             maintenance: self.maintenance,
+            upcoming: projection.and_then(|projection| projection.upcoming.get(&self.id).cloned()),
         })
     }
 }
@@ -1091,6 +1096,9 @@ pub(crate) struct ReadingProjection {
     issue_threads: HashMap<i32, i32>,
     thread_titles: HashMap<i32, String>,
     gates: HashMap<i32, Vec<BlockerGate>>,
+    /// Future unread on-sale issues by thread, from the same snapshot and
+    /// documented Chicago as-of day as the canonical release gate (#6659).
+    pub(crate) upcoming: HashMap<i32, ThreadUpcomingSummary>,
 }
 
 impl ReadingProjection {
@@ -1142,6 +1150,11 @@ impl ReadingProjection {
                     .collect(),
             );
         }
+        let upcoming = crate::thread_upcoming::summarize(
+            &inputs.core,
+            &inputs.excluded_issue_ids,
+            inputs.as_of_date,
+        );
         Ok(Self {
             candidates,
             unread_counts,
@@ -1150,6 +1163,7 @@ impl ReadingProjection {
             issue_threads,
             thread_titles,
             gates,
+            upcoming,
         })
     }
 
@@ -1259,12 +1273,29 @@ pub(crate) async fn query_page(
     let blocked = blocked_order_expr("$7");
     let order = order_expression(sort, &blocked);
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    let sql = build_threads_sql(status, &order, &cursor_sql, &blocked, browse);
+    // The upcoming thread ids are appended after the cursor bindings, so the
+    // existing cursor placeholders keep their positions.
+    let upcoming_param = format!("${}", 8 + cursor_bindings.len());
+    let sql = build_threads_sql(
+        status,
+        &order,
+        &cursor_sql,
+        &blocked,
+        browse,
+        &upcoming_param,
+    );
 
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
         .map(|projection| {
             let mut ids: Vec<i32> = projection.candidates.iter().copied().collect();
+            ids.sort_unstable();
+            ids
+        })
+        .unwrap_or_default();
+    let upcoming_thread_ids: Vec<i32> = projection
+        .map(|projection| {
+            let mut ids: Vec<i32> = projection.upcoming.keys().copied().collect();
             ids.sort_unstable();
             ids
         })
@@ -1279,6 +1310,7 @@ pub(crate) async fn query_page(
         Param::IntArray(candidates),
     ];
     params.extend(cursor_bindings);
+    params.push(Param::IntArray(upcoming_thread_ids));
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         params.iter().map(Param::as_sql).collect();
 
@@ -1388,6 +1420,8 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         QueueSeriesMetadata,
         crate::threads_maintenance::ThreadMaintenanceSummary,
         crate::threads_maintenance::ThreadMaintenanceIssue,
+        crate::thread_upcoming::ThreadUpcomingSummary,
+        crate::thread_upcoming::ThreadUpcomingIssue,
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
