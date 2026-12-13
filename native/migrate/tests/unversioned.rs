@@ -16,29 +16,15 @@ use comicpile_migrate::connect;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
+#[path = "support/local_server.rs"]
+mod local_server;
+
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
 fn admin_url() -> String {
     let url = std::env::var("MIGRATE_TEST_DATABASE_URL")
         .expect("MIGRATE_TEST_DATABASE_URL is required for migration runner tests");
-    let rest = url
-        .strip_prefix("postgresql://")
-        .or_else(|| url.strip_prefix("postgres://"))
-        .unwrap_or_else(|| panic!("MIGRATE_TEST_DATABASE_URL must be a postgres:// URL"));
-    let authority = rest.split('/').next().unwrap_or("");
-    let hostport = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let host = hostport
-        .split(',')
-        .next()
-        .unwrap_or("")
-        .rsplit_once(':')
-        .map_or(hostport, |(h, _)| h);
-    let local = matches!(host, "localhost" | "127.0.0.1" | "::1") || host.starts_with('/');
-    assert!(
-        local,
-        "REFUSING to run destructive migration tests: MIGRATE_TEST_DATABASE_URL must \
-         point at a local disposable Postgres (localhost/127.0.0.1/::1/unix socket)"
-    );
+    local_server::assert_local_server(&url);
     url
 }
 
