@@ -4907,16 +4907,30 @@
           "fallback": {
             "$ref": "#/components/schemas/CreatorShowcaseFallback"
           },
+          "next_page_token": {
+            "description": "Cursor for the next page; `null` once every eligible creator was reached.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "scenes": {
             "items": {
               "$ref": "#/components/schemas/CreatorShowcaseScene"
             },
             "type": "array"
+          },
+          "seed": {
+            "description": "The seed this page's order came from.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "scenes",
-          "fallback"
+          "fallback",
+          "seed"
         ],
         "type": "object"
       },
@@ -26085,6 +26099,28 @@
     "/api/v2/creators/showcase": {
       "get": {
         "operationId": "creators_showcase",
+        "parameters": [
+          {
+            "description": "Shuffle seed; the server picks one when neither this nor a token is sent.",
+            "in": "query",
+            "name": "seed",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous response's `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -26096,8 +26132,14 @@
             },
             "description": "Creator showcase"
           },
+          "400": {
+            "description": "Invalid page_token, or a seed that does not match it"
+          },
           "401": {
             "description": "Not authenticated"
+          },
+          "422": {
+            "description": "Validation failed"
           }
         },
         "security": [
