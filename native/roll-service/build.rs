@@ -11,6 +11,10 @@
 //! `src/routes/mod.rs` via `include!(env!("ROUTES_GENERATED_SRC"))`. Module
 //! paths use `#[path]` with absolute paths so `mod` declarations resolve to
 //! `src/routes/` regardless of where the generated file lives.
+//!
+//! Build scripts conventionally abort the build on failure; the repo's
+//! build-script convention allows expect/unwrap here (see the root build.rs).
+#![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use std::{env, fs, path::Path};
 
@@ -51,7 +55,7 @@ fn main() {
     for (family, path, _) in &families {
         out.push_str(&format!("#[path = \"{path}\"]\npub(crate) mod {family};\n"));
     }
-    out.push_str("\n");
+    out.push('\n');
     out.push_str("#[allow(clippy::let_and_return)]\n");
     out.push_str(
         "pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {\n",
