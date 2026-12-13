@@ -18,6 +18,10 @@ const authHeaders = { ...headers, 'X-CSRF-Token': csrf_token, 'Content-Type': 'a
 
 const t1 = await (await api.post('/api/v2/threads', { headers: authHeaders, data: { title: 'Debug Alpha', issues_remaining: 3, total_issues: 3 } })).json()
 const t2 = await (await api.post('/api/v2/threads', { headers: authHeaders, data: { title: 'Debug Beta', issues_remaining: 3, total_issues: 3 } })).json()
+for (const t of [t1, t2]) {
+  const r = await api.post(`/api/v2/threads/${t.id}/issues`, { headers: authHeaders, data: { issue_range: '1-3' } })
+  console.log('issues for', t.id, r.status())
+}
 console.log('threads', t1.id, t2.id)
 
 const me = await (await api.get('/api/v2/auth/me', { headers })).json()
@@ -32,12 +36,7 @@ const page = await context.newPage()
 page.on('console', (msg) => { if (msg.type() === 'error') console.log('console.error:', msg.text().slice(0, 200)) })
 
 await page.goto('/', { waitUntil: 'domcontentloaded' })
-await page.waitForTimeout(6000)
-console.log('url after goto:', page.url())
-console.log('html head:', (await page.content()).slice(0, 2000))
-const bodyText = await page.locator('body').innerText().catch(() => '(none)')
-console.log('body text:', bodyText.slice(0, 500))
-process.exit(0)
+await page.locator('#main-die-3d').waitFor({ state: 'visible', timeout: 30000 })
 await page.locator('#main-die-3d').click()
 await page.locator('#rating-input').waitFor({ state: 'visible', timeout: 20000 })
 
