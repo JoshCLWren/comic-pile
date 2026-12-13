@@ -11,6 +11,7 @@ interface MatchableThread {
   id: number
   title: string
   maintenance?: MatchableMaintenance
+  upcoming?: { issue_count: number }
 }
 
 // SAFETY: vi.hoisted fixtures run before imports; these typed literals mirror the mocked shelf hooks' thread shapes.
@@ -169,6 +170,20 @@ describe('useQueueCompletedSearch', () => {
 
     const missingCover = renderHook(() => useQueueCompletedSearch('', 'missing_cover'))
     expect(missingCover.result.current.completedMatches).toEqual([])
+
+    const upcoming = renderHook(() => useQueueCompletedSearch('', 'upcoming'))
+    expect(upcoming.result.current.completedMatches).toEqual([])
+    expect(upcoming.result.current.excludedMatches).toEqual([])
+  })
+
+  it('matches an excluded series that carries an upcoming projection', () => {
+    mocks.excludedThreads = [
+      { id: 4, title: 'Removed Upcoming', upcoming: { issue_count: 2 } },
+      { id: 5, title: 'Removed Released' },
+    ]
+
+    const { result } = renderHook(() => useQueueCompletedSearch('', 'upcoming'))
+    expect(result.current.excludedMatches.map((match) => match.id)).toEqual([4])
   })
 
   it('reports a restore that exceeds the bounded page walk', async () => {

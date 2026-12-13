@@ -6,7 +6,12 @@ const SORT_KEY = 'comic-pile:queue-browse-sort'
 const SEARCH_KEY = 'comic-pile:queue-browse-search'
 const FILTER_KEY = 'comic-pile:queue-browse-filter'
 const SORT_VALUES: readonly QueueSortBy[] = ['position', 'alphabetical', 'created']
-const FILTER_VALUES: readonly QueueBrowseFilter[] = ['all', 'unmapped', 'missing_cover']
+const FILTER_VALUES: readonly QueueBrowseFilter[] = [
+  'all',
+  'unmapped',
+  'missing_cover',
+  'upcoming',
+]
 
 interface QueueBrowseState {
   sortBy: QueueSortBy
