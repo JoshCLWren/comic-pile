@@ -111,8 +111,7 @@ fn every_draw_resolves_to_a_comic_on_the_planned_die() {
     for count in 2..=20 {
         let faces = pool(count);
         for _ in 0..20 {
-            let (selected, sequence) =
-                draw_offer(&faces, 20, &mut SystemFaceRng).expect("draws");
+            let (selected, sequence) = draw_offer(&faces, 20, &mut SystemFaceRng).expect("draws");
             assert!((1..=count).contains(&selected.thread_id));
             assert!(!sequence.landings.is_empty());
             assert!(sequence.landings.len() <= MAX_VISIBLE_LANDINGS);

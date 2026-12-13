@@ -87,9 +87,7 @@ pub fn describe(plan: &FacePlan, die: i32) -> RollFacePlan {
                 FaceKind::RollAgain => RollFaceKind::RollAgain,
             };
             let (thread_id, issue_id, reason) = match &face.kind {
-                FaceKind::Comic(comic) => {
-                    (Some(comic.thread_id), Some(comic.issue_id), None)
-                }
+                FaceKind::Comic(comic) => (Some(comic.thread_id), Some(comic.issue_id), None),
                 FaceKind::DeepCut(target) | FaceKind::FinishHim(target) => (
                     Some(target.comic.thread_id),
                     Some(target.comic.issue_id),

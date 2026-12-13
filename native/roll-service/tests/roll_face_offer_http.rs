@@ -243,10 +243,7 @@ impl Reader {
             .get()
             .await
             .unwrap()
-            .query_one(
-                "SELECT count(*) FROM events WHERE type = $1",
-                &[&kind],
-            )
+            .query_one("SELECT count(*) FROM events WHERE type = $1", &[&kind])
             .await
             .unwrap()
             .get(0)
@@ -389,7 +386,10 @@ async fn read_and_offer_align_across_d20_sixteen_ten_full_and_zero_one() {
     reader.manual(20).await;
     let exhausted = reader.eligible(&all_threads).await;
     assert!(ints(&exhausted, "thread_ids").is_empty());
-    assert!(exhausted["face_plan"]["faces"].as_array().unwrap().is_empty());
+    assert!(exhausted["face_plan"]["faces"]
+        .as_array()
+        .unwrap()
+        .is_empty());
     let (status, _) = reader
         .offer_with_key(&all_threads, &key("roll-offer-"))
         .await;
@@ -408,7 +408,10 @@ async fn same_key_replay_returns_the_stored_sequence_without_another_event() {
     assert_eq!(reader.event_count("roll").await, 1);
     assert_eq!(reader.event_count("snooze").await, 0);
     assert_eq!(reader.die().await, die);
-    assert_eq!(reader.pending().await, Some(first["thread_id"].as_i64().unwrap() as i32));
+    assert_eq!(
+        reader.pending().await,
+        Some(first["thread_id"].as_i64().unwrap() as i32)
+    );
 
     let (status, second) = reader.offer_with_key(&[], &idempotency_key).await;
     assert_eq!(status, StatusCode::OK, "replay: {second}");
@@ -456,5 +459,8 @@ async fn automatic_roll_again_never_snoozes_or_steps_the_die() {
     // d20 with two comics has 18 Roll Again faces; ten attempts without one
     // would be a broken plan, but the invariant assertions above do not
     // depend on this branch being taken.
-    assert!(saw_roll_again, "the plan must expose Roll Again when it has vacancies");
+    assert!(
+        saw_roll_again,
+        "the plan must expose Roll Again when it has vacancies"
+    );
 }

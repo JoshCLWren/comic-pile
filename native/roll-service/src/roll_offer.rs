@@ -248,7 +248,7 @@ fn draw_offer(
 ) -> Option<(crate::reading_constraints::EligibleFrontier, OfferSequence)> {
     let plan = roll_faces::plan::plan_pool(pool, die);
     let drawn = roll_faces::draw(&plan, rng)?;
-    let selected = *pool.get(drawn.direct_face - 1)?;
+    let selected = *pool.get(drawn.direct_face.checked_sub(1)?)?;
     Some((selected, OfferSequence::from_draw(&drawn)))
 }
 

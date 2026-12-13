@@ -36,10 +36,9 @@ impl OfferSequence {
     /// that value is the truthful reconstruction rather than an invented
     /// Roll Again path.
     pub(crate) fn replay(context: &Value, result: i32) -> Self {
-        let direct_face = positive(context.get("direct_face"))
-            .unwrap_or_else(|| result.max(1) as usize);
-        let resolving_face =
-            positive(context.get("resolving_face")).unwrap_or(direct_face);
+        let direct_face =
+            positive(context.get("direct_face")).unwrap_or_else(|| result.max(1) as usize);
+        let resolving_face = positive(context.get("resolving_face")).unwrap_or(direct_face);
         let landings: Vec<usize> = context
             .get("face_landings")
             .and_then(Value::as_array)
@@ -59,7 +58,10 @@ fn positive(value: Option<&Value>) -> Option<usize> {
 }
 
 fn positive_value(value: &Value) -> Option<usize> {
-    value.as_u64().filter(|value| *value > 0).map(|value| value as usize)
+    value
+        .as_u64()
+        .filter(|value| *value > 0)
+        .map(|value| value as usize)
 }
 
 /// A stored offer returned for an exact idempotency-key retry.
@@ -190,4 +192,44 @@ pub(crate) async fn persist_offer(
         ));
     }
     Ok(row.get(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_reads_the_recorded_sequence() {
+        let context = json!({
+            "face_landings": [4, 3, 1],
+            "resolving_face": 1,
+            "direct_face": 1
+        });
+        let sequence = OfferSequence::replay(&context, 2);
+        assert_eq!(sequence.landings, vec![4, 3, 1]);
+        assert_eq!(sequence.resolving_face, 1);
+        assert_eq!(sequence.direct_face, 1);
+    }
+
+    #[test]
+    fn replay_reconstructs_legacy_events_from_result() {
+        let context = json!({"roll_offer_key": "legacy"});
+        let sequence = OfferSequence::replay(&context, 3);
+        assert_eq!(sequence.landings, vec![3]);
+        assert_eq!(sequence.resolving_face, 3);
+        assert_eq!(sequence.direct_face, 3);
+    }
+
+    #[test]
+    fn replay_ignores_malformed_stored_faces() {
+        let context = json!({
+            "face_landings": [0, "x", 2],
+            "resolving_face": 0,
+            "direct_face": null
+        });
+        let sequence = OfferSequence::replay(&context, 5);
+        assert_eq!(sequence.landings, vec![2]);
+        assert_eq!(sequence.resolving_face, 5);
+        assert_eq!(sequence.direct_face, 5);
+    }
 }
