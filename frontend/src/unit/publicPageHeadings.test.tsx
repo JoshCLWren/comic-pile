@@ -1,11 +1,11 @@
 import { render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const auth = vi.hoisted(() => ({ login: vi.fn() }))
-
-vi.mock('../App', () => ({ useAuth: () => auth }))
-
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+import { cast } from '../utils/cast'
 import LandingPage from '../pages/LandingPage'
 import LoginPage from '../pages/LoginPage'
 import RegisterPage from '../pages/RegisterPage'
@@ -43,6 +43,15 @@ function expectSinglePrimaryH1(): void {
   }
 }
 
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+
+/** Public pages only read the signed-out auth context, so login is the one member they use. */
+function SignedOut({ children }: { children: ReactNode }) {
+  const value = cast<AuthContextValue>({ login: vi.fn() })
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
 function renderPublicPage(page: 'landing' | 'login' | 'register' | 'forgot' | 'reset' | 'demo') {
   switch (page) {
     case 'landing':
@@ -50,36 +59,42 @@ function renderPublicPage(page: 'landing' | 'login' | 'register' | 'forgot' | 'r
         <MemoryRouter>
           <LandingPage />
         </MemoryRouter>,
+        { wrapper: SignedOut },
       )
     case 'login':
       return render(
         <MemoryRouter initialEntries={['/login']}>
           <LoginPage />
         </MemoryRouter>,
+        { wrapper: SignedOut },
       )
     case 'register':
       return render(
         <MemoryRouter initialEntries={['/register']}>
           <RegisterPage />
         </MemoryRouter>,
+        { wrapper: SignedOut },
       )
     case 'forgot':
       return render(
         <MemoryRouter initialEntries={['/forgot-password']}>
           <ForgotPasswordPage />
         </MemoryRouter>,
+        { wrapper: SignedOut },
       )
     case 'reset':
       return render(
         <MemoryRouter initialEntries={['/reset-password']}>
           <ResetPasswordPage />
         </MemoryRouter>,
+        { wrapper: SignedOut },
       )
     case 'demo':
       return render(
         <MemoryRouter initialEntries={['/demo']}>
           <DemoRollPage api={{ roll: () => Promise.resolve(seededDemoRoll) }} />
         </MemoryRouter>,
+        { wrapper: SignedOut },
       )
   }
 }
@@ -87,6 +102,13 @@ function renderPublicPage(page: 'landing' | 'login' | 'register' | 'forgot' | 'r
 describe('public route primary H1 enforcement (issue #3067)', () => {
   beforeEach(() => {
     localStorage.clear()
+    ledger = installNetworkLedger(api)
+  })
+
+  afterEach(() => {
+    // The public pages render without a request; the demo roll comes from its injected API.
+    expect(ledger.requests()).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('the landing page exposes exactly one primary H1', () => {

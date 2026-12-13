@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import WhatsNewPage, {
   decodeReleaseEscapes,
   groupReleasesByDay,
@@ -13,15 +13,8 @@ import WhatsNewPage, {
   RELEASE_PAGE_SIZE,
   sortReleasesNewestFirst,
 } from '../pages/WhatsNewPage'
-import { releasesApi, type Release } from '../services/api-releases'
-
-vi.mock('../services/api-releases', () => ({
-  releasesApi: {
-    list: vi.fn(),
-  },
-}))
-
-const api = vi.mocked(releasesApi)
+import type { Release } from '../services/api-releases'
+import { servePage } from './whatsNewHttpFixture'
 
 function renderPage() {
   const client = new QueryClient({
@@ -48,10 +41,6 @@ function release(overrides: Partial<Release> = {}): Release {
     ...overrides,
   } as Release
 }
-
-beforeEach(() => {
-  vi.clearAllMocks()
-})
 
 describe('release ordering helpers', () => {
     it('orders releases newest-first with deterministic same-time tie breakers', () => {
@@ -201,7 +190,7 @@ describe('release time-of-day formatting', () => {
     })
 
     it('renders the local published time-of-day on each card', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [release({ id: 11, title: 'Timed release note' })],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
@@ -218,17 +207,18 @@ describe('release time-of-day formatting', () => {
 describe('WhatsNewPage', () => {
     it('shows loading and then the empty release-ledger state', async () => {
       let resolveList: ((value: { releases: Release[]; total: number; limit: number; offset: number }) => void) | undefined
-      api.list.mockImplementation(() => new Promise(resolve => { resolveList = resolve }))
+      servePage.mockImplementation(() => new Promise(resolve => { resolveList = resolve }))
 
       renderPage()
       expect(screen.getByRole('status')).toHaveTextContent('Loading release notes')
 
+      await waitFor(() => expect(resolveList).toBeDefined())
       resolveList?.({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, offset: 0 })
       expect(await screen.findByText('No release notes have been published yet.')).toBeInTheDocument()
     })
 
     it('renders structured public fields without exposing PR or provenance metadata', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [release({ id: 10 })],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
@@ -247,7 +237,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('renders decoded apostrophes in card titles and summaries', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [
           release({
             id: 12,
@@ -273,7 +263,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('renders the plural day summary for multiple same-day releases', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [
           release({ id: 2, title: 'First same-day update' }),
           release({ id: 1, title: 'Second same-day update' }),
@@ -290,7 +280,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('loads older releases incrementally using the current offset', async () => {
-      api.list
+      servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'Newest release' })],
           total: 2,
@@ -310,14 +300,14 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Load older updates' }))
 
       expect(await screen.findByText('Older release')).toBeInTheDocument()
-      expect(api.list).toHaveBeenNthCalledWith(1, RELEASE_PAGE_SIZE, 0)
-      expect(api.list).toHaveBeenNthCalledWith(2, RELEASE_PAGE_SIZE, 1)
+      expect(servePage).toHaveBeenNthCalledWith(1, String(RELEASE_PAGE_SIZE), '0')
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '1')
       expect(screen.queryByRole('button', { name: 'Load older updates' })).not.toBeInTheDocument()
     })
 
     it('shows a pending label while an older release page is loading', async () => {
       let resolveOlder: ((value: { releases: Release[]; total: number; limit: number; offset: number }) => void) | undefined
-      api.list
+      servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'Newest release' })],
           total: 2,
@@ -332,6 +322,7 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Load older updates' }))
       expect(await screen.findByRole('button', { name: 'Loading older updates…' })).toBeDisabled()
 
+      await waitFor(() => expect(resolveOlder).toBeDefined())
       resolveOlder?.({
         releases: [release({ id: 1, title: 'Older release', released_at: '2026-08-10T20:00:00Z' })],
         total: 2,
@@ -342,7 +333,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('retries the exact failed pagination request instead of restarting history', async () => {
-      api.list
+      servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'Newest release' })],
           total: 2,
@@ -365,12 +356,12 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
       expect(await screen.findByText('Recovered older release')).toBeInTheDocument()
-      expect(api.list).toHaveBeenNthCalledWith(2, RELEASE_PAGE_SIZE, 1)
-      expect(api.list).toHaveBeenNthCalledWith(3, RELEASE_PAGE_SIZE, 1)
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '1')
+      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), '1')
     })
 
     it('keeps retry behavior when the initial release API request fails', async () => {
-      api.list
+      servePage
         .mockRejectedValueOnce(new Error('release API unavailable'))
         .mockResolvedValueOnce({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, offset: 0 })
 
@@ -379,19 +370,19 @@ describe('WhatsNewPage', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('release API unavailable')
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
-      await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2))
-      expect(api.list).toHaveBeenNthCalledWith(2, RELEASE_PAGE_SIZE, 0)
+      await waitFor(() => expect(servePage).toHaveBeenCalledTimes(2))
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '0')
       expect(await screen.findByText('No release notes have been published yet.')).toBeInTheDocument()
     })
 
     it('uses a safe fallback for non-Error API failures', async () => {
-      api.list.mockRejectedValue('offline')
+      servePage.mockRejectedValue('offline')
       renderPage()
       expect(await screen.findByRole('alert')).toHaveTextContent('Release notes could not be loaded.')
     })
 
     it('skips placeholder-sized releases so broken entries never reach the page', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [
           release({ id: 2, title: 'T', summary: 'S', category: 'bug' }),
           release({ id: 1, title: 'Real release note' }),
@@ -410,7 +401,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('omits internal-artifact entries so ticket numbers, schema identifiers, and unfinished-work notes never render', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [
           release({
             id: 1,
@@ -445,7 +436,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('renders sanitized copy when a historical entry carries strippable internal fragments', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [
           release({
             id: 4,
@@ -467,7 +458,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('strips bare GitHub URLs from release titles and summaries', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [
           release({
             id: 3,
@@ -488,7 +479,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('auto-loads the next page when an entire fetched page is filtered out', async () => {
-      api.list
+      servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
           total: 2,
@@ -505,12 +496,12 @@ describe('WhatsNewPage', () => {
       renderPage()
 
       expect(await screen.findByText('Real release note')).toBeInTheDocument()
-      expect(api.list).toHaveBeenNthCalledWith(2, RELEASE_PAGE_SIZE, 1)
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '1')
       expect(screen.queryByRole('button', { name: 'Load older updates' })).not.toBeInTheDocument()
     })
 
     it('shows the empty state when every fetched release is filtered out', async () => {
-      api.list.mockResolvedValue({
+      servePage.mockResolvedValue({
         releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
@@ -525,7 +516,7 @@ describe('WhatsNewPage', () => {
     })
 
     it('stops the automatic page traversal after a failed page request', async () => {
-      api.list
+      servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
           total: 2,
@@ -537,17 +528,17 @@ describe('WhatsNewPage', () => {
       renderPage()
 
       expect(await screen.findByRole('alert')).toHaveTextContent('older page unavailable')
-      expect(api.list).toHaveBeenCalledTimes(2)
-      expect(api.list).toHaveBeenNthCalledWith(2, RELEASE_PAGE_SIZE, 1)
+      expect(servePage).toHaveBeenCalledTimes(2)
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '1')
 
       // The failed page must not be re-requested on its own; the reader owns
       // the retry through the visible "Try again" control.
       await new Promise(resolve => setTimeout(resolve, 100))
-      expect(api.list).toHaveBeenCalledTimes(2)
+      expect(servePage).toHaveBeenCalledTimes(2)
     })
 
     it('retries a failed automatic page request only when the reader asks', async () => {
-      api.list
+      servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
           total: 2,
@@ -569,11 +560,11 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
       expect(await screen.findByText('Recovered release note')).toBeInTheDocument()
-      expect(api.list).toHaveBeenNthCalledWith(3, RELEASE_PAGE_SIZE, 1)
+      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), '1')
     })
 
     it('resumes the automatic traversal after a reader-driven retry succeeds', async () => {
-      api.list
+      servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 3, title: 'T', summary: 'S', category: 'bug' })],
           total: 3,
@@ -601,12 +592,12 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
       expect(await screen.findByText('Real release note')).toBeInTheDocument()
-      expect(api.list).toHaveBeenNthCalledWith(3, RELEASE_PAGE_SIZE, 1)
-      expect(api.list).toHaveBeenNthCalledWith(4, RELEASE_PAGE_SIZE, 2)
+      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), '1')
+      expect(servePage).toHaveBeenNthCalledWith(4, String(RELEASE_PAGE_SIZE), '2')
     })
 
     it('stops the automatic page traversal when the ledger returns an empty page', async () => {
-      api.list
+      servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
           total: 5,
@@ -622,11 +613,11 @@ describe('WhatsNewPage', () => {
 
       renderPage()
 
-      await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(servePage).toHaveBeenCalledTimes(2))
 
       // The empty page ends the traversal instead of re-requesting the same
       // offset forever.
       await new Promise(resolve => setTimeout(resolve, 100))
-      expect(api.list).toHaveBeenCalledTimes(2)
+      expect(servePage).toHaveBeenCalledTimes(2)
     })
   })
