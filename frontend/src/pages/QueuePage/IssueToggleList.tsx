@@ -20,8 +20,8 @@ import { getApiErrorDetail } from '../../utils/apiError'
 import { parseIssueRangeDetailed, validateIssueRangeForStaging } from '../../utils/issueParser'
 import IssueOnSaleDateEditor, {
   OnSaleDateField,
-  onSaleDateInputError,
 } from '../../components/IssueOnSaleDateEditor'
+import { onSaleDateInputError } from '../../utils/onSaleDate'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
 import { AliasSkipNotice, PostCreateUndoBar } from './IssueEditPreviewParts'

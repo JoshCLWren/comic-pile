@@ -1,5 +1,5 @@
 import { issuesApi } from '../../services/api-issues'
-import { onSaleDateInputError } from '../../components/IssueOnSaleDateEditor'
+import { onSaleDateInputError } from '../../utils/onSaleDate'
 import { parseIssueRangeDetailed } from '../../utils/issueParser'
 
 export interface CreateSeriesIssuesInput {
