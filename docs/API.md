@@ -201,18 +201,19 @@ rating steps use the 4.0 threshold. See
 ## Regeneration and validation
 
 ```sh
-node scripts/generate_api_artifacts.mjs             # Rust contracts + schema + types + client
-node scripts/generate_api_artifacts.mjs --contracts # Rust stage only
-node scripts/generate_api_artifacts.mjs --frontend  # Node stage only, from contracts on disk
+pnpm run generate:api-contract  # needs cargo: Rust contracts -> committed openapi.json snapshot + types + client
+pnpm run generate:api-types     # Node only: openapi.ts + nativeV2Client.ts from the committed snapshot
+pnpm run check:api-contract     # needs cargo: fail unless the committed snapshot matches the Rust router
 ```
 
 The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks run
-`generate_api_artifacts.mjs --ensure` (cargo when installed, otherwise the contracts a CI job
-already produced), so a clean checkout builds, typechecks and tests with no manual step.
+`generate_api_artifacts.mjs --ensure`, which uses Node only and skips work when the snapshot
+and generators are unchanged, so a clean checkout builds, typechecks and tests without Rust.
 
-The generated artifacts are gitignored build outputs. CI generates them and the
-frontend typecheck runs against them. Do not edit or commit generated JSON or
-TypeScript.
+Only the snapshot `frontend/src/generated/openapi.json` is committed; the other
+generated files are gitignored build outputs. CI's drift guard regenerates the
+snapshot from Rust, and the frontend typecheck runs against types rendered from it.
+Never hand-edit the generated JSON or TypeScript, or hand-merge the snapshot.
 
 ## Recorded reconciliation gaps
 
