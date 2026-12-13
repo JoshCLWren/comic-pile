@@ -1,0 +1,99 @@
+{
+  "family": "threads",
+  "owned_path_patterns": [],
+  "defaults": {
+    "runtime": "python-fastapi",
+    "status": "transitional",
+    "owning_issue": null,
+    "consumers": [
+      "frontend/src/services/api-dependencies.ts",
+      "frontend/src/services/api-dependency-groups.ts",
+      "frontend/src/services/api-issues.ts",
+      "frontend/src/services/api-migration.ts",
+      "frontend/src/services/api-reading-orders.ts",
+      "frontend/src/services/api-threads.ts"
+    ]
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5970,
+      "consumers": [
+        "frontend/src/services/api-threads.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "PATCH",
+      "path": "/api/v2/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5703,
+      "consumers": [
+        "frontend/src/services/api-threads.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "DELETE",
+      "path": "/api/v2/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5703,
+      "consumers": [
+        "frontend/src/services/api-threads.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/threads/{thread_id}:reactivate",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[0-9]+:reactivate$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5932,
+      "consumers": []
+    },
+    {
+      "bucket": "unversioned_operations",
+      "method": "GET",
+      "path": "/api/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/threads/[0-9]+$",
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "PUT",
+      "path": "/api/v1/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+$",
+      "runtime": "native-rust",
+      "status": "retired-404-tombstone",
+      "owning_issue": 5958,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "DELETE",
+      "path": "/api/v1/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+$",
+      "runtime": "native-rust",
+      "status": "retired-404-tombstone",
+      "owning_issue": 5958,
+      "exclude_from_inventory": true
+    }
+  ]
+}
