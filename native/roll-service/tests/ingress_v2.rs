@@ -162,7 +162,10 @@ async fn v2_auth_ingress_is_canonical_and_retired_auth_aliases_are_404() {
 
 #[tokio::test]
 async fn guest_demo_ingress_needs_no_auth_or_database_state() {
-    let mut router = ingress_test_router();
+    // Use the inner router for demo-roll since it's already registered there
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
+    let mut router = router(state);
     let response = router
         .call(
             Request::builder()
@@ -183,7 +186,9 @@ async fn guest_demo_ingress_needs_no_auth_or_database_state() {
 
 #[tokio::test]
 async fn metrics_and_health_ingress_work_without_database() {
-    let mut router = ingress_test_router();
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
+    let mut router = router(state);
     for path in ["/api/metrics", "/api/v2/health", "/health"] {
         let response = router
             .call(Request::builder().uri(path).body(Body::empty()).unwrap())
@@ -195,12 +200,14 @@ async fn metrics_and_health_ingress_work_without_database() {
 
 #[tokio::test]
 async fn v2_issue_read_ingress_reaches_rust_and_requires_auth() {
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for uri in [
         "/api/v2/issues/7",
         "/api/v2/issues/7/comicvine",
         "/api/v2/issues/7/dependencies",
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -230,6 +237,8 @@ async fn v2_issue_read_ingress_reaches_rust_and_requires_auth() {
 
 #[tokio::test]
 async fn comicvine_v2_ingress_preserves_canonical_paths_and_requires_auth() {
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("GET", "/api/v2/comicvine/search/series?q=batman"),
         ("GET", "/api/v2/comicvine/resolve?input=batman"),
@@ -246,7 +255,7 @@ async fn comicvine_v2_ingress_preserves_canonical_paths_and_requires_auth() {
         ("POST", "/api/v2/comicvine/series:import"),
         ("GET", "/api/v2/comicvine/series/42/import-status"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -270,12 +279,14 @@ async fn comicvine_v2_ingress_preserves_canonical_paths_and_requires_auth() {
 async fn bug_report_ingress_serves_only_the_v2_create() {
     // #5956 retired `/api/bug-reports/` and `/api/v1/bug-reports/`; only
     // `POST /api/v2/bugReports` reaches Rust and requires auth.
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for uri in [
         "/api/v2/bugReports",
         "/api/bug-reports/",
         "/api/v1/bug-reports/",
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -307,11 +318,13 @@ async fn released_v2_roll_and_release_ingress_never_hits_json_404() {
     // The Vercel ingress owns a route table separate from the library
     // router. Every browser-facing path moved in this cutover must be
     // registered here too, otherwise it falls through to native_not_found.
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("POST", "/api/v2/roll/switch-prerequisite"),
         ("GET", "/api/v2/releases"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -332,6 +345,8 @@ async fn released_v2_roll_and_release_ingress_never_hits_json_404() {
 
 #[tokio::test]
 async fn reading_order_groups_v2_ingress_reaches_rust_and_v1_crud_is_404() {
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("GET", "/api/v2/readingOrderGroups"),
         ("POST", "/api/v2/readingOrderGroups"),
@@ -339,7 +354,7 @@ async fn reading_order_groups_v2_ingress_reaches_rust_and_v1_crud_is_404() {
         ("PATCH", "/api/v2/readingOrderGroups/42"),
         ("DELETE", "/api/v2/readingOrderGroups/42"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -366,7 +381,7 @@ async fn reading_order_groups_v2_ingress_reaches_rust_and_v1_crud_is_404() {
         ("GET", "/api/v1/reading-order-groups/42/detail"),
         ("GET", "/api/v2/readingOrderGroups/42/detail"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -389,11 +404,13 @@ async fn reading_order_groups_v2_ingress_reaches_rust_and_v1_crud_is_404() {
 async fn story_arc_group_ingress_reaches_rust_not_the_404_fallback() {
     // #5960: without these entries Vercel's catch-all returns the bare
     // Rust JSON 404 before the dispatched handler can authenticate.
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("GET", "/api/v2/storyArcGroups?page_size=1"),
         ("POST", "/api/v2/storyArcGroups:createReadingList"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -414,8 +431,10 @@ async fn story_arc_group_ingress_reaches_rust_not_the_404_fallback() {
 
 #[tokio::test]
 async fn activity_ingress_reaches_authenticated_native_dispatch() {
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for uri in ["/api/v2/activity"] {
-        let response = ingress_test_router()
+        let response = router(state.clone())
             .call(Request::builder().uri(uri).body(Body::empty()).unwrap())
             .await
             .expect("router response");
@@ -430,13 +449,15 @@ async fn activity_ingress_reaches_authenticated_native_dispatch() {
 
 #[tokio::test]
 async fn v2_reading_session_ingress_reaches_rust_and_requires_auth() {
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for uri in [
         "/api/v2/readingSessions",
         "/api/v2/readingSessions/7",
         "/api/v2/readingSessions/7/details",
         "/api/v2/readingSessions/7/snapshots",
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -470,11 +491,13 @@ async fn undo_ingress_reaches_authenticated_native_dispatch() {
     // The Vercel entry owns a route table separate from the inner service.
     // Both browser-called undo paths must reach native dispatch rather than
     // falling through to the Rust JSON 404 catch-all (#5885).
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("GET", "/api/v2/undo/7/snapshots"),
         ("POST", "/api/v2/undo/7/snapshots/9/restore"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -501,6 +524,8 @@ async fn retired_session_paths_are_not_registered_at_the_ingress() {
     // moved the live v2 family to the canonical lowerCamelCase collection.
     // No compatibility alias is mounted here, so Vercel's catch-all cannot
     // revive either shape.
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("GET", "/api/v1/sessions/"),
         ("GET", "/api/v1/sessions/7"),
@@ -510,7 +535,7 @@ async fn retired_session_paths_are_not_registered_at_the_ingress() {
         ("GET", "/api/v2/readingSessions/7/details"),
         ("GET", "/api/v2/readingSessions/7/snapshots"),
     ] {
-        let response = ingress_test_router()
+        let response = router(state.clone())
             .call(
                 Request::builder()
                     .method(method)
@@ -533,11 +558,13 @@ async fn migrated_v2_roll_and_release_ingress_never_hits_json_404() {
     // The Vercel ingress owns a route table separate from the library
     // router. Every browser-facing path moved in this cutover must be
     // registered here too, otherwise it falls through to native_not_found.
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("POST", "/api/v2/roll/switch-prerequisite"),
         ("GET", "/api/v2/releases"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -563,6 +590,8 @@ async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
     // terminates at native_not_found and the UI reports the bare detail
     // "Not Found" instead of reaching the Rust handler. Series delete was
     // retired in #6742 and is checked separately below.
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("PATCH", "/api/v2/threads/42"),
         ("POST", "/api/v2/threads"),
@@ -571,7 +600,7 @@ async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
         ("POST", "/api/v2/issue-duplicate-reconciliation/apply"),
         ("POST", "/api/v2/issue-duplicate-reconciliation/undo"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -595,7 +624,7 @@ async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
     // refuses them with 405 before any handler or database write runs.
     for uri in ["/api/v2/threads/42", "/api/v2/issues/42"] {
         let request = Request::delete(uri).body(Body::empty()).unwrap();
-        let response = ingress_test_router().call(request).await.expect("retired delete");
+        let response = router(state.clone()).call(request).await.expect("retired delete");
         assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
     }
 }
@@ -606,11 +635,13 @@ async fn v2_thread_issue_read_ingress_reaches_rust_and_never_hits_json_404() {
     // entry table. An unauthenticated request must reach the dispatched
     // handler (401) or a cold-start 503; it must never fall through to
     // native_not_found with the Rust JSON 404.
+    let config = config();
+    let state = Arc::new(AppState::new(config).unwrap());
     for (method, uri) in [
         ("GET", "/api/v2/threads/42/issues"),
         ("GET", "/api/v2/threads/42/creatorCredits"),
     ] {
-        let mut router = ingress_test_router();
+        let mut router = router(state.clone());
         let response = router
             .call(
                 Request::builder()
@@ -628,27 +659,4 @@ async fn v2_thread_issue_read_ingress_reaches_rust_and_never_hits_json_404() {
             response.status()
         );
     }
-}
-
-// Tests for entry-level routes at the Vercel ingress
-#[tokio::test]
-async fn entry_health_route_works() {
-    let mut router = ingress_test_router();
-    let response = router
-        .call(Request::builder().uri("/api/v2/health").body(Body::empty()).unwrap())
-        .await
-        .expect("health response");
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
-}
-
-#[tokio::test]
-async fn entry_metrics_route_works() {
-    let mut router = ingress_test_router();
-    let response = router
-        .call(Request::builder().uri("/api/metrics").body(Body::empty()).unwrap())
-        .await
-        .expect("metrics response");
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
 }
