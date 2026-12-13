@@ -1318,6 +1318,13 @@ pub(crate) async fn query_page(
         Param::IntArray(candidates),
     ];
     params.extend(cursor_bindings);
+    eprintln!(
+        "DEBUG query browse={:?} upcoming={:?} param={} sql_has={}",
+        browse,
+        upcoming_thread_ids,
+        upcoming_param,
+        sql.matches("t.id = ANY($8::int[])").count()
+    );
     params.push(Param::IntArray(upcoming_thread_ids));
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         params.iter().map(Param::as_sql).collect();
