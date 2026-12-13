@@ -145,6 +145,11 @@ beforeEach(() => {
         { id: 9, name: 'Ultimate Universe', description: '', mode: 'loose', issue_count: 130, updated_at: '2026-09-14T03:00:00Z' },
       ] }),
       'GET /api/v2/reading-lists/9': () => ({ data: servedList }),
+<<<<<<< HEAD
+=======
+      // The builder reads the saved reader projection for position/eligibility (#6737).
+      'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
+>>>>>>> origin/main
       'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
       'GET /api/v2/cblSources': () => ({ data: { items: [] } }),
     },
@@ -170,12 +175,16 @@ describe('ReadingListEntryCard compact rows (#6736)', () => {
       </QueryClientProvider>,
     )
 
-    // The editor opens on the progress page (positions 31-60) at the page size
-    // of 30. Card data arrives in batches (the visible page, plus the series
-    // controls' whole-list batch), never as a request per row.
+    // The editor opens on the progress page at the page size of 30. Skipped
+    // entries are omitted from the displayed sequence (#6735), so the visible
+    // page spans saved positions 31-61 without position 35. Card data arrives
+    // in batches (the visible page, plus the series controls' whole-list
+    // batch), never as a request per row.
     const wolverineRow = rowFor(await screen.findByText('Ultimate Wolverine #1'))
     expect(screen.getAllByTestId('reading-list-entry')).toHaveLength(30)
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(issueIds(31, 60)))
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(
+      issueIds(31, 61).filter((id) => id !== 100035),
+    ))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(issueIds(1, 130)))
     expect(fetchCards.mock.calls.every(([ids]) => ids.length !== 1)).toBe(true)
 
@@ -200,10 +209,13 @@ describe('ReadingListEntryCard compact rows (#6736)', () => {
     expect(effectiveTags).not.toHaveBeenCalled()
     expect(issueIdentity).not.toHaveBeenCalledWith(WOLVERINE_ISSUE_ID)
 
-    // Read/skipped/checkpoint and long-title read+rated rows stay legible collapsed.
-    const skippedRow = rowFor(screen.getByText('Ultimate Series 4 #35'))
-    expect(within(skippedRow).getByText('Skipped in this list')).toBeInTheDocument()
-    expect(within(skippedRow).getByText('Read')).toBeInTheDocument()
+    // Skipped rows are omitted from the default sequence entirely (#6735):
+    // no row, placeholder or skipped badge; both skipped issues surface only
+    // through the explicit manage control. Read/checkpoint and long-title
+    // read+rated rows stay legible collapsed.
+    expect(screen.queryByText('Ultimate Series 4 #35')).not.toBeInTheDocument()
+    expect(screen.queryByText('Skipped in this list')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Manage skipped issues \(2\)/ })).toBeInTheDocument()
     const checkpointRow = rowFor(screen.getByText('Ultimate Series 4 #40'))
     expect(within(checkpointRow).getByText('Checkpoint')).toBeInTheDocument()
     const longRow = rowFor(screen.getByText(`${LONG_TITLE} #49`))
@@ -243,10 +255,14 @@ describe('ReadingListEntryCard compact rows (#6736)', () => {
     await user.click(within(wolverineRow).getByRole('button', { name: 'Show settings for Ultimate Wolverine #1' }))
     expect(within(wolverineRow).getByLabelText('Move Ultimate Wolverine #1 to position')).toHaveValue(75)
 
-    // The next page is the next bounded batch of 30, without the Wolverine row.
+    // The next visible page is the next bounded batch of 30, without the
+    // Wolverine row and without the second skipped entry (position 75).
     fireEvent.click(screen.getAllByRole('button', { name: 'Next 30' })[0])
     expect(screen.queryByText('Ultimate Wolverine #1')).not.toBeInTheDocument()
+    expect(screen.queryByText('Ultimate Series 8 #75')).not.toBeInTheDocument()
     expect(screen.getAllByTestId('reading-list-entry')).toHaveLength(30)
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(issueIds(61, 90)))
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(
+      issueIds(62, 92).filter((id) => id !== 100075),
+    ))
   })
 })

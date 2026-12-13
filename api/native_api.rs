@@ -1262,12 +1262,12 @@ mod tests {
     #[tokio::test]
     async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
         // #5950: the item route is the only authority for Edit Series rename
-        // (`PATCH`) and delete (`DELETE`). If this Vercel entry table omits it,
-        // the request terminates at native_not_found and the UI reports the
-        // bare detail "Not Found" instead of reaching the Rust handler.
+        // (`PATCH`). If this Vercel entry table omits it, the request
+        // terminates at native_not_found and the UI reports the bare detail
+        // "Not Found" instead of reaching the Rust handler. Series delete was
+        // retired in #6742 and is checked separately below.
         for (method, uri) in [
             ("PATCH", "/api/v2/threads/42"),
-            ("DELETE", "/api/v2/threads/42"),
             ("POST", "/api/v2/threads"),
             ("GET", "/api/v2/issue-duplicate-reconciliation/detect"),
             ("POST", "/api/v2/issue-duplicate-reconciliation/preview"),
@@ -1297,6 +1297,14 @@ mod tests {
                 "{method} {uri} must reach Rust dispatch, got {}",
                 response.status()
             );
+        }
+
+        // #6742: series and issue delete are unregistered, so the ingress
+        // refuses them with 405 before any handler or database write runs.
+        for uri in ["/api/v2/threads/42", "/api/v2/issues/42"] {
+            let request = Request::delete(uri).body(Body::empty()).unwrap();
+            let response = app().call(request).await.expect("retired delete");
+            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
         }
     }
 

@@ -1,4 +1,3 @@
-import DeleteThreadDialog from './DeleteThreadDialog'
 import RemoveThreadDialog from './RemoveThreadDialog'
 import ShuffleQueueDialog from './ShuffleQueueDialog'
 import type { useQueueThreadActions } from './useQueueThreadActions'
@@ -11,7 +10,7 @@ interface QueueConfirmDialogsProps {
 }
 
 /**
- * Row-action confirmation dialogs (`delete`, `remove`, `shuffle`).
+ * Row-action confirmation dialogs (`remove`, `shuffle`).
  *
  * They are composed from the Queue route rather than inlined there so the
  * page stays a thin route composition under its 350-line boundary
@@ -24,14 +23,6 @@ export function QueueConfirmDialogs({
 }: QueueConfirmDialogsProps) {
   return (
     <>
-      <DeleteThreadDialog
-        thread={actions.pendingDeleteThread}
-        isPending={actions.isDeletePending}
-        error={actions.deleteError}
-        onConfirm={() => void actions.confirmDelete()}
-        onCancel={actions.cancelDelete}
-      />
-
       <RemoveThreadDialog
         thread={actions.pendingRemoveThread}
         isPending={actions.isRemovePending}

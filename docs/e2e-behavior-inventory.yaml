@@ -102,7 +102,7 @@ behaviors:
   # ---- Core thread management (P0) ----
   - id: THREAD-001
     area: thread
-    behavior: "Users can create, edit, and delete thread topics"
+    behavior: "Users can create and edit thread topics; Delete Series is not offered (#6742), and Remove from Queue keeps the series and its history"
     priority: P0
     status: covered
     specs: ["p0-thread-management.spec.ts"]
@@ -287,7 +287,7 @@ behaviors:
     status: covered
     specs: ["issue-6664-roll-heading-visibility.spec.ts"]
 
-  - id: ROLL-018
+  - id: ROLL-019
     area: roll
     behavior: "At 390px the die stage keeps the exact tightened gap below the Roll header in both idle and rolling states, and the die keeps identical bounds when rolling starts"
     priority: P1
@@ -471,10 +471,17 @@ behaviors:
 
   - id: LIST-008
     area: order
+<<<<<<< HEAD
     behavior: "The Reading List editor keeps its save surface in the viewport while editing any page of a long list, reports unsaved, saving, saved and failure states, and saves the whole draft exactly once"
     priority: P1
     status: covered
     specs: ["issue-6733-reading-list-save-bar.spec.ts"]
+=======
+    behavior: "The Reading List reader omits list-locally skipped entries from the displayed sequence, active counts and transit map at desktop and narrow widths, shows the skipped-hidden note with a manage link, labels transit ranges with the saved total rather than the visible count, and shows the all-skipped panel (zero rows, no map, no skipped note) when every saved entry is skipped"
+    priority: P1
+    status: covered
+    specs: ["issue-6735-reader-skipped-visibility.spec.ts"]
+>>>>>>> origin/main
 
   # ---- Secondary features (P2) ----
   - id: CONT-001
@@ -604,7 +611,13 @@ behaviors:
     mobile: "Below md the control renders over the winning cover and the header copy is display-only; activating it still opens Queue."
 
   # Phone winning Rate top scrim (#6663), after the #6671 Back placement.
+<<<<<<< HEAD
   - id: ROLL-019
+=======
+  # Renumbered from a duplicate ROLL-019: the die-stage-gap entry owns
+  # ROLL-019; this later entry takes the otherwise-unused ROLL-018.
+  - id: ROLL-018
+>>>>>>> origin/main
     area: roll
     behavior: "Below md a short static, pointer-inert, theme-token scrim strip sits at the top of the winning cover behind the Back control without moving or recropping the artwork, intercepting taps, or covering the rest of the image; desktop renders no top scrim"
     priority: P1
@@ -627,3 +640,26 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6720-lazy-cover-loading.spec.ts"]
+
+  # Integrated cover request budgets across real consumers (#6725).
+  - id: COVER-BUDGET-001
+    area: performance
+    behavior: "Across rendered Reading Lists, Library, History, ambient showcase and Queue surfaces, every cover consumer requests only its own provider variant for the exact owned issue: compact strips, rows and Reading List transit stops stay scale_small, standard series frames and per-entry standard direct-read cards stay scale_medium, distant offscreen rows stay unrequested, the Reading Lists index hydrates at most 30 exact preview ids with zero full-reader GETs, and no surface downloads an original, a rehosted proxy or an implicit provider refresh"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-cover-request-budget.spec.ts", "issue-6725-cover-consumer-variants.spec.ts"]
+
+  - id: COVER-WARM-001
+    area: performance
+    behavior: "Returning to an already painted exact cover variant remounts it without a spinner or opacity fade and without a second transferred request, a legitimately larger surface may request its own separate provider URL, a failed cover is never retained as stale art and retries the exact issue in a fresh document, and an explicit cover correction invalidates the old projection only after a truthful retry"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-warm-cover-navigation.spec.ts", "issue-6723-warm-cover-navigation.spec.ts"]
+
+  # Decorative cover galleries never compete with primary artwork (#6724).
+  - id: COVER-PRIORITY-001
+    area: performance
+    behavior: "The ambient creator mosaic requests only its current scene, every decorative cover stays lazy and low priority, rotation stays bounded, and primary Rate artwork keeps its eager browser-default priority without waiting behind decorative responses"
+    priority: P1
+    status: covered
+    specs: ["issue-6724-ambient-priority.spec.ts"]

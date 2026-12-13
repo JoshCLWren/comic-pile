@@ -23,7 +23,6 @@ vi.mock('../hooks/useThread', () => ({
   useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useCreateThread: vi.fn(),
   useUpdateThread: vi.fn(),
-  useDeleteThread: vi.fn(),
   useReactivateThread: vi.fn(),
 }))
 
@@ -92,11 +91,6 @@ vi.mock('../pages/QueuePage/useQueueThreadActions', () => ({
   useQueueThreadActions: vi.fn(() => ({
     requestShuffle: vi.fn(),
     reorderError: null,
-    pendingDeleteThread: null,
-    isDeletePending: false,
-    deleteError: null,
-    confirmDelete: vi.fn(),
-    cancelDelete: vi.fn(),
     pendingRemoveThread: null,
     isRemovePending: false,
     removeError: null,

@@ -51,6 +51,11 @@ function installTransport() {
         updated_at: currentList.updated_at,
       }] }),
       [`GET ${LIST_PATH}/${currentList.id}`]: () => ({ data: currentList }),
+<<<<<<< HEAD
+=======
+      // The builder reads the saved reader projection for position/eligibility (#6737).
+      [`GET ${LIST_PATH}/${currentList.id}/reader`]: () => ({ data: { entries: currentList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
+>>>>>>> origin/main
       [`PUT ${LIST_PATH}/${currentList.id}`]: saveReply,
       // No reversible replacement exists for this list.
       [`GET ${LIST_PATH}/${currentList.id}/replacement-snapshots/latest`]: () => ({ status: 404, data: { detail: 'Not Found' } }),
@@ -139,7 +144,11 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
+<<<<<<< HEAD
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+=======
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+>>>>>>> origin/main
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(within(dialog).getByText('Skip Ultimate Black Panther in Ultimate Universe?'))
@@ -178,7 +187,11 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
+<<<<<<< HEAD
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+=======
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+>>>>>>> origin/main
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -194,7 +207,11 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
+<<<<<<< HEAD
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+=======
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+>>>>>>> origin/main
     const unchanged = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(unchanged).not.toHaveTextContent('changes the wait mode')
     fireEvent.click(within(unchanged).getByRole('button', { name: 'Cancel' }))
@@ -203,7 +220,11 @@ describe('Reading List wait confirmation', () => {
     )
 
     fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
+<<<<<<< HEAD
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+=======
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+>>>>>>> origin/main
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(dialog).toHaveTextContent('This save also changes the wait mode.')
     await waitFor(() => expect(saveBodies).toHaveLength(2))
@@ -215,7 +236,11 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
+<<<<<<< HEAD
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+=======
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+>>>>>>> origin/main
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(within(dialog).getByText('Skip Ultimate Black Panther in Ultimate Universe?'))
@@ -239,7 +264,11 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
+<<<<<<< HEAD
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+=======
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+>>>>>>> origin/main
     await screen.findByText('Custom CBL saved.')
 
     currentList = skipped

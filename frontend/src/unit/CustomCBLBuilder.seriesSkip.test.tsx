@@ -63,12 +63,25 @@ describe('saved-list editor series skip controls', () => {
     transport = installReadingListTransport({
       'GET /api/v2/reading-lists': () => ({ data: [listSummary({ ...existingList, issue_count: 3 })] }),
       'GET /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
+<<<<<<< HEAD
       'PUT /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
+=======
+      // The builder reads the saved reader projection for position/eligibility (#6737).
+      'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: threeIssueList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
+      'PUT /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
+      'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
+>>>>>>> origin/main
     })
   })
 
   afterEach(() => {
+<<<<<<< HEAD
     transport.restore()
+=======
+    const unhandled = transport.ledger.unhandled()
+    transport.restore()
+    expect(unhandled).toEqual([])
+>>>>>>> origin/main
   })
 
   it('shows one tri-state control per series and saves whole-series skip intents', async () => {
@@ -84,21 +97,24 @@ describe('saved-list editor series skip controls', () => {
     expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
     expect(screen.getByText('0 of 1 skipped in this list')).toBeInTheDocument()
 
-    // Skipping one issue leaves the series control mixed, like the creation flow.
+    // Skipping one issue hides its row and leaves the series control mixed.
     expandEntry('Starman #56')
     fireEvent.click(screen.getByLabelText('Skip Starman #56 in this list'))
+    expect(screen.queryByLabelText('Skip Starman #56 in this list')).not.toBeInTheDocument()
     expect(starmanSeries).toHaveProperty('indeterminate', true)
     expect(screen.getByText('1 of 2 skipped in this list')).toBeInTheDocument()
+    // The All-Star series is untouched and its row stays visible.
+    expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
+    expect(screen.getByText('All-Star Comics #1')).toBeInTheDocument()
 
     // Clicking the mixed series control skips the rest of that volume only.
     fireEvent.click(starmanSeries)
-    expandEntry('Starman #55')
-    expect(screen.getByLabelText('Skip Starman #55 in this list')).toBeChecked()
-    expandEntry('Starman #56')
-    expect(screen.getByLabelText('Skip Starman #56 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Skip Starman #56 in this list')).not.toBeInTheDocument()
     expect(starmanSeries).toBeChecked()
     expect(starmanSeries).toHaveProperty('indeterminate', false)
     expect(screen.getByText('2 of 2 skipped in this list')).toBeInTheDocument()
+    expect(screen.getByText(/All 2 issues skipped in this list/)).toBeInTheDocument()
     expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
 
     // Clearing the series control restores every issue in that volume.
@@ -146,15 +162,14 @@ describe('saved-list editor series skip controls', () => {
 
     // Skipping the second volume never touches the first volume's issue.
     fireEvent.click(secondRun)
-    expandEntry('Starman #2')
-    expect(screen.getByLabelText('Skip Starman #2 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #2 in this list')).not.toBeInTheDocument()
     expandEntry('Starman #1')
     expect(screen.getByLabelText('Skip Starman #1 in this list')).not.toBeChecked()
     expect(firstRun).not.toBeChecked()
     expect(secondRun).toBeChecked()
 
     fireEvent.click(firstRun)
-    expect(screen.getByLabelText('Skip Starman #1 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #1 in this list')).not.toBeInTheDocument()
     expect(secondRun).toBeChecked()
   })
 })
