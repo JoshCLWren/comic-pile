@@ -417,6 +417,7 @@ async fn upcoming_badge_and_filter_clear_on_the_next_read_after_release_day() {
         }
     }
     let (status, before) = call(&ctx, "/api/v2/threads?browse=upcoming").await;
+    eprintln!("DEBUG test before titles={:?}", titles(&before));
     assert_eq!(status, StatusCode::OK, "{before:?}");
     assert_eq!(
         row(&before, "Absolute Batman: Beyond Ark M")["upcoming"]["issue_count"].as_i64(),
