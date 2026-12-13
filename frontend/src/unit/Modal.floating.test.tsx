@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -37,10 +37,11 @@ function installDesktopMediaQuery() {
 function installPanelRect() {
   return vi
     .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-    .mockImplementation(function (this: HTMLElement) {
-      const isPanel = this.getAttribute('role') === 'dialog'
-      const left = isPanel && this.style.left ? Number.parseFloat(this.style.left) : isPanel ? 300 : 0
-      const top = isPanel && this.style.top ? Number.parseFloat(this.style.top) : isPanel ? 100 : 0
+    .mockImplementation(function (this: unknown) {
+      const element = this instanceof HTMLElement ? this : null
+      const isPanel = element?.getAttribute('role') === 'dialog'
+      const left = isPanel && element.style.left ? Number.parseFloat(element.style.left) : isPanel ? 300 : 0
+      const top = isPanel && element.style.top ? Number.parseFloat(element.style.top) : isPanel ? 100 : 0
       const width = isPanel ? PANEL_WIDTH : 32
       const height = isPanel ? PANEL_HEIGHT : 32
       return {
@@ -65,6 +66,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   restoreRect()
   restoreMediaQuery()
   vi.restoreAllMocks()
@@ -132,7 +134,8 @@ it('repositions with the keyboard, clamps after resize, and resets with Home', a
   expect(dialog).toHaveStyle({ left: '288px', top: '100px' })
 
   fireEvent.keyDown(handle, { key: 'ArrowDown', shiftKey: true })
-  expect(dialog).toHaveStyle({ left: '288px', top: '140px' })
+  // The 40px step would reach 140px, but the panel bottom is clamped to the viewport.
+  expect(dialog).toHaveStyle({ left: '288px', top: '120px' })
 
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 })
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 400 })

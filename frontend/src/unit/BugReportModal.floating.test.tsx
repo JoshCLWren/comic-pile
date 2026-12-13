@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import BugReportModal from '../components/BugReportModal'
@@ -37,10 +37,11 @@ function installDesktopMediaQuery() {
 function installPanelRect() {
   return vi
     .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-    .mockImplementation(function (this: HTMLElement) {
-      const isPanel = this.getAttribute('role') === 'dialog'
-      const left = isPanel && this.style.left ? Number.parseFloat(this.style.left) : isPanel ? 240 : 0
-      const top = isPanel && this.style.top ? Number.parseFloat(this.style.top) : isPanel ? 80 : 0
+    .mockImplementation(function (this: unknown) {
+      const element = this instanceof HTMLElement ? this : null
+      const isPanel = element?.getAttribute('role') === 'dialog'
+      const left = isPanel && element.style.left ? Number.parseFloat(element.style.left) : isPanel ? 240 : 0
+      const top = isPanel && element.style.top ? Number.parseFloat(element.style.top) : isPanel ? 80 : 0
       const width = isPanel ? 512 : 32
       const height = isPanel ? 620 : 32
       return {
@@ -65,6 +66,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   restoreRect()
   restoreMediaQuery()
   vi.restoreAllMocks()
