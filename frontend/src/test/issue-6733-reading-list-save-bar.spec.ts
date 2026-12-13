@@ -98,6 +98,20 @@ async function installReadingListRoutes(
   page: Page,
   state: { list: ReadingListFixture; saves: SavePayload[] },
 ): Promise<void> {
+  // The builder reads the saved reader projection for position/eligibility (#6737).
+  await page.route(new RegExp(`/api/v2/reading-lists/${LIST_ID}/reader(?:\\?|$)`), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        entries: state.list.entries.map((entry) => ({
+          ...entry,
+          availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available',
+          explanation: null,
+        })),
+      }),
+    }),
+  )
   await page.route(
     new RegExp(`/api/v2/reading-lists/${LIST_ID}/replacement-snapshots/latest(?:\\?|$)`),
     (route) =>
