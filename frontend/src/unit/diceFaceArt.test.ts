@@ -119,4 +119,70 @@ describe('comic-faced dice artwork resolution', () => {
     expect(getDiceFaceCount(7)).toBe(6)
     expect(resolveDiceFaceArt(exactFaces(6), 7)).toHaveLength(6)
   })
+
+  it.each(['roll-again', 'deep-cut', 'finish-him'] as const)(
+    'resolves a typed %s face at its exact index on every supported solid',
+    (kind) => {
+      for (const sides of [...REAL_SOLIDS, 30, 50, 100]) {
+        const action = kind === 'roll-again'
+          ? { kind }
+          : { kind, target: { issueId: 0, threadId: 42, identityLabel: 'Issue zero', reason: 'oldest' } }
+        const faces = resolveDiceFaceArt(
+          [{ face: 2, issueId: null, threadId: null, coverUrl: null, action }],
+          sides,
+        )
+        expect(faces).toHaveLength(sides)
+        expect(faces[1]).toMatchObject({ face: 2, state: 'action', action })
+        expect(faces[0].state).toBe('unused')
+        expect(faces.slice(2).every((face) => face.state === 'unused')).toBe(true)
+      }
+    },
+  )
+
+  it('keeps action, artwork, missing cover and unused faces distinct on one die', () => {
+    const faces = resolveDiceFaceArt(
+      [
+        { face: 1, issueId: 0, threadId: 1, coverUrl: 'https://covers.test/zero.jpg' },
+        { face: 2, issueId: 101, threadId: 2, coverUrl: null },
+        { face: 3, issueId: null, coverUrl: null, action: { kind: 'deep-cut', target: { issueId: 101 } } },
+        { face: 5, issueId: null, coverUrl: null, action: { kind: 'roll-again' } },
+        { face: 6, issueId: null, coverUrl: null, action: { kind: 'finish-him' } },
+      ],
+      6,
+    )
+
+    expect(faces.map((face) => face.state)).toEqual([
+      'art',
+      'missing-art',
+      'action',
+      'unused',
+      'action',
+      'action',
+    ])
+    expect(faces[0].issueId).toBe(0)
+    expect(faces[2].action?.kind).toBe('deep-cut')
+    expect(faces[3].issueId).toBeNull()
+    expect(faces[4].identityLabel).toBe('Roll Again')
+    expect(getWinningDiceFaceArt(
+      [{ face: 3, issueId: null, coverUrl: null, action: { kind: 'deep-cut', target: { issueId: 101 } } }],
+      6,
+      3,
+    ).action?.kind).toBe('deep-cut')
+  })
+
+  it('ignores a malformed action instead of hiding a real cover state', () => {
+    const faces = resolveDiceFaceArt(
+      [
+        // SAFETY: the renderer must tolerate unknown wire values, so an invalid kind is deliberate.
+        { face: 1, issueId: 1, coverUrl: null, action: { kind: 'mystery' } as never },
+        // SAFETY: same tolerance for a non-object action value from an older producer.
+        { face: 2, issueId: 2, coverUrl: 'https://covers.test/2.jpg', action: 'roll-again' as never },
+      ],
+      6,
+    )
+    expect(faces[0].state).toBe('missing-art')
+    expect(faces[0].action).toBeNull()
+    expect(faces[1].state).toBe('art')
+    expect(faces[1].action).toBeNull()
+  })
 })

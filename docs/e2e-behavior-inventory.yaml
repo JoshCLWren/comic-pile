@@ -102,7 +102,7 @@ behaviors:
   # ---- Core thread management (P0) ----
   - id: THREAD-001
     area: thread
-    behavior: "Users can create, edit, and delete thread topics"
+    behavior: "Users can create and edit thread topics; Delete Series is not offered (#6742), and Remove from Queue keeps the series and its history"
     priority: P0
     status: covered
     specs: ["p0-thread-management.spec.ts"]
@@ -621,6 +621,15 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-4350-roll-without-bootstrap.spec.ts"]
+
+  # Typed special dice faces in the existing playground (#6792).
+  - id: ROLL-021
+    area: roll
+    behavior: "The dice playground paints typed Roll Again, Deep Cut and Finish Him! marks on their exact physical tiles with the shared minimalist symbol and lower-third identity for each action"
+    priority: P1
+    status: covered
+    specs: ["issue-6792-special-face-symbols.spec.ts"]
+    mobile: "At 390x844 the action title, target line and painted symbol stay inside the viewport without horizontal overflow."
 
   # Shared cover request ownership (#6720).
   - id: COVER-LAZY-001

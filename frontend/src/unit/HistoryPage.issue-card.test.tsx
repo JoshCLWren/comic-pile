@@ -84,9 +84,12 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // Every request the page sent had a route answer (the CSRF prefetch aside).
-  expect(ledger.unhandled().filter(route => route !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
+  try {
+    // Every request the page sent had a route answer (the CSRF prefetch aside).
+    expect(ledger.unhandled().filter(route => route !== 'GET /api/v2/auth/csrf')).toEqual([])
+  } finally {
+    api.defaults.adapter = originalAdapter
+  }
 })
 
 describe('History exact-issue actions (#4445)', () => {

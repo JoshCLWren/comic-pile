@@ -266,6 +266,18 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
         sorted(vec![i1, i2, i3])
     );
     assert_eq!(body["pool_reason"], "ready");
+    let planned_issues: Vec<i32> = body["face_plan"]["faces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|face| face["kind"] == "comic")
+        .map(|face| face["issue_id"].as_i64().unwrap() as i32)
+        .collect();
+    assert_eq!(
+        planned_issues,
+        support::ids_from_response(&body, "issue_ids"),
+        "the typed plan keeps the reported comic order"
+    );
 
     // ANY include [A] => only i1
     let (s, _) = ctx
@@ -282,6 +294,12 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     assert_eq!(s, StatusCode::OK, "any: {body}");
     assert_eq!(support::ids_from_response(&body, "issue_ids"), vec![i1]);
     assert_eq!(body["pool_reason"], "ready");
+    assert_eq!(body["face_plan"]["comic_count"], 1);
+    assert_eq!(
+        body["face_plan"]["faces"].as_array().unwrap().len(),
+        1,
+        "one comic is Read Now with no action faces"
+    );
 
     // ALL include [A,B] => none (no issue has both) => filtered-out empty pool reason
     let (s, _) = ctx
@@ -298,6 +316,7 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     assert_eq!(s, StatusCode::OK, "all: {body}");
     assert!(support::ids_from_response(&body, "issue_ids").is_empty());
     assert_eq!(body["pool_reason"], "all_filtered_out");
+    assert!(body["face_plan"]["faces"].as_array().unwrap().is_empty());
 
     // exclude wins: include ANY [A] but exclude [A] => i1 removed
     let (s, _) = ctx
@@ -370,6 +389,11 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
         eligible_ids.contains(&offered_issue),
         "offered issue {offered_issue} not in {eligible_ids:?}"
     );
+    assert_eq!(
+        offer["result"], offer["direct_face"],
+        "result keeps its existing direct-face meaning"
+    );
+    assert!(!offer["face_landings"].as_array().unwrap().is_empty());
 
     // After filter change, offered issue remains finishable. The offered issue
     // carries tag B, so switching to tag A filters it out of the pool.

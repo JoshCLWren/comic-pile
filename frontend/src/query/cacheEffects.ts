@@ -1028,32 +1028,6 @@ export function optimisticallyUpdateIssueStatus(
 }
 
 /**
- * Optimistically delete an issue from the cache.
- * Used by useDeleteIssue mutation.
- */
-export function optimisticallyDeleteIssue(
-  client: QueryClient,
-  threadId: number,
-  issueId: number,
-): IssueCacheRollback {
-  const allIssuesKey = queryKeys.thread.issuePagesAll(threadId)
-  const previousIssues = client.getQueryData<Issue[]>(allIssuesKey)
-
-  if (previousIssues) {
-    client.setQueryData<Issue[]>(
-      allIssuesKey,
-      previousIssues.filter((i) => i.id !== issueId),
-    )
-  }
-
-  return () => {
-    if (previousIssues) {
-      client.setQueryData(allIssuesKey, previousIssues)
-    }
-  }
-}
-
-/**
  * Optimistically reorder issues in the cache.
  * Used by useReorderIssues mutation.
  */
