@@ -45,6 +45,8 @@ use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_sta
 
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
+/// Upcoming-release projection shared by the Queue filter and series rows.
+pub mod thread_upcoming;
 
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
