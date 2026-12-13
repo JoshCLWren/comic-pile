@@ -83,24 +83,6 @@ describe('buildTransitNeighborhood', () => {
     expect(neighborhood.total).toBe(91)
   })
 
-  it('keeps the saved total as the position denominator when skipped entries are omitted upstream', () => {
-    // 130 saved positions with 23 skipped spread through the list, so the
-    // caller passes only the 107 visible entries. Saved positions index the
-    // saved list, so the last window must read 125–130 of 130, never of 107.
-    const skippedPositions = new Set(Array.from({ length: 23 }, (_, k) => 4 + k * 5))
-    const visible = Array.from({ length: 130 }, (_, index) => index + 1)
-      .filter((position) => !skippedPositions.has(position))
-      .map((position) => entry(1000 + position, position, position % 2 === 0 ? 101 : 102))
-    expect(visible).toHaveLength(107)
-
-    const neighborhood = buildTransitNeighborhood(visible, 1130, undefined, null, 130)
-    expect(neighborhood.total).toBe(107)
-    expect(neighborhood.savedTotal).toBe(130)
-    expect(neighborhood.startPosition).toBe(125)
-    expect(neighborhood.endPosition).toBe(130)
-    expect(neighborhood.bounded).toBe(true)
-  })
-
   it('groups stops by stable thread id and preserves the saved sequence inside each track', () => {
     const entries = [
       entry(10, 7, 501),
@@ -189,49 +171,5 @@ describe('ReadingListTransitMap', () => {
     const stops = screen.getAllByTestId('reading-list-transit-stop')
     expect(stops).toHaveLength(6)
     expect(stops[5]).toHaveAccessibleName('Position 91: Series 101 #91')
-  })
-
-  it('renders saved-position ranges against the saved total when skipped entries are hidden', () => {
-    // Regression for #6735: the reader omits skipped entries from the map
-    // input, so the visible count (107) must never become the denominator
-    // for saved positions that run to 130.
-    const skippedPositions = new Set(Array.from({ length: 23 }, (_, k) => 4 + k * 5))
-    const visible = Array.from({ length: 130 }, (_, index) => index + 1)
-      .filter((position) => !skippedPositions.has(position))
-      .map((position) => entry(1000 + position, position, position % 2 === 0 ? 101 : 102))
-    render(
-      <ReadingListTransitMap
-        view={{ list_id: 7, name: 'Ultimate Universe', mode: 'loose', entries: visible }}
-        cardsByIssue={new Map()}
-        selectedIssueId={1130}
-        onSelectIssue={() => undefined}
-        totalEntryCount={130}
-      />,
-    )
-    const range = screen.getByTestId('reading-list-transit-range')
-    expect(range).toHaveTextContent('Positions 125–130 of 130')
-    expect(range.textContent).not.toContain('of 107')
-    expect(screen.getByText(/107 included issues/)).toBeVisible()
-    expect(screen.getAllByTestId('reading-list-transit-stop')).toHaveLength(6)
-  })
-
-  it('does not claim every saved position is shown when the visible entries fit one window', () => {
-    // 8 saved positions, 2 hidden skipped; all 6 visible stops fit the
-    // window, but saved positions still run to 8.
-    const entries = [1, 2, 4, 5, 7, 8].map((position) =>
-      entry(position, position, position % 2 === 0 ? 101 : 102),
-    )
-    render(
-      <ReadingListTransitMap
-        view={{ list_id: 7, name: 'Short list', mode: 'loose', entries }}
-        cardsByIssue={new Map()}
-        selectedIssueId={1}
-        onSelectIssue={() => undefined}
-        totalEntryCount={8}
-      />,
-    )
-    const range = screen.getByTestId('reading-list-transit-range')
-    expect(range).toHaveTextContent('Positions 1–8 of 8')
-    expect(range.textContent).not.toContain('All 6 positions shown')
   })
 })

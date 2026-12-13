@@ -12,68 +12,101 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import HistoryPage from '../pages/HistoryPage'
-import api from '../services/api'
-import { activityApi, type ActivityPage } from '../services/api-activity'
+import type { ActivityItem } from '../services/api-activity'
 import { issueCardsApi } from '../services/issueCardsApi'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
-import { item, PRODUCTION_SEQUENCE } from './historyActivityFixtures'
+import { EMPTY_ACTIVITY_FILTERS } from '../utils/activityFilters'
+
+const listMock = vi.hoisted(() => vi.fn())
 
 vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
-const ACTIVITY = 'GET /api/v2/activity'
-const originalAdapter = api.defaults.adapter
-const UNFILTERED = { limit: '50' }
+vi.mock('../services/api-activity', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-activity')>()
+  return { ...actual, activityApi: { list: listMock } }
+})
 
-let ledger: NetworkLedger
+function item(overrides: Partial<ActivityItem> & Pick<ActivityItem, 'event_id' | 'type' | 'timestamp'>): ActivityItem {
+  return {
+    die_before: null,
+    die_after: null,
+    rating: null,
+    issue_id: null,
+    thread_id: null,
+    thread_title: null,
+    issue_number: null,
+    ...overrides,
+  }
+}
+
 /**
- * Axios always rejects with an Error, so the two non-Error rejection branches
- * are reached by spying on the real client for that one read.
+ * The logical actions the native resource returns for the reported production
+ * sequence: the 09:46 snooze precedes the roll it caused even though the roll's
+ * durable timestamp is slightly earlier, and the two rating rows are one action.
  */
-let listSpy: MockInstance<typeof activityApi.list> | null = null
-/** Replies served once each, in order, before `standingReply`. */
-let queuedReplies: LedgerResponse[] = []
-let standingReply: LedgerResponse = { data: { items: [], next_page_token: null } }
-
-/** Answer every activity read with `page` from now on. */
-function serve(page: ActivityPage) {
-  standingReply = { data: page }
-}
-
-/** Answer the next activity reads with `replies`, one each, then fall back to the standing reply. */
-function serveOnce(...replies: LedgerResponse[]) {
-  queuedReplies.push(...replies)
-}
-
-/** Each activity read the page sent, with its query flattened to one value per key. */
-function sentQueries(): Record<string, string>[] {
-  return ledger
-    .requests()
-    .filter((request) => `${request.method} ${request.path}` === ACTIVITY)
-    .map((request) =>
-      Object.fromEntries(Object.entries(request.query).map(([key, values]) => [key, values.join(',')])),
-    )
-}
-
-beforeEach(() => {
-  queuedReplies = []
-  standingReply = { data: { items: [], next_page_token: null } }
-  ledger = installNetworkLedger(api, {
-    handlers: { [ACTIVITY]: () => queuedReplies.shift() ?? standingReply },
-  })
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
-  listSpy?.mockRestore()
-  listSpy = null
-})
+const PRODUCTION_SEQUENCE: ActivityItem[] = [
+  item({
+    event_id: 1050511,
+    type: 'roll',
+    timestamp: '2026-11-08T15:42:35.028000Z',
+    die_before: 6,
+    issue_id: 1121330,
+    thread_id: 3153,
+    thread_title: 'Saga',
+    issue_number: '4',
+  }),
+  item({
+    event_id: 1050512,
+    type: 'snooze',
+    timestamp: '2026-11-08T15:46:25.515000Z',
+    die_before: 6,
+    die_after: 8,
+    thread_id: 3153,
+    thread_title: 'Saga',
+  }),
+  item({
+    event_id: 1050513,
+    type: 'roll',
+    timestamp: '2026-11-08T15:46:25.467000Z',
+    die_before: 8,
+    issue_id: 25301,
+    thread_id: 3469,
+    thread_title: 'Paper Girls',
+    issue_number: '7',
+  }),
+  item({
+    event_id: 1050514,
+    type: 'snooze',
+    timestamp: '2026-11-08T15:46:34.105000Z',
+    die_before: 8,
+    die_after: 10,
+    thread_id: 3469,
+    thread_title: 'Paper Girls',
+  }),
+  item({
+    event_id: 1050515,
+    type: 'roll',
+    timestamp: '2026-11-08T15:46:34.066000Z',
+    die_before: 10,
+    issue_id: 52329,
+    thread_id: 8417,
+    thread_title: 'Astro City: Astra',
+    issue_number: '2',
+  }),
+  item({
+    event_id: 1050517,
+    type: 'rate',
+    timestamp: '2026-11-08T16:01:54.388000Z',
+    die_before: 10,
+    die_after: 8,
+    rating: 4.5,
+    issue_id: 52329,
+    thread_id: 8417,
+    thread_title: 'Astro City: Astra',
+    issue_number: '2',
+  }),
+]
 
 function renderHistory() {
   const client = new QueryClient({
@@ -88,16 +121,21 @@ function renderHistory() {
   )
 }
 
+beforeEach(() => {
+  listMock.mockReset()
+})
+
 describe('History activity timeline (#4822)', () => {
   it('renders every logical action in causal order, including the snoozes', async () => {
-    serve({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+    listMock.mockResolvedValue({ items: PRODUCTION_SEQUENCE, next_page_token: null })
 
     renderHistory()
 
     const list = await screen.findByRole('list', { name: 'Activity history' })
     const rows = within(list).getAllByRole('listitem')
     expect(rows).toHaveLength(6)
-    expect(sentQueries()).toEqual([UNFILTERED])
+    expect(listMock).toHaveBeenCalledTimes(1)
+    expect(listMock).toHaveBeenCalledWith(null, EMPTY_ACTIVITY_FILTERS)
 
     expect(rows[0]).toHaveTextContent('Rolled · Saga #4')
     expect(rows[1]).toHaveTextContent('Snoozed · Saga')
@@ -111,7 +149,7 @@ describe('History activity timeline (#4822)', () => {
   })
 
   it('shows the rating once and links the owned series to its thread', async () => {
-    serve({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+    listMock.mockResolvedValue({ items: PRODUCTION_SEQUENCE, next_page_token: null })
 
     renderHistory()
 
@@ -127,11 +165,10 @@ describe('History activity timeline (#4822)', () => {
 
   it('appends the next page when Load more activity is pressed', async () => {
     const user = userEvent.setup()
-    serveOnce(
-      { data: { items: PRODUCTION_SEQUENCE.slice(0, 5), next_page_token: 'page-2' } },
-      {
-        data: {
-          items: [
+    listMock
+      .mockResolvedValueOnce({ items: PRODUCTION_SEQUENCE.slice(0, 5), next_page_token: 'page-2' })
+      .mockResolvedValueOnce({
+        items: [
           item({
             event_id: 1050517,
             type: 'rate',
@@ -144,11 +181,9 @@ describe('History activity timeline (#4822)', () => {
             thread_title: 'Astro City: Astra',
             issue_number: '2',
           }),
-          ],
-          next_page_token: null,
-        },
-      },
-    )
+        ],
+        next_page_token: null,
+      })
 
     renderHistory()
 
@@ -157,8 +192,8 @@ describe('History activity timeline (#4822)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Load more activity' }))
 
-    await waitFor(() => expect(sentQueries()).toHaveLength(2))
-    expect(sentQueries()[1]).toEqual({ ...UNFILTERED, page_token: 'page-2' })
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2))
+    expect(listMock).toHaveBeenLastCalledWith('page-2', EMPTY_ACTIVITY_FILTERS)
     await waitFor(() =>
       expect(within(list).getAllByRole('listitem')).toHaveLength(6),
     )
@@ -168,10 +203,9 @@ describe('History activity timeline (#4822)', () => {
 
   it('offers an in-place Retry when the first page fails', async () => {
     const user = userEvent.setup()
-    serveOnce(
-      { status: 503, data: { detail: 'network down' } },
-      { data: { items: PRODUCTION_SEQUENCE, next_page_token: null } },
-    )
+    listMock
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce({ items: PRODUCTION_SEQUENCE, next_page_token: null })
 
     renderHistory()
 
@@ -182,11 +216,12 @@ describe('History activity timeline (#4822)', () => {
     await waitFor(() =>
       expect(screen.getByRole('list', { name: 'Activity history' })).toBeInTheDocument(),
     )
-    expect(sentQueries()).toEqual([UNFILTERED, UNFILTERED])
+    expect(listMock).toHaveBeenCalledTimes(2)
+    expect(listMock).toHaveBeenLastCalledWith(null, EMPTY_ACTIVITY_FILTERS)
   })
 
   it('says the history is empty rather than showing a fabricated session', async () => {
-    serve({ items: [], next_page_token: null })
+    listMock.mockResolvedValue({ items: [], next_page_token: null })
 
     renderHistory()
 
@@ -197,7 +232,7 @@ describe('History activity timeline (#4822)', () => {
 
   it('names every logical action and renders legacy rows without a fabricated die', async () => {
     const ts = '2026-11-08T15:42:35.028000Z'
-    serve({
+    listMock.mockResolvedValue({
       items: [
         item({ event_id: 1, type: 'unsnooze', timestamp: ts, die_before: 8, die_after: 10 }),
         item({ event_id: 2, type: 'manual_die', timestamp: ts }),
@@ -236,7 +271,7 @@ describe('History activity timeline (#4822)', () => {
 
   it('offers the durable issue_read type and labels it for the reader', async () => {
     const ts = '2026-11-08T16:00:00.000000Z'
-    serve({
+    listMock.mockResolvedValue({
       items: [item({ event_id: 1, type: 'issue_read', timestamp: ts, issue_number: '1' })],
       next_page_token: null,
     })
@@ -253,12 +288,17 @@ describe('History activity timeline (#4822)', () => {
       screen.getByRole('combobox', { name: 'Activity type' }),
       'issue_read',
     )
-    await waitFor(() => expect(sentQueries().at(-1)).toEqual({ ...UNFILTERED, type: 'issue_read' }))
+    await waitFor(() => {
+      // SAFETY: activityApi.list is only called with a full ActivityFilters
+      // second argument (defaulting to EMPTY_ACTIVITY_FILTERS), never a partial.
+      const sent = listMock.mock.calls.at(-1)?.[1] as typeof EMPTY_ACTIVITY_FILTERS
+      expect(sent.type).toBe('issue_read')
+    })
   })
 
   it('shows direct ratings without inventing a die change and renders a subsequent reset', async () => {
     const timestamp = '2026-11-27T15:00:00.000000Z'
-    serve({
+    listMock.mockResolvedValue({
       items: [
         item({
           event_id: 1,
@@ -293,7 +333,7 @@ describe('History activity timeline (#4822)', () => {
   })
 
   it('normalizes a non-Error failure from the first page', async () => {
-    listSpy = vi.spyOn(activityApi, 'list').mockRejectedValueOnce('offline')
+    listMock.mockRejectedValueOnce('offline')
 
     renderHistory()
 
@@ -302,19 +342,20 @@ describe('History activity timeline (#4822)', () => {
 
   it('normalizes a non-Error failure from a later page', async () => {
     const user = userEvent.setup()
-    serve({ items: PRODUCTION_SEQUENCE.slice(0, 1), next_page_token: 'page-2' })
+    listMock
+      .mockResolvedValueOnce({ items: PRODUCTION_SEQUENCE.slice(0, 1), next_page_token: 'page-2' })
+      .mockRejectedValueOnce('offline')
 
     renderHistory()
 
     await screen.findByRole('list', { name: 'Activity history' })
-    listSpy = vi.spyOn(activityApi, 'list').mockRejectedValueOnce('offline')
     await user.click(screen.getByRole('button', { name: 'Load more activity' }))
 
     expect(await screen.findByText('Failed to load more activity')).toBeInTheDocument()
   })
 
   it('links an activity row to its session detail when session_id is present (#5437)', async () => {
-    serve({
+    listMock.mockResolvedValue({
       items: [
         item({
           event_id: 1050511,
@@ -354,7 +395,7 @@ describe('History activity timeline (#4822)', () => {
 
   it('applies combined text, series, type and local-date filters on the server', async () => {
     const user = userEvent.setup()
-    serve({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+    listMock.mockResolvedValue({ items: PRODUCTION_SEQUENCE, next_page_token: null })
 
     renderHistory()
     await screen.findByRole('list', { name: 'Activity history' })
@@ -367,14 +408,12 @@ describe('History activity timeline (#4822)', () => {
 
     await waitFor(
       () =>
-        expect(sentQueries().at(-1)).toEqual({
-          ...UNFILTERED,
+        expect(listMock).toHaveBeenLastCalledWith(null, {
           q: 'Saga',
           series: 'Paper Girls',
           type: 'rate',
-          date_from: '2026-11-08',
-          date_to: '2026-11-09',
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+          dateFrom: '2026-11-08',
+          dateTo: '2026-11-09',
         }),
       { timeout: 2000 },
     )
@@ -382,21 +421,28 @@ describe('History activity timeline (#4822)', () => {
 
   it('clear filters restores the unfiltered chronological stream', async () => {
     const user = userEvent.setup()
-    serve({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+    listMock.mockResolvedValue({ items: PRODUCTION_SEQUENCE, next_page_token: null })
 
     renderHistory()
     await screen.findByRole('list', { name: 'Activity history' })
     await user.selectOptions(screen.getByRole('combobox', { name: 'Activity type' }), 'snooze')
-    await waitFor(() => expect(sentQueries().at(-1)).toEqual({ ...UNFILTERED, type: 'snooze' }))
+    await waitFor(() =>
+      expect(listMock).toHaveBeenLastCalledWith(null, {
+        ...EMPTY_ACTIVITY_FILTERS,
+        type: 'snooze',
+      }),
+    )
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }))
 
-    await waitFor(() => expect(sentQueries().at(-1)).toEqual(UNFILTERED))
+    await waitFor(() =>
+      expect(listMock).toHaveBeenLastCalledWith(null, EMPTY_ACTIVITY_FILTERS),
+    )
     expect(screen.getByRole('combobox', { name: 'Activity type' })).toHaveValue('')
   })
 
   it('never sends an inverted date range and explains the mistake inline', async () => {
-    serve({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+    listMock.mockResolvedValue({ items: PRODUCTION_SEQUENCE, next_page_token: null })
 
     renderHistory()
     await screen.findByRole('list', { name: 'Activity history' })
@@ -411,35 +457,42 @@ describe('History activity timeline (#4822)', () => {
       'aria-describedby',
       'activity-date-range-error',
     )
-    const sent = sentQueries()
+    // SAFETY: activityApi.list is only ever called with a full ActivityFilters
+    // second argument (defaulting to EMPTY_ACTIVITY_FILTERS), never a partial.
+    const sent = listMock.mock.calls.map(
+      ([, filters]) => filters as typeof EMPTY_ACTIVITY_FILTERS,
+    )
     expect(sent.length).toBeGreaterThan(0)
-    for (const query of sent) {
+    for (const filters of sent) {
       expect(
-        query.date_from !== undefined && query.date_to !== undefined && query.date_from > query.date_to,
+        filters.dateFrom !== '' && filters.dateTo !== '' && filters.dateFrom > filters.dateTo,
       ).toBe(false)
     }
   })
 
   it('clear bypasses the text debounce so no half-cleared request is sent', async () => {
     const user = userEvent.setup()
-    serve({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+    listMock.mockResolvedValue({ items: PRODUCTION_SEQUENCE, next_page_token: null })
 
     renderHistory()
     await screen.findByRole('list', { name: 'Activity history' })
     await user.type(screen.getByRole('searchbox', { name: 'Search activity' }), 'Saga')
-    await waitFor(() => expect(sentQueries().at(-1)).toEqual({ ...UNFILTERED, q: 'Saga' }))
-    const beforeClear = sentQueries().length
+    await waitFor(() =>
+      expect(listMock).toHaveBeenLastCalledWith(null, { ...EMPTY_ACTIVITY_FILTERS, q: 'Saga' }),
+    )
+    listMock.mockClear()
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }))
 
-    await waitFor(() => expect(sentQueries()).toHaveLength(beforeClear + 1))
-    expect(sentQueries().at(-1)).toEqual(UNFILTERED)
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1))
+    expect(listMock).toHaveBeenCalledWith(null, EMPTY_ACTIVITY_FILTERS)
   })
 
   it('distinguishes a filtered empty result from an empty history', async () => {
     const user = userEvent.setup()
-    serveOnce({ data: { items: PRODUCTION_SEQUENCE, next_page_token: null } })
-    serve({ items: [], next_page_token: null })
+    listMock
+      .mockResolvedValueOnce({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+      .mockResolvedValue({ items: [], next_page_token: null })
 
     renderHistory()
     await screen.findByRole('list', { name: 'Activity history' })
@@ -452,8 +505,9 @@ describe('History activity timeline (#4822)', () => {
 
   it('announces filter results without duplicating the in-flow status role', async () => {
     const user = userEvent.setup()
-    serveOnce({ data: { items: PRODUCTION_SEQUENCE, next_page_token: null } })
-    serve({ items: [], next_page_token: null })
+    listMock
+      .mockResolvedValueOnce({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+      .mockResolvedValue({ items: [], next_page_token: null })
 
     renderHistory()
     await screen.findByRole('list', { name: 'Activity history' })

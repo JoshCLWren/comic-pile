@@ -2858,14 +2858,10 @@ async fn identity_writers_take_the_queue_lock_before_row_locks() {
 async fn identity_writers_serialize_with_sibling_queue_writers() {
     let (state, token, csrf, user_id, _guard) = setup_user_with("cvv2-siblings", 8, None).await;
     set_key(false);
-    let (sibling_thread, confirm_issue, reordered_issue) = {
+    let (confirm_issue, deleted_issue) = {
         let conn = state.pool.get().await.unwrap();
         let t = thread(&conn, user_id, "Siblings").await;
-        (
-            t,
-            issue(&conn, t, "1", 1).await,
-            issue(&conn, t, "2", 2).await,
-        )
+        (issue(&conn, t, "1", 1).await, issue(&conn, t, "2", 2).await)
     };
     let mut holder = state.pool.get().await.unwrap();
     let tx = hold_queue_lock(&mut holder, user_id).await;
@@ -2879,35 +2875,34 @@ async fn identity_writers_serialize_with_sibling_queue_writers() {
             Some(json!({"comicvine_issue_id": 9301})),
         ),
     );
-    // #6742 retired issue delete; issue reorder is the sibling queue writer.
-    let reorder = spawn_send(
+    let delete = spawn_send(
         &state,
         call(
-            "PUT",
-            &format!("/api/v2/threads/{sibling_thread}/issue-order"),
+            "DELETE",
+            &format!("/api/v2/issues/{deleted_issue}"),
             &token,
             &csrf,
-            Some(json!({"issue_ids": [reordered_issue, confirm_issue]})),
+            None,
         ),
     );
-    wait_for_queue_lock_waiters(&tx, user_id, 2, &[&confirm, &reorder]).await;
+    wait_for_queue_lock_waiters(&tx, user_id, 2, &[&confirm, &delete]).await;
     tx.commit().await.unwrap();
     drop(holder);
     let (status, body) = confirm.await.unwrap();
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["comicvine_issue_id"], "9301");
-    let (status, body) = reorder.await.unwrap();
+    let (status, body) = delete.await.unwrap();
     assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
     let conn = state.pool.get().await.unwrap();
-    let position: i32 = conn
+    let remaining: i64 = conn
         .query_one(
-            "SELECT position FROM issues WHERE id = $1",
-            &[&reordered_issue],
+            "SELECT count(*) FROM issues WHERE id = $1",
+            &[&deleted_issue],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(position, 1, "the sibling issue reorder committed");
+    assert_eq!(remaining, 0, "the sibling issue delete committed");
 }
 #[tokio::test]
 async fn request_coercion_matches_the_python_models() {
@@ -3361,27 +3356,26 @@ async fn import_issue_takes_the_queue_lock_first() {
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
 }
 
-/// Two imports and a sibling queue writer (issue reorder; issue delete was
-/// retired in #6742) all wait on the reader's queue lock; once released, the
-/// imports get distinct queue slots.
+/// Two imports and a sibling queue writer (issue delete) all wait on the
+/// reader's queue lock; once released, the imports get distinct queue slots.
 #[tokio::test]
 async fn imports_serialize_with_sibling_queue_writers() {
     let (state, token, csrf, user_id, _guard) = setup_user_with("cvv2-impsiblings", 8, None).await;
-    let (sibling_thread, sibling_issue) = {
+    let deleted_issue = {
         let conn = state.pool.get().await.unwrap();
         let t = thread(&conn, user_id, "Siblings").await;
-        (t, issue(&conn, t, "1", 1).await)
+        issue(&conn, t, "1", 1).await
     };
     let mut holder = state.pool.get().await.unwrap();
     let tx = hold_queue_lock(&mut holder, user_id).await;
-    let reorder = spawn_send(
+    let delete = spawn_send(
         &state,
         call(
-            "PUT",
-            &format!("/api/v2/threads/{sibling_thread}/issue-order"),
+            "DELETE",
+            &format!("/api/v2/issues/{deleted_issue}"),
             &token,
             &csrf,
-            Some(json!({"issue_ids": [sibling_issue]})),
+            None,
         ),
     );
     let imports: Vec<Pending> = [9302, 9303]
@@ -3399,10 +3393,10 @@ async fn imports_serialize_with_sibling_queue_writers() {
             )
         })
         .collect();
-    wait_for_queue_lock_waiters(&tx, user_id, 3, &[&reorder, &imports[0], &imports[1]]).await;
+    wait_for_queue_lock_waiters(&tx, user_id, 3, &[&delete, &imports[0], &imports[1]]).await;
     tx.commit().await.unwrap();
     drop(holder);
-    let (status, body) = reorder.await.unwrap();
+    let (status, body) = delete.await.unwrap();
     assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
     let mut threads = Vec::new();
     for import in imports {
@@ -3962,8 +3956,8 @@ async fn series_import_retry_into_a_reading_order_does_not_overcount_items() {
 
 /// Concurrent sibling writers: while one session holds the reader's queue
 /// lock, `identity:confirm`, `issues:import` (twice) and the native
-/// issue-order writer (issue delete was retired in #6742) all wait on that
-/// same lock (none takes a row lock first), then all complete once it is released: no deadlock, and
+/// `DELETE /api/v2/issues/{id}` writer all wait on that same lock (none takes
+/// a row lock first), then all complete once it is released: no deadlock, and
 /// the two imports get distinct queue positions.
 #[tokio::test]
 async fn malformed_roster_pages_fail_instead_of_truncating_the_import() {
@@ -4227,7 +4221,7 @@ async fn series_import_serializes_with_sibling_queue_writers() {
         setup_user_with("cvv2-series-siblings", 8, None).await;
     set_key(true);
     let thread_id = seed_imported_series(&state, &token, &csrf, 62).await;
-    let (first_issue, sibling_thread, sibling_issue) = {
+    let (first_issue, deleted_issue) = {
         let conn = state.pool.get().await.unwrap();
         let first: i32 = conn
             .query_one(
@@ -4238,7 +4232,7 @@ async fn series_import_serializes_with_sibling_queue_writers() {
             .unwrap()
             .get(0);
         let other = thread(&conn, user_id, "Other").await;
-        (first, other, issue(&conn, other, "1", 1).await)
+        (first, issue(&conn, other, "1", 1).await)
     };
     queue_series_retry(&state, 62);
     let mut holder = state.pool.get().await.unwrap();
@@ -4276,18 +4270,17 @@ async fn series_import_serializes_with_sibling_queue_writers() {
             Some(json!({"comicvine_issue_id": 6298, "reason": "race"})),
         ),
     );
-    // #6742 retired issue delete; issue reorder is the sibling queue writer.
-    let reorder = spawn_send(
+    let delete = spawn_send(
         &state,
         call(
-            "PUT",
-            &format!("/api/v2/threads/{sibling_thread}/issue-order"),
+            "DELETE",
+            &format!("/api/v2/issues/{deleted_issue}"),
             &token,
             &csrf,
-            Some(json!({"issue_ids": [sibling_issue]})),
+            None,
         ),
     );
-    wait_for_queue_lock_waiters(&tx, user_id, 4, &[&series, &import, &confirm, &reorder]).await;
+    wait_for_queue_lock_waiters(&tx, user_id, 4, &[&series, &import, &confirm, &delete]).await;
     tx.commit().await.unwrap();
     drop(holder);
     let (status, body) = series.await.unwrap();
@@ -4297,7 +4290,7 @@ async fn series_import_serializes_with_sibling_queue_writers() {
     let imported_thread = body["thread_id"].as_i64().unwrap() as i32;
     let (status, body) = confirm.await.unwrap();
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let (status, body) = reorder.await.unwrap();
+    let (status, body) = delete.await.unwrap();
     assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
     let conn = state.pool.get().await.unwrap();
     let row = conn

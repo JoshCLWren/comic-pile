@@ -1,42 +1,40 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TagEditor } from '../components/Tags/TagEditor'
-import api from '../services/api'
-import type { CreateTagResponse, EffectiveTagsResponse, Tag, TagListResponse } from '../services/api-tags'
-import {
-  installNetworkLedger,
-  type HandlerMap,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
+import { tagsApi } from '../services/api-tags'
+import type { EffectiveTagsResponse, Tag } from '../services/api-tags'
 
-const TAGS = '/api/v2/tags'
-const EFFECTIVE = `GET ${TAGS}/effective/issues/11`
-const originalAdapter = api.defaults.adapter
+vi.mock('../services/api-tags', async (importOriginal) => {
+  // SAFETY: the palette constants and payload types are real; only the transport singleton is doubled
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn(),
+      get: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      usage: vi.fn(),
+      assign: vi.fn(),
+      unassign: vi.fn(),
+      bulkAssign: vi.fn(),
+      bulkUnassign: vi.fn(),
+      effectiveForIssue: vi.fn(),
+      effectiveForThread: vi.fn(),
+      effectiveForPlan: vi.fn(),
+    },
+  }
+})
 
-let served: HandlerMap
-let ledger: NetworkLedger
+vi.mock('../components/Tags/useAdminFlag', () => ({
+  useAdminFlag: vi.fn(() => false),
+}))
 
-function serveEffective(data: EffectiveTagsResponse) {
-  served[EFFECTIVE] = () => ({ data })
-}
-
-function serveList(data: TagListResponse) {
-  served[`GET ${TAGS}`] = () => ({ data })
-}
-
-function serveCreate(data: CreateTagResponse) {
-  served[`POST ${TAGS}`] = () => ({ data })
-}
-
-/** Tag writes the editor sent; the inherited cases must never assign. */
-function tagWrites(): string[] {
-  return ledger.requests()
-    .filter((request) => request.method !== 'GET' && request.path.startsWith(TAGS))
-    .map((request) => `${request.method} ${request.path}`)
-}
+const mockedTagsApi = vi.mocked(tagsApi)
 
 function makeTag(id: number, scope: 'global' | 'private' = 'private'): Tag {
   return {
@@ -91,15 +89,9 @@ function inheritedEffective(): EffectiveTagsResponse {
 }
 
 beforeEach(() => {
-  served = {}
-  ledger = installNetworkLedger(api, { handlers: served })
-  serveEffective(emptyEffective())
-  serveList({ tags: [] })
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
+  vi.clearAllMocks()
+  mockedTagsApi.effectiveForIssue.mockResolvedValue(emptyEffective())
+  mockedTagsApi.list.mockResolvedValue({ tags: [] })
 })
 
 describe('TagEditor inherited tags (issue #3426)', () => {
@@ -120,8 +112,8 @@ describe('TagEditor inherited tags (issue #3426)', () => {
 
   it('annotates a tag the issue already inherits instead of offering Add', async () => {
     const user = userEvent.setup()
-    serveEffective(inheritedEffective())
-    serveList({ tags: [mustReadTag()] })
+    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
+    mockedTagsApi.list.mockResolvedValue({ tags: [mustReadTag()] })
 
     renderEditor()
 
@@ -134,12 +126,12 @@ describe('TagEditor inherited tags (issue #3426)', () => {
     const marker = await screen.findByTitle('Inherited from The Ultimates')
     expect(marker).toHaveTextContent('Inherited')
     expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
-    expect(tagWrites()).toEqual([])
+    expect(mockedTagsApi.assign).not.toHaveBeenCalled()
   })
 
   it('still offers Add for a tag the issue neither holds directly nor inherits', async () => {
-    serveEffective(inheritedEffective())
-    serveList({ tags: [makeTag(1)] })
+    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1)] })
 
     renderEditor()
 
@@ -150,8 +142,8 @@ describe('TagEditor inherited tags (issue #3426)', () => {
 
   it('explains an inherited duplicate in the reuse box instead of offering another add', async () => {
     const user = userEvent.setup()
-    serveEffective(inheritedEffective())
-    serveList({ tags: [mustReadTag()] })
+    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
+    mockedTagsApi.list.mockResolvedValue({ tags: [mustReadTag()] })
 
     renderEditor()
     await user.type(screen.getByLabelText('New tag name'), 'Must Read')
@@ -159,14 +151,15 @@ describe('TagEditor inherited tags (issue #3426)', () => {
     const box = await screen.findByRole('alert')
     expect(box).toHaveTextContent('already tags this issue via The Ultimates')
     expect(within(box).queryByRole('button')).toBeNull()
-    expect(tagWrites()).toEqual([])
+    expect(mockedTagsApi.assign).not.toHaveBeenCalled()
+    expect(mockedTagsApi.create).not.toHaveBeenCalled()
   })
 
   it('refuses to double-tag when creation matches a global tag that is inherited', async () => {
     const user = userEvent.setup()
-    serveEffective(inheritedEffective())
-    serveList({ tags: [makeTag(1)] })
-    serveCreate({
+    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1)] })
+    mockedTagsApi.create.mockResolvedValue({
       tag: mustReadTag(),
       redirected_to_global: true,
       near_matches: [],
@@ -179,14 +172,14 @@ describe('TagEditor inherited tags (issue #3426)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'already tags this issue via The Ultimates',
     )
-    expect(tagWrites()).toEqual([`POST ${TAGS}`])
+    expect(mockedTagsApi.assign).not.toHaveBeenCalled()
   })
 
   it('refuses to double-tag when reusing a global near-match that is inherited', async () => {
     const user = userEvent.setup()
-    serveEffective(inheritedEffective())
-    serveList({ tags: [makeTag(1)] })
-    serveCreate({
+    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1)] })
+    mockedTagsApi.create.mockResolvedValue({
       tag: makeTag(10),
       redirected_to_global: false,
       near_matches: [
@@ -208,14 +201,14 @@ describe('TagEditor inherited tags (issue #3426)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'already tags this issue via The Ultimates',
     )
-    expect(tagWrites()).toEqual([`POST ${TAGS}`])
+    expect(mockedTagsApi.assign).not.toHaveBeenCalled()
   })
 
   it('opens the real source link from the inherited picker annotation (issue #4332)', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
-    serveEffective(inheritedEffective())
-    serveList({ tags: [mustReadTag()] })
+    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
+    mockedTagsApi.list.mockResolvedValue({ tags: [mustReadTag()] })
 
     renderEditor({ onClose })
 
@@ -241,7 +234,7 @@ describe('TagEditor inherited tags (issue #3426)', () => {
   })
 
   it('does not advertise inheritance sources when none contribute here (issue #4332)', async () => {
-    serveEffective(emptyEffective())
+    mockedTagsApi.effectiveForIssue.mockResolvedValue(emptyEffective())
 
     renderEditor()
 

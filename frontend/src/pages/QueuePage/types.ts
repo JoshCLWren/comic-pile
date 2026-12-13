@@ -6,6 +6,7 @@ export interface ManualCreatorCredit {
 }
 
 export type IssueMutation =
+  | { id: number; type: 'delete'; issueId: number }
   | { id: number; type: 'reorder'; issueIds: number[] }
   | { id: number; type: 'toggle'; issueId: number; nextStatus: Issue['status'] }
   | {
@@ -18,6 +19,7 @@ export type IssueMutation =
     }
 
 export type QueuedIssueMutation =
+  | { type: 'delete'; issueId: number }
   | { type: 'reorder'; issueIds: number[] }
   | { type: 'toggle'; issueId: number; nextStatus: Issue['status'] }
   | {

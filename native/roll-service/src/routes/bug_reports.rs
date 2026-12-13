@@ -8,9 +8,11 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
+        .route("/api/bug-reports/", post(bug_reports_create::create))
+        .route("/api/v1/bug-reports/", post(bug_reports_create::create))
         // #5718: canonical AIP-133 Create; the browser posts here with no
-        // trailing slash and no custom-method alias. #5956 retired the
-        // `/api/bug-reports/` and `/api/v1/bug-reports/` aliases.
+        // trailing slash and no custom-method alias. The v1/unversioned
+        // handlers above stay mounted until production proof retires them.
         .route("/api/v2/bugReports", post(bug_reports_create::create_v2))
 }
 
@@ -19,9 +21,12 @@ where
     D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
     T: 'static,
 {
-    // The Vercel entry has its own route table; without this outer
-    // registration a deployed POST would terminate at the Rust JSON 404.
-    router.route("/api/v2/bugReports", post(native_dispatch))
+    router
+        .route("/api/bug-reports/", post(native_dispatch.clone()))
+        .route("/api/v1/bug-reports/", post(native_dispatch.clone()))
+        // The Vercel entry has its own route table; without this outer
+        // registration a deployed POST would terminate at the Rust JSON 404.
+        .route("/api/v2/bugReports", post(native_dispatch))
 }
 
 #[cfg(test)]
@@ -33,36 +38,29 @@ mod tests {
     };
     use tower::ServiceExt;
 
-    async fn post_status(router: &Router, uri: &str) -> StatusCode {
-        router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri(uri)
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap()
-            .status()
-    }
-
-    /// The Vercel entry has its own route table; prove the canonical v2 Create
-    /// reaches `native_dispatch` and the retired aliases (#5956) do not.
+    /// The Vercel entry has its own route table; prove every bug-report path,
+    /// including the canonical v2 Create, reaches `native_dispatch` instead of
+    /// the Rust JSON 404.
     #[tokio::test]
-    async fn ingress_dispatches_only_the_v2_bug_report_create() {
+    async fn ingress_dispatches_every_bug_report_path() {
         let router = ingress(Router::new(), || async { StatusCode::NO_CONTENT });
-        assert_eq!(
-            post_status(&router, "/api/v2/bugReports").await,
-            StatusCode::NO_CONTENT
-        );
-        for uri in ["/api/bug-reports/", "/api/v1/bug-reports/"] {
-            assert_eq!(
-                post_status(&router, uri).await,
-                StatusCode::NOT_FOUND,
-                "{uri}"
-            );
+        for uri in [
+            "/api/bug-reports/",
+            "/api/v1/bug-reports/",
+            "/api/v2/bugReports",
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NO_CONTENT, "{uri}");
         }
     }
 }
