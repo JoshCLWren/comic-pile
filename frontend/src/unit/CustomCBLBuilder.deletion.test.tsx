@@ -42,7 +42,7 @@ describe('canonical Custom CBL deletion accessibility', () => {
   })
 
   afterEach(() => {
-    const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
+    const unhandled = transport.ledger.unhandled()
     transport.restore()
     expect(unhandled).toEqual([])
   })
