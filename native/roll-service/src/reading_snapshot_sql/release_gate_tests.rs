@@ -2,7 +2,7 @@
 //! from real PostgreSQL rows gate every runtime candidate projection with one
 //! deterministic as-of clock, no mutation or sync on the hot path.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use chrono::NaiveDate;
@@ -165,6 +165,20 @@ async fn persisted_future_on_sale_date_gates_every_projection_until_the_local_re
         assert!(
             !states[&SEQUENCE].blockers.is_empty(),
             "sequence thread keeps its release blocker"
+        );
+        assert!(
+            !eligible_threads(&validated)
+                .iter()
+                .any(|thread| *thread == SEQUENCE),
+            "sequence thread stays out of the offer pool"
+        );
+        assert!(
+            !validated
+                .eligible_frontiers()
+                .expect("frontiers")
+                .iter()
+                .any(|frontier| frontier.issue_id == SEQUENCE_THREE),
+            "released #3 is never offered while #2 is future"
         );
     }
 
