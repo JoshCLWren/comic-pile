@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import OverlayPortal from './OverlayPortal'
+import { BREAKPOINTS, useMatchMedia } from '../utils/responsive'
 
 interface ModalProps {
   isOpen: boolean
@@ -15,13 +16,46 @@ interface ModalProps {
   size?: 'default' | 'large'
   /**
    * Dialog presentation. `drawer` keeps the phone bottom sheet below `md` and
-   * docks the same panel to the right edge from `md` up (#6665).
+   * docks the same panel to the right edge from `md` up (#6665). `floating`
+   * keeps the page visible behind a movable inspection panel on desktop while
+   * retaining the compact bottom sheet on phones (#6874).
    */
-  presentation?: 'dialog' | 'drawer'
+  presentation?: 'dialog' | 'drawer' | 'floating'
   /** Prevent Escape, backdrop and Close from dismissing an in-flight action. */
   closeDisabled?: boolean
   /** Stable focus target for completion paths that unmount the original trigger. */
   returnFocusRef?: RefObject<HTMLElement | null>
+}
+
+interface FloatingPosition {
+  left: number
+  top: number
+}
+
+interface DragState {
+  pointerId: number
+  offsetX: number
+  offsetY: number
+}
+
+/** Keep a movable panel this far from every viewport edge. */
+const FLOATING_MARGIN = 8
+
+/** Bound a floating panel to the visible viewport, including a scaled mobile viewport. */
+function clampFloatingPosition(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): FloatingPosition {
+  const viewportWidth = window.visualViewport?.width ?? window.innerWidth
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+  const maxLeft = Math.max(FLOATING_MARGIN, viewportWidth - width - FLOATING_MARGIN)
+  const maxTop = Math.max(FLOATING_MARGIN, viewportHeight - height - FLOATING_MARGIN)
+  return {
+    left: Math.min(Math.max(left, FLOATING_MARGIN), maxLeft),
+    top: Math.min(Math.max(top, FLOATING_MARGIN), maxTop),
+  }
 }
 
 // Module-level lock counter so nested/overlapping modals don't prematurely
@@ -80,13 +114,24 @@ export default function Modal({
   const onCloseRef = useRef(onClose)
   const closeDisabledRef = useRef(closeDisabled)
   const titleId = useId()
+  const moveHintId = useId()
   const isDrawer = presentation === 'drawer'
+  const isFloating = presentation === 'floating'
+  const isDesktop = useMatchMedia(`(min-width: ${BREAKPOINTS.md}px)`)
+  const [floatingPosition, setFloatingPosition] = useState<FloatingPosition | null>(null)
+  const [hasMovedPanel, setHasMovedPanel] = useState(false)
+  const [isDraggingPanel, setIsDraggingPanel] = useState(false)
+  const dragStateRef = useRef<DragState | null>(null)
   // A drawer keeps the phone bottom sheet and docks the same panel to the
   // right edge from `md` up. The two presentations own disjoint md+ classes so
   // no later utility silently overrides the other's height, radius or width.
+  // The floating feedback presentation is a compact inspection surface: it is
+  // translucent on purpose and never grows to a full-height sheet on phones.
   const panelClassName = isDrawer
     ? 'relative w-full h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] md:h-full md:max-h-none md:max-w-md surface-modal flex flex-col overflow-hidden rounded-t-2xl md:rounded-none md:rounded-l-2xl animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]'
-    : `relative w-full ${size === 'large' ? 'max-w-4xl' : 'max-w-lg'} h-[calc(100dvh-1rem)] md:h-auto surface-modal ${size === 'large' ? 'max-h-[calc(100dvh-1rem)] md:max-h-[90vh]' : 'max-h-[calc(100dvh-1rem)] md:max-h-[85vh]'} flex flex-col overflow-hidden rounded-t-2xl md:rounded-lg animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]`
+    : isFloating
+      ? `relative w-full max-w-lg md:max-w-xl max-h-[min(88dvh,46rem)] md:max-h-[min(85vh,44rem)] surface-floating flex flex-col overflow-hidden rounded-t-2xl md:rounded-xl animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)] md:absolute ${isDraggingPanel ? 'select-none' : ''}`
+      : `relative w-full ${size === 'large' ? 'max-w-4xl' : 'max-w-lg'} h-[calc(100dvh-1rem)] md:h-auto surface-modal ${size === 'large' ? 'max-h-[calc(100dvh-1rem)] md:max-h-[90vh]' : 'max-h-[calc(100dvh-1rem)] md:max-h-[85vh]'} flex flex-col overflow-hidden rounded-t-2xl md:rounded-lg animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]`
 
   const modalIdRef = useRef<number | null>(null)
   if (modalIdRef.current === null) {
