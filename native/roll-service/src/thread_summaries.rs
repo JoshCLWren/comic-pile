@@ -17,7 +17,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
-use utoipa::OpenApi;
+use utoipa_axum::router::OpenApiRouter;
 
 /// Maximum distinct thread IDs accepted in one batch summary request. Matches
 /// the browser snooze cookie bound (`MAX_ROLL_SNOOZES` in
@@ -41,6 +41,7 @@ pub struct ThreadSummary {
     /// Canonical representative cover: the next-unread confirmed issue's
     /// provider CDN URL, else the first confirmed issue with a cover. Null
     /// when the series has no confirmed cover.
+    #[schema(required)]
     pub series_cover_image_url: Option<String>,
 }
 
@@ -136,6 +137,20 @@ LEFT JOIN series_cover cov ON cov.thread_id = p.id
 /// set-based read instead of a 200-row Queue scan. Requested IDs are
 /// de-duplicated and capped at the browser snooze bound (200); unowned or
 /// missing IDs are omitted from the response.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads:batchGet",
+    tag = "threads",
+    operation_id = "batch_get_thread_summaries",
+    description = "Resolve owner-scoped thread summaries (id, title and representative cover) for an exact set of thread IDs in one bounded set-based read. IDs are de-duplicated and capped at 200; unowned or missing IDs are omitted. Used by the Roll snooze shelf instead of scanning a full Queue page (#6684).",
+    request_body = ThreadSummaryBatchRequest,
+    responses(
+        (status = 200, description = "Owned thread summaries in requested-ID order", body = ThreadSummaryBatchResponse),
+        (status = 400, description = "thread_ids is empty or exceeds the 200-ID bound", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn batch_get_thread_summaries(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -166,58 +181,10 @@ pub async fn batch_get_thread_summaries(
     Ok(Json(ThreadSummaryBatchResponse { threads }))
 }
 
-/// Domain OpenAPI surface for the exact-ID thread summary batch read.
-#[derive(OpenApi)]
-#[openapi(
-    info(
-        title = "ComicPile native v2 thread summary operations",
-        version = "2.0.0",
-        description = "Generated contract for the bounded exact-ID thread summary batch read (#6684)."
-    ),
-    paths(batch_get_thread_summaries_documentation),
-    components(schemas(
-        ThreadSummaryBatchRequest,
-        ThreadSummary,
-        ThreadSummaryBatchResponse
-    )),
-    modifiers(&ThreadSummariesSecurityAddon)
-)]
-pub struct ThreadSummariesApi;
-
-struct ThreadSummariesSecurityAddon;
-
-impl utoipa::Modify for ThreadSummariesSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
+/// The runtime mount and canonical contract share one registration.
+pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
+    OpenApiRouter::new().routes(utoipa_axum::routes!(batch_get_thread_summaries))
 }
-
-/// Documentation-only operation for the batch summary custom method.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads:batchGet",
-    tag = "threads",
-    operation_id = "batch_get_thread_summaries",
-    description = "Resolve owner-scoped thread summaries (id, title and representative cover) for an exact set of thread IDs in one bounded set-based read. IDs are de-duplicated and capped at 200; unowned or missing IDs are omitted. Used by the Roll snooze shelf instead of scanning a full Queue page (#6684).",
-    request_body = ThreadSummaryBatchRequest,
-    responses(
-        (status = 200, description = "Owned thread summaries in requested-ID order", body = ThreadSummaryBatchResponse),
-        (status = 400, description = "thread_ids is empty or exceeds the 200-ID bound"),
-        (status = 401, description = "Not authenticated")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn batch_get_thread_summaries_documentation() {}
 
 #[cfg(test)]
 mod tests {
@@ -283,8 +250,8 @@ mod tests {
 
     #[test]
     fn batch_get_summaries_custom_method_is_in_domain_contract() {
-        let document =
-            serde_json::to_value(ThreadSummariesApi::openapi()).expect("thread summaries OpenAPI");
+        let document = serde_json::to_value(contract_routes().into_openapi())
+            .expect("thread summaries OpenAPI");
         let operation = &document["paths"]["/api/v2/threads:batchGet"]["post"];
         assert_eq!(operation["operationId"], "batch_get_thread_summaries");
         assert_eq!(
@@ -295,7 +262,35 @@ mod tests {
             operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
             "#/components/schemas/ThreadSummaryBatchResponse"
         );
+        assert_eq!(
+            operation["security"],
+            serde_json::json!([{"HTTPBearer": []}])
+        );
+        for status in ["400", "401"] {
+            assert_eq!(
+                operation["responses"][status]["content"]["application/json"]["schema"]["$ref"],
+                "#/components/schemas/ErrorBody"
+            );
+        }
+        let summary = ThreadSummary {
+            id: 4,
+            title: "Example".into(),
+            series_cover_image_url: None,
+        };
+        let serialized = serde_json::to_value(summary).expect("serialize summary");
+        assert_eq!(
+            serialized.get("series_cover_image_url"),
+            Some(&serde_json::Value::Null)
+        );
+        assert!(
+            document["components"]["schemas"]["ThreadSummary"]["required"]
+                .as_array()
+                .expect("required fields")
+                .iter()
+                .any(|key| key == "series_cover_image_url")
+        );
         for schema in [
+            "ErrorBody",
             "ThreadSummaryBatchRequest",
             "ThreadSummary",
             "ThreadSummaryBatchResponse",
