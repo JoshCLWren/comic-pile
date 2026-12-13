@@ -100,7 +100,6 @@
         "frontend/src/unit/DirectReadIssuePanel.readingDetails.test.tsx",
         "frontend/src/unit/DuplicateReconciliationRequestBudget.test.tsx",
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
-        "frontend/src/unit/HistoryPage.issue-card.test.tsx",
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
         "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
