@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
  * pnpm pre-hook: make sure the generated API files exist before the frontend
- * builds, typechecks or tests. They are gitignored build outputs.
+ * builds, typechecks or tests. openapi.ts and nativeV2Client.ts are gitignored
+ * build outputs rendered from the committed snapshot openapi.json (#6751).
  *
- * Normal checkout: delegate to scripts/generate_api_artifacts.mjs --ensure.
+ * Normal checkout: delegate to scripts/generate_api_artifacts.mjs --ensure,
+ * which uses Node only and never needs cargo.
  * Vercel upload: root scripts/ is excluded by .vercelignore, so the deploy
  * workflow pre-generates the files and this hook only verifies them.
  */
