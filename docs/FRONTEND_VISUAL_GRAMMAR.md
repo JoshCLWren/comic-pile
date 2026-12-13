@@ -156,7 +156,6 @@ Use semantic surface classes to ensure consistent styling across the application
 - `.surface-panel`: Ordinary cards and panels with semantic background and border
 - `.surface-glass`: Surfaces with backdrop blur for overlays and modals where transparency improves readability
 - `.surface-modal`: Elevated dialog surfaces with stronger shadows and opaque backgrounds
-- `.surface-floating`: Movable inspection panels with a subtly translucent, blurred surface that keeps the underlying page identifiable while text and controls stay legible
 
 These classes use the semantic Night Shift tokens (`--theme-bg-panel`, `--theme-border`) and ensure proper layering and readability.
 
@@ -221,8 +220,6 @@ The fixed navigation and safe-area padding are shell responsibilities. Feature p
 Use the shared `Modal` behavior for modal interactions unless a distinct interaction model is required. Its current behavior establishes the contract: portal layering, focus trapping/restoration, Escape/backdrop ownership for the topmost dialog, root scroll locking, mobile bottom-sheet presentation, desktop centered presentation, safe-area accommodation, and viewport-bounded scrolling.
 
 Dialogs must fit within the dynamic viewport. Their chrome remains reachable while the dialog body scrolls. Do not solve overflow by allowing buttons or titles to disappear beyond the viewport.
-
-The feedback dialog opts into `Modal`'s `floating` presentation (#6874): on desktop it is a compact, subtly translucent inspection panel over a lightly translucent backdrop, movable by its header handle with pointer dragging or arrow keys (Home resets), and clamped to the visible viewport on drag and resize. On phones and short viewports it keeps the bottom-sheet placement with a bounded height and internal scrolling so the page remains partly visible and actions stay reachable. Ordinary dialogs keep the centered opaque presentation.
 
 ### Loading, empty, and error states
 

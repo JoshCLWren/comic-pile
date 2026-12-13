@@ -44,8 +44,7 @@ import { PostRateCopyPrompt } from './components/PostRateCopyPrompt'
 import { LastReadStrip } from './components/LastReadStrip'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useToast } from '../../contexts/useToast'
-import { invalidateDirectReadIssueSelection } from '../../query/cacheEffects'
-import { refetchRollScopedResources } from '../../query/rollCacheEffects'
+import { invalidateDirectReadIssueSelection, refetchRollScopedResources } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
 import {
   useCommittedRollWriteAt,

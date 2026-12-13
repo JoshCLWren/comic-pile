@@ -73,13 +73,3 @@ To measure a staged rule's backlog, temporarily set it to `"error"` in
 `.oxlintrc.json` and run `pnpm run lint:anti-slop` (the CLI `-D` flag does not
 override a config `"off"`, and the config must stay at the repo root so the
 vendored plugin path resolves).
-
-`no-module-mocking` is the exception to the stored-backlog pattern: it is
-`"error"` repo-wide with no exemption list in `.oxlintrc.json`. The
-`lint:anti-slop` wrapper (`scripts/lint_anti_slop.mjs`) derives the legacy
-exempt files from the base tree, generates a temporary override for
-exactly those files, and fails if HEAD introduces any finding identity
-(rule, file, enclosing anchor, whitespace-normalized snippet discriminator)
-beyond its base multiset — swaps fail even when the total count drops.
-Burndown PRs touch only the test files they convert; there is no list to
-edit.

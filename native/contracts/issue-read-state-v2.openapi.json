@@ -774,26 +774,12 @@
             "type": "integer",
             "format": "int32"
           },
-          "rated_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When the effective rating shown was recorded (RFC 3339 UTC)."
-          },
           "rating": {
             "type": [
               "number",
               "null"
             ],
             "format": "double"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded."
           },
           "relation": {
             "type": "string",
@@ -819,26 +805,12 @@
           "issue_number": {
             "type": "string"
           },
-          "rated_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When the effective rating shown was recorded (RFC 3339 UTC)."
-          },
           "rating": {
             "type": [
               "number",
               "null"
             ],
             "format": "double"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded."
           }
         }
       },
@@ -848,8 +820,7 @@
         "required": [
           "issue_id",
           "issue_number",
-          "rating",
-          "rated_at"
+          "rating"
         ],
         "properties": {
           "issue_id": {
@@ -859,20 +830,9 @@
           "issue_number": {
             "type": "string"
           },
-          "rated_at": {
-            "type": "string",
-            "description": "When this effective rating was recorded (RFC 3339 UTC)."
-          },
           "rating": {
             "type": "number",
             "format": "double"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded."
           }
         }
       },

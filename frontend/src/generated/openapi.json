@@ -12738,24 +12738,10 @@
             "format": "int32",
             "type": "integer"
           },
-          "rated_at": {
-            "description": "When the effective rating shown was recorded (RFC 3339 UTC).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "rating": {
             "format": "double",
             "type": [
               "number",
-              "null"
-            ]
-          },
-          "read_at": {
-            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
-            "type": [
-              "string",
               "null"
             ]
           },
@@ -12787,24 +12773,10 @@
           "issue_number": {
             "type": "string"
           },
-          "rated_at": {
-            "description": "When the effective rating shown was recorded (RFC 3339 UTC).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "rating": {
             "format": "double",
             "type": [
               "number",
-              "null"
-            ]
-          },
-          "read_at": {
-            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
-            "type": [
-              "string",
               "null"
             ]
           }
@@ -12825,27 +12797,15 @@
           "issue_number": {
             "type": "string"
           },
-          "rated_at": {
-            "description": "When this effective rating was recorded (RFC 3339 UTC).",
-            "type": "string"
-          },
           "rating": {
             "format": "double",
             "type": "number"
-          },
-          "read_at": {
-            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
           "issue_id",
           "issue_number",
-          "rating",
-          "rated_at"
+          "rating"
         ],
         "type": "object"
       },
