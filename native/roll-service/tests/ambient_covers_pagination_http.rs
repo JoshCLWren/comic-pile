@@ -50,9 +50,14 @@ async fn page(
     send(state, get(&path, token, csrf)).await
 }
 
+async fn setup(prefix: &str) -> Session {
+    let url = comicpile_roll_service::test_support::database_url().await;
+    setup_user(prefix, &url).await
+}
+
 #[tokio::test]
 async fn seeded_traversal_is_distinct_paged_stable_and_owner_scoped() {
-    let (state, outbound, token, csrf, owner_id, _guard) = setup_user("ambient-owner").await;
+    let (state, outbound, token, csrf, owner_id, _guard) = setup("ambient-owner").await;
     let (other_token, other_csrf, other_id) = register_extra_user(&state, "ambient-other").await;
     let conn = state.pool.get().await.unwrap();
 
