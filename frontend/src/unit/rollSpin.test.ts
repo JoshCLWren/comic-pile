@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getRollDisplayFace,
   getRollSettleIdentity,
+  resolveRollLandingSequence,
   resolveRollWinningFace,
   snapshotRollFaces,
   type RollFaceSnapshot,
