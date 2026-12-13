@@ -1325,7 +1325,12 @@ pub(crate) async fn query_page(
         upcoming_param,
         sql.matches("t.id = ANY($8::int[])").count()
     );
-    for line in sql.lines().filter(|line| line.contains("$8")) {
+    for line in sql.lines().filter(|line| {
+        line.contains("$8")
+            || line.contains("t.queue_position")
+            || line.contains("t.status")
+            || line.contains("$4")
+    }) {
         eprintln!("DEBUG SQL: {line}");
     }
     params.push(Param::IntArray(upcoming_thread_ids));
