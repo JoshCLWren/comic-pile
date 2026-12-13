@@ -1,49 +1,72 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { AppRoutes } from '../App'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { NavCollapseProvider } from '../contexts/NavCollapseContext'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const mockApiGet = vi.fn()
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
-vi.mock('../services/api', () => ({
-  default: {
-    get: (...args: Parameters<typeof mockApiGet>) => mockApiGet(...args),
-  },
-  clearAccessToken: vi.fn(),
-  setAccessToken: vi.fn(),
-  getAccessToken: () => 'test-token',
-  refreshSession: vi.fn(),
-  isSessionRefreshRejected: () => false,
-}))
-
-vi.mock('../hooks/useBugReport', () => ({
-  useBugReport: () => ({ submit: vi.fn() }),
-}))
-
-vi.mock('../components/Navigation', () => ({ default: () => null }))
-vi.mock('../components/BugReportButton', () => ({ default: () => null }))
-vi.mock('../pages/RollPage', () => ({
-  default: () => <div data-testid="roll-page">Roll</div>,
-}))
-
-import { AppRoutes, AuthProvider } from '../App'
+/** A settled signed-out session: the retired route redirects before any auth check. */
+function SignedOut({ children }: { children: ReactNode }) {
+  const value: AuthContextValue = {
+    authState: {
+      status: 'unauthenticated',
+      isLoading: false,
+      user: null,
+      error: null,
+      retryCount: 0,
+      lastRetryAt: null,
+    },
+    isAuthenticated: false,
+    isLoading: false,
+    user: null,
+    login: vi.fn(),
+    logout: vi.fn(),
+    revalidateSession: vi.fn(),
+    recoverSession: vi.fn(),
+    retryAuth: vi.fn(),
+    clearAuthError: vi.fn(),
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={value}>
+        <NavCollapseProvider>{children}</NavCollapseProvider>
+      </AuthContext.Provider>
+    </QueryClientProvider>
+  )
+}
 
 function LocationProbe() {
   const location = useLocation()
   return <div data-testid="location-pathname">{location.pathname}</div>
 }
 
-test('redirects the retired analytics route to the root path', async () => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
+beforeEach(() => {
+  ledger = installNetworkLedger(api)
+})
 
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
+})
+
+test('redirects the retired analytics route to the root path', async () => {
   render(
     <MemoryRouter initialEntries={['/analytics']}>
-      <AuthProvider>
-        <LocationProbe />
-        <AppRoutes />
-      </AuthProvider>
+      <LocationProbe />
+      <AppRoutes />
     </MemoryRouter>,
+    { wrapper: SignedOut },
   )
 
-  await waitFor(() => expect(screen.getByTestId('roll-page')).toBeInTheDocument())
-  expect(screen.getByTestId('location-pathname')).toHaveTextContent('/')
+  await waitFor(() => expect(screen.getByTestId('location-pathname')).toHaveTextContent(/^\/$/))
+  // The root route is the real one: a settled signed-out visitor lands on it.
+  expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+  expect(ledger.unhandled()).toEqual([])
 })
