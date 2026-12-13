@@ -23,6 +23,7 @@ import type { DiceFaceArt, DiceSpinCommand } from '../../components/diceTypes'
 import {
   diceSpecialFaceLabel,
   diceSpecialFaceTargetLabel,
+  type DiceSpecialFaceKind,
 } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity,
@@ -40,6 +41,7 @@ export const ROLL_ACTION_ANNOUNCE_MS = 800
 /** The lower-third announcement for one intermediate action landing (#6793). */
 export interface RollLandingAnnouncement {
   face: number
+  kind: DiceSpecialFaceKind
   label: string
   detail: string | null
 }
@@ -419,6 +421,7 @@ export function useRollActions({
         .filter((part): part is string => Boolean(part))
       setLandingAnnouncement({
         face: step.face,
+        kind: step.action.kind,
         label: diceSpecialFaceLabel(step.action),
         detail: detailParts.length > 0 ? detailParts.join(', ') : null,
       })
