@@ -28,11 +28,15 @@ async function pinAppearance(page: Page, mode: 'dark' | 'light'): Promise<void> 
 async function openFeedback(page: Page): Promise<Locator> {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.locator('main').waitFor({ state: 'visible' })
-  await page.getByRole('button', { name: 'Send feedback' }).first().click()
+  // On phones Feedback lives in the More tray, not the desktop sidebar.
+  if (page.viewportSize()?.width === PHONE_VIEWPORT.width) {
+    await page.getByRole('button', { name: 'More pages' }).click()
+  }
+  await page.getByRole('button', { name: 'Send feedback' }).click()
   const panel = page.getByTestId('bug-report-modal')
   await expect(panel).toBeVisible()
   // Let the open animation finish so measured boxes are final.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+  await panel.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
   return panel
 }
 
@@ -136,6 +140,34 @@ for (const viewport of [REPORTED_VIEWPORT, SMALL_DESKTOP_VIEWPORT]) {
   })
 }
 
+test('growing the description at the top edge keeps the header accessible', async ({
+  authenticatedWithThreadsPage: page,
+}) => {
+  await page.setViewportSize(REPORTED_VIEWPORT)
+  const panel = await openFeedback(page)
+  const description = panel.getByLabel('Description')
+  await description.fill('Keep this text while resizing.')
+  const grip = panel.getByRole('button', { name: 'Move panel' })
+  await grip.focus()
+  const steps = Math.ceil(REPORTED_VIEWPORT.height / 64)
+  for (let step = 0; step < steps; step++) await page.keyboard.press('Shift+ArrowUp')
+  await expect.poll(async () => (await box(panel)).y).toBeCloseTo(EDGE_MARGIN, 0)
+
+  // Grow the actual resize-y textarea, without resizing the browser window.
+  const field = await box(description)
+  const x = field.x + field.width - 5
+  const y = field.y + field.height - 5
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 170, { steps: 10 })
+  await page.mouse.up()
+  await expect.poll(async () => (await box(description)).height).toBeGreaterThan(field.height + 100)
+  await expect.poll(async () => (await box(panel)).y).toBeGreaterThanOrEqual(EDGE_MARGIN - 0.5)
+  expectInsideViewport(await box(panel), REPORTED_VIEWPORT)
+  await expect(panel.getByRole('button', { name: 'Close modal' })).toBeInViewport({ ratio: 1 })
+  await expect(description).toHaveValue('Keep this text while resizing.')
+})
+
 for (const mode of ['dark', 'light'] as const) {
   test(`the panel stays readable and usable in ${mode} mode`, async ({ authenticatedWithThreadsPage }) => {
     const page = authenticatedWithThreadsPage
@@ -177,4 +209,6 @@ test('on a phone the panel is a short sheet with reachable actions', async ({ au
   await submit.scrollIntoViewIfNeeded()
   await expect(submit).toBeInViewport()
   await expect(submit).toBeEnabled()
+  await panel.getByRole('button', { name: 'Close modal' }).click()
+  await expect(page.getByRole('button', { name: 'Send feedback' })).toBeFocused()
 })

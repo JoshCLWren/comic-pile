@@ -111,7 +111,11 @@ export function useFloatingPanelPosition(panelRef: RefObject<HTMLElement | null>
 
   useEffect(() => {
     if (!isMovable) return
-    const reclamp = () => moveTo(appliedRef.current)
+    // The unshifted layout already fits. Ignore the first observer delivery
+    // while the opening animation temporarily transforms that layout.
+    const reclamp = () => {
+      if (!sameOffset(appliedRef.current, ORIGIN)) moveTo(appliedRef.current)
+    }
     window.addEventListener('resize', reclamp)
     const panel = panelRef.current
     const observer = panel && 'ResizeObserver' in window ? new ResizeObserver(reclamp) : null

@@ -86,7 +86,8 @@ export default function Modal({
   const titleId = useId()
   const isDrawer = presentation === 'drawer'
   const isFloating = presentation === 'floating'
-  const floating = useFloatingPanelPosition(modalRef, isOpen && isFloating)
+  // Wait for the portal commit before subscribing to panel size changes.
+  const floating = useFloatingPanelPosition(modalRef, isOpen && isFloating && overlayElement !== null)
   // A drawer keeps the phone bottom sheet and docks the same panel to the
   // right edge from `md` up. The two presentations own disjoint md+ classes so
   // no later utility silently overrides the other's height, radius or width.
