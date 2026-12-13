@@ -85,5 +85,36 @@
       "owning_issue": 4335,
       "reason": "non-lowercamelcase-segment"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "retired_cross_references": [
+      {
+        "issue": 5934,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/exclude",
+        "status": "not-live",
+        "disposition": "POST /api/v2/queue-exclusions (source omitted)",
+        "notes": "#5934: retired the v1 exclude writer after the frontend moved to the v2 manual exclusion form (#5933); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5934
+      },
+      {
+        "issue": 5934,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/restore",
+        "status": "not-live",
+        "disposition": "POST /api/v2/queue-exclusions/restore",
+        "notes": "#5934: retired the v1 restore writer after the frontend moved to the v2 restore resource (#5933); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5934
+      },
+      {
+        "issue": 5972,
+        "method": "GET",
+        "path": "/api/v1/threads/excluded/threads",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads?collection=excluded",
+        "notes": "#5972: retired the v1 excluded-threads collection read after the v2 collection filter landed (#5971); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5972
+      }
+    ]
+  }
 }

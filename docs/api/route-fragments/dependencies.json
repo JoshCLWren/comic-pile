@@ -152,5 +152,35 @@
       "owning_issue": 4684,
       "reason": "trailing-slash"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/threads/{thread_id}/dependency-order-check",
+        "owner_issue": 5709,
+        "replacement": "GET /api/v2/dependencies/blocked",
+        "rollout_status": "slice-open"
+      }
+    ],
+    "retired_cross_references": [
+      {
+        "issue": 5979,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/dependencies",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/dependencies",
+        "notes": "#5979: retired the v1 thread dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5979,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issue-dependencies",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/issueDependencies",
+        "notes": "#5979: retired the v1 thread issue-dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      }
+    ]
+  }
 }

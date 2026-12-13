@@ -74,5 +74,18 @@
       "owning_issue": 4841,
       "reason": "non-lowercamelcase-segment"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "retired_cross_references": [
+      {
+        "issue": 5715,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/reading-orders",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/readingOrders",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ]
+  }
 }

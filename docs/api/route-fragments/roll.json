@@ -128,8 +128,6 @@
     }
   ],
   "v1_dispositions": {
-    "families": [],
-    "overrides": {},
     "retired_cross_references": [
       {
         "issue": 4340,
@@ -166,9 +164,15 @@
         "disposition": "retire-without-replacement",
         "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
         "retired_by_issue": 5958
+      },
+      {
+        "issue": 4341,
+        "method": "POST",
+        "path": "/api/v1/roll/override",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "Direct v2 issue actions supersede the legacy Roll override; no Rust v1 registration remains."
       }
-    ],
-    "known_unowned_baseline": [],
-    "known_stale_callers": []
+    ]
   }
 }

@@ -47,9 +47,16 @@
         "notes": "Bounded infrastructure route retained by the cutover epic; not a versioned API contract."
       }
     ],
-    "overrides": {},
-    "retired_cross_references": [],
-    "known_unowned_baseline": [],
-    "known_stale_callers": []
+    "retired_cross_references": [
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/metrics",
+        "status": "not-live",
+        "disposition": "retain-infrastructure (bare /api/metrics only)",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ]
   }
 }

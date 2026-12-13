@@ -97,8 +97,13 @@
     }
   ],
   "v1_dispositions": {
-    "families": [],
     "overrides": {
+      "GET /api/v1/threads/{thread_id}": {
+        "owner_issue": 5972,
+        "replacement": "GET /api/v2/threads/{thread_id}",
+        "rollout_status": "pinned-404",
+        "notes": "#5972: the v1 detail read is retired; the explicit 404 tombstone overlaps the still-owned POST action dispatcher and must not answer 405."
+      },
       "PUT /api/v1/threads/{thread_id}": {
         "owner_issue": 5958,
         "replacement": "retire-without-replacement",
@@ -110,6 +115,12 @@
         "replacement": "retire-without-replacement",
         "rollout_status": "pinned-404",
         "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      },
+      "POST /api/v1/threads/{thread_id}": {
+        "owner_issue": 5707,
+        "replacement": "POST /api/v2/threads/{thread_id}/issues | PATCH /api/v2/issues/{issue_id}",
+        "rollout_status": "slice-open",
+        "notes": "#5958: retained only for the still-open #5707/#5707 custom actions; the closed-owner slices are gone."
       }
     },
     "retired_cross_references": [
@@ -130,9 +141,43 @@
         "disposition": "retire-without-replacement",
         "retired_by_issue": 5958,
         "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      },
+      {
+        "issue": 4335,
+        "method": "PUT",
+        "path": "/api/v1/threads/{thread_id}/test-backdate",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5934,
+        "method": "POST",
+        "path": "/api/v1/threads/reactivate",
+        "status": "not-live",
+        "disposition": "POST /api/v2/threads/{thread_id}:reactivate",
+        "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); retained only as an explicit 404 tombstone in the Rust router and ingress because it overlaps a still-owned v1 catch-all.",
+        "retired_by_issue": 5934
+      },
+      {
+        "issue": 5979,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/connected",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/connections",
+        "notes": "#5979: retired the v1 connected-thread read after the frontend moved to the v2 connections resource (#5977); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5972,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}",
+        "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress because the POST action dispatcher still owns the path.",
+        "retired_by_issue": 5972
       }
-    ],
-    "known_unowned_baseline": [],
-    "known_stale_callers": []
+    ]
   }
 }

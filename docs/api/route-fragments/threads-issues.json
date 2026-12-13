@@ -62,5 +62,66 @@
       "owning_issue": 4684,
       "reason": "non-lowercamelcase-segment,put-mutation"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "overrides": {
+      "POST /api/v1/threads/{thread_id}:migrateToIssues": {
+        "owner_issue": 5707,
+        "replacement": "POST /api/v2/threads/{thread_id}/issues",
+        "rollout_status": "slice-blocked-on-p0"
+      },
+      "POST /api/v1/threads/{thread_id}:setCurrentIssue": {
+        "owner_issue": 5707,
+        "replacement": "PATCH /api/v2/issues/{issue_id}",
+        "rollout_status": "slice-blocked-on-p0"
+      }
+    },
+    "retired_cross_references": [
+      {
+        "issue": 5706,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issues",
+        "status": "not-live",
+        "disposition": "GET|POST /api/v2/threads/{thread_id}/issues",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5706,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/issues",
+        "status": "not-live",
+        "disposition": "GET|POST /api/v2/threads/{thread_id}/issues",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5706,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issues/creators",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/creatorCredits",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5706,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/issues:reorder",
+        "status": "not-live",
+        "disposition": "PUT /api/v2/threads/{thread_id}/issue-order",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issues:validateOrder",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ]
+  }
 }

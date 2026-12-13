@@ -49,5 +49,27 @@
       "owning_issue": 5976,
       "reason": "action-shaped-subpath"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "retired_cross_references": [
+      {
+        "issue": 5979,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/eligibility",
+        "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher still owns #5707 actions.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5979,
+        "method": "POST",
+        "path": "/api/v1/threads:getBlockingInfo",
+        "status": "not-live",
+        "disposition": "POST /api/v2/threads:explainEligibility",
+        "notes": "#5979: retired the v1 batch blocking read after the frontend moved to the v2 explainEligibility action (#5976); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      }
+    ]
+  }
 }

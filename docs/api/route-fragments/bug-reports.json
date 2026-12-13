@@ -43,7 +43,6 @@
         "rollout_status": "compatibility-alias-debt"
       }
     ],
-    "overrides": {},
     "retired_cross_references": [
       {
         "issue": 5718,
@@ -63,8 +62,6 @@
         "notes": "#5956: retired after the browser moved to the canonical AIP-133 Create (#5954, verified by #5955). The alias is removed from the Rust router and ingress; the canonical create is POST /api/v2/bugReports.",
         "retired_by_issue": 5956
       }
-    ],
-    "known_unowned_baseline": [],
-    "known_stale_callers": []
+    ]
   }
 }

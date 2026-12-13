@@ -232,5 +232,18 @@
       "owning_issue": 4335,
       "reason": "non-lowercamelcase-segment"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "retired_cross_references": [
+      {
+        "issue": 4623,
+        "method": "GET",
+        "path": "/api/v1/issues/{issue_id}/comicvine",
+        "status": "not-live",
+        "disposition": "GET /api/v2/issues/{issue_id}/comicvine",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ]
+  }
 }

@@ -321,5 +321,34 @@
       "owning_issue": 4839,
       "reason": "non-lowercamelcase-segment"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/issue-identity/reading-lists",
+        "owner_issue": 4844,
+        "replacement": "GET /api/v2/reading-lists/{list_id}/export",
+        "rollout_status": "slice-open"
+      }
+    ],
+    "overrides": {
+      "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
+        "owner_issue": 6502,
+        "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+        "rollout_status": "pinned-404",
+        "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
+      }
+    },
+    "retired_cross_references": [
+      {
+        "issue": 5713,
+        "method": "GET",
+        "path": "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+        "status": "not-live",
+        "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+        "notes": "#6502: retired the v1 reading-list candidate read after the frontend moved to the v2 AIP-132 collection (#6500, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
+        "retired_by_issue": 6502
+      }
+    ]
+  }
 }

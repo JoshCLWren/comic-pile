@@ -54,7 +54,6 @@
     }
   ],
   "v1_dispositions": {
-    "families": [],
     "overrides": {
       "POST /api/v2/readingSessions": {
         "owner_issue": 4299,
@@ -63,8 +62,23 @@
         "notes": "#4299: session initialization is retired; Roll writes initialize a session themselves (#6497). The explicit 404 tombstone overlaps the still-owned GET /api/v2/readingSessions list and must not answer 405."
       }
     },
-    "retired_cross_references": [],
-    "known_unowned_baseline": [],
-    "known_stale_callers": []
+    "retired_cross_references": [
+      {
+        "issue": 4343,
+        "method": "GET",
+        "path": "/api/v1/sessions/current/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "Event-derived v2 state supersedes the legacy current-session resource."
+      },
+      {
+        "issue": 5708,
+        "method": "GET",
+        "path": "/api/v1/sessions/{session_id}",
+        "status": "not-live",
+        "disposition": "GET /api/v2/readingSessions | GET /api/v2/readingSessions/{session_id}",
+        "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route."
+      }
+    ]
   }
 }

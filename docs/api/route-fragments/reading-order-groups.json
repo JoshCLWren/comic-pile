@@ -140,5 +140,26 @@
       "owning_issue": 4841,
       "reason": "non-lowercamelcase-segment"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "retired_cross_references": [
+      {
+        "issue": 5710,
+        "method": "GET",
+        "path": "/api/v1/reading-order-groups/",
+        "status": "not-live",
+        "disposition": "GET|POST|PATCH|DELETE /api/v2/readingOrderGroups[/{group_id}]",
+        "notes": "Collection CRUD and /detail are absent from the live Rust router; memberships, ranges and /order remain with #5711."
+      },
+      {
+        "issue": 5711,
+        "method": "PUT",
+        "path": "/api/v1/reading-order-groups/{group_id}/order",
+        "status": "not-live",
+        "disposition": "v2 membership/range resources",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ]
+  }
 }

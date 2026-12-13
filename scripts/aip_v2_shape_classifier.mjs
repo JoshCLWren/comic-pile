@@ -1,7 +1,4 @@
 export const V2_PREFIX = '/api/v2';
-export const FRAGMENTS_DIR = 'docs/api/route-fragments';
-export const CATALOGUE_BASELINE_PATH = 'docs/api/route-catalogue-baseline.json';
-export const BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
 
 /** Methods the API may accept at all. */
 export const KNOWN_METHODS = new Set(['GET', 'POST', 'PATCH', 'DELETE', 'PUT']);

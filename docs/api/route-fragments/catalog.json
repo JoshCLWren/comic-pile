@@ -58,7 +58,6 @@
         "rollout_status": "slice-open"
       }
     ],
-    "overrides": {},
     "retired_cross_references": [
       {
         "issue": 5716,
@@ -69,8 +68,6 @@
         "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
         "retired_by_issue": 5958
       }
-    ],
-    "known_unowned_baseline": [],
-    "known_stale_callers": []
+    ]
   }
 }

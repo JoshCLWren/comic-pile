@@ -183,5 +183,36 @@
       "owning_issue": 4836,
       "reason": "non-lowercamelcase-segment"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "retired_cross_references": [
+      {
+        "issue": 4836,
+        "method": "GET",
+        "path": "/api/v1/creators",
+        "status": "not-live",
+        "disposition": "GET /api/v2/creators",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4836,
+        "method": "GET",
+        "path": "/api/v1/creators/",
+        "status": "not-live",
+        "disposition": "GET /api/v2/creators",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4836,
+        "method": "GET",
+        "path": "/api/v1/creators/summaries",
+        "status": "not-live",
+        "disposition": "GET /api/v2/creators/summaries",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ]
+  }
 }

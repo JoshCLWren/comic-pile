@@ -297,5 +297,72 @@
       "owning_issue": 4838,
       "reason": "non-lowercamelcase-segment"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/continuity-plans/",
+        "owner_issue": 5715,
+        "replacement": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
+        "rollout_status": "slice-open",
+        "notes": "Stateless preview; no server-side projection mutation."
+      }
+    ],
+    "retired_cross_references": [
+      {
+        "issue": 5715,
+        "method": "POST",
+        "path": "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
+        "status": "not-live",
+        "disposition": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/continuity-rules/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "POST",
+        "path": "/api/v1/continuity-rules/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "DELETE",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "PUT",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ]
+  }
 }
