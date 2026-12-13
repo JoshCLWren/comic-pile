@@ -1,0 +1,33 @@
+# Canonical E2E behavior inventory: auth behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  # ---- Authentication & startup (P0) ----
+  - id: AUTH-001
+    area: auth
+    behavior: "User can sign in with username/password and obtain a session"
+    priority: P0
+    status: covered
+    specs: ["p0-auth-startup.spec.ts"]
+
+  - id: AUTH-002
+    area: auth
+    behavior: "Authenticated session loss degrades gracefully and recovers to the original route"
+    priority: P0
+    status: covered
+    specs: ["p0-auth-outage-recovery.spec.ts"]
+
+  # ---- Historical regressions promoted to P1 coverage (issue #1483) ----
+  - id: AUTH-003
+    area: auth
+    behavior: "Account switching isolates per-account data and stops signed-out requests"
+    priority: P1
+    status: covered
+    specs: ["auth-account-switching.spec.ts"]
+
+  - id: AUTH-004
+    area: auth
+    behavior: "Guest demo roll runs end to end and prompts conversion without persisting"
+    priority: P1
+    status: covered
+    specs: ["issue-2757-guest-demo-roll.spec.ts"]

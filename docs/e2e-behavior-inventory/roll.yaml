@@ -1,0 +1,178 @@
+# Canonical E2E behavior inventory: roll behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  # ---- Roll selection (P0) ----
+  - id: ROLL-001
+    area: roll
+    behavior: "User can roll a comic and see the result"
+    priority: P0
+    status: covered
+    specs: ["p0-roll-selection.spec.ts"]
+
+  - id: ROLL-002
+    area: roll
+    behavior: "Rendered Roll layout invariants hold across sparse, rich, and dense states"
+    priority: P1
+    status: covered
+    specs:
+      - "issue-1943-roll-desktop-layout.spec.ts"
+      - "issue-2919-roll-desktop-layout-overlap.spec.ts"
+      - "issue-2942-roll-layout-invariants.spec.ts"
+      - "issue-2992-roll-density-guard.spec.ts"
+      - "roll-layout-containment.spec.ts"
+
+  - id: ROLL-003
+    area: roll
+    behavior: "Roll primary action hierarchy and roll-mode grammar stay unambiguous"
+    priority: P1
+    status: covered
+    specs: ["issue-2197-roll-primary-action.spec.ts", "issue-2304-roll-mode-control.spec.ts"]
+
+  - id: ROLL-004
+    area: roll
+    behavior: "A fresh roll anchors the rating surface start at the top of the viewport"
+    priority: P1
+    status: covered
+    specs: ["issue-2286-roll-scroll-anchor.spec.ts", "issue-2492-roll-scroll-reading-boundaries.spec.ts"]
+
+  - id: ROLL-005
+    area: roll
+    behavior: "Roll cover renders a stable portrait surface within the viewport budget"
+    priority: P1
+    status: covered
+    specs: ["issue-2352-roll-cover-geometry.spec.ts"]
+
+  - id: ROLL-006
+    area: roll
+    behavior: "Roll interactive controls meet WCAG 2.2 AA target-size minimums"
+    priority: P1
+    status: covered
+    specs: ["issue-1885-roll-target-sizes.spec.ts", "issue-1883-roll-a11y-duplicates.spec.ts"]
+
+  - id: ROLL-007
+    area: roll
+    behavior: "Roll metadata details and cover utilities follow the redesign contract"
+    priority: P1
+    status: covered
+    specs: ["issue-2768-roll-metadata-details.spec.ts"]
+
+  - id: ROLL-008
+    area: roll
+    behavior: "Back after opening a creator from Roll returns to the previous roll without rerolling"
+    priority: P1
+    status: covered
+    specs: ["issue-2544-roll-back-button.spec.ts"]
+
+  - id: ROLL-009
+    area: roll
+    behavior: "Manual die-ladder selection updates the roll readout"
+    priority: P1
+    status: covered
+    specs: ["issue-3144-manual-die-ladder-readout.spec.ts"]
+
+  - id: ROLL-010
+    area: roll
+    behavior: "The authenticated Roll cockpit fits the dynamic viewport on phones without scrolling or hiding the die stage controls"
+    priority: P1
+    status: covered
+    specs: ["issue-6045-roll-stage-geometry.spec.ts"]
+
+  - id: ROLL-011
+    area: roll
+    behavior: "Every Roll candidate has exactly one activation target that opens the shared exact-issue action surface without rolling or writing"
+    priority: P1
+    status: covered
+    specs: ["issue-6032-unified-roll-actions.spec.ts"]
+
+  - id: ROLL-012
+    area: roll
+    behavior: "The selected Roll issue shows personal creator metrics and lazily expands highest-rated other comics while creator detail and exact-issue navigation preserve the pending read"
+    priority: P1
+    status: covered
+    specs: ["issue-5998-creator-roll-analytics.spec.ts"]
+    mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
+
+  - id: ROLL-013
+    area: roll
+    behavior: "The winning cover stays steady from the projected die face into Rate while the full-size original decodes, upgrading by an opacity-only crossfade and keeping warm art on failure"
+    priority: P1
+    status: covered
+    specs: ["issue-6031-rate-transition.spec.ts", "issue-6638-rate-cover-handoff.spec.ts"]
+    mobile: "The shared artwork rectangle and 50% 38% crop hold at phone widths, and Rate controls stay reachable while art decodes."
+
+  - id: ROLL-014
+    area: roll
+    behavior: "The desktop idle Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it hides at narrow widths, while rolling, and in the result view, and the die remains the only roll trigger"
+    priority: P1
+    status: covered
+    specs: ["issue-6662-roll-stage-backdrop.spec.ts"]
+    mobile: "The backdrop is hidden below the md breakpoint and narrow layouts keep their existing stage."
+
+  - id: ROLL-016
+    area: roll
+    behavior: "The Roll page heading is visually clipped on phones but rendered at desktop dimensions while remaining an accessible page heading"
+    priority: P1
+    status: covered
+    specs: ["issue-6664-roll-heading-visibility.spec.ts"]
+
+  - id: ROLL-019
+    area: roll
+    behavior: "At 390px the die stage keeps the exact tightened gap below the Roll header in both idle and rolling states, and the die keeps identical bounds when rolling starts"
+    priority: P1
+    status: covered
+    specs: ["issue-6668-die-picker-stage-gap.spec.ts"]
+    mobile: "Pins the exact mobile gap at the 390px breakpoint; the measurement is only meaningful on phone widths."
+
+  - id: RECOVERY-005
+    area: roll
+    behavior: "Stored ordering cycle is caught before commit and repaired only on explicit confirmation, restoring Roll eligibility"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey-remaining.spec.ts"]
+
+  # Roll tag filters (#6512); appended after the Roll block to keep the inventory
+  # mergeable while that block is edited on main.
+  - id: ROLL-015
+    area: roll
+    behavior: "Saved Roll tag filters stay visible, an exclude filter removes tagged faces from the pool and the roll, one save refetches die-state and eligible ids exactly once, and Clear restores the full pool"
+    priority: P1
+    status: covered
+    specs: ["issue-5962-roll-tag-filters.spec.ts"]
+
+  # Phone winning Rate Back placement (#6671), prerequisite of the #6663 scrim.
+  - id: ROLL-017
+    area: roll
+    behavior: "Exactly one Back to queue control is exposed on the winning Rate stage at any width: below md it sits over the cover without moving the artwork rectangle, while desktop and manual Rate keep it in the header"
+    priority: P1
+    status: covered
+    specs: ["issue-6671-rate-back-placement.spec.ts"]
+    mobile: "Below md the control renders over the winning cover and the header copy is display-only; activating it still opens Queue."
+
+  # Phone winning Rate top scrim (#6663), after the #6671 Back placement.
+  # Renumbered from a duplicate ROLL-019: the die-stage-gap entry owns
+  # ROLL-019; this later entry takes the otherwise-unused ROLL-018.
+  - id: ROLL-018
+    area: roll
+    behavior: "Below md a short static, pointer-inert, theme-token scrim strip sits at the top of the winning cover behind the Back control without moving or recropping the artwork, intercepting taps, or covering the rest of the image; desktop renders no top scrim"
+    priority: P1
+    status: covered
+    specs: ["issue-6663-rate-top-scrim.spec.ts"]
+    mobile: "At 390px on a bright cover the Back control stays legible over the scrim and still opens Queue, with unchanged cover bounds."
+
+  # Roll without the retired Bootstrap and session-initialization operations (#4350 / #6498).
+  - id: ROLL-020
+    area: roll
+    behavior: "Roll, the read/rate commit, the next Roll and cancel/reload run on the scoped Roll resources, and the browser never sends GET /api/v2/roll/bootstrap or POST /api/v2/readingSessions, including after a reload"
+    priority: P1
+    status: covered
+    specs: ["issue-4350-roll-without-bootstrap.spec.ts"]
+
+  # Typed special dice faces in the existing playground (#6792).
+  - id: ROLL-021
+    area: roll
+    behavior: "The dice playground paints typed Roll Again, Deep Cut and Finish Him! marks on their exact physical tiles with the shared minimalist symbol and lower-third identity for each action"
+    priority: P1
+    status: covered
+    specs: ["issue-6792-special-face-symbols.spec.ts"]
+    mobile: "At 390x844 the action title, target line and painted symbol stay inside the viewport without horizontal overflow."

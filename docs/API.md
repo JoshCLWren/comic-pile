@@ -38,6 +38,11 @@ table:
    catalogue, derived in memory by `scripts/route_inventory.mjs` (no
    generated inventory is committed, #6752). `vercel.json` forwards every
    `/api` request to the single Rust function via one static catch-all.
+   A large family is split into one fragment per sub-resource that share its
+   `family` name, such as `threads-collection.json`, `threads-resource.json`
+   and `threads-issues.json` (#6894), so parallel changes to different
+   sub-resources touch different files. Declare the family's
+   `owned_path_patterns` once, in its collection fragment.
 
 See [native contract generation](../native/contracts/README.md) and
 [frontend OpenAPI types](FRONTEND_OPENAPI_TYPES.md). When narrative and generated
@@ -70,7 +75,7 @@ response schemas, bounds, and status codes come from the generated contracts.
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
 | Queue | `GET /api/v2/threads` (active queue by default; `collection=completed|excluded|stale` filtered reads; `order_by` aliases `sort`; stale uses `days` horizon + stable keyset cursor and canonical eligibility projection); `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
 | Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; completed/excluded/stale reads are served by `GET /api/v2/threads?collection=...`; retained v1 Thread operations are the `set-pending` write and the #5707 action dispatcher; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
-| Roll | `POST /api/v2/roll/offer`, `override`, `dice-command`, `reset`, `unsnooze`, `dismiss-pending`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
+| Roll | `POST /api/v2/roll/offer`, `dice-command`, `reset`, `unsnooze`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
 | Reading constraints | `POST /api/v2/reading-boundaries`; `GET`/`PUT /api/v2/reading-mode`; reading-mode suggestion/dismissal resources |
 | Dependencies | Writes and blocked-list reads under `/api/v2/dependencies...`; retained thread-dependency reads in the same-path contract |

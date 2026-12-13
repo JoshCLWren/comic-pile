@@ -7,7 +7,7 @@ const isCI = !!process.env.CI;
 // Inventory-driven Chromium regression config (issue #1483).
 //
 // Coverage is selected from the canonical behavior inventory
-// (docs/e2e-behavior-inventory.yaml) by scripts/e2e_regression_select.py,
+// (docs/e2e-behavior-inventory/, one fragment per area) by scripts/e2e_regression_select.py,
 // which writes a JSON manifest consumed here. The config fails closed when
 // the manifest is missing or empty so a scheduled run can never silently
 // execute zero specs and report success.
