@@ -205,8 +205,6 @@
         "frontend/src/unit/rollDieModeReadout.test.tsx",
         "frontend/src/unit/setup.ts",
         "frontend/src/unit/testUtils/dice3dHarness.ts",
-        "frontend/src/unit/useComicVineMetadataHydration.outcomes.test.tsx",
-        "frontend/src/unit/useComicVineMetadataHydration.strictmode.test.tsx",
         "frontend/src/unit/useCreatorsList.test.tsx",
         "frontend/src/unit/useQueueCompletedSearch.test.tsx",
         "frontend/src/unit/useQueueThreadActions.test.tsx",
