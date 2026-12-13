@@ -2,19 +2,17 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { PropsWithChildren } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useQueueThreads } from '../hooks/useQueue'
 import * as useThreadModule from '../hooks/useThread'
-import { threadsApi } from '../services/api-threads'
-import type { ThreadListItem } from '../types'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-threads', () => ({
-  threadsApi: {
-    list: vi.fn(),
-  },
-}))
+const THREADS = 'GET /api/v2/threads'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
-const mockedThreadsApi = vi.mocked(threadsApi)
+const threadListReads = () => ledger.requests().filter(request => `${request.method} ${request.path}` === THREADS)
 
 function createWrapper() {
   const client = new QueryClient({
@@ -30,13 +28,22 @@ function createWrapper() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  // SAFETY: Test data supplies only id; remaining ThreadListItem fields are never read by this guard test.
-  mockedThreadsApi.list.mockResolvedValue({
-    threads: Array.from({ length: 51 }, (_, index) => ({ id: index + 1 }) as ThreadListItem),
-    next_page_token: 'page-2',
-    active_count: 51,
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      // The guard reads only ids and the page token, so each served row is just its id.
+      [THREADS]: () => ({
+        data: {
+          threads: Array.from({ length: 51 }, (_, index) => ({ id: index + 1 })),
+          next_page_token: 'page-2',
+          active_count: 51,
+        },
+      }),
+    },
   })
+})
+
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
 })
 
 describe('bounded thread hydration guard', () => {
@@ -50,11 +57,9 @@ describe('bounded thread hydration guard', () => {
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
 
-    expect(mockedThreadsApi.list).toHaveBeenCalledTimes(1)
-    expect(mockedThreadsApi.list).toHaveBeenCalledWith(
-      expect.objectContaining({ page_size: 50 }),
-      undefined,
-    )
+    expect(threadListReads()).toHaveLength(1)
+    expect(threadListReads()[0]!.query.page_size).toEqual(['50'])
+    expect(threadListReads()[0]!.query.page_token).toBeUndefined()
     expect(result.current.data).toHaveLength(51)
     expect(result.current.nextPageToken).toBe('page-2')
 
@@ -62,6 +67,6 @@ describe('bounded thread hydration guard', () => {
       await Promise.resolve()
     })
 
-    expect(mockedThreadsApi.list).toHaveBeenCalledTimes(1)
+    expect(threadListReads()).toHaveLength(1)
   })
 })
