@@ -9,7 +9,7 @@ import {
   useImperativeHandle,
 } from 'react'
 import type { DragEvent } from 'react'
-import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { ArrowDownIcon, ArrowUpIcon } from '@heroicons/react/24/outline'
 import type { Issue, IssueDependenciesResponse, IssueListResponse } from '../../types'
 import { issuesApi } from '../../services/api-issues'
 import type { IssueCreateOptions, IssueEditPreviewResponse, IssueListParams } from '../../services/api-issues'
@@ -17,10 +17,13 @@ import { undoApi as defaultUndoApi } from '../../services/api-undo'
 import { issueDependenciesApi } from '../../services/api-dependencies'
 import type { ThreadIssueDependenciesResponse } from '../../services/api-dependencies'
 import { getApiErrorDetail } from '../../utils/apiError'
-import { validateIssueRangeForStaging } from '../../utils/issueParser'
+import { parseIssueRangeDetailed, validateIssueRangeForStaging } from '../../utils/issueParser'
+import IssueOnSaleDateEditor, {
+  OnSaleDateField,
+} from '../../components/IssueOnSaleDateEditor'
+import { onSaleDateInputError } from '../../utils/onSaleDate'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
-import DeleteIssueDialog from './DeleteIssueDialog'
 import { AliasSkipNotice, PostCreateUndoBar } from './IssueEditPreviewParts'
 import { IssueCreatePreviewModal } from './IssueCreatePreviewModal'
 import { IssuePreviewErrorModal } from './IssuePreviewErrorModal'
@@ -101,23 +104,23 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [addRange, setAddRange] = useState('')
+  const [addOnSaleDate, setAddOnSaleDate] = useState('')
   const [isAdding, setIsAdding] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [reorderAnnouncement, setReorderAnnouncement] = useState('')
   const [toggling, setToggling] = useState<Set<number>>(new Set())
-  const [deleting, setDeleting] = useState<Set<number>>(new Set())
   const [draggedIssueId, setDraggedIssueId] = useState<number | null>(null)
   const [dragOverIssueId, setDragOverIssueId] = useState<number | null>(null)
   const [dependencies, setDependencies] = useState<Record<number, IssueDependenciesResponse>>({})
   const [selectedDepsIssue, setSelectedDepsIssue] = useState<Issue | null>(null)
   const [isExpanded, setIsExpanded] = useState(false)
   const [isReorderMode, setIsReorderMode] = useState(false)
-  const [deleteDialogIssue, setDeleteDialogIssue] = useState<Issue | null>(null)
   const [previewState, setPreviewState] = useState<{
     range: string
     response: IssueEditPreviewResponse
     selectedStrategy: 'safe_default' | 'numeric_resort'
+    onSaleDate?: string
   } | null>(null)
   const [isPreviewing, setIsPreviewing] = useState(false)
   /** Preview fetch failure, surfaced in a retryable modal (#4654). */
@@ -207,6 +210,14 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   )
   const addValidationError = addRangeValidation.error
   const isAddRangeValid = addRangeValidation.valid
+  // A date describes one issue. Multi-issue ranges never show or send it.
+  const addIssueCount = useMemo(
+    () => (addRange.trim() && isAddRangeValid ? parseIssueRangeDetailed(addRange).total : 0),
+    [addRange, isAddRangeValid],
+  )
+  useEffect(() => {
+    if (addIssueCount !== 1) setAddOnSaleDate('')
+  }, [addIssueCount])
   const addErrorDescription = [
     addValidationError ? addValidationErrorId : null,
     addError ? addServerErrorId : null,
@@ -254,7 +265,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const syncOptimisticIssues = useCallback((baseIssues: Issue[], pendingMutations: IssueMutation[]) => {
     setIssues(applyIssueMutations(baseIssues, pendingMutations))
     setToggling(getPendingIssueIds(pendingMutations, 'toggle'))
-    setDeleting(getPendingIssueIds(pendingMutations, 'delete'))
     setPendingCreates(getPendingCreates(pendingMutations))
   }, [])
 
@@ -273,6 +283,16 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     syncOptimisticIssues(baseIssuesRef.current, pendingMutationsRef.current)
     onIssueChanged?.()
   }, [onIssueChanged, syncOptimisticIssues])
+
+  // A date write changes only this exact issue row; keep the local list in
+  // step with the canonical response while the shared invalidation refreshes
+  // Queue/Roll/Reading List projections.
+  const onOnSaleDateSaved = useCallback((issueId: number, onSaleDate: string | null) => {
+    baseIssuesRef.current = baseIssuesRef.current.map((issue) =>
+      issue.id === issueId ? { ...issue, on_sale_date: onSaleDate } : issue,
+    )
+    syncOptimisticIssues(baseIssuesRef.current, pendingMutationsRef.current)
+  }, [syncOptimisticIssues])
 
   const fetchAllIssues = useCallback(async (): Promise<Issue[]> => {
     const collected = await collectAllPages({
@@ -343,9 +363,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           await issuesService.markUnread(mutation.issueId)
         }
         return
-      case 'delete':
-        await issuesService.delete(mutation.issueId)
-        return
       case 'reorder': {
         // Capture the exact pre-edit ID order while baseIssuesRef is still the
         // uncommitted server snapshot (#5852). Reversing through the same
@@ -367,6 +384,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
         if (mutation.acceptedAliasNumbers && mutation.acceptedAliasNumbers.length > 0) {
           options.accepted_alias_numbers = mutation.acceptedAliasNumbers
         }
+        if (mutation.onSaleDate) options.on_sale_date = mutation.onSaleDate
         const response = await issuesService.create(threadId, mutation.issueRange, options)
         if (response.undo_session_id != null && response.undo_snapshot_id != null) {
           recordUndoAction({
@@ -644,6 +662,12 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     if (!validation.valid) {
       return
     }
+    const dateError = onSaleDateInputError(addOnSaleDate)
+    if (dateError) {
+      setAddError(dateError)
+      return
+    }
+    const exactDate = addIssueCount === 1 ? addOnSaleDate.trim() || undefined : undefined
     setAddError(null)
     setPreviewError(null)
     setAliasSkipNotice(null)
@@ -657,6 +681,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           range,
           response,
           selectedStrategy: 'safe_default',
+          onSaleDate: exactDate,
         })
       } catch (err: unknown) {
         console.error('[IssueToggleList] Error previewing issues:', err)
@@ -670,8 +695,13 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     }
     setIsAdding(true)
     try {
-      await issuesService.create(threadId, range)
+      if (exactDate) {
+        await issuesService.create(threadId, range, { on_sale_date: exactDate })
+      } else {
+        await issuesService.create(threadId, range)
+      }
       setAddRange('')
+      setAddOnSaleDate('')
       await loadIssues()
     } catch (err: unknown) {
       console.error('[IssueToggleList] Error adding issues:', err)
@@ -707,8 +737,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       strategy: previewState.selectedStrategy,
       expectedIssueIds: response.expected_issue_ids,
       acceptedAliasNumbers,
+      onSaleDate: previewState.onSaleDate,
     })
     setAddRange('')
+    setAddOnSaleDate('')
     setPreviewState(null)
     setAcceptedAliasNumbers([])
   }
@@ -746,13 +778,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   } = useIssueStructurePreview({
     threadId,
     deferred,
-    previewDelete: issuesService.previewDelete,
     previewReorder: issuesService.previewReorder,
-    onDelete: (issueId: number) => {
-      setActionError(null)
-      setStagedStructural(false)
-      enqueueIssueMutation({ type: 'delete', issueId })
-    },
     onReorder: (nextIssues, options) => {
       if (enqueueIssueReorder(nextIssues, options)) {
         setStagedStructural(false)
@@ -771,10 +797,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
    */
   const requestStructuralEdit = useCallback((edit: StructuralEdit) => {
     structuralEditRef.current = edit
-    const hasPreview = edit.type === 'delete'
-      ? Boolean(issuesService.previewDelete)
-      : hasStructuralPreview
-    if (deferred && hasPreview && edit.type === 'reorder') {
+    if (deferred && hasStructuralPreview) {
       setDraftReorder({
         nextIssues: edit.nextIssues,
         announcement: edit.announcement,
@@ -786,18 +809,14 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     }
     setStructurePreviewError(null)
     void requestStructuralPreview(edit)
-  }, [deferred, hasStructuralPreview, issuesService.previewDelete, requestStructuralPreview, setStagedStructural])
+  }, [deferred, hasStructuralPreview, requestStructuralPreview, setStagedStructural])
 
   const cancelDraftReorder = useCallback(() => {
     setDraftReorder(null)
     setStructurePreviewError(null)
     setActionError(null)
-    // Withdrawing a reorder withdraws the staged change. A delete preview
-    // cancellation does not revoke the removal intent committed in the
-    // destructive dialog: keep the draft dirty until Save or Discard.
-    if (structuralEditRef.current?.type === 'reorder') {
-      setStagedStructural(false)
-    }
+    // Withdrawing a reorder withdraws the staged change.
+    setStagedStructural(false)
     cancelStructurePreview()
   }, [cancelStructurePreview, setStagedStructural])
 
@@ -862,31 +881,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const handleDragEnd = () => {
     setDraggedIssueId(null)
     setDragOverIssueId(null)
-  }
-
-  function handleDeleteIssue(issue: Issue) {
-    setDeleteDialogIssue(issue)
-  }
-
-  function handleConfirmDelete() {
-    if (!deleteDialogIssue) return
-
-    const issueId = deleteDialogIssue.id
-    // Close the destructive dialog before opening the preview: stacking two
-    // modals would trap focus inside the Edit Series dialog (#3267). The delete
-    // is queued only after the reader confirms the projected before/after rows,
-    // but confirming "Remove from series" already stages a draft change: the
-    // Edit Series close control must warn even while the preview is pending or
-    // has failed (MQA-QUEUE-008 / #5864).
-    setDeleteDialogIssue(null)
-    setStagedStructural(true)
-    requestStructuralEdit({ type: 'delete', issueId })
-  }
-
-  function handleCancelDelete() {
-    // Opening a confirmation is not itself a change; only confirming the
-    // removal stages one. Keep any earlier staged intent intact.
-    setDeleteDialogIssue(null)
   }
 
   function handleMoveIssue(issue: Issue, direction: 'up' | 'down') {
@@ -991,7 +985,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       {isReorderMode ? (
         <div className="space-y-1 max-h-64 overflow-auto" data-testid="issue-reorder-list">
           {displayIssues.map((issue, index) => {
-            const isBusy = toggling.has(issue.id) || deleting.has(issue.id)
+            const isBusy = toggling.has(issue.id)
 
             return (
               <div
@@ -1051,7 +1045,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       <div className="flex flex-wrap gap-1 max-h-40 overflow-auto">
         {visibleIssues.map((issue) => {
     const fullIndex = displayIssues.findIndex((i) => i.id === issue.id)
-    const isBusy = toggling.has(issue.id) || deleting.has(issue.id)
+    const isBusy = toggling.has(issue.id)
     const isDragOver = dragOverIssueId === issue.id
     const isDragged = draggedIssueId === issue.id
     const canMoveUp = fullIndex > 0
@@ -1099,6 +1093,17 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    status={issue.status === 'read' ? 'read' : 'unread'}
                    onMutated={onDirectIssueMutated}
                  />
+                 {issuesService.onSaleDate && (
+                   <IssueOnSaleDateEditor
+                     issueId={issue.id}
+                     threadId={threadId}
+                     initialDate={issue.on_sale_date ?? null}
+                     issueLabel={`#${issue.issue_number}`}
+                     compact
+                     saveDate={issuesService.onSaleDate}
+                     onSaved={(date) => onOnSaleDateSaved(issue.id, date)}
+                   />
+                 )}
               <IssueDependencyIndicator
                 issue={issue}
                 dependencies={dependencies[issue.id]}
@@ -1136,22 +1141,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    <ArrowDownIcon className="h-4 w-4" aria-hidden="true" />
                  </button>
                </div>
-               <button
-                 type="button"
-                 onClick={() => {
-                   void handleDeleteIssue(issue)
-                 }}
-                 disabled={deleting.has(issue.id)}
-                 className={[
-                   'min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] flex items-center justify-center pr-2 text-[10px] font-black text-[var(--theme-text-dim)] transition-colors',
-                   'hover:text-[var(--theme-error)] disabled:opacity-50',
-                 ].join(' ')}
-                 aria-label={`Delete issue #${issue.issue_number}`}
-                 data-testid={`issue-delete-${issue.id}`}
-                 title={`Delete issue #${issue.issue_number}`}
-               >
-                 <XMarkIcon className="h-4 w-4" aria-hidden="true" />
-               </button>
              </div>
            )
          })}
@@ -1223,6 +1212,13 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           {(isAdding || isPreviewing) ? '…' : 'Add'}
         </button>
       </div>
+      {addIssueCount === 1 && (
+        <OnSaleDateField id={`${addInputId}-on-sale-date`} value={addOnSaleDate}
+          onChange={(value) => { setAddOnSaleDate(value); setAddError(null) }}
+          label="On-sale date for this issue (optional)"
+          helperText="Roll holds this issue until its release day. Leave empty when unknown."
+          compact />
+      )}
       {undoActions.length > 0 && (
         <PostCreateUndoBar
           isUndoing={isUndoing}
@@ -1347,7 +1343,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       )}
       {structurePreview && (
         <IssueStructurePreviewModal
-          kind={structurePreview.edit.type}
           response={structurePreview.response}
           isPreviewing={isPreviewingStructure}
           onConfirm={() => {
@@ -1400,12 +1395,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           </div>
         </Modal>
       )}
-      <DeleteIssueDialog
-        issue={deleteDialogIssue}
-        onConfirm={handleConfirmDelete}
-        onCancel={handleCancelDelete}
-        deferred={deferred}
-      />
     </div>
   )
 })

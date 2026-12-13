@@ -29,7 +29,7 @@ import { installRecoveryJourneyApi, installSyntheticRollPool } from './recoveryJ
 
 const PHONE = { width: 390, height: 844 }
 
-test('#4657 an arc-local number is corrected to overall numbering with an alias plus the suggested exact match', async ({ authenticatedPage: page }) => {
+test('#4657 the existing alias is compared read-only and the suggested exact match is confirmed', async ({ authenticatedPage: page }) => {
   const suffix = `${Date.now()}`
   const seriesTitle = `${SYNTHETIC_SERIES} ${suffix}`
   const thread = await createThread(page, {
@@ -68,7 +68,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await installRecoveryJourneyApi(page, state)
 
   // Originating surface: the Queue row names the numbering problem and offers
-  // the existing correction control as a deep link, never a raw backend id.
+  // the existing exact-issue comparison as a deep link, never a raw backend id.
   await page.goto('/queue')
   await waitForQueueReady(page)
   const blockedRow = page.getByTestId('queue-thread-blocked-detail')
@@ -83,7 +83,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await expect(blockedRow.getByTestId('recovery-map-exact-issue')).toBeVisible()
 
   // Dedicated keyboard-only pass: every recovery link answers to focus + Enter.
-  // The alias control lands on the exact issue before the alias editor runs.
+  // Compare issue numbers opens the exact issue; the existing alternate number is read-only.
   const deepLink = new RegExp(`/thread/${thread.id}\\?issue=${issueId}#issue-${issueId}$`)
   await activateRecoveryLinkByKeyboard(page, 'recovery-fix-number-alias', deepLink)
   const issueRow = page.locator(`#issue-${issueId}`)
@@ -126,7 +126,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await page.goto(`/thread/${thread.id}?issue=${issueId}`)
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
   // The authored series still holds exactly its single authored issue, still
-  // numbered #3: correcting the alias to 108 never renumbers the authored row.
+  // numbered #3: confirming the mapping does not renumber the authored row.
   const authoredRows = page.locator('[id^="issue-"]')
   await expect(authoredRows).toHaveCount(1)
   await expect(authoredRows.first()).toContainText('#3')

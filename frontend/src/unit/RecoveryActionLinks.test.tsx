@@ -150,7 +150,7 @@ describe('#4657 recovery deep links', () => {
     expect(link).not.toHaveTextContent('56')
   })
 
-  it('links Fix number alias when authored and provider numbers disagree', () => {
+  it('links Compare issue numbers when authored and provider numbers disagree', () => {
     renderLinks({
       ...BASE,
       hasConfirmedIdentity: true,
