@@ -1301,13 +1301,17 @@ pub(crate) async fn query_page(
             ids
         })
         .unwrap_or_default();
-    let upcoming_thread_ids: Vec<i32> = projection
-        .map(|projection| {
+    // Only the upcoming browse filter selects on this set. Every other view
+    // binds an empty array so the shared no-op predicate never narrows the
+    // Queue (the complete summary still rides each row for its badge).
+    let upcoming_thread_ids: Vec<i32> = match (browse, projection) {
+        (QueueBrowseFilter::Upcoming, Some(projection)) => {
             let mut ids: Vec<i32> = projection.upcoming.keys().copied().collect();
             ids.sort_unstable();
             ids
-        })
-        .unwrap_or_default();
+        }
+        _ => Vec::new(),
+    };
     let mut params = vec![
         Param::Text(claims.username().to_string()),
         Param::Text(claims.jti().to_string()),
@@ -1318,27 +1322,7 @@ pub(crate) async fn query_page(
         Param::IntArray(candidates),
     ];
     params.extend(cursor_bindings);
-    eprintln!(
-        "DEBUG query browse={:?} upcoming={:?} param={} sql_has={}",
-        browse,
-        upcoming_thread_ids,
-        upcoming_param,
-        sql.matches("t.id = ANY($8::int[])").count()
-    );
-    for line in sql.lines().filter(|line| {
-        line.contains("$8")
-            || line.contains("t.queue_position")
-            || line.contains("t.status")
-            || line.contains("$4")
-    }) {
-        eprintln!("DEBUG SQL: {line}");
-    }
     params.push(Param::IntArray(upcoming_thread_ids));
-    for (index, param) in params.iter().enumerate() {
-        if let Param::IntArray(ids) = param {
-            eprintln!("DEBUG param ${} array {:?}", index + 1, ids);
-        }
-    }
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         params.iter().map(Param::as_sql).collect();
 
@@ -1355,11 +1339,6 @@ pub(crate) async fn query_page(
         );
         ApiError::Internal("Internal Server Error".to_string())
     })?;
-    eprintln!(
-        "DEBUG payload filtered={} rows={:?}",
-        payload.filtered_count,
-        payload.rows.iter().map(|row| (row.id, row.title.clone())).collect::<Vec<_>>()
-    );
     Ok((
         payload.auth,
         payload.active_count,
