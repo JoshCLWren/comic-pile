@@ -131,7 +131,9 @@ export function main(argv) {
   }
 
   if (!options.skipBuild) {
-    run('build frontend', 'pnpm', ['run', 'build'])
+    // Inventory specs may navigate to the devtools dice playground; only
+    // the regression build emits it (never the production build).
+    run('build frontend', 'pnpm', ['run', 'build'], { BUILD_DICE_PLAYGROUND: '1' })
   }
 
   run('playwright regression', 'pnpm', ['exec', 'playwright', 'test', '--config', configPath], env)

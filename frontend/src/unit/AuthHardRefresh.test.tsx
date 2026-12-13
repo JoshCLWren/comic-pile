@@ -1,32 +1,27 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, render, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
-import type { AuthContextValue } from '../App'
+import { AxiosError, type AxiosAdapter } from 'axios'
+import { AuthProvider, useAuth, type AuthContextValue } from '../App'
+import api, { getAccessToken, setAccessToken } from '../services/api'
+import type { ApiRequestConfig } from '../services/httpClient'
+import { installNetworkLedger, type HandlerMap, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const mockApiGet = vi.fn()
-const mockApiPost = vi.fn()
-const mockGetAccessToken = vi.fn<() => string | null>(() => null)
-const mockSetAccessToken = vi.fn()
-const mockClearAccessToken = vi.fn()
-const mockReadStoredAccessToken = vi.fn<() => string | null>(() => null)
+const ME = 'GET /api/v2/auth/me'
+const testUser = { username: 'testuser', email: 'test@example.com' }
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let handlers: HandlerMap
+/** Timeout and auth-skip flags of every `/auth/me` request the provider sent. */
+let meRequests: Array<{
+  timeout: number | undefined
+  skipAuthRedirect: boolean | undefined
+  skipAuthRefresh: boolean | undefined
+}>
 
-vi.mock('../services/api', () => ({
-  default: {
-    get: (...args: Parameters<typeof mockApiGet>) => mockApiGet(...args),
-    post: (...args: Parameters<typeof mockApiPost>) => mockApiPost(...args),
-  },
-  getAccessToken: () => mockGetAccessToken(),
-  readStoredAccessToken: () => mockReadStoredAccessToken(),
-  setAccessToken: (...args: Parameters<typeof mockSetAccessToken>) => mockSetAccessToken(...args),
-  clearAccessToken: (...args: Parameters<typeof mockClearAccessToken>) => mockClearAccessToken(...args),
-  refreshSession: vi.fn().mockRejectedValue(Object.assign(new Error('unauthenticated'), {
-    isAxiosError: true,
-    response: { status: 401 },
-  })),
-  isSessionRefreshRejected: () => false,
-}))
-
-import { AuthProvider, useAuth } from '../App'
+function meReads() {
+  return ledger.requests().filter(request => `${request.method} ${request.path}` === ME)
+}
 
 let authState: AuthContextValue | null = null
 
@@ -43,26 +38,40 @@ function AuthStateProbe() {
 describe('hard refresh session bootstrap', () => {
   beforeEach(() => {
     authState = null
-    mockApiGet.mockReset()
-    mockApiPost.mockReset()
-    mockGetAccessToken.mockReset()
-    mockGetAccessToken.mockReturnValue(null)
-    mockReadStoredAccessToken.mockReset()
-    mockReadStoredAccessToken.mockReturnValue(null)
-    mockSetAccessToken.mockReset()
-    mockClearAccessToken.mockReset()
+    setAccessToken(null)
     delete window.__COMIC_PILE_ACCESS_TOKEN
+    meRequests = []
+    handlers = {
+      [ME]: () => ({ data: testUser }),
+      'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'unauthenticated' } }),
+    }
+    ledger = installNetworkLedger(api, { handlers })
+    // SAFETY: the ledger installs an axios adapter on the client it is given.
+    const ledgerAdapter = api.defaults.adapter as AxiosAdapter
+    api.defaults.adapter = config => {
+      if (config.url === '/v2/auth/me') {
+        const requestConfig: ApiRequestConfig = config
+        meRequests.push({
+          timeout: requestConfig.timeout,
+          skipAuthRedirect: requestConfig.skipAuthRedirect,
+          skipAuthRefresh: requestConfig.skipAuthRefresh,
+        })
+      }
+      return ledgerAdapter(config)
+    }
     vi.stubGlobal('BroadcastChannel', undefined)
   })
 
   afterEach(() => {
+    expect(ledger.unhandled()).toEqual([])
+    api.defaults.adapter = originalAdapter
+    setAccessToken(null)
     window.history.replaceState({}, '', '/')
     vi.unstubAllGlobals()
   })
 
   test('validates a refresh-cookie session on a protected-route hard reload', async () => {
     window.history.replaceState({}, '', '/queue')
-    mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@example.com' })
 
     render(
       <AuthProvider>
@@ -73,18 +82,13 @@ describe('hard refresh session bootstrap', () => {
     await waitFor(() => {
       expect(authState?.isAuthenticated).toBe(true)
     })
-    expect(mockApiGet).toHaveBeenCalledWith('/v2/auth/me', {
-      timeout: 15000,
-      skipAuthRedirect: true,
-      skipAuthRefresh: true,
-    })
-    expect(mockClearAccessToken).not.toHaveBeenCalled()
+    expect(meReads()).toHaveLength(1)
+    expect(meRequests).toEqual([{ timeout: 15000, skipAuthRedirect: true, skipAuthRefresh: true }])
   })
 
   test('preserves the authenticated screen when resume validation is temporarily unavailable', async () => {
     window.history.replaceState({}, '', '/queue')
-    mockGetAccessToken.mockReturnValue('preserved-access-token')
-    mockApiGet.mockResolvedValueOnce({ username: 'testuser', email: 'test@example.com' })
+    setAccessToken('preserved-access-token')
 
     render(
       <AuthProvider>
@@ -95,9 +99,11 @@ describe('hard refresh session bootstrap', () => {
     await waitFor(() => {
       expect(authState?.isAuthenticated).toBe(true)
     })
-    const accessTokenBeforeRevalidation = mockGetAccessToken()
+    const accessTokenBeforeRevalidation = getAccessToken()
 
-    mockApiGet.mockRejectedValueOnce(new Error('cold server timeout'))
+    handlers[ME] = () => {
+      throw new AxiosError('cold server timeout', AxiosError.ECONNABORTED)
+    }
 
     await expect(
       act(async () => {
@@ -107,9 +113,8 @@ describe('hard refresh session bootstrap', () => {
 
     expect(authState?.isAuthenticated).toBe(true)
     expect(authState?.user?.username).toBe('testuser')
-    expect(mockGetAccessToken()).toBe(accessTokenBeforeRevalidation)
+    expect(getAccessToken()).toBe(accessTokenBeforeRevalidation)
     expect(window.location.pathname).toBe('/queue')
-    expect(mockClearAccessToken).not.toHaveBeenCalled()
   })
 
   test('still skips the anonymous probe on the login page', async () => {
@@ -125,7 +130,7 @@ describe('hard refresh session bootstrap', () => {
       expect(authState?.isLoading).toBe(false)
     })
     expect(authState?.isAuthenticated).toBe(false)
-    expect(mockApiGet).not.toHaveBeenCalled()
+    expect(ledger.requests()).toEqual([])
   })
 
   test('still skips the anonymous probe on the register page', async () => {
@@ -141,6 +146,6 @@ describe('hard refresh session bootstrap', () => {
       expect(authState?.isLoading).toBe(false)
     })
     expect(authState?.isAuthenticated).toBe(false)
-    expect(mockApiGet).not.toHaveBeenCalled()
+    expect(ledger.requests()).toEqual([])
   })
 })

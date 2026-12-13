@@ -49,6 +49,7 @@ pub enum BlockerKind {
     AfterPrevious,
     Prerequisite,
     ReadingCycle,
+    ReleaseDate,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -56,6 +57,7 @@ pub enum BlockerKind {
 pub enum BlockerOrigin {
     ReadingList,
     ReaderPrerequisite,
+    Publication,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -100,6 +102,9 @@ pub struct ReadingBoundaryBlocker {
     pub reason: String,
     pub waiting_on: Vec<BoundaryIssue>,
     pub editor: Option<BoundaryEditorTarget>,
+    /// Exact on-sale day (`YYYY-MM-DD`) when `kind` is `release_date`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -216,6 +221,7 @@ fn blocker_kind_from_str(kind: &str) -> BlockerKind {
         "hold" => BlockerKind::Hold,
         "after_previous" => BlockerKind::AfterPrevious,
         "reading_cycle" => BlockerKind::ReadingCycle,
+        "release_date" => BlockerKind::ReleaseDate,
         _ => BlockerKind::Prerequisite,
     }
 }
@@ -223,6 +229,7 @@ fn blocker_kind_from_str(kind: &str) -> BlockerKind {
 fn blocker_origin_from_str(origin: &str) -> BlockerOrigin {
     match origin {
         "reader_prerequisite" => BlockerOrigin::ReaderPrerequisite,
+        "publication" => BlockerOrigin::Publication,
         _ => BlockerOrigin::ReadingList,
     }
 }
@@ -326,6 +333,12 @@ fn blocker_reason(
     gate: &crate::reading_blocker_projection::DescribedBlockerGate,
 ) -> String {
     let label = gate_label(snapshot, labels, &gate.blocker);
+    if gate.blocker.kind == "release_date" {
+        return match gate.blocker.release_date.as_deref() {
+            Some(date) => format!("Not released until {date}."),
+            None => "Not released yet.".to_string(),
+        };
+    }
     if gate.described_issue_ids.is_empty() {
         if gate.blocker.kind == "reading_cycle" {
             return "Blocked by a dependency cycle.".to_string();
@@ -350,6 +363,9 @@ fn gate_label(
     if blocker.kind == "reading_cycle" {
         return "Dependency cycle".to_string();
     }
+    if blocker.kind == "release_date" {
+        return "Release date".to_string();
+    }
     let list_name = list_name(snapshot, labels, blocker.list_id);
     format!(
         "{} in {list_name}",
@@ -367,13 +383,16 @@ fn project_blocker(
     gate: &crate::reading_blocker_projection::DescribedBlockerGate,
 ) -> ReadingBoundaryBlocker {
     let blocker = &gate.blocker;
+    let origin = if blocker.kind == "release_date" {
+        "publication"
+    } else if blocker.list_id.is_some() {
+        "reading_list"
+    } else {
+        "reader_prerequisite"
+    };
     ReadingBoundaryBlocker {
         kind: blocker_kind_from_str(&blocker.kind),
-        origin: blocker_origin_from_str(if blocker.list_id.is_some() {
-            "reading_list"
-        } else {
-            "reader_prerequisite"
-        }),
+        origin: blocker_origin_from_str(origin),
         reason: blocker_reason(snapshot, labels, gate),
         waiting_on: gate
             .described_issue_ids
@@ -381,6 +400,7 @@ fn project_blocker(
             .map(|&id| issue_label(labels, id))
             .collect(),
         editor: blocker_editor(snapshot, labels, blocker),
+        release_date: blocker.release_date.clone(),
     }
 }
 
