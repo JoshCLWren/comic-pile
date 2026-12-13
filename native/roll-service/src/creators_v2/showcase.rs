@@ -2,7 +2,10 @@
 //!
 //! Returns up to four ranked creator scenes (up to eight rated issues each, at
 //! most 32 distinct issues total) plus an unranked mixed-collection fallback
-//! scene capped at six issues.
+//! scene capped at six issues. Ranked scenes are independent exhibitions:
+//! a shared issue or cover may appear in more than one creator's scene, and
+//! issue/cover distinctness applies only within a single scene (#6862). The
+//! fallback still draws from issues and covers not shown in any ranked scene.
 //! Reuses the canonical creator aggregations in `creators_v2.rs` (headline-role
 //! population, latest effective personal ratings, stable creator keys, the
 //! five-rated-issue reliability threshold, coverage semantics). Never computes
@@ -201,15 +204,22 @@ pub async fn get_showcase(
     let pools = build_pools(&library);
 
     let mut scenes: Vec<CreatorShowcaseScene> = Vec::new();
-    let mut claimed_issues: HashSet<i64> = HashSet::new();
+    // Union of issue IDs selected for any ranked scene. Ranked scenes do not
+    // exclude each other's issues (#6862: shared credits are normal, so the
+    // same highly rated issue may headline several creators); this union is
+    // kept only so the mixed fallback below still draws from unshown issues.
+    let mut scene_issue_ids: HashSet<i64> = HashSet::new();
 
     for pool in pools.iter().take(MAX_SCENES) {
         let mut scene_issues: Vec<CreatorShowcaseIssue> = Vec::new();
+        // Distinctness is per scene: an issue repeats across scenes freely,
+        // never twice inside one scene.
+        let mut seen_in_scene: HashSet<i64> = HashSet::new();
         for issue_id in &pool.rated_issue_ids {
             if scene_issues.len() >= MAX_ISSUES_PER_SCENE {
                 break;
             }
-            if claimed_issues.contains(issue_id) {
+            if seen_in_scene.contains(issue_id) {
                 continue;
             }
             let Some(issue) = library.issue(*issue_id) else {
@@ -224,7 +234,8 @@ pub async fn get_showcase(
                 effective_rating: rating,
                 cover_url: None,
             });
-            claimed_issues.insert(*issue_id);
+            seen_in_scene.insert(*issue_id);
+            scene_issue_ids.insert(*issue_id);
         }
         if scene_issues.is_empty() {
             continue;
@@ -252,25 +263,37 @@ pub async fn get_showcase(
         }
     }
 
-    // Dedupe cover URLs across scenes: each cover URL appears at most once.
-    let mut seen_covers: HashSet<String> = HashSet::new();
+    // Dedupe cover URLs within each scene only (#6862): a cover may appear in
+    // different creators' scenes, but repeats inside one scene collapse to the
+    // first issue carrying it, so traversal order across scenes can no longer
+    // empty a later scene. Issues dropped here stay in `scene_issue_ids`, so
+    // the fallback does not resurrect them. Track the union of retained scene
+    // covers for the fallback below.
+    let mut scene_cover_urls: HashSet<String> = HashSet::new();
     for scene in scenes.iter_mut() {
+        let mut seen_in_scene: HashSet<String> = HashSet::new();
         scene.issues.retain(
-            |issue| !matches!(&issue.cover_url, Some(url) if !seen_covers.insert(url.clone())),
+            |issue| !matches!(&issue.cover_url, Some(url) if !seen_in_scene.insert(url.clone())),
         );
+        for issue in &scene.issues {
+            if let Some(url) = &issue.cover_url {
+                scene_cover_urls.insert(url.clone());
+            }
+        }
     }
-    // Cover-URL dedupe can empty a scene; drop empty scenes.
+    // Within-scene cover-URL dedupe can empty a scene; drop empty scenes.
     scenes.retain(|scene| !scene.issues.is_empty());
 
     // Fallback: unranked mixed-collection scene from remaining attributed issues.
-    // Collect a bounded candidate pool, load covers in one query, then filter by
-    // issue/cover-URL dedupe so no cover URL repeats across scenes or fallback.
+    // Collect a bounded candidate pool, load covers in one query, then filter
+    // out issues/covers already shown in a ranked scene and dedupe cover URLs
+    // within the fallback itself.
     let mut fallback_candidates: Vec<CreatorShowcaseIssue> = Vec::new();
     for issue_id in all_attributed_issue_ids(&library) {
         if fallback_candidates.len() >= MAX_DISTINCT_ISSUES {
             break;
         }
-        if claimed_issues.contains(&issue_id) {
+        if scene_issue_ids.contains(&issue_id) {
             continue;
         }
         let Some(issue) = library.issue(issue_id) else {
@@ -289,24 +312,28 @@ pub async fn get_showcase(
     let fallback_ids: Vec<i64> = fallback_candidates.iter().map(|i| i.issue_id).collect();
     let fallback_covers = load_covers(&state, user_id, &fallback_ids).await?;
     let mut fallback_issues: Vec<CreatorShowcaseIssue> = Vec::new();
+    let mut fallback_cover_urls: HashSet<String> = HashSet::new();
     for mut issue in fallback_candidates {
         if fallback_issues.len() >= MAX_FALLBACK_ISSUES {
             break;
         }
         issue.cover_url = fallback_covers.get(&issue.issue_id).cloned().flatten();
-        if matches!(&issue.cover_url, Some(url) if seen_covers.contains(url)) {
-            continue;
-        }
         if let Some(url) = &issue.cover_url {
-            seen_covers.insert(url.clone());
+            if scene_cover_urls.contains(url) || !fallback_cover_urls.insert(url.clone()) {
+                continue;
+            }
         }
-        claimed_issues.insert(issue.issue_id);
         fallback_issues.push(issue);
     }
 
-    // Bound total distinct issues across scenes + fallback.
-    let scene_total: usize = scenes.iter().map(|s| s.issues.len()).sum::<usize>();
-    let mut total = scene_total + fallback_issues.len();
+    // Bound total distinct issues across scenes + fallback. A shared issue
+    // shown by several ranked scenes counts once; fallback issues are
+    // disjoint from scene issues by construction above.
+    let scene_distinct: HashSet<i64> = scenes
+        .iter()
+        .flat_map(|scene| scene.issues.iter().map(|issue| issue.issue_id))
+        .collect();
+    let mut total = scene_distinct.len() + fallback_issues.len();
     while total > MAX_DISTINCT_ISSUES && !fallback_issues.is_empty() {
         fallback_issues.pop();
         total -= 1;
