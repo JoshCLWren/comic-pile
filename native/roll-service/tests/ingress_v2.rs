@@ -32,6 +32,7 @@ const ENTRY_LEVEL_V2_INGRESS_ROUTES: &[(&str, &str)] = &[
 ];
 
 /// Entry-level v2 ingress routes defined at the Vercel entry point.
+/// Build the expected ingress routes from the routes directory and entry-level routes.
 fn build_expected_ingress_routes() -> BTreeSet<String> {
     let mut result = BTreeSet::new();
 
