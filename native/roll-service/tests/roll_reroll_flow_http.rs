@@ -251,8 +251,7 @@ impl Reader {
             .get(0)
     }
 
-    /// The newest restore point of a session, read straight from the table
-    /// now that the read-only snapshot listing is retired (#5886).
+    /// Newest restore point, read from the table now the snapshot listing is retired (#5886).
     async fn newest_snapshot(&self, session_id: i32) -> (i64, String) {
         let row = self
             .state
@@ -261,8 +260,7 @@ impl Reader {
             .await
             .unwrap()
             .query_one(
-                "SELECT id, COALESCE(description, '') FROM snapshots
-                 WHERE session_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
+                "SELECT id, COALESCE(description, '') FROM snapshots WHERE session_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
                 &[&session_id],
             )
             .await
