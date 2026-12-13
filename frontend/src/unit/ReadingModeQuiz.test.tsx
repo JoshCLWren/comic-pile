@@ -1,40 +1,45 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { AxiosAdapter } from 'axios'
 import { useState } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import ReadingModeQuiz from '../components/ReadingModeQuiz'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import type { ReadingModeState } from '../types'
 
-vi.mock('../services/readingMode', () => ({
-  getQuizQuestions: () => [
-    {
-      id: 'brainpower',
-      prompt: 'How much brain do you have right now?',
-      answers: [
-        { id: 'easy', label: 'Easy', bandwidth: 'light' },
-        { id: 'normal', label: 'Normal', bandwidth: 'balanced' },
-        { id: 'substantial', label: 'Give me something substantial', bandwidth: 'deep' },
-      ],
-    },
-    {
-      id: 'pick',
-      prompt: 'What kind of pick sounds good?',
-      answers: [
-        { id: 'momentum', label: 'Keep something going', intent: 'momentum' },
-        { id: 'familiar', label: 'Something familiar', intent: 'familiar' },
-        { id: 'explore', label: 'Something different', intent: 'explore' },
-        { id: 'random', label: "Don't overthink it", intent: 'random' },
-      ],
-    },
-  ],
-  setReadingModeFromQuiz: vi.fn(),
-}))
+const resolved: ReadingModeState = {
+  bandwidth: 'deep',
+  intent: 'explore',
+  source: 'quiz',
+  suggested: false,
+}
 
-import { setReadingModeFromQuiz } from '../services/readingMode'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let savedBodies: string[] = []
 
 beforeEach(() => {
-  vi.resetAllMocks()
+  savedBodies = []
+  ledger = installNetworkLedger(api, {
+    handlers: { 'PUT /api/v2/reading-mode': () => ({ data: resolved }) },
+  })
+  // SAFETY: the ledger installs an axios adapter on the client it is given.
+  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
+  api.defaults.adapter = config => {
+    if (config.method === 'put' && config.url === '/v2/reading-mode') savedBodies.push(String(config.data))
+    return ledgerAdapter(config)
+  }
 })
+
+afterEach(() => {
+  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+  api.defaults.adapter = originalAdapter
+})
+
+function quizSaves() {
+  return ledger.requests().filter(request => request.method === 'PUT' && request.path === '/api/v2/reading-mode')
+}
 
 function Harness({ onComplete }: { onComplete?: (s: ReadingModeState) => void }) {
   const [open, setOpen] = useState(true)
@@ -50,14 +55,6 @@ function Harness({ onComplete }: { onComplete?: (s: ReadingModeState) => void })
 it('completes the two-question flow and records source quiz', async () => {
   const user = userEvent.setup()
   const onComplete = vi.fn()
-  const resolved: ReadingModeState = {
-    bandwidth: 'deep',
-    intent: 'explore',
-    source: 'quiz',
-    suggested: false,
-  }
-  vi.mocked(setReadingModeFromQuiz).mockResolvedValue(resolved)
-
   render(<Harness onComplete={onComplete} />)
 
   // Question 1
@@ -70,12 +67,12 @@ it('completes the two-question flow and records source quiz', async () => {
   await user.click(screen.getByTestId('quiz-answer-pick-explore'))
   await user.click(screen.getByTestId('reading-mode-quiz-next'))
 
-  await waitFor(() => expect(setReadingModeFromQuiz).toHaveBeenCalledTimes(1))
-  expect(setReadingModeFromQuiz).toHaveBeenCalledWith({
-    brainpower: 'substantial',
-    pick: 'explore',
-  })
-  expect(onComplete).toHaveBeenCalledWith(resolved)
+  await waitFor(() => expect(onComplete).toHaveBeenCalledWith(resolved))
+  expect(quizSaves()).toHaveLength(1)
+  expect(savedBodies.map(body => JSON.parse(body))).toEqual([{
+    answers: { brainpower: 'substantial', pick: 'explore' },
+    source: 'quiz',
+  }])
 })
 
 it('cannot advance without selecting an answer', async () => {
@@ -86,7 +83,7 @@ it('cannot advance without selecting an answer', async () => {
   const next = screen.getByTestId('reading-mode-quiz-next') as HTMLButtonElement
   expect(next.disabled).toBe(true)
   await user.click(next)
-  expect(setReadingModeFromQuiz).not.toHaveBeenCalled()
+  expect(quizSaves()).toEqual([])
   // Still on question 1
   expect(screen.getByText('How much brain do you have right now?')).toBeInTheDocument()
 })
@@ -100,7 +97,7 @@ it('cancel on the first question closes without submitting', async () => {
 
   await user.click(screen.getByTestId('reading-mode-quiz-back'))
   expect(onClose).toHaveBeenCalled()
-  expect(setReadingModeFromQuiz).not.toHaveBeenCalled()
+  expect(quizSaves()).toEqual([])
 })
 
 it('back returns to the previous question', async () => {

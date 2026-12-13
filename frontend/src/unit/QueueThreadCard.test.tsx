@@ -30,7 +30,6 @@ vi.mock('../components/PositionMenu', () => ({
     onMoveToFront,
     onMoveToBack,
     onEdit,
-    onDelete,
     onSnooze,
     snoozeLabel,
     snoozeDisabled,
@@ -39,7 +38,6 @@ vi.mock('../components/PositionMenu', () => ({
     onMoveToFront: () => void
     onMoveToBack: () => void
     onEdit: () => void
-    onDelete: () => void
     onSnooze?: (thread: ThreadListItem) => void
     snoozeLabel?: string
     snoozeDisabled?: boolean
@@ -67,9 +65,6 @@ vi.mock('../components/PositionMenu', () => ({
       )}
       <button type="button" data-testid="mock-position-dependencies" onClick={onDependencies}>
         Dependencies
-      </button>
-      <button type="button" data-testid="mock-position-delete" onClick={onDelete}>
-        Delete
       </button>
     </div>
   ),
@@ -829,7 +824,7 @@ describe('QueueThreadCard', () => {
     // SAFETY: every callback name is paired with a vi.fn of the same arity
     const callbacks = Object.fromEntries([
       'onCardClick', 'onDragStart', 'onDragEnd', 'onDragOver', 'onDrop', 'onDependencies',
-      'onMoveToFront', 'onMoveToBack', 'onReposition', 'onEdit', 'onDelete',
+      'onMoveToFront', 'onMoveToBack', 'onReposition', 'onEdit',
     ].map((name) => [name, vi.fn()])) as Record<string, ReturnType<typeof vi.fn>>
     renderCard(createMockThread({ total_issues: null, issues_remaining: 0, notes: null }), {
       isBlocked: true,
@@ -869,16 +864,14 @@ describe('QueueThreadCard', () => {
       const onMoveToFront = vi.fn()
       const onMoveToBack = vi.fn()
       const onEdit = vi.fn()
-      const onDelete = vi.fn()
       
-      renderCard(createMockThread(), { onCardClick, onDependencies, onMoveToFront, onMoveToBack, onEdit, onDelete })
+      renderCard(createMockThread(), { onCardClick, onDependencies, onMoveToFront, onMoveToBack, onEdit })
 
       // Test PositionMenu buttons using specific testids
       const moveToFrontBtn = screen.getByTestId('mock-position-move-to-front')
       const moveToBackBtn = screen.getByTestId('mock-position-move-to-back')
       const editBtn = screen.getByTestId('mock-position-edit')
       const dependenciesBtn = screen.getByTestId('mock-position-dependencies')
-      const deleteBtn = screen.getByTestId('mock-position-delete')
       
       // Test Move to Front
       await user.click(moveToFrontBtn)
@@ -908,14 +901,6 @@ describe('QueueThreadCard', () => {
       await user.click(dependenciesBtn)
       expect(onDependencies).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
-      
-      // Reset mocks
-      vi.clearAllMocks()
-      
-      // Test Delete
-      await user.click(deleteBtn)
-      expect(onDelete).toHaveBeenCalledTimes(1)
-      expect(onCardClick).not.toHaveBeenCalled()
     })
     
     it('exercises QueueThreadActions descendants and confirms onCardClick is not invoked', async () => {
@@ -936,24 +921,21 @@ describe('QueueThreadCard', () => {
       expect(onCardClick).not.toHaveBeenCalled()
     })
 
-    it('exercises PositionMenu descendants (Edit, Snooze, Delete) and confirms onCardClick is not invoked', async () => {
+    it('exercises PositionMenu descendants (Edit, Snooze) and confirms onCardClick is not invoked', async () => {
       const user = userEvent.setup()
       const onCardClick = vi.fn()
       const onEdit = vi.fn()
       const onSnooze = vi.fn()
-      const onDelete = vi.fn()
 
       renderCard(createMockThread(), {
         onCardClick,
         onEdit,
         onSnooze,
-        onDelete,
         snoozeLabel: 'Snooze',
       })
 
       const editBtn = screen.getByTestId('mock-position-edit')
       const snoozeBtn = screen.getByTestId('mock-position-snooze')
-      const deleteBtn = screen.getByTestId('mock-position-delete')
 
       await user.click(editBtn)
       expect(onEdit).toHaveBeenCalledTimes(1)
@@ -963,12 +945,6 @@ describe('QueueThreadCard', () => {
 
       await user.click(snoozeBtn)
       expect(onSnooze).toHaveBeenCalledTimes(1)
-      expect(onCardClick).not.toHaveBeenCalled()
-
-      vi.clearAllMocks()
-
-      await user.click(deleteBtn)
-      expect(onDelete).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
     })
     

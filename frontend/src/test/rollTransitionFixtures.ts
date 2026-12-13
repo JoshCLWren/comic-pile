@@ -246,6 +246,11 @@ export async function installFixtures(
       } })
     }
 
+    // The Roll idle stage mounts the ambient creator wall (#6701); without a
+    // showcase shape its catch-all below returned an array and crashed the page.
+    if (path.endsWith('/creators/showcase')) {
+      return route.fulfill({ json: { scenes: [], fallback: { issues: [] } } })
+    }
     if (path.endsWith('/snapshots')) return route.fulfill({ json: { snapshots: [] } })
     if (path.endsWith('/reading-graph')) {
       return route.fulfill({ json: { status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [], affected_lists: [], affected_threads: [], unresolved_reference_count: 0 } })
