@@ -287,6 +287,7 @@ export default function Modal({
     const rect = panel.getBoundingClientRect()
     const width = rect.width || panel.offsetWidth
     const height = rect.height || panel.offsetHeight
+    console.log('floating-layout', { isOpen, isFloating, isDesktop, rect: { left: rect.left, top: rect.top, width, height } })
     if (!width || !height) return
     setFloatingPosition((current) => {
       const base = current ?? { left: rect.left, top: rect.top }
