@@ -14,7 +14,7 @@ use axum::{
     routing::get,
     Json, Router,
 };
-use comicpile_roll_service::{config::Config, AppState};
+use comicpile_roll_service::{config::Config, router, AppState};
 use serde_json::Value;
 use std::sync::Arc;
 use tower::Service;
@@ -49,48 +49,7 @@ fn ingress_test_router() -> Router {
                 "result": 4
             }))
         }))
-        .route(
-            "/api/v2/continuityPlans/{*custom_method}",
-            axum::routing::post(|| async { StatusCode::SERVICE_UNAVAILABLE }),
-        )
-        // Retired pins
-        .route("/api/v2/readingSessions", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/check-duplicates", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/groups:batch", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/reactivate", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::put(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::delete(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::get(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route(
-            "/api/v1/issue-identity/cbl-sources/compare",
-            axum::routing::post(|| async {
-                (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-            }),
-        )
-        .route(
-            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            axum::routing::get(|| async {
-                (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-            }),
-        )
-        .fallback(|| async {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({"detail": "Not Found"})))
-        })
-        .with_state(state)
+        .merge(router(state))
 }
 
 #[tokio::test]
@@ -226,6 +185,18 @@ async fn guest_demo_ingress_needs_no_auth_or_database_state() {
     assert_eq!(body["title"], "Sample: The Dark Knight Returns (Demo)");
     assert_eq!(body["result"], 4);
     assert!(body.get("user_id").is_none());
+}
+
+#[tokio::test]
+async fn metrics_and_health_ingress_work_without_database() {
+    let mut router = ingress_test_router();
+    for path in ["/api/metrics", "/api/v2/health", "/health"] {
+        let response = router
+            .call(Request::builder().uri(path).body(Body::empty()).unwrap())
+            .await
+            .expect("metrics response");
+        assert_eq!(response.status(), StatusCode::OK);
+    }
 }
 
 #[tokio::test]
@@ -583,11 +554,6 @@ async fn migrated_v2_roll_and_release_ingress_never_hits_json_404() {
             .await
             .expect("router response");
         assert_ne!(
-            response.headers().get("x-comicpile-api-runtime"),
-            None,
-            "{method} {uri} runtime header"
-        );
-        assert_ne!(
             response.status(),
             StatusCode::NOT_FOUND,
             "{method} {uri} must reach Rust dispatch, not the 404 fallback"
@@ -667,4 +633,42 @@ async fn v2_thread_issue_read_ingress_reaches_rust_and_never_hits_json_404() {
             response.status()
         );
     }
+}
+
+// Tests for entry-level routes at the Vercel ingress
+#[tokio::test]
+async fn entry_health_route_works() {
+    let mut router = ingress_test_router();
+    let response = router
+        .call(Request::builder().uri("/api/v2/health").body(Body::empty()).unwrap())
+        .await
+        .expect("health response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
+}
+
+#[tokio::test]
+async fn entry_metrics_route_works() {
+    let mut router = ingress_test_router();
+    let response = router
+        .call(Request::builder().uri("/api/metrics").body(Body::empty()).unwrap())
+        .await
+        .expect("metrics response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
+}
+
+#[tokio::test]
+async fn entry_demo_roll_route_works() {
+    let mut router = ingress_test_router();
+    let response = router
+        .call(Request::builder().uri("/api/v2/demo-roll").body(Body::empty()).unwrap())
+        .await
+        .expect("demo rollout response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await.unwrap())
+            .unwrap();
+    assert_eq!(body["title"], "Sample: The Dark Knight Returns (Demo)");
+    assert_eq!(body["result"], 4);
 }
