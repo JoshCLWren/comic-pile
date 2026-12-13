@@ -289,6 +289,7 @@ export function DirectReadIssuePanel({
                 )}
 
                 <IssueOnSaleDateEditor
+                  key={issue.id}
                   issueId={issue.id}
                   threadId={threadId}
                   initialDate={issue.on_sale_date ?? null}

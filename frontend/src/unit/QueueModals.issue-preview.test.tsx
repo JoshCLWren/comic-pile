@@ -224,4 +224,15 @@ describe('Add Series issue input preview', () => {
     expect(await screen.findByText('Will create 2 issues')).toBeInTheDocument()
     expect(screen.queryByLabelText(/On-sale date/)).not.toBeInTheDocument()
   })
+
+  it('drops a single-issue date when the range becomes ambiguous (#6658)', async () => {
+    render(<Harness issues="1" />)
+    const date = await screen.findByLabelText(/On-sale date/)
+    fireEvent.change(date, { target: { value: '2026-12-16' } })
+
+    fireEvent.change(screen.getByLabelText('Issues'), { target: { value: '1-2' } })
+
+    expect(await screen.findByText('Will create 2 issues')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByLabelText(/On-sale date/)).not.toBeInTheDocument())
+  })
 })
