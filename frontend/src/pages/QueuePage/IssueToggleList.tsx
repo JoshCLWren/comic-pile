@@ -284,6 +284,16 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     onIssueChanged?.()
   }, [onIssueChanged, syncOptimisticIssues])
 
+  // A date write changes only this exact issue row; keep the local list in
+  // step with the canonical response while the shared invalidation refreshes
+  // Queue/Roll/Reading List projections.
+  const onOnSaleDateSaved = useCallback((issueId: number, onSaleDate: string | null) => {
+    baseIssuesRef.current = baseIssuesRef.current.map((issue) =>
+      issue.id === issueId ? { ...issue, on_sale_date: onSaleDate } : issue,
+    )
+    syncOptimisticIssues(baseIssuesRef.current, pendingMutationsRef.current)
+  }, [syncOptimisticIssues])
+
   const fetchAllIssues = useCallback(async (): Promise<Issue[]> => {
     const collected = await collectAllPages({
       fetchPage: (token) => {
@@ -374,6 +384,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
         if (mutation.acceptedAliasNumbers && mutation.acceptedAliasNumbers.length > 0) {
           options.accepted_alias_numbers = mutation.acceptedAliasNumbers
         }
+        if (mutation.onSaleDate) options.on_sale_date = mutation.onSaleDate
         const response = await issuesService.create(threadId, mutation.issueRange, options)
         if (response.undo_session_id != null && response.undo_snapshot_id != null) {
           recordUndoAction({
@@ -651,6 +662,12 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     if (!validation.valid) {
       return
     }
+    const dateError = onSaleDateInputError(addOnSaleDate)
+    if (dateError) {
+      setAddError(dateError)
+      return
+    }
+    const exactDate = addIssueCount === 1 ? addOnSaleDate.trim() || undefined : undefined
     setAddError(null)
     setPreviewError(null)
     setAliasSkipNotice(null)
@@ -664,6 +681,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           range,
           response,
           selectedStrategy: 'safe_default',
+          onSaleDate: exactDate,
         })
       } catch (err: unknown) {
         console.error('[IssueToggleList] Error previewing issues:', err)
@@ -677,8 +695,13 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     }
     setIsAdding(true)
     try {
-      await issuesService.create(threadId, range)
+      await issuesService.create(
+        threadId,
+        range,
+        exactDate ? { on_sale_date: exactDate } : undefined,
+      )
       setAddRange('')
+      setAddOnSaleDate('')
       await loadIssues()
     } catch (err: unknown) {
       console.error('[IssueToggleList] Error adding issues:', err)
@@ -714,8 +737,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       strategy: previewState.selectedStrategy,
       expectedIssueIds: response.expected_issue_ids,
       acceptedAliasNumbers,
+      onSaleDate: previewState.onSaleDate,
     })
     setAddRange('')
+    setAddOnSaleDate('')
     setPreviewState(null)
     setAcceptedAliasNumbers([])
   }
@@ -1176,6 +1201,19 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           {(isAdding || isPreviewing) ? '…' : 'Add'}
         </button>
       </div>
+      {addIssueCount === 1 && (
+        <OnSaleDateField
+          id={`${addInputId}-on-sale-date`}
+          value={addOnSaleDate}
+          onChange={(value) => {
+            setAddOnSaleDate(value)
+            setAddError(null)
+          }}
+          label="On-sale date for this issue (optional)"
+          helperText="Roll holds this issue until its release day. Leave empty when unknown."
+          compact
+        />
+      )}
       {undoActions.length > 0 && (
         <PostCreateUndoBar
           isUndoing={isUndoing}

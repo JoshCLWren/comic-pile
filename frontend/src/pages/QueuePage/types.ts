@@ -15,6 +15,8 @@ export type IssueMutation =
       strategy?: 'safe_default' | 'numeric_resort'
       expectedIssueIds?: number[]
       acceptedAliasNumbers?: string[]
+      /** Exact `YYYY-MM-DD` day for a single-issue create (#6658). */
+      onSaleDate?: string
     }
 
 export type QueuedIssueMutation =
@@ -26,6 +28,8 @@ export type QueuedIssueMutation =
       strategy?: 'safe_default' | 'numeric_resort'
       expectedIssueIds?: number[]
       acceptedAliasNumbers?: string[]
+      /** Exact `YYYY-MM-DD` day for a single-issue create (#6658). */
+      onSaleDate?: string
     }
 
 export type QueueFormState = {
