@@ -1,25 +1,91 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import type { AxiosAdapter } from 'axios'
+import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const authApi = vi.hoisted(() => ({
-  forgotPassword: vi.fn(),
-  resetPassword: vi.fn(),
-}))
-const apiClient = vi.hoisted(() => ({ post: vi.fn() }))
-const auth = vi.hoisted(() => ({ login: vi.fn() }))
-
-vi.mock('../services/api', () => ({
-  default: apiClient,
-}))
-vi.mock('../services/api-auth', () => ({
-  authApi,
-}))
-vi.mock('../App', () => ({ useAuth: () => auth }))
-
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
 import ForgotPasswordPage from '../pages/ForgotPasswordPage'
 import LoginPage from '../pages/LoginPage'
 import ResetPasswordPage from '../pages/ResetPasswordPage'
+import api from '../services/api'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
+
+const FORGOT = 'POST /api/v2/auth/forgot-password'
+const RESET = 'POST /api/v2/auth/reset-password'
+const LOGIN = 'POST /api/v2/auth/login'
+const ROUTE_BY_URL = new Map([
+  ['/v2/auth/forgot-password', FORGOT],
+  ['/v2/auth/reset-password', RESET],
+  ['/v2/auth/login', LOGIN],
+])
+
+const login = vi.fn<AuthContextValue['login']>()
+
+/** A signed-out reader on the public auth pages; only `login` is exercised. */
+const signedOut: AuthContextValue = {
+  authState: {
+    status: 'unauthenticated',
+    isLoading: false,
+    user: null,
+    error: null,
+    retryCount: 0,
+    lastRetryAt: null,
+  },
+  isAuthenticated: false,
+  isLoading: false,
+  user: null,
+  login,
+  logout: vi.fn(),
+  revalidateSession: vi.fn(async () => undefined),
+  recoverSession: vi.fn(async () => undefined),
+  retryAuth: vi.fn(async () => undefined),
+  clearAuthError: vi.fn(),
+}
+
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let forgotReplies: LedgerResponse[]
+let resetReplies: LedgerResponse[]
+let sent: Array<{ route: string; body: unknown }>
+
+/** The auth writes the pages sent, in order, with their JSON bodies. */
+function authWrites(): Array<{ route: string; body: unknown }> {
+  return [...sent]
+}
+
+beforeEach(() => {
+  login.mockReset()
+  forgotReplies = []
+  resetReplies = []
+  sent = []
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      [FORGOT]: () => forgotReplies.shift() ?? { data: { message: 'ok' } },
+      [RESET]: () => resetReplies.shift() ?? { data: { message: 'ok' } },
+      [LOGIN]: () => ({ data: { access_token: 'fresh-token' } }),
+    },
+  })
+  // SAFETY: installNetworkLedger always installs an axios adapter function.
+  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
+  api.defaults.adapter = (config) => {
+    const route = config.method === 'post' ? ROUTE_BY_URL.get(String(config.url)) : undefined
+    if (route) sent.push({ route, body: JSON.parse(String(config.data)) })
+    return ledgerAdapter(config)
+  }
+})
+
+afterEach(() => {
+  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+  api.defaults.adapter = originalAdapter
+})
+
+function render(ui: ReactElement) {
+  return rtlRender(<AuthContext.Provider value={signedOut}>{ui}</AuthContext.Provider>)
+}
 
 function renderForgot(initialEntry = '/forgot-password') {
   return render(
@@ -37,38 +103,20 @@ function renderReset(initialEntry = '/reset-password') {
   )
 }
 
-function axiosError(status: number): Error & { isAxiosError: true; response: { status: number } } {
-  return Object.assign(new Error(`HTTP ${status}`), {
-    isAxiosError: true as const,
-    response: { status },
-  })
-}
-
-function axiosErrorWithDetail(status: number, detail: unknown) {
-  return Object.assign(new Error(`HTTP ${status}`), {
-    isAxiosError: true as const,
-    response: { status, data: { detail } },
-  })
-}
-
 describe('ForgotPasswordPage', () => {
-  beforeEach(() => {
-    authApi.forgotPassword.mockReset()
-  })
-
   it('renders the request form and submits the email', async () => {
-    authApi.forgotPassword.mockResolvedValueOnce({ message: 'ok' })
     renderForgot()
 
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'reader@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send Reset Link' }))
 
-    expect(authApi.forgotPassword).toHaveBeenCalledWith({ email: 'reader@example.com' })
+    await waitFor(() =>
+      expect(authWrites()).toEqual([{ route: FORGOT, body: { email: 'reader@example.com' } }]),
+    )
     expect(await screen.findByText('Check your email')).toBeInTheDocument()
   })
 
   it('renders the same acknowledgement for unknown emails', async () => {
-    authApi.forgotPassword.mockResolvedValueOnce({ message: 'ok' })
     renderForgot()
 
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ghost@example.com' } })
@@ -88,11 +136,11 @@ describe('ForgotPasswordPage', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'not-an-email' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send Reset Link' }))
     expect(screen.getByText('Please enter a valid email address')).toBeInTheDocument()
-    expect(authApi.forgotPassword).not.toHaveBeenCalled()
+    expect(authWrites()).toEqual([])
   })
 
   it('reports rate-limit errors without leaking account existence', async () => {
-    authApi.forgotPassword.mockRejectedValueOnce(axiosError(429))
+    forgotReplies.push({ status: 429, data: {} })
 
     renderForgot()
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'reader@example.com' } })
@@ -104,9 +152,10 @@ describe('ForgotPasswordPage', () => {
   })
 
   it('renders a safe message when the API rejects the request shape', async () => {
-    authApi.forgotPassword.mockRejectedValueOnce(
-      axiosErrorWithDetail(422, [{ loc: ['body', 'email'], msg: 'value is not a valid email address' }]),
-    )
+    forgotReplies.push({
+      status: 422,
+      data: { detail: [{ loc: ['body', 'email'], msg: 'value is not a valid email address' }] },
+    })
 
     renderForgot()
     fireEvent.change(screen.getByLabelText('Email'), {
@@ -120,7 +169,7 @@ describe('ForgotPasswordPage', () => {
   })
 
   it('announces the error to assistive technology', async () => {
-    authApi.forgotPassword.mockRejectedValueOnce(axiosError(429))
+    forgotReplies.push({ status: 429, data: {} })
 
     renderForgot()
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'reader@example.com' } })
@@ -131,11 +180,6 @@ describe('ForgotPasswordPage', () => {
 })
 
 describe('LoginPage password recovery entry point', () => {
-  beforeEach(() => {
-    auth.login.mockReset()
-    apiClient.post.mockReset()
-  })
-
   it('exposes a discoverable forgot-password link', () => {
     render(
       <MemoryRouter>
@@ -151,10 +195,6 @@ describe('LoginPage password recovery entry point', () => {
 })
 
 describe('ResetPasswordPage', () => {
-  beforeEach(() => {
-    authApi.resetPassword.mockReset()
-  })
-
   it('renders a safe invalid-link state when the token is missing', () => {
     renderReset('/reset-password')
     expect(screen.getByText('Invalid Reset Link')).toBeInTheDocument()
@@ -163,14 +203,17 @@ describe('ResetPasswordPage', () => {
   })
 
   it('submits the new password and shows a success state', async () => {
-    authApi.resetPassword.mockResolvedValueOnce({ message: 'ok' })
     renderReset('/reset-password?token=abc123')
 
     fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newpassword' } })
     fireEvent.change(screen.getByLabelText('Confirm New Password'), { target: { value: 'newpassword' } })
     fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }))
 
-    expect(authApi.resetPassword).toHaveBeenCalledWith({ token: 'abc123', new_password: 'newpassword' })
+    await waitFor(() =>
+      expect(authWrites()).toEqual([
+        { route: RESET, body: { token: 'abc123', new_password: 'newpassword' } },
+      ]),
+    )
     expect(await screen.findByText('Password Reset Successfully')).toBeInTheDocument()
     expect(screen.getByText(/All existing sessions have been revoked/)).toBeInTheDocument()
   })
@@ -188,11 +231,11 @@ describe('ResetPasswordPage', () => {
     fireEvent.change(screen.getByLabelText('Confirm New Password'), { target: { value: 'different' } })
     fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }))
     expect(screen.getByText('Passwords do not match')).toBeInTheDocument()
-    expect(authApi.resetPassword).not.toHaveBeenCalled()
+    expect(authWrites()).toEqual([])
   })
 
   it('renders a safe expired-or-used state for a 400 response', async () => {
-    authApi.resetPassword.mockRejectedValueOnce(axiosError(400))
+    resetReplies.push({ status: 400, data: {} })
 
     renderReset('/reset-password?token=abc123')
     fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newpassword' } })
@@ -213,9 +256,10 @@ describe('ResetPasswordPage', () => {
   })
 
   it('renders a safe message when the API rejects the request shape', async () => {
-    authApi.resetPassword.mockRejectedValueOnce(
-      axiosErrorWithDetail(422, [{ loc: ['body', 'token'], msg: 'field required' }]),
-    )
+    resetReplies.push({
+      status: 422,
+      data: { detail: [{ loc: ['body', 'token'], msg: 'field required' }] },
+    })
 
     renderReset('/reset-password?token=abc123')
     fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newpassword' } })
@@ -228,9 +272,7 @@ describe('ResetPasswordPage', () => {
   })
 
   it('maps a server-supplied invalid-token detail to the safe invalid-link state', async () => {
-    authApi.resetPassword.mockRejectedValueOnce(
-      axiosErrorWithDetail(422, 'Reset token has already been used.'),
-    )
+    resetReplies.push({ status: 422, data: { detail: 'Reset token has already been used.' } })
 
     renderReset('/reset-password?token=abc123')
     fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newpassword' } })
@@ -246,14 +288,7 @@ describe('ResetPasswordPage', () => {
 })
 
 describe('post-reset re-login', () => {
-  beforeEach(() => {
-    authApi.resetPassword.mockReset()
-    auth.login.mockReset()
-    apiClient.post.mockReset()
-  })
-
   it('returns the reader to username login and signs in with the new password', async () => {
-    authApi.resetPassword.mockResolvedValueOnce({ message: 'ok' })
     const reset = renderReset('/reset-password?token=abc123')
     fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newpassword' } })
     fireEvent.change(screen.getByLabelText('Confirm New Password'), { target: { value: 'newpassword' } })
@@ -264,8 +299,7 @@ describe('post-reset re-login', () => {
     expect(screen.getByText(/sign in with your username and new password/i)).toBeInTheDocument()
     reset.unmount()
 
-    apiClient.post.mockResolvedValueOnce({ access_token: 'fresh-token' })
-    auth.login.mockResolvedValueOnce(undefined)
+    login.mockResolvedValueOnce(undefined)
     render(
       <MemoryRouter>
         <LoginPage />
@@ -276,12 +310,10 @@ describe('post-reset re-login', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'newpassword' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }))
 
-    await waitFor(() => {
-      expect(apiClient.post).toHaveBeenCalledWith('/v2/auth/login', {
-        username: 'reader',
-        password: 'newpassword',
-      })
-    })
-    expect(auth.login).toHaveBeenCalledWith('fresh-token')
+    await waitFor(() => expect(login).toHaveBeenCalledWith('fresh-token'))
+    expect(authWrites()).toEqual([
+      { route: RESET, body: { token: 'abc123', new_password: 'newpassword' } },
+      { route: LOGIN, body: { username: 'reader', password: 'newpassword' } },
+    ])
   })
 })

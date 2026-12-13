@@ -1,16 +1,27 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import { RatingView } from '../pages/RollPage/components/RatingView'
 import { computePredictedDie } from '../pages/RollPage/utils'
 import { cast } from '../utils/cast'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
 
-// Mock heavy components
-vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
-vi.mock('../components/Tooltip', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
-vi.mock('../components/IssueCorrectionDialog', () => ({ default: () => null }))
+
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+
+beforeEach(() => {
+  ledger = installNetworkLedger(api)
+})
+
+afterEach(() => {
+  // The initial preview renders from the data it is given and sends nothing.
+  expect(ledger.requests()).toEqual([])
+  api.defaults.adapter = originalAdapter
+})
 
 const callbacks = {
   onUpdateRating: vi.fn(),

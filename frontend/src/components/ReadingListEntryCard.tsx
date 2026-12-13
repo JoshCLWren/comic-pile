@@ -25,9 +25,7 @@ function waitDescription(
 ): string | null {
   const names = waitingOn.map(nameOf)
   const parts: string[] = []
-  if (entry.skipped) {
-    parts.push('Skipped in this list only; it does not wait and is not waited on.')
-  } else if (names.length > 0) {
+  if (names.length > 0) {
     parts.push(names.length > 2
       ? `Waits on ${names.length} earlier comics, beginning with ${names[0]}.`
       : `Waits on ${names.join(', ')}.`)
@@ -127,7 +125,6 @@ export default function ReadingListEntryCard({
             <span className="sr-only">Position {index + 1} of {entryCount}. </span>
             <span className={isRead ? 'font-semibold text-[var(--theme-success)]' : 'font-semibold text-[var(--theme-text-dim)]'}>{statusLabel}</span>
             {isNextUnread && <span className="inline-block rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-continuity-accent)]">Up next</span>}
-            {entry.skipped && <span className={badgeClass}>Skipped in this list</span>}
             {entry.is_checkpoint && <span className={badgeClass}>Checkpoint</span>}
           </p>
         </div>
@@ -270,7 +267,6 @@ export default function ReadingListEntryCard({
                   variant="compact"
                   showCover={false}
                   hideIdentity
-                  hideAliasControl
                   onMutated={onIssueMutated}
                 />
               </div>
