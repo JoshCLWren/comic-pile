@@ -824,18 +824,7 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
         .get(0);
     assert!(prior_exists);
 
-    // A graph repair must not bypass the same source identity guard as list DELETE.
-    let (status, refused) = send(
-        &state,
-        auth,
-        "POST",
-        "/api/v2/reading-graph/repairs",
-        Some(json!({"action": "delete_list", "list_id": list_a, "confirm": true})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
-
-    // Repair the specific constraint instead of orphaning the plan. The
+    // Repair the specific constraint first. The
     // Batman #2 -> Superman #2 edge belongs to this entry of list B.
     let (status, preview) = send(
         &state,
@@ -860,6 +849,20 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
     assert_eq!(status, StatusCode::OK, "{applied}");
     assert_eq!(applied["status_after"], "ok");
 
+    // The retired Plan relationship is storage-only history (#3678): the
+    // canonical list can now be deleted even though a Plan's source bridge
+    // points at it. The bridge detaches in the same transaction
+    // (ON DELETE SET NULL); the plan row remains as history.
+    let (status, _) = send(
+        &state,
+        auth,
+        "DELETE",
+        &format!("/api/v2/reading-lists/{list_a}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
     // All original Plan source identities remain intact.
     let prior_source: Option<i32> = conn
         .query_one(
@@ -870,7 +873,8 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
         .unwrap()
         .get(0);
     assert_eq!(prior_source, Some(list_b));
-    // The plan is not orphaned by removing a single cyclic constraint.
+    // Deleting list A detached its retired Plan bridge in the same
+    // transaction; the plan row and its source identity remain as history.
     let linked_source: Option<i32> = conn
         .query_one(
             "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
@@ -879,7 +883,7 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(linked_source, Some(list_a));
+    assert_eq!(linked_source, None);
     let linked_plan_exists: bool = conn
         .query_one(
             "SELECT EXISTS(SELECT 1 FROM continuity_plans WHERE id=$1)",
@@ -900,10 +904,9 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
         .map(|value| value.as_i64().unwrap() as i32)
         .collect();
     assert!(eligible_ids.contains(&unrelated_ids["1"]));
-    // List A was deliberately retained as the linked Plan's authority.
-    // Batman #1 is still correctly gated by the unread Superman entries,
-    // unlike an unrelated Thread which must remain Roll-eligible.
-    assert!(!eligible_ids.contains(&ba["1"]));
+    // After the repairs the cycle is gone: Batman #1's only predecessor
+    // (Superman #1, read) no longer gates it, so it is Roll-eligible again.
+    assert!(eligible_ids.contains(&ba["1"]));
 
     // Legitimate history is intact after recovery.
     let history_exists: bool = conn
@@ -1526,17 +1529,39 @@ async fn reading_graph_repair_confirm_is_idempotent_after_success() {
 }
 
 #[tokio::test]
-async fn current_authority_not_deletable() {
+async fn current_authority_deletable_and_bridge_detaches() {
     let Some((state, _db)) = database().await else {
         return;
     };
     let (token, csrf, owner) = register(&state, "del-current").await;
     let auth = (token.as_str(), csrf.as_str());
     let list = seed_list(&state, owner, "Current", "loose", &[]).await;
-    seed_plan(&state, owner, "Plan", list).await;
+    let plan = seed_plan(&state, owner, "Plan", list).await;
     let path = format!("/api/v2/reading-lists/{list}");
     let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // The retired Plan bridge detaches in the same transaction; the plan
+    // row and its source provenance survive as history (#3678, #3679 owns
+    // the eventual physical schema retirement).
+    let conn = state.pool.get().await.unwrap();
+    let plan_exists: bool = conn
+        .query_one(
+            "SELECT EXISTS(SELECT 1 FROM continuity_plans WHERE id=$1)",
+            &[&plan],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(plan_exists);
+    let bridge: Option<i32> = conn
+        .query_one(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
+            &[&plan],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(bridge, None);
 }
 
 #[tokio::test]
@@ -1560,7 +1585,7 @@ async fn superseded_list_deletable() {
 }
 
 #[tokio::test]
-async fn legacy_orphan_not_deletable() {
+async fn legacy_orphan_deletable_and_bridge_detaches() {
     let Some((state, _db)) = database().await else {
         return;
     };
@@ -1572,5 +1597,14 @@ async fn legacy_orphan_not_deletable() {
     conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &format!("custom-cbl:{list}")]).await.unwrap();
     let path = format!("/api/v2/reading-lists/{list}");
     let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let plan_exists: bool = conn
+        .query_one(
+            "SELECT EXISTS(SELECT 1 FROM continuity_plans WHERE id=$1)",
+            &[&plan],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(plan_exists);
 }
