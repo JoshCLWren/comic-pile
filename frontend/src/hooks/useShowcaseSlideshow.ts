@@ -77,8 +77,8 @@ export function useShowcaseSlideshow({
   paging,
 }: UseShowcaseSlideshowOptions): UseShowcaseSlideshowResult {
   const [index, setIndex] = useState(0)
-  /** True while a forward step waits for a page or a new exhibition. */
-  const [waiting, setWaiting] = useState(false)
+  /** A manual step may page while paused. Automatic steps must still be allowed on arrival. */
+  const [waiting, setWaiting] = useState<'auto' | 'manual' | null>(null)
   const [explicitlyPaused, setExplicitlyPaused] = useState(false)
   const [interactionPaused, setInteractionPaused] = useState(false)
   const [hiddenPaused, setHiddenPaused] = useState(() => document.visibilityState === 'hidden')
@@ -117,65 +117,13 @@ export function useShowcaseSlideshow({
     // A new exhibition starts from its first scene.
     setPreviousExhibition(exhibition)
     setIndex(0)
-    setWaiting(false)
+    setWaiting(null)
   }
 
   useEffect(() => {
     if (keys) return
     setIndex((current) => clampIndex(current, count))
   }, [count, keys])
-
-  const step = useCallback(
-    (direction: 1 | -1) => {
-      if (!paging) {
-        setIndex((current) => clampIndex(current + direction, count))
-        return
-      }
-      if (direction === -1) {
-        // Bounded history: stop at the oldest retained scene.
-        setIndex((current) => Math.max(0, Math.min(current, count - 1) - 1))
-        return
-      }
-      if (index < count - 1) {
-        setIndex((current) => Math.min(current + 1, count - 1))
-        return
-      }
-      // Keep the current scene on screen while the next page resolves.
-      if (paging.isLoading || waiting) return
-      if (paging.hasMore) {
-        setWaiting(true)
-        paging.loadMore()
-      } else if (paging.isSinglePage) {
-        setIndex(0)
-      } else {
-        setWaiting(true)
-        paging.restart()
-      }
-    },
-    [count, index, paging, waiting],
-  )
-
-  useEffect(() => {
-    if (!waiting || !paging || paging.isLoading) return
-    if (index < count - 1) {
-      // The awaited page arrived with scenes: move onto its first one.
-      setWaiting(false)
-      setIndex(index + 1)
-      return
-    }
-    // The page arrived empty or failed: try the next page, or start over.
-    if (paging.hasMore) {
-      paging.loadMore()
-    } else if (paging.isSinglePage) {
-      setWaiting(false)
-    } else {
-      paging.restart()
-    }
-  }, [count, index, paging, waiting])
-
-  useEffect(() => {
-    stepRef.current = step
-  }, [step])
 
   // Paged exhibitions keep advancing past a one-scene page into the next.
   const pagesBeyond = paging !== undefined && !paging.isSinglePage
@@ -189,6 +137,63 @@ export function useShowcaseSlideshow({
       !suspended,
     [count, pagesBeyond, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion, suspended],
   )
+
+  const step = useCallback(
+    (direction: 1 | -1, origin: 'manual' | 'auto' = 'manual') => {
+      if (!paging) {
+        setIndex((current) => clampIndex(current + direction, count))
+        return
+      }
+      if (direction === -1) {
+        setWaiting(null)
+        // Bounded history: stop at the oldest retained scene.
+        setIndex((current) => Math.max(0, Math.min(current, count - 1) - 1))
+        return
+      }
+      if (index < count - 1) {
+        setIndex((current) => Math.min(current + 1, count - 1))
+        return
+      }
+      // Keep the current scene on screen while the next page resolves.
+      if (paging.isLoading || waiting) return
+      if (paging.hasMore) {
+        setWaiting(origin)
+        paging.loadMore()
+      } else if (paging.isSinglePage) {
+        setIndex(0)
+      } else {
+        // A new seed resets the index. A failed restart must wait for another step.
+        paging.restart()
+      }
+    },
+    [count, index, paging, waiting],
+  )
+
+  useEffect(() => {
+    if (!waiting || !paging) return
+    if (hiddenPaused || suspended || (waiting === 'auto' && !canAutoAdvance)) {
+      setWaiting(null)
+      return
+    }
+    if (paging.isLoading) return
+    if (index < count - 1) {
+      // The awaited page arrived with scenes: move onto its first one.
+      setWaiting(null)
+      setIndex(index + 1)
+      return
+    }
+    // The page arrived empty or failed: try the next page, or start over.
+    if (paging.hasMore) {
+      paging.loadMore()
+    } else {
+      setWaiting(null)
+      if (!paging.isSinglePage) paging.restart()
+    }
+  }, [count, index, paging, waiting, hiddenPaused, suspended, canAutoAdvance])
+
+  useEffect(() => {
+    stepRef.current = (direction) => step(direction, 'auto')
+  }, [step])
 
   useEffect(() => {
     if (!canAutoAdvance) return

@@ -277,6 +277,55 @@ describe('creator showcase paging (#6869)', () => {
     expect(api.getShowcase).toHaveBeenCalledTimes(4)
   })
 
+  it('does not loop on a failed restart and allows a later manual retry', async () => {
+    let attempts = 0
+    const getShowcase = vi.fn(async (params: CreatorShowcasePageParams = {}) => {
+      if (params.pageToken) return page(1, [2], null)
+      attempts += 1
+      if (attempts === 1) return page(1, [1], 'p2')
+      if (attempts === 2) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        throw new Error('restart failed')
+      }
+      return page(2, [3], null)
+    })
+    const { result } = mount({ getShowcase })
+    await settle()
+    act(() => result.current.slideshow.togglePlayPause())
+    act(() => result.current.slideshow.next())
+    await settle()
+    expect(result.current.current).toBe('creator:2')
+    act(() => result.current.slideshow.next())
+    await settle(1)
+    await settle(20)
+    await tick(2)
+    expect(getShowcase).toHaveBeenCalledTimes(3)
+    expect(result.current.current).toBe('creator:2')
+    act(() => result.current.slideshow.next())
+    await settle()
+    expect(getShowcase).toHaveBeenCalledTimes(4)
+    expect(result.current.current).toBe('creator:3')
+  })
+
+  it.each(['paused', 'hidden'])('stops an automatic empty-page chain when %s', async (reason) => {
+    let release: (value: CreatorShowcaseResponse) => void = () => {}
+    const api = fakeApi([['p2', () => new Promise((resolve) => { release = resolve })]])
+    const { result } = mount(api)
+    await settle()
+    await tick(4)
+    if (reason === 'hidden') setVisibility('hidden')
+    else act(() => result.current.slideshow.togglePlayPause())
+    release(page(1, [], 'p3'))
+    await tick(2)
+    expect(result.current.current).toBe('creator:4')
+    expect(tokensRequested(api)).toEqual([undefined, 'p2'])
+    if (reason === 'hidden') setVisibility('visible')
+    else act(() => result.current.slideshow.togglePlayPause())
+    await tick(1)
+    expect(result.current.current).toBe('creator:9')
+    expect(tokensRequested(api)).toEqual([undefined, 'p2', 'p3'])
+  })
+
   it('wraps a single-page exhibition without refetching', async () => {
     const api: CreatorShowcaseApi = { getShowcase: vi.fn(async () => page(3, [1, 2], null)) }
     const { result } = mount(api)
