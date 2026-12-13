@@ -42,7 +42,6 @@
 #![forbid(unsafe_code)]
 use crate::{
     auth::AuthenticatedUser,
-    continuity_plans::ContinuityPlanNode,
     db,
     dice_api::Pending,
     option_inputs, queue,
@@ -1261,302 +1260,11 @@ pub async fn patch_thread(
 }
 
 // ---------------------------------------------------------------------------
-// DELETE /api/v1/threads/{thread_id}
+// Series delete (DELETE /api/v1 and /api/v2/threads/{thread_id}) is retired
+// (#6742): it removed issues together with every reading event and rating.
+// Neither route is registered, so the router answers 405 before any write.
+// Remove from Queue is the safe series-level operation.
 // ---------------------------------------------------------------------------
-
-/// Python `int(value)` for the plan node fields it tolerates.
-fn python_int(value: Option<&Value>) -> Option<i64> {
-    match value? {
-        Value::Number(number) => number
-            .as_i64()
-            .or_else(|| number.as_f64().map(|float| float.trunc() as i64)),
-        Value::String(text) => text.trim().parse::<i64>().ok(),
-        Value::Bool(flag) => Some(i64::from(*flag)),
-        _ => None,
-    }
-}
-
-/// Prune plan nodes that reference a deleted thread or its issues and
-/// renumber each lane contiguously (lane order = first appearance).
-fn prune_plan_nodes(
-    nodes: &[Value],
-    thread_id: i64,
-    deleted_issue_ids: &HashSet<i64>,
-) -> Option<Vec<Value>> {
-    let mut pruned: Vec<Value> = Vec::new();
-    let mut changed = false;
-    for node in nodes {
-        let node_type = node
-            .get("node_type")
-            .map(|value| match value {
-                Value::String(text) => text.clone(),
-                other => other.to_string(),
-            })
-            .unwrap_or_default();
-        let reference = match node.get("ref_id") {
-            None => Some(0),
-            some => python_int(some),
-        };
-        let Some(reference) = reference else {
-            pruned.push(node.clone());
-            continue;
-        };
-        if node_type == "thread" && reference == thread_id {
-            changed = true;
-            continue;
-        }
-        if node_type == "issue" && deleted_issue_ids.contains(&reference) {
-            changed = true;
-            continue;
-        }
-        pruned.push(node.clone());
-    }
-    if !changed {
-        return None;
-    }
-    let mut lane_order: Vec<String> = Vec::new();
-    let mut by_lane: HashMap<String, Vec<Value>> = HashMap::new();
-    for node in &pruned {
-        let lane = match node.get("lane_id") {
-            None => String::new(),
-            Some(Value::String(text)) => text.clone(),
-            Some(other) => other.to_string(),
-        };
-        if !by_lane.contains_key(&lane) {
-            lane_order.push(lane.clone());
-        }
-        by_lane.entry(lane).or_default().push(node.clone());
-    }
-    let mut normalized: Vec<Value> = Vec::new();
-    for lane in lane_order {
-        let mut lane_nodes = by_lane.remove(&lane).unwrap_or_default();
-        lane_nodes.sort_by_key(|node| python_int(node.get("position")).unwrap_or(0));
-        for (index, mut node) in lane_nodes.into_iter().enumerate() {
-            if let Some(object) = node.as_object_mut() {
-                object.insert("position".to_string(), json!(index as i64));
-            }
-            normalized.push(node);
-        }
-    }
-    Some(normalized)
-}
-
-fn refused(error: &tokio_postgres::Error) -> ApiError {
-    let message = error
-        .as_db_error()
-        .map(|db_error| db_error.message().to_string())
-        .unwrap_or_else(|| error.to_string());
-    ApiError::BadRequest(format!("Cannot delete thread: {message}"))
-}
-
-/// Integrity failures (class 23) become Python's "Cannot delete thread" 400.
-fn delete_error(error: tokio_postgres::Error) -> ApiError {
-    let integrity = error
-        .code()
-        .is_some_and(|code| code.code().starts_with("23"));
-    if integrity {
-        refused(&error)
-    } else {
-        db::tx_error(error)
-    }
-}
-
-async fn delete_once(
-    state: &AppState,
-    user: AuthenticatedUser,
-    thread_id: i64,
-) -> Result<(), LifecycleError> {
-    let user_id = user.id();
-    with_tx!(state, tx, delete_error, {
-        // Take the queue lock first to prevent deadlocks with concurrent shuffles.
-        acquire_queue_lock(&tx, user_id).await?;
-        let thread = find_owned(&tx, user_id, thread_id, false).await?;
-        let id = thread.id;
-
-        tx.execute(
-            "UPDATE sessions SET pending_thread_id = NULL WHERE pending_thread_id = $1",
-            &[&id],
-        )
-        .await
-        .map_err(db::tx_error)?;
-
-        let deleted_issue_ids: Vec<i32> = tx
-            .query("SELECT id FROM issues WHERE thread_id = $1", &[&id])
-            .await
-            .map_err(db::tx_error)?
-            .iter()
-            .map(|row| row.get(0))
-            .collect();
-        let issue_set: HashSet<i64> = deleted_issue_ids.iter().map(|id| i64::from(*id)).collect();
-
-        // Tag assignments carry polymorphic target ids with no foreign key.
-        tx.execute(
-            "DELETE FROM tag_assignments WHERE target_type = 'Thread' AND target_id = $1",
-            &[&id],
-        )
-        .await
-        .map_err(db::tx_error)?;
-        if !deleted_issue_ids.is_empty() {
-            tx.execute(
-            "DELETE FROM tag_assignments WHERE target_type = 'Issue' AND target_id = ANY($1::int[])",
-            &[&deleted_issue_ids],
-        )
-        .await
-        .map_err(db::tx_error)?;
-        }
-
-        tx.execute(
-            "DELETE FROM reading_order_items WHERE thread_id = $1",
-            &[&id],
-        )
-        .await
-        .map_err(db::tx_error)?;
-
-        if !deleted_issue_ids.is_empty() {
-            tx.execute(
-                "DELETE FROM continuity_rules
-                 WHERE user_id = $1 AND checkpoint_issue_id = ANY($2::int[])",
-                &[&user_id, &deleted_issue_ids],
-            )
-            .await
-            .map_err(delete_error)?;
-        }
-
-        // Remove snapshots that point at the thread's events before removing the
-        // events themselves. The canonical snapshots_event_id_fkey cascades, but
-        // production drift can leave it without ON DELETE CASCADE (#5860, the
-        // same failure class as the events_thread_id_fkey drift in #5461). One
-        // set-based statement mirrors the cascade without a per-event round trip.
-        tx.execute(
-            "DELETE FROM snapshots WHERE event_id IN (SELECT id FROM events WHERE thread_id = $1)",
-            &[&id],
-        )
-        .await
-        .map_err(delete_error)?;
-
-        // Remove the thread's existing events before recording the delete action
-        // so deletion succeeds even when events.thread_id lacks ON DELETE CASCADE.
-        tx.execute("DELETE FROM events WHERE thread_id = $1", &[&id])
-            .await
-            .map_err(delete_error)?;
-
-        tx.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id) VALUES ('delete', NOW(), $1, NULL)",
-        &[&user_id],
-    )
-    .await
-    .map_err(db::tx_error)?;
-
-        let plans = tx
-            .query(
-                "SELECT id, nodes_json FROM continuity_plans WHERE user_id = $1 ORDER BY id",
-                &[&user_id],
-            )
-            .await
-            .map_err(delete_error)?;
-        for plan in plans {
-            let plan_id: i32 = plan.get(0);
-            let nodes_json: Option<Value> = plan.get(1);
-            let original: Vec<Value> = match nodes_json {
-                Some(Value::Array(items)) => items,
-                _ => Vec::new(),
-            };
-            let Some(normalized) = prune_plan_nodes(&original, i64::from(id), &issue_set) else {
-                continue;
-            };
-            let nodes_value = Value::Array(normalized.clone());
-            tx.execute(
-                "UPDATE continuity_plans SET nodes_json = $2 WHERE id = $1",
-                &[&plan_id, &nodes_value],
-            )
-            .await
-            .map_err(delete_error)?;
-            let typed: Vec<ContinuityPlanNode> = normalized
-                .iter()
-                .map(|node| serde_json::from_value(node.clone()))
-                .collect::<Result<_, _>>()
-                .map_err(|error| ApiError::BadRequest(format!("Cannot delete thread: {error}")))?;
-            crate::continuity_plans::rebuild_plan_membership(&tx, plan_id, &typed)
-                .await
-                .map_err(|error| match error {
-                    ApiError::StructuredDetail { detail, .. } => {
-                        ApiError::BadRequest(format!("Cannot delete thread: {detail}"))
-                    }
-                    other => other,
-                })?;
-            let marker = format!("continuity-plan:{plan_id}");
-            if !deleted_issue_ids.is_empty() {
-                tx.execute(
-                    "DELETE FROM continuity_rules
-                     WHERE user_id = $1 AND note = $2
-                       AND ((source_type = 'issue' AND source_id = ANY($3::int[]))
-                         OR (target_type = 'issue' AND target_id = ANY($3::int[])))",
-                    &[&user_id, &marker, &deleted_issue_ids],
-                )
-                .await
-                .map_err(delete_error)?;
-            }
-            if normalized.len() < 2 {
-                tx.execute(
-                    "DELETE FROM continuity_rules WHERE user_id = $1 AND note = $2",
-                    &[&user_id, &marker],
-                )
-                .await
-                .map_err(delete_error)?;
-            }
-        }
-        if !deleted_issue_ids.is_empty() {
-            tx.execute(
-                "DELETE FROM continuity_rules
-                 WHERE user_id = $1
-                   AND ((source_type = 'issue' AND source_id = ANY($2::int[]))
-                     OR (target_type = 'issue' AND target_id = ANY($2::int[])))",
-                &[&user_id, &deleted_issue_ids],
-            )
-            .await
-            .map_err(delete_error)?;
-        }
-        // Canonical blocked state comes only from Thread frontiers plus
-        // canonical Dependency rows; refreshed before the thread disappears,
-        // exactly like the Python writer.
-        crate::issue_service::refresh_blocked_threads(&tx, user_id).await?;
-        tx.execute("DELETE FROM threads WHERE id = $1", &[&id])
-            .await
-            .map_err(delete_error)?;
-        renormalize(&tx, user_id).await?;
-        Ok(())
-    })
-}
-
-/// `DELETE /api/v1/threads/{thread_id}`
-pub async fn delete_thread(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(raw_id): Path<String>,
-) -> HandlerResult {
-    let mut check = Check::default();
-    let thread_id = path_int(&mut check, "thread_id", &raw_id);
-    check.finish(Value::Null)?;
-    delete_once(&state, user, thread_id.unwrap_or_default()).await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-/// `DELETE /api/v2/threads/{thread_id}` (AIP-135).
-///
-/// Idempotent at the HTTP contract level: a second delete (or a delete of a
-/// foreign/deleted Thread) returns 404 from the owner-scoped lookup, because
-/// 404 never confirms that another reader's resource exists.
-pub async fn delete_thread_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(raw_id): Path<String>,
-) -> HandlerResult {
-    let mut check = Check::default();
-    let thread_id = path_int(&mut check, "thread_id", &raw_id);
-    check.finish(Value::Null)?;
-    delete_once(&state, user, thread_id.unwrap_or_default()).await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
 
 // ---------------------------------------------------------------------------
 // reactivate
@@ -2264,24 +1972,6 @@ pub fn create_thread_documentation() {}
 pub fn update_thread_documentation() {}
 
 #[utoipa::path(
-    delete,
-    path = "/api/v1/threads/{thread_id}",
-    tag = "threads",
-    description = "Delete a thread and prune dependent session and continuity state.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 204, description = "Deleted"),
-        (status = 400, description = "The database refused the deletion"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn delete_thread_documentation() {}
-
-#[utoipa::path(
     patch,
     path = "/api/v2/threads/{thread_id}",
     tag = "threads",
@@ -2304,25 +1994,6 @@ pub fn delete_thread_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn patch_thread_documentation() {}
-
-#[utoipa::path(
-    delete,
-    path = "/api/v2/threads/{thread_id}",
-    tag = "threads",
-    description = "Delete an owned Thread (AIP-135). A second delete, or a delete of a \
-                   foreign or already deleted Thread, returns 404. Never 403.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 204, description = "Deleted"),
-        (status = 400, description = "The database refused the deletion"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn delete_thread_v2_documentation() {}
 
 #[utoipa::path(
     post,
@@ -2459,23 +2130,6 @@ mod tests {
             publication_year_from_metadata(metadata.as_object().unwrap()),
             Some(2011)
         );
-    }
-
-    #[test]
-    fn plan_pruning_renumbers_lanes_and_reports_changes() {
-        let nodes = vec![
-            json!({"id": "a", "node_type": "thread", "ref_id": 7, "lane_id": "L", "position": 0}),
-            json!({"id": "b", "node_type": "issue", "ref_id": 11, "lane_id": "L", "position": 1}),
-            json!({"id": "c", "node_type": "issue", "ref_id": 12, "lane_id": "L", "position": 2}),
-            json!({"id": "d", "node_type": "issue", "ref_id": "bad", "lane_id": "M", "position": 5}),
-        ];
-        let issues: HashSet<i64> = [11].into_iter().collect();
-        let pruned = prune_plan_nodes(&nodes, 7, &issues).unwrap();
-        let ids: Vec<&str> = pruned.iter().map(|n| n["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, vec!["c", "d"]);
-        assert_eq!(pruned[0]["position"], 0);
-        assert_eq!(pruned[1]["position"], 0);
-        assert!(prune_plan_nodes(&nodes, 99, &HashSet::new()).is_none());
     }
 
     #[test]

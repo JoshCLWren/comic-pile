@@ -108,7 +108,7 @@ describe('Reading List editing progress', () => {
     const card = next.closest('[data-testid="reading-list-entry"]')!
     expect(card).toHaveAttribute('aria-current', 'step')
     expect(card).toHaveTextContent('Up next')
-    expect(screen.getByText('466 matching issues · Page 3 of 16')).toBeInTheDocument()
+    expect(screen.getByText('466 issues shown · Page 3 of 16')).toBeInTheDocument()
     expect(screen.queryByText('Reading Order Comic #1')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Go to next unread · #84' })).toBeVisible()
     await waitFor(() => expect(card).toHaveFocus())
@@ -125,7 +125,11 @@ describe('Reading List editing progress', () => {
     await screen.findByText('Reading Order Comic #85')
     expect(screen.getByRole('button', { name: 'Go to next unread · #85' })).toBeVisible()
     expect(screen.getByText('Reading Order Comic #85').closest('[aria-current]')).toHaveAttribute('aria-current', 'step')
-    expect(screen.getByText('B.P.R.D.: Casualties #1').closest('[aria-current]')).toBeNull()
+    // The skipped frontier entry is omitted from the default sequence entirely;
+    // it is reachable only through the explicit skipped-issues manager.
+    expect(screen.queryByText('B.P.R.D.: Casualties #1')).not.toBeInTheDocument()
+    expect(screen.getByText('465 issues shown · Page 3 of 16 · 1 skipped hidden')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Manage skipped issues \(1\)/ })).toBeInTheDocument()
   })
 
   it('opens near the end without an unread badge when everything has been read', async () => {
@@ -133,7 +137,7 @@ describe('Reading List editing progress', () => {
     expect(getReadingListProgressIndex(entries)).toBe(465)
     renderEditor(entries)
     await screen.findByText('Reading Order Comic #466')
-    expect(screen.getByText('466 matching issues · Page 16 of 16')).toBeInTheDocument()
+    expect(screen.getByText('466 issues shown · Page 16 of 16')).toBeInTheDocument()
     expect(screen.queryByText('Up next')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Go to next unread/ })).not.toBeInTheDocument()
   })

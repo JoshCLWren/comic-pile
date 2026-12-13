@@ -19,7 +19,8 @@ pub(crate) const SNAPSHOT_CTES: &str = r#"owned_threads AS MATERIALIZED (
 ),
 owned_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
-           i.catalog_issue_id
+           i.catalog_issue_id,
+           to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
 ),
@@ -160,6 +161,14 @@ roll_filter_issue_tag_hits AS (
     JOIN owned_issues oi ON oi.id = e.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
     WHERE ta.target_type = 'ContinuityPlan'
+),
+-- Deterministic release-day clock: date-only comparison in the documented
+-- release timezone. America/Chicago is the existing default (owner example),
+-- never a UTC-midnight unlock. Callers/tests can override as_of_date on the
+-- assembled inputs for deterministic evaluation.
+release_context AS (
+    SELECT to_char((now() AT TIME ZONE 'America/Chicago')::date, 'YYYY-MM-DD') AS as_of_date,
+           'America/Chicago'::text AS timezone
 )"#;
 
 /// The snapshot JSON projection over [`SNAPSHOT_CTES`].
@@ -194,9 +203,13 @@ pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
             FROM roll_tag_filter_row
         ) r),
         'roll_filter_issue_tag_hits', COALESCE((SELECT jsonb_agg(to_jsonb(h))
-            FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id) h), '[]'::jsonb)
+            FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id) h), '[]'::jsonb),
+        'release_context', (SELECT to_jsonb(r) FROM release_context r)
     ) AS value
 )"#;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod release_gate_tests;
