@@ -38,6 +38,11 @@ table:
    catalogue, derived in memory by `scripts/route_inventory.mjs` (no
    generated inventory is committed, #6752). `vercel.json` forwards every
    `/api` request to the single Rust function via one static catch-all.
+   A large family is split into one fragment per sub-resource that share its
+   `family` name, such as `threads-collection.json`, `threads-resource.json`
+   and `threads-issues.json` (#6894), so parallel changes to different
+   sub-resources touch different files. Declare the family's
+   `owned_path_patterns` once, in its collection fragment.
 
 See [native contract generation](../native/contracts/README.md) and
 [frontend OpenAPI types](FRONTEND_OPENAPI_TYPES.md). When narrative and generated
