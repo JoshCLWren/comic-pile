@@ -156,6 +156,7 @@ Use semantic surface classes to ensure consistent styling across the application
 - `.surface-panel`: Ordinary cards and panels with semantic background and border
 - `.surface-glass`: Surfaces with backdrop blur for overlays and modals where transparency improves readability
 - `.surface-modal`: Elevated dialog surfaces with stronger shadows and opaque backgrounds
+- `.surface-floating`: Movable inspection panels with a subtly translucent, blurred surface that keeps the underlying page identifiable while text and controls stay legible
 
 These classes use the semantic Night Shift tokens (`--theme-bg-panel`, `--theme-border`) and ensure proper layering and readability.
 

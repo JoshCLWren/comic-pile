@@ -268,17 +268,161 @@ export default function Modal({
     }
   }, [isOpen])
 
+  // A closed floating dialog reopens at its default place instead of carrying a
+  // stale drag position into the next feedback session.
+  useEffect(() => {
+    if (isOpen) return
+    setFloatingPosition(null)
+    setHasMovedPanel(false)
+    setIsDraggingPanel(false)
+    dragStateRef.current = null
+  }, [isOpen])
+
+  // Place the panel on first open and keep it bounded when its content (an
+  // error banner or the success receipt) changes height. Returning `current`
+  // when the bounds already hold makes this a no-op instead of a render loop.
+  useLayoutEffect(() => {
+    if (!isOpen || !isFloating || !isDesktop || !modalRef.current) return
+    const panel = modalRef.current
+    const rect = panel.getBoundingClientRect()
+    const width = rect.width || panel.offsetWidth
+    const height = rect.height || panel.offsetHeight
+    if (!width || !height) return
+    setFloatingPosition((current) => {
+      const base = current ?? { left: rect.left, top: rect.top }
+      const clamped = clampFloatingPosition(base.left, base.top, width, height)
+      return current && clamped.left === current.left && clamped.top === current.top
+        ? current
+        : clamped
+    })
+  })
+
+  // The media query hook only rerenders at the md boundary; a resize inside the
+  // desktop band still has to pull a panel back from the new edge.
+  useEffect(() => {
+    if (!isOpen || !isFloating || !isDesktop) return
+    const clampToViewport = () => {
+      const panel = modalRef.current
+      if (!panel) return
+      const rect = panel.getBoundingClientRect()
+      const width = rect.width || panel.offsetWidth
+      const height = rect.height || panel.offsetHeight
+      if (!width || !height) return
+      setFloatingPosition((current) => {
+        if (!current) return current
+        const clamped = clampFloatingPosition(current.left, current.top, width, height)
+        return clamped.left === current.left && clamped.top === current.top ? current : clamped
+      })
+    }
+    window.addEventListener('resize', clampToViewport)
+    window.visualViewport?.addEventListener('resize', clampToViewport)
+    return () => {
+      window.removeEventListener('resize', clampToViewport)
+      window.visualViewport?.removeEventListener('resize', clampToViewport)
+    }
+  }, [isDesktop, isFloating, isOpen])
+
+  const moveFloatingPanel = (left: number, top: number) => {
+    const panel = modalRef.current
+    if (!panel) return
+    const rect = panel.getBoundingClientRect()
+    const width = rect.width || panel.offsetWidth
+    const height = rect.height || panel.offsetHeight
+    if (!width || !height) return
+    const next = clampFloatingPosition(left, top, width, height)
+    setFloatingPosition((current) =>
+      current && current.left === next.left && current.top === next.top ? current : next,
+    )
+  }
+
+  const handleDragStart = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!isDesktop || event.button !== 0) return
+    const panel = modalRef.current
+    if (!panel) return
+    const rect = panel.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    dragStateRef.current = {
+      pointerId: event.pointerId,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+    }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    // Keep the drag from starting a text selection or a synthetic form action.
+    event.preventDefault()
+    event.currentTarget.focus({ preventScroll: true })
+    setFloatingPosition({ left: rect.left, top: rect.top })
+    setIsDraggingPanel(true)
+  }
+
+  const handleDragMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    event.preventDefault()
+    moveFloatingPanel(event.clientX - drag.offsetX, event.clientY - drag.offsetY)
+    setHasMovedPanel(true)
+  }
+
+  const handleDragEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    dragStateRef.current = null
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setIsDraggingPanel(false)
+  }
+
+  const resetFloatingPosition = () => {
+    setFloatingPosition(null)
+    setHasMovedPanel(false)
+  }
+
+  const handleHandleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!isDesktop) return
+    if (event.key === 'Home') {
+      event.preventDefault()
+      resetFloatingPosition()
+      return
+    }
+    const panel = modalRef.current
+    if (!panel) return
+    const step = event.shiftKey ? 40 : 12
+    const deltas: Record<string, { left: number; top: number }> = {
+      ArrowLeft: { left: -step, top: 0 },
+      ArrowRight: { left: step, top: 0 },
+      ArrowUp: { left: 0, top: -step },
+      ArrowDown: { left: 0, top: step },
+    }
+    const delta = deltas[event.key]
+    if (!delta) return
+    const rect = panel.getBoundingClientRect()
+    const current = floatingPosition ?? { left: rect.left, top: rect.top }
+    event.preventDefault()
+    moveFloatingPanel(current.left + delta.left, current.top + delta.top)
+    setHasMovedPanel(true)
+  }
+
   if (!isOpen) return null
 
   return (
     <OverlayPortal layer="dialog">
       <div
         ref={setOverlayElement}
-        className={`fixed inset-0 flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${isDrawer ? 'md:items-stretch md:justify-end md:p-0' : 'md:items-center'} ${overlayClassName || ''}`}
+        className={`fixed inset-0 flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${
+          isDrawer
+            ? 'md:items-stretch md:justify-end md:p-0'
+            : isFloating
+              ? 'md:items-start md:justify-center md:p-6'
+              : 'md:items-center'
+        } ${overlayClassName || ''}`}
         style={{ zIndex: 60 }}
       >
         <div
-          className="absolute inset-0 bg-[var(--theme-bg-page)]/60 surface-glass touch-none"
+          className={
+            isFloating
+              ? 'absolute inset-0 bg-[var(--theme-bg-page)]/20 touch-none'
+              : 'absolute inset-0 bg-[var(--theme-bg-page)]/60 surface-glass touch-none'
+          }
           onClick={() => {
             if (!closeDisabled && isTopmostModal(modalIdRef.current!)) onClose()
           }}
@@ -290,6 +434,11 @@ export default function Modal({
           data-testid={testId}
           tabIndex={-1}
           className={panelClassName}
+          style={
+            isFloating && isDesktop && floatingPosition
+              ? { left: floatingPosition.left, top: floatingPosition.top }
+              : undefined
+          }
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
@@ -300,6 +449,46 @@ export default function Modal({
           {/* Desktop keeps symmetric vertical padding so the close control never sits
               flush against the dialog's top edge (issue #3922). */}
           <div className="flex items-start justify-between gap-2 md:gap-4 px-4 md:px-6 pt-2 pb-3 md:py-4 shrink-0">
+            {isFloating && (
+              <div className="hidden md:flex items-center gap-1">
+                <button
+                  type="button"
+                  className={`inline-flex h-8 w-8 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] active:cursor-grabbing ${isDraggingPanel ? 'cursor-grabbing bg-[var(--theme-bg-hover)]' : ''}`}
+                  aria-label="Move feedback panel"
+                  aria-describedby={moveHintId}
+                  title="Drag to move. Arrow keys reposition; Home resets."
+                  data-testid="feedback-panel-handle"
+                  onPointerDown={handleDragStart}
+                  onPointerMove={handleDragMove}
+                  onPointerUp={handleDragEnd}
+                  onPointerCancel={handleDragEnd}
+                  onKeyDown={handleHandleKeyDown}
+                >
+                  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="h-4 w-4">
+                    <circle cx="6" cy="4" r="1.2" />
+                    <circle cx="10" cy="4" r="1.2" />
+                    <circle cx="6" cy="8" r="1.2" />
+                    <circle cx="10" cy="8" r="1.2" />
+                    <circle cx="6" cy="12" r="1.2" />
+                    <circle cx="10" cy="12" r="1.2" />
+                  </svg>
+                </button>
+                {hasMovedPanel && (
+                  <button
+                    type="button"
+                    onClick={resetFloatingPosition}
+                    className="inline-flex h-8 items-center rounded-lg px-2 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                    aria-label="Reset feedback panel position"
+                  >
+                    Reset
+                  </button>
+                )}
+                <span id={moveHintId} className="sr-only">
+                  Drag the move handle to reposition the panel. With the handle focused, use the
+                  arrow keys to move it and Home to reset it.
+                </span>
+              </div>
+            )}
             <h2 id={titleId} className="min-w-0 flex-1 text-base md:text-xl font-black tracking-tight text-[var(--theme-text-primary)]">{title}</h2>
             <button
               ref={closeButtonRef}
