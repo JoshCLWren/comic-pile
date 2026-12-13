@@ -20,11 +20,9 @@ const mockedIssuesApi = {
   list: vi.fn<IssueToggleListApi['list']>(),
   create: vi.fn<IssueToggleListApi['create']>(),
   previewCreate: vi.fn<IssueToggleListApi['previewCreate']>(),
-  previewDelete: vi.fn<NonNullable<IssueToggleListApi['previewDelete']>>(),
   previewReorder: vi.fn<NonNullable<IssueToggleListApi['previewReorder']>>(),
   markRead: vi.fn<IssueToggleListApi['markRead']>(),
   markUnread: vi.fn<IssueToggleListApi['markUnread']>(),
-  delete: vi.fn<IssueToggleListApi['delete']>(),
   reorder: vi.fn<IssueToggleListApi['reorder']>(),
 }
 const mockedDependenciesApi = {
@@ -126,13 +124,11 @@ beforeEach(() => {
   mockedIssuesApi.list.mockResolvedValue(listResponse)
   mockedIssuesApi.create.mockResolvedValue(listResponse)
   mockedIssuesApi.previewCreate.mockResolvedValue(previewResponse(['129'], ['129', '101']))
-  mockedIssuesApi.previewDelete.mockResolvedValue(previewResponse(['129', '140', '130'], ['129', '130']))
   mockedIssuesApi.previewReorder.mockResolvedValue(
     previewResponse(['129', '140', '130'], ['140', '129', '130']),
   )
   mockedIssuesApi.markRead.mockResolvedValue()
   mockedIssuesApi.markUnread.mockResolvedValue()
-  mockedIssuesApi.delete.mockResolvedValue()
   mockedIssuesApi.reorder.mockResolvedValue()
   mockedDependenciesApi.listForThread.mockResolvedValue({ thread_id: 99, issues: [] })
   mockedUndo.mockResolvedValue(undefined)
@@ -332,7 +328,6 @@ describe('IssueToggleList #5852 visible reorder, preview and Undo', () => {
           previewCreate: mockedIssuesApi.previewCreate,
           markRead: mockedIssuesApi.markRead,
           markUnread: mockedIssuesApi.markUnread,
-          delete: mockedIssuesApi.delete,
           reorder: mockedIssuesApi.reorder,
         }}
         dependenciesApi={mockedDependenciesApi}

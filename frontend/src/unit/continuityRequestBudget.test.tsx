@@ -168,6 +168,7 @@ const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
+const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 
 beforeEach(() => {
   requests.length = 0
@@ -354,10 +355,12 @@ describe('/reading-lists', () => {
 })
 
 describe('/reading-lists/:id', () => {
-  it('cold load requests the list index, selected list, and replacement undo lookup once', async () => {
+  it('cold load requests the list index, selected list, saved reader projection, and replacement undo lookup once', async () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
     await settle(3)
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO])
+    // The position summary shows saved eligibility from the existing reader
+    // projection (#6737); it shares the reader's cache key, so one read serves both.
+    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_READER, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO])
   })
 })
