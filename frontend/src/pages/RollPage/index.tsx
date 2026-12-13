@@ -407,8 +407,15 @@ export default function RollPage() {
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
   // The 3D faces use the same one-based pool order and bounded card projection
   // as the existing board. Missing cards stay honest; issue 0 is preserved.
+  // When the committed read carries the authoritative typed face plan (#6791),
+  // it wins: action faces paint exactly where the server planned them, and the
+  // pool-only projection remains the fallback for reads without a plan (#6793).
   const dieFaceArt = useMemo<DiceFaceArt[]>(() => {
     const cardByIssueId = new Map(cardItems.map((card) => [card.issue_id, card]))
+    const plan = committedPool.facePlan
+    if (plan && plan.die === displayDie) {
+      return diceFaceArtFromPlan(plan, rollPool, cardByIssueId)
+    }
     return pool.slice(0, displayDie).map((thread, index) => {
       const issueId = thread.issue_id ?? null
       const card = issueId == null ? undefined : cardByIssueId.get(issueId)
@@ -421,7 +428,7 @@ export default function RollPage() {
         identityLabel: `${thread.title} #${issueNumber}`,
       }
     })
-  }, [pool, displayDie, cardItems])
+  }, [pool, rollPool, committedPool.facePlan, displayDie, cardItems])
   // Presentation-only bridge from the renderer's authoritative settle to Rate
   // and back. It observes actions; it never owns or delays a domain mutation.
   const effectiveSettleSignal = resolveSettleSignal(rollSettleSignal, state.isRatingView, actions.spin)
