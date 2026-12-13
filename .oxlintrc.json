@@ -104,12 +104,6 @@
         "frontend/src/unit/Dice3D.art.test.tsx",
         "frontend/src/unit/Dice3D.test.tsx",
         "frontend/src/unit/DirectReadIssuePanel.readingDetails.test.tsx",
-<<<<<<< HEAD
-        "frontend/src/unit/DuplicateReconciliationPage.test.tsx",
-        "frontend/src/unit/HistoryPage.activity.test.tsx",
-=======
-        "frontend/src/unit/DuplicateReconciliationRequestBudget.test.tsx",
->>>>>>> origin/main
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
         "frontend/src/unit/HistoryPage.issue-card.test.tsx",
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
@@ -246,14 +240,7 @@
         "frontend/src/unit/useSession.test.tsx",
         "frontend/src/unit/useTags.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
-<<<<<<< HEAD
-        "frontend/src/unit/useThreadIssues.test.tsx",
-        "frontend/src/unit/useUndo.test.tsx",
-        "frontend/src/unit/whatsNewPageDeslopify.test.tsx"
-=======
-        "frontend/src/unit/useThreadIssueCreators.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
->>>>>>> origin/main
       ],
       "rules": { "anti-slop/no-module-mocking": "off" }
     }
