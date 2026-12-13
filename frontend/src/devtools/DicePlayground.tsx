@@ -2,18 +2,24 @@ import { useMemo, useState } from 'react'
 import LazyDice3D from '../components/LazyDice3D'
 import Tooltip from '../components/Tooltip'
 import { DICE_LADDER } from '../components/diceLadder'
+import { getWinningDiceFaceArt } from '../components/diceFaceArt'
 import {
   DEFAULT_DICE_RENDER_CONFIG,
   getDiceRenderConfigForSides,
 } from '../components/diceRenderConfig'
+import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../components/diceSpecialFaces'
 import { isDiceSide } from '../components/diceTypes'
 import type {
-  DiceFaceArt,
   DiceRenderConfig,
   DiceRenderGlobalConfig,
   DiceRenderSideConfig,
   DiceSide,
 } from '../components/diceTypes'
+import {
+  buildFixtureFaceArt,
+  type FixtureFaceMode,
+  type FixturePoolMode,
+} from './dicePlaygroundFixtures'
 
 const STORAGE_KEY = 'comic-pile:dice-render-config'
 const FONT_FAMILIES = [
@@ -80,35 +86,6 @@ function cloneConfig(config: DiceRenderConfig): DiceRenderConfig {
 }
 
 type FixturePoolMode = 'full' | 'partial' | 'missing' | 'zero' | 'empty'
-
-function fixtureCoverDataUri(sides: DiceSide, face: number, issueId: number): string {
-  const hue = (face * 47) % 360
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
-    <rect width="400" height="600" fill="hsl(${hue} 68% 42%)"/>
-    <rect x="0" y="100" width="400" height="400" fill="none" stroke="#161c24" stroke-width="18"/>
-    <text x="200" y="150" text-anchor="middle" font-family="sans-serif" font-size="42" font-weight="bold" fill="#ffffff">UP ▲</text>
-    <text x="200" y="235" text-anchor="middle" font-family="sans-serif" font-size="46" font-weight="bold" fill="#ffffff">d${sides} · FACE ${face}</text>
-    <text x="200" y="320" text-anchor="middle" font-family="sans-serif" font-size="56" font-weight="bold" fill="#ffffff">ISSUE #${issueId}</text>
-    <circle cx="200" cy="400" r="48" fill="#161c24" opacity="0.8"/>
-  </svg>`
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-}
-
-function buildFixtureFaceArt(sides: DiceSide, mode: FixturePoolMode): DiceFaceArt[] {
-  if (mode === 'empty') return []
-  const occupied = mode === 'partial' ? Math.ceil(sides / 2) : sides
-  return Array.from({ length: occupied }, (_, index) => {
-    const face = index + 1
-    const issueId = mode === 'zero' && face === 1 ? 0 : 1000 + face
-    return {
-      face,
-      issueId,
-      threadId: 9000 + face,
-      coverUrl: mode === 'missing' && face === 1 ? null : fixtureCoverDataUri(sides, face, issueId),
-      identityLabel: `Fixture issue #${issueId} on face ${face}`,
-    }
-  })
-}
 
 function SliderControl({
   label,
