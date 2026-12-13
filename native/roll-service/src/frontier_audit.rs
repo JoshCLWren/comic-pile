@@ -390,7 +390,7 @@ mod tests {
                         status: "read".into(),
                         issue_number: "360".into(),
                         on_sale_date: None,
-                },
+                    },
                     ReadingIssue {
                         id: 2029,
                         thread_id: 305,
@@ -398,7 +398,7 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "361".into(),
                         on_sale_date: None,
-                },
+                    },
                     ReadingIssue {
                         id: 2101,
                         thread_id: 306,
@@ -406,7 +406,7 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "80".into(),
                         on_sale_date: None,
-                },
+                    },
                     ReadingIssue {
                         id: 2102,
                         thread_id: 306,
@@ -414,7 +414,7 @@ mod tests {
                         status: "unread".into(),
                         issue_number: "1/2".into(),
                         on_sale_date: None,
-                },
+                    },
                 ],
                 stored: vec![
                     StoredThreadEligibility {
@@ -446,7 +446,6 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             ..Default::default()
-            as_of_date: None,
         }
     }
 
@@ -655,7 +654,7 @@ mod tests {
                 status: "unread".into(),
                 issue_number: "1".into(),
                 on_sale_date: None,
-                });
+            });
             inputs.core.issues.push(ReadingIssue {
                 id: target_id,
                 thread_id,
@@ -663,7 +662,7 @@ mod tests {
                 status: "unread".into(),
                 issue_number: "2".into(),
                 on_sale_date: None,
-                });
+            });
             inputs.core.stored.push(StoredThreadEligibility {
                 thread_id,
                 next_issue_id: Some(source_id),

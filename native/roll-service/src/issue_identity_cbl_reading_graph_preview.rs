@@ -124,7 +124,9 @@ pub struct ReadingGraphBlocker {
     pub waiting_on_issue_ids: Vec<i64>,
     pub gate_issue_id: Option<i64>,
     pub explanation: String,
-    release_date: None,
+    /// Exact on-sale day (`YYYY-MM-DD`) when `kind` is `release_date`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -541,6 +543,12 @@ fn series_nodes(
 
 fn blocker_explanation(context: &Context<'_>, gate: &DescribedBlockerGate) -> String {
     let blocker = &gate.blocker;
+    if blocker.kind == "release_date" {
+        return match blocker.release_date.as_deref() {
+            Some(date) => format!("Not released until {date}."),
+            None => "Not released yet.".to_string(),
+        };
+    }
     let label = if blocker.kind == "prerequisite" {
         if blocker.origin.as_deref() == Some("reader") {
             "Reader prerequisite".to_string()
@@ -599,7 +607,7 @@ fn issue_references(
                                 .collect(),
                             gate_issue_id: gate.blocker.gate_issue_id.map(i64::from),
                             explanation: blocker_explanation(context, &gate),
-                                                    release_date: None,
+                            release_date: gate.blocker.release_date.clone(),
                         })
                         .collect()
                 })

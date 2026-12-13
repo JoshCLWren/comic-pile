@@ -206,7 +206,7 @@ pub(crate) fn evaluate(
                     prerequisite_id: Some(prerequisite.prerequisite_id),
                     origin: Some(prerequisite.origin.clone()),
                     provenance: prerequisite.provenance.clone(),
-                                    release_date: None,
+                    release_date: None,
                 });
         }
     }
