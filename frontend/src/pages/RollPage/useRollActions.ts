@@ -330,17 +330,29 @@ export function useRollActions({
   // returning from Rate releases it (#5981).
   const rollGuardRef = useRef(false)
 
-  // One token per activation. The renderer reports the exact token back only
-  // after the commanded face is front-facing; the signal is reused by the Rate
-  // handoff instead of inventing a second settle contract (#6046/#6031).
+  // One token per commanded face. The renderer reports the exact token back
+  // only after the commanded face is front-facing; the signal is reused by the
+  // Rate handoff instead of inventing a second settle contract (#6046/#6031).
   const [spin, setSpin] = useState<DiceSpinCommand | null>(null)
   const spinTokenRef = useRef(0)
   const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pendingSettleRef = useRef<{
+  const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
+
+  /**
+   * The authoritative landing sequence of the in-flight offer (#6791/#6793).
+   * `token` addresses the current step; `stepIndex` walks the commanded faces.
+   * The guard stays held across the entire animation, so a second activation
+   * can never issue another offer or interrupt the sequence.
+   */
+  interface PendingRollSequence {
     token: number
-    face: number
+    steps: RollLandingStep[]
+    stepIndex: number
     response: RollResponse
-  } | null>(null)
+    snapshot: RollFaceSnapshot
+  }
+  const sequenceRef = useRef<PendingRollSequence | null>(null)
 
   function clearSettleTimeout() {
     if (settleTimeoutRef.current) {
@@ -349,14 +361,27 @@ export function useRollActions({
     }
   }
 
+  function clearAnnounceTimeout() {
+    if (announceTimeoutRef.current) {
+      clearTimeout(announceTimeoutRef.current)
+      announceTimeoutRef.current = null
+    }
+  }
+
+  function clearSequence() {
+    sequenceRef.current = null
+    clearSettleTimeout()
+    clearAnnounceTimeout()
+    setLandingAnnouncement(null)
+  }
+
   // A rating view opened by another path (pending recovery, Rate, Roll Again)
-  // supersedes any spin still waiting for a renderer settle. Leaving Rate does
-  // the same: an old offer must never reopen after its view was dismissed.
+  // supersedes any sequence still waiting for a renderer settle. Leaving Rate
+  // does the same: an old offer must never reopen after its view was dismissed.
   useEffect(() => {
-    const pending = pendingSettleRef.current
-    if (pending != null && selectedThreadId != null && selectedThreadId !== pending.response.thread_id) {
-      clearSettleTimeout()
-      pendingSettleRef.current = null
+    const seq = sequenceRef.current
+    if (seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id) {
+      clearSequence()
       setIsRolling(false)
     }
   }, [selectedThreadId, setIsRolling])
@@ -364,8 +389,7 @@ export function useRollActions({
   useEffect(() => {
     if (isRatingView) return
     rollGuardRef.current = false
-    clearSettleTimeout()
-    pendingSettleRef.current = null
+    clearSequence()
     setIsRolling(false)
     // The offer is over once Rate closes (rate, snooze or cancel). Clearing the
     // spin lets the remounted die return to its idle showcase instead of
@@ -373,15 +397,96 @@ export function useRollActions({
     setSpin(null)
   }, [isRatingView, setIsRolling])
 
-  /** Called once by the renderer, and at most once by the fallback clock. */
-  function handleSettled(token: number, face: number) {
-    const pending = pendingSettleRef.current
-    if (pending == null || pending.token !== token) return
-    pendingSettleRef.current = null
+  /** Whether `token` addresses the sequence's final (resolving) step. */
+  function isFinalLanding(token: number): boolean {
+    const seq = sequenceRef.current
+    return seq != null && seq.token === token && seq.stepIndex === seq.steps.length - 1
+  }
+
+  /** Briefly announce an intermediate action landing on the lower third. */
+  function announceLanding(step: RollLandingStep) {
+    if (step.action) {
+      const detailParts = [diceSpecialFaceTargetLabel(step.action), step.reason]
+        .filter((part): part is string => Boolean(part))
+      setLandingAnnouncement({
+        face: step.face,
+        label: diceSpecialFaceLabel(step.action),
+        detail: detailParts.length > 0 ? detailParts.join(', ') : null,
+      })
+    } else {
+      setLandingAnnouncement(null)
+    }
+  }
+
+  /** Command the renderer to settle on `seq.steps[index]`, with its own clock. */
+  function commandStep(seq: PendingRollSequence, index: number) {
+    const step = seq.steps[index]
+    if (!step) return
+    seq.stepIndex = index
+    const token = ++spinTokenRef.current
+    seq.token = token
     clearSettleTimeout()
+    const identity = getRollSettleIdentity(seq.snapshot, step.face)
+    setSpin({
+      face: step.face,
+      // The resolving step carries the offer's final comic identity, so the
+      // Rate handoff signal names the exact revealed comic even when the
+      // resolving face is a ranked action face.
+      issueId: step.isResolving ? (seq.response.issue_id ?? identity.issueId) : identity.issueId,
+      threadId: step.isResolving ? (seq.response.thread_id ?? identity.threadId) : identity.threadId,
+      identityLabel: identity.identityLabel,
+      token,
+    })
+    if (reducedMotion) {
+      // Reduced-motion readers reach the same authoritative sequence without
+      // waiting for decorative frames (#6046).
+      handleSettled(token, step.face)
+    } else {
+      settleTimeoutRef.current = setTimeout(
+        () => handleSettled(token, step.face),
+        ROLL_SETTLE_TIMEOUT_MS,
+      )
+    }
+  }
+
+  /**
+   * Called once per commanded face by the renderer, and at most once per step
+   * by the fallback clock. An intermediate landing is announced and followed
+   * by the next commanded face; only the final (resolving) step reveals the
+   * exact final comic in the rating view.
+   */
+  function handleSettled(token: number, face: number) {
+    const seq = sequenceRef.current
+    if (seq == null || seq.token !== token) return
+    const step = seq.steps[seq.stepIndex]
+    if (step == null) return
+    clearSettleTimeout()
+
+    if (!isFinalLanding(token)) {
+      // Intermediate action landing: hold the face on the lower third, then
+      // animate the next commanded face of the same frozen plan. No extra
+      // offer call, snooze or die step happens here (#6791).
+      setRolledResult(step.face)
+      announceLanding(step)
+      const nextIndex = seq.stepIndex + 1
+      if (reducedMotion) {
+        commandStep(seq, nextIndex)
+        return
+      }
+      announceTimeoutRef.current = setTimeout(() => {
+        announceTimeoutRef.current = null
+        if (sequenceRef.current !== seq) return
+        commandStep(seq, nextIndex)
+      }, ROLL_ACTION_ANNOUNCE_MS)
+      return
+    }
+
+    sequenceRef.current = null
+    clearAnnounceTimeout()
+    setLandingAnnouncement(null)
     setIsRolling(false)
     setRolledResult(face)
-    void enterRatingView(pending.response.thread_id, pending.response.result, pending.response)
+    void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
   function handleRoll() {
