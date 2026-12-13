@@ -361,5 +361,13 @@
       "retired_by_issue": 4337,
       "replacement": "PATCH /api/v2/issues/{issue_id}"
     }
-  ]
+  ],
+  "aip_shapes_baseline": [],
+  "v1_dispositions": {
+    "families": [],
+    "overrides": {},
+    "retired_cross_references": [],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

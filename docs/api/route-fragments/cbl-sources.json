@@ -107,5 +107,31 @@
         "frontend/src/services/api-reading-graph.ts"
       ]
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/cblSources/{source_id}/adoptionPreview",
+      "owning_issue": 6503,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/cblSources/{source_id}:planAdoption",
+      "owning_issue": 6504,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/cblSources/{source_id}:previewReadingGraph",
+      "owning_issue": 6504,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/cblSources:compare",
+      "owning_issue": 6499,
+      "reason": "action-shaped-subpath"
+    }
   ]
 }

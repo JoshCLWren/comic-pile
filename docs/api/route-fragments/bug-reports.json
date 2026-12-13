@@ -27,5 +27,44 @@
         "frontend/src/services/api-bug-reports.ts"
       ]
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/bug-reports/",
+        "owner_issue": 5718,
+        "replacement": "POST /api/v2/bugReports",
+        "rollout_status": "slice-open"
+      },
+      {
+        "prefix": "/api/bug-reports/",
+        "owner_issue": 5718,
+        "replacement": "POST /api/v2/bugReports",
+        "rollout_status": "compatibility-alias-debt"
+      }
+    ],
+    "overrides": {},
+    "retired_cross_references": [
+      {
+        "issue": 5718,
+        "method": "POST",
+        "path": "/api/bug-reports/",
+        "status": "not-live",
+        "disposition": "POST /api/v2/bugReports",
+        "notes": "#5956: retired after the browser moved to the canonical AIP-133 Create (#5954, verified by #5955). The alias is removed from the Rust router and ingress; the canonical create is POST /api/v2/bugReports.",
+        "retired_by_issue": 5956
+      },
+      {
+        "issue": 5718,
+        "method": "POST",
+        "path": "/api/v1/bug-reports/",
+        "status": "not-live",
+        "disposition": "POST /api/v2/bugReports",
+        "notes": "#5956: retired after the browser moved to the canonical AIP-133 Create (#5954, verified by #5955). The alias is removed from the Rust router and ingress; the canonical create is POST /api/v2/bugReports.",
+        "retired_by_issue": 5956
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

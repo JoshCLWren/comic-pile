@@ -66,5 +66,13 @@
       "owning_issue": 4832,
       "exclude_from_inventory": true
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/reading-order-group-memberships",
+      "owning_issue": 4841,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

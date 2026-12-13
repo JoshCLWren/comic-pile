@@ -95,5 +95,44 @@
       "owning_issue": 5958,
       "exclude_from_inventory": true
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [],
+    "overrides": {
+      "PUT /api/v1/threads/{thread_id}": {
+        "owner_issue": 5958,
+        "replacement": "retire-without-replacement",
+        "rollout_status": "pinned-404",
+        "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      },
+      "DELETE /api/v1/threads/{thread_id}": {
+        "owner_issue": 5958,
+        "replacement": "retire-without-replacement",
+        "rollout_status": "pinned-404",
+        "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      }
+    },
+    "retired_cross_references": [
+      {
+        "issue": 5703,
+        "method": "DELETE",
+        "path": "/api/v1/threads/{thread_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "retired_by_issue": 5958,
+        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      },
+      {
+        "issue": 5703,
+        "method": "PUT",
+        "path": "/api/v1/threads/{thread_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "retired_by_issue": 5958,
+        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

@@ -52,5 +52,31 @@
       "status": "target",
       "owning_issue": 4335
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-mode",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v2/reading-mode",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment,put-mutation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-mode/suggestion-dismissals",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-mode/suggestions",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

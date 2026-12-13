@@ -187,5 +187,139 @@
       "status": "target",
       "owning_issue": 6500
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-boundaries",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-graph",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-graph/repairs",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/issue-candidates",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/memberships:check",
+      "owning_issue": 5435,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v2/reading-lists/{list_id}",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v2/reading-lists/{list_id}",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment,put-mutation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/adoption-commits",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/cblCandidates",
+      "owning_issue": 6500,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/export",
+      "owning_issue": 4844,
+      "reason": "action-shaped-subpath,non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/overlap-decisions",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v2/reading-lists/{list_id}/overlap-decisions",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment,put-mutation"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/reader",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-sessions",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-sessions/{session_id}/details",
+      "owning_issue": 4839,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-sessions/{session_id}/snapshots",
+      "owning_issue": 4839,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

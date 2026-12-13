@@ -57,5 +57,29 @@
       ],
       "exclude_from_inventory": true
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/issue-identity/cbl-sources",
+        "owner_issue": 5712,
+        "replacement": "GET /api/v2/cblSources",
+        "rollout_status": "slice-open"
+      }
+    ],
+    "overrides": {},
+    "retired_cross_references": [
+      {
+        "issue": 5714,
+        "method": "POST",
+        "path": "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
+        "status": "not-live",
+        "disposition": "POST /api/v2/cblSources/{source_id}:previewReadingGraph",
+        "notes": "#6506: retired the v1 CBL reading graph preview after the frontend moved to the v2 AIP-136 custom method (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 preview is POST /api/v2/cblSources/{source_id}:previewReadingGraph.",
+        "retired_by_issue": 6506
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

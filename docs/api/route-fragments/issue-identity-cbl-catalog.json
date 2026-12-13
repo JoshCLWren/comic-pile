@@ -34,5 +34,341 @@
       "status": "target",
       "exclude_from_inventory": true
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/issue-identity/reading-lists",
+        "owner_issue": 4844,
+        "replacement": "GET /api/v2/reading-lists/{list_id}/export",
+        "rollout_status": "slice-open"
+      },
+      {
+        "prefix": "/api/v1/issue-identity/cbl/",
+        "owner_issue": 5714,
+        "replacement": "GET /api/v2/cblSources/{source_id}/adoptionPreview | :planAdoption | :previewReadingGraph",
+        "rollout_status": "slice-open",
+        "notes": "AIP-136 stateless previews; durable write stays on the v2 adoption-commit resource."
+      },
+      {
+        "prefix": "/api/v1/continuity-plans/",
+        "owner_issue": 5715,
+        "replacement": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
+        "rollout_status": "slice-open",
+        "notes": "Stateless preview; no server-side projection mutation."
+      }
+    ],
+    "overrides": {
+      "POST /api/v1/issue-identity/cbl-sources/compare": {
+        "owner_issue": 6502,
+        "replacement": "POST /api/v2/cblSources:compare",
+        "rollout_status": "pinned-404",
+        "notes": "#6502: the v1 compare POST is retired; the canonical AIP-136 custom method is POST /api/v2/cblSources:compare (#6499). The explicit 404 tombstone overlaps the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route and must not answer 405. AIP-136 stateless bulk ranking stays owned by #5713, not the #5712 catalog-list family."
+      },
+      "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
+        "owner_issue": 6502,
+        "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+        "rollout_status": "pinned-404",
+        "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
+      }
+    },
+    "retired_cross_references": [
+      {
+        "issue": 4549,
+        "method": "GET",
+        "path": "/api/v1/auth/csrf",
+        "status": "not-live",
+        "disposition": "GET /api/v2/auth/csrf",
+        "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/v1/auth/forgot-password",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/forgot-password",
+        "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/login",
+        "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/v1/auth/logout",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/logout",
+        "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "GET",
+        "path": "/api/v1/auth/me",
+        "status": "not-live",
+        "disposition": "GET /api/v2/auth/me",
+        "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/v1/auth/refresh",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/refresh",
+        "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/v1/auth/register",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/register",
+        "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/v1/auth/reset-password",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/reset-password",
+        "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4835,
+        "method": "GET",
+        "path": "/api/v1/comicvine/series/{comicvine_volume_id}/import-status",
+        "status": "not-live",
+        "disposition": "GET /api/v2/comicvine/series/{comicvine_volume_id}/import-status",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5715,
+        "method": "POST",
+        "path": "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
+        "status": "not-live",
+        "disposition": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/continuity-rules/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "POST",
+        "path": "/api/v1/continuity-rules/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "DELETE",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "PUT",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4836,
+        "method": "GET",
+        "path": "/api/v1/creators",
+        "status": "not-live",
+        "disposition": "GET /api/v2/creators",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4836,
+        "method": "GET",
+        "path": "/api/v1/creators/",
+        "status": "not-live",
+        "disposition": "GET /api/v2/creators",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4836,
+        "method": "GET",
+        "path": "/api/v1/creators/summaries",
+        "status": "not-live",
+        "disposition": "GET /api/v2/creators/summaries",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5276,
+        "method": "GET",
+        "path": "/api/v1/cron/release-sync",
+        "status": "not-live",
+        "disposition": "GET /api/v2/cron/release-sync",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4623,
+        "method": "GET",
+        "path": "/api/v1/issues/{issue_id}/comicvine",
+        "status": "not-live",
+        "disposition": "GET /api/v2/issues/{issue_id}/comicvine",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/metrics",
+        "status": "not-live",
+        "disposition": "retain-infrastructure (bare /api/metrics only)",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5710,
+        "method": "GET",
+        "path": "/api/v1/reading-order-groups/",
+        "status": "not-live",
+        "disposition": "GET|POST|PATCH|DELETE /api/v2/readingOrderGroups[/{group_id}]",
+        "notes": "Collection CRUD and /detail are absent from the live Rust router; memberships, ranges and /order remain with #5711."
+      },
+      {
+        "issue": 5711,
+        "method": "PUT",
+        "path": "/api/v1/reading-order-groups/{group_id}/order",
+        "status": "not-live",
+        "disposition": "v2 membership/range resources",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4849,
+        "method": "PUT",
+        "path": "/api/v1/releases/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4849,
+        "method": "GET",
+        "path": "/api/v1/releases/source",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4849,
+        "method": "GET",
+        "path": "/api/v1/releases/{release_id}",
+        "status": "not-live",
+        "disposition": "GET /api/v2/releases",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4849,
+        "method": "POST",
+        "path": "/api/v1/releases/{release_id}/retract",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4341,
+        "method": "POST",
+        "path": "/api/v1/roll/override",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "Direct v2 issue actions supersede the legacy Roll override; no Rust v1 registration remains."
+      },
+      {
+        "issue": 4343,
+        "method": "GET",
+        "path": "/api/v1/sessions/current/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "Event-derived v2 state supersedes the legacy current-session resource."
+      },
+      {
+        "issue": 5708,
+        "method": "GET",
+        "path": "/api/v1/sessions/{session_id}",
+        "status": "not-live",
+        "disposition": "GET /api/v2/readingSessions | GET /api/v2/readingSessions/{session_id}",
+        "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route."
+      },
+      {
+        "issue": 5713,
+        "method": "POST",
+        "path": "/api/v1/issue-identity/cbl-sources/compare",
+        "status": "not-live",
+        "disposition": "POST /api/v2/cblSources:compare",
+        "notes": "#6502: retired the v1 CBL comparison POST after the frontend moved to the v2 AIP-136 custom method (#6499, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment; the tombstone is required because the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route would otherwise answer 405.",
+        "retired_by_issue": 6502
+      },
+      {
+        "issue": 5713,
+        "method": "GET",
+        "path": "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+        "status": "not-live",
+        "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+        "notes": "#6502: retired the v1 reading-list candidate read after the frontend moved to the v2 AIP-132 collection (#6500, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
+        "retired_by_issue": 6502
+      },
+      {
+        "issue": 5714,
+        "method": "GET",
+        "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
+        "status": "not-live",
+        "disposition": "GET /api/v2/cblSources/{source_id}/adoptionPreview",
+        "notes": "#6506: retired the v1 CBL adoption preview after the frontend moved to the v2 AIP-136 stateless preview (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 preview is GET /api/v2/cblSources/{source_id}/adoptionPreview.",
+        "retired_by_issue": 6506
+      },
+      {
+        "issue": 5714,
+        "method": "POST",
+        "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
+        "status": "not-live",
+        "disposition": "POST /api/v2/cblSources/{source_id}:planAdoption",
+        "notes": "#6506: retired the v1 CBL adoption plan after the frontend moved to the v2 AIP-136 custom method (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 plan is POST /api/v2/cblSources/{source_id}:planAdoption.",
+        "retired_by_issue": 6506
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

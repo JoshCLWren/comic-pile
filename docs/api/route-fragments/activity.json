@@ -19,5 +19,77 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/activity$"
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [],
+    "overrides": {},
+    "retired_cross_references": [
+      {
+        "issue": 4549,
+        "method": "GET",
+        "path": "/api/auth/csrf",
+        "status": "not-live",
+        "disposition": "GET /api/v2/auth/csrf",
+        "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/auth/forgot-password",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/forgot-password",
+        "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/auth/login",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/login",
+        "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/auth/logout",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/logout",
+        "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "GET",
+        "path": "/api/auth/me",
+        "status": "not-live",
+        "disposition": "GET /api/v2/auth/me",
+        "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/auth/refresh",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/refresh",
+        "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/auth/register",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/register",
+        "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
+      },
+      {
+        "issue": 4549,
+        "method": "POST",
+        "path": "/api/auth/reset-password",
+        "status": "not-live",
+        "disposition": "POST /api/v2/auth/reset-password",
+        "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

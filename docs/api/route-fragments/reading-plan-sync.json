@@ -41,5 +41,25 @@
       "src": "^/api/v2/reading-plan-sync/runs$",
       "owning_issue": 4851
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/cron/release-sync",
+      "owning_issue": 5958,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-plan-sync/runs",
+      "owning_issue": 4851,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-plan-sync/status",
+      "owning_issue": 4851,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

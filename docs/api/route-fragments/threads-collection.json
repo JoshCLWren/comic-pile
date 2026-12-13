@@ -101,5 +101,285 @@
       ],
       "comment": "#6684: bounded exact-ID summary batch for the Roll snooze shelf. Returns only id/title/series_cover_image_url for owned threads (max 200 distinct IDs, de-duplicated server-side); unowned or missing IDs are omitted. One set-based statement reusing the threads_maintenance representative-cover rule, replacing the 200-row Queue scan fallback."
     }
-  ]
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/threads:batchGet",
+      "owning_issue": 6684,
+      "reason": "action-shaped-subpath"
+    }
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/threads/{thread_id}/dependency-order-check",
+        "owner_issue": 5709,
+        "replacement": "GET /api/v2/dependencies/blocked",
+        "rollout_status": "slice-open"
+      },
+      {
+        "prefix": "/api/v1/threads",
+        "owner_issue": 4832,
+        "replacement": "GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]",
+        "rollout_status": "slices-5701-5707",
+        "notes": "Thread family umbrella owner; exact overrides above point at the narrow slice. Custom :migrateToIssues/:setCurrentIssue actions belong to #5707."
+      },
+      {
+        "prefix": "/api/threads",
+        "owner_issue": 5701,
+        "replacement": "GET /api/v2/threads/{thread_id}",
+        "rollout_status": "compatibility-alias-debt"
+      }
+    ],
+    "overrides": {
+      "GET /api/v1/threads/{thread_id}": {
+        "owner_issue": 5972,
+        "replacement": "GET /api/v2/threads/{thread_id}",
+        "rollout_status": "pinned-404",
+        "notes": "#5972: the v1 detail read is retired; the explicit 404 tombstone overlaps the still-owned POST action dispatcher and must not answer 405."
+      },
+      "POST /api/v1/threads/{thread_id}:migrateToIssues": {
+        "owner_issue": 5707,
+        "replacement": "POST /api/v2/threads/{thread_id}/issues",
+        "rollout_status": "slice-blocked-on-p0"
+      },
+      "POST /api/v1/threads/{thread_id}:setCurrentIssue": {
+        "owner_issue": 5707,
+        "replacement": "PATCH /api/v2/issues/{issue_id}",
+        "rollout_status": "slice-blocked-on-p0"
+      },
+      "POST /api/v1/threads/groups:batch": {
+        "owner_issue": 5958,
+        "replacement": "retire-without-replacement",
+        "rollout_status": "pinned-404",
+        "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      },
+      "POST /api/v1/threads/check-duplicates": {
+        "owner_issue": 5958,
+        "replacement": "retire-without-replacement",
+        "rollout_status": "pinned-404",
+        "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      },
+      "POST /api/v1/threads/{thread_id}": {
+        "owner_issue": 5707,
+        "replacement": "POST /api/v2/threads/{thread_id}/issues | PATCH /api/v2/issues/{issue_id}",
+        "rollout_status": "slice-open",
+        "notes": "#5958: retained only for the still-open #5707/#5707 custom actions; the closed-owner slices are gone."
+      }
+    },
+    "retired_cross_references": [
+      {
+        "issue": 5702,
+        "method": "POST",
+        "path": "/api/v1/threads/",
+        "status": "not-live",
+        "disposition": "POST /api/v2/threads",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5705,
+        "method": "POST",
+        "path": "/api/v1/threads/check-duplicates",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "retired_by_issue": 5958,
+        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      },
+      {
+        "issue": 5711,
+        "method": "POST",
+        "path": "/api/v1/threads/groups:batch",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "retired_by_issue": 5958,
+        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      },
+      {
+        "issue": 5706,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issues",
+        "status": "not-live",
+        "disposition": "GET|POST /api/v2/threads/{thread_id}/issues",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5706,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/issues",
+        "status": "not-live",
+        "disposition": "GET|POST /api/v2/threads/{thread_id}/issues",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5706,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issues/creators",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/creatorCredits",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5706,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/issues:reorder",
+        "status": "not-live",
+        "disposition": "PUT /api/v2/threads/{thread_id}/issue-order",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issues:validateOrder",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5715,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/reading-orders",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/readingOrders",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4335,
+        "method": "PUT",
+        "path": "/api/v1/threads/{thread_id}/test-backdate",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5934,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/exclude",
+        "status": "not-live",
+        "disposition": "POST /api/v2/queue-exclusions (source omitted)",
+        "notes": "#5934: retired the v1 exclude writer after the frontend moved to the v2 manual exclusion form (#5933); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5934
+      },
+      {
+        "issue": 5934,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/restore",
+        "status": "not-live",
+        "disposition": "POST /api/v2/queue-exclusions/restore",
+        "notes": "#5934: retired the v1 restore writer after the frontend moved to the v2 restore resource (#5933); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5934
+      },
+      {
+        "issue": 5934,
+        "method": "POST",
+        "path": "/api/v1/threads/reactivate",
+        "status": "not-live",
+        "disposition": "POST /api/v2/threads/{thread_id}:reactivate",
+        "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); retained only as an explicit 404 tombstone in the Rust router and ingress because it overlaps a still-owned v1 catch-all.",
+        "retired_by_issue": 5934
+      },
+      {
+        "issue": 5979,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/dependencies",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/dependencies",
+        "notes": "#5979: retired the v1 thread dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5979,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issue-dependencies",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/issueDependencies",
+        "notes": "#5979: retired the v1 thread issue-dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5979,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/eligibility",
+        "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher still owns #5707 actions.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5979,
+        "method": "POST",
+        "path": "/api/v1/threads:getBlockingInfo",
+        "status": "not-live",
+        "disposition": "POST /api/v2/threads:explainEligibility",
+        "notes": "#5979: retired the v1 batch blocking read after the frontend moved to the v2 explainEligibility action (#5976); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5979,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/connected",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/connections",
+        "notes": "#5979: retired the v1 connected-thread read after the frontend moved to the v2 connections resource (#5977); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5972,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}",
+        "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress because the POST action dispatcher still owns the path.",
+        "retired_by_issue": 5972
+      },
+      {
+        "issue": 5972,
+        "method": "GET",
+        "path": "/api/v1/threads/completed/threads",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads?collection=completed",
+        "notes": "#5972: retired the v1 completed-threads collection read after the v2 collection filter landed (#5971); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5972
+      },
+      {
+        "issue": 5972,
+        "method": "GET",
+        "path": "/api/v1/threads/excluded/threads",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads?collection=excluded",
+        "notes": "#5972: retired the v1 excluded-threads collection read after the v2 collection filter landed (#5971); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5972
+      },
+      {
+        "issue": 5972,
+        "method": "GET",
+        "path": "/api/v1/threads/stale",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads?collection=stale&days=<days>",
+        "notes": "#5972: retired the v1 stale-threads read after the v2 stale collection landed (#5971); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5972
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": [
+      {
+        "method": "POST",
+        "path": "/api/v1/threads/{param}:migrateToIssues",
+        "owner_issue": 5707
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/threads/{param}:setCurrentIssue",
+        "owner_issue": 5707
+      }
+    ]
+  }
 }

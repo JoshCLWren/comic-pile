@@ -40,5 +40,37 @@
         "frontend/src/services/api-series-mapping.ts"
       ]
     }
-  ]
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/series-mapping-commits",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    }
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/catalog/series-mappings/preview",
+        "owner_issue": 5716,
+        "replacement": "POST /api/v2/seriesMappings:preview",
+        "rollout_status": "slice-open"
+      }
+    ],
+    "overrides": {},
+    "retired_cross_references": [
+      {
+        "issue": 5716,
+        "method": "POST",
+        "path": "/api/v1/catalog/series-mappings/preview",
+        "status": "not-live",
+        "disposition": "POST /api/v2/seriesMappings:preview",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

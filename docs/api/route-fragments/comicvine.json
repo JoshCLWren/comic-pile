@@ -205,5 +205,25 @@
       "runtime": "native-rust",
       "status": "target"
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/comicvine/resolve",
+      "owning_issue": 4835,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/comicvine/search/series",
+      "owning_issue": 4835,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/comicvine/series/{comicvine_volume_id}/import-status",
+      "owning_issue": 4835,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

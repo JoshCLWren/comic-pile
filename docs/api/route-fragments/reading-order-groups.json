@@ -108,5 +108,37 @@
       "runtime": "native-rust",
       "status": "target"
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-order-groups/{group_id}/issue-ranges",
+      "owning_issue": 4841,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-order-groups/{group_id}/members",
+      "owning_issue": 4841,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
+      "owning_issue": 4841,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-order-groups/{group_id}/reading-plans",
+      "owning_issue": 4841,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-order-groups:resolveMemberships",
+      "owning_issue": 4841,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

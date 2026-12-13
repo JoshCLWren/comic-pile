@@ -41,5 +41,13 @@
         "frontend/src/services/api-dependencies.ts"
       ]
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/threads:explainEligibility",
+      "owning_issue": 5976,
+      "reason": "action-shaped-subpath"
+    }
   ]
 }

@@ -151,5 +151,37 @@
       "status": "target",
       "owning_issue": 4836
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/creators/compare",
+      "owning_issue": 4836,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/creators/team-chemistry",
+      "owning_issue": 4836,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value}",
+      "owning_issue": 4836,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/creators/{creator_key}/metrics/role-stats/{role}",
+      "owning_issue": 4836,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/creators/{creator_key}/metrics/series-stats/{series_key}",
+      "owning_issue": 4836,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

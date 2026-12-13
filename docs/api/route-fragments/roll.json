@@ -88,5 +88,87 @@
       "/api/v1/roll/dismiss-pending",
       "/api/roll/dismiss-pending"
     ]
+  },
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/roll/dice-command",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/roll/die-state",
+      "owning_issue": 4595,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/roll/eligible-issue-ids",
+      "owning_issue": 4595,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/roll/reset",
+      "owning_issue": 4335,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/roll/switch-prerequisite",
+      "owning_issue": 4850,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v2/roll/tagFilters",
+      "owning_issue": 6510,
+      "reason": "put-mutation"
+    }
+  ],
+  "v1_dispositions": {
+    "families": [],
+    "overrides": {},
+    "retired_cross_references": [
+      {
+        "issue": 4340,
+        "method": "POST",
+        "path": "/api/v2/roll/dismiss-pending",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#4340: Cancel clears only the browser-owned pending selection (#6541), and a fresh Roll no longer snoozes the stale stored offer. Absent from the Rust router and the ingress, so the fallback answers 404.",
+        "retired_by_issue": 4340
+      },
+      {
+        "issue": 4299,
+        "method": "GET",
+        "path": "/api/v2/roll/bootstrap",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#4299: the whole-library Roll bootstrap is deleted after #4350 moved the page to GET /api/v2/roll/die-state, GET /api/v2/roll/eligible-issue-ids and POST /api/v2/issues/cards. Absent from the Rust router and the ingress, so the fallback answers 404.",
+        "retired_by_issue": 4299
+      },
+      {
+        "issue": 4595,
+        "method": "GET",
+        "path": "/api/roll/events/{event_id}/recommendation-explanation",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4595,
+        "method": "GET",
+        "path": "/api/v1/roll/events/{event_id}/recommendation-explanation",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
   }
 }

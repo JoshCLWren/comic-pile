@@ -41,5 +41,49 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/queue-exclusion-groups/[0-9]+/restore$"
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/queue-entries/{thread_id}",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v2/queue-entries/{thread_id}",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/queue-exclusion-groups/{group_id}/restore",
+      "owning_issue": 5435,
+      "reason": "action-shaped-subpath,non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/queue-exclusions",
+      "owning_issue": 5435,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/queue-exclusions/restore",
+      "owning_issue": 5435,
+      "reason": "action-shaped-subpath,non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/queue-exclusions/status:check",
+      "owning_issue": 5435,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/queue-orders",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

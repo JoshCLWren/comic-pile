@@ -132,5 +132,25 @@
         "frontend/src/services/api-dependencies.ts"
       ]
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "DELETE",
+      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
+      "owning_issue": 4838,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
+      "owning_issue": 4838,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/dependencies/",
+      "owning_issue": 4684,
+      "reason": "trailing-slash"
+    }
   ]
 }

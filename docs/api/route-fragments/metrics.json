@@ -36,5 +36,20 @@
       "exclude_from_inventory": true,
       "comment": "Retired by #5437 after #5446 removed the Analytics page. The Rust handler is gone and the operation is excluded from the inventory. The ingress rewrite is kept (as for other excluded native operations) so requests reach the native catch-all and get a 404 rather than a Python fallback."
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/metrics",
+        "owner_issue": 4335,
+        "replacement": "retain-infrastructure",
+        "rollout_status": "active-infrastructure",
+        "notes": "Bounded infrastructure route retained by the cutover epic; not a versioned API contract."
+      }
+    ],
+    "overrides": {},
+    "retired_cross_references": [],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

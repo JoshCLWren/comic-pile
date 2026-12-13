@@ -194,5 +194,43 @@
         "frontend/src/services/api-issues.ts"
       ]
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/issue-read-marker-removals",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/issue-read-markers",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v2/issues/{issue_id}/position",
+      "owning_issue": 4335,
+      "reason": "put-mutation"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v2/issues/{issue_id}/read-markers",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/issues/{issue_id}/read-markers",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/issues/{issue_id}/reader-context",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

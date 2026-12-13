@@ -54,5 +54,13 @@
         "frontend/src/services/api-issues.ts"
       ]
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "PUT",
+      "path": "/api/v2/threads/{thread_id}/issue-order",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment,put-mutation"
+    }
   ]
 }

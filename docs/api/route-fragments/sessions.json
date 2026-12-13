@@ -52,5 +52,19 @@
         "frontend/src/services/api-sessions.ts"
       ]
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "families": [],
+    "overrides": {
+      "POST /api/v2/readingSessions": {
+        "owner_issue": 4299,
+        "replacement": "retire-without-replacement",
+        "rollout_status": "pinned-404",
+        "notes": "#4299: session initialization is retired; Roll writes initialize a session themselves (#6497). The explicit 404 tombstone overlaps the still-owned GET /api/v2/readingSessions list and must not answer 405."
+      }
+    },
+    "retired_cross_references": [],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }
