@@ -1,27 +1,23 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
-import type { AxiosAdapter } from 'axios'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentProps } from 'react'
 import type {
-  SeriesMappingCommitRequest,
   SeriesMappingCommitResponse,
   SeriesMappingPreviewResponse,
   SeriesMappingPreviewRow,
 } from '../services/api-series-mapping'
-import api from '../services/api'
-import { queryClient } from '../query/queryClient'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
-import SiblingSeriesMappingOffer from '../components/SiblingSeriesMappingOffer'
 
-const PREVIEW = 'POST /api/v2/seriesMappings:preview'
-const COMMIT = 'POST /api/v2/series-mapping-commits'
-/** The confirmed issues' cards are re-read once the commit lands. */
-const CARDS = 'POST /api/v2/issues/cards'
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let previewAnswer: SeriesMappingPreviewResponse
-let commitBodies: SeriesMappingCommitRequest[]
+const { useSiblingSeriesMappingPreviewMock, useCommitSeriesMappingMock } = vi.hoisted(() => ({
+  useSiblingSeriesMappingPreviewMock: vi.fn(),
+  useCommitSeriesMappingMock: vi.fn(),
+}))
+
+vi.mock('../hooks/useSiblingSeriesMapping', () => ({
+  useSiblingSeriesMappingPreview: useSiblingSeriesMappingPreviewMock,
+  useCommitSeriesMapping: useCommitSeriesMappingMock,
+}))
+
+import SiblingSeriesMappingOffer from '../components/SiblingSeriesMappingOffer'
 
 function previewRow(overrides: Partial<SeriesMappingPreviewRow>): SeriesMappingPreviewRow {
   return {
@@ -95,68 +91,72 @@ const COMMIT_SUCCESS: SeriesMappingCommitResponse = {
   },
 }
 
+function mockPreview(data: SeriesMappingPreviewResponse | undefined, overrides = {}) {
+  useSiblingSeriesMappingPreviewMock.mockReturnValue({
+    data,
+    isPending: false,
+    isError: false,
+    refetch: vi.fn(),
+    reset: vi.fn(),
+    ...overrides,
+  })
+}
+
+function mockCommit(overrides = {}) {
+  useCommitSeriesMappingMock.mockReturnValue({
+    mutate: vi.fn(),
+    isPending: false,
+    isError: false,
+    isSuccess: false,
+    data: null,
+    error: null,
+    reset: vi.fn(),
+    ...overrides,
+  })
+}
+
 function renderOffer(overrides: Partial<ComponentProps<typeof SiblingSeriesMappingOffer>> = {}) {
   render(
-    <QueryClientProvider client={queryClient}>
-      <SiblingSeriesMappingOffer
-        originIssueId={1}
-        provider="comicvine"
-        providerSeriesExternalId="20764"
-        seriesLabel="Saga (2012)"
-        onMapped={vi.fn()}
-        onDismiss={vi.fn()}
-        {...overrides}
-      />
-    </QueryClientProvider>,
+    <SiblingSeriesMappingOffer
+      originIssueId={1}
+      provider="comicvine"
+      providerSeriesExternalId="20764"
+      seriesLabel="Saga (2012)"
+      onMapped={vi.fn()}
+      onDismiss={vi.fn()}
+      {...overrides}
+    />,
   )
 }
 
 beforeEach(() => {
-  queryClient.clear()
-  previewAnswer = previewResponse([ORIGIN_ROW, SIBLING_ROW])
-  commitBodies = []
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [PREVIEW]: () => ({ data: previewAnswer }),
-      [COMMIT]: () => ({ data: COMMIT_SUCCESS }),
-      [CARDS]: () => ({ data: { items: [] } }),
-    },
-  })
-  // SAFETY: the ledger installs an axios adapter on the client it is given.
-  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
-  api.defaults.adapter = config => {
-    if (config.method === 'post' && config.url?.endsWith('/v2/series-mapping-commits')) {
-      // SAFETY: the commit service serializes a SeriesMappingCommitRequest as this body.
-      commitBodies.push(JSON.parse(String(config.data)) as SeriesMappingCommitRequest)
-    }
-    return ledgerAdapter(config)
-  }
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
-  queryClient.clear()
+  vi.clearAllMocks()
+  mockPreview(previewResponse([ORIGIN_ROW, SIBLING_ROW]))
+  mockCommit()
 })
 
 describe('SiblingSeriesMappingOffer explicit selection', () => {
-  it('checks an exact-match row the preview did not pre-select and approves only it', async () => {
+  it('checks an exact-match row the preview did not pre-select and approves only it', () => {
     // A preview may ship an exact match unselected. The reader must still be
     // able to opt it in instead of facing a permanently disabled approval
     // (#6563).
-    previewAnswer = previewResponse([
-      ORIGIN_ROW,
-      previewRow({
-        row_id: 'issue:3',
-        issue_id: 3,
-        issue_number: '3',
-        default_selected: false,
-      }),
-    ])
+    mockPreview(
+      previewResponse([
+        ORIGIN_ROW,
+        previewRow({
+          row_id: 'issue:3',
+          issue_id: 3,
+          issue_number: '3',
+          default_selected: false,
+        }),
+      ]),
+    )
+    const mutate = vi.fn()
+    mockCommit({ mutate })
 
     renderOffer()
 
-    const checkbox = await screen.findByRole('checkbox', { name: /#3/ })
+    const checkbox = screen.getByRole('checkbox', { name: /#3/ })
     expect(checkbox).not.toBeChecked()
     expect(screen.getByTestId('sibling-mapping-approve')).toBeDisabled()
 
@@ -166,7 +166,6 @@ describe('SiblingSeriesMappingOffer explicit selection', () => {
     expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Map 1 issue')
     fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
 
-    await waitFor(() => expect(commitBodies).toHaveLength(1))
-    expect(commitBodies[0].approved_row_ids).toEqual(['issue:3'])
+    expect(mutate.mock.calls[0][0].approved_row_ids).toEqual(['issue:3'])
   })
 })

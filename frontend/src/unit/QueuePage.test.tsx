@@ -6,6 +6,7 @@ import QueuePage from '../pages/QueuePage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import {
   useCreateThread,
+  useDeleteThread,
   useReactivateThread,
   useUpdateThread,
 } from '../hooks/useThread'
@@ -52,6 +53,7 @@ vi.mock('../hooks/useThread', () => ({
   useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useCreateThread: vi.fn(),
   useUpdateThread: vi.fn(),
+  useDeleteThread: vi.fn(),
   useReactivateThread: vi.fn(),
 }))
 
@@ -130,6 +132,7 @@ const mockedUseCreateThread = vi.mocked(useCreateThread) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseUpdateThread = vi.mocked(useUpdateThread) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseDeleteThread = vi.mocked(useDeleteThread) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseReactivateThread = vi.mocked(useReactivateThread) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
@@ -181,6 +184,7 @@ beforeEach(() => {
   })
   mockedUseCreateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  mockedUseDeleteThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseReactivateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseMoveToFront.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseMoveToBack.mockReturnValue({ mutate: vi.fn(), isPending: false })
@@ -323,7 +327,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     await user.click(overflowButtons[0])
     expect(screen.getByRole('menuitem', { name: /edit series/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /snooze/i })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: /delete series/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /delete series/i })).toBeInTheDocument()
   })
 
   it('uses native reroll when the pending comic Snooze action is clicked', async () => {
@@ -747,8 +751,10 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   expect(refetch).toHaveBeenCalledTimes(1)
 })
 
-  it('allows manual reading in blocked threads and offers no Delete Series (#6742)', async () => {
+  it('allows manual reading in blocked threads and reports delete failures', async () => {
   const user = userEvent.setup()
+  const deleteMutation = { mutate: vi.fn().mockRejectedValue(new Error('delete failed')), isPending: false }
+  mockedUseDeleteThread.mockReturnValue(deleteMutation)
   mockedUseQueueThreads.mockReturnValue({ data: [{ id: 1, title: 'Blocked', status: 'active', queue_position: 1, issues_remaining: 2, is_blocked: true, total_issues: null, blocking_reasons: ['Blocked by: Prequel'] }], isPending: false, refetch: vi.fn() })
   mockedUseQueueBlockingInfo.mockReturnValue({ 1: [{ label: 'Blocked by: Prequel' }] })
   const showToast = vi.fn()
@@ -759,8 +765,30 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   expect(readButton).toHaveAttribute('aria-label', 'Read & Rate')
   expect(showToast).not.toHaveBeenCalledWith(expect.stringContaining('Cannot read yet'), 'error')
   await user.click(screen.getByRole('button', { name: /series actions/i }))
-  expect(screen.getByRole('menuitem', { name: /remove from queue/i })).toBeInTheDocument()
-  expect(screen.queryByRole('menuitem', { name: /delete/i })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('menuitem', { name: /delete/i }))
+  expect(screen.getByRole('heading', { name: /delete series/i })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /delete series/i }))
+  await waitFor(() => expect(deleteMutation.mutate).toHaveBeenCalledWith(1))
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('delete failed'))
+  expect(showToast).toHaveBeenCalledWith(expect.stringContaining('delete failed'), 'error')
+})
+
+it('keeps the thread when delete confirmation is cancelled', async () => {
+  const user = userEvent.setup()
+  const remove = vi.fn().mockResolvedValue(undefined)
+  mockedUseDeleteThread.mockReturnValue({ mutate: remove, isPending: false })
+  mockedUseQueueThreads.mockReturnValue({
+    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 4 }],
+    isPending: false,
+    refetch: vi.fn(),
+  })
+  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
+  await user.click(screen.getByRole('button', { name: /series actions/i }))
+  await user.click(screen.getByRole('menuitem', { name: /delete/i }))
+  expect(screen.getByRole('heading', { name: /delete series/i })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /cancel/i }))
+  expect(screen.queryByRole('heading', { name: /delete series/i })).not.toBeInTheDocument()
+  expect(remove).not.toHaveBeenCalled()
 })
 
   it('supports created-date sorting and drag reorder failure feedback', async () => {
@@ -817,9 +845,11 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   const user = userEvent.setup()
   const front = vi.fn().mockResolvedValue(undefined)
   const back = vi.fn().mockResolvedValue(undefined)
+  const remove = vi.fn().mockResolvedValue(undefined)
   const refetch = vi.fn()
   mockedUseMoveToFront.mockReturnValue({ mutate: front, isPending: false })
   mockedUseMoveToBack.mockReturnValue({ mutate: back, isPending: false })
+  mockedUseDeleteThread.mockReturnValue({ mutate: remove, isPending: false })
   mockedUseQueueThreads.mockReturnValue({
     data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 4 }],
     isPending: false,
@@ -833,9 +863,14 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   await user.click(screen.getByRole('menuitem', { name: /move to front/i }))
   await openMenu()
   await user.click(screen.getByRole('menuitem', { name: /move to back/i }))
+  await openMenu()
+  await user.click(screen.getByRole('menuitem', { name: /delete/i }))
+  expect(screen.getByRole('heading', { name: /delete series/i })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /delete series/i }))
 
   expect(front).toHaveBeenCalledWith(1)
   expect(back).toHaveBeenCalledWith(1)
+  await waitFor(() => expect(remove).toHaveBeenCalledWith(1))
 
   await openMenu()
   await user.click(screen.getByRole('menuitem', { name: /reposition/i }))

@@ -1,19 +1,28 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const duplicateMocks = vi.hoisted(() => ({
+  detect: vi.fn(),
+  preview: vi.fn(),
+  apply: vi.fn(),
+  undo: vi.fn(),
+}))
+
+vi.mock('../services/api-issue-duplicate-reconciliation', () => ({
+  issueDuplicateReconciliationApi: {
+    detect: () => duplicateMocks.detect(),
+    preview: () => duplicateMocks.preview(),
+    apply: () => duplicateMocks.apply(),
+    undo: () => duplicateMocks.undo(),
+  },
+}))
 
 import DuplicateReconciliationPage from '../pages/DuplicateReconciliationPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import CoverStackHero from '../components/public/CoverStackHero'
-import api from '../services/api'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import type { DuplicateCandidateGroup, DuplicateIssueEvidence } from '../types'
-
-const DETECT = 'GET /api/v2/issue-duplicate-reconciliation/detect'
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let groups: DuplicateCandidateGroup[]
 
 function duplicateEvidence(overrides: Partial<DuplicateIssueEvidence> = {}): DuplicateIssueEvidence {
   return {
@@ -53,28 +62,17 @@ function duplicateGroup(): DuplicateCandidateGroup {
   }
 }
 
-/** Requests the page sent, as `METHOD path`. */
-const sent = () => ledger.requests().map(request => `${request.method} ${request.path}`)
-
 beforeEach(() => {
-  groups = []
-  ledger = installNetworkLedger(api, {
-    handlers: { [DETECT]: () => ({ data: { groups } }) },
-  })
-})
-
-afterEach(() => {
-  api.defaults.adapter = originalAdapter
+  vi.clearAllMocks()
+  duplicateMocks.detect.mockResolvedValue({ groups: [] })
 })
 
 describe('Night Shift duplicate reconciliation presentation (#6037)', () => {
   it('labels canonical and candidate records with real read marker facts', async () => {
-    groups = [duplicateGroup()]
+    duplicateMocks.detect.mockResolvedValue({ groups: [duplicateGroup()] })
     render(<DuplicateReconciliationPage />)
     await userEvent.click(await screen.findByText('Verified provider identity'))
 
-    expect(sent()).toEqual([DETECT])
-    expect(ledger.unhandled()).toEqual([])
     expect(screen.getByText('Keep · canonical record')).toBeInTheDocument()
     expect(screen.getByText('Candidate duplicate')).toBeInTheDocument()
     expect(screen.getAllByText('Read marker consequences')).toHaveLength(2)
@@ -83,7 +81,7 @@ describe('Night Shift duplicate reconciliation presentation (#6037)', () => {
   })
 
   it('orders the canonical card before the candidate in the stacked layout', async () => {
-    groups = [duplicateGroup()]
+    duplicateMocks.detect.mockResolvedValue({ groups: [duplicateGroup()] })
     render(<DuplicateReconciliationPage />)
     await userEvent.click(await screen.findByText('Verified provider identity'))
 

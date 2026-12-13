@@ -10,14 +10,16 @@ import type {
 import type { IssueEditPreviewResponse } from '../services/api-issues'
 import type { Issue, IssueListResponse } from '../types'
 
-/** A4: a reorder must preview exact before/after rows before queueing. Issue delete is retired (#6742). */
+/** A4: delete and reorder must preview exact before/after rows before queueing. */
 const mockedIssuesApi = {
   list: vi.fn<IssueToggleListApi['list']>(),
   create: vi.fn<IssueToggleListApi['create']>(),
   previewCreate: vi.fn<IssueToggleListApi['previewCreate']>(),
+  previewDelete: vi.fn<NonNullable<IssueToggleListApi['previewDelete']>>(),
   previewReorder: vi.fn<NonNullable<IssueToggleListApi['previewReorder']>>(),
   markRead: vi.fn<IssueToggleListApi['markRead']>(),
   markUnread: vi.fn<IssueToggleListApi['markUnread']>(),
+  delete: vi.fn<IssueToggleListApi['delete']>(),
   reorder: vi.fn<IssueToggleListApi['reorder']>(),
 }
 const mockedDependenciesApi = {
@@ -98,6 +100,13 @@ async function renderList(deferred = true) {
   return ref
 }
 
+async function openDeletePreview() {
+  fireEvent.click(screen.getByTestId('issue-delete-2'))
+  await screen.findByTestId('delete-issue-dialog')
+  fireEvent.click(screen.getByTestId('confirm-delete-issue'))
+  await screen.findByTestId('edit-series-structure-preview-modal')
+}
+
 async function openReorderPreview() {
   fireEvent.click(screen.getByTestId('issue-reorder-toggle'))
   fireEvent.click(screen.getByTestId('issue-move-down-1'))
@@ -109,6 +118,12 @@ beforeEach(() => {
   mockedIssuesApi.list.mockResolvedValue(listResponse)
   mockedIssuesApi.create.mockResolvedValue(listResponse)
   mockedIssuesApi.previewCreate.mockResolvedValue(structureResponse(['129'], ['129', '101']))
+  mockedIssuesApi.previewDelete.mockResolvedValue(
+    structureResponse(
+      ['129', '140', '130'],
+      ['129', '130'],
+    ),
+  )
   mockedIssuesApi.previewReorder.mockResolvedValue(
     structureResponse(
       ['129', '140', '130'],
@@ -118,17 +133,44 @@ beforeEach(() => {
   )
   mockedIssuesApi.markRead.mockResolvedValue()
   mockedIssuesApi.markUnread.mockResolvedValue()
+  mockedIssuesApi.delete.mockResolvedValue()
   mockedIssuesApi.reorder.mockResolvedValue()
   mockedDependenciesApi.listForThread.mockResolvedValue({ thread_id: 99, issues: [] })
   mockedUndo.mockResolvedValue(undefined)
 })
 
-describe('IssueToggleList #4654 reorder structure preview', () => {
-  it('offers no delete control on any issue (#6742)', async () => {
-    await renderList()
+describe('IssueToggleList #4654 delete/reorder structure preview', () => {
+  it('shows human-readable before/after rows and only queues a confirmed delete', async () => {
+    const ref = await renderList()
+    await openDeletePreview()
 
-    expect(screen.queryByTestId(/^issue-delete-/)).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Delete issue/i })).not.toBeInTheDocument()
+    const modal = screen.getByTestId('edit-series-structure-preview-modal')
+    expect(modal).toHaveTextContent('Removing an issue from Synthetic nonnumeric series')
+    expect(screen.getByTestId('structure-preview-before-after')).toHaveTextContent('#140')
+    expect(modal).toHaveTextContent('List: Julix reading order')
+    expect(modal).toHaveTextContent('current unread (Queue/Roll frontier)')
+    expect(mockedIssuesApi.previewDelete).toHaveBeenCalledWith(99, 2)
+    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
+    expect(ref.current?.hasPendingMutations()).toBe(false)
+
+    fireEvent.click(screen.getByTestId('confirm-structure-preview'))
+    expect(screen.queryByTestId('edit-series-structure-preview-modal')).not.toBeInTheDocument()
+    expect(ref.current?.hasPendingMutations()).toBe(true)
+    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
+    await act(async () => {
+      await ref.current?.flush()
+    })
+    expect(mockedIssuesApi.delete).toHaveBeenCalledWith(2)
+  })
+
+  it('cancelling a delete preview leaves the draft untouched', async () => {
+    const ref = await renderList()
+    await openDeletePreview()
+    fireEvent.click(screen.getByTestId('cancel-structure-preview'))
+
+    expect(screen.queryByTestId('edit-series-structure-preview-modal')).not.toBeInTheDocument()
+    expect(ref.current?.hasPendingMutations()).toBe(false)
+    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
   })
 
   it('previews the projected reorder and queues it only on confirmation', async () => {
@@ -177,16 +219,17 @@ describe('IssueToggleList #4654 reorder structure preview', () => {
 
   it('a failed preview reports the reason and does not queue the edit', async () => {
     const ref = await renderList()
-    mockedIssuesApi.previewReorder.mockRejectedValueOnce(new Error('preview exploded'))
-    fireEvent.click(screen.getByTestId('issue-reorder-toggle'))
-    fireEvent.click(screen.getByTestId('issue-move-down-1'))
+    mockedIssuesApi.previewDelete.mockRejectedValueOnce(new Error('preview exploded'))
+    fireEvent.click(screen.getByTestId('issue-delete-1'))
+    await screen.findByTestId('delete-issue-dialog')
+    fireEvent.click(screen.getByTestId('confirm-delete-issue'))
 
     await waitFor(() => {
       expect(screen.getByTestId('issue-action-error')).toHaveTextContent('preview exploded')
     })
     expect(screen.queryByTestId('edit-series-structure-preview-modal')).not.toBeInTheDocument()
     expect(ref.current?.hasPendingMutations()).toBe(false)
-    expect(mockedIssuesApi.reorder).not.toHaveBeenCalled()
+    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
   })
 
   it('a drag that resolves to the same order opens no preview and queues nothing', async () => {
@@ -207,11 +250,12 @@ describe('IssueToggleList #4654 reorder structure preview', () => {
 
   it('keeps the immediate-mode direct path when no Save boundary exists', async () => {
     await renderList(false)
-    fireEvent.click(screen.getByTestId('issue-reorder-toggle'))
-    fireEvent.click(screen.getByTestId('issue-move-down-1'))
+    fireEvent.click(screen.getByTestId('issue-delete-1'))
+    await screen.findByTestId('delete-issue-dialog')
+    fireEvent.click(screen.getByTestId('confirm-delete-issue'))
 
-    await waitFor(() => expect(mockedIssuesApi.reorder).toHaveBeenCalledWith(99, [2, 1, 3]))
-    expect(mockedIssuesApi.previewReorder).not.toHaveBeenCalled()
+    await waitFor(() => expect(mockedIssuesApi.delete).toHaveBeenCalledWith(1))
+    expect(mockedIssuesApi.previewDelete).not.toHaveBeenCalled()
     expect(screen.queryByTestId('edit-series-structure-preview-modal')).not.toBeInTheDocument()
   })
 
@@ -228,6 +272,7 @@ describe('IssueToggleList #4654 reorder structure preview', () => {
           previewCreate: mockedIssuesApi.previewCreate,
           markRead: mockedIssuesApi.markRead,
           markUnread: mockedIssuesApi.markUnread,
+          delete: mockedIssuesApi.delete,
           reorder: mockedIssuesApi.reorder,
         }}
         dependenciesApi={mockedDependenciesApi}
@@ -236,8 +281,9 @@ describe('IssueToggleList #4654 reorder structure preview', () => {
     await waitFor(() => {
       expect(screen.getAllByTestId(/issue-pill-/).length).toBeGreaterThan(0)
     })
-    fireEvent.click(screen.getByTestId('issue-reorder-toggle'))
-    fireEvent.click(screen.getByTestId('issue-move-down-1'))
+    fireEvent.click(screen.getByTestId('issue-delete-1'))
+    await screen.findByTestId('delete-issue-dialog')
+    fireEvent.click(screen.getByTestId('confirm-delete-issue'))
 
     expect(ref.current?.hasPendingMutations()).toBe(true)
     expect(screen.queryByTestId('edit-series-structure-preview-modal')).not.toBeInTheDocument()

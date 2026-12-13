@@ -2,44 +2,35 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import type { AxiosAdapter } from 'axios'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CblComicFinder, CblReadingListFinder } from '../components/CblSourceFinder'
-import api from '../services/api'
 import { issueCardsApi } from '../services/issueCardsApi'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
 import type {
   CBLComicvineOccurrence,
   CBLReadingListCandidatesResponse,
   CBLSourceComparisonMatch,
 } from '../services/api-cbl-sources'
 
-const IDENTITY = '/api/v2/comicvine/issues/5/identity'
-const COMPARE = '/api/v2/cblSources:compare'
-const OCCURRENCES = '/api/v2/cblOccurrences'
-const LIST_CANDIDATES = '/api/v2/reading-lists/9/cblCandidates'
-const originalAdapter = api.defaults.adapter
+const mocks = vi.hoisted(() => ({
+  compare: vi.fn(),
+  findByComicvineIssue: vi.fn(),
+  readingListCandidates: vi.fn(),
+  getIssueIdentity: vi.fn(),
+}))
 
-let ledger: NetworkLedger
-let identityReply: LedgerResponse
-let listCandidatesReply: LedgerResponse
-/** Comic Vine ids each compare request sent. */
-let comparedIds: string[][]
+vi.mock('../services/api-cbl-sources', () => ({
+  cblSourcesApi: {
+    compare: mocks.compare,
+    findByComicvineIssue: mocks.findByComicvineIssue,
+    readingListCandidates: mocks.readingListCandidates,
+  },
+}))
 
-/** Paths requested, without the CSRF bootstrap the real client adds before writes. */
-function requested(path: string): number {
-  return ledger.requests().filter((request) => request.path === path).length
-}
-
-/** The Reading List candidates wire shape names its candidate count `total`. */
-function readingListWire(response: CBLReadingListCandidatesResponse): LedgerResponse {
-  const { candidates_total: total, ...rest } = response
-  return { data: { ...rest, total } }
-}
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: {
+    getIssueIdentity: mocks.getIssueIdentity,
+  },
+}))
 
 const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
@@ -147,16 +138,13 @@ function renderFinder(node: React.ReactNode) {
 beforeEach(() => {
   vi.resetAllMocks()
   fetchCards.mockResolvedValue([])
-  comparedIds = []
-  identityReply = { data: identityResponse([]) }
-  listCandidatesReply = readingListWire(readingListResponse())
-  const compareReply = { data: {
+  mocks.compare.mockResolvedValue({
     comicvine_issue_ids: ['4000-1'],
     input_total: 1,
     candidates_total: 2,
     candidates: [candidate(), candidate({ list_id: 8, list_name: 'New Marvel Order' })],
-  } }
-  const occurrencesReply = { data: {
+  })
+  mocks.findByComicvineIssue.mockResolvedValue({
     comicvine_issue_id: '4000-1',
     occurrences_total: 2,
     lists_total: 2,
@@ -166,34 +154,12 @@ beforeEach(() => {
       occurrence(),
       occurrence({ list_id: 8, list_name: 'New Marvel Order', position: 4 }),
     ],
-  } }
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [`GET ${IDENTITY}`]: () => identityReply,
-      [`POST ${COMPARE}`]: () => compareReply,
-      [`GET ${OCCURRENCES}`]: () => occurrencesReply,
-      [`GET ${LIST_CANDIDATES}`]: () => listCandidatesReply,
-    },
   })
-  // SAFETY: the ledger installs an axios adapter on the client it is given.
-  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
-  api.defaults.adapter = (config) => {
-    if (config.method === 'post' && config.url === '/v2/cblSources:compare') {
-      // SAFETY: the compare client always posts a { comicvine_issue_ids } body.
-      comparedIds.push((JSON.parse(String(config.data)) as { comicvine_issue_ids: string[] }).comicvine_issue_ids)
-    }
-    return ledgerAdapter(config)
-  }
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
 })
 
 describe('CblComicFinder', () => {
   it('shows exact owned issue cover/read/rate/map in source finder without a collapsed-row request', async () => {
-    identityReply = { data: identityResponse(['4000-1']) }
+    mocks.getIssueIdentity.mockResolvedValue(identityResponse(['4000-1']))
     fetchCards.mockResolvedValue([{
       issue_id: 5,
       thread_id: 3,
@@ -233,7 +199,7 @@ describe('CblComicFinder', () => {
 
   it('lists every CBL source that holds the comic’s confirmed Comic Vine issue', async () => {
     const user = userEvent.setup()
-    identityReply = { data: identityResponse(['4000-1']) }
+    mocks.getIssueIdentity.mockResolvedValue(identityResponse(['4000-1']))
 
     renderFinder(
       <CblComicFinder
@@ -250,8 +216,8 @@ describe('CblComicFinder', () => {
       expect(screen.getByTestId('cbl-comic-7')).toBeInTheDocument()
     })
     expect(screen.getByTestId('cbl-comic-8')).toBeInTheDocument()
-    expect(comparedIds).toEqual([['4000-1']])
-    expect(ledger.requests().find((request) => request.path === OCCURRENCES)?.query.filter).toEqual(['comicvine_issue_id:4000-1'])
+    expect(mocks.compare).toHaveBeenCalledWith(['4000-1'])
+    expect(mocks.findByComicvineIssue).toHaveBeenCalledWith('4000-1')
     expect(screen.getByTestId('cbl-comic-occurrences')).toHaveTextContent(
       '2 source positions in 2 source lists hold this exact issue.',
     )
@@ -260,7 +226,7 @@ describe('CblComicFinder', () => {
 
   it('links each candidate to its source detail', async () => {
     const user = userEvent.setup()
-    identityReply = { data: identityResponse(['4000-1']) }
+    mocks.getIssueIdentity.mockResolvedValue(identityResponse(['4000-1']))
 
     renderFinder(
       <CblComicFinder
@@ -280,7 +246,7 @@ describe('CblComicFinder', () => {
 
   it('reports the identity gap instead of claiming that no CBL holds the comic', async () => {
     const user = userEvent.setup()
-    identityReply = { data: identityResponse([]) }
+    mocks.getIssueIdentity.mockResolvedValue(identityResponse([]))
 
     renderFinder(
       <CblComicFinder
@@ -297,7 +263,7 @@ describe('CblComicFinder', () => {
     expect(gap).toHaveTextContent(
       'ComicPile has no confirmed Comic Vine ID for Ultimate Spider-Man #1',
     )
-    expect(requested(COMPARE)).toBe(0)
+    expect(mocks.compare).not.toHaveBeenCalled()
     expect(
       screen.queryByText("No CBL source contains this comic's exact Comic Vine ID."),
     ).not.toBeInTheDocument()
@@ -305,7 +271,7 @@ describe('CblComicFinder', () => {
 
   it('reports conflicting confirmed identities instead of guessing one', async () => {
     const user = userEvent.setup()
-    identityReply = { data: identityResponse(['4000-1', '4000-2']) }
+    mocks.getIssueIdentity.mockResolvedValue(identityResponse(['4000-1', '4000-2']))
 
     renderFinder(
       <CblComicFinder
@@ -321,14 +287,14 @@ describe('CblComicFinder', () => {
     expect(await screen.findByTestId('cbl-comic-identity-conflict')).toHaveTextContent(
       '2 conflicting confirmed Comic Vine IDs',
     )
-    expect(requested(COMPARE)).toBe(0)
+    expect(mocks.compare).not.toHaveBeenCalled()
   })
 })
 
 describe('CblReadingListFinder', () => {
   it('measures coverage from the confirmed comics only', async () => {
     const user = userEvent.setup()
-    listCandidatesReply = readingListWire(readingListResponse())
+    mocks.readingListCandidates.mockResolvedValue(readingListResponse())
 
     renderFinder(
       <CblReadingListFinder
@@ -344,7 +310,7 @@ describe('CblReadingListFinder', () => {
     await waitFor(() => {
       expect(screen.getByTestId('cbl-reading-list-7')).toBeInTheDocument()
     })
-    expect(requested(LIST_CANDIDATES)).toBe(1)
+    expect(mocks.readingListCandidates).toHaveBeenCalledWith(9)
     // One of three entries is confirmed, so coverage is measured against one.
     expect(screen.getByText('Coverage: 1 of 1 comics (100%)')).toBeInTheDocument()
     expect(screen.getByTestId('cbl-reading-list-gap-summary')).toHaveTextContent(
@@ -357,7 +323,7 @@ describe('CblReadingListFinder', () => {
 
   it('shows the identity gaps instead of a no-match message when nothing is confirmed', async () => {
     const user = userEvent.setup()
-    listCandidatesReply = readingListWire(
+    mocks.readingListCandidates.mockResolvedValue(
       readingListResponse({
         input_confirmed_total: 0,
         input_missing_count: 2,
@@ -389,7 +355,7 @@ describe('CblReadingListFinder', () => {
 
   it('links each candidate source to its source detail', async () => {
     const user = userEvent.setup()
-    listCandidatesReply = readingListWire(readingListResponse())
+    mocks.readingListCandidates.mockResolvedValue(readingListResponse())
 
     renderFinder(
       <CblReadingListFinder

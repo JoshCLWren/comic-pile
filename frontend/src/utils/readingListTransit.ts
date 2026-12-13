@@ -35,19 +35,8 @@ export interface TransitNeighborhood {
   selectedIndex: number
   /** Number of stops actually drawn in this window. */
   windowSize: number
-  /**
-   * Number of entries in the input sequence. When the caller omits entries
-   * from the display (e.g. skipped entries), this is the visible length,
-   * never the saved list length.
-   */
+  /** Full saved list length, never shortened by the preview. */
   total: number
-  /**
-   * Saved list length including entries omitted from the input sequence.
-   * Authored positions index into the saved list, so this is the only
-   * coherent denominator for a saved-position range. Defaults to `total`
-   * and never drops below it.
-   */
-  savedTotal: number
   /** True only when the saved list is longer than one bounded window. */
   bounded: boolean
 }
@@ -84,13 +73,8 @@ export function buildTransitNeighborhood(
   selectedIssueId: number | null,
   windowSize = TRANSIT_STOP_WINDOW,
   anchorIssueId: number | null = null,
-  savedTotal?: number,
 ): TransitNeighborhood {
   const total = entries.length
-  // Window math indexes the input sequence, but saved positions index the
-  // saved list; keep both lengths so a range never pairs a saved position
-  // with the visible-entry count as its denominator.
-  const resolvedSavedTotal = Math.max(total, savedTotal ?? total)
   const rawSelectedIndex = entries.findIndex((entry) => entry.issue_id === selectedIssueId)
   const selectedIndex = rawSelectedIndex >= 0 ? rawSelectedIndex : 0
   const anchor = entries.findIndex((entry) => entry.issue_id === anchorIssueId)
@@ -130,7 +114,6 @@ export function buildTransitNeighborhood(
     selectedIndex,
     windowSize: stops.length,
     total,
-    savedTotal: resolvedSavedTotal,
     bounded: total > stops.length,
   }
 }

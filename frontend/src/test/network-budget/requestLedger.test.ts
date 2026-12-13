@@ -34,19 +34,6 @@ describe('network ledger primitives', () => {
     expect(describeRequests(ledger.requests())).toEqual(['GET /api/v1/thing?a=1&z=2 x1'])
   })
 
-  test('answers a JSON null body as null and an omitted body as an empty object', async () => {
-    const client = axios.create({ baseURL: '/api' })
-    installNetworkLedger(client, {
-      handlers: {
-        'GET /api/v2/nothing': () => ({ data: null }),
-        'GET /api/v2/empty': () => ({}),
-      },
-    })
-
-    expect((await client.get('/v2/nothing')).data).toBeNull()
-    expect((await client.get('/v2/empty')).data).toEqual({})
-  })
-
   test('reports concurrent duplicates and unhandled keys', async () => {
     const client = axios.create({ baseURL: '/api' })
     const ledger = installNetworkLedger(client)

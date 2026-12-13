@@ -1,91 +1,19 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { AxiosAdapter } from 'axios'
-import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const auth = vi.hoisted(() => ({ login: vi.fn() }))
+const api = vi.hoisted(() => ({ post: vi.fn() }))
+
+vi.mock('../App', () => ({ useAuth: () => auth }))
+vi.mock('../services/api', () => ({ default: api }))
+
 import HelpPage from '../pages/HelpPage'
 import LoginPage from '../pages/LoginPage'
 import RegisterPage from '../pages/RegisterPage'
-import api from '../services/api'
-import {
-  installNetworkLedger,
-  type LedgerResponse,
-  type NetworkLedger,
-} from '../test/network-budget/requestLedger'
 
-const LOGIN = 'POST /api/v2/auth/login'
-const REGISTER = 'POST /api/v2/auth/register'
-
-const login = vi.fn<AuthContextValue['login']>()
-
-/** A signed-out reader on a public auth page; only `login` is exercised. */
-const signedOut: AuthContextValue = {
-  authState: {
-    status: 'unauthenticated',
-    isLoading: false,
-    user: null,
-    error: null,
-    retryCount: 0,
-    lastRetryAt: null,
-  },
-  isAuthenticated: false,
-  isLoading: false,
-  user: null,
-  login,
-  logout: vi.fn(),
-  revalidateSession: vi.fn(async () => undefined),
-  recoverSession: vi.fn(async () => undefined),
-  retryAuth: vi.fn(async () => undefined),
-  clearAuthError: vi.fn(),
-}
-
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let loginReplies: LedgerResponse[]
-let registerReplies: LedgerResponse[]
-let sent: Array<{ route: string; body: unknown }>
-
-/** The auth writes the pages actually sent, with their JSON bodies. */
-function authWrites(): Array<{ route: string; body: unknown }> {
-  return sent.filter(({ route }) => route === LOGIN || route === REGISTER)
-}
-
-beforeEach(() => {
-  login.mockReset()
-  loginReplies = []
-  registerReplies = []
-  sent = []
-  ledger = installNetworkLedger(api, {
-    handlers: {
-      [LOGIN]: () => loginReplies.shift() ?? { data: { access_token: 'token' } },
-      [REGISTER]: () => registerReplies.shift() ?? { data: { access_token: 'token' } },
-    },
-  })
-  // SAFETY: installNetworkLedger always installs an axios adapter function.
-  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
-  api.defaults.adapter = (config) => {
-    if (config.method === 'post' && (config.url === '/v2/auth/login' || config.url === '/v2/auth/register')) {
-      sent.push({
-        route: config.url === '/v2/auth/login' ? LOGIN : REGISTER,
-        body: JSON.parse(String(config.data)),
-      })
-    }
-    return ledgerAdapter(config)
-  }
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
-})
-
-function renderRoute(ui: ReactElement) {
-  return render(
-    <MemoryRouter>
-      <AuthContext.Provider value={signedOut}>{ui}</AuthContext.Provider>
-    </MemoryRouter>,
-  )
+function renderRoute(ui: React.ReactElement) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>)
 }
 
 describe('HelpPage', () => {
@@ -165,6 +93,11 @@ describe('HelpPage', () => {
 })
 
 describe('LoginPage', () => {
+  beforeEach(() => {
+    auth.login.mockReset()
+    api.post.mockReset()
+  })
+
   it('validates required credentials', () => {
     renderRoute(<LoginPage />)
     fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form')!)
@@ -172,25 +105,27 @@ describe('LoginPage', () => {
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'reader' } })
     fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form')!)
     expect(screen.getByText('Password is required')).toBeInTheDocument()
-    expect(authWrites()).toEqual([])
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   it('submits passwords shorter than six characters instead of blocking sign-in (#3165)', async () => {
     // The API's UserLoginRequest is deliberately not minimum-gated so accounts
     // created before the register minimum (#3103) can still authenticate. The
     // login form must not refuse those passwords client-side.
-    login.mockResolvedValueOnce(undefined)
+    api.post.mockResolvedValueOnce({ access_token: 'token' })
+    auth.login.mockResolvedValueOnce(undefined)
     renderRoute(<LoginPage />)
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'legacy' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'abc' } })
     fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form')!)
     expect(screen.queryByText('Password must be at least 6 characters')).not.toBeInTheDocument()
     await waitFor(() =>
-      expect(authWrites()).toEqual([
-        { route: LOGIN, body: { username: 'legacy', password: 'abc' } },
-      ]),
+      expect(api.post).toHaveBeenCalledWith('/v2/auth/login', {
+        username: 'legacy',
+        password: 'abc',
+      }),
     )
-    await waitFor(() => expect(login).toHaveBeenCalledWith('token'))
+    await waitFor(() => expect(auth.login).toHaveBeenCalledWith('token'))
   })
 
   it('rejects email-shaped usernames without calling the API', () => {
@@ -203,27 +138,31 @@ describe('LoginPage', () => {
     expect(
       screen.getByText('Sign in with your username, not your email.'),
     ).toBeInTheDocument()
-    expect(authWrites()).toEqual([])
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   it('logs in successfully through the canonical v2 endpoint and reports API errors', async () => {
-    login.mockResolvedValueOnce(undefined)
+    api.post.mockResolvedValueOnce({ access_token: 'token' })
+    auth.login.mockResolvedValueOnce(undefined)
     renderRoute(<LoginPage />)
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: ' reader ' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
     fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form')!)
-    await waitFor(() => expect(login).toHaveBeenCalledWith('token'))
-    expect(authWrites()).toEqual([
-      { route: LOGIN, body: { username: 'reader', password: 'password' } },
-    ])
+    await waitFor(() => expect(auth.login).toHaveBeenCalledWith('token'))
+    expect(api.post).toHaveBeenCalledWith('/v2/auth/login', { username: 'reader', password: 'password' })
 
-    loginReplies.push({ status: 500, data: {} })
+    api.post.mockRejectedValueOnce(new Error('network'))
     fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form')!)
     await waitFor(() => expect(screen.getByText('Login failed. Please try again.')).toBeInTheDocument())
   })
 })
 
 describe('RegisterPage', () => {
+  beforeEach(() => {
+    auth.login.mockReset()
+    api.post.mockReset()
+  })
+
   it('validates registration fields', () => {
     renderRoute(<RegisterPage />)
     const form = screen.getByRole('button', { name: 'Create Account' }).closest('form')!
@@ -255,25 +194,25 @@ describe('RegisterPage', () => {
     expect(
       screen.getByText("Username cannot contain an '@' character"),
     ).toBeInTheDocument()
-    expect(authWrites()).toEqual([])
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   it('registers successfully through the canonical v2 endpoint and reports a generic API failure', async () => {
-    login.mockResolvedValueOnce(undefined)
+    api.post.mockResolvedValueOnce({ access_token: 'token' })
+    auth.login.mockResolvedValueOnce(undefined)
     renderRoute(<RegisterPage />)
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'reader' } })
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'reader@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
     fireEvent.submit(screen.getByRole('button', { name: 'Create Account' }).closest('form')!)
-    await waitFor(() => expect(login).toHaveBeenCalledWith('token'))
-    expect(authWrites()).toEqual([
-      {
-        route: REGISTER,
-        body: { username: 'reader', email: 'reader@example.com', password: 'password' },
-      },
-    ])
+    await waitFor(() => expect(auth.login).toHaveBeenCalledWith('token'))
+    expect(api.post).toHaveBeenCalledWith('/v2/auth/register', {
+      username: 'reader',
+      email: 'reader@example.com',
+      password: 'password',
+    })
 
-    registerReplies.push({ status: 500, data: {} })
+    api.post.mockRejectedValueOnce(new Error('network'))
     fireEvent.submit(screen.getByRole('button', { name: 'Create Account' }).closest('form')!)
     await waitFor(() => expect(screen.getByText('Registration failed. Please try again.')).toBeInTheDocument())
   })

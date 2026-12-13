@@ -115,13 +115,7 @@ describe('auxiliary route network budgets', () => {
     // #6497 retired the bootstrap session-initialization POST, so the
     // redirect no longer pays the CSRF fetch that mutating write triggered.
     // The Roll page then mounts its reading-mode launcher, which issues the
-    // one bounded reading-mode read alongside the shared shell read. The tag
-    // filter bar also looks up the reader's own `physical` tag once for the
-    // All / Physical / Digital control (#6776).
-    expect(ownRows).toEqual([
-      ...AUTHENTICATED_SHELL,
-      'GET /api/v2/reading-mode x1',
-      'GET /api/v2/tags?search=physical x1',
-    ])
+    // one bounded reading-mode read alongside the shared shell read.
+    expect(ownRows).toEqual([...AUTHENTICATED_SHELL, 'GET /api/v2/reading-mode x1'])
   })
 })
