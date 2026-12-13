@@ -308,7 +308,7 @@ async fn read_and_offer_align_across_d20_sixteen_ten_full_and_zero_one() {
     let reader = reader_with_series(16).await;
     reader.manual(20).await;
 
-    // d20 with sixteen comics: faces 1-16 direct, 17-20 Roll Again.
+    // d20 with sixteen comics: 1-16 direct, 17 Deep Cut (#6790), 18-20 Roll Again.
     let eligible = reader.eligible(&[]).await;
     assert_eq!(eligible["die"], 20);
     let plan = &eligible["face_plan"];
@@ -322,14 +322,17 @@ async fn read_and_offer_align_across_d20_sixteen_ten_full_and_zero_one() {
         assert_eq!(face["thread_id"], eligible["thread_ids"][index]);
         assert_eq!(face["issue_id"], eligible["issue_ids"][index]);
     }
-    for face in &faces[16..] {
+    assert_eq!(faces[16]["kind"], "deep_cut");
+    let thread_ids = eligible["thread_ids"].as_array().unwrap();
+    assert!(thread_ids.contains(&faces[16]["thread_id"]));
+    for face in &faces[17..] {
         assert_eq!(face["kind"], "roll_again");
         assert!(face.get("thread_id").is_none());
     }
     let offer = reader.offer(&[]).await;
     assert_offer_matches_plan(&offer, plan);
 
-    // d20 with ten comics after six browser snoozes: ten Roll Again faces.
+    // d20 with ten comics after six browser snoozes: one Deep Cut, nine Roll Again.
     reader.reset_dice().await;
     reader.manual(20).await;
     let snoozed = ints(&eligible, "thread_ids")[10..].to_vec();
@@ -337,15 +340,10 @@ async fn read_and_offer_align_across_d20_sixteen_ten_full_and_zero_one() {
     assert_eq!(ten["die"], 20);
     assert_eq!(ten["face_plan"]["comic_count"], 10);
     assert_eq!(ten["face_plan"]["faces"].as_array().unwrap().len(), 20);
-    assert_eq!(
-        ten["face_plan"]["faces"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|face| face["kind"] == "roll_again")
-            .count(),
-        10
-    );
+    let ten_faces = ten["face_plan"]["faces"].as_array().unwrap();
+    let rerolls = ten_faces.iter().filter(|face| face["kind"] == "roll_again");
+    assert_eq!(rerolls.count(), 9);
+    assert_eq!(ten_faces[10]["kind"], "deep_cut");
     let offer = reader.offer(&snoozed).await;
     assert_offer_matches_plan(&offer, &ten["face_plan"]);
 

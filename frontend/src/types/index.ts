@@ -569,6 +569,10 @@ export interface ReaderContextPreviousIssue {
   issue_id: number
   issue_number: string
   rating: number | null
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
 }
 
 /**
@@ -578,6 +582,10 @@ export interface ReaderContextRecentRating {
   issue_id: number
   issue_number: string
   rating: number
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
 }
 
 /**
@@ -617,6 +625,10 @@ export interface ReaderContextLocalIssue {
   status: string
   relation: 'previous' | 'current' | 'next' | 'future'
   rating: number | null
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
   crossover_memberships: ReaderContextCrossoverMembership[]  // exact crossover memberships for this issue
 }
 
