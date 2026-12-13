@@ -86,11 +86,7 @@ beforeEach(() => {
   api.defaults.adapter = (config) => {
     if (config.data !== undefined) {
       // SAFETY: every tag write sends one of the TagWriteBody payloads as JSON.
-      // Axios stringifies objects by default before the adapter runs, but handle
-      // both string and object cases defensively.
-      const raw = config.data
-      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
-      bodies[`${(config.method ?? 'get').toUpperCase()} /api${config.url ?? ''}`] = parsed as TagWriteBody
+      bodies[`${(config.method ?? 'get').toUpperCase()} /api${config.url ?? ''}`] = JSON.parse(String(config.data)) as TagWriteBody
     }
     return ledgerAdapter(config)
   }
