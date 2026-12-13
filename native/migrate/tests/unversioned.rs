@@ -9,8 +9,8 @@
 //! migration that depends on another still needs a later number than its
 //! dependency, which the second half of the test pins down. Each test
 //! creates and drops its own scratch database on the local disposable
-//! server named by `MIGRATE_TEST_DATABASE_URL` (the same safety rule as
-//! `tests/runner.rs`).
+//! server named by `MIGRATE_TEST_DATABASE_URL`, guarded by the shared P0
+//! local-server check in `support/local_server.rs`.
 
 use comicpile_migrate::connect;
 use std::sync::atomic::{AtomicU32, Ordering};
