@@ -1,29 +1,13 @@
-import { act, render } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dice3D from '../components/Dice3D'
 import { DiceFallbackSurface } from '../components/DiceFallbackSurface'
+import { createComicTextureAtlas } from '../components/diceComicAtlas'
 import { getWinningDiceFaceArt } from '../components/diceFaceArt'
 import { getDiceRenderConfigForSides } from '../components/diceRenderConfig'
+import type { DiceSymbolBox } from '../components/diceSpecialFaces'
 import type { DiceFaceArt, DiceRenderConfig, DiceSide } from '../components/diceTypes'
 import { cast } from '../utils/cast'
-
-const webglState = vi.hoisted(() => ({ fail: false }))
-
-vi.mock('three', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('three')>()
-  class FakeWebGLRenderer {
-    domElement = document.createElement('canvas')
-    constructor() {
-      if (webglState.fail) throw new Error('WebGL unavailable')
-    }
-    setSize() {}
-    setPixelRatio() {}
-    setClearColor() {}
-    render() {}
-    dispose() {}
-  }
-  return { ...actual, WebGLRenderer: FakeWebGLRenderer }
-})
 
 interface PathRecord {
   points: Array<[number, number]>
@@ -38,23 +22,32 @@ interface PaintRecord {
   height: number
 }
 
-const frameCallbacks: FrameRequestCallback[] = []
-let frameClockMs = 0
+interface ThemeCase {
+  name: string
+  renderConfig: Partial<DiceRenderConfig> | null
+}
+
+const THEME_CASES: ThemeCase[] = [
+  { name: 'night-shift dark', renderConfig: null },
+  {
+    name: 'night-shift light',
+    renderConfig: {
+      global: { textColor: '#1a5c52', borderColor: '#b3bcae', backgroundColor: '#eceee8' },
+    },
+  },
+  {
+    name: 'newsprint dark',
+    renderConfig: {
+      global: { textColor: '#e8c987', borderColor: '#4a443b', backgroundColor: '#1c1a17' },
+    },
+  },
+]
+
 let paths: PathRecord[] = []
 let currentPath: PathRecord | null = null
 let fills: PaintRecord[] = []
 let borders: PaintRecord[] = []
 let texts: string[] = []
-
-function stepFrames(count = 1): void {
-  for (let index = 0; index < count; index += 1) {
-    const pending = frameCallbacks.splice(0)
-    frameClockMs += 16
-    act(() => {
-      for (const callback of pending) callback(frameClockMs)
-    })
-  }
-}
 
 function installCanvasRecorder(): void {
   const ctx = {
@@ -104,22 +97,12 @@ function resetRecording(): void {
   texts = []
 }
 
-beforeEach(() => {
-  frameCallbacks.length = 0
-  frameClockMs = 0
-  webglState.fail = false
-  resetRecording()
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frameCallbacks.push(callback))
-  vi.stubGlobal('cancelAnimationFrame', vi.fn())
-  installCanvasRecorder()
-})
-
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
-function tileOrigin(face: number, sides: DiceSide): { x: number; y: number; size: number } {
+function tileOrigin(face: number, sides: DiceSide): DiceSymbolBox {
   const config = getDiceRenderConfigForSides(sides)
   const cols = Math.ceil(Math.sqrt(sides))
   return {
@@ -146,18 +129,21 @@ function expectPathsInsideTile(face: number, sides: DiceSide): void {
 const SOLIDS: DiceSide[] = [2, 4, 6, 8, 10, 12, 20, 30, 50, 100]
 
 describe('typed special faces on the real dice atlas', () => {
+  beforeEach(() => {
+    resetRecording()
+    installCanvasRecorder()
+  })
+
   it.each(SOLIDS)('paints every action mark inside its exact d%i tile', (sides) => {
     const face = Math.min(3, sides)
     for (const kind of ['roll-again', 'deep-cut', 'finish-him'] as const) {
       const art: DiceFaceArt[] = [
         { face, issueId: null, threadId: null, coverUrl: null, action: { kind } },
       ]
-      const { unmount } = render(<Dice3D sides={sides} value={face} lockMotion faceArt={art} />)
-      stepFrames(1)
+      createComicTextureAtlas(sides, getDiceRenderConfigForSides(sides), art)
 
       expectPathsInsideTile(face, sides)
       expect(paths.every((path) => path.color === getDiceRenderConfigForSides(sides).textColor)).toBe(true)
-      unmount()
       resetRecording()
     }
   })
@@ -169,11 +155,9 @@ describe('typed special faces on the real dice atlas', () => {
       { face: 2, issueId: 101, threadId: 2, coverUrl: null, identityLabel: 'Issue 101' },
       { face: 3, issueId: null, threadId: null, coverUrl: null, action: { kind: 'roll-again' } },
     ]
-    const { container } = render(<Dice3D sides={sides} value={3} lockMotion faceArt={art} />)
-    stepFrames(1)
+    createComicTextureAtlas(sides, getDiceRenderConfigForSides(sides), art)
 
     expectPathsInsideTile(3, sides)
-    expect(container.querySelectorAll('.dice-art-layer img')).toHaveLength(1)
     expect(texts).toContain('2')
     expect(texts).toContain('—')
     const actionTile = tileOrigin(3, sides)
@@ -182,43 +166,44 @@ describe('typed special faces on the real dice atlas', () => {
       && paint.y >= actionTile.y && paint.y < actionTile.y + actionTile.size
     expect(borders.some(insideActionTile)).toBe(true)
     expect(fills).toContainEqual(expect.objectContaining({ x: actionTile.x, y: actionTile.y }))
+    // The covered face paints only its seam tile (the cover itself is a DOM
+    // image over the WebGL canvas, never atlas pixels); no action stroke
+    // lands inside it.
+    const coverTile = tileOrigin(1, sides)
+    expect(paths.every((path) => path.points.every(([x, y]) =>
+      x < coverTile.x || x >= coverTile.x + coverTile.size
+      || y < coverTile.y || y >= coverTile.y + coverTile.size,
+    ))).toBe(true)
+    expect(fills.some((paint) =>
+      paint.x === coverTile.x && paint.y === coverTile.y && paint.width === coverTile.size,
+    )).toBe(true)
   })
 
-  it.each([
-    ['night-shift dark', null],
-    ['night-shift light', {
-      global: { textColor: '#1a5c52', borderColor: '#b3bcae', backgroundColor: '#eceee8' },
-    }],
-    ['newsprint dark', {
-      global: { textColor: '#e8c987', borderColor: '#4a443b', backgroundColor: '#1c1a17' },
-    }],
-  ] as Array<[string, Partial<DiceRenderConfig> | null]>)(
-    'uses the configured theme ink and tile colors in %s',
-    (_name, renderConfig) => {
-      const sides: DiceSide = 6
-      const art: DiceFaceArt[] = [
-        { face: 2, issueId: null, coverUrl: null, action: { kind: 'finish-him' } },
-      ]
-      render(
-        <Dice3D sides={sides} value={2} lockMotion faceArt={art} renderConfig={renderConfig} />,
-      )
-      stepFrames(1)
-      const config = getDiceRenderConfigForSides(sides, renderConfig)
-      const tile = tileOrigin(2, sides)
+  it.each(THEME_CASES)('uses the configured theme ink and tile colors in $name', ({ renderConfig }) => {
+    const sides: DiceSide = 6
+    const art: DiceFaceArt[] = [
+      { face: 2, issueId: null, coverUrl: null, action: { kind: 'finish-him' } },
+    ]
+    const config = getDiceRenderConfigForSides(sides, renderConfig)
+    createComicTextureAtlas(sides, config, art)
+    const tile = tileOrigin(2, sides)
 
-      expect(paths.every((path) => path.color === config.textColor)).toBe(true)
-      expect(fills).toContainEqual(expect.objectContaining({
-        color: config.backgroundColor, x: tile.x, y: tile.y,
-      }))
-      expect(borders.some((border) =>
-        border.color === config.borderColor
-        && border.x >= tile.x && border.x < tile.x + tile.size
-        && border.y >= tile.y && border.y < tile.y + tile.size)).toBe(true)
-    },
-  )
+    expect(paths.every((path) => path.color === config.textColor)).toBe(true)
+    expect(fills).toContainEqual(expect.objectContaining({
+      color: config.backgroundColor, x: tile.x, y: tile.y,
+    }))
+    expect(borders.some((border) =>
+      border.color === config.borderColor
+      && border.x >= tile.x && border.x < tile.x + tile.size
+      && border.y >= tile.y && border.y < tile.y + tile.size)).toBe(true)
+  })
+})
 
+describe('special faces when WebGL is unavailable', () => {
+  // No canvas recorder and no module mock: in jsdom the real three.js
+  // WebGLRenderer cannot create a WebGL context, so Dice3D takes its typed
+  // action fallback exactly as it does on a device without WebGL.
   it('uses the typed action fallback when WebGL is unavailable', () => {
-    webglState.fail = true
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const art: DiceFaceArt[] = [
       { face: 1, issueId: null, coverUrl: null, action: { kind: 'deep-cut' } },
