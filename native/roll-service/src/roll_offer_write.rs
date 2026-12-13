@@ -83,7 +83,7 @@ pub(crate) async fn existing_offer(
     let row = conn
         .query_opt(
             "SELECT selected_thread_id,die,result,issue_id,issue_number,
-                    NULLIF(context->>'snoozed_thread_id','')::int,context
+                    NULLIF(context->>'snoozed_thread_id','')::int,context::text
              FROM events
              WHERE user_id=$1 AND type='roll'
                AND selected_thread_id IS NOT NULL
@@ -97,7 +97,11 @@ pub(crate) async fn existing_offer(
     match row {
         Some(row) => {
             let result: i32 = row.try_get(2).map_err(db::query_error)?;
-            let context: Value = row.try_get(6).map_err(db::query_error)?;
+            let context_text: String = row.try_get(6).map_err(db::query_error)?;
+            let context: Value = serde_json::from_str(&context_text).map_err(|error| {
+                tracing::error!(%error, "Invalid stored Roll offer context");
+                ApiError::Internal("Roll offer unavailable".to_string())
+            })?;
             Ok(Some(StoredOffer {
                 thread_id: row.try_get(0).map_err(db::query_error)?,
                 die: row.try_get(1).map_err(db::query_error)?,

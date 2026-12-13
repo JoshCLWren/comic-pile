@@ -977,7 +977,8 @@ mod tests {
             .query_one(
                 "SELECT type,user_id,session_id,selected_thread_id,die,result,
                         issue_id,issue_number,context->>'roll_offer_key',
-                        context->>'snoozed_thread_id'
+                        context->>'snoozed_thread_id',context->'face_landings',
+                        context->>'resolving_face',context->>'direct_face'
                  FROM events WHERE id=$1",
                 &[&event_id],
             )
@@ -993,6 +994,9 @@ mod tests {
         assert_eq!(event.get::<_, String>(7), "1");
         assert_eq!(event.get::<_, String>(8), "test-offer-write-001");
         assert_eq!(event.get::<_, String>(9), "9");
+        assert_eq!(event.get::<_, serde_json::Value>(10), json!([6, 2]));
+        assert_eq!(event.get::<_, String>(11), "2");
+        assert_eq!(event.get::<_, String>(12), "2");
 
         let pending = client
             .query_one(
@@ -1012,6 +1016,7 @@ mod tests {
         assert_eq!(stored.die, 8);
         assert_eq!(stored.result, 2);
         assert_eq!(stored.snoozed_thread_id, Some(9));
+        assert_eq!(stored.sequence, sequence);
 
         // Regression from the retired v1 snooze route tests (#283): the offer
         // writes exactly one roll event, for the replacement, never a phantom
