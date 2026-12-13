@@ -944,6 +944,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconcile_pool_drops_threads_that_left_the_owner_queue() {
+        let _admin = crate::test_support::required_test_admin_url();
+        let url = crate::test_support::database_url().await;
+        let (mut client, _db) = seeded(
+            &url,
+            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
+                 INSERT INTO threads
+                     (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (10, 1, 'First', 1, 'active', 1),
+                        (11, 1, 'Second', 1, 'active', 2);"#,
+        )
+        .await;
+        let user = AuthenticatedUser::for_test(1);
+        let tx = client.transaction().await.unwrap();
+        let pool = vec![frontier(10), frontier(11)];
+        let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
+        assert_eq!(ids(&kept), vec![10, 11]);
+        tx.execute("UPDATE threads SET status='completed' WHERE id=11", &[])
+            .await
+            .unwrap();
+        let kept = reconcile_pool(&tx, user, pool).await.unwrap();
+        assert_eq!(ids(&kept), vec![10], "stale composition is reconciled");
+        let other = AuthenticatedUser::for_test(2);
+        assert!(reconcile_pool(&tx, other, vec![frontier(10)])
+            .await
+            .unwrap()
+            .is_empty());
+        let _ = tx.rollback().await;
+    }
+
+    #[tokio::test]
     async fn persist_offer_writes_the_event_and_pending_bridge() {
         let _admin = crate::test_support::required_test_admin_url();
         let url = crate::test_support::database_url().await;
