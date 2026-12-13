@@ -6,7 +6,7 @@ same list and collided textually even though their exemptions were disjoint.
 
 The central list was deleted. Exemptions are now declared as per-test markers
 co-located with the code they apply to and derived at lint time through ruff's
-native mechanisms (inline ``# noqa`` annotations and per-file-ignores CLI
+native mechanisms (inline ruff noqa annotations and per-file-ignores CLI
 overrides), never a central registry.
 
 These tests pin:
