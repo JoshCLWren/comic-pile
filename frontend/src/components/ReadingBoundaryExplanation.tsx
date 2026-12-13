@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 import type { BoundaryEditorTarget, BoundaryIssue, ReadingBoundaryExplanation as Explanation } from '../services/api-reading-boundaries'
 import { readingBoundaryEditorHref } from '../utils/boundaryEditorRoutes'
-import { readingListReferencesFromBoundary } from '../utils/readingListReferences'
+import { readingListReferencesFromBoundary, readingListReferencesFromIssues } from '../utils/readingListReferences'
 import { ReadingListReferenceLinks } from './ReadingListReferenceLinks'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import type { IssueCard } from '../services/issueCardsApi'
@@ -94,6 +94,7 @@ export function ReadingBoundaryExplanation({
   if (!explanation || explanation.state === 'unavailable') return <>{fallback ?? UNAVAILABLE}</>
   const references = readingListReferencesFromBoundary(explanation)
   const blockers = explanation.blockers ?? []
+  const blockerReferences = readingListReferencesFromIssues(blockers.flatMap((blocker) => blocker.waiting_on ?? []))
   const primaryBlocker =
     blockers.find((blocker) => blocker.kind === 'strict_order' && (blocker.waiting_on?.length ?? 0) > 0) ??
     blockers.find((blocker) => (blocker.waiting_on?.length ?? 0) > 0)
@@ -119,7 +120,8 @@ export function ReadingBoundaryExplanation({
   return (
     <div className="min-w-0 space-y-2 break-words text-sm text-[var(--theme-text-muted)]" data-testid="canonical-reading-boundary">
       <p className={`font-semibold ${explanation.state === 'blocked' ? 'text-[var(--theme-warning)]' : 'text-[var(--theme-text-primary)]'}`}>{explanation.summary}</p>
-      <ReadingListReferenceLinks references={references} heading="Reading orders" />
+      <ReadingListReferenceLinks references={references} heading="Reading lists for the next comic" label="Reading lists for the next comic" />
+      <ReadingListReferenceLinks references={blockerReferences} heading="Reading lists for prerequisite comics" label="Reading lists for prerequisite comics" />
       {showNext && explanation.next && (
         <div>
           <p>Next: <IssueLabel issue={explanation.next.issue} /></p>

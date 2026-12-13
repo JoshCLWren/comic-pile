@@ -69,6 +69,26 @@ test.describe('Reading List editor 4233', () => {
     await page.getByRole('button', { name: new RegExp(`${insertTitle} #1`) }).click()
     await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(insertTitle)
 
+    // Collapsed rows are compact enough that five ordinary rows fit the list
+    // viewport at desktop sizes (#6736), once the inserted row's editor
+    // disclosure is closed again.
+    await gammaCard.getByRole('button', { name: /Hide settings for/ }).click()
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1793, height: 832 }]) {
+      await page.setViewportSize(viewport)
+      const entries = orderedList.getByTestId('reading-list-entry')
+      await entries.first().evaluate((element) => element.scrollIntoView({ block: 'start' }))
+      const boxes = await entries.evaluateAll((elements) =>
+        elements.map((element) => {
+          const rect = element.getBoundingClientRect()
+          return { top: rect.top, bottom: rect.bottom, height: rect.height }
+        }),
+      )
+      expect(boxes).toHaveLength(5)
+      expect(boxes[0]!.height).toBeLessThanOrEqual(110)
+      expect(boxes[4]!.bottom).toBeLessThanOrEqual(viewport.height)
+    }
+    await page.setViewportSize({ width: 1280, height: 900 })
+
     const deltaCard = builder.getByTestId('reading-list-entry').filter({ hasText: `RL4233 Delta ${suffix} #1` })
     await deltaCard.getByRole('button', { name: /Show settings for/ }).click()
     await deltaCard.getByLabel(new RegExp(`Move RL4233 Delta ${suffix} #1 to position`)).fill('1')

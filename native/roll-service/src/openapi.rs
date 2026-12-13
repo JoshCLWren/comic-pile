@@ -74,10 +74,10 @@ use utoipa::OpenApi;
         crate::legacy_dependencies::get_documentation,
         crate::legacy_dependencies::update_documentation,
         crate::issue_mutation::create_issues_documentation,
-        crate::issue_mutation::delete_issue_documentation,
         crate::issue_mutation::issue_order_documentation,
         crate::issue_mutation::preview_issue_create_documentation,
         crate::issue_mutation::preview_issue_structure_documentation,
+        crate::issue_on_sale_date::patch_on_sale_date_documentation,
         crate::issue_read::get_issue_documentation,
         crate::issue_read::get_issue_dependencies_documentation,
         crate::issue_read::get_thread_issue_dependencies_documentation,
@@ -257,6 +257,8 @@ use utoipa::OpenApi;
         crate::issue_read::ThreadIssueDependenciesResponse,
         crate::issue_read::ThreadIssueListResponse,
         crate::issue_read::IssueDetailResponse,
+        crate::issue_on_sale_date::IssueOnSaleDateRequest,
+        crate::issue_on_sale_date::IssueOnSaleDateResponse,
         crate::thread_issues::CreatorCredit,
         crate::thread_issues::IssueCreatorsEntry,
         crate::thread_issues::ThreadCreatorCreditsResponse,
@@ -413,7 +415,6 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
-        .merge_from(crate::reading_abandonments::ReadingAbandonmentsApi::openapi())
         // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())

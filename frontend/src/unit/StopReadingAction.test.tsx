@@ -1,115 +1,190 @@
+import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import StopReadingAction from '../components/StopReadingAction'
 import { ComicIssueCard } from '../components/ComicIssueCard'
-import type { ReadingAbandonmentPreview } from '../services/api-reading-abandonments'
+import type { HandlerMap, LedgerResponse, RecordedRequest } from '../test/network-budget/requestLedger'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const mocks = vi.hoisted(() => ({
-  preview: vi.fn(),
-  commit: vi.fn(),
-  restore: vi.fn(),
-  invalidateAfterStopReading: vi.fn(),
-}))
+/**
+ * The real service singletons and axios interceptor pipeline run; only the
+ * terminal transport is replaced by the network request ledger (#2407).
+ * Responses are served by `METHOD /api/path` and assertions read the exact
+ * requests the component sent — no module mocks.
+ */
 
-vi.mock('../services/api-reading-abandonments', () => ({
-  readingAbandonmentsApi: {
-    preview: mocks.preview,
-    commit: mocks.commit,
-    restore: mocks.restore,
-  },
-}))
+const SERIES_STOP_KEY = 'POST /api/v2/queue-exclusions:stopReadingSeries'
+const SERIES_RESUME_KEY = 'POST /api/v2/queue-exclusions:resumeReadingSeries'
+const AUTHORITY_PREVIEW_KEY = 'POST /api/v2/reading-lists/1000018/abandonment-previews'
+const AUTHORITY_COMMIT_KEY = 'POST /api/v2/reading-lists/1000018/abandonments'
+const AUTHORITY_RESTORE_KEY = 'DELETE /api/v2/reading-lists/1000018/abandonments/44'
+const BRANCH_PREVIEW_KEY = 'POST /api/v2/reading-lists/1000008/abandonment-previews'
+const BRANCH_COMMIT_KEY = 'POST /api/v2/reading-lists/1000008/abandonments'
 
-vi.mock('../query/cacheEffects', () => ({
-  invalidateAfterStopReading: (...args: unknown[]) => mocks.invalidateAfterStopReading(...args),
-}))
-
-function bpPreview(overrides: Partial<ReadingAbandonmentPreview> = {}): ReadingAbandonmentPreview {
-  return {
-    mode: 'series',
-    scope_hash: 'hash-bp',
-    already_excluded: false,
-    nothing_to_stop: false,
-    series_count: 1,
-    unread_issue_count: 12,
-    protected_series_count: 0,
-    series: [
-      {
-        thread_id: 3186,
-        title: 'Ultimate Black Panther',
-        scope: 'series',
-        unread_issue_count: 12,
-        protected: false,
-        shared_list_names: [],
-      },
-    ],
-    affected_lists: [{ id: 1000008, name: 'Ultimate Universe', is_source: true, shared_issue_count: 0 }],
-    ...overrides,
-  }
+function ids(start: number, count: number): number[] {
+  return Array.from({ length: count }, (_, index) => start + index)
 }
 
-function authorityPreview(includeProtected: boolean): ReadingAbandonmentPreview {
-  return {
-    mode: 'whole_list',
-    scope_hash: includeProtected ? 'hash-auth-all' : 'hash-auth-protected',
-    already_excluded: false,
-    nothing_to_stop: false,
-    series_count: 18,
-    unread_issue_count: 147,
-    protected_series_count: includeProtected ? 0 : 2,
-    series: [],
-    affected_lists: [
-      { id: 1000018, name: 'The Authority', is_source: true, shared_issue_count: 0 },
-      { id: 77, name: 'Elsewhere', is_source: false, shared_issue_count: 3 },
-    ],
-  }
+const bpStopResponse = {
+  thread_id: 3186,
+  scope: 'volume',
+  collection_exclusion_id: 9,
+  already_stopped: false,
+  affected_thread_ids: [3186],
+  excluded_thread_ids: [3186],
+  abandoned_issue_ids: ids(5001, 12),
+  affected_list_ids: [1000008],
+  newly_skipped_entry_count: 4,
+  bypassed_prerequisite_ids: [],
+}
+
+const bpResumeResponse = {
+  thread_id: 3186,
+  removed_scopes: ['volume'],
+  volume_exclusion_retained: false,
+  restored_thread_ids: [3186],
+  list_skips_preserved: true,
+}
+
+const authorityPreview = {
+  list_id: 1000018,
+  list_name: 'The Authority',
+  mode: 'whole_list',
+  anchor_issue_id: null,
+  scope_hash: 'hash-auth',
+  affected_series_count: 18,
+  unread_issue_count: 147,
+  whole_series_count: 16,
+  issue_scoped_count: 2,
+  protected_series_count: 2,
+  protected_issue_count: 20,
+  affected_personal_lists: [
+    { id: 1000018, name: 'The Authority', is_source: true, shared_issue_count: 0 },
+    { id: 77, name: 'Elsewhere', is_source: false, shared_issue_count: 3 },
+  ],
+}
+
+const authorityCommit = {
+  id: 44,
+  list_id: 1000018,
+  mode: 'whole_list',
+  anchor_issue_id: null,
+  status: 'committed',
+  scope_hash: 'hash-auth',
+  queue_exclusion_group_id: 12,
+  created_at: '2026-12-13T00:00:00Z',
+  restored_at: null,
+  idempotent: false,
+  excluded_thread_ids: ids(2001, 18),
+  excluded_issue_ids: ids(9001, 147),
+  skipped_entry_ids: ids(7001, 127),
+}
+
+const branchPreview = {
+  ...authorityPreview,
+  list_id: 1000008,
+  list_name: 'Ultimate Universe',
+  mode: 'branch',
+  anchor_issue_id: 6013,
+  scope_hash: 'hash-branch',
+  affected_series_count: 3,
+  unread_issue_count: 9,
+  whole_series_count: 3,
+  issue_scoped_count: 0,
+  protected_series_count: 0,
+  protected_issue_count: 0,
+  affected_personal_lists: [
+    { id: 1000008, name: 'Ultimate Universe', is_source: true, shared_issue_count: 0 },
+  ],
+}
+
+const branchCommit = {
+  ...authorityCommit,
+  id: 45,
+  list_id: 1000008,
+  mode: 'branch',
+  anchor_issue_id: 6013,
+  excluded_thread_ids: ids(3001, 3),
+  excluded_issue_ids: ids(9501, 9),
+  skipped_entry_ids: ids(7501, 9),
+}
+
+let transport: ReadingListTransport
+let handlers: HandlerMap
+let resolveHeldCommit: (() => void) | null
+let seriesCommitAttempts: number
+
+function renderWithClient(ui: ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
 }
 
 function renderSeries() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <StopReadingAction intent="series" threadId={3186} title="Ultimate Black Panther" />
-    </QueryClientProvider>,
+  return renderWithClient(
+    <StopReadingAction intent="series" threadId={3186} title="Ultimate Black Panther" />,
   )
 }
 
 function renderWholeList() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <StopReadingAction intent="whole_list" listId={1000018} listName="The Authority" />
-    </QueryClientProvider>,
+  return renderWithClient(
+    <StopReadingAction intent="whole_list" listId={1000018} listName="The Authority" />,
   )
 }
 
+interface ThreadRequestBody {
+  thread_id: number
+}
+
+interface AbandonmentRequestBody {
+  mode: string
+  anchor_issue_id?: number
+  expected_scope_hash?: string
+}
+
+function threadBody(request: RecordedRequest): ThreadRequestBody {
+  return jsonBody<ThreadRequestBody>(request)
+}
+
+function abandonmentBody(request: RecordedRequest): AbandonmentRequestBody {
+  return jsonBody<AbandonmentRequestBody>(request)
+}
+
 beforeEach(() => {
-  vi.clearAllMocks()
-  mocks.preview.mockResolvedValue(bpPreview())
-  mocks.commit.mockResolvedValue({
-    operation_id: 42,
-    already_excluded: false,
-    series_count: 1,
-    unread_issue_count: 12,
-    excluded_thread_ids: [3186],
-    protected_series_count: 0,
-  })
-  mocks.restore.mockResolvedValue({ operation_id: 42, restored_thread_ids: [3186], restored_issue_ids: [] })
-  mocks.invalidateAfterStopReading.mockResolvedValue(undefined)
+  resolveHeldCommit = null
+  seriesCommitAttempts = 0
+  handlers = {
+    [SERIES_STOP_KEY]: () => ({ data: bpStopResponse }),
+    [SERIES_RESUME_KEY]: () => ({ data: bpResumeResponse }),
+    [AUTHORITY_PREVIEW_KEY]: () => ({ data: authorityPreview }),
+    [AUTHORITY_COMMIT_KEY]: () => ({ data: authorityCommit }),
+    [AUTHORITY_RESTORE_KEY]: () => ({ data: { ...authorityCommit, status: 'restored' } }),
+    [BRANCH_PREVIEW_KEY]: () => ({ data: branchPreview }),
+    [BRANCH_COMMIT_KEY]: () => ({ data: branchCommit }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  transport.restore()
 })
 
 describe('StopReadingAction (series)', () => {
-  it('summarizes the server preview compactly and commits exactly once', async () => {
-    let resolveCommit!: (value: unknown) => void
-    mocks.commit.mockImplementationOnce(() => new Promise((resolve) => { resolveCommit = resolve }))
+  it('summarizes the stop compactly and commits exactly once through the canonical operation', async () => {
+    handlers[SERIES_STOP_KEY] = () =>
+      new Promise<LedgerResponse>((resolve) => {
+        resolveHeldCommit = () => resolve({ data: bpStopResponse })
+      })
     const user = userEvent.setup()
     renderSeries()
 
     await user.click(screen.getByRole('button', { name: 'Stop reading Ultimate Black Panther' }))
     const dialog = await screen.findByTestId('stop-reading-dialog')
-    expect(await within(dialog).findByText(/12 unread issues will stop/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Its unread issues will leave your Queue and Roll pool/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Other series and their order stay as they are/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Nothing is marked read/)).toBeInTheDocument()
     // No per-issue dependency dump or scrollable issue list in our content:
@@ -118,27 +193,22 @@ describe('StopReadingAction (series)', () => {
     expect(within(dialog).queryAllByRole('listitem')).toHaveLength(0)
     expect(within(dialog).getByTestId('stop-reading-content').className).not.toContain('overflow-y-auto')
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    // Opening the confirmation alone sends nothing.
+    expect(transport.calls(SERIES_STOP_KEY)).toHaveLength(0)
 
     const confirm = within(dialog).getByTestId('confirm-stop-reading')
     await user.click(confirm)
     await user.click(confirm)
-    await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(1))
-    expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'series',
-      thread_id: 3186,
-      scope_hash: 'hash-bp',
-    }))
+    await waitFor(() => expect(transport.calls(SERIES_STOP_KEY)).toHaveLength(1))
+    expect(threadBody(transport.calls(SERIES_STOP_KEY)[0])).toEqual({ thread_id: 3186 })
 
-    resolveCommit({
-      operation_id: 42, already_excluded: false, series_count: 1,
-      unread_issue_count: 12, excluded_thread_ids: [3186], protected_series_count: 0,
-    })
-    expect(await screen.findByText(/Stopped reading Ultimate Black Panther/)).toBeInTheDocument()
-    await waitFor(() => expect(mocks.invalidateAfterStopReading).toHaveBeenCalled())
+    resolveHeldCommit?.()
+    expect(await screen.findByText(/Stopped reading Ultimate Black Panther\. 12 unread issues left/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Restore' }))
-    await waitFor(() => expect(mocks.restore).toHaveBeenCalledWith(42))
-    expect(await screen.findByText(/Restored\. The stopped series are back/)).toBeInTheDocument()
+    await waitFor(() => expect(transport.calls(SERIES_RESUME_KEY)).toHaveLength(1))
+    expect(threadBody(transport.calls(SERIES_RESUME_KEY)[0])).toEqual({ thread_id: 3186 })
+    expect(await screen.findByText(/Restored\. The series is back in your Queue/)).toBeInTheDocument()
   })
 
   it('sends nothing on cancel', async () => {
@@ -148,127 +218,131 @@ describe('StopReadingAction (series)', () => {
     const dialog = await screen.findByTestId('stop-reading-dialog')
     await user.click(await within(dialog).findByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByTestId('stop-reading-dialog')).not.toBeInTheDocument())
-    expect(mocks.commit).not.toHaveBeenCalled()
+    expect(transport.calls(SERIES_STOP_KEY)).toHaveLength(0)
   })
 
-  it('shows the already-stopped state without a confirm action', async () => {
-    mocks.preview.mockResolvedValue(bpPreview({ nothing_to_stop: true, already_excluded: true, unread_issue_count: 0 }))
+  it('reports the already-stopped state without a restore offer', async () => {
+    handlers[SERIES_STOP_KEY] = () => ({
+      data: { ...bpStopResponse, already_stopped: true, abandoned_issue_ids: [], excluded_thread_ids: [] },
+    })
     const user = userEvent.setup()
     renderSeries()
     await user.click(screen.getByRole('button', { name: 'Stop reading Ultimate Black Panther' }))
     const dialog = await screen.findByTestId('stop-reading-dialog')
-    expect(await within(dialog).findByText(/Already stopped/)).toBeInTheDocument()
-    expect(within(dialog).queryByTestId('confirm-stop-reading')).not.toBeInTheDocument()
+    await user.click(within(dialog).getByTestId('confirm-stop-reading'))
+    expect(await screen.findByText(/Already stopped/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
   })
 
-  it('keeps the dialog and choices on failure, then retries once', async () => {
-    mocks.commit
-      .mockRejectedValueOnce({ response: { data: { detail: 'Scope changed since preview' } } })
-      .mockResolvedValueOnce({
-        operation_id: 43, already_excluded: false, series_count: 1,
-        unread_issue_count: 12, excluded_thread_ids: [3186], protected_series_count: 0,
-      })
+  it('keeps the dialog open on failure, then retries once', async () => {
+    handlers[SERIES_STOP_KEY] = () => {
+      seriesCommitAttempts += 1
+      return seriesCommitAttempts === 1
+        ? { status: 409, data: { detail: 'Scope changed since preview' } }
+        : { data: bpStopResponse }
+    }
     const user = userEvent.setup()
     renderSeries()
     await user.click(screen.getByRole('button', { name: 'Stop reading Ultimate Black Panther' }))
     const dialog = await screen.findByTestId('stop-reading-dialog')
-    await user.click(await within(dialog).findByTestId('confirm-stop-reading'))
+    await user.click(within(dialog).getByTestId('confirm-stop-reading'))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Scope changed/)
     await user.click(within(dialog).getByTestId('confirm-stop-reading'))
-    await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(transport.calls(SERIES_STOP_KEY)).toHaveLength(2))
     expect(await screen.findByText(/Stopped reading Ultimate Black Panther/)).toBeInTheDocument()
   })
 })
 
 describe('StopReadingAction (whole list / branch)', () => {
-  it('summarizes Authority-scale abandonment from the preview counts', async () => {
-    mocks.preview.mockImplementation(async (req: { include_protected_series?: boolean }) =>
-      authorityPreview(req.include_protected_series === true))
+  it('summarizes Authority-scale abandonment from the server preview and restores by operation', async () => {
     const user = userEvent.setup()
     renderWholeList()
 
     await user.click(screen.getByRole('button', { name: 'Abandon remaining list' }))
     const dialog = await screen.findByTestId('stop-reading-dialog')
     expect(await within(dialog).findByText(/18 series · 147 unread issues will stop/)).toBeInTheDocument()
-    expect(within(dialog).getByText(/also in another active list \(Elsewhere\)/)).toBeInTheDocument()
-
-    await user.click(within(dialog).getByLabelText(/Stop shared series everywhere too/))
-    await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'whole_list', list_id: 1000018, include_protected_series: true,
-    })))
-    await waitFor(() => expect(within(dialog).getByTestId('confirm-stop-reading')).toBeEnabled())
-
-    mocks.commit.mockResolvedValueOnce({
-      operation_id: 44, already_excluded: false, series_count: 18,
-      unread_issue_count: 147, excluded_thread_ids: [], protected_series_count: 0,
+    expect(within(dialog).getByText(/also in another active commitment \(Elsewhere\)/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Those stay protected/)).toBeInTheDocument()
+    expect(transport.calls(AUTHORITY_PREVIEW_KEY)).toHaveLength(1)
+    expect(abandonmentBody(transport.calls(AUTHORITY_PREVIEW_KEY)[0])).toEqual({
+      mode: 'whole_list',
     })
+
     await user.click(within(dialog).getByTestId('confirm-stop-reading'))
-    await waitFor(() => expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'whole_list', list_id: 1000018, include_protected_series: true, scope_hash: 'hash-auth-all',
-    })))
+    await waitFor(() => expect(transport.calls(AUTHORITY_COMMIT_KEY)).toHaveLength(1))
+    expect(abandonmentBody(transport.calls(AUTHORITY_COMMIT_KEY)[0])).toEqual({
+      mode: 'whole_list',
+      expected_scope_hash: 'hash-auth',
+    })
+    expect(await screen.findByText(/Abandoned the remaining The Authority\. 18 series and 147 unread issues stopped/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(transport.calls(AUTHORITY_RESTORE_KEY)).toHaveLength(1))
+    expect(await screen.findByText(/Restored\. The abandoned list participation is back/)).toBeInTheDocument()
   })
 
-  it('preserves the shared-choice on commit failure', async () => {
-    mocks.preview.mockImplementation(async (req: { include_protected_series?: boolean }) =>
-      authorityPreview(req.include_protected_series === true))
-    mocks.commit.mockRejectedValueOnce({ response: { data: { detail: 'Boom' } } })
+  it('shows the already-stopped preview without a confirm action', async () => {
+    handlers[AUTHORITY_PREVIEW_KEY] = () => ({
+      data: { ...authorityPreview, unread_issue_count: 0, affected_series_count: 0 },
+    })
     const user = userEvent.setup()
     renderWholeList()
     await user.click(screen.getByRole('button', { name: 'Abandon remaining list' }))
     const dialog = await screen.findByTestId('stop-reading-dialog')
-    const everywhere = await within(dialog).findByLabelText(/Stop shared series everywhere too/)
-    await user.click(everywhere)
-    await waitFor(() => expect(within(dialog).getByTestId('confirm-stop-reading')).toBeEnabled())
-    await user.click(within(dialog).getByTestId('confirm-stop-reading'))
+    expect(await within(dialog).findByText(/Already stopped/)).toBeInTheDocument()
+    expect(within(dialog).queryByTestId('confirm-stop-reading')).not.toBeInTheDocument()
+    expect(transport.calls(AUTHORITY_COMMIT_KEY)).toHaveLength(0)
+  })
+
+  it('preserves the dialog on commit failure', async () => {
+    handlers[AUTHORITY_COMMIT_KEY] = () => ({ status: 409, data: { detail: 'Boom' } })
+    const user = userEvent.setup()
+    renderWholeList()
+    await user.click(screen.getByRole('button', { name: 'Abandon remaining list' }))
+    const dialog = await screen.findByTestId('stop-reading-dialog')
+    await user.click(await within(dialog).findByTestId('confirm-stop-reading'))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Boom/)
-    expect(screen.getByLabelText(/Stop shared series everywhere too/)).toBeChecked()
+    expect(within(dialog).getByText(/147 unread issues will stop/)).toBeInTheDocument()
   })
 
   it('branch abandonment targets the exact anchor issue', async () => {
-    mocks.preview.mockResolvedValue(bpPreview({
-      mode: 'branch', scope_hash: 'hash-branch', series_count: 3, unread_issue_count: 9,
-    }))
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const user = userEvent.setup()
-    render(
-      <QueryClientProvider client={client}>
-        <StopReadingAction
-          intent="branch"
-          listId={1000008}
-          listName="Ultimate Universe"
-          anchorIssueId={6013}
-          anchorLabel="Ultimate Black Panther #13"
-        />
-      </QueryClientProvider>,
+    renderWithClient(
+      <StopReadingAction
+        intent="branch"
+        listId={1000008}
+        listName="Ultimate Universe"
+        anchorIssueId={6013}
+        anchorLabel="Ultimate Black Panther #13"
+      />,
     )
     await user.click(screen.getByRole('button', { name: 'Abandon downstream branch' }))
     const dialog = await screen.findByTestId('stop-reading-dialog')
     expect(await within(dialog).findByText(/from Ultimate Black Panther #13 onward/)).toBeInTheDocument()
     await user.click(within(dialog).getByTestId('confirm-stop-reading'))
-    await waitFor(() => expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'branch', list_id: 1000008, anchor_issue_id: 6013, scope_hash: 'hash-branch',
-    })))
+    await waitFor(() => expect(transport.calls(BRANCH_COMMIT_KEY)).toHaveLength(1))
+    expect(abandonmentBody(transport.calls(BRANCH_COMMIT_KEY)[0])).toEqual({
+      mode: 'branch',
+      anchor_issue_id: 6013,
+      expected_scope_hash: 'hash-branch',
+    })
+    expect(await screen.findByText(/Abandoned the downstream branch in Ultimate Universe\. 9 unread issues stopped/)).toBeInTheDocument()
   })
 })
 
 describe('StopReadingAction on the shared issue card', () => {
   it('exposes Stop reading for the exact series on owned cards only', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const card = {
       issue_id: 75, thread_id: 8, thread_title: 'Cable', issue_number: 'Annual 1',
       status: 'unread' as const, rating: null, mapping_state: 'unmapped', has_confirmed_identity: false,
     }
-    const { unmount } = render(
-      <QueryClientProvider client={client}>
-        <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="Annual 1" status="unread" showMapping={false} />
-      </QueryClientProvider>,
+    const first = renderWithClient(
+      <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="Annual 1" status="unread" showMapping={false} />,
     )
     expect(screen.getByRole('button', { name: 'Stop reading Cable' })).toBeInTheDocument()
-    unmount()
-    render(
-      <QueryClientProvider client={client}>
-        <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="Annual 1" status="unread" showMapping={false} isOwned={false} />
-      </QueryClientProvider>,
+    first.unmount()
+    renderWithClient(
+      <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="Annual 1" status="unread" showMapping={false} isOwned={false} />,
     )
     expect(screen.queryByRole('button', { name: 'Stop reading Cable' })).not.toBeInTheDocument()
   })

@@ -46,9 +46,9 @@
       "rule": "Flag removed/loosened assertions, added timeouts/retries/sleeps, or new skip guards; flaky tests are deleted and redesigned deterministically (owner rule)."
     },
     {
-      "id": "bot-owned-route-outputs",
+      "id": "static-vercel-catch-all",
       "severity": "high",
-      "rule": "PRs must not change vercel.json, docs/api/v2-route-inventory.json, docs/api/route-fragments/vercel-rewrites.json or the AGENTS.md route-burndown marker block."
+      "rule": "vercel.json is a reviewed source config with exactly one API catch-all (/api(?:/.*)? -> /api/native_api.rs) and one Rust build (#6752). Flag any added explicit /api rewrite, method restriction on the catch-all, second Rust function, or change that moves API routes after the filesystem/SPA fallbacks (unknown API paths must reach Rust JSON 404). Route catalogue changes belong in docs/api/route-fragments/*.json plus, for residual operations only, docs/api/route-catalogue-baseline.json; there is no generated inventory to regenerate."
     },
     {
       "id": "no-sql-in-loops",

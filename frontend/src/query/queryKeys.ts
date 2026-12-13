@@ -610,14 +610,14 @@ export const queryKeys = {
     creators: (term: string) => ['search', 'creators', normalizedSearch(term)] as const,
   },
   /**
-   * Server-computed stop-reading previews (#6746). Keyed by the reader intent
-   * and the shared-commitment choice, so flipping that choice re-previews
-   * instead of reusing a stale scope hash.
+   * Server-computed Reading List abandonment previews (#6745 via #6746).
+   * Keyed by the exact list intent (mode and branch anchor), so a different
+   * anchor never reuses another intent's stale scope hash.
    */
   readingAbandonments: {
     all: ['reading-abandonments'] as const,
-    preview: (scope: { mode: string; threadId?: number; listId?: number; anchorIssueId?: number; includeProtectedSeries: boolean }) =>
-      ['reading-abandonments', 'preview', scope.mode, scope.threadId ?? null, scope.listId ?? null, scope.anchorIssueId ?? null, scope.includeProtectedSeries] as const,
+    preview: (scope: { mode: string; listId: number; anchorIssueId?: number }) =>
+      ['reading-abandonments', 'preview', scope.mode, scope.listId, scope.anchorIssueId ?? null] as const,
   },
   issueDuplicateReconciliation: {
     all: ['issue-duplicate-reconciliation'] as const,

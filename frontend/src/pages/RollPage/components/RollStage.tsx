@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
+import { BREAKPOINTS, useMatchMedia } from '../../../utils/responsive'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
 import { computeHeroDieSize } from '../rollStageLayout'
+import { hasShowcaseSpace, SHOWCASE_BANK_WIDTH } from '../rollStageLayout'
 
 interface RollStageProps {
   /** Authoritative ordered pool; never reordered here. */
@@ -16,6 +19,8 @@ interface RollStageProps {
   onThreadClick: (thread: RollPoolThread) => void
   /** Stable control the page restores focus to after a direct read closes. */
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
+  /** Rating composition owns the workspace; the idle wall stays suspended. */
+  isRatingView?: boolean
 }
 
 function candidateLabel(thread: RollPoolThread, face: number, card: IssueCard | undefined): string {
@@ -45,34 +50,52 @@ export function RollStage({
   dieSlot,
   selectedThreadId,
   isRolling,
+  isRatingView = false,
   onThreadClick,
   candidatesTriggerRef,
 }: RollStageProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(0)
+  const [stageBox, setStageBox] = useState({ width: 0, height: 0 })
   const [candidatesOpen, setCandidatesOpen] = useState(false)
+  const isDesktop = useMatchMedia(`(min-width: ${BREAKPOINTS.md}px)`)
+
+  const measure = useCallback(() => {
+    const node = stageRef.current
+    if (node == null) return
+    setStageBox({ width: node.clientWidth, height: node.clientHeight })
+    setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
+  }, [])
 
   useEffect(() => {
+    measure()
     const node = stageRef.current
     if (node == null || typeof ResizeObserver === 'undefined') return
-    const measure = () => setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
-    measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [])
+  }, [measure])
 
   // The stage can settle before the observer reports a size (or never report
   // one in jsdom); measuring on every pool change keeps a real die visible.
   useEffect(() => {
-    const node = stageRef.current
-    if (node == null) return
-    setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
-  }, [pool.length])
+    measure()
+  }, [pool.length, measure])
+
+  // The wall is a desktop idle composition: it never mounts on a phone, and
+  // even on desktop it appears only when the measured stage leaves real spare
+  // space beside the die. It stays mounted (hidden) while rolling or rating so
+  // an explicit pause survives the round trip.
+  const showcaseEligible = isDesktop && hasShowcaseSpace(stageBox.width, stageBox.height, size)
+  const showcaseIdle = !isRolling && !isRatingView
+  const showcaseShown = showcaseEligible && showcaseIdle
 
   // SAFETY: `--roll-hero-size` is a custom CSS property accepted by React's
   // CSSProperties index signature; the value is a bounded pixel string.
-  const stageStyle = { '--roll-hero-size': `${size}px` } as CSSProperties
+  const stageStyle = {
+    '--roll-hero-size': `${size}px`,
+    '--roll-showcase-bank-width': `${SHOWCASE_BANK_WIDTH}px`,
+  } as CSSProperties
 
   return (
     <div className="roll-stage" data-testid="roll-stage" ref={stageRef} style={stageStyle}>
@@ -80,6 +103,14 @@ export function RollStage({
           CSS hides it below `md`; rolling drops it entirely. */}
       {!isRolling && (
         <div className="roll-stage-backdrop" data-testid="roll-stage-backdrop" aria-hidden="true" />
+      )}
+      {isDesktop && (
+        <AmbientCoverGallery
+          variant="wall"
+          enabled={showcaseEligible}
+          suspended={!showcaseIdle}
+          className={showcaseShown ? '' : 'hidden'}
+        />
       )}
       <div className="roll-die-hero">{dieSlot}</div>
       <div className="roll-stage-meta">

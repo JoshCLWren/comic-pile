@@ -2,7 +2,7 @@
 
 > **Status: completed historical deletion record.** No Python application handlers
 > remain. Current runtime/route authority is the native router, generated contracts,
-> and [route inventory](../api/v2-route-inventory.json).
+> and the derived catalogue (`scripts/route_inventory.mjs`).
 <!-- docs-path-check: historical -->
 
 The owner requested removal of the unused Python implementations, their obsolete
@@ -29,11 +29,11 @@ fragments, including method-specific compatibility operations. There is no
 Python forwarding target; `GET /api/v2/reading-boundaries/{thread_id}` resolves to
 native Rust like the other retired registrations.
 
-The bot-owned route inventory contains historical shadowed-handler entries;
-those entries do not imply Python implementations still exist. Use the
-retirement manifest, native router, generated contracts, and route inventory to
-identify the retained operations. Bot-owned ingress artifacts remain under the
-post-merge regeneration workflow.
+Historical shadowed-handler entries in the former route inventory did not
+imply Python implementations still exist. Use the retirement manifest,
+native router, and generated contracts to identify the retained operations.
+Ingress is the reviewed static catch-all in `vercel.json` (#6752); there is
+no post-merge regeneration workflow.
 
 ## Scope of deletion
 

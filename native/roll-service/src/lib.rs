@@ -48,6 +48,7 @@ pub mod issue_identity;
 pub mod issue_identity_adoption_preview;
 pub mod issue_identity_cbl_reading_graph_preview;
 pub mod issue_mutation;
+pub mod issue_on_sale_date;
 pub mod issue_read;
 pub mod issue_read_state;
 pub mod issue_service;
@@ -65,11 +66,9 @@ pub mod queue;
 pub mod queue_exclusions;
 pub mod reader_context;
 pub mod reader_stats;
-pub mod reading_abandonments;
 pub mod reading_blocker_projection;
 pub mod reading_boundary;
 pub mod reading_constraints;
-pub mod reading_cycle_analysis;
 pub mod reading_eligibility;
 pub mod reading_graph;
 pub mod reading_inputs;
@@ -91,6 +90,7 @@ pub mod recommendation_explanation;
 pub mod releases;
 mod request_timeout;
 pub mod roll_exclusions;
+pub mod roll_faces;
 pub mod roll_offer;
 pub mod roll_pool;
 pub mod roll_reset;
@@ -107,8 +107,6 @@ pub mod session_history;
 pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
-/// Test scaffolding shared by unit and integration tests; nothing runs unless called.
-pub mod test_support;
 pub mod thread_eligibility;
 pub mod thread_issues;
 pub mod thread_lifecycle;
@@ -121,6 +119,9 @@ pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
+
+/// Test scaffolding shared by unit and integration tests; nothing runs unless called.
+pub mod test_support;
 use axum::{
     extract::{Request, State},
     http::StatusCode,

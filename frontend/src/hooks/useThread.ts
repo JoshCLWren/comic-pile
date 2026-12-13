@@ -103,21 +103,6 @@ export function useUpdateThread() {
   };
 }
 
-export function useDeleteThread() {
-  const mutation = useMutation({
-    mutationFn: (id: number) => threadsApi.delete(id),
-    onSuccess: async () => {
-      await invalidateAfterQueueMutation(queryClient);
-    },
-  });
-
-  return {
-    mutate: mutation.mutateAsync,
-    isPending: mutation.isPending,
-    isError: mutation.isError,
-  };
-}
-
 /**
  * Removes a series from the active queue without deleting it (#3807).
  *
