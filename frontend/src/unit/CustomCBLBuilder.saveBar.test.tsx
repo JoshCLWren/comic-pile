@@ -114,6 +114,11 @@ describe('Reading List persistent save bar', () => {
     expect(saveButton()).toBeEnabled()
     expect(discardButton()).toBeEnabled()
 
+    // Move to page 2 before saving: the save must not reset the selected page.
+    const navigation = screen.getByLabelText('Reading List navigation')
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Next 30' }))
+    expect(within(navigation).getByRole('button', { name: 'Previous 30' })).toBeEnabled()
+
     // A same-tick double click must still produce exactly one write.
     fireEvent.click(saveButton())
     fireEvent.click(saveButton())
