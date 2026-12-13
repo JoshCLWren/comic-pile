@@ -438,11 +438,9 @@ export default function CustomCBLBuilder({
     saveLockRef.current = true
     saveMutation.mutate({ confirmed, undo: persisted })
   }
-  const discardDraft = () => {
-    if (saveMutation.isPending) return
-    saveMutation.reset(); setMessage(null); setLoadedListId(null)
-  }
+  const discardDraft = () => { if (saveMutation.isPending) return; saveMutation.reset(); setMessage(null); setLoadedListId(null) }
   const refreshLatestList = () => { void detailQuery.refetch().then((result) => { if (result.isSuccess) { saveMutation.reset(); setLoadedListId(null) } }) }
+  const saveBarClearance = saveMutation.error ? 'pb-48 md:pb-44' : 'pb-28 md:pb-24'
   const entryNames = useMemo(() => {
     const names = new Map<number, string>()
     for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
@@ -875,7 +873,7 @@ export default function CustomCBLBuilder({
       </div>
 
       {open && (
-        <div className={`mt-4 space-y-4 border-t border-[var(--theme-border)] pt-4 ${editorReady ? 'pb-28 md:pb-24' : ''}`}>
+        <div className={`mt-4 space-y-4 border-t border-[var(--theme-border)] pt-4 ${editorReady ? saveBarClearance : ''}`}>
           <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
             <input aria-label="New custom CBL name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="New custom CBL name" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
             <button type="submit" disabled={!newName.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">Create</button>

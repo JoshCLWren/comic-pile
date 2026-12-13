@@ -135,6 +135,17 @@ test('page-2 series skip keeps Save changes in viewport and persists one full-dr
   expect(sidebar).not.toBeNull()
   expect(desktopBar!.x).toBeGreaterThanOrEqual(sidebar!.x + sidebar!.width)
 
+  // The clearance at the end of the editor lets the final controls scroll above the bar.
+  await page.evaluate(() => {
+    const root = document.getElementById('root')
+    if (root) root.scrollTop = root.scrollHeight
+  })
+  const lastAction = await page.getByRole('button', { name: 'Delete', exact: true }).boundingBox()
+  const clearanceBar = await bar.boundingBox()
+  expect(lastAction).not.toBeNull()
+  expect(clearanceBar).not.toBeNull()
+  expect(lastAction!.y + lastAction!.height).toBeLessThanOrEqual(clearanceBar!.y + 1)
+
   await save.click()
   await expect(bar.getByTestId('reading-list-save-status')).toHaveText('Saved')
   // Saving does not reset the selected page.
