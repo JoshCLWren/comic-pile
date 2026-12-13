@@ -258,6 +258,7 @@ pub async fn restore_abandonment(
 #[utoipa::path(
     post,
     path = "/api/v2/reading-lists/{list_id}/abandonment-previews",
+    operation_id = "reading_list_abandonment_preview",
     tag = "reading-lists",
     params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
     request_body = AbandonmentRequest,
@@ -270,12 +271,13 @@ pub async fn restore_abandonment(
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn preview_documentation() {}
+pub fn preview_reading_list_abandonment_documentation() {}
 
 /// Documentation-only operation for committing an abandonment.
 #[utoipa::path(
     post,
     path = "/api/v2/reading-lists/{list_id}/abandonments",
+    operation_id = "reading_list_abandonment_commit",
     tag = "reading-lists",
     params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
     request_body = AbandonmentRequest,
@@ -289,12 +291,13 @@ pub fn preview_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn commit_documentation() {}
+pub fn commit_reading_list_abandonment_documentation() {}
 
 /// Documentation-only operation for listing abandonments of one list.
 #[utoipa::path(
     get,
     path = "/api/v2/reading-lists/{list_id}/abandonments",
+    operation_id = "reading_list_abandonments_list",
     tag = "reading-lists",
     params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
     responses(
@@ -305,12 +308,13 @@ pub fn commit_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn list_documentation() {}
+pub fn list_reading_list_abandonments_documentation() {}
 
 /// Documentation-only operation for restoring one abandonment.
 #[utoipa::path(
     delete,
     path = "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+    operation_id = "reading_list_abandonment_restore",
     tag = "reading-lists",
     params(
         ("list_id" = i32, Path, description = "Owned Reading List identifier"),
@@ -324,4 +328,4 @@ pub fn list_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn restore_documentation() {}
+pub fn restore_reading_list_abandonment_documentation() {}

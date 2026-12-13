@@ -363,7 +363,6 @@ impl ApiError {
     pub fn database_unavailable() -> Self {
         Self::DatabaseUnavailable
     }
-
     /// Explicit status + detail for statuses without a dedicated variant.
     pub fn with_status(status: StatusCode, detail: impl Into<String>) -> Self {
         Self::Detail {
