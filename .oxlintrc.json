@@ -231,7 +231,15 @@
         "frontend/src/unit/useThreadIssueCreators.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
-      "rules": { "anti-slop/no-module-mocking": "off" }
+      "rules": { "anti-slop/no-module-mocking": "off" },
+      // These three no longer mock modules. Excluding them from this legacy
+      // override applies the repo-wide "error" rule; the shared burndown list
+      // is reconciled with main separately so every batch PR does not conflict.
+      "excludeFiles": [
+        "frontend/src/unit/AnalyticsRoute.test.tsx",
+        "frontend/src/unit/HistoryPage.timeline.test.tsx",
+        "frontend/src/unit/RollDiceButton.caption.test.tsx"
+      ]
     }
   ]
 }
