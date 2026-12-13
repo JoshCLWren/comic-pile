@@ -10,6 +10,7 @@ import {
   PencilSquareIcon,
 } from '@heroicons/react/24/outline'
 import { ComicIssueReadingCard } from '../../../components/ComicIssueReadingCard'
+import StopReadingAction from '../../../components/StopReadingAction'
 import {
   canSnoozeSeries,
   SNOOZE_REQUIRES_PENDING_SERIES_REASON,
@@ -220,6 +221,14 @@ export function RollCandidateActionsModal({
             <PencilSquareIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>Edit Series</span>
           </button>
+          {/* The exact publishing series, so stopping here never requires the
+              Queue detour the issue exists to remove (#6746). */}
+          <StopReadingAction
+            intent="series"
+            threadId={thread.id}
+            title={thread.title}
+            className={secondaryClass}
+          />
         </section>
       </div>
     </Modal>

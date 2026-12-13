@@ -221,6 +221,33 @@ describe('StopReadingAction (series)', () => {
     expect(transport.calls(SERIES_STOP_KEY)).toHaveLength(0)
   })
 
+  it('drops exactly Ultimate Black Panther #13–24 while other titles remain (#6746)', async () => {
+    // The synthetic Ultimate list: issues #13 onward are the unread tail while
+    // #1–12 are already read, and every other series stays in order.
+    const blackPanther13to24 = Array.from({ length: 12 }, (_, index) => 13 + index)
+    handlers[SERIES_STOP_KEY] = () => ({
+      data: {
+        ...bpStopResponse,
+        affected_thread_ids: [3186],
+        excluded_thread_ids: [3186],
+        abandoned_issue_ids: blackPanther13to24,
+        newly_skipped_entry_count: 12,
+      },
+    })
+    const user = userEvent.setup()
+    renderSeries()
+    await user.click(screen.getByRole('button', { name: 'Stop reading Ultimate Black Panther' }))
+    const dialog = await screen.findByTestId('stop-reading-dialog')
+    await user.click(within(dialog).getByTestId('confirm-stop-reading'))
+    expect(
+      await screen.findByText(
+        /Stopped reading Ultimate Black Panther\. 12 unread issues left your Queue and Roll pool; other series stay in order/,
+      ),
+    ).toBeInTheDocument()
+    // Exact publishing-series identity, never a fuzzy title exclusion.
+    expect(threadBody(transport.calls(SERIES_STOP_KEY)[0])).toEqual({ thread_id: 3186 })
+  })
+
   it('reports the already-stopped state without a restore offer', async () => {
     handlers[SERIES_STOP_KEY] = () => ({
       data: { ...bpStopResponse, already_stopped: true, abandoned_issue_ids: [], excluded_thread_ids: [] },
