@@ -761,6 +761,7 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+                    as_of_date: None,
         };
         assert!(inputs.require_resolved().is_ok());
         inputs.lists.push(ReadingList {

@@ -1216,6 +1216,7 @@ mod tests {
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
+            as_of_date: None,
     }
     #[test]
     fn reading_frontier_uses_live_graph_and_next_unread_not_stale_stored_flags() {
@@ -1491,6 +1492,7 @@ mod tests {
             source.excluded_issue_ids.insert(13);
         }
         source
+            as_of_date: None,
     }
 
     fn reason(source: OptionInputs) -> PoolReason {
@@ -1666,6 +1668,7 @@ mod tests {
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
+            as_of_date: None,
     }
 
     fn muse_inputs() -> OptionInputs {
@@ -1801,6 +1804,7 @@ mod tests {
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
+            as_of_date: None,
     }
 
     #[test]
@@ -1906,6 +1910,7 @@ mod tests {
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
+            as_of_date: None,
     }
 
     #[test]
@@ -2195,6 +2200,7 @@ mod tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+                    as_of_date: None,
         };
 
         // Before BP #19 is read: SM #20 blocked by after_previous on BP #19.

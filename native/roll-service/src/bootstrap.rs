@@ -1182,6 +1182,7 @@ mod recovery_diagnostic_tests {
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
+            as_of_date: None,
     }
 
     fn edge(source: i32, target: i32) -> ConstraintEdge {

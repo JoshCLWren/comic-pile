@@ -353,6 +353,7 @@ mod tests {
             excluded_issue_ids: BTreeSet::new(),
             ..Default::default()
         }
+            as_of_date: None,
     }
 
     #[test]

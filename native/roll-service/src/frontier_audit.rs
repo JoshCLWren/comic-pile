@@ -451,6 +451,7 @@ mod tests {
             excluded_issue_ids: BTreeSet::new(),
             ..Default::default()
         }
+            as_of_date: None,
     }
 
     /// An inert converted edge from the issue: `X-Men #1/2 -> UXM #361`.
