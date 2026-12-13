@@ -23,7 +23,7 @@ import {
   useRollCommittedPool,
   useRollSilentRefreshAt,
 } from '../pages/RollPage/useRollCommittedPool'
-import { invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
+import { invalidateAfterRollDieModeUpdate } from '../query/rollCacheEffects'
 import { queryClient } from '../query/queryClient'
 import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import type { HttpClient } from '../services/httpClient'

@@ -5,7 +5,7 @@ import {
   applyCommittedRollDie,
   applyRecoveredRollOffer,
   invalidateRollResourcesAfterSnooze,
-} from '../query/cacheEffects'
+} from '../query/rollCacheEffects'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import {
   isAmbiguousNetworkFailure,

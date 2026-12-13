@@ -1,7 +1,7 @@
 import { useCallback, useContext, useMemo } from 'react'
 import { AuthContext } from '../../contexts/AuthContext'
 import { queryClient } from '../../query/queryClient'
-import { refetchRollScopedResources } from '../../query/cacheEffects'
+import { refetchRollScopedResources } from '../../query/rollCacheEffects'
 import { useRollPendingSelection, type RollPendingUserId } from '../../state/rollPendingSelection'
 
 /**
