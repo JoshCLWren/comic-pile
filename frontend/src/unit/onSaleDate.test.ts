@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { onSaleDateInputError } from '../utils/onSaleDate'
+import { formatOnSaleDate, onSaleDateInputError } from '../utils/onSaleDate'
 
 describe('onSaleDateInputError', () => {
   it('accepts an empty value as unknown and exact calendar days', () => {
@@ -16,5 +16,21 @@ describe('onSaleDateInputError', () => {
     for (const raw of ['2026-02-30', '2026-13-01', '2025-02-29']) {
       expect(onSaleDateInputError(raw)).toMatch(/does not exist/)
     }
+  })
+})
+
+describe('formatOnSaleDate', () => {
+  it('renders an exact day without a timezone shift', () => {
+    expect(formatOnSaleDate('2026-12-16')).toBe('Dec 16')
+    expect(formatOnSaleDate('2026-01-01')).toBe('Jan 1')
+    expect(formatOnSaleDate('2024-02-29')).toBe('Feb 29')
+  })
+
+  it('leaves unknown or malformed values alone instead of inventing a day', () => {
+    expect(formatOnSaleDate(null)).toBe('')
+    expect(formatOnSaleDate(undefined)).toBe('')
+    expect(formatOnSaleDate('')).toBe('')
+    expect(formatOnSaleDate('2026-12')).toBe('2026-12')
+    expect(formatOnSaleDate('2026-13-40')).toBe('2026-13-40')
   })
 })
