@@ -40,11 +40,6 @@ export interface RecordedRequest {
   authenticated: boolean
   /** Caller-provided label for the UI action being measured. */
   action: string
-  /**
-   * Request body exactly as it reached the transport. Axios has already
-   * serialized a JSON payload to text here; absent for bodiless requests.
-   */
-  body?: string
 }
 
 /** Response a handler supplies for a recorded request. */
@@ -60,12 +55,8 @@ export interface LedgerResponse {
  * Returning `undefined` means the request is unhandled; it is still recorded
  * and answered with the ledger's default response so a missing stub is visible
  * as an explicit `unhandled()` assertion rather than a silent network call.
- * A handler may return a promise to hold the request in flight until a test
- * settles it.
  */
-export type LedgerHandler = (
-  request: RecordedRequest,
-) => LedgerResponse | undefined | Promise<LedgerResponse | undefined>
+export type LedgerHandler = (request: RecordedRequest) => LedgerResponse | undefined
 
 /** Options for {@link installNetworkLedger}. */
 export interface NetworkLedgerOptions {
