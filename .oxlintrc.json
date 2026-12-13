@@ -60,8 +60,8 @@
   // entries. When this list is empty, delete the whole overrides block.
   // Verified 2026-12-12: a listed file passes lint:anti-slop and an
   // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
-  // Remaining inventory: 732 vi.mock( call sites across 151 files (git grep -l/-o
-  // "vi.mock(" -- frontend/src). 155 entries are listed below; one of them outlived
+  // Remaining inventory: 721 vi.mock( call sites across 143 files (git grep -l/-o
+  // "vi.mock(" -- frontend/src). 147 entries are listed below; one of them outlived
   // the file it exempted.
   "overrides": [
     {
@@ -100,7 +100,6 @@
         "frontend/src/unit/DirectReadIssuePanel.readingDetails.test.tsx",
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
-        "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.test.tsx",
         "frontend/src/unit/Navigation.collapse.test.tsx",
@@ -190,13 +189,11 @@
         "frontend/src/unit/ThreadDetailView.test.tsx",
         "frontend/src/unit/YourContextPillar.test.tsx",
         "frontend/src/unit/auth-bootstrap-retry-budget.test.tsx",
-        "frontend/src/unit/auth-chrome-copy.test.tsx",
         "frontend/src/unit/auth-provider-recovery.test.tsx",
         "frontend/src/unit/breadcrumbs.threadDetail.test.tsx",
         "frontend/src/unit/creatorViewsDeslopify.test.tsx",
         "frontend/src/unit/diceRigidRegistration.test.tsx",
         "frontend/src/unit/hook-coverage.test.tsx",
-        "frontend/src/unit/login-email-validation.test.tsx",
         "frontend/src/unit/nightShiftSurfaces.test.tsx",
         "frontend/src/unit/potential-duplicates.test.tsx",
         "frontend/src/unit/reader-context.test.tsx",
@@ -205,7 +202,6 @@
         "frontend/src/unit/readingListsCrossTabSync.test.tsx",
         "frontend/src/unit/readingMode.service.test.ts",
         "frontend/src/unit/readingPlansCrossTabSync.test.tsx",
-        "frontend/src/unit/register-signup-copy.test.tsx",
         "frontend/src/unit/rollDieModeReadout.test.tsx",
         "frontend/src/unit/setup.ts",
         "frontend/src/unit/testUtils/dice3dHarness.ts",
@@ -215,7 +211,6 @@
         "frontend/src/unit/useQueueCompletedSearch.test.tsx",
         "frontend/src/unit/useQueueThreadActions.test.tsx",
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
-        "frontend/src/unit/useTags.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
