@@ -1048,9 +1048,11 @@ mod tests {
     #[test]
     fn ended_at_field_repair() {
         let mut value = session_json();
-        value["ended_at"] = json!("not-a-timestamp");
+        // Use a non-string value that will fail deserialization as Option<String>
+        value["ended_at"] = json!(42);
         let repaired = repair_session_value(&mut value);
         // ended_at should be in the repaired list since it's an optional string
+        // and the value 42 cannot be deserialized as a string
         assert!(repaired.contains(&"ended_at"));
         // After repair, the field should be null
         let session = decode_session_json(&value.to_string()).unwrap();
