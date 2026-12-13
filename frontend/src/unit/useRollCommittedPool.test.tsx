@@ -128,7 +128,7 @@ describe('useRollCommittedPool silent refresh (#6107)', () => {
     committedWriteAt: WRITTEN_AT,
     committedDie: 6,
     eligible: {
-      data: { die: 6, issue_ids: [200], thread_ids: [2], pool_reason: 'ready', graph_status: 'ok' },
+      data: eligibleResponse(6, [2], [200]),
       dataUpdatedAt: WRITTEN_AT + 5,
       isError: false,
       isFetching: false,
