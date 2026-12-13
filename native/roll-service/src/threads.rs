@@ -1328,12 +1328,12 @@ pub(crate) async fn query_page(
     for line in sql.lines().filter(|line| line.contains("$8")) {
         eprintln!("DEBUG SQL: {line}");
     }
+    params.push(Param::IntArray(upcoming_thread_ids));
     for (index, param) in params.iter().enumerate() {
         if let Param::IntArray(ids) = param {
             eprintln!("DEBUG param ${} array {:?}", index + 1, ids);
         }
     }
-    params.push(Param::IntArray(upcoming_thread_ids));
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         params.iter().map(Param::as_sql).collect();
 
