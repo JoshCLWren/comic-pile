@@ -100,7 +100,6 @@
         "frontend/src/unit/DirectReadIssuePanel.readingDetails.test.tsx",
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
-        "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.test.tsx",
         "frontend/src/unit/Navigation.collapse.test.tsx",
@@ -214,7 +213,6 @@
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
         "frontend/src/unit/useRate.test.tsx",
         "frontend/src/unit/useRoll.test.tsx",
-        "frontend/src/unit/useTags.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
