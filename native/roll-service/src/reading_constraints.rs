@@ -600,6 +600,42 @@ pub struct FrontierBlockers {
 
 pub use crate::pool_reason::{pool_reason, PoolReason};
 
+/// Documented release-day timezone policy: on-sale dates are date-only and are
+/// compared against the reader's local day in this timezone. America/Chicago is
+/// the existing owner/session convention; we never unlock on UTC midnight.
+pub const DEFAULT_RELEASE_TIMEZONE: &str = "America/Chicago";
+
+/// True when a reader-entered on-sale date is known and still in the future on
+/// the local release day. Unknown/unparseable dates preserve legacy behavior.
+pub(crate) fn is_future_release(
+    on_sale_date: Option<&str>,
+    as_of_date: Option<chrono::NaiveDate>,
+) -> bool {
+    let Some(raw) = on_sale_date else {
+        return false;
+    };
+    let Ok(on_sale) = chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d") else {
+        return false;
+    };
+    let Some(today) = as_of_date else {
+        return false;
+    };
+    on_sale > today
+}
+
+pub(crate) fn release_date_blocker(on_sale_date: &str) -> Blocker {
+    Blocker {
+        kind: "release_date".to_string(),
+        list_id: None,
+        waiting_on_issue_ids: vec![],
+        prerequisite_id: None,
+        gate_issue_id: None,
+        origin: None,
+        provenance: vec![],
+        release_date: Some(on_sale_date.to_string()),
+    }
+}
+
 /// One concrete cycle, with the edges that close it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GraphCycle {
