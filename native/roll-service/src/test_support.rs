@@ -1003,6 +1003,19 @@ mod tests {
             canonical_schema().contains("CREATE TABLE"),
             "the Alembic schema fixture must contain DDL"
         );
+        // Both migration prefixes sort numerically: legacy `V<n>` history
+        // stays below unversioned `U<epoch-seconds>` files.
+        assert_eq!(migration_sort_key("V1__baseline.sql"), Some(1));
+        assert_eq!(
+            migration_sort_key("V24__reader_history_protection.sql"),
+            Some(24)
+        );
+        assert_eq!(
+            migration_sort_key("U1790000000__roll_tag_filters.sql"),
+            Some(1_790_000_000)
+        );
+        assert_eq!(migration_sort_key("X1__unknown_prefix.sql"), None);
+        assert_eq!(migration_sort_key("U__no_number.sql"), None);
     }
 
     /// The point of the DML-only role: PostgreSQL itself refuses persistent
