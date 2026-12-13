@@ -47,6 +47,17 @@ E2E_SELECTOR_PYTHON="$PWD/../.venv/bin/python" \
 
 ## CI workflow
 
+Pull requests run the P0 scope through the same selector as this lane: the
+`ui-audit` job in `.github/workflows/ci.yml` runs `pnpm run audit:ui`, which
+ends with `scripts/e2e-regression.mjs --scope p0` against the audit stack
+(see `scripts/run_ui_audit.sh`). The selection artifact is the same
+`test-results/regression/selection.json` this lane produces, so the PR-lane
+and nightly-lane P0 selections cannot diverge. The P1/P2 scope stays
+scheduled/dispatch-only and is not a PR gate. Playground-dependent specs are
+excluded from the default `frontend/playwright.config.ts` (they need the
+`BUILD_DICE_PLAYGROUND=1` build that only the audit and regression lanes
+produce); run them through this lane.
+
 `.github/workflows/e2e-chromium-regression.yml`:
 
 - runs daily at 04:47 UTC and accepts manual `scope`/worker inputs;
