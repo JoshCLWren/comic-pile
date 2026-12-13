@@ -364,6 +364,28 @@ async fn read_and_offer_align_across_d20_sixteen_ten_full_and_zero_one() {
     let offer = reader.offer(&[]).await;
     assert_offer_matches_plan(&offer, &full["face_plan"]);
 
+    // Every supported ladder exposes the same ordered plan through the read.
+    for die in [2, 4, 6, 8, 10, 12, 20] {
+        reader.reset_dice().await;
+        reader.manual(die).await;
+        let ladder = reader.eligible(&[]).await;
+        assert_eq!(ladder["die"], die);
+        assert_eq!(ladder["face_plan"]["die"], die);
+        let faces = ladder["face_plan"]["faces"].as_array().unwrap();
+        assert!(faces.len() <= die as usize);
+        assert_eq!(
+            faces.iter().filter(|face| face["kind"] == "comic").count(),
+            ladder["face_plan"]["comic_count"].as_u64().unwrap() as usize
+        );
+        assert_eq!(
+            faces
+                .iter()
+                .map(|face| face["number"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            (1..=faces.len() as u64).collect::<Vec<_>>()
+        );
+    }
+
     // One comic is Read Now: one face, no physical roll.
     reader.reset_dice().await;
     reader.manual(20).await;
