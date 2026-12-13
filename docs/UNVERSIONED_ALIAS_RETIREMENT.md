@@ -55,10 +55,9 @@ Three native compatibility aliases also remain: `GET /api/threads/{thread_id}`,
 `GET /api/sessions/{session_id}/snapshots`. This slice retires the 16 listed
 Python operations, not every bare path in those families.
 
-The two Python Roll aliases are retained: `POST /api/roll/override` and
-`GET /api/roll/events/{event_id}/recommendation-explanation`. Their migration
-has a live owner in PR #5244; coordinate its alias retirement rather than
-rewriting that work concurrently.
+The Python Roll alias `POST /api/roll/override` has since been retired with
+the native override route (#4341). `GET /api/roll/events/{event_id}/recommendation-explanation`
+remains owned by the Roll route fragment.
 
 ## Rollout and verification
 

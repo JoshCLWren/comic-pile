@@ -117,6 +117,13 @@ async fn health_and_error_envelopes_work_without_database_checkout() {
             StatusCode::UNAUTHORIZED,
             serde_json::json!({"detail": "Not authenticated"}),
         ),
+        // #4341: the retired Roll override stays a plain 404.
+        (
+            "POST",
+            "/api/v2/roll/override",
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"detail": "Not Found"}),
+        ),
         (
             "POST",
             "/health",

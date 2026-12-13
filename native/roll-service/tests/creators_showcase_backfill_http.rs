@@ -153,7 +153,7 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
 
 #[tokio::test]
 async fn showcase_reaches_a_covered_creator_beyond_the_first_cover_batch() {
-    let (state, token, csrf, user_id, _guard) = setup_user("showcase-backfill-batch").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("showcase-batch").await;
     let conn = state.pool.get().await.unwrap();
 
     // Nine creators with no art come first in seed 4's order (#6867), more
