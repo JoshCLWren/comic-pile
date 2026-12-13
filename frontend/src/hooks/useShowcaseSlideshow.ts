@@ -10,6 +10,26 @@ export interface UseShowcaseSlideshowOptions {
   reducedMotion?: boolean
   /** Pause auto-advance without unmounting (e.g. Roll in progress). */
   suspended?: boolean
+  /**
+   * Scene keys in order. When given, the current scene stays current while
+   * pages are added or dropped around it (#6869).
+   */
+  keys?: string[]
+  /** Paged traversal (#6869); without it the rotation wraps around. */
+  paging?: ShowcaseSlideshowPaging
+}
+
+export interface ShowcaseSlideshowPaging {
+  /** Another page of this exhibition can be loaded. */
+  hasMore: boolean
+  /** A page (or a new exhibition) is loading. */
+  isLoading: boolean
+  /** The exhibition fits on one page, so it wraps instead of restarting. */
+  isSinglePage: boolean
+  /** Changes when a new exhibition replaces the current one. */
+  exhibition: number | undefined
+  loadMore: () => void
+  restart: () => void
 }
 
 export interface UseShowcaseSlideshowResult {
@@ -41,7 +61,10 @@ function prefersReducedMotion(): boolean {
 /**
  * Slideshow controller for the creator showcase.
  *
- * Auto-advances every 12-15s when allowed. Pauses on hover/focus, hidden
+ * Auto-advances every 12-15s when allowed. With `paging`, stepping past the
+ * last loaded scene asks for the next page (or a new exhibition once this one
+ * is exhausted) and keeps the current scene until it arrives; in-page steps
+ * never fetch. Pauses on hover/focus, hidden
  * document, unmount, and prefers-reduced-motion. An explicit pause is never
  * auto-resumed by visibility or interaction changes.
  */
@@ -50,13 +73,18 @@ export function useShowcaseSlideshow({
   intervalMs = 13000,
   reducedMotion: reducedMotionOverride,
   suspended = false,
+  keys,
+  paging,
 }: UseShowcaseSlideshowOptions): UseShowcaseSlideshowResult {
   const [index, setIndex] = useState(0)
+  /** True while a forward step waits for a page or a new exhibition. */
+  const [waiting, setWaiting] = useState(false)
   const [explicitlyPaused, setExplicitlyPaused] = useState(false)
   const [interactionPaused, setInteractionPaused] = useState(false)
   const [hiddenPaused, setHiddenPaused] = useState(() => document.visibilityState === 'hidden')
   const [systemReducedMotion, setSystemReducedMotion] = useState(prefersReducedMotion)
   const interactionCountRef = useRef(0)
+  const stepRef = useRef<(direction: 1 | -1) => void>(() => {})
 
   const reducedMotion = reducedMotionOverride ?? systemReducedMotion
 
@@ -72,37 +100,105 @@ export function useShowcaseSlideshow({
     return () => document.removeEventListener('visibilitychange', update)
   }, [])
 
-  useEffect(() => {
-    setIndex((current) => clampIndex(current, count))
-  }, [count])
+  const [previousKeys, setPreviousKeys] = useState(keys)
+  if (keys !== previousKeys) {
+    // Keep the same scene current when pages are added or dropped around it.
+    setPreviousKeys(keys)
+    if (keys && previousKeys) {
+      const currentKey = previousKeys[clampIndex(index, previousKeys.length)]
+      const at = currentKey === undefined ? -1 : keys.indexOf(currentKey)
+      setIndex(at >= 0 ? at : clampIndex(index, keys.length))
+    }
+  }
 
+  const exhibition = paging?.exhibition
+  const [previousExhibition, setPreviousExhibition] = useState(exhibition)
+  if (exhibition !== previousExhibition) {
+    // A new exhibition starts from its first scene.
+    setPreviousExhibition(exhibition)
+    setIndex(0)
+    setWaiting(false)
+  }
+
+  useEffect(() => {
+    if (keys) return
+    setIndex((current) => clampIndex(current, count))
+  }, [count, keys])
+
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      if (!paging) {
+        setIndex((current) => clampIndex(current + direction, count))
+        return
+      }
+      if (direction === -1) {
+        // Bounded history: stop at the oldest retained scene.
+        setIndex((current) => Math.max(0, Math.min(current, count - 1) - 1))
+        return
+      }
+      if (index < count - 1) {
+        setIndex((current) => Math.min(current + 1, count - 1))
+        return
+      }
+      // Keep the current scene on screen while the next page resolves.
+      if (paging.isLoading || waiting) return
+      if (paging.hasMore) {
+        setWaiting(true)
+        paging.loadMore()
+      } else if (paging.isSinglePage) {
+        setIndex(0)
+      } else {
+        setWaiting(true)
+        paging.restart()
+      }
+    },
+    [count, index, paging, waiting],
+  )
+
+  useEffect(() => {
+    if (!waiting || !paging || paging.isLoading) return
+    if (index < count - 1) {
+      // The awaited page arrived with scenes: move onto its first one.
+      setWaiting(false)
+      setIndex(index + 1)
+      return
+    }
+    // The page arrived empty or failed: try the next page, or start over.
+    if (paging.hasMore) {
+      paging.loadMore()
+    } else if (paging.isSinglePage) {
+      setWaiting(false)
+    } else {
+      paging.restart()
+    }
+  }, [count, index, paging, waiting])
+
+  useEffect(() => {
+    stepRef.current = step
+  }, [step])
+
+  // Paged exhibitions keep advancing past a one-scene page into the next.
+  const pagesBeyond = paging !== undefined && !paging.isSinglePage
   const canAutoAdvance = useMemo(
     () =>
-      count > 1 &&
+      (count > 1 || (pagesBeyond && count > 0)) &&
       !explicitlyPaused &&
       !interactionPaused &&
       !hiddenPaused &&
       !reducedMotion &&
       !suspended,
-    [count, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion, suspended],
+    [count, pagesBeyond, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion, suspended],
   )
 
   useEffect(() => {
     if (!canAutoAdvance) return
     if (typeof window === 'undefined') return
-    const id = window.setInterval(() => {
-      setIndex((current) => clampIndex(current + 1, count))
-    }, intervalMs)
+    const id = window.setInterval(() => stepRef.current(1), intervalMs)
     return () => window.clearInterval(id)
-  }, [canAutoAdvance, count, intervalMs])
+  }, [canAutoAdvance, intervalMs])
 
-  const next = useCallback(() => {
-    setIndex((current) => clampIndex(current + 1, count))
-  }, [count])
-
-  const previous = useCallback(() => {
-    setIndex((current) => clampIndex(current - 1, count))
-  }, [count])
+  const next = useCallback(() => step(1), [step])
+  const previous = useCallback(() => step(-1), [step])
 
   const togglePlayPause = useCallback(() => {
     setExplicitlyPaused((current) => !current)

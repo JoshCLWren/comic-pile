@@ -271,7 +271,27 @@ export function AmbientCoverGallery({
         .filter((scene) => scene.issues.length > 0),
     [scenes, sceneLimit, brokenIds],
   )
-  const slideshow = useShowcaseSlideshow({ count: visibleScenes.length, suspended })
+  const sceneKeys = useMemo(() => visibleScenes.map((scene) => scene.key), [visibleScenes])
+  const paging = useMemo(
+    () =>
+      showcase !== undefined
+        ? undefined
+        : {
+            hasMore: query.hasMore,
+            isLoading: query.isLoading,
+            isSinglePage: query.isSinglePage,
+            exhibition: query.exhibition,
+            loadMore: query.loadMore,
+            restart: query.restart,
+          },
+    [showcase, query.hasMore, query.isLoading, query.isSinglePage, query.exhibition, query.loadMore, query.restart],
+  )
+  const slideshow = useShowcaseSlideshow({
+    count: visibleScenes.length,
+    suspended,
+    keys: sceneKeys,
+    paging,
+  })
   const scene = visibleScenes[slideshow.index] ?? visibleScenes[0]
   const canNavigate = visibleScenes.length > 1
 

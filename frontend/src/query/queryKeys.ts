@@ -474,6 +474,8 @@ export const queryKeys = {
      * switch with the rest of the session cache; fetched once per visit.
      */
     showcase: () => ['creators', 'showcase'] as const,
+    /** A later page of the current showcase exhibition, by its cursor (#6869). */
+    showcasePage: (pageToken: string) => ['creators', 'showcase', 'page', pageToken] as const,
     summaries: (keys: string[]) =>
       ['creators', 'summaries', [...keys].sort()] as const,
     /**

@@ -1,35 +1,156 @@
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import {
   creatorsApi as defaultCreatorsApi,
+  type CreatorShowcasePageParams,
   type CreatorShowcaseResponse,
 } from '../services/api-creators'
 import { queryKeys } from '../query/queryKeys'
 
 export interface CreatorShowcaseApi {
-  getShowcase: () => Promise<CreatorShowcaseResponse>
+  getShowcase: (params?: CreatorShowcasePageParams) => Promise<CreatorShowcaseResponse>
 }
 
+/** Pages kept for previous/next across page boundaries (bounded history). */
+const SHOWCASE_RETAINED_PAGES = 3
+
+export interface CreatorShowcaseTraversal {
+  /** Scenes of the retained pages in traversal order, with the first page's fallback. */
+  data: CreatorShowcaseResponse | undefined
+  /** Changes when a new exhibition (a new seed) replaces the current one. */
+  exhibition: number | undefined
+  /** The last retained page has loaded and the exhibition has another page. */
+  hasMore: boolean
+  /** A page is being fetched (the next page, or a new exhibition). */
+  isLoading: boolean
+  /** True when the whole exhibition fits on its first page. */
+  isSinglePage: boolean
+  /** Fetch the next page; a no-op while one is loading or when none is left. */
+  loadMore: () => void
+  /** Start a new exhibition with a fresh seed, keeping the old one visible meanwhile. */
+  restart: () => void
+}
+
+interface PageWindow {
+  /** The exhibition (first-page seed) these tokens belong to. */
+  exhibition: number | undefined
+  /** Whether the first page is still inside the retained window. */
+  firstRetained: boolean
+  /** Cursors of the later pages in the window, oldest first. */
+  tokens: string[]
+}
+
+/** Keep the previous array while its items are the same objects, so memos hold. */
+function useSameItems<T>(items: T[]): T[] {
+  const ref = useRef(items)
+  const previous = ref.current
+  if (previous.length !== items.length || previous.some((item, index) => item !== items[index])) {
+    ref.current = items
+  }
+  return ref.current
+}
+
+const SHOWCASE_QUERY = {
+  staleTime: Infinity,
+  refetchOnMount: false,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+  retry: false,
+} as const
+
 /**
- * Read the bounded creator showcase projection once per session visit.
+ * Walk the seeded creator showcase traversal (#6867, #6869).
  *
- * The query is auth-scoped via the session cache (cleared on account switch)
- * and uses an infinite stale time with no refetch/polling so a page visit
- * issues at most one showcase request.
+ * The first page lives on the auth-scoped `creators.showcase` key with an
+ * infinite stale time, so a visit costs one request and cache effects that
+ * invalidate the showcase still apply. Later pages are fetched only when
+ * `loadMore` asks for them (the slideshow does so at the end of the loaded
+ * scenes), each on its own cursor key, and at most
+ * `SHOWCASE_RETAINED_PAGES` pages stay in the window. `restart` refetches the
+ * first page, which starts a new exhibition with a new seed while the current
+ * scenes stay on screen. There is no polling.
  */
 export function useCreatorShowcase(
   api?: CreatorShowcaseApi,
   options: { enabled?: boolean } = {},
-) {
+): CreatorShowcaseTraversal {
   const creatorsApi = api ?? defaultCreatorsApi
-  return useQuery<CreatorShowcaseResponse>({
+  const enabled = options.enabled ?? true
+  const first = useQuery<CreatorShowcaseResponse>({
     queryKey: queryKeys.creators.showcase(),
     queryFn: () => creatorsApi.getShowcase(),
-    enabled: options.enabled ?? true,
-    staleTime: Infinity,
+    enabled,
     gcTime: Infinity,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    retry: false,
+    ...SHOWCASE_QUERY,
   })
+  const exhibition = first.data?.seed
+  const [windowState, setWindowState] = useState<PageWindow>({
+    exhibition: undefined,
+    firstRetained: true,
+    tokens: [],
+  })
+  // A new exhibition starts a fresh window; tokens of an old seed never mix in.
+  const pageWindow = useMemo<PageWindow>(
+    () =>
+      windowState.exhibition === exhibition
+        ? windowState
+        : { exhibition, firstRetained: true, tokens: [] },
+    [windowState, exhibition],
+  )
+
+  const pages = useQueries({
+    queries: pageWindow.tokens.map((token) => ({
+      queryKey: queryKeys.creators.showcasePage(token),
+      queryFn: () => creatorsApi.getShowcase({ pageToken: token }),
+      enabled,
+      ...SHOWCASE_QUERY,
+    })),
+  })
+
+  const retained = useSameItems<CreatorShowcaseResponse | undefined>([
+    ...(pageWindow.firstRetained ? [first.data] : []),
+    ...pages.map((page) => page.data),
+  ])
+  const last = pages.length > 0 ? pages[pages.length - 1] : undefined
+  const lastLoading = last ? last.isPending && !last.isError : false
+  const lastData = last ? last.data : first.data
+  // A failed page ends the exhibition: the slideshow restarts instead of stalling.
+  const nextToken = last?.isError ? null : (lastData?.next_page_token ?? null)
+  const hasMore = Boolean(lastData) && !lastLoading && nextToken !== null
+  const isLoading = lastLoading || first.isFetching
+
+  const data = useMemo<CreatorShowcaseResponse | undefined>(() => {
+    if (!first.data) return undefined
+    const scenes = retained.flatMap((page) => page?.scenes ?? [])
+    return { ...first.data, scenes }
+  }, [first.data, retained])
+
+  const loadMore = useCallback(() => {
+    if (!hasMore || nextToken === null) return
+    setWindowState(() => {
+      const tokens = [...pageWindow.tokens, nextToken]
+      let firstRetained = pageWindow.firstRetained
+      while ((firstRetained ? 1 : 0) + tokens.length > SHOWCASE_RETAINED_PAGES) {
+        if (firstRetained) firstRetained = false
+        else tokens.shift()
+      }
+      return { exhibition: pageWindow.exhibition, firstRetained, tokens }
+    })
+  }, [hasMore, nextToken, pageWindow])
+
+  const refetchFirst = first.refetch
+  const restart = useCallback(() => {
+    if (first.isFetching) return
+    void refetchFirst()
+  }, [first.isFetching, refetchFirst])
+
+  return {
+    data,
+    exhibition,
+    hasMore,
+    isLoading,
+    isSinglePage: Boolean(first.data) && !first.data?.next_page_token,
+    loadMore,
+    restart,
+  }
 }

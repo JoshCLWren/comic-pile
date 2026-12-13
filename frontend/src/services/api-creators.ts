@@ -87,6 +87,16 @@ export interface CreatorShowcaseFallback {
 export interface CreatorShowcaseResponse {
   scenes: CreatorShowcaseScene[]
   fallback: CreatorShowcaseFallback
+  /** Seed of this page's shuffled creator order (#6867). */
+  seed?: number
+  /** Cursor for the next page of the same exhibition; null once exhausted. */
+  next_page_token?: string | null
+}
+
+/** One page request of the seeded showcase traversal (#6867). */
+export interface CreatorShowcasePageParams {
+  seed?: number
+  pageToken?: string
 }
 
 /**
@@ -154,9 +164,24 @@ export function createCreatorsApi(client: HttpClient) {
       return client.get<CreatorListResponse>('/v2/creators', config)
     },
 
-    /** Bounded creator showcase projection (one request per visit). */
-    getShowcase: () =>
-      client.get<CreatorShowcaseResponse>('/v2/creators/showcase', { ...RECOVERY_CONFIG }),
+    /**
+     * One bounded page of the creator showcase. With no params the server
+     * starts a new exhibition and picks its seed; `pageToken` continues one.
+     */
+    getShowcase: (params: CreatorShowcasePageParams = {}) => {
+      const queryParams: Record<string, string | number> = {}
+      if (params.seed !== undefined) {
+        queryParams.seed = params.seed
+      }
+      if (params.pageToken) {
+        queryParams.page_token = params.pageToken
+      }
+      const config: ApiRequestConfig = { ...RECOVERY_CONFIG }
+      if (Object.keys(queryParams).length > 0) {
+        config.params = queryParams
+      }
+      return client.get<CreatorShowcaseResponse>('/v2/creators/showcase', config)
+    },
   }
 }
 
