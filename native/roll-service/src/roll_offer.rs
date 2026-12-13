@@ -2,9 +2,10 @@
 //!
 //! The logical die comes from the owner-scoped dice event history, never from
 //! the legacy session die. Selection is uniform among the highest-ranked `N`
-//! eligible Reading List frontiers, where `N` is that die. Pressing Roll while an
-//! offer is pending records one snooze event, steps the die up, excludes the
-//! previous offer, and immediately selects again.
+//! eligible Reading List frontiers, where `N` is that die. Roll Again names the
+//! pending offer it passes (`expected_pending_thread_id`); the server then
+//! records one snooze event, steps the die up, excludes that offer, and
+//! immediately selects again. A Roll without that name is a fresh roll.
 use crate::{
     auth::AuthenticatedUser,
     db,
@@ -39,7 +40,8 @@ pub struct RollOfferRequest {
     pub snoozed_thread_ids: Vec<i32>,
     /// Stable client key; retries return the original offer without re-rolling.
     pub idempotency_key: String,
-    /// A Queue action may only reroll the exact pending thread shown to the user.
+    /// Roll Again and Queue actions name the exact pending thread they pass;
+    /// only a named offer is snoozed. Omit it for a fresh Roll.
     #[serde(default)]
     pub expected_pending_thread_id: Option<i32>,
 }
@@ -323,7 +325,11 @@ pub async fn offer(
 
     let mut die = dice_state::current_die(&tx, user).await?;
     let mut snoozed_thread_id = None;
-    if let Some(previous) = previous_offer {
+    // The browser owns the pending selection (#6541) and Cancel is a local
+    // clear (#4340), so the stored pointer can outlive a cancelled offer. Only
+    // a Roll Again that names the offer it is passing snoozes it and steps the
+    // die; a fresh Roll simply replaces a stale pointer.
+    if let Some(previous) = request.expected_pending_thread_id.and(previous_offer) {
         let snooze_key = format!("{}-snooze", request.idempotency_key);
         let mutation = dice_mutation::persist_in_transaction(
             &tx,
