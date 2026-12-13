@@ -18,14 +18,37 @@
 
 use std::{env, fs, path::Path};
 
+/// True only when `name` is declared as a top-level function in `source`.
+///
+/// Comments and similarly named helpers (`fn ingress_dispatches_...`) must not
+/// count, so the identifier has to be complete and followed immediately by the
+/// argument list or generic parameters.
+fn declares_fn(source: &str, name: &str) -> bool {
+    source.lines().any(|line| {
+        let mut line = line.trim_start();
+        for prefix in ["pub(crate) ", "pub "] {
+            if let Some(rest) = line.strip_prefix(prefix) {
+                line = rest.trim_start();
+            }
+        }
+        let Some(rest) = line.strip_prefix("fn ") else {
+            return false;
+        };
+        let Some(rest) = rest.strip_prefix(name) else {
+            return false;
+        };
+        rest.starts_with('(') || rest.starts_with('<')
+    })
+}
+
 fn main() {
     let routes_dir = Path::new("src/routes");
     let crate_root =
         env::current_dir().expect("Cargo sets the current directory to the crate root");
     let mut families: Vec<(String, String, bool)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
-        .filter_map(|entry| {
-            let entry = entry.ok()?;
+        .map(|entry| {
+            let entry = entry.expect("read an entry in src/routes");
             let file_name = entry.file_name();
             let name = file_name.to_string_lossy().to_string();
             if !name.ends_with(".rs") || name == "mod.rs" {
@@ -33,13 +56,21 @@ fn main() {
             }
             let family = name.trim_end_matches(".rs").to_string();
             let path = crate_root.join(routes_dir).join(&name);
-            let source = fs::read_to_string(&path).unwrap_or_default();
-            // Not every family exposes a separate Vercel ingress allowlist
-            // (`ingress`); some only mount inner-router routes (`mount`).
-            let has_ingress = source.contains("fn ingress") && !source.contains("fn ingress_all");
+            let source = fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+            // Every family mounts inner-router routes. Not every family exposes
+            // a separate Vercel ingress allowlist, so `ingress` is optional but
+            // must be declared exactly, never inferred from a comment/helper.
+            assert!(
+                declares_fn(&source, "mount"),
+                "route family {} must declare `fn mount`",
+                path.display()
+            );
+            let has_ingress = declares_fn(&source, "ingress");
             let path = path.to_string_lossy().replace('\\', "\\\\");
             Some((family, path, has_ingress))
         })
+        .flatten()
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
 
