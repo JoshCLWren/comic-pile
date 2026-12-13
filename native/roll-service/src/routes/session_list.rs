@@ -28,7 +28,6 @@ where
 {
     router
         .route("/api/v2/readingSessions", get(native_dispatch.clone()))
-        .route("/api/v2/readingSessions", post(native_dispatch.clone()))
         .route(
             "/api/v2/readingSessions/{session_id}",
             get(native_dispatch.clone()),

@@ -19,24 +19,6 @@ import { createThread } from './helpers'
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 const APPEARANCE_KEY = 'comic-pile-appearance:v1'
 
-/**
- * This branch's Roll page still probes the read-only Roll bootstrap, which is a
- * handled 404 for a sessionless fixture (it renders as an empty projection, not
- * a page error). The shelf makes no such request and writes no Roll state. The
- * allowance becomes unused once the bootstrap retirement lands; it never hides
- * a failure from this spec's own requests.
- */
-function allowSessionlessRollBootstrap(
-  allowExpectedBrowserFailures: {
-    allow: (failure: { category: 'console'; message: string }) => void
-  },
-) {
-  allowExpectedBrowserFailures.allow({
-    category: 'console',
-    message: '/v2/roll/bootstrap',
-  })
-}
-
 const COVER_ART =
   'data:image/svg+xml;base64,' +
   Buffer.from(
@@ -136,9 +118,7 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
   for (const testCase of CASES) {
     test(`${testCase.width}px ${testCase.mode}: bounded shelf keeps results, theme and cost`, async ({
       authenticatedPage: page,
-      allowExpectedBrowserFailures,
     }) => {
-      allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
       await page.setViewportSize(
         testCase.width === 390
           ? { width: 390, height: 844 }
@@ -278,9 +258,7 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
 
   test('desktop: shelf links navigate like ordinary issue rows', async ({
     authenticatedPage: page,
-    allowExpectedBrowserFailures,
   }) => {
-    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     const thread = await createThread(page, {
       title: 'Swamp Thing',

@@ -1,6 +1,6 @@
 //! Shared bounding for the Reading List Roll pool.
 //!
-//! Bootstrap, scoped resources and Roll offers rank the same validated frontiers.
+//! Scoped resources and Roll offers rank the same validated frontiers.
 //! Exclude browser snoozes before taking the first die-sized window (#6029).
 //! Only genuine eligible non-snoozed scarcity leaves faces empty.
 //! Legacy session skips and durable backoff remain outside this pool.
@@ -46,35 +46,6 @@ pub(crate) fn offer_frontiers(
     )
 }
 
-/// Read only the existing browser snooze cookie. Malformed or oversized hints
-/// cannot change the authoritative owner-scoped eligibility constraints.
-pub(crate) fn browser_snoozes(headers: &axum::http::HeaderMap) -> HashSet<i32> {
-    headers
-        .get_all(axum::http::header::COOKIE)
-        .iter()
-        .filter_map(|header| header.to_str().ok())
-        .flat_map(|header| header.split(';'))
-        .find_map(|entry| entry.trim().strip_prefix("comicpile_roll_snoozes="))
-        .and_then(|raw| {
-            if raw.len() > 4096 {
-                return None;
-            }
-            // encodeURIComponent encodes JSON brackets and commas. No other
-            // escapes occur in the positive integer array written by the client.
-            let decoded = raw
-                .replace("%5B", "[")
-                .replace("%5b", "[")
-                .replace("%5D", "]")
-                .replace("%5d", "]")
-                .replace("%2C", ",")
-                .replace("%2c", ",");
-            let ids: Vec<i32> = serde_json::from_str(&decoded).ok()?;
-            (ids.len() <= MAX_TEMPORARY_SNOOZES && ids.iter().all(|id| *id > 0))
-                .then(|| ids.into_iter().collect())
-        })
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,7 +80,7 @@ mod tests {
         assert_eq!(
             in_play,
             offer_frontiers(&candidates, &HashSet::new(), 10),
-            "empty-exclusion offer and bootstrap must expose the same faces"
+            "empty-exclusion offer and the in-play reference must expose the same faces"
         );
     }
 
@@ -145,37 +116,6 @@ mod tests {
             );
         }
         assert_eq!(offer_frontiers(&candidates, &HashSet::new(), 20).len(), 20);
-    }
-
-    #[test]
-    fn browser_cookie_is_bounded_and_malformed_hints_are_ignored() {
-        let mut headers = axum::http::HeaderMap::new();
-        headers.insert(
-            axum::http::header::COOKIE,
-            "other=value; comicpile_roll_snoozes=%5B2%2C7%5D"
-                .parse()
-                .unwrap(),
-        );
-        assert_eq!(browser_snoozes(&headers), HashSet::from([2, 7]));
-        for raw in ["[0]", "[-1]", "null", "[2,", "[2147483648]"] {
-            headers.insert(
-                axum::http::header::COOKIE,
-                format!("comicpile_roll_snoozes={raw}").parse().unwrap(),
-            );
-            assert!(browser_snoozes(&headers).is_empty());
-        }
-        headers.insert(
-            axum::http::header::COOKIE,
-            format!(
-                "comicpile_roll_snoozes={}",
-                serde_json::to_string(&vec![1; 201]).unwrap()
-            )
-            .parse()
-            .unwrap(),
-        );
-        assert!(browser_snoozes(&headers).is_empty());
-        headers.remove(axum::http::header::COOKIE);
-        assert!(browser_snoozes(&headers).is_empty());
     }
 
     #[test]
