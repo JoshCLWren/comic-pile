@@ -11,16 +11,19 @@ use crate::{
     dice_mutation::{self, DiceCommand},
     dice_state, option_inputs,
     reading_session::{self, SessionPolicy},
+    roll_faces::{self, SystemFaceRng},
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
     ApiError, AppState,
 };
 use axum::{extract::State, Json};
-use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::HashSet, sync::Arc};
 use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
+
+mod write;
+use write::{existing_offer, persist_offer, reconcile_pool, OfferSequence, OfferWrite};
 
 /// Leave room for the derived snooze key inside the writer's 128-byte limit.
 const MAX_OFFER_KEY: usize = 100;
@@ -49,6 +52,12 @@ pub struct RollOfferResponse {
     pub queue_position: i32,
     pub die_size: i32,
     pub result: i32,
+    /// One-based physical faces the die landed on, in order.
+    pub face_landings: Vec<usize>,
+    /// One-based face that resolved this offer.
+    pub resolving_face: usize,
+    /// One-based direct comic face of the final comic.
+    pub direct_face: usize,
     pub offset: i32,
     pub snoozed_count: i32,
     pub issue_id: Option<i32>,
@@ -158,6 +167,7 @@ fn response(
     die: i32,
     result: i32,
     snoozed_thread_id: Option<i32>,
+    sequence: &OfferSequence,
 ) -> RollOfferResponse {
     RollOfferResponse {
         thread_id: metadata.thread_id,
@@ -166,6 +176,9 @@ fn response(
         queue_position: metadata.queue_position,
         die_size: die,
         result,
+        face_landings: sequence.landings.clone(),
+        resolving_face: sequence.resolving_face,
+        direct_face: sequence.direct_face,
         offset: 0,
         snoozed_count: i32::from(snoozed_thread_id.is_some()),
         next_issue_id: issue_id,
@@ -180,121 +193,6 @@ fn response(
     }
 }
 
-struct StoredOffer {
-    thread_id: i32,
-    die: i32,
-    result: i32,
-    issue_id: Option<i32>,
-    issue_number: Option<String>,
-    snoozed_thread_id: Option<i32>,
-}
-
-/// Return a stored offer for an exact key retry, including the thread this
-/// offer snoozed so the browser cookie can reconcile an ambiguous response.
-async fn existing_offer(
-    conn: &tokio_postgres::Client,
-    user: AuthenticatedUser,
-    key: &str,
-) -> Result<Option<StoredOffer>, ApiError> {
-    let row = conn
-        .query_opt(
-            "SELECT selected_thread_id,die,result,issue_id,issue_number,
-                    NULLIF(context->>'snoozed_thread_id','')::int
-             FROM events
-             WHERE user_id=$1 AND type='roll'
-               AND selected_thread_id IS NOT NULL
-               AND die IS NOT NULL AND result IS NOT NULL
-               AND context->>'roll_offer_key'=$2
-             ORDER BY timestamp DESC,id DESC LIMIT 1",
-            &[&user.id(), &key],
-        )
-        .await
-        .map_err(db::query_error)?;
-    match row {
-        Some(row) => Ok(Some(StoredOffer {
-            thread_id: row.try_get(0).map_err(db::query_error)?,
-            die: row.try_get(1).map_err(db::query_error)?,
-            result: row.try_get(2).map_err(db::query_error)?,
-            issue_id: row.try_get(3).map_err(db::query_error)?,
-            issue_number: row.try_get(4).map_err(db::query_error)?,
-            snoozed_thread_id: row.try_get(5).map_err(db::query_error)?,
-        })),
-        None => Ok(None),
-    }
-}
-
-/// Text-first cast: the driver binds `context` as text, so `$8::json` makes
-/// PostgreSQL infer a JSON parameter and reject the String. `::text::json`
-/// keeps the wire type text and performs the cast server-side.
-const OFFER_EVENT_INSERT: &str = "INSERT INTO events
-   (type,user_id,session_id,selected_thread_id,die,result,issue_id,
-    issue_number,selection_method,context,timestamp)
- VALUES ('roll',$1,$2,$3,$4,$5,$6,$7,'rust_uniform',$8::text::json,NOW())
- RETURNING id";
-
-pub(crate) struct OfferWrite<'a> {
-    pub session_id: i32,
-    pub thread_id: i32,
-    pub issue_id: i32,
-    pub issue_number: Option<String>,
-    pub die: i32,
-    pub result: i32,
-    pub idempotency_key: &'a str,
-    pub snoozed_thread_id: Option<i32>,
-}
-
-/// Write the roll event and advance the retained pending bridge atomically.
-/// Extracted so the real write path can be exercised against disposable Postgres.
-pub(crate) async fn persist_offer(
-    tx: &tokio_postgres::Transaction<'_>,
-    user: AuthenticatedUser,
-    write: OfferWrite<'_>,
-) -> Result<i32, ApiError> {
-    let context = json!({
-        "roll_offer_key": write.idempotency_key,
-        "snoozed_thread_id": write.snoozed_thread_id,
-    });
-    let row = tx
-        .query_one(
-            OFFER_EVENT_INSERT,
-            &[
-                &user.id(),
-                &write.session_id,
-                &write.thread_id,
-                &write.die,
-                &write.result,
-                &write.issue_id,
-                &write.issue_number,
-                &context.to_string(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    // The legacy rating bridge reads both pending columns; leaving the issue
-    // unset would make the next bootstrap fail its pending validation.
-    let updated = tx
-        .execute(
-            "UPDATE sessions
-             SET pending_thread_id=$1,pending_issue_id=$2,
-                 pending_thread_updated_at=NOW()
-             WHERE id=$3 AND user_id=$4",
-            &[
-                &write.thread_id,
-                &write.issue_id,
-                &write.session_id,
-                &user.id(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if updated != 1 {
-        return Err(ApiError::Conflict(
-            "Reading session changed; try again".to_string(),
-        ));
-    }
-    Ok(row.get(0))
-}
-
 /// Reject a stale Queue action before recording any snooze/die/offer event.
 fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Result<(), ApiError> {
     if expected.is_some() && expected != actual {
@@ -303,6 +201,21 @@ fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Resul
         ));
     }
     Ok(())
+}
+
+/// Draw one offer from the reconciled pool on an injectable RNG.
+///
+/// Kept pure so a scripted RNG can prove an automatic Roll Again repeats on
+/// the frozen plan without any write, snooze, die step or extra request.
+fn draw_offer(
+    pool: &[crate::reading_constraints::EligibleFrontier],
+    die: i32,
+    rng: &mut impl roll_faces::FaceRng,
+) -> Option<(crate::reading_constraints::EligibleFrontier, OfferSequence)> {
+    let plan = roll_faces::plan::plan_pool(pool, die);
+    let drawn = roll_faces::draw(&plan, rng)?;
+    let selected = *pool.get(drawn.direct_face.checked_sub(1)?)?;
+    Some((selected, OfferSequence::from_draw(&drawn)))
 }
 
 pub async fn offer(
@@ -378,6 +291,7 @@ pub async fn offer(
             stored.die,
             stored.result,
             stored.snoozed_thread_id,
+            &stored.sequence,
         )));
     }
 
@@ -431,14 +345,18 @@ pub async fn offer(
         &eligible_threads,
     ));
 
-    let pool = offer_frontiers(&candidates, &excluded, die);
+    let pool = reconcile_pool(&tx, user, offer_frontiers(&candidates, &excluded, die)).await?;
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(empty_pool(!candidates.is_empty()));
     }
-    let index = rand::rng().random_range(0..pool.len());
-    let selected = pool[index];
-    let result = index as i32 + 1;
+    // The eligible read and this offer compose the same ordered plan. The draw
+    // is pure: an automatic Roll Again repeats on the frozen plan and never
+    // re-enters the snooze/die-step path above.
+    let (selected, sequence) = draw_offer(&pool, die, &mut SystemFaceRng)
+        .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
+    // `result` keeps its existing meaning: the one-based direct comic face.
+    let result = sequence.direct_face as i32;
 
     let issue_number = validated
         .inputs()
@@ -459,6 +377,7 @@ pub async fn offer(
             result,
             idempotency_key: &request.idempotency_key,
             snoozed_thread_id,
+            sequence: &sequence,
         },
     )
     .await?;
@@ -478,6 +397,7 @@ pub async fn offer(
         die,
         result,
         snoozed_thread_id,
+        &sequence,
     )))
 }
 
@@ -691,9 +611,12 @@ pub fn unsnooze_documentation() {}
 pub fn offer_documentation() {}
 
 #[cfg(test)]
+mod face_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{config::Config, router};
+    use crate::{config::Config, roll_offer::write::OFFER_EVENT_INSERT, router};
     use axum::{
         body::Body,
         http::{Request, StatusCode},
@@ -889,6 +812,11 @@ mod tests {
         assert_eq!(stored.issue_id, Some(100));
         assert_eq!(stored.issue_number.as_deref(), Some("1"));
         assert_eq!(stored.snoozed_thread_id, Some(7));
+        // An event written before the face sequence existed reconstructs the
+        // immediate direct landing from its stored result.
+        assert_eq!(stored.sequence.landings, vec![2]);
+        assert_eq!(stored.sequence.resolving_face, 2);
+        assert_eq!(stored.sequence.direct_face, 2);
         assert!(existing_offer(&client, other, "roll-offer-abc")
             .await
             .unwrap()
@@ -998,6 +926,11 @@ mod tests {
         )
         .await;
         let user = AuthenticatedUser::for_test(1);
+        let sequence = OfferSequence {
+            landings: vec![6, 2],
+            resolving_face: 2,
+            direct_face: 2,
+        };
 
         let tx = client.transaction().await.unwrap();
         let event_id = persist_offer(
@@ -1012,6 +945,7 @@ mod tests {
                 result: 2,
                 idempotency_key: "test-offer-write-001",
                 snoozed_thread_id: Some(9),
+                sequence: &sequence,
             },
         )
         .await
@@ -1022,7 +956,8 @@ mod tests {
             .query_one(
                 "SELECT type,user_id,session_id,selected_thread_id,die,result,
                         issue_id,issue_number,context->>'roll_offer_key',
-                        context->>'snoozed_thread_id'
+                        context->>'snoozed_thread_id',context->'face_landings',
+                        context->>'resolving_face',context->>'direct_face'
                  FROM events WHERE id=$1",
                 &[&event_id],
             )
@@ -1038,6 +973,9 @@ mod tests {
         assert_eq!(event.get::<_, String>(7), "1");
         assert_eq!(event.get::<_, String>(8), "test-offer-write-001");
         assert_eq!(event.get::<_, String>(9), "9");
+        assert_eq!(event.get::<_, serde_json::Value>(10), json!([6, 2]));
+        assert_eq!(event.get::<_, String>(11), "2");
+        assert_eq!(event.get::<_, String>(12), "2");
 
         let pending = client
             .query_one(
@@ -1057,6 +995,7 @@ mod tests {
         assert_eq!(stored.die, 8);
         assert_eq!(stored.result, 2);
         assert_eq!(stored.snoozed_thread_id, Some(9));
+        assert_eq!(stored.sequence, sequence);
 
         // Regression from the retired v1 snooze route tests (#283): the offer
         // writes exactly one roll event, for the replacement, never a phantom
