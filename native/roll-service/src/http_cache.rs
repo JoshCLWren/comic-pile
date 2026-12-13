@@ -253,7 +253,6 @@ mod tests {
         );
         for path in [
             "/api/v2/auth/me",
-            "/api/v2/roll/bootstrap",
             "/api/v2/cron/release-sync",
             "/api/v2/images/proxy",
             "/api/v2/threads/future-sensitive-operation",

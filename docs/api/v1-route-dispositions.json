@@ -5,6 +5,15 @@
   "known_unowned_baseline": [],
   "retired_cross_references": [
     {
+      "issue": 4299,
+      "method": "GET",
+      "path": "/api/v2/roll/bootstrap",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "notes": "#4299: the whole-library Roll bootstrap is deleted after #4350 moved the page to GET /api/v2/roll/die-state, GET /api/v2/roll/eligible-issue-ids and POST /api/v2/issues/cards. Absent from the Rust router and the ingress, so the fallback answers 404.",
+      "retired_by_issue": 4299
+    },
+    {
       "issue": 4549,
       "method": "GET",
       "path": "/api/auth/csrf",
@@ -734,11 +743,11 @@
       "rollout_status": "pinned-404",
       "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
     },
-    "GET /api/v2/roll/bootstrap": {
+    "POST /api/v2/readingSessions": {
       "owner_issue": 4299,
       "replacement": "retire-without-replacement",
-      "rollout_status": "awaiting-caller-migration-4350",
-      "notes": "#4299 owns server deletion after #4350 moves every caller to scoped Roll resources."
+      "rollout_status": "pinned-404",
+      "notes": "#4299: session initialization is retired; Roll writes initialize a session themselves (#6497). The explicit 404 tombstone overlaps the still-owned GET /api/v2/readingSessions list and must not answer 405."
     },
     "POST /api/v1/threads/groups:batch": {
       "owner_issue": 5958,
