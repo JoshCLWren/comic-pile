@@ -142,6 +142,8 @@ it('repositions with the keyboard, clamps after resize, and resets with Home', a
   fireEvent(window, new Event('resize'))
   await waitFor(() => expect(dialog).toHaveStyle({ left: '112px', top: '8px' }))
 
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
   fireEvent.keyDown(handle, { key: 'Home' })
   await waitFor(() => expect(dialog).toHaveStyle({ left: '300px', top: '100px' }))
 })
