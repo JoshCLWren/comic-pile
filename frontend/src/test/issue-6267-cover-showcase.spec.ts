@@ -445,7 +445,12 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
   })
 
-  test('a failed cover is omitted without repeating art or borrowing a creator', async ({ page }) => {
+  test('a failed cover is omitted without repeating art or borrowing a creator', async ({
+    page,
+    allowExpectedBrowserFailures,
+  }) => {
+    // The broken cover's 404 is the behavior under test, not page noise.
+    allowExpectedBrowserFailures.allow({ category: 'console', message: 'covers/103.svg' })
     await installCoverRoutes(page, 103)
     await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
       showcase: makeRollShowcaseResponse(),
