@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import OverlayPortal from './OverlayPortal'
+import { useFloatingPanelPosition } from './useFloatingPanelPosition'
 import { BREAKPOINTS, useMatchMedia } from '../utils/responsive'
 
 interface ModalProps {
@@ -25,37 +26,6 @@ interface ModalProps {
   closeDisabled?: boolean
   /** Stable focus target for completion paths that unmount the original trigger. */
   returnFocusRef?: RefObject<HTMLElement | null>
-}
-
-interface FloatingPosition {
-  left: number
-  top: number
-}
-
-interface DragState {
-  pointerId: number
-  offsetX: number
-  offsetY: number
-}
-
-/** Keep a movable panel this far from every viewport edge. */
-const FLOATING_MARGIN = 8
-
-/** Bound a floating panel to the visible viewport, including a scaled mobile viewport. */
-function clampFloatingPosition(
-  left: number,
-  top: number,
-  width: number,
-  height: number,
-): FloatingPosition {
-  const viewportWidth = window.visualViewport?.width ?? window.innerWidth
-  const viewportHeight = window.visualViewport?.height ?? window.innerHeight
-  const maxLeft = Math.max(FLOATING_MARGIN, viewportWidth - width - FLOATING_MARGIN)
-  const maxTop = Math.max(FLOATING_MARGIN, viewportHeight - height - FLOATING_MARGIN)
-  return {
-    left: Math.min(Math.max(left, FLOATING_MARGIN), maxLeft),
-    top: Math.min(Math.max(top, FLOATING_MARGIN), maxTop),
-  }
 }
 
 // Module-level lock counter so nested/overlapping modals don't prematurely
@@ -118,10 +88,21 @@ export default function Modal({
   const isDrawer = presentation === 'drawer'
   const isFloating = presentation === 'floating'
   const isDesktop = useMatchMedia(`(min-width: ${BREAKPOINTS.md}px)`)
-  const [floatingPosition, setFloatingPosition] = useState<FloatingPosition | null>(null)
-  const [hasMovedPanel, setHasMovedPanel] = useState(false)
-  const [isDraggingPanel, setIsDraggingPanel] = useState(false)
-  const dragStateRef = useRef<DragState | null>(null)
+  const {
+    position: floatingPosition,
+    hasMoved: hasMovedPanel,
+    isDragging: isDraggingPanel,
+    handleDragStart,
+    handleDragMove,
+    handleDragEnd,
+    handleHandleKeyDown,
+    reset: resetFloatingPosition,
+  } = useFloatingPanelPosition({
+    isOpen,
+    enabled: isFloating && isDesktop,
+    panelRef: modalRef,
+    overlayElement,
+  })
   // A drawer keeps the phone bottom sheet and docks the same panel to the
   // right edge from `md` up. The two presentations own disjoint md+ classes so
   // no later utility silently overrides the other's height, radius or width.
@@ -267,143 +248,6 @@ export default function Modal({
       }
     }
   }, [isOpen])
-
-  // A closed floating dialog reopens at its default place instead of carrying a
-  // stale drag position into the next feedback session.
-  useEffect(() => {
-    if (isOpen) return
-    setFloatingPosition(null)
-    setHasMovedPanel(false)
-    setIsDraggingPanel(false)
-    dragStateRef.current = null
-  }, [isOpen])
-
-  // Place the panel on first open and keep it bounded when its content (an
-  // error banner or the success receipt) changes height. Returning `current`
-  // when the bounds already hold makes this a no-op instead of a render loop.
-  useLayoutEffect(() => {
-    if (!isOpen || !isFloating || !isDesktop || !modalRef.current) return
-    const panel = modalRef.current
-    const rect = panel.getBoundingClientRect()
-    const width = rect.width || panel.offsetWidth
-    const height = rect.height || panel.offsetHeight
-    if (!width || !height) return
-    setFloatingPosition((current) => {
-      const base = current ?? { left: rect.left, top: rect.top }
-      const clamped = clampFloatingPosition(base.left, base.top, width, height)
-      return current && clamped.left === current.left && clamped.top === current.top
-        ? current
-        : clamped
-    })
-  }, [floatingPosition, isDesktop, isFloating, isOpen, overlayElement])
-
-  // The media query hook only rerenders at the md boundary; a resize inside the
-  // desktop band, a software keyboard, or a taller error/receipt body still has
-  // to pull the panel back from the new edge.
-  useEffect(() => {
-    if (!isOpen || !isFloating || !isDesktop || !modalRef.current) return
-    const panel = modalRef.current
-    const clampToViewport = () => {
-      const rect = panel.getBoundingClientRect()
-      const width = rect.width || panel.offsetWidth
-      const height = rect.height || panel.offsetHeight
-      if (!width || !height) return
-      setFloatingPosition((current) => {
-        if (!current) return current
-        const clamped = clampFloatingPosition(current.left, current.top, width, height)
-        return clamped.left === current.left && clamped.top === current.top ? current : clamped
-      })
-    }
-    window.addEventListener('resize', clampToViewport)
-    window.visualViewport?.addEventListener('resize', clampToViewport)
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(clampToViewport)
-    observer?.observe(panel)
-    return () => {
-      window.removeEventListener('resize', clampToViewport)
-      window.visualViewport?.removeEventListener('resize', clampToViewport)
-      observer?.disconnect()
-    }
-  }, [isDesktop, isFloating, isOpen, overlayElement])
-
-  const moveFloatingPanel = (left: number, top: number) => {
-    const panel = modalRef.current
-    if (!panel) return
-    const rect = panel.getBoundingClientRect()
-    const width = rect.width || panel.offsetWidth
-    const height = rect.height || panel.offsetHeight
-    if (!width || !height) return
-    const next = clampFloatingPosition(left, top, width, height)
-    setFloatingPosition((current) =>
-      current && current.left === next.left && current.top === next.top ? current : next,
-    )
-  }
-
-  const handleDragStart = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (!isDesktop || event.button !== 0) return
-    const panel = modalRef.current
-    if (!panel) return
-    const rect = panel.getBoundingClientRect()
-    if (!rect.width || !rect.height) return
-    dragStateRef.current = {
-      pointerId: event.pointerId,
-      offsetX: event.clientX - rect.left,
-      offsetY: event.clientY - rect.top,
-    }
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    // Keep the drag from starting a text selection or a synthetic form action.
-    event.preventDefault()
-    event.currentTarget.focus({ preventScroll: true })
-    setFloatingPosition({ left: rect.left, top: rect.top })
-    setIsDraggingPanel(true)
-  }
-
-  const handleDragMove = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = dragStateRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-    event.preventDefault()
-    moveFloatingPanel(event.clientX - drag.offsetX, event.clientY - drag.offsetY)
-    setHasMovedPanel(true)
-  }
-
-  const handleDragEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = dragStateRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-    dragStateRef.current = null
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    setIsDraggingPanel(false)
-  }
-
-  const resetFloatingPosition = () => {
-    setFloatingPosition(null)
-    setHasMovedPanel(false)
-  }
-
-  const handleHandleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (!isDesktop) return
-    if (event.key === 'Home') {
-      event.preventDefault()
-      resetFloatingPosition()
-      return
-    }
-    const panel = modalRef.current
-    if (!panel) return
-    const step = event.shiftKey ? 40 : 12
-    const deltas: Record<string, { left: number; top: number }> = {
-      ArrowLeft: { left: -step, top: 0 },
-      ArrowRight: { left: step, top: 0 },
-      ArrowUp: { left: 0, top: -step },
-      ArrowDown: { left: 0, top: step },
-    }
-    const delta = deltas[event.key]
-    if (!delta) return
-    const rect = panel.getBoundingClientRect()
-    const current = floatingPosition ?? { left: rect.left, top: rect.top }
-    event.preventDefault()
-    moveFloatingPanel(current.left + delta.left, current.top + delta.top)
-    setHasMovedPanel(true)
-  }
 
   if (!isOpen) return null
 
