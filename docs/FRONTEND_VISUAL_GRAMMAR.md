@@ -222,6 +222,8 @@ Use the shared `Modal` behavior for modal interactions unless a distinct interac
 
 Dialogs must fit within the dynamic viewport. Their chrome remains reachable while the dialog body scrolls. Do not solve overflow by allowing buttons or titles to disappear beyond the viewport.
 
+The feedback dialog opts into `Modal`'s `floating` presentation (#6874): on desktop it is a compact, subtly translucent inspection panel over a lightly translucent backdrop, movable by its header handle with pointer dragging or arrow keys (Home resets), and clamped to the visible viewport on drag and resize. On phones and short viewports it keeps the bottom-sheet placement with a bounded height and internal scrolling so the page remains partly visible and actions stay reachable. Ordinary dialogs keep the centered opaque presentation.
+
 ### Loading, empty, and error states
 
 - **Loading:** preserve enough geometry to avoid disruptive jumps, but do not manufacture a full empty card when the eventual region may not exist.
