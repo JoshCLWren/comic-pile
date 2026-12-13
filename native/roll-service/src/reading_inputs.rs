@@ -18,6 +18,11 @@ pub struct ReadingIssue {
     pub position: i32,
     pub status: String,
     pub issue_number: String,
+    /// Reader-entered exact on-sale day (`YYYY-MM-DD`) or `None` when unknown.
+    /// Unknown preserves legacy eligibility; a known-future date blocks only the
+    /// next unread frontier until the local release day arrives.
+    #[serde(default)]
+    pub on_sale_date: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StoredThreadEligibility {
@@ -63,7 +68,8 @@ pub(crate) async fn load_core_transaction(
     // A suppressed duplicate is an alias of its canonical issue, never a
     // second rollable identity (see ROLLABLE_ISSUE_PREDICATE).
     let issue_sql = format!(
-        "SELECT i.id, i.thread_id, i.position, i.status, i.issue_number \
+        "SELECT i.id, i.thread_id, i.position, i.status, i.issue_number, \
+                to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date \
          FROM issues i JOIN threads t ON t.id = i.thread_id \
          WHERE t.user_id = $1 AND i.{ROLLABLE_ISSUE_PREDICATE} \
          ORDER BY i.thread_id, i.position, i.id"
@@ -77,6 +83,7 @@ pub(crate) async fn load_core_transaction(
             position: row.try_get(2)?,
             status: row.try_get(3)?,
             issue_number: row.try_get(4)?,
+            on_sale_date: row.try_get(5)?,
         });
     }
     Ok(CoreReadingInputs {
@@ -168,6 +175,7 @@ mod tests {
                 position: 1,
                 status: "read".into(),
                 issue_number: "1".into(),
+                on_sale_date: None,
             }],
             stored: vec![StoredThreadEligibility {
                 thread_id: 20,

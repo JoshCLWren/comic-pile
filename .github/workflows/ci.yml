@@ -100,7 +100,7 @@ jobs:
   rust-ingress:
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Rust-default API ingress (fragment-derived)
+    name: Rust-default API ingress (static catch-all)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -112,16 +112,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Prove regeneration PR contains only current deterministic artifacts
-        if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'automation/route-regeneration/') && github.event.pull_request.head.repo.full_name == github.repository }}
-        run: |
-          set -euo pipefail
-          python3 scripts/check_route_fragment_guard.py --allow-generated \
-            --base "${{ github.event.pull_request.base.sha }}" \
-            --head "${{ github.event.pull_request.head.sha }}"
-          node scripts/generate_vercel_routes.mjs --check
-          node scripts/generate_route_burndown.mjs --check
-
       # The Rust runtime contracts and the frontend schema/types/client are
       # build outputs, never committed (owner rule: parallel PRs must not share
       # generated files). This is the single producer; every frontend job and
@@ -141,21 +131,18 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
         run: node scripts/generate_api_artifacts.mjs
 
-      - name: Generate and validate fragment-derived ingress
+      - name: Validate static Vercel routing contract
         env:
           COMICPILE_REQUIRE_GENERATED: '1'
         run: |
           set -euo pipefail
-          node scripts/generate_vercel_routes.mjs
-          node scripts/generate_route_burndown.mjs
-          node scripts/generate_vercel_routes.mjs --check
-          node scripts/generate_route_burndown.mjs --check
-          node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/generate_ui_audit_ingress.test.mjs
+          node scripts/check_static_vercel_routing.mjs
+          node --test scripts/check_static_vercel_routing.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_ui_audit_ingress.test.mjs scripts/vercel_builds.test.mjs
 
-      - name: Publish resolved ingress and generated API files for frontend jobs
+      - name: Publish static ingress config and generated API files for frontend jobs
         uses: actions/upload-artifact@v7
         with:
-          name: resolved-ingress-${{ github.sha }}
+          name: static-ingress-${{ github.sha }}
           path: |
             vercel.json
             native/contracts/v2-runtime.openapi.json
@@ -167,12 +154,13 @@ jobs:
           retention-days: 1
 
   route-fragment-guard:
-    name: Fragment-only guard (no generated files)
+    name: Resource-route guard (AIP action shapes)
     # Part of the required CI Summary gate. Runs on every pull_request event
-    # (no path filters, independent of factory-only scoping) and fails PRs that
-    # commit bot-owned route outputs: vercel.json, docs/api/v2-route-inventory.json,
-    # docs/api/route-fragments/vercel-rewrites.json, or AGENTS.md route-burndown
-    # marker edits. regenerate-routes.yml regenerates them post-merge.
+    # (no path filters, independent of factory-only scoping) and rejects newly
+    # added action-shaped v2 routes without an owner-approved exemption in
+    # docs/api/v2-aip-shapes-baseline.json (#5898). Since #6752 there are no
+    # bot-owned route artifacts to protect: vercel.json is a reviewed source
+    # config and the catalogue is derived in memory at check time.
     # On non-PR events (push, dispatch) the steps are skipped so the job still
     # succeeds and CI Summary can require strict success.
     runs-on: ubuntu-latest
@@ -189,17 +177,10 @@ jobs:
           git fetch --no-tags origin \
             "${{ github.event.pull_request.base.sha }}" \
             "${{ github.event.pull_request.head.sha }}"
-      - name: Reject committed bot-owned route outputs in ordinary PRs
-        if: ${{ github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'automation/route-regeneration/') && github.event.pull_request.head.repo.full_name == github.repository) }}
+      - name: Reject unexempted new action-shaped v2 routes
+        if: github.event_name == 'pull_request'
         run: >-
           python3 scripts/check_route_fragment_guard.py
-          --base "${{ github.event.pull_request.base.sha }}"
-          --head "${{ github.event.pull_request.head.sha }}"
-      - name: Enforce generated-only scope on regeneration PRs
-        if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'automation/route-regeneration/') && github.event.pull_request.head.repo.full_name == github.repository }}
-        run: >-
-          python3 scripts/check_route_fragment_guard.py
-          --allow-generated
           --base "${{ github.event.pull_request.base.sha }}"
           --head "${{ github.event.pull_request.head.sha }}"
 
@@ -249,11 +230,11 @@ jobs:
         run: node scripts/generate_live_route_census.mjs --check
       - name: Final legacy route guard (inner router, ingress, fragments and redirects)
         run: node scripts/check_final_legacy_route_guard.mjs
-      # generate_openapi_types/generate_route_burndown tests need the generated
-      # contracts and run in rust-ingress.
+      # generate_openapi_types tests need the generated contracts and run in
+      # rust-ingress.
       - name: Test standalone prebuilt deployment guard
         run: node --test scripts/check_vercel_prebuilt.test.mjs
-      - run: node --test scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
+      - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
 
   build:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
@@ -276,7 +257,7 @@ jobs:
       - name: Download generated API files (gitignored build outputs)
         uses: actions/download-artifact@v8
         with:
-          name: resolved-ingress-${{ github.sha }}
+          name: static-ingress-${{ github.sha }}
           path: .
 
       - name: Set lowercase image name
@@ -324,7 +305,7 @@ jobs:
       - name: Download generated API files (gitignored build outputs)
         uses: actions/download-artifact@v8
         with:
-          name: resolved-ingress-${{ github.sha }}
+          name: static-ingress-${{ github.sha }}
           path: .
 
       - uses: docker/setup-buildx-action@v4
@@ -354,7 +335,7 @@ jobs:
       - name: Download generated API files (gitignored build outputs)
         uses: actions/download-artifact@v8
         with:
-          name: resolved-ingress-${{ github.sha }}
+          name: static-ingress-${{ github.sha }}
           path: .
 
       - name: Install fork CI toolchain
@@ -549,10 +530,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download the ingress resolved from active handlers
+      - name: Download the static ingress config from rust-ingress
         uses: actions/download-artifact@v8
         with:
-          name: resolved-ingress-${{ github.sha }}
+          name: static-ingress-${{ github.sha }}
           path: .
 
       - name: Install fork CI toolchain
@@ -597,10 +578,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download the ingress resolved from active handlers
+      - name: Download the static ingress config from rust-ingress
         uses: actions/download-artifact@v8
         with:
-          name: resolved-ingress-${{ github.sha }}
+          name: static-ingress-${{ github.sha }}
           path: .
 
       - name: Install fork CI toolchain
@@ -653,10 +634,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download the ingress resolved from active handlers
+      - name: Download the static ingress config from rust-ingress
         uses: actions/download-artifact@v8
         with:
-          name: resolved-ingress-${{ github.sha }}
+          name: static-ingress-${{ github.sha }}
           path: .
 
       - name: Enable repository pnpm version

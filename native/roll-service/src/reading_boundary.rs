@@ -49,6 +49,7 @@ pub enum BlockerKind {
     AfterPrevious,
     Prerequisite,
     ReadingCycle,
+    ReleaseDate,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -56,6 +57,7 @@ pub enum BlockerKind {
 pub enum BlockerOrigin {
     ReadingList,
     ReaderPrerequisite,
+    Publication,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -100,6 +102,9 @@ pub struct ReadingBoundaryBlocker {
     pub reason: String,
     pub waiting_on: Vec<BoundaryIssue>,
     pub editor: Option<BoundaryEditorTarget>,
+    /// Exact on-sale day (`YYYY-MM-DD`) when `kind` is `release_date`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -216,6 +221,7 @@ fn blocker_kind_from_str(kind: &str) -> BlockerKind {
         "hold" => BlockerKind::Hold,
         "after_previous" => BlockerKind::AfterPrevious,
         "reading_cycle" => BlockerKind::ReadingCycle,
+        "release_date" => BlockerKind::ReleaseDate,
         _ => BlockerKind::Prerequisite,
     }
 }
@@ -223,6 +229,7 @@ fn blocker_kind_from_str(kind: &str) -> BlockerKind {
 fn blocker_origin_from_str(origin: &str) -> BlockerOrigin {
     match origin {
         "reader_prerequisite" => BlockerOrigin::ReaderPrerequisite,
+        "publication" => BlockerOrigin::Publication,
         _ => BlockerOrigin::ReadingList,
     }
 }
@@ -326,6 +333,12 @@ fn blocker_reason(
     gate: &crate::reading_blocker_projection::DescribedBlockerGate,
 ) -> String {
     let label = gate_label(snapshot, labels, &gate.blocker);
+    if gate.blocker.kind == "release_date" {
+        return match gate.blocker.release_date.as_deref() {
+            Some(date) => format!("Not released until {date}."),
+            None => "Not released yet.".to_string(),
+        };
+    }
     if gate.described_issue_ids.is_empty() {
         if gate.blocker.kind == "reading_cycle" {
             return "Blocked by a dependency cycle.".to_string();
@@ -350,6 +363,9 @@ fn gate_label(
     if blocker.kind == "reading_cycle" {
         return "Dependency cycle".to_string();
     }
+    if blocker.kind == "release_date" {
+        return "Release date".to_string();
+    }
     let list_name = list_name(snapshot, labels, blocker.list_id);
     format!(
         "{} in {list_name}",
@@ -367,13 +383,16 @@ fn project_blocker(
     gate: &crate::reading_blocker_projection::DescribedBlockerGate,
 ) -> ReadingBoundaryBlocker {
     let blocker = &gate.blocker;
+    let origin = if blocker.kind == "release_date" {
+        "publication"
+    } else if blocker.list_id.is_some() {
+        "reading_list"
+    } else {
+        "reader_prerequisite"
+    };
     ReadingBoundaryBlocker {
         kind: blocker_kind_from_str(&blocker.kind),
-        origin: blocker_origin_from_str(if blocker.list_id.is_some() {
-            "reading_list"
-        } else {
-            "reader_prerequisite"
-        }),
+        origin: blocker_origin_from_str(origin),
         reason: blocker_reason(snapshot, labels, gate),
         waiting_on: gate
             .described_issue_ids
@@ -381,6 +400,7 @@ fn project_blocker(
             .map(|&id| issue_label(labels, id))
             .collect(),
         editor: blocker_editor(snapshot, labels, blocker),
+        release_date: blocker.release_date.clone(),
     }
 }
 
@@ -536,43 +556,6 @@ async fn load_boundary_labels(
                     mode: row.get(2),
                 },
             );
-        }
-    }
-
-    // Load owned list memberships for each issue
-    let mut issue_reading_lists: HashMap<i32, Vec<BoundaryReadingListMembership>> = HashMap::new();
-    if !active_list_ids.is_empty() {
-        let entry_rows = db
-            .query(
-                "SELECT list_id, issue_id FROM custom_cbl_entries WHERE list_id = ANY($1)",
-                &[&active_list_ids.iter().copied().collect::<Vec<i32>>()],
-            )
-            .await
-            .map_err(db::query_error)?;
-
-        for entry in entry_rows {
-            let issue_id: i32 = entry.get(1);
-            if !issue_labels.contains_key(&issue_id) {
-                continue;
-            }
-            let list_id: i32 = entry.get(0);
-            if let Some(list_row) = lists.get(&list_id) {
-                issue_reading_lists.entry(issue_id).or_default().push(
-                    BoundaryReadingListMembership {
-                        list_id: list_row.list_id,
-                        name: list_row.name.clone(),
-                        mode: list_row.mode.clone(),
-                    },
-                );
-            }
-        }
-    }
-
-    // Attach memberships to issue labels
-    for (issue_id, lists) in issue_reading_lists {
-        if let Some(mut label) = issue_labels.remove(&issue_id) {
-            label.reading_lists = lists;
-            issue_labels.insert(issue_id, label);
         }
     }
 
@@ -803,7 +786,7 @@ async fn get_reading_boundary_explanations(
         Ok::<_, ApiError>((labels, validated))
     })
     .await;
-    let (labels, validated) = match result {
+    let (mut labels, validated) = match result {
         Err(error) => {
             tracing::debug!(
                 error_kind = crate::error_kind(&error),
@@ -817,6 +800,23 @@ async fn get_reading_boundary_explanations(
             values
         }
     };
+    // Project memberships from the same owner-scoped, validated inputs as eligibility.
+    // Retain authored entries in storage; skip and collection exclusion are reader state.
+    let inputs = validated.inputs();
+    for list in &inputs.lists {
+        for entry in &list.entries {
+            if entry.skipped || inputs.excluded_issue_ids.contains(&entry.issue_id) {
+                continue;
+            }
+            if let Some(issue) = labels.issues.get_mut(&entry.issue_id) {
+                issue.reading_lists.push(BoundaryReadingListMembership {
+                    list_id: list.list_id,
+                    name: list.name.clone(),
+                    mode: list.mode.clone(),
+                });
+            }
+        }
+    }
     let snapshot = build_eligibility_snapshot(&validated, &labels, &requested)?;
 
     let mut threads = HashMap::new();
