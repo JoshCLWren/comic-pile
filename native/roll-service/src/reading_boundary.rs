@@ -49,6 +49,7 @@ pub enum BlockerKind {
     AfterPrevious,
     Prerequisite,
     ReadingCycle,
+    ReleaseDate,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
