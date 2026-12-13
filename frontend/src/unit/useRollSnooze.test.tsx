@@ -255,6 +255,72 @@ describe('useRollSnooze', () => {
     expect(refetchRollPool).not.toHaveBeenCalled()
   })
 
+  it('names the stored pending selection when no rating thread is active', async () => {
+    const reroll = vi.fn().mockResolvedValue(nextOffer())
+    const refetchRollPool = vi.fn().mockResolvedValue(undefined)
+    writeRollPendingSelection(null, { threadId: 11, issueId: 110, title: 'Stored series', result: 2 })
+    try {
+      const { result } = renderHook(() => {
+        const state = useRollPageState()
+        const pendingSelection = useRollPendingSelectionController(null)
+        const snooze = useRollSnooze({
+          state,
+          snoozeMutation: { mutate: vi.fn() },
+          unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}) },
+          rerollMutation: { mutate: reroll },
+          pendingSelection,
+          refetchRollPool,
+        })
+        return { state, snooze }
+      })
+
+      // No active rating thread: the reroll falls back to the browser-owned
+      // pending selection so Roll Again still names the offer it passes.
+      await act(async () => {
+        await result.current.snooze.handleReroll()
+      })
+
+      expect(reroll).toHaveBeenCalledTimes(1)
+      expect(reroll).toHaveBeenCalledWith(11)
+    } finally {
+      clearRollPendingSelection(null)
+    }
+  })
+
+  it('prefers the active rating thread over the stored pending selection', async () => {
+    const reroll = vi.fn().mockResolvedValue(nextOffer())
+    const refetchRollPool = vi.fn().mockResolvedValue(undefined)
+    writeRollPendingSelection(null, { threadId: 11, issueId: 110, title: 'Stored series', result: 2 })
+    try {
+      const { result } = renderHook(() => {
+        const state = useRollPageState()
+        const pendingSelection = useRollPendingSelectionController(null)
+        const snooze = useRollSnooze({
+          state,
+          snoozeMutation: { mutate: vi.fn() },
+          unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}) },
+          rerollMutation: { mutate: reroll },
+          pendingSelection,
+          refetchRollPool,
+        })
+        return { state, snooze }
+      })
+
+      act(() => {
+        result.current.state.setActiveRatingThread(ratingThread(7))
+      })
+
+      await act(async () => {
+        await result.current.snooze.handleReroll()
+      })
+
+      expect(reroll).toHaveBeenCalledTimes(1)
+      expect(reroll).toHaveBeenCalledWith(7)
+    } finally {
+      clearRollPendingSelection(null)
+    }
+  })
+
   function renderLostReroll(nextLastRollThreadId: number | null) {
     const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
       code: 'ECONNABORTED',

@@ -47,7 +47,6 @@ export interface RatingViewData {
   rateIsPending: boolean
   snoozeIsPending?: boolean
   rerollIsPending?: boolean
-  dismissIsPending: boolean
   onUpdateRating: (value: string) => void
   onSubmitRating: (finishSession: boolean) => void
   onSnooze?: () => void
@@ -144,10 +143,6 @@ export function useRatingView({
     errorMessage,
     rateIsPending: rateMutation.isPending,
     snoozeIsPending: (rerollMutation ?? snoozeMutation).isPending,
-    // Cancel is a local browser-selection clear now (#6493): no server
-    // dismissal is ever in flight, so the cancel control is never disabled
-    // by a dismiss request.
-    dismissIsPending: false,
     onUpdateRating: rating.updateRatingUI,
     onSubmitRating: rating.handleSubmitRating,
     onSnooze: snooze.handleSnooze,
