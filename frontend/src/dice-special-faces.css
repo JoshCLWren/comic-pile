@@ -1,0 +1,46 @@
+/*
+ * Typed special dice faces (#6792, part of #4405): Roll Again, Deep Cut and
+ * Finish Him! caption and DOM-fallback presentation. Split out of
+ * roll-stage.css and styles.css so both stay within the 500-line ratchet;
+ * imported after them from index.css. Colors use the semantic theme tokens.
+ */
+
+.roll-dice-caption-title[data-face-kind='action'] .roll-dice-caption-title-text {
+  /* Action names are short; never ellipsize them on a narrow screen. */
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.roll-dice-caption-action-target {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(11px, 1.3vw, 14px);
+  font-weight: 600;
+  color: var(--theme-text-muted);
+}
+
+.dice-3d-fallback-action {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  color: var(--theme-comic-accent);
+}
+
+.dice-special-face-icon {
+  width: clamp(2.25rem, 18vw, 3.5rem);
+  aspect-ratio: 1;
+  height: auto;
+}
+
+.dice-3d-fallback-action-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--theme-text-primary);
+}
