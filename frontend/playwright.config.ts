@@ -5,7 +5,18 @@ const isCI = !!process.env.CI;
 export default defineConfig({
   testDir: './src/test',
   testMatch: '**/*.spec.ts',
-  testIgnore: ['**/*.test.{js,jsx,ts,tsx}'],
+  // Specs that navigate to the devtools dice-playground page are excluded
+  // here: this default config runs against plain `vite build` output, which
+  // never emits the playground page. Run them through the inventory-driven
+  // regression lane (`pnpm run test:e2e:regression`, see
+  // docs/E2E_CHROMIUM_REGRESSION.md), which builds with BUILD_DICE_PLAYGROUND=1.
+  testIgnore: [
+    '**/*.test.{js,jsx,ts,tsx}',
+    '**/issue-6044-comic-faced-solids.spec.ts',
+    '**/issue-6046-rigid-registration.spec.ts',
+    '**/issue-6104-die-art-layer.spec.ts',
+    '**/issue-6792-special-face-symbols.spec.ts',
+  ],
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
