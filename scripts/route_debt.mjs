@@ -11,7 +11,11 @@ import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {classifyV2Path} from './aip_v2_shape_classifier.mjs';
+import {
+  KNOWN_METHODS,
+  V2_PREFIX,
+  classifyV2Path,
+} from './aip_v2_shape_classifier.mjs';
 import {loadFragments} from './route_inventory.mjs';
 
 export const FRAGMENTS_DIR = 'docs/api/route-fragments';
@@ -58,8 +62,8 @@ function normalizeAipDebtEntry(entry, source) {
   }
   const method = String(entry.method ?? '').toUpperCase();
   const apiPath = String(entry.path ?? '');
-  if (method === '' || apiPath === '') {
-    throw new Error(`${source} needs method and path`);
+  if (!KNOWN_METHODS.has(method) || !apiPath.startsWith(`${V2_PREFIX}/`)) {
+    throw new Error(`${source}: entry must be a ${V2_PREFIX} METHOD path`);
   }
   const owner = entry.owning_issue;
   if (!Number.isInteger(owner) || owner <= 0) {

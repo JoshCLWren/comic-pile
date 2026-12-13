@@ -41,10 +41,8 @@ import {deriveAipBaseline, deriveDispositions} from './route_debt.mjs';
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
-
 export const ROUTER_PATH = 'native/roll-service/src/lib.rs';
 export const DISPOSITIONS_SOURCE = 'docs/api/route-fragments/*.json';
 export const INVENTORY_PATH = 'docs/api/route-catalogue-baseline.json';
