@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-export const collectAipShapesEntries = aipBaseline.collectAipShapesEntries;
-export const loadAipShapesBaseline = aipBaseline.loadAipShapesBaseline;
-export const classifyV2Path = classifier.classifyV2Path;
 /**
  * Block newly introduced non-Google-compliant `/api/v2` URL shapes (issue #5720).
  *
@@ -21,24 +18,28 @@ export const classifyV2Path = classifier.classifyV2Path;
  *   with a lowerCamelCase verb; the method is the final path segment.
  * - AIP-185: one explicit major version in the path (`/api/v2`).
  *
- * Existing noncompliance is not repaired here. It is recorded in
- * `docs/api/v2-aip-shapes-baseline.json`, one entry per `METHOD path` with the
- * owner issue that will retire it. Any violating operation that is not in that
- * baseline fails the check, so new debt cannot be added silently. A baseline
- * entry that is no longer a violation is reported as stale (not an error) so
- * PRs that remove or rename noncompliant routes are never blocked.
+ * Existing noncompliance is not repaired here. It is recorded in the owning
+ * per-family route fragment's `aip_shapes_baseline`, one entry per
+ * `METHOD path` with the owner issue that will retire it. Any violating
+ * operation that is not declared there fails the check, so new debt cannot be
+ * added silently. An entry that is no longer a violation is reported as stale
+ * (not an error) so PRs that remove or rename noncompliant routes are never
+ * blocked.
  *
  * Usage:
  *   node scripts/check_v2_aip_shapes.mjs
- *   node scripts/check_v2_aip_shapes.mjs --fragments DIR --baseline FILE
+ *   node scripts/check_v2_aip_shapes.mjs --fragments DIR --catalogue-baseline FILE
  *   node scripts/check_v2_aip_shapes.mjs --print-baseline
  */
-import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import * as classifier from './aip_v2_shape_classifier.mjs';
-import * as aipBaseline from './v2_aip_shapes_baseline.mjs';
-const { V2_PREFIX, FRAGMENTS_DIR, CATALOGUE_BASELINE_PATH, BASELINE_PATH } = classifier;
+import {KNOWN_METHODS, V2_PREFIX, classifyV2Path} from './aip_v2_shape_classifier.mjs';
+import {
+  CATALOGUE_BASELINE_PATH,
+  FRAGMENTS_DIR,
+  loadAipDebt,
+} from './route_debt.mjs';
 
 /**
  * Read the contributor-editable route fragments.
@@ -95,13 +96,6 @@ export function loadCatalogueOperations(baselineFile) {
  * @param {Array<Array<{method: string, path: string, owning_issue: number|null, source: string}>>} sources
  */
 
-/**
- * Collect AIP-shape debt entries from one document (fragment or catalogue
- * baseline or legacy standalone baseline).
- *
- * @param {any} document
- * @returns {Array<{method: string, path: string, owning_issue: number|null, reason: string|null}>}
- */
 export function mergeOperations(...sources) {
   /** @type {Map<string, {method: string, path: string, owning_issue: number|null, source: string}>} */
   const merged = new Map();
@@ -135,7 +129,7 @@ export function loadBaseline(baselineFile) {
     const apiPath = String(entry?.path ?? '');
     const owner = entry?.owning_issue;
     const reason = String(entry?.reason ?? '').trim();
-    if (!classifier.KNOWN_METHODS.has(method) || !apiPath.startsWith(`${V2_PREFIX}/`)) {
+    if (!KNOWN_METHODS.has(method) || !apiPath.startsWith(`${V2_PREFIX}/`)) {
       throw new Error(
         `${baselineFile}: entry ${index} must be a ${V2_PREFIX} METHOD path`,
       );
@@ -226,7 +220,6 @@ function parseArgs(argv) {
   const options = {
     fragments: FRAGMENTS_DIR,
     catalogueBaseline: CATALOGUE_BASELINE_PATH,
-    baseline: null,
     printBaseline: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -236,9 +229,6 @@ function parseArgs(argv) {
       index += 1;
     } else if (argument === '--catalogue-baseline') {
       options.catalogueBaseline = argv[index + 1];
-      index += 1;
-    } else if (argument === '--baseline') {
-      options.baseline = argv[index + 1];
       index += 1;
     } else if (argument === '--print-baseline') {
       options.printBaseline = true;
@@ -259,7 +249,7 @@ function main(argv) {
   if (options.help) {
     console.log(
       'usage: node scripts/check_v2_aip_shapes.mjs [--fragments DIR]'
-        + ' [--catalogue-baseline FILE] [--baseline FILE] [--print-baseline]'
+        + ' [--catalogue-baseline FILE] [--print-baseline]'
         + ' [--fallback-issue N]',
     );
     return 0;
@@ -275,26 +265,18 @@ function main(argv) {
     return 0;
   }
 
-  let baseline;
-  if (options.baseline && existsSync(options.baseline)) {
-    // If the path is a directory, derive from it.
-    try {
-      readdirSync(options.baseline);
-      baseline = aipBaseline.loadAipShapesBaseline(options.baseline, options.catalogueBaseline);
-    } catch {
-      baseline = loadBaseline(options.baseline);
-    }
-  } else {
-    baseline = aipBaseline.loadAipShapesBaseline(options.fragments, options.catalogueBaseline);
-  }
-  const {violations, unexpected, stale} = evaluateOperations(operations, baseline);
+  const baseline = loadAipDebt(options.fragments, options.catalogueBaseline);
+  const baselineByKey = new Map(
+    baseline.entries.map(entry => [`${entry.method} ${entry.path}`, entry]),
+  );
+  const {violations, unexpected, stale} = evaluateOperations(operations, baselineByKey);
 
   const v2Count = operations.filter(operation =>
     operation.path.startsWith(V2_PREFIX),
   ).length;
   console.log(
     `v2 URL-shape guard: ${v2Count} v2 operations, ${violations.length} accepted`
-      + ` noncompliant (baseline ${baseline.size}), ${unexpected.length} new violation(s)`,
+      + ` noncompliant (baseline ${baselineByKey.size}), ${unexpected.length} new violation(s)`,
   );
   for (const violation of unexpected) {
     console.error(
