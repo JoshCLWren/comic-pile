@@ -15,6 +15,8 @@ const INTELLIGENCE = 'GET /api/v2/issues/1668/comicvine'
 const EFFECTIVE_TAGS = 'GET /api/v2/tags/effective/issues/1668'
 const IDENTITY = 'GET /api/v2/comicvine/issues/1668/identity'
 const REFRESH = 'POST /api/v2/comicvine/issues/1668/metadata:refresh'
+// The real client fetches a token before its first write; this is not a pillar request.
+const CSRF = 'GET /api/v2/auth/csrf'
 const originalAdapter = api.defaults.adapter
 
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
@@ -44,6 +46,7 @@ describe('ComicPillar exact cover repair (#6203)', () => {
   beforeEach(() => {
     ledger = installNetworkLedger(api, {
       handlers: {
+        [CSRF]: () => ({ data: { csrf_token: 'cover-repair-csrf' } }),
         [INTELLIGENCE]: () => ({ data: null }),
         [EFFECTIVE_TAGS]: () => ({
           data: { target_type: 'Issue', target_id: 1668, direct_tags: [], effective_tags: [] },
@@ -74,7 +77,7 @@ describe('ComicPillar exact cover repair (#6203)', () => {
   })
 
   afterEach(() => {
-    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    expect(ledger.unhandled()).toEqual([])
     api.defaults.adapter = originalAdapter
   })
 
@@ -106,7 +109,7 @@ describe('ComicPillar exact cover repair (#6203)', () => {
     expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
     // The standalone repair never reads, rates, reorders the queue or changes the die.
     // The refresh is the only write it sends.
-    expect(sent().filter((request) => !request.startsWith('GET ') && request !== 'POST /api/v2/auth/csrf')).toEqual([REFRESH])
+    expect(sent().filter((request) => !request.startsWith('GET '))).toEqual([REFRESH])
     expect(onRefreshThread).not.toHaveBeenCalled()
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
   })
