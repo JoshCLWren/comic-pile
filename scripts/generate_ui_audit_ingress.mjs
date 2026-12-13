@@ -82,13 +82,11 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
-        add_header X-ComicPile-API-Runtime $audit_api_runtime always;
     }
     location = /api {
         proxy_pass $audit_api_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
-        add_header X-ComicPile-API-Runtime $audit_api_runtime always;
     }
     location = /health {
         proxy_pass http://127.0.0.1:8010/health;
