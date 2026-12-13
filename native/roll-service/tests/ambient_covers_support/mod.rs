@@ -9,7 +9,7 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{
-    config::Config, outbound::RecordingFakeOutbound, router, test_support, AppState,
+    config::Config, outbound::RecordingFakeOutbound, router, AppState,
 };
 use serde_json::{json, Value};
 use std::sync::{
