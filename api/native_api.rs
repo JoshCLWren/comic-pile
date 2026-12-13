@@ -224,14 +224,9 @@ fn app() -> Router {
         .route("/api/v2/health", get(native_health))
         .route("/api/metrics", get(native_metrics))
         // #5958: the v1 mapping preview/commit and plan-projection aliases are
-        // retired; only the AIP-136 v2 custom methods remain mounted.
-        // #5715: the Vercel entry has its own route table. Without a matching
-        // catch-all the canonical custom method falls through to
-        // native_not_found; axum requires a capture to own its whole segment.
-        .route(
-            "/api/v2/continuityPlans/{*custom_method}",
-            post(native_dispatch),
-        )
+        // retired; only the AIP-136 v2 custom methods remain mounted. The
+        // retired continuityPlans custom-method surface (#3678) has no
+        // ingress route: the fallback below pins it to the JSON 404.
         .route("/api/v2/demo-roll", get(native_demo))
         // #5958: retired method pins matching the inner router. They overlap
         // the still-owned v1 thread paths, so an explicit native_not_found is
@@ -1572,18 +1567,11 @@ mod tests {
 
     #[tokio::test]
     async fn reading_order_v2_routes_reach_rust_and_never_hit_json_404() {
-        // #5715: both canonical routes are registered in the inner service,
+        // #5715: the canonical route is registered in the inner service,
         // but this Vercel entry keeps its own route table. An unauthenticated
         // request must reach native_dispatch (401 with state, 503 on cold
         // start), never the Rust JSON 404 fallback.
-        for (method, uri, body) in [
-            (
-                "POST",
-                "/api/v2/continuityPlans/7:previewReadingOrderProjection",
-                r#"{"reading_order_id":3}"#,
-            ),
-            ("GET", "/api/v2/threads/9/readingOrders", ""),
-        ] {
+        for (method, uri, body) in [("GET", "/api/v2/threads/9/readingOrders", "")] {
             let mut router = app();
             let response = router
                 .call(
