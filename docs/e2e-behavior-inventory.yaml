@@ -609,7 +609,7 @@ behaviors:
   # Integrated cover request budgets across real consumers (#6725).
   - id: COVER-BUDGET-001
     area: performance
-    behavior: "Across rendered Reading Lists, Library, History, ambient showcase and Queue surfaces, every cover consumer requests only its own provider variant for the exact owned issue: compact strips and rows stay scale_small, standard series frames stay scale_medium, distant offscreen rows stay unrequested, the Reading Lists index hydrates at most 30 exact preview ids with zero full-reader GETs, and no surface downloads an original, a rehosted proxy or an implicit provider refresh"
+    behavior: "Across rendered Reading Lists, Library, History, ambient showcase and Queue surfaces, every cover consumer requests only its own provider variant for the exact owned issue: compact strips, rows and Reading List transit stops stay scale_small, standard series frames and per-entry standard direct-read cards stay scale_medium, distant offscreen rows stay unrequested, the Reading Lists index hydrates at most 30 exact preview ids with zero full-reader GETs, and no surface downloads an original, a rehosted proxy or an implicit provider refresh"
     priority: P1
     status: covered
     specs: ["issue-6725-cover-request-budget.spec.ts", "issue-6725-cover-consumer-variants.spec.ts"]

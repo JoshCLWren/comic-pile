@@ -234,8 +234,13 @@ test.describe('Issue #6725: integrated cover request budgets', () => {
     expect(Math.round(box?.width ?? 0)).toBe(44)
     expect(Math.round(box?.height ?? 0)).toBe(66)
 
-    // Opening a list still uses the canonical full reader, and its transit
-    // stops stay compact instead of downloading original album art.
+    // Opening a list still uses the canonical full reader. Its transit stops
+    // and cover strips are compact surfaces and stay scale_small; the reader's
+    // per-entry direct-read cards are the standard surface (#6722) and request
+    // their own scale_medium variant. Neither may download original album art.
+    // (The earlier blanket scale_small check over every reader-phase request
+    // only passed while the card batch had not resolved yet; the medium
+    // initiator is ReaderIssueActions' standard card, asserted via DOM below.)
     await gallery.getByRole('link', { name: /Budget List 1/ }).click()
     await expect(page).toHaveURL(/\/reading-lists\/1$/)
     const beforeReader = ledger.requests.length
@@ -245,7 +250,7 @@ test.describe('Issue #6725: integrated cover request budgets', () => {
     const readerRequests = ledger.requests.slice(beforeReader)
     for (const request of readerRequests) {
       expect(previewIds(1), `cross-issue substitution ${request.url}`).toContain(request.issueId)
-      expect(request.variant, `non-compact reader cover ${request.url}`).toBe('scale_small')
+      expect(['scale_small', 'scale_medium'], `unexpected reader variant ${request.url}`).toContain(request.variant)
     }
     // Even when the browser serves those exact variants from its warm cache
     // (zero new requests), the transit DOM must bind the compact provider URL.
@@ -257,6 +262,17 @@ test.describe('Issue #6725: integrated cover request budgets', () => {
       expect(source).toMatch(/\/scale_small\//)
       expect(source).not.toMatch(/\/original\//)
     }
+    // The scale_medium initiator is the per-entry standard direct-read card:
+    // one such card per reader entry, each bound to its exact issue's medium
+    // asset and never to another issue or the original.
+    const standardCards = page.locator('[data-testid="comic-issue-reading-card"] img')
+    await expect.poll(() => standardCards.count()).toBe(previewIds(1).length)
+    const standardSources = await standardCards.evaluateAll(
+      (images) => images.map((image) => image.getAttribute('src') ?? ''),
+    )
+    expect(new Set(standardSources)).toEqual(
+      new Set(previewIds(1).map((id) => coverUrl(id, 'scale_medium'))),
+    )
     expect(ledger.requests.filter((request) => request.variant === 'original')).toEqual([])
 
     expectDirectProviderOnly(log.apiPaths)

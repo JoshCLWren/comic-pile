@@ -24,7 +24,9 @@ These are the shapes the guards assert, not latency measurements:
   `POST /api/v2/issues/cards` with at most 30 sorted preview ids, zero
   `GET /api/v2/reading-lists/{id}/reader`.
 - Opened Reading List: one canonical reader GET (plus one bounded card batch);
-  every transit stop binds the compact provider URL.
+  every transit stop and cover strip binds the compact `scale_small` provider
+  URL, while each entry's standard direct-read card requests its own exact
+  `scale_medium` variant (#6722); no surface requests `original`.
 - History: one activity page and one sorted card batch for the visible owned
   issue ids; rows without an owned issue add no cover.
 - Ambient showcase: one showcase read; only the current scene's covers are
