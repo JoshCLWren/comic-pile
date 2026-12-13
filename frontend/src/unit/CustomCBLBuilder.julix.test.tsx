@@ -186,7 +186,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     fireEvent.change(within(tailEntry).getByLabelText(/Move .* to position/), { target: { value: '83' } })
     fireEvent.click(within(tailEntry).getByRole('button', { name: 'Move here' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(saves()).toHaveLength(1))
     const payload = savePayload(0)
     expect(payload.issue_ids).toHaveLength(467)
@@ -231,12 +231,12 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
       data: { detail: { code: 'reading_list_stale_write', message: 'Reading list changed' } },
     })
 
-    await user.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(saves()).toHaveLength(1))
     expect(savePayload(0).expected_updated_at).toBe(julixList.updated_at)
     await user.click(await screen.findByRole('button', { name: 'Refresh latest list' }))
     await waitFor(() => expect(screen.getByLabelText('Name', { exact: true })).toHaveValue('Remote edit'))
-    expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   })
 
   it('supports keyboard insertion and move controls', async () => {
@@ -362,7 +362,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     const unreadWaits = (strictWaits.get(lastUnread.issue_id) ?? []).filter((id) => statusById.get(id) === 'unread')
     expect(unreadWaits[0]).toBe(tail.issue_id)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(saves()).toHaveLength(1))
     const payload = savePayload(0)
     expect(payload.issue_ids).toHaveLength(467)
