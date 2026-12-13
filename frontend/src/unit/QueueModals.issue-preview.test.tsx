@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { useQueueModals } from '../pages/QueuePage/useQueueModals'
 import { DEFAULT_CREATE_STATE } from '../pages/QueuePage/types'
+import { issuesApi } from '../services/api-issues'
 vi.mock('../components/Modal', () => ({
   default: ({
     isOpen,
@@ -57,14 +58,14 @@ const createFailureToastDeps = {
  * preview count, warnings, and parse error all come from the hook itself, so
  * these tests fail if the real preview effect breaks (#4161 review feedback).
  */
-function PreviewHarness({ issues }: { issues: string }) {
+function PreviewHarness({ issues, threadId }: { issues: string; threadId?: number }) {
   const modals = useQueueModals({
     threads: [],
     onCreated: async () => undefined,
     onUpdated: async () => undefined,
     onReactivated: async () => undefined,
     refetchRollState: async () => undefined,
-    submitCreate: async () => ({}),
+    submitCreate: async () => (threadId ? { id: threadId } : {}),
     submitEdit: vi.fn(),
     submitReactivate: vi.fn(),
     isPendingCreate: false,
@@ -130,10 +131,10 @@ function PreviewHarness({ issues }: { issues: string }) {
   )
 }
 
-function Harness({ issues }: { issues: string }) {
+function Harness({ issues, threadId }: { issues: string; threadId?: number }) {
   return (
     <MemoryRouter>
-      <PreviewHarness issues={issues} />
+      <PreviewHarness issues={issues} threadId={threadId} />
     </MemoryRouter>
   )
 }
