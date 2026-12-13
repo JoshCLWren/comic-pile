@@ -142,6 +142,66 @@ def _action_exemptions(
     return result
 
 
+def _fragment_action_exemptions(fragments: dict[str, str]) -> set[tuple[str, str]]:
+    """Collect action-route exemptions declared inside route fragments."""
+    result: set[tuple[str, str]] = set()
+    for source, text in fragments.items():
+        if not text.strip():
+            continue
+        try:
+            document = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        entries = []
+        for key in (
+            "aip_shapes_baseline",
+            "aip_v2_shapes_baseline",
+            "aip_shapes",
+            "aip_baseline",
+        ):
+            value = document.get(key)
+            if isinstance(value, list):
+                entries.extend(value)
+            elif isinstance(value, dict) and isinstance(value.get("entries"), list):
+                entries.extend(value["entries"])
+        # operation-level markers
+        operations = document.get("operations", [])
+        if isinstance(operations, list):
+            for operation in operations:
+                if not isinstance(operation, dict):
+                    continue
+                marker = (
+                    operation.get("aip_shape_debt")
+                    or operation.get("aip_debt")
+                    or operation.get("shape_debt")
+                    or operation.get("aip_shapes_debt")
+                )
+                if marker:
+                    method = operation.get("method")
+                    path = operation.get("path")
+                    if isinstance(method, str) and isinstance(path, str):
+                        reasons = marker if isinstance(marker, str) else ACTION_EXEMPTION_REASON
+                        if ACTION_EXEMPTION_REASON in str(reasons).split(","):
+                            result.add((method.upper(), path))
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            method = entry.get("method")
+            path = entry.get("path")
+            owner = entry.get("owning_issue")
+            reasons = entry.get("reason")
+            if not isinstance(method, str) or not isinstance(path, str):
+                continue
+            if (
+                type(owner) is int
+                and owner > 0
+                and isinstance(reasons, str)
+                and ACTION_EXEMPTION_REASON in reasons.split(",")
+            ):
+                result.add((method.upper(), path))
+    return result
+
+
 def find_action_route_violations(
     base_fragments: dict[str, str],
     head_fragments: dict[str, str],
@@ -163,6 +223,7 @@ def find_action_route_violations(
     for source, text in base_fragments.items():
         base_operations.update(_operation_keys(text, source))
     exemptions = _action_exemptions(exemptions_text)
+    exemptions = exemptions | _fragment_action_exemptions(head_fragments)
     violations: set[str] = set()
     for source, text in head_fragments.items():
         for method, path in _operation_keys(text, source) - base_operations:
