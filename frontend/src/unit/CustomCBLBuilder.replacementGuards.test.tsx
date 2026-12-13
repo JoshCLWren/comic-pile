@@ -74,12 +74,14 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
       'GET /api/v2/reading-lists': () => ({ data: [listSummary(existingList)] }),
       'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
       'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
+      'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
       [PREVIEW]: () => ({ data: serverReplacementPreview }),
       [COMMIT]: () => ({ data: commitResult }),
     })
   })
 
   afterEach(() => {
+    expect(transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
     transport.restore()
     vi.restoreAllMocks()
   })

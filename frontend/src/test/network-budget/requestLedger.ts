@@ -147,7 +147,9 @@ export function canonicalRequest(
 
 function buildResponse(config: InternalAxiosRequestConfig, response: LedgerResponse): AxiosResponse {
   return {
-    data: response.data ?? {},
+    // A JSON `null` body is a real answer (an unmapped issue's metadata), so only
+    // an omitted body falls back to an empty object.
+    data: response.data === undefined ? {} : response.data,
     status: response.status ?? 200,
     statusText: response.status && response.status >= 400 ? 'Error' : 'OK',
     headers: response.headers ?? {},

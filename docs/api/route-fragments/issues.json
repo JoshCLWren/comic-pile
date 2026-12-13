@@ -159,6 +159,17 @@
     },
     {
       "bucket": "operations",
+      "method": "PATCH",
+      "path": "/api/v2/issues/{issue_id}/onSaleDate",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/issues/[0-9]+/onSaleDate$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6656,
+      "consumers": []
+    },
+    {
+      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/issue-read-markers",
       "dest": "/api/native_api.rs",
