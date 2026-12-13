@@ -20,7 +20,7 @@ import { queryClient } from '../query/queryClient'
 import api, { setAccessToken } from '../services/api'
 import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const user = { username: 'reader', email: 'reader@example.com' }
+const authedReader = { username: 'reader', email: 'reader@example.com' }
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
 
@@ -70,7 +70,7 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-theme')
   localStorage.clear()
   setAccessToken('test-token')
-  ledger = installNetworkLedger(api, { handlers: { 'GET /api/v2/auth/me': () => ({ data: user }) } })
+  ledger = installNetworkLedger(api, { handlers: { 'GET /api/v2/auth/me': () => ({ data: authedReader }) } })
 })
 
 afterEach(() => {

@@ -11,7 +11,7 @@ import { cast } from '../utils/cast'
 import api, { setAccessToken } from '../services/api'
 import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const user = { username: 'reader', email: 'reader@example.com' }
+const authedReader = { username: 'reader', email: 'reader@example.com' }
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
 
@@ -56,7 +56,7 @@ describe('navigation collapse behavior (#2285)', () => {
   beforeEach(() => {
     localStorage.clear()
     setAccessToken('test-token')
-    ledger = installNetworkLedger(api, { handlers: { 'GET /api/v2/auth/me': () => ({ data: user }) } })
+    ledger = installNetworkLedger(api, { handlers: { 'GET /api/v2/auth/me': () => ({ data: authedReader }) } })
   })
 
   afterEach(() => {
