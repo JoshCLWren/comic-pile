@@ -3,7 +3,8 @@ import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useRate } from '../hooks/useRate'
-import { applyCommittedRollDie, applyRatedThreadCache, refetchRollScopedResources } from '../query/cacheEffects'
+import { applyRatedThreadCache } from '../query/cacheEffects'
+import { applyCommittedRollDie, refetchRollScopedResources } from '../query/rollCacheEffects'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
@@ -19,8 +20,10 @@ vi.mock('../services/protectedRollMutationApi', () => ({
   protectedRollMutationApi: { rate: vi.fn(), snooze: vi.fn() },
 }))
 vi.mock('../query/cacheEffects', () => ({
-  applyCommittedRollDie: vi.fn(),
   applyRatedThreadCache: vi.fn(),
+}))
+vi.mock('../query/rollCacheEffects', () => ({
+  applyCommittedRollDie: vi.fn(),
   refetchRollScopedResources: vi.fn().mockResolvedValue(undefined),
 }))
 

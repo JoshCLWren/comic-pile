@@ -5,7 +5,7 @@ import {
   applyCommittedRollDie,
   invalidateAfterRollDieModeUpdate,
   markRollSilentRefresh,
-} from '../query/cacheEffects'
+} from '../query/rollCacheEffects'
 import { queryClient } from '../query/queryClient'
 import { isAmbiguousNetworkFailure } from './ambiguousNetworkFailure'
 import type { RollResponse } from '../types'

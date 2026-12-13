@@ -14,9 +14,9 @@ import {
   applyCommittedRollDie,
   invalidateAfterRollDieModeUpdate,
   markRollSilentRefresh,
-} from '../query/cacheEffects'
+} from '../query/rollCacheEffects'
 
-vi.mock('../query/cacheEffects', () => ({
+vi.mock('../query/rollCacheEffects', () => ({
   invalidateAfterRollDieModeUpdate: vi.fn().mockResolvedValue(undefined),
   applyCommittedRollDie: vi.fn(),
   markRollSilentRefresh: vi.fn(),
