@@ -34,6 +34,8 @@ export type QueueFormState = {
   notes: string
   issues: string
   lastIssueRead: number
+  /** Exact `YYYY-MM-DD` on-sale day for a single manually added issue (#6658). */
+  onSaleDate: string
   manualCreatorCredits: ManualCreatorCredit[]
 }
 
@@ -58,5 +60,6 @@ export const DEFAULT_CREATE_STATE: QueueFormState = {
   notes: '',
   issues: '',
   lastIssueRead: 0,
+  onSaleDate: '',
   manualCreatorCredits: [],
 }
