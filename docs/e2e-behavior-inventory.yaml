@@ -102,7 +102,7 @@ behaviors:
   # ---- Core thread management (P0) ----
   - id: THREAD-001
     area: thread
-    behavior: "Users can create, edit, and delete thread topics"
+    behavior: "Users can create and edit thread topics; Delete Series is not offered (#6742), and Remove from Queue keeps the series and its history"
     priority: P0
     status: covered
     specs: ["p0-thread-management.spec.ts"]
@@ -287,7 +287,7 @@ behaviors:
     status: covered
     specs: ["issue-6664-roll-heading-visibility.spec.ts"]
 
-  - id: ROLL-018
+  - id: ROLL-019
     area: roll
     behavior: "At 390px the die stage keeps the exact tightened gap below the Roll header in both idle and rolling states, and the die keeps identical bounds when rolling starts"
     priority: P1
@@ -406,6 +406,13 @@ behaviors:
     status: covered
     specs: ["issue-6267-cover-showcase.spec.ts"]
 
+  - id: CREATOR-004
+    area: feature
+    behavior: "The creator showcase wall composes two tight 2×2 banks around the idle desktop Roll die without overlapping the die, caption or candidates control, keeps control bounds stable across a scene swap, suspends behind a real display:none through rolling and rating, and mounts no wall or showcase art on phones or when the measured stage has no spare space"
+    priority: P1
+    status: covered
+    specs: ["issue-6267-cover-showcase.spec.ts"]
+
   - id: RMODE-001
     area: feature
     behavior: "Reading-mode quiz gating and Rust v2 persistence behave per contract; the retired Roll header mode chip stays absent"
@@ -461,6 +468,13 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6721-reading-list-index-summary.spec.ts"]
+
+  - id: LIST-008
+    area: order
+    behavior: "The Reading List reader omits list-locally skipped entries from the displayed sequence, active counts and transit map at desktop and narrow widths, shows the skipped-hidden note with a manage link, labels transit ranges with the saved total rather than the visible count, and shows the all-skipped panel (zero rows, no map, no skipped note) when every saved entry is skipped"
+    priority: P1
+    status: covered
+    specs: ["issue-6735-reader-skipped-visibility.spec.ts"]
 
   # ---- Secondary features (P2) ----
   - id: CONT-001
@@ -590,7 +604,9 @@ behaviors:
     mobile: "Below md the control renders over the winning cover and the header copy is display-only; activating it still opens Queue."
 
   # Phone winning Rate top scrim (#6663), after the #6671 Back placement.
-  - id: ROLL-019
+  # Renumbered from a duplicate ROLL-019: the die-stage-gap entry owns
+  # ROLL-019; this later entry takes the otherwise-unused ROLL-018.
+  - id: ROLL-018
     area: roll
     behavior: "Below md a short static, pointer-inert, theme-token scrim strip sits at the top of the winning cover behind the Back control without moving or recropping the artwork, intercepting taps, or covering the rest of the image; desktop renders no top scrim"
     priority: P1
@@ -606,6 +622,15 @@ behaviors:
     status: covered
     specs: ["issue-4350-roll-without-bootstrap.spec.ts"]
 
+  # Typed special dice faces in the existing playground (#6792).
+  - id: ROLL-021
+    area: roll
+    behavior: "The dice playground paints typed Roll Again, Deep Cut and Finish Him! marks on their exact physical tiles with the shared minimalist symbol and lower-third identity for each action"
+    priority: P1
+    status: covered
+    specs: ["issue-6792-special-face-symbols.spec.ts"]
+    mobile: "At 390x844 the action title, target line and painted symbol stay inside the viewport without horizontal overflow."
+
   # Shared cover request ownership (#6720).
   - id: COVER-LAZY-001
     area: performance
@@ -613,3 +638,26 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6720-lazy-cover-loading.spec.ts"]
+
+  # Integrated cover request budgets across real consumers (#6725).
+  - id: COVER-BUDGET-001
+    area: performance
+    behavior: "Across rendered Reading Lists, Library, History, ambient showcase and Queue surfaces, every cover consumer requests only its own provider variant for the exact owned issue: compact strips, rows and Reading List transit stops stay scale_small, standard series frames and per-entry standard direct-read cards stay scale_medium, distant offscreen rows stay unrequested, the Reading Lists index hydrates at most 30 exact preview ids with zero full-reader GETs, and no surface downloads an original, a rehosted proxy or an implicit provider refresh"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-cover-request-budget.spec.ts", "issue-6725-cover-consumer-variants.spec.ts"]
+
+  - id: COVER-WARM-001
+    area: performance
+    behavior: "Returning to an already painted exact cover variant remounts it without a spinner or opacity fade and without a second transferred request, a legitimately larger surface may request its own separate provider URL, a failed cover is never retained as stale art and retries the exact issue in a fresh document, and an explicit cover correction invalidates the old projection only after a truthful retry"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-warm-cover-navigation.spec.ts", "issue-6723-warm-cover-navigation.spec.ts"]
+
+  # Decorative cover galleries never compete with primary artwork (#6724).
+  - id: COVER-PRIORITY-001
+    area: performance
+    behavior: "The ambient creator mosaic requests only its current scene, every decorative cover stays lazy and low priority, rotation stays bounded, and primary Rate artwork keeps its eager browser-default priority without waiting behind decorative responses"
+    priority: P1
+    status: covered
+    specs: ["issue-6724-ambient-priority.spec.ts"]

@@ -9,6 +9,7 @@ const issuesApi = createIssuesApi(client)
 beforeEach(() => {
   client.get.mockReset()
   client.post.mockReset()
+  client.patch.mockReset()
   client.delete.mockReset()
   client.post.mockResolvedValue({})
 })
@@ -183,4 +184,39 @@ it('does not mark a truncated frontier', async () => {
   client.get.mockResolvedValueOnce({ issues: [{ id: 1, status: 'unread' }], next_page_token: null })
   await expect(issuesApi.migrateThread(42, 2, 3)).rejects.toThrow('migration reading progress')
   expect(client.post).toHaveBeenCalledTimes(1)
+})
+
+it('sends a single-issue on-sale date on create and edits it by canonical id', async () => {
+  client.post.mockResolvedValueOnce({
+    issues: [{ id: 5, issue_number: '1', status: 'unread' }],
+    total_count: 1,
+    page_size: 1,
+    next_page_token: null,
+  })
+
+  await issuesApi.create(42, '1', { on_sale_date: '2026-12-16' })
+
+  expect(client.post).toHaveBeenCalledWith('/v2/threads/42/issues', {
+    issue_range: '1',
+    on_sale_date: '2026-12-16',
+  })
+
+  client.patch
+    .mockResolvedValueOnce({ issue_id: 5, on_sale_date: '2026-12-23' })
+    .mockResolvedValueOnce({ issue_id: 5, on_sale_date: null })
+
+  await expect(issuesApi.onSaleDate(5, '2026-12-23')).resolves.toEqual({
+    issue_id: 5,
+    on_sale_date: '2026-12-23',
+  })
+  await expect(issuesApi.onSaleDate(5, null)).resolves.toEqual({
+    issue_id: 5,
+    on_sale_date: null,
+  })
+  expect(client.patch).toHaveBeenNthCalledWith(1, '/v2/issues/5/onSaleDate', {
+    on_sale_date: '2026-12-23',
+  })
+  expect(client.patch).toHaveBeenNthCalledWith(2, '/v2/issues/5/onSaleDate', {
+    on_sale_date: null,
+  })
 })

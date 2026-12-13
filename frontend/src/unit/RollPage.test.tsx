@@ -393,6 +393,7 @@ async function setupRealResetHarness(emptyPool: boolean) {
       thread_ids: [1],
       pool_reason: 'ready' as const,
       graph_status: 'ok' as const,
+      face_plan: { die: currentDie, comic_count: 1, requires_roll: false, resolving_faces: [1], faces: [{ number: 1, kind: 'comic' as const, thread_id: 1, issue_id: 101 }] },
     })),
     issueCards: vi.fn(async (issueIds: readonly number[]) => ({
       items: issueIds.map((issueId) => ({

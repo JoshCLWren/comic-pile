@@ -60,23 +60,20 @@
   // entries. When this list is empty, delete the whole overrides block.
   // Verified 2026-12-12: a listed file passes lint:anti-slop and an
   // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
+  // Remaining inventory: 825 vi.mock( call sites across 201 files, 201 of them listed below.
   "overrides": [
     {
       "files": [
         "frontend/src/test/network-budget/publicRoutes.network.test.tsx",
         "frontend/src/unit/AddSeriesFromComicVineDialog.test.tsx",
-        "frontend/src/unit/AddToComicPileDialog.test.tsx",
         "frontend/src/unit/AmbientCoverGallery.creatorRotation.test.tsx",
         "frontend/src/unit/AnalyticsRoute.test.tsx",
         "frontend/src/unit/App.test.tsx",
-        "frontend/src/unit/AuthHardRefresh.test.tsx",
         "frontend/src/unit/BulkTagToolbar.test.tsx",
         "frontend/src/unit/CblAdoptionCoverStrip.test.tsx",
         "frontend/src/unit/CblBrowserPage.fixture.tsx",
         "frontend/src/unit/CblSourceDetailPanel.test.tsx",
         "frontend/src/unit/ComicIdentity.creatorAnalytics.test.tsx",
-        "frontend/src/unit/ComicIdentity.related-discovery.test.tsx",
-        "frontend/src/unit/ComicIdentity.remapPolling.test.tsx",
         "frontend/src/unit/ComicIdentity.test.tsx",
         "frontend/src/unit/ComicIssueCard.test.tsx",
         "frontend/src/unit/ComicIssueCover.coverCache.test.tsx",
@@ -96,10 +93,7 @@
         "frontend/src/unit/CreatorsPage.test.tsx",
         "frontend/src/unit/CreatorsPageDiscovery.test.tsx",
         "frontend/src/unit/CrossoverDetailPage.test.tsx",
-        "frontend/src/unit/CustomCBLBuilder.julix.test.tsx",
         "frontend/src/unit/CustomCBLBuilder.readerIntent.test.tsx",
-        "frontend/src/unit/CustomCBLBuilder.replacement.test.tsx",
-        "frontend/src/unit/CustomCBLBuilder.test.tsx",
         "frontend/src/unit/DeleteThreadDialog.test.tsx",
         "frontend/src/unit/Dice3D.art.test.tsx",
         "frontend/src/unit/Dice3D.test.tsx",
@@ -110,10 +104,8 @@
         "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.test.tsx",
-        "frontend/src/unit/MigrationDialog.test.tsx",
         "frontend/src/unit/Navigation.collapse.test.tsx",
         "frontend/src/unit/Navigation.sidebar-polish.test.tsx",
-        "frontend/src/unit/Navigation.test.tsx",
         "frontend/src/unit/NewReleasesSection.test.tsx",
         "frontend/src/unit/NightShiftCreators.test.tsx",
         "frontend/src/unit/PlanProjectionDialog.test.tsx",
@@ -156,7 +148,6 @@
         "frontend/src/unit/ReadingContextPillar.typography.test.tsx",
         "frontend/src/unit/ReadingListAuthoritySection.test.tsx",
         "frontend/src/unit/ReadingListEditorPage.test.tsx",
-        "frontend/src/unit/ReadingListOrderCorrection.test.tsx",
         "frontend/src/unit/ReadingListReader.test.tsx",
         "frontend/src/unit/ReadingListTransitReader.test.tsx",
         "frontend/src/unit/ReadingModeLauncher.suggestion.test.tsx",
@@ -207,9 +198,7 @@
         "frontend/src/unit/auth-provider-recovery.test.tsx",
         "frontend/src/unit/breadcrumbs.threadDetail.test.tsx",
         "frontend/src/unit/creatorViewsDeslopify.test.tsx",
-        "frontend/src/unit/dialog-coverage.test.tsx",
         "frontend/src/unit/diceRigidRegistration.test.tsx",
-        "frontend/src/unit/edge-components.test.tsx",
         "frontend/src/unit/hook-coverage.test.tsx",
         "frontend/src/unit/login-email-validation.test.tsx",
         "frontend/src/unit/nightShiftSurfaces.test.tsx",
@@ -233,16 +222,20 @@
         "frontend/src/unit/useQueueThreadActions.test.tsx",
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
         "frontend/src/unit/useRate.test.tsx",
-        "frontend/src/unit/useReaderContext.test.tsx",
-        "frontend/src/unit/useReleaseSources.test.tsx",
-        "frontend/src/unit/useReplacementUndoSnapshot.test.tsx",
         "frontend/src/unit/useRoll.test.tsx",
-        "frontend/src/unit/useSession.test.tsx",
         "frontend/src/unit/useTags.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
-      "rules": { "anti-slop/no-module-mocking": "off" }
+      "rules": { "anti-slop/no-module-mocking": "off" },
+      // These three no longer mock modules. Excluding them from this legacy
+      // override applies the repo-wide "error" rule; the shared burndown list
+      // is reconciled with main separately so every batch PR does not conflict.
+      "excludeFiles": [
+        "frontend/src/unit/AnalyticsRoute.test.tsx",
+        "frontend/src/unit/HistoryPage.timeline.test.tsx",
+        "frontend/src/unit/RollDiceButton.caption.test.tsx"
+      ]
     }
   ]
 }
