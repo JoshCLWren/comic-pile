@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
+import { installReadingListTransport, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
 /**
  * The shared-definition lookup that CustomCBLBuilder offers an open list.
@@ -13,25 +14,7 @@ import { existingList } from './fixtures/customCblFixture'
  * (#4503), so the catalog read is reader-initiated; swapping the shared editor
  * in must never silently discard a personal draft.
  */
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  definitions: vi.fn(),
-  definition: vi.fn(),
-  overlaps: vi.fn(),
-}))
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return { ...actual, customCBLApi: mocks }
-})
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return { ...actual, cblSourcesApi: { discover: vi.fn(), preview: vi.fn() } }
-})
+let transport: ReadingListTransport
 
 function renderBuilder() {
   const client = new QueryClient({
@@ -52,12 +35,23 @@ async function openOwnedList() {
   fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
 }
 
+/** Catalog reads the reader triggered, at the transport. */
+function definitionReads() {
+  return transport.calls('GET /api/v2/globalCblDefinitions')
+}
+
 beforeEach(() => {
-  vi.resetAllMocks()
   vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
-  mocks.list.mockResolvedValue([{ id: 9, name: existingList.name, description: existingList.description, mode: existingList.mode, issue_count: 2, updated_at: existingList.updated_at }])
-  mocks.get.mockResolvedValue(existingList)
-  mocks.definitions.mockResolvedValue({ definitions: [] })
+  transport = installReadingListTransport({
+    'GET /api/v2/reading-lists': () => ({ data: [listSummary(existingList)] }),
+    'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
+    'GET /api/v2/globalCblDefinitions': () => ({ data: { definitions: [] } }),
+  })
+})
+
+afterEach(() => {
+  transport.restore()
+  vi.restoreAllMocks()
 })
 
 describe('CustomCBLBuilder shared-definition check', () => {
@@ -66,9 +60,9 @@ describe('CustomCBLBuilder shared-definition check', () => {
     await openOwnedList()
 
     expect(await screen.findByRole('button', { name: 'Check for a shared definition' })).toBeInTheDocument()
-    expect(mocks.definitions).not.toHaveBeenCalled()
+    expect(definitionReads()).toHaveLength(0)
     fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
-    await waitFor(() => expect(mocks.definitions).toHaveBeenCalled())
+    await waitFor(() => expect(definitionReads().length).toBeGreaterThan(0))
     expect(await screen.findByText(/No shared definition matched this list/)).toBeInTheDocument()
   })
 
@@ -80,6 +74,6 @@ describe('CustomCBLBuilder shared-definition check', () => {
     // Swapping in the shared editor must never silently discard a personal draft.
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Renamed list' } })
     expect(screen.queryByRole('button', { name: 'Check for a shared definition' })).not.toBeInTheDocument()
-    expect(mocks.definitions).not.toHaveBeenCalled()
+    expect(definitionReads()).toHaveLength(0)
   })
 })
