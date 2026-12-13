@@ -1,7 +1,7 @@
 //! Scoped native Roll v2 resources: the die state and the ordered eligible ids.
 //!
 //! `GET /api/v2/roll/die-state` and `GET /api/v2/roll/eligible-issue-ids`
-//! replace the whole-library Roll bootstrap projection with two bounded reads:
+//! replace the retired whole-library Roll bootstrap projection with two bounded reads:
 //!
 //! * the reader's current logical die, the approved d2-d20 ladder and the last
 //!   recorded roll, and
@@ -103,8 +103,7 @@ pub struct RollEligibleIssueIdsResponse {
     pub thread_ids: Vec<i32>,
     /// Why an empty in-play pool has no faces, when it does.
     /// Derived from the already-loaded Reading List inputs and the eligible
-    /// frontiers before the die bound and browser snoozes, exactly as
-    /// `GET /api/v2/roll/bootstrap` reports it. `ready` means at least one
+    /// frontiers before the die bound and browser snoozes. `ready` means at least one
     /// frontier is eligible; the other variants name why an empty pool has
     /// no in-play faces (`no_series`, `all_blocked`, `all_completed`,
     /// `all_out_of_pool`). It never carries a list or whole-library report.
