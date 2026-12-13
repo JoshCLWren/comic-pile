@@ -10,10 +10,10 @@
 
 use axum::{
     body::{to_bytes, Body},
-    http::{Request, StatusCode},
+    http::StatusCode,
     Json, Router,
 };
-use comicpile_roll_service::config::Config;
+use comicpile_roll_service::{config::Config, AppState};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -81,7 +81,7 @@ fn extract_routes(source: &str) -> BTreeSet<(&'static str, &'static str)> {
 }
 
 /// Build the expected ingress routes from the routes directory and entry-level routes.
-fn build_expected_ingress_routes() -> BTreeSet<(&str, &str)> {
+fn build_expected_ingress_routes() -> BTreeSet<(&'static str, &'static str)> {
     let mut result = BTreeSet::new();
 
     // Start with entry-level routes
@@ -153,7 +153,7 @@ fn build_expected_ingress_routes() -> BTreeSet<(&str, &str)> {
 }
 
 /// Build the inner router routes from the routes directory.
-fn build_inner_router_routes() -> BTreeSet<(&str, &str)> {
+fn build_inner_router_routes() -> BTreeSet<(&'static str, &'static str)> {
     let mut result = BTreeSet::new();
     let routes_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -236,6 +236,7 @@ fn ingress_test_router() -> Router {
     let config = Config::from_lookup(|name| match name {
         "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost/unused".into()),
         "RUST_ROLL_JWT_SECRET" => Some("synthetic-secret".into()),
+        "RUST_ROLL_POOL_SIZE" => Some("2".into()),
         _ => None,
     })
     .unwrap();
@@ -244,59 +245,22 @@ fn ingress_test_router() -> Router {
 
     Router::new()
         .route("/api/v2/health", get(|| async {
-            serde_json::json!({"status": "ok", "runtime": "rust", "service": "roll"})
+            Json(serde_json::json!({"status": "ok", "runtime": "rust", "service": "roll"}))
         }))
         .route("/api/metrics", get(|| async {
-            serde_json::json!({"uptime": 0, "request_count": 0})
+            Json(serde_json::json!({"uptime": 0, "request_count": 0}))
         }))
         .route("/api/v2/demo-roll", get(|| async {
-            serde_json::json!({
+            Json(serde_json::json!({
                 "title": "Sample: The Dark Knight Returns (Demo)",
                 "result": 4
-            })
+            }))
         }))
-        .route(
-            "/api/v2/continuityPlans/{*custom_method}",
-            axum::routing::post(|| async {
-                StatusCode::SERVICE_UNAVAILABLE
-            }),
-        )
-        // Retired pins
-        .route("/api/v2/readingSessions", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/check-duplicates", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/groups:batch", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/reactivate", axum::routing::post(|| async {
-            (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::put(|| async {
-            (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::delete(|| async {
-            (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route("/api/v1/threads/{thread_id}", axum::routing::get(|| async {
-            (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-        }))
-        .route(
-            "/api/v1/issue-identity/cbl-sources/compare",
-            axum::routing::post(|| async {
-                (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-            }),
-        )
-        .route(
-            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            axum::routing::get(|| async {
-                (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
-            }),
-        )
         .fallback(|| async {
-            (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({"detail": "Not Found"})),
+            )
         })
         .with_state(state)
 }
