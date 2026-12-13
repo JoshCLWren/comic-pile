@@ -66,6 +66,7 @@
         "frontend/src/test/network-budget/publicRoutes.network.test.tsx",
         "frontend/src/unit/AddSeriesFromComicVineDialog.test.tsx",
         "frontend/src/unit/AddSeriesFromComicVineDialogReadd.test.tsx",
+        "frontend/src/unit/AddToComicPileDialog.test.tsx",
         "frontend/src/unit/AmbientCoverGallery.creatorRotation.test.tsx",
         "frontend/src/unit/AmbientCoverGallery.test.tsx",
         "frontend/src/unit/AnalyticsRoute.test.tsx",
