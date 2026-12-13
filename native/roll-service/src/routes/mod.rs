@@ -8,6 +8,7 @@
 use crate::*;
 
 mod activity;
+mod ambient_cover_pool;
 mod auth;
 mod bug_reports;
 mod catalog_commit;
@@ -76,6 +77,7 @@ mod undo_snapshots;
 #[allow(clippy::let_and_return)]
 pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     let router = activity::mount(router);
+    let router = ambient_cover_pool::mount(router);
     let router = auth::mount(router);
     let router = bug_reports::mount(router);
     let router = catalog_commit::mount(router);
@@ -149,6 +151,7 @@ where
     T: 'static,
 {
     let router = activity::ingress(router, native_dispatch.clone());
+    let router = ambient_cover_pool::ingress(router, native_dispatch.clone());
     let router = auth::ingress(router, native_dispatch.clone());
     let router = bug_reports::ingress(router, native_dispatch.clone());
     let router = catalog_commit::ingress(router, native_dispatch.clone());

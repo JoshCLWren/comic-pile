@@ -1,0 +1,21 @@
+{
+  "family": "ambient-cover-pool",
+  "owned_path_patterns": [
+    "^/api/v2/ambient/cover-pool$"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "target",
+    "owning_issue": 6863,
+    "consumers": []
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/ambient/cover-pool",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/ambient/cover-pool$"
+    }
+  ]
+}
