@@ -35,10 +35,9 @@ pub fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-pub async fn setup_user(prefix: &str) -> Session {
-    let url = comicpile_roll_service::test_support::database_url().await;
+pub async fn setup_user(prefix: &str, url: &str) -> Session {
     let config = Config::from_lookup(|key| match key {
-        "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+        "RUST_ROLL_DATABASE_URL" => Some(url.to_owned()),
         "RUST_ROLL_JWT_SECRET" => Some("synthetic-ambient-covers-secret".into()),
         "RUST_ROLL_POOL_SIZE" => Some("2".into()),
         _ => None,

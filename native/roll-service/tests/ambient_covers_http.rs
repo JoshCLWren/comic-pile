@@ -11,9 +11,14 @@ mod ambient_covers_support;
 use ambient_covers_support::*;
 use axum::http::StatusCode;
 
+async fn setup(prefix: &str) -> Session {
+    let url = comicpile_roll_service::test_support::database_url().await;
+    setup_user(prefix, &url).await
+}
+
 #[tokio::test]
 async fn ambient_covers_requires_authentication() {
-    let (state, _outbound, _token, _csrf, _user_id, _guard) = setup_user("ambient-auth").await;
+    let (state, _outbound, _token, _csrf, _user_id, _guard) = setup("ambient-auth").await;
     let (status, _body) = send(
         &state,
         axum::http::Request::builder()
@@ -28,7 +33,7 @@ async fn ambient_covers_requires_authentication() {
 
 #[tokio::test]
 async fn empty_collection_is_a_valid_empty_page() {
-    let (state, _outbound, token, csrf, _user_id, _guard) = setup_user("ambient-empty").await;
+    let (state, _outbound, token, csrf, _user_id, _guard) = setup("ambient-empty").await;
     let (status, body) = send(&state, get("/api/v2/ambientCovers", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["references"].as_array().unwrap().len(), 0);
@@ -37,7 +42,7 @@ async fn empty_collection_is_a_valid_empty_page() {
 
 #[tokio::test]
 async fn page_size_and_cursor_are_validated_before_sql() {
-    let (state, _outbound, token, csrf, _user_id, _guard) = setup_user("ambient-bounds").await;
+    let (state, _outbound, token, csrf, _user_id, _guard) = setup("ambient-bounds").await;
     for path in [
         "/api/v2/ambientCovers?limit=0",
         "/api/v2/ambientCovers?limit=65",
