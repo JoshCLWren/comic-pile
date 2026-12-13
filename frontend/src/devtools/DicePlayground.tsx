@@ -2,18 +2,24 @@ import { useMemo, useState } from 'react'
 import LazyDice3D from '../components/LazyDice3D'
 import Tooltip from '../components/Tooltip'
 import { DICE_LADDER } from '../components/diceLadder'
+import { getWinningDiceFaceArt } from '../components/diceFaceArt'
 import {
   DEFAULT_DICE_RENDER_CONFIG,
   getDiceRenderConfigForSides,
 } from '../components/diceRenderConfig'
+import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../components/diceSpecialFaces'
 import { isDiceSide } from '../components/diceTypes'
 import type {
-  DiceFaceArt,
   DiceRenderConfig,
   DiceRenderGlobalConfig,
   DiceRenderSideConfig,
   DiceSide,
 } from '../components/diceTypes'
+import {
+  buildFixtureFaceArt,
+  type FixtureFaceMode,
+  type FixturePoolMode,
+} from './dicePlaygroundFixtures'
 
 const STORAGE_KEY = 'comic-pile:dice-render-config'
 const FONT_FAMILIES = [
@@ -77,37 +83,6 @@ function buildValueList(sides: DiceSide): number[] {
 function cloneConfig(config: DiceRenderConfig): DiceRenderConfig {
   // SAFETY: the JSON round-trip of a plain config object preserves its shape, so parse yields a DiceRenderConfig.
   return JSON.parse(JSON.stringify(config)) as DiceRenderConfig
-}
-
-type FixturePoolMode = 'full' | 'partial' | 'missing' | 'zero' | 'empty'
-
-function fixtureCoverDataUri(sides: DiceSide, face: number, issueId: number): string {
-  const hue = (face * 47) % 360
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
-    <rect width="400" height="600" fill="hsl(${hue} 68% 42%)"/>
-    <rect x="0" y="100" width="400" height="400" fill="none" stroke="#161c24" stroke-width="18"/>
-    <text x="200" y="150" text-anchor="middle" font-family="sans-serif" font-size="42" font-weight="bold" fill="#ffffff">UP ▲</text>
-    <text x="200" y="235" text-anchor="middle" font-family="sans-serif" font-size="46" font-weight="bold" fill="#ffffff">d${sides} · FACE ${face}</text>
-    <text x="200" y="320" text-anchor="middle" font-family="sans-serif" font-size="56" font-weight="bold" fill="#ffffff">ISSUE #${issueId}</text>
-    <circle cx="200" cy="400" r="48" fill="#161c24" opacity="0.8"/>
-  </svg>`
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-}
-
-function buildFixtureFaceArt(sides: DiceSide, mode: FixturePoolMode): DiceFaceArt[] {
-  if (mode === 'empty') return []
-  const occupied = mode === 'partial' ? Math.ceil(sides / 2) : sides
-  return Array.from({ length: occupied }, (_, index) => {
-    const face = index + 1
-    const issueId = mode === 'zero' && face === 1 ? 0 : 1000 + face
-    return {
-      face,
-      issueId,
-      threadId: 9000 + face,
-      coverUrl: mode === 'missing' && face === 1 ? null : fixtureCoverDataUri(sides, face, issueId),
-      identityLabel: `Fixture issue #${issueId} on face ${face}`,
-    }
-  })
 }
 
 function SliderControl({
@@ -269,7 +244,10 @@ function SelectControl({
 
 export default function DicePlayground() {
   const searchParams = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search)
-  const fixtureMode = searchParams.get('fixture') === 'art'
+  const requestedFixture = searchParams.get('fixture')
+  const fixtureFaceMode: FixtureFaceMode | null = requestedFixture === 'art'
+    ? 'comics'
+    : requestedFixture === 'actions' ? 'actions' : null
   const requestedSides = Number(searchParams.get('sides'))
   const initialSides: DiceSide = isDiceSide(requestedSides) && DICE_LADDER.includes(requestedSides)
     ? requestedSides
@@ -300,10 +278,12 @@ export default function DicePlayground() {
     [sides, renderConfig],
   )
   const fixtureFaceArt = useMemo(
-    () => fixtureMode ? buildFixtureFaceArt(sides, poolMode) : null,
-    [fixtureMode, sides, poolMode],
+    () => fixtureFaceMode ? buildFixtureFaceArt(sides, poolMode, fixtureFaceMode) : null,
+    [fixtureFaceMode, sides, poolMode],
   )
-  const fixtureWinner = fixtureFaceArt?.find((entry) => entry.face === Math.max(1, Math.min(value, sides)))
+  const fixtureWinner = fixtureFaceArt
+    ? getWinningDiceFaceArt(fixtureFaceArt, sides, Math.max(1, Math.min(value, sides)))
+    : undefined
 
   function beginTuning() {
     setIsTuning(true)
@@ -437,6 +417,9 @@ export default function DicePlayground() {
               Tune numeral rendering, placement, and UV mapping live.
             </p>
             <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Entry: /dice-playground.html</p>
+            <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
+              Fixtures: ?fixture=art for covers · ?fixture=actions for typed special faces
+            </p>
           </header>
 
           <div
@@ -459,15 +442,22 @@ export default function DicePlayground() {
             Inspecting <span data-testid="dice-label">d{sides}</span> face{' '}
             <span data-testid="value-label">{value}</span>
           </div>
-          {fixtureMode && (
+          {fixtureFaceMode !== null && (
             <p
               data-testid="fixture-identity"
               data-die-face={Math.max(1, Math.min(value, sides))}
               data-issue-id={fixtureWinner?.issueId ?? ''}
-              data-face-state={!fixtureWinner ? 'unused' : fixtureWinner.coverUrl ? 'art' : 'missing-art'}
+              data-face-state={fixtureWinner?.state ?? 'unused'}
+              data-action-kind={fixtureWinner?.action?.kind}
               className="text-center text-xs text-[var(--theme-comic-accent)]"
             >
-              {fixtureWinner?.identityLabel ?? `Face ${value} is unused`}
+              {fixtureWinner?.state === 'action' && fixtureWinner.action
+                ? `${diceSpecialFaceLabel(fixtureWinner.action)}${
+                    diceSpecialFaceTargetLabel(fixtureWinner.action)
+                      ? ` · ${diceSpecialFaceTargetLabel(fixtureWinner.action)}`
+                      : ''
+                  }`
+                : fixtureWinner?.identityLabel ?? `Face ${value} is unused`}
             </p>
           )}
 

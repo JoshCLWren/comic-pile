@@ -31,7 +31,7 @@ import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueu
 import { useRate } from '../hooks'
 import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import type { HttpClient } from '../services/httpClient'
-import type { RollResourcesApi } from '../services/rollResourcesApi'
+import type { EligibleIssueIdsResponse, RollResourcesApi } from '../services/rollResourcesApi'
 import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
 import { cast } from '../utils/cast'
 import { readRollPendingSelection } from '../state/rollPendingSelection'
@@ -106,6 +106,28 @@ const mockedUseBugReportRestore = cast<ReturnType<typeof vi.fn>>(vi.mocked(useBu
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 const title = (id: number) => `Series ${id}`
+
+/** Mirror the server's bounded face plan for these comic ids. */
+function facePlan(die: number, threadIds: readonly number[], issueIds: readonly number[]) {
+  const faces: EligibleIssueIdsResponse['face_plan']['faces'] = threadIds.map((threadId, index) => ({
+    number: index + 1,
+    kind: 'comic' as const,
+    thread_id: threadId,
+    issue_id: issueIds[index],
+  }))
+  if (threadIds.length >= 2) {
+    for (let number = threadIds.length + 1; number <= die; number += 1) {
+      faces.push({ number, kind: 'roll_again' })
+    }
+  }
+  return {
+    die,
+    comic_count: threadIds.length,
+    requires_roll: threadIds.length >= 2,
+    resolving_faces: threadIds.map((_, index) => index + 1),
+    faces,
+  }
+}
 
 /** Committed server state plus per-read failure switches. */
 interface FakeServerState {
@@ -187,7 +209,8 @@ function fakeServer() {
     eligibleIssueIds: vi.fn(async (snoozed: readonly number[] = []) => {
       if (state.failEligible) throw new Error('eligible-issue-ids unavailable')
       const ids = committedPool(snoozed)
-      return { die: state.die, thread_ids: ids, issue_ids: ids.map((id) => id * 100), pool_reason: 'ready' as const, graph_status: 'ok' as const }
+      const issueIds = ids.map((id) => id * 100)
+      return { die: state.die, thread_ids: ids, issue_ids: issueIds, pool_reason: 'ready' as const, graph_status: 'ok' as const, face_plan: facePlan(state.die, ids, issueIds) }
     }),
     issueCards: vi.fn(async (issueIds: readonly number[]) => ({
       items: issueIds.map((issueId) => cast<Awaited<ReturnType<RollResourcesApi['issueCards']>>['items'][number]>({

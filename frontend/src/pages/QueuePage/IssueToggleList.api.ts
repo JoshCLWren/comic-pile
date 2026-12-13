@@ -1,5 +1,9 @@
 import type { IssueListResponse } from '../../types'
-import type { IssueCreateOptions, IssueEditPreviewResponse } from '../../services/api-issues'
+import type {
+  IssueCreateOptions,
+  IssueEditPreviewResponse,
+  IssueOnSaleDateResponse,
+} from '../../services/api-issues'
 import type { ThreadIssueDependenciesResponse } from '../../services/api-dependencies'
 
 /** The issue-API surface IssueToggleList consumes, injectable for tests. */
@@ -18,13 +22,13 @@ export interface IssueToggleListApi {
     issueRange: string,
     options?: IssueCreateOptions,
   ) => Promise<IssueEditPreviewResponse>
-  /** Optional structural preview seams; the production API supplies both. */
-  previewDelete?: (threadId: number, issueId: number) => Promise<IssueEditPreviewResponse>
+  /** Optional structural preview seam; the production API supplies it. */
   previewReorder?: (threadId: number, issueIds: number[]) => Promise<IssueEditPreviewResponse>
   markRead: (issueId: number) => Promise<void>
   markUnread: (issueId: number) => Promise<void>
-  delete: (issueId: number) => Promise<void>
   reorder: (threadId: number, issueIds: number[]) => Promise<void>
+  /** Optional exact-issue on-sale date write (#6656); production supplies it. */
+  onSaleDate?: (issueId: number, date: string | null) => Promise<IssueOnSaleDateResponse>
 }
 
 /** The dependency-API surface IssueToggleList consumes, injectable for tests. */

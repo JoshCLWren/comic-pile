@@ -139,7 +139,6 @@ export function useQueueThreadCards({
           onEdit={() => modals.showEditModal(thread)}
           onDependencies={() => modals.openDependenciesModal(thread)}
           onMigrate={() => modals.openMigrationDialog(thread)}
-          onDelete={() => actions.requestDelete(thread)}
           onRemoveFromQueue={() => actions.requestRemove(thread)}
           onOpenIssueSheet={onOpenIssueSheet}
           positionActionsAvailable={positionActionsAvailable}

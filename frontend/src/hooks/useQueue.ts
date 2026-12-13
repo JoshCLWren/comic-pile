@@ -66,7 +66,7 @@ function toApiSort(sort: QueueSortBy): ApiSort {
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- * @param browse - Issue-level maintenance filter (`all`, `unmapped`, `missing_cover`).
+ * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`).
  */
 export function queueThreadsQueryOptions(
   searchTerm?: string,
@@ -124,7 +124,7 @@ export function queueThreadsQueryOptions(
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- * @param browse - Issue-level maintenance filter (`all`, `unmapped`, `missing_cover`).
+ * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`).
  */
 export function useQueueThreads(
   searchTerm?: string,
@@ -453,5 +453,3 @@ export function useShuffleQueue(deps: QueueMutationDeps = {}) {
   }
 }
 
-// Re-export delete thread hook for backward compatibility
-export { useDeleteThread } from './useThread';

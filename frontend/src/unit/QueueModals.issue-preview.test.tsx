@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { useQueueModals } from '../pages/QueuePage/useQueueModals'
 import { DEFAULT_CREATE_STATE } from '../pages/QueuePage/types'
+import { issuesApi } from '../services/api-issues'
 vi.mock('../components/Modal', () => ({
   default: ({
     isOpen,
@@ -57,14 +58,14 @@ const createFailureToastDeps = {
  * preview count, warnings, and parse error all come from the hook itself, so
  * these tests fail if the real preview effect breaks (#4161 review feedback).
  */
-function PreviewHarness({ issues }: { issues: string }) {
+function PreviewHarness({ issues, threadId }: { issues: string; threadId?: number }) {
   const modals = useQueueModals({
     threads: [],
     onCreated: async () => undefined,
     onUpdated: async () => undefined,
     onReactivated: async () => undefined,
     refetchRollState: async () => undefined,
-    submitCreate: async () => ({}),
+    submitCreate: async () => (threadId ? { id: threadId } : {}),
     submitEdit: vi.fn(),
     submitReactivate: vi.fn(),
     isPendingCreate: false,
@@ -130,10 +131,10 @@ function PreviewHarness({ issues }: { issues: string }) {
   )
 }
 
-function Harness({ issues }: { issues: string }) {
+function Harness({ issues, threadId }: { issues: string; threadId?: number }) {
   return (
     <MemoryRouter>
-      <PreviewHarness issues={issues} />
+      <PreviewHarness issues={issues} threadId={threadId} />
     </MemoryRouter>
   )
 }
@@ -186,5 +187,52 @@ describe('Add Series issue input preview', () => {
 
     await user.click(screen.getByText('Show issue breakdown'))
     await waitFor(() => expect(screen.getByText('3')).toBeInTheDocument())
+  })
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('sends an on-sale date with a single manual issue (#6658)', async () => {
+    const createIssues = vi.spyOn(issuesApi, 'create').mockResolvedValue({
+      issues: [{
+        id: 7,
+        thread_id: 42,
+        issue_number: '1',
+        status: 'unread',
+        read_at: null,
+        created_at: '2026-12-11T00:00:00Z',
+      }],
+      total_count: 1,
+      page_size: 1,
+      next_page_token: null,
+    })
+    const migrateThread = vi.spyOn(issuesApi, 'migrateThread')
+    render(<Harness issues="1" threadId={42} />)
+
+    const date = await screen.findByLabelText(/On-sale date/)
+    fireEvent.change(date, { target: { value: '2026-12-16' } })
+    fireEvent.click(screen.getByRole('button', { name: /create series/i }))
+
+    await waitFor(() =>
+      expect(createIssues).toHaveBeenCalledWith(42, '1', { on_sale_date: '2026-12-16' }),
+    )
+    expect(migrateThread).not.toHaveBeenCalled()
+  })
+
+  it('does not offer a date when the range creates several issues (#6658)', async () => {
+    render(<Harness issues="1-2" />)
+
+    expect(await screen.findByText('Will create 2 issues')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/On-sale date/)).not.toBeInTheDocument()
+  })
+
+  it('drops a single-issue date when the range becomes ambiguous (#6658)', async () => {
+    render(<Harness issues="1" />)
+    const date = await screen.findByLabelText(/On-sale date/)
+    fireEvent.change(date, { target: { value: '2026-12-16' } })
+
+    fireEvent.change(screen.getByLabelText('Issues'), { target: { value: '1-2' } })
+
+    expect(await screen.findByText('Will create 2 issues')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByLabelText(/On-sale date/)).not.toBeInTheDocument())
   })
 })

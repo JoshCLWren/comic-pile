@@ -7,16 +7,32 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ReaderStatsPage from '../pages/ReaderStatsPage'
+import api from '../services/api'
+import type { CreatorShowcaseResponse } from '../services/api-creators'
 import type { ReaderStats } from '../services/api-reader-stats'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 
-const getMock = vi.hoisted(() => vi.fn())
+const STATS = 'GET /api/v2/readerStats'
+const SHOWCASE = 'GET /api/v2/creators/showcase'
+const emptyShowcase: CreatorShowcaseResponse = { scenes: [], fallback: { issues: [] } }
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+/** Answers for successive stats reads; the last one repeats. */
+let answers: LedgerResponse[]
 
-vi.mock('../services/api-reader-stats', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-reader-stats')>()
-  return { ...actual, readerStatsApi: { get: getMock } }
-})
+function answer(...responses: LedgerResponse[]) {
+  answers = responses
+}
+
+function statsReads() {
+  return ledger.requests().filter(request => `${request.method} ${request.path}` === STATS)
+}
 
 function stats(overrides: Partial<ReaderStats> = {}): ReaderStats {
   return {
@@ -58,12 +74,23 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  getMock.mockReset()
+  answers = []
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      [STATS]: () => (answers.length > 1 ? answers.shift() : answers[0]),
+      [SHOWCASE]: () => ({ data: emptyShowcase }),
+    },
+  })
+})
+
+afterEach(() => {
+  expect(ledger.unhandled()).toEqual([])
+  api.defaults.adapter = originalAdapter
 })
 
 describe('ReaderStatsPage (#5694)', () => {
   it('shows streaks, separated read/issue totals and an accessible calendar', async () => {
-    getMock.mockResolvedValue(stats())
+    answer({ data: stats() })
 
     renderPage()
 
@@ -89,14 +116,14 @@ describe('ReaderStatsPage (#5694)', () => {
   })
 
   it('reports an empty period without treating it as a load failure', async () => {
-    getMock.mockResolvedValue(stats({
+    answer({ data: stats({
       total_reads: 0,
       distinct_issues: 0,
       calendar: stats().calendar.map((day) => ({ ...day, reads: 0 })),
       top_series: [],
       rated_issues: 0,
       average_rating: null,
-    }))
+    }) })
 
     renderPage()
 
@@ -109,7 +136,7 @@ describe('ReaderStatsPage (#5694)', () => {
   })
 
   it('distinguishes a reader with no History from an empty period', async () => {
-    getMock.mockResolvedValue(stats({
+    answer({ data: stats({
       has_any_history: false,
       total_reads: 0,
       distinct_issues: 0,
@@ -117,7 +144,7 @@ describe('ReaderStatsPage (#5694)', () => {
       top_series: [],
       rated_issues: 0,
       average_rating: null,
-    }))
+    }) })
 
     renderPage()
 
@@ -128,9 +155,10 @@ describe('ReaderStatsPage (#5694)', () => {
   })
 
   it('keeps a failed load distinct from an empty period and recovers on Retry', async () => {
-    getMock
-      .mockRejectedValueOnce(new Error('network down'))
-      .mockResolvedValueOnce(stats({ total_reads: 1, calendar: stats().calendar.slice(0, 1) }))
+    answer(
+      { status: 503, data: { detail: 'network down' } },
+      { data: stats({ total_reads: 1, calendar: stats().calendar.slice(0, 1) }) },
+    )
 
     renderPage()
 
@@ -138,17 +166,17 @@ describe('ReaderStatsPage (#5694)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(await screen.findByText('Completed reads')).toBeDefined()
-    expect(getMock).toHaveBeenCalledTimes(2)
+    expect(statsReads()).toHaveLength(2)
   })
 
   it('requests a bounded range when the reader changes the date range', async () => {
-    getMock.mockResolvedValue(stats())
+    answer({ data: stats() })
 
     renderPage()
     await screen.findByText('Completed reads')
 
     await userEvent.click(screen.getByRole('button', { name: '7 days' }))
-    await waitFor(() => expect(getMock).toHaveBeenLastCalledWith(7))
+    await waitFor(() => expect(statsReads().at(-1)?.query.days).toEqual(['7']))
     expect(screen.getByRole('button', { name: '7 days' }).getAttribute('aria-pressed')).toBe('true')
   })
 })

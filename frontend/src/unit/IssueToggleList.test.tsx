@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRef } from 'react'
 import { IssueToggleList } from '../pages/QueuePage/IssueToggleList'
@@ -18,7 +18,6 @@ const mockedIssuesApi = {
   previewCreate: vi.fn<IssueToggleListApi['previewCreate']>(),
   markRead: vi.fn<IssueToggleListApi['markRead']>(),
   markUnread: vi.fn<IssueToggleListApi['markUnread']>(),
-  delete: vi.fn<IssueToggleListApi['delete']>(),
   reorder: vi.fn<IssueToggleListApi['reorder']>(),
 }
 
@@ -96,11 +95,11 @@ function getIssueOrder(): Array<string | null> {
   return screen.getAllByTestId(/issue-pill-/).map((pill) => pill.getAttribute('data-issue-number'))
 }
 
-async function renderIssueToggleList() {
+async function renderIssueToggleList(overrides: Partial<IssueToggleListApi> = {}) {
   render(
     <IssueToggleList
       threadId={99}
-      issuesApi={mockedIssuesApi}
+      issuesApi={{ ...mockedIssuesApi, ...overrides }}
       dependenciesApi={mockedIssueDependenciesApi}
     />,
   )
@@ -136,7 +135,6 @@ beforeEach(() => {
   mockedIssuesApi.markRead.mockResolvedValue()
   mockedIssuesApi.markUnread.mockResolvedValue()
   mockedIssuesApi.reorder.mockResolvedValue()
-  mockedIssuesApi.delete.mockResolvedValue()
   mockedIssueDependenciesApi.listForThread.mockResolvedValue({
     thread_id: 99,
     issues: [],
@@ -169,6 +167,50 @@ describe('IssueToggleList', () => {
     fireEvent.change(input, { target: { value: '4-5' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(screen.getByText('add failed')).toBeInTheDocument())
+  })
+
+  it('offers a date only for one added issue and sends it with the create (#6658)', async () => {
+    await renderIssueToggleList()
+    const input = screen.getByTestId('issue-add-input')
+    fireEvent.change(input, { target: { value: '4' } })
+
+    const dateInput = await screen.findByLabelText(/On-sale date for this issue/)
+    fireEvent.change(dateInput, { target: { value: '2026-12-16' } })
+    fireEvent.click(screen.getByTestId('issue-add-button'))
+
+    await waitFor(() =>
+      expect(mockedIssuesApi.create).toHaveBeenCalledWith(99, '4', {
+        on_sale_date: '2026-12-16',
+      }),
+    )
+  })
+
+  it('hides the add date for a multi-issue range (#6658)', async () => {
+    await renderIssueToggleList()
+    fireEvent.change(screen.getByTestId('issue-add-input'), { target: { value: '4-6' } })
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/On-sale date for this issue/)).not.toBeInTheDocument(),
+    )
+  })
+
+  it('edits an existing issue date without creating a duplicate row (#6658)', async () => {
+    const onSaleDate = vi.fn<NonNullable<IssueToggleListApi['onSaleDate']>>()
+      .mockResolvedValue({ issue_id: 1, on_sale_date: '2026-12-23' })
+    mockedIssuesApi.list.mockResolvedValueOnce(
+      buildListResponse([{ ...BASE_ISSUES[0], on_sale_date: '2026-12-16' }, ...BASE_ISSUES.slice(1)]),
+    )
+    await renderIssueToggleList({ onSaleDate })
+
+    fireEvent.click(screen.getByTestId('on-sale-date-open-1'))
+    const editor = screen.getByTestId('on-sale-date-editor-1')
+    fireEvent.change(within(editor).getByLabelText(/On-sale date/), {
+      target: { value: '2026-12-23' },
+    })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save date' }))
+
+    await waitFor(() => expect(onSaleDate).toHaveBeenCalledWith(1, '2026-12-23'))
+    expect(mockedIssuesApi.create).not.toHaveBeenCalled()
   })
   it('loads all issue pages before rendering the full list', async () => {
     mockedIssuesApi.list
@@ -283,9 +325,9 @@ describe('IssueToggleList', () => {
     ]
 
     const reorderRequest = createDeferred<void>()
-    const deleteRequest = createDeferred<void>()
+    const toggleRequest = createDeferred<void>()
     mockedIssuesApi.reorder.mockReturnValueOnce(reorderRequest.promise)
-    mockedIssuesApi.delete.mockReturnValueOnce(deleteRequest.promise)
+    mockedIssuesApi.markUnread.mockReturnValueOnce(toggleRequest.promise)
     mockedIssuesApi.list
       .mockResolvedValueOnce(buildListResponse())
       .mockResolvedValueOnce(buildListResponse(canonicalIssuesAfterFailure))
@@ -304,14 +346,10 @@ describe('IssueToggleList', () => {
 
     expect(getIssueOrder()).toEqual(['2', '3', '1'])
 
-    fireEvent.click(screen.getByTestId('issue-delete-2'))
-    expect(screen.getByTestId('delete-issue-dialog')).toBeInTheDocument()
-
-    // Confirm the delete through the in-app dialog. The dialog closes on
-    // confirmation so it can never trap focus over the list it edits.
-    fireEvent.click(screen.getByTestId('confirm-delete-issue'))
-    expect(screen.queryByTestId('delete-issue-dialog')).not.toBeInTheDocument()
-    expect(getIssueOrder()).toEqual(['3', '1'])
+    // Queue a later mutation behind the in-flight reorder. Issue removal was
+    // retired in #6742, so a read-state toggle is the later mutation.
+    fireEvent.click(screen.getByTestId('issue-toggle-3'))
+    expect(mockedIssuesApi.markUnread).not.toHaveBeenCalled()
 
     await act(async () => {
       reorderRequest.reject(new Error('Issue reorder failed'))
@@ -324,25 +362,25 @@ describe('IssueToggleList', () => {
     })
 
     await waitFor(() => {
-      expect(getIssueOrder()).toEqual(['1', '3', '4'])
+      expect(getIssueOrder()).toEqual(['1', '2', '3', '4'])
     })
     expect(screen.getByText('Issue reorder failed')).toBeInTheDocument()
     expect(mockedIssuesApi.list).toHaveBeenCalledTimes(2)
-    // The failed reorder stops the queue, so the pending delete is not sent
+    // The failed reorder stops the queue, so the pending toggle is not sent
     // yet. It stays queued instead of being dropped.
-    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
+    expect(mockedIssuesApi.markUnread).not.toHaveBeenCalled()
 
-    // The next interaction retries the queued delete.
+    // The next interaction retries the queued toggle.
     fireEvent.click(screen.getByTestId('issue-toggle-1'))
-    await waitFor(() => expect(mockedIssuesApi.delete).toHaveBeenCalledWith(2))
+    await waitFor(() => expect(mockedIssuesApi.markUnread).toHaveBeenCalledWith(3))
 
     await act(async () => {
-      deleteRequest.resolve()
-      await deleteRequest.promise
+      toggleRequest.resolve()
+      await toggleRequest.promise
     })
 
     await waitFor(() => {
-      expect(getIssueOrder()).toEqual(['1', '3', '4'])
+      expect(getIssueOrder()).toEqual(['1', '2', '3', '4'])
     })
   })
 
@@ -366,84 +404,6 @@ describe('IssueToggleList', () => {
       reorderRequest.resolve()
       await reorderRequest.promise
     })
-  })
-
-  it('deletes an issue after confirmation and updates the pills optimistically', async () => {
-    const deleteRequest = createDeferred<void>()
-    mockedIssuesApi.delete.mockReturnValueOnce(deleteRequest.promise)
-
-    await renderIssueToggleList()
-
-    fireEvent.click(screen.getByTestId('issue-delete-2'))
-
-    // The delete dialog should now be open
-    expect(screen.getByTestId('delete-issue-dialog')).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Delete Issue' })).toBeInTheDocument()
-    expect(
-      screen.getByText(/Are you sure you want to delete issue #2\?/),
-    ).toBeInTheDocument()
-
-    // Click the Delete button in the dialog
-    fireEvent.click(screen.getByTestId('confirm-delete-issue'))
-
-    // Confirming closes the dialog instead of holding a focus trap open while
-    // the delete settles (#3269), and the optimistic removal is immediate.
-    expect(screen.queryByTestId('delete-issue-dialog')).not.toBeInTheDocument()
-    expect(mockedIssuesApi.delete).toHaveBeenCalledWith(2)
-    expect(getIssueOrder()).toEqual(['1', '3'])
-
-    await act(async () => {
-      deleteRequest.resolve()
-      await deleteRequest.promise
-    })
-  })
-
-  it('does not delete an issue when confirmation is cancelled', async () => {
-    await renderIssueToggleList()
-
-    fireEvent.click(screen.getByTestId('issue-delete-2'))
-
-    // The delete dialog should now be open
-    expect(screen.getByTestId('delete-issue-dialog')).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Delete Issue' })).toBeInTheDocument()
-    expect(
-      screen.getByText(/Are you sure you want to delete issue #2\?/),
-    ).toBeInTheDocument()
-
-    // Click the Cancel button in the dialog
-    fireEvent.click(screen.getByText('Cancel'))
-
-    expect(screen.queryByTestId('delete-issue-dialog')).not.toBeInTheDocument()
-    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
-    expect(getIssueOrder()).toEqual(['1', '2', '3'])
-  })
-
-  it('restores the issue and reports the failure inline when a confirmed delete fails', async () => {
-    mockedIssuesApi.delete.mockRejectedValueOnce(new Error('delete failed'))
-    await renderIssueToggleList()
-
-    fireEvent.click(screen.getByTestId('issue-delete-2'))
-    fireEvent.click(screen.getByTestId('confirm-delete-issue'))
-
-    await waitFor(() => expect(screen.getByText('delete failed')).toBeInTheDocument())
-    expect(screen.queryByTestId('delete-issue-dialog')).not.toBeInTheDocument()
-    // The failed issue comes back so the reader can retry from the list.
-    await waitFor(() => expect(getIssueOrder()).toEqual(['1', '2', '3']))
-  })
-
-  it('closes the confirmation dialog on Escape without deleting', async () => {
-    await renderIssueToggleList()
-
-    fireEvent.click(screen.getByTestId('issue-delete-2'))
-    expect(screen.getByTestId('delete-issue-dialog')).toBeInTheDocument()
-
-    fireEvent.keyDown(document, { key: 'Escape' })
-
-    await waitFor(() =>
-      expect(screen.queryByTestId('delete-issue-dialog')).not.toBeInTheDocument()
-    )
-    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
-    expect(getIssueOrder()).toEqual(['1', '2', '3'])
   })
 
   describe('collapsible issue list', () => {
@@ -728,20 +688,18 @@ describe('IssueToggleList', () => {
     expect(mockedIssuesApi.create).toHaveBeenCalledWith(99, '4-5')
   })
 
-  it('recovers after toggle and delete mutation failures', async () => {
+  it('recovers after a toggle mutation failure', async () => {
     mockedIssuesApi.markRead.mockRejectedValueOnce(new Error('toggle failed'))
     mockedIssuesApi.list.mockResolvedValueOnce(buildListResponse()).mockResolvedValue(buildListResponse())
     await renderIssueToggleList()
     fireEvent.click(screen.getByTestId('issue-toggle-1'))
     await waitFor(() => expect(screen.getByText('toggle failed')).toBeInTheDocument())
-    // A confirmed delete reports failures through the same inline action error
-    // channel, since the confirmation dialog closes on confirm.
-    mockedIssuesApi.delete.mockRejectedValueOnce(new Error('delete failed'))
-    fireEvent.click(screen.getByTestId('issue-delete-2'))
-    expect(screen.getByTestId('delete-issue-dialog')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('confirm-delete-issue'))
-    await waitFor(() => expect(screen.getByText('delete failed')).toBeInTheDocument())
-    expect(screen.queryByTestId('delete-issue-dialog')).not.toBeInTheDocument()
+  })
+
+  it('offers no destructive delete control on any issue (#6742)', async () => {
+    await renderIssueToggleList()
+    expect(screen.queryByTestId(/^issue-delete-/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
   })
 
   it('handles dependency fetch errors, no-op moves, and successful additions', async () => {
@@ -786,28 +744,6 @@ describe('IssueToggleList', () => {
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: originalRaf })
   })
 
-  it('calls onIssueChanged after a successful delete', async () => {
-    const onIssueChanged = vi.fn()
-    render(
-      <IssueToggleList
-        threadId={99}
-        onIssueChanged={onIssueChanged}
-        issuesApi={mockedIssuesApi}
-        dependenciesApi={mockedIssueDependenciesApi}
-      />,
-    )
-    await waitFor(() => {
-      expect(screen.getByTestId('issue-pill-1')).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByTestId('issue-delete-2'))
-    expect(screen.getByTestId('delete-issue-dialog')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('confirm-delete-issue'))
-
-    await waitFor(() => expect(mockedIssuesApi.delete).toHaveBeenCalledWith(2))
-    await waitFor(() => expect(onIssueChanged).toHaveBeenCalled())
-  })
-
   it('calls onIssueChanged after a successful toggle', async () => {
     const onIssueChanged = vi.fn()
     render(
@@ -828,30 +764,6 @@ describe('IssueToggleList', () => {
     await waitFor(() => expect(onIssueChanged).toHaveBeenCalled())
   })
 
-  it('does not call onIssueChanged when delete is cancelled', async () => {
-    const onIssueChanged = vi.fn()
-    render(
-      <IssueToggleList
-        threadId={99}
-        onIssueChanged={onIssueChanged}
-        issuesApi={mockedIssuesApi}
-        dependenciesApi={mockedIssueDependenciesApi}
-      />,
-    )
-    await waitFor(() => {
-      expect(screen.getByTestId('issue-pill-1')).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByTestId('issue-delete-2'))
-    expect(screen.getByTestId('delete-issue-dialog')).toBeInTheDocument()
-
-    // Click the Cancel button in the dialog
-    fireEvent.click(screen.getByText('Cancel'))
-
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(onIssueChanged).not.toHaveBeenCalled()
-    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
-  })
 })
 
 describe('IssueToggleList reorder mode (#2950)', () => {
@@ -1198,7 +1110,7 @@ describe('IssueToggleList deferred mode (#3267)', () => {
     expect(mockedIssuesApi.create).not.toHaveBeenCalled()
   })
 
-  it('queues toggle and delete without flushing in deferred mode', async () => {
+  it('queues a toggle without flushing in deferred mode', async () => {
     const ref = await renderDeferred()
     fireEvent.click(screen.getByTestId('issue-toggle-1'))
     expect(mockedIssuesApi.markRead).not.toHaveBeenCalled()
