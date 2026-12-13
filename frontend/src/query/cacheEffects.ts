@@ -11,36 +11,6 @@ import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
 import { isTransientQueryFailure } from './outageRetryBudget'
 import { notifyReadingPlansChanged } from './crossTabDataSync'
-import { rememberIssueCover } from './coversCacheEffects'
-import { 
-  invalidateReadingPlans,
-  invalidateReadingPlansAfterCrossTabChange,
-  invalidateReadingPlanReleaseSources,
-  invalidateReadingPlanReader,
-  applyCommittedReadingPlan,
-  applyCommittedReadingPlanUpdate,
-} from './readingPlansCacheEffects'
-import { 
-  applyCreatedCustomCBL,
-  applyUpdatedCustomCBL,
-  setReplacementUndoSnapshot,
-  applyDeletedCustomCBL,
-} from './customCblCacheEffects'
-import { invalidateAfterTagMutation } from './tagsCacheEffects'
-import { 
-  invalidateAfterCrossoverMutation,
-  invalidateCrossoverGroupsForThreads,
-} from './crossoverCacheEffects'
-import { invalidateAfterCreatorCreditChange, applyEditedThreadToQueuePages } from './creatorsCacheEffects'
-import { 
-  invalidateComicVineIssueIntelligence,
-  clearComicVineIssueIntelligence,
-  invalidateComicVineIssueIntelligenceMany,
-  clearComicVineIssueIntelligenceMany,
-  invalidateComicVineHydrationProjections,
-  invalidateComicVineIssueIdentity,
-  applyComicVineCorrectionOptimistically,
-} from './comicVineCacheEffects'
 
 /**
  * Centralized cache effects for all React Query mutations in ComicPile.
@@ -67,36 +37,13 @@ export function clearSessionCache(client: QueryClient): void {
 }
 
 // Re-export from domain-specific files
-export { rememberIssueCover } from './coversCacheEffects'
-export { 
-  invalidateReadingPlans,
-  invalidateReadingPlansAfterCrossTabChange,
-  invalidateReadingPlanReleaseSources,
-  invalidateReadingPlanReader,
-  applyCommittedReadingPlan,
-  applyCommittedReadingPlanUpdate,
-} from './readingPlansCacheEffects'
-export { 
-  applyCreatedCustomCBL,
-  applyUpdatedCustomCBL,
-  setReplacementUndoSnapshot,
-  applyDeletedCustomCBL,
-} from './customCblCacheEffects'
-export { invalidateAfterTagMutation } from './tagsCacheEffects'
-export { 
-  invalidateAfterCrossoverMutation,
-  invalidateCrossoverGroupsForThreads,
-} from './crossoverCacheEffects'
-export { invalidateAfterCreatorCreditChange, applyEditedThreadToQueuePages } from './creatorsCacheEffects'
-export { 
-  invalidateComicVineIssueIntelligence,
-  clearComicVineIssueIntelligence,
-  invalidateComicVineIssueIntelligenceMany,
-  clearComicVineIssueIntelligenceMany,
-  invalidateComicVineHydrationProjections,
-  invalidateComicVineIssueIdentity,
-  applyComicVineCorrectionOptimistically,
-} from './comicVineCacheEffects'
+export * from './coversCacheEffects'
+export * from './readingPlansCacheEffects'
+export * from './customCblCacheEffects'
+export * from './tagsCacheEffects'
+export * from './crossoverCacheEffects'
+export * from './creatorsCacheEffects'
+export * from './comicVineCacheEffects'
 
 /** Remember the deployment-wide boundary authority for later route loads. */
 export function recordReadingBoundaryEvaluator(

@@ -1,4 +1,3 @@
-import { normalizedSearch } from './keyNormalization'
 import { queueKeys } from './queueKeys'
 import { activityKeys } from './activityKeys'
 import { comicVineKeys } from './comicVineKeys'
