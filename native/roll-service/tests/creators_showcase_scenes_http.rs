@@ -14,7 +14,7 @@ mod creators_showcase_support;
 
 use axum::http::StatusCode;
 use creators_showcase_support::*;
-use serde_json::{json, Value};
+use serde_json::json;
 
 #[tokio::test]
 async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
@@ -95,7 +95,10 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
             1,
             "duplicate cover URLs within one scene collapse to one: {scene:?}"
         );
-        assert_eq!(issues[0]["cover_url"], "https://img/shared.jpg", "{scene:?}");
+        assert_eq!(
+            issues[0]["cover_url"], "https://img/shared.jpg",
+            "{scene:?}"
+        );
     }
     assert_eq!(scenes.len(), 2, "both creator scenes survive: {scenes:?}");
     assert_eq!(scenes[0]["canonical_creator_key"], "creator:100");
@@ -129,7 +132,10 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
     // Fallback: the candidate repeating the scene cover is excluded, the
     // unique cover survives once, and its duplicate collapses.
     assert_eq!(fallback.len(), 1, "fallback issues: {fallback:?}");
-    assert_eq!(fallback[0]["cover_url"], "https://img/unique.jpg", "{fallback:?}");
+    assert_eq!(
+        fallback[0]["cover_url"], "https://img/unique.jpg",
+        "{fallback:?}"
+    );
 }
 
 /// #6862 acceptance: two creators credited on the same highly rated issues
