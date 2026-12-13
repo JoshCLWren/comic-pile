@@ -47,7 +47,7 @@ fn main() {
         env::current_dir().expect("Cargo sets the current directory to the crate root");
     let mut families: Vec<(String, String, bool)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
-        .map(|entry| {
+        .filter_map(|entry| {
             let entry = entry.expect("read an entry in src/routes");
             let file_name = entry.file_name();
             let name = file_name.to_string_lossy().to_string();
@@ -70,7 +70,6 @@ fn main() {
             let path = path.to_string_lossy().replace('\\', "\\\\");
             Some((family, path, has_ingress))
         })
-        .flatten()
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
 
