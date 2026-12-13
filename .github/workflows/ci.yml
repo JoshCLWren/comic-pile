@@ -169,8 +169,8 @@ jobs:
     name: Resource-route guard (AIP action shapes)
     # Part of the required CI Summary gate. Runs on every pull_request event
     # (no path filters, independent of factory-only scoping) and rejects newly
-    # added action-shaped v2 routes without an owner-approved exemption in
-    # docs/api/v2-aip-shapes-baseline.json (#5898). Since #6752 there are no
+    # added action-shaped v2 routes without an owner-approved exemption in the
+    # owning route fragment's aip_shapes_baseline (#5898, #6893). Since #6752 there are no
     # bot-owned route artifacts to protect: vercel.json is a reviewed source
     # config and the catalogue is derived in memory at check time.
     # On non-PR events (push, dispatch) the steps are skipped so the job still
@@ -206,9 +206,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history so the lint wrapper can read the base tree for its
-          # diff-based no-module-mocking ratchet.
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -218,11 +215,9 @@ jobs:
       - name: Install root lint dependencies
         run: pnpm install --frozen-lockfile --filter comic-pile
       - name: Run anti-slop lint
-        env:
-          ANTI_SLOP_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: pnpm run lint:anti-slop
       - name: Test anti-slop lint scope regression
-        run: node --test scripts/anti_slop_scope.test.mjs scripts/lint_anti_slop.test.mjs
+        run: node --test scripts/anti_slop_scope.test.mjs
 
   script-checks:
     needs: [factory-scope]

@@ -93,10 +93,10 @@ function readJson(root, relative) {
 /**
  * The legacy routes still permitted while their owners are open.
  *
- * Derived in memory from the live router plus the curated dispositions
- * (docs/api/v1-route-dispositions.json); nothing generated is committed. Only
- * routes with a specific owner issue are permitted, so a newly registered v1
- * route without a curated owner fails here.
+ * Derived in memory from the live router plus the curated dispositions in the
+ * owning route fragments; nothing generated is committed. Only routes with a
+ * specific owner issue are permitted, so a newly registered v1 route without a
+ * curated owner fails here.
  */
 export function allowedLegacyKeys(root) {
   const {allowlist} = generateCensus(root);

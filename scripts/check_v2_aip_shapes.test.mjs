@@ -6,8 +6,8 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
+import {classifyV2Path} from './aip_v2_shape_classifier.mjs';
 import {
-  classifyV2Path,
   evaluateOperations,
   loadBaseline,
   loadFragmentOperations,
