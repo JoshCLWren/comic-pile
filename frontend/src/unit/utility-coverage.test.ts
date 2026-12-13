@@ -133,10 +133,9 @@ describe('issue mutation utilities', () => {
     expect(moveIssueByStep(issues, 1, 'up')).toBe(issues)
     expect(normalizeIssueOrder(issues, [3, 3, 9])).toEqual([3, 1, 2])
     expect(applyIssueMutation(issues, { id: 1, type: 'toggle', issueId: 1, nextStatus: 'read' })[0]?.status).toBe('read')
-    expect(applyIssueMutation(issues, { id: 2, type: 'delete', issueId: 2 })).toHaveLength(2)
     expect(applyIssueMutation(issues, { id: 3, type: 'reorder', issueIds: [3, 1] }).map((x) => x.id)).toEqual([3, 1, 2])
-    expect(applyIssueMutations(issues, [{ id: 1, type: 'delete', issueId: 1 }])).toHaveLength(2)
-    expect(getPendingIssueIds([{ id: 1, type: 'delete', issueId: 1 }, { id: 2, type: 'toggle', issueId: 2, nextStatus: 'read' }], 'delete')).toEqual(new Set([1]))
+    expect(applyIssueMutations(issues, [{ id: 1, type: 'toggle', issueId: 1, nextStatus: 'read' }])[0]?.status).toBe('read')
+    expect(getPendingIssueIds([{ id: 1, type: 'reorder', issueIds: [1] }, { id: 2, type: 'toggle', issueId: 2, nextStatus: 'read' }], 'toggle')).toEqual(new Set([2]))
   })
 })
 

@@ -3,18 +3,16 @@ import type { IssueEditPreviewResponse } from '../../services/api-issues'
 import { PreviewIssueRow } from './IssueEditPreviewParts'
 
 /**
- * Before/After preview for a queued delete or reorder (#4654). A4 requires
+ * Before/After preview for a queued reorder (#4654). Issue delete is retired (#6742). A4 requires
  * the same exact-order, constraint and affected-issue disclosure these edits
  * already receive from the server-side projection as create/insert receives.
  */
 export function IssueStructurePreviewModal({
-  kind,
   response,
   isPreviewing,
   onConfirm,
   onCancel,
 }: {
-  kind: 'delete' | 'reorder'
   response: IssueEditPreviewResponse
   isPreviewing: boolean
   onConfirm: () => void
@@ -24,13 +22,13 @@ export function IssueStructurePreviewModal({
   return (
     <Modal
       isOpen
-      title={kind === 'delete' ? 'Preview issue removal' : 'Preview issue reorder'}
+      title="Preview issue reorder"
       onClose={onCancel}
       data-testid="edit-series-structure-preview-modal"
     >
       <div className="space-y-4">
         <p className="text-sm text-[var(--theme-text-muted)]">
-          {kind === 'delete' ? 'Removing an issue from' : 'Reordering issues in'}{' '}
+          Reordering issues in{' '}
           <span className="font-bold text-[var(--theme-text-primary)]">{response.thread_title}</span>
           . Review the exact before/after order and affected issues before saving.
         </p>
@@ -96,7 +94,7 @@ export function IssueStructurePreviewModal({
             className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-xs font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-60 transition-colors"
             data-testid="confirm-structure-preview"
           >
-            {kind === 'delete' ? 'Remove issue' : 'Reorder issues'}
+            Reorder issues
           </button>
         </div>
       </div>

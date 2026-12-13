@@ -453,5 +453,3 @@ export function useShuffleQueue(deps: QueueMutationDeps = {}) {
   }
 }
 
-// Re-export delete thread hook for backward compatibility
-export { useDeleteThread } from './useThread';

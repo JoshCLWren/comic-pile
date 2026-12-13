@@ -350,20 +350,6 @@ export function createIssuesApi(client: HttpClient) {
     },
 
     /**
-     * Preview a delete before the queued mutation is accepted (#4654). The
-     * server projects the series without the issue inside a rolled-back
-     * savepoint, so no row is changed by the preview.
-     */
-    previewDelete: async (
-      threadId: number,
-      issueId: number,
-    ): Promise<IssueEditPreviewResponse> =>
-      client.post(`/v2/threads/${threadId}/issues/structure-preview`, {
-        operation: 'delete',
-        issue_id: issueId,
-      }),
-
-    /**
      * Preview a reorder before the queued mutation is accepted (#4654).
      * `issueIds` must list every issue in the series exactly once.
      */
@@ -441,13 +427,6 @@ export function createIssuesApi(client: HttpClient) {
       })
     },
 
-    /**
-     * Delete a single issue from its thread
-     * @param issueId - The issue ID to delete
-     */
-    delete: async (issueId: number): Promise<void> => {
-      await client.delete<void>(`/v2/issues/${issueId}`)
-    },
 
     /**
      * Migrate a thread to use issue tracking

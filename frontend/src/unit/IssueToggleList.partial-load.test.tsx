@@ -26,7 +26,6 @@ const mockedIssuesApi = {
   previewCreate: vi.fn<IssueToggleListApi['previewCreate']>(),
   markRead: vi.fn<IssueToggleListApi['markRead']>(),
   markUnread: vi.fn<IssueToggleListApi['markUnread']>(),
-  delete: vi.fn<IssueToggleListApi['delete']>(),
   reorder: vi.fn<IssueToggleListApi['reorder']>(),
 }
 
@@ -87,7 +86,6 @@ beforeEach(() => {
   }))
   mockedIssuesApi.markRead.mockResolvedValue()
   mockedIssuesApi.markUnread.mockResolvedValue()
-  mockedIssuesApi.delete.mockResolvedValue()
   mockedIssuesApi.reorder.mockResolvedValue()
   mockedIssueDependenciesApi.listForThread.mockResolvedValue({
     thread_id: 99,
@@ -115,7 +113,6 @@ describe('IssueToggleList partial issue load (#3764)', () => {
     expect(mockedIssuesApi.markRead).not.toHaveBeenCalled()
     expect(mockedIssuesApi.markUnread).not.toHaveBeenCalled()
     expect(mockedIssuesApi.reorder).not.toHaveBeenCalled()
-    expect(mockedIssuesApi.delete).not.toHaveBeenCalled()
 
     // A complete retry restores the list and saving.
     mockedIssuesApi.list.mockResolvedValue(
