@@ -26,10 +26,7 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
-use std::{
-    sync::{Arc, LazyLock},
-    usize,
-};
+use std::sync::{Arc, LazyLock};
 use utoipa::{IntoParams, ToSchema};
 
 /// Hard page bound from the issue contract.
