@@ -329,6 +329,10 @@ jobs:
           # A parallel CLI deployment can win the alias and cancel this one.
           # Reconcile ONLY if the live production alias is READY on our exact
           # (already schema-verified) SHA. Other errors must remain fatal.
+          # The verifier delegates to scripts/deployed_revision.py
+          # (deployed_revision_verdict): the alias API is deployment truth,
+          # while the health smoke below is content truth convergence. Repo
+          # HEAD ($deploy_sha) is only the trigger input being checked.
           set +e
           vercel deploy \
             --prebuilt \
@@ -400,7 +404,9 @@ jobs:
           header_file="$(mktemp)"
           trap 'rm -f "$body_file" "$header_file"' EXIT
           deploy_sha="$(git rev-parse HEAD)"
-          # The alias and edge cache can keep serving the previous deployment for
+          # Content truth only: this health identity proves what the serving
+          # instance runs, not deployment truth (the alias API above). The
+          # alias and edge cache can keep serving the previous deployment for
           # a short window after the deployment is confirmed READY. Re-probe the
           # unchanged strict identity contract (exact SHA, package, compiler, OS,
           # executable) for a bounded period with a cache-busting query; a

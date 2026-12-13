@@ -13,6 +13,13 @@ on:
 # normal Deploy Production `push: main` trigger is not sufficient. This workflow
 # observes worker completion directly and explicitly dispatches deployment only
 # when main advanced while that worker was running.
+#
+# Trigger-dedup ONLY: comparing repo HEAD (current main) with the triggering
+# run's head_sha decides whether to dispatch Deploy Production. Repo HEAD is
+# never deployment evidence. Deployed-revision truth is owned by
+# scripts/deployed_revision.py deployed_revision_verdict (alias API =
+# deployment truth, health build identity = content truth), consumed by
+# Deploy Production verification and the release-recovery publication gate.
 env:
   # Operator settings (rotisserie factory settings) reach every factory script.
   FACTORY_REPO_VARS: >-
@@ -32,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Compare worker start SHA with current main
+      - name: Trigger-dedup only - compare worker start SHA with current main (not deployment evidence)
         id: main
         shell: bash
         env:
@@ -55,12 +62,15 @@ jobs:
             exit 1
           fi
 
+          # Trigger-dedup only: equal SHAs mean no new trigger input arrived
+          # while the worker ran. This HEAD comparison must never be read as
+          # "deployed" -- Deploy Production verifies deployment itself.
           if [[ "$current_sha" == "$STARTED_SHA" ]]; then
             echo "deploy_required=false" >> "$GITHUB_OUTPUT"
-            echo "Factory did not advance main (${current_sha}); no deployment wakeup needed."
+            echo "Factory did not advance main (${current_sha}); no deployment wakeup needed (trigger-dedup only, not deployment evidence)."
           else
             echo "deploy_required=true" >> "$GITHUB_OUTPUT"
-            echo "Main advanced while factory ran: ${STARTED_SHA} -> ${current_sha}."
+            echo "Main advanced while factory ran: ${STARTED_SHA} -> ${current_sha}. Dispatching Deploy Production to verify deployment (trigger-dedup only)."
           fi
 
       - name: Dispatch production deployment reconciliation

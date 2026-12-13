@@ -94,6 +94,9 @@ jobs:
     # or on an explicit manual recovery dispatch, select the oldest merged PR
     # that is actually in the deployed revision and has no ledger row, then
     # dispatch one exact-PR writer run. No schedule and no unbounded rescan.
+    # Deployed-revision truth comes from deployed_revision_verdict()
+    # (scripts/deployed_revision.py): alias API = deployment truth, health
+    # build identity = content truth, repo HEAD is never evidence.
     if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Deploy Production' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'workflow_dispatch' && inputs.recover == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -117,6 +120,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          # Alias-API evidence for deployed_revision_verdict (read-only).
+          # Org/project mirror deploy-production.yml's pinned env.
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_1na05XWOpOb6wB1CA4m3GPRT
+          VERCEL_PROJECT_ID: prj_TLT92644pRPZbZSMoXddCfQLZgK8
           LOOKBACK_HOURS: ${{ inputs.lookback_hours || '72' }}
           SINCE: ${{ inputs.since || '' }}
         run: |
@@ -196,6 +204,8 @@ jobs:
           SELECT_PR: ${{ steps.select.outputs.pr_number }}
           MERGE_SHA: ${{ steps.select.outputs.merge_sha }}
           DEPLOYED_REVISION: ${{ steps.select.outputs.deployed_revision }}
+          ALIAS_REVISION: ${{ steps.select.outputs.alias_revision }}
+          CONTENT_REVISION: ${{ steps.select.outputs.content_revision }}
           CANDIDATES: ${{ steps.select.outputs.candidates }}
           DEPLOYED_CANDIDATES: ${{ steps.select.outputs.deployed_candidates }}
           MISSING_COUNT: ${{ steps.select.outputs.missing_count }}
@@ -215,6 +225,8 @@ jobs:
             printf -- '- PR: %s\n' "${SELECT_PR:-not selected}"
             printf -- '- Merge SHA: %s\n' "${MERGE_SHA:-unknown}"
             printf -- '- Deployed revision: %s\n' "${DEPLOYED_REVISION:-unknown}"
+            printf -- '- Alias revision: %s\n' "${ALIAS_REVISION:-unknown}"
+            printf -- '- Content revision: %s\n' "${CONTENT_REVISION:-unknown}"
             printf -- '- Window anchor: %s\n' "${ANCHOR:-relative lookback}"
             printf -- '- Writer run id: %s\n' "${WRITER_RUN_ID:-none dispatched}"
             printf -- '- Ledger rows confirmed: %s\n' "${COVERED_COUNT:-unknown}"
@@ -370,6 +382,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
+          # Alias-API evidence for deployed_revision_verdict (read-only).
+          # Org/project mirror deploy-production.yml's pinned env.
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_1na05XWOpOb6wB1CA4m3GPRT
+          VERCEL_PROJECT_ID: prj_TLT92644pRPZbZSMoXddCfQLZgK8
         run: |
           set -Eeuo pipefail
           [[ "$INPUT_PR" =~ ^[1-9][0-9]*$ ]] || {
@@ -378,7 +395,9 @@ jobs:
           }
           # Generation can take long enough for a rollback or a failed deploy.
           # Re-prove deployment before any database credential is loaded so an
-          # undeployed change is never announced (issue #4810).
+          # undeployed change is never announced (issue #4810). This gate
+          # consumes deployed_revision_verdict(): alias = deployment truth,
+          # health identity = content truth, both must contain the merge.
           python scripts/release_recovery.py verify-deployed \
             --repository "$GITHUB_REPOSITORY" \
             --pr "$INPUT_PR"

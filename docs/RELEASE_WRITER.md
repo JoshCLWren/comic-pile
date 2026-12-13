@@ -21,11 +21,18 @@ recently merged PRs (bounded lookback, not a historical reconciliation).
 
 Recovery after a missed event, a failed generation, or a failed persistence step
 is driven by `Deploy Production` completions rather than by a schedule. The
-trusted `recover` job reads the live production `/api/v2/health` identity, keeps
-only merged PRs contained in the deployed revision, and selects the oldest one
-with no release-ledger row. It dispatches exactly one `workflow_dispatch` run for
-that PR, so a failed or missed writer event is retried on the next successful
-deployment without manual refresh and without announcing undeployed work. The
+trusted `recover` job uses the single deployed-revision verdict
+(`deployed_revision_verdict` in `scripts/deployed_revision.py`): the Vercel
+production-alias API is deployment truth, the live `/api/v2/health` build
+identity is content truth, and repository HEAD is never deployment evidence
+(it is only a trigger input). Recovery keeps only merged PRs contained in
+**both** the alias revision and the content revision, and selects the oldest
+one with no release-ledger row. It dispatches exactly one `workflow_dispatch`
+run for that PR, so a failed or missed writer event is retried on the next
+successful deployment without manual refresh and without announcing
+undeployed work. In an alias-ahead-of-content window deploy verification
+passes on alias truth while recovery waits for the serving content to catch
+up; in an alias-behind-content window recovery waits for the alias. The
 bounded publication delay is therefore **one successful production deployment
 plus one complete writer run**; a failed write is retried by the next deployment.
 
@@ -44,7 +51,8 @@ a correct entry.
 2. The candidate is transferred between jobs as a short-lived GitHub Actions
    artifact containing release content and public merge metadata only.
 3. A separate trusted persist job rechecks the PR number and merge SHA against
-   GitHub, re-proves that the merge is still contained in the live production
+   GitHub, re-proves via the same `deployed_revision_verdict` that the merge is
+   still contained in both the live alias revision and the serving content
    revision before loading any database credential, reclassifies a complete
    test-only diff as internal, validates public/internal provenance and
    reader-facing content again, and connects directly to production Neon
