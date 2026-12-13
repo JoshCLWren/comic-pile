@@ -54,6 +54,8 @@ async function mockApis(page: Page, state: { list: CustomCBL; writes: CustomCBLW
     }
     if (path === LIST_PATH && request.method() === 'GET') return json(state.list)
     if (path === LIST_PATH && request.method() === 'PUT') {
+      // SAFETY: the editor under test sends its CustomCBLWrite draft as the PUT body; the
+      // assertions below read only fields of that write.
       const body = request.postDataJSON() as CustomCBLWrite
       state.writes.push(body)
       state.list = {
@@ -95,7 +97,8 @@ async function mockApis(page: Page, state: { list: CustomCBL; writes: CustomCBLW
 
 test('page-2 series skip keeps Save changes in viewport and persists one full-draft write', async ({ page }) => {
   const original = makeUltimateUniverseList()
-  const state = { list: original, writes: [] as CustomCBLWrite[] }
+  const writes: CustomCBLWrite[] = []
+  const state = { list: original, writes }
   await page.setViewportSize({ width: 390, height: 844 })
   await mockApis(page, state)
   await page.goto(`/reading-lists/${ULTIMATE_UNIVERSE_LIST_ID}`, { waitUntil: 'domcontentloaded' })
