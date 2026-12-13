@@ -29,8 +29,10 @@ pre-allocates "the next version", so parallel migration PRs no longer
 collide or need renumbering. Rules:
 
 - Generate the number when you create the file (`date +%s`); never reuse a
-  number already in `migrations/` (check with `ls migrations/` or
-  `baste migrations`). Two migrations in one PR get two increasing numbers.
+  number already in `migrations/` (check with `ls migrations/`; the
+  companion factory diagnostics in Rotisserie #516 adds a
+  `baste migrations` view once it lands). Two migrations in one PR get two
+  increasing numbers.
 - If a migration depends on objects from another *unlanded* migration, its
   number must be later than that migration's, so fresh databases apply the
   dependency first. Independent additive migrations (the common case) need

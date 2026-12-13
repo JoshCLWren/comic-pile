@@ -135,16 +135,15 @@ async fn unversioned_migrations_apply_in_any_landing_order() {
 
     // A dependent migration carrying an earlier number than its dependency
     // fails before the dependency exists; renumbered later, it applies.
-    let dependent_early = Migration::unapplied(
-        "U1789999999__dependent",
-        "CREATE TABLE u_dependent (earlier_id integer REFERENCES u_earlier(id));",
-    )
-    .unwrap();
-    let dependent_late = Migration::unapplied(
-        "U1790000200__dependent",
-        "CREATE TABLE u_dependent (earlier_id integer REFERENCES u_earlier(id));",
-    )
-    .unwrap();
+    // Two statements: the first succeeds on its own, the second fails
+    // because its dependency is missing. Refinery runs a migration's SQL
+    // and its history insert in one transaction, so the failure must roll
+    // the first statement back too — no partial application may remain.
+    let dependent_sql = "CREATE TABLE u_dependent (id integer PRIMARY KEY); \
+         CREATE TABLE u_dependent_probe (earlier_id integer REFERENCES u_earlier(id));";
+    let dependent_early = Migration::unapplied("U1789999999__dependent", dependent_sql).unwrap();
+    let dependent_early_version = dependent_early.version();
+    let dependent_late = Migration::unapplied("U1790000200__dependent", dependent_sql).unwrap();
     let db = Scratch::create().await;
     let mut client = db.client().await;
     assert!(
@@ -154,11 +153,39 @@ async fn unversioned_migrations_apply_in_any_landing_order() {
             .is_err(),
         "a dependent migration must not apply before its dependency"
     );
+    assert!(
+        !has_table(&mut client, "u_dependent").await,
+        "a failed migration must not leave its first statement applied"
+    );
+    assert!(
+        !has_table(&mut client, "u_dependent_probe").await,
+        "a failed migration must not leave any partial objects behind"
+    );
+    assert!(
+        has_table(&mut client, "refinery_schema_history").await,
+        "refinery creates its history table before applying migrations"
+    );
+    let recorded: bool = client
+        .query_one(
+            &format!(
+                "SELECT EXISTS(SELECT 1 FROM public.refinery_schema_history \
+                 WHERE version = {dependent_early_version})"
+            ),
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        !recorded,
+        "a failed migration must not record a history row for its version"
+    );
     Runner::new(&[earlier, dependent_late])
         .run_async(&mut client)
         .await
         .unwrap();
     assert!(has_table(&mut client, "u_dependent").await);
+    assert!(has_table(&mut client, "u_dependent_probe").await);
     drop(client);
     db.drop_database().await;
 }
