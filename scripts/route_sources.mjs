@@ -2,11 +2,14 @@
  * Read the Rust route registrations as one text, regardless of file layout.
  *
  * Routes are registered per family in `native/roll-service/src/routes/<family>.rs`
- * (`mount` = inner router, `ingress` = Vercel ingress allowlist) so adding a
- * route edits only that family file. The census, guards and inventories parse
- * `.route(...)` chains from text; this helper splices each family's chain back
- * into the router function it belongs to so those parsers keep working on a
- * single, self-contained source string.
+ * (`mount`) so adding a route edits only that family file. That mount table
+ * is the single application route registry (#6754): the Vercel entry
+ * (`api/native_api.rs`) delegates `/api/*` requests directly to the inner
+ * router built from it and registers only its narrow database-free
+ * exceptions, so there is no second ingress registry to splice. The census
+ * and guards parse `.route(...)` chains from text; this helper splices each
+ * family's chain back into the router function it belongs to so those
+ * parsers keep working on a single, self-contained source string.
  */
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
@@ -37,9 +40,4 @@ function splice(source, fnPattern, bodies) {
 /** `native/roll-service/src/lib.rs` with every family `mount` chain spliced into `router`. */
 export function readInnerRouterSource(root, relative = path.join('native', 'roll-service', 'src', 'lib.rs')) {
   return splice(readFileSync(path.join(root, relative), 'utf8'), /pub fn router\(/, familyBodies(root, 'mount'));
-}
-
-/** `api/native_api.rs` with every family `ingress` chain spliced into `app`. */
-export function readIngressRouterSource(root, relative = path.join('api', 'native_api.rs')) {
-  return splice(readFileSync(path.join(root, relative), 'utf8'), /\bfn app\(/, familyBodies(root, 'ingress'));
 }

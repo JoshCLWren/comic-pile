@@ -1,9 +1,11 @@
 //! Per-family route registration.
 //!
-//! Each family file owns its inner-router routes (`mount`) and its Vercel
-//! ingress allowlist routes (`ingress`), so adding or changing a route edits
-//! only that family file and never a shared registry. Only a brand-new family
-//! adds a `mod` line here and one call in each of `mount_all` / `ingress_all`.
+//! Each family file owns its routes (`mount`) in the single application
+//! route registry, so adding or changing a route edits only that family
+//! file. Only a brand-new family adds a `mod` line here and one call in
+//! `mount_all`. The Vercel entry (`api/native_api.rs`) delegates `/api/*`
+//! requests directly to the router built here (#6754); there is no second
+//! ingress registry.
 
 use crate::*;
 
@@ -142,76 +144,5 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = threads::mount(router);
     let router = undo_apply::mount(router);
     let router = undo_snapshots::mount(router);
-    router
-}
-
-/// Register every ingress allowlist route, dispatching each to `native_dispatch`.
-#[allow(clippy::let_and_return)]
-pub fn ingress_all<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    let router = activity::ingress(router, native_dispatch.clone());
-    let router = auth::ingress(router, native_dispatch.clone());
-    let router = bootstrap::ingress(router, native_dispatch.clone());
-    let router = bug_reports::ingress(router, native_dispatch.clone());
-    let router = catalog_commit::ingress(router, native_dispatch.clone());
-    let router = catalog_series_mapping_preview::ingress(router, native_dispatch.clone());
-    let router = cbl_catalog::ingress(router, native_dispatch.clone());
-    let router = cbl_sources_v2::ingress(router, native_dispatch.clone());
-    let router = cbl_candidates_v2::ingress(router, native_dispatch.clone());
-    let router = comicvine_issue::ingress(router, native_dispatch.clone());
-    let router = comicvine_v2::ingress(router, native_dispatch.clone());
-    let router = continuity_plans::ingress(router, native_dispatch.clone());
-    let router = creators_v2::ingress(router, native_dispatch.clone());
-    let router = custom_cbl::ingress(router, native_dispatch.clone());
-    let router = dependencies::ingress(router, native_dispatch.clone());
-    let router = dependency_groups::ingress(router, native_dispatch.clone());
-    let router = dice_api::ingress(router, native_dispatch.clone());
-    let router = dismiss_pending::ingress(router, native_dispatch.clone());
-    let router = factory_github_oauth::ingress(router, native_dispatch.clone());
-    let router = factory_github_runs::ingress(router, native_dispatch.clone());
-    let router = global_cbl::ingress(router, native_dispatch.clone());
-    let router = issue_duplicate_reconciliation::ingress(router, native_dispatch.clone());
-    let router = issue_handler::ingress(router, native_dispatch.clone());
-    let router = issue_identity::ingress(router, native_dispatch.clone());
-    let router = issue_mutation::ingress(router, native_dispatch.clone());
-    let router = issue_read::ingress(router, native_dispatch.clone());
-    let router = issue_read_state::ingress(router, native_dispatch.clone());
-    let router = legacy_dependencies::ingress(router, native_dispatch.clone());
-    let router = library_search::ingress(router, native_dispatch.clone());
-    let router = metrics::ingress(router, native_dispatch.clone());
-    let router = preferences::ingress(router, native_dispatch.clone());
-    let router = queue::ingress(router, native_dispatch.clone());
-    let router = queue_exclusions::ingress(router, native_dispatch.clone());
-    let router = reader_context::ingress(router, native_dispatch.clone());
-    let router = reader_stats::ingress(router, native_dispatch.clone());
-    let router = reading_boundary::ingress(router, native_dispatch.clone());
-    let router = reading_graph::ingress(router, native_dispatch.clone());
-    let router = reading_list::ingress(router, native_dispatch.clone());
-    let router = reading_list_replacement::ingress(router, native_dispatch.clone());
-    let router = reading_mode::ingress(router, native_dispatch.clone());
-    let router = reading_orders::ingress(router, native_dispatch.clone());
-    let router = reading_plan_reader::ingress(router, native_dispatch.clone());
-    let router = reading_plan_recovery::ingress(router, native_dispatch.clone());
-    let router = reading_plan_sync::ingress(router, native_dispatch.clone());
-    let router = releases::ingress(router, native_dispatch.clone());
-    let router = roll_offer::ingress(router, native_dispatch.clone());
-    let router = roll_reset::ingress(router, native_dispatch.clone());
-    let router = roll_resources::ingress(router, native_dispatch.clone());
-    let router = roll_switch_prerequisite::ingress(router, native_dispatch.clone());
-    let router = roll_tag_filters::ingress(router, native_dispatch.clone());
-    let router = session_details::ingress(router, native_dispatch.clone());
-    let router = session_history::ingress(router, native_dispatch.clone());
-    let router = session_list::ingress(router, native_dispatch.clone());
-    let router = story_arc_groups::ingress(router, native_dispatch.clone());
-    let router = tags::ingress(router, native_dispatch.clone());
-    let router = thread_issues::ingress(router, native_dispatch.clone());
-    let router = thread_lifecycle::ingress(router, native_dispatch.clone());
-    let router = thread_ordering::ingress(router, native_dispatch.clone());
-    let router = threads::ingress(router, native_dispatch.clone());
-    let router = undo_apply::ingress(router, native_dispatch.clone());
-    let router = undo_snapshots::ingress(router, native_dispatch.clone());
     router
 }

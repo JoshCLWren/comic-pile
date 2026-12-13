@@ -5,24 +5,28 @@ use super::*;
 
 #[tokio::test]
 async fn ingress_health_and_unknown_paths_are_never_cached() {
-    for (path, status) in [
-        ("/api/v2/health", StatusCode::OK),
-        ("/api/v2/nonexistent-cache-test", StatusCode::NOT_FOUND),
-    ] {
-        let response = app()
-            .call(
-                Request::builder()
-                    .uri(path)
-                    .header(header::IF_NONE_MATCH, "*")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("ingress response");
-        assert_eq!(response.status(), status);
-        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
-        assert!(!response.headers().contains_key(header::ETAG));
-    }
+    TEST_ROLL_STATE
+        .scope(delegated_test_state(), async {
+            for (path, status) in [
+                ("/api/v2/health", StatusCode::OK),
+                ("/api/v2/nonexistent-cache-test", StatusCode::NOT_FOUND),
+            ] {
+                let response = app()
+                    .call(
+                        Request::builder()
+                            .uri(path)
+                            .header(header::IF_NONE_MATCH, "*")
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .expect("ingress response");
+                assert_eq!(response.status(), status);
+                assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+                assert!(!response.headers().contains_key(header::ETAG));
+            }
+        })
+        .await;
 }
 
 #[tokio::test]

@@ -1,8 +1,9 @@
 //! Route registration for the `reading_mode` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
@@ -17,23 +18,5 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v2/reading-mode/suggestions",
             post(reading_mode::suggest_reading_mode),
-        )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router
-        .route("/api/v2/reading-mode", get(native_dispatch.clone()))
-        .route("/api/v2/reading-mode", put(native_dispatch.clone()))
-        .route(
-            "/api/v2/reading-mode/suggestion-dismissals",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-mode/suggestions",
-            post(native_dispatch.clone()),
         )
 }

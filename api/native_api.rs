@@ -3,9 +3,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 use axum::{
     extract::{OriginalUri, Request},
-    http::{Extensions, HeaderValue, Method, StatusCode},
+    http::{HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
-    routing::{delete, get, post, put},
+    routing::get,
     Json, Router,
 };
 use comicpile_roll_service::{
@@ -94,22 +94,6 @@ fn init_tracing() {
         .try_init();
 }
 
-/// Drop outer-router `UrlParams` before the inner service router matches the
-/// same `{thread_id}` pattern. axum 0.8 extends nested path params, so leaving
-/// the ingress params in place makes `Path<i32>` see two arguments and return
-/// its built-in 500. Keep only `BackgroundTasks`, which the Vercel service
-/// inserts for post-response auth work; every other inner extractor reads
-/// router state, headers, or the inner match.
-fn prepare_inner_request(request: Request) -> Request {
-    let (mut parts, body) = request.into_parts();
-    let background = parts.extensions.remove::<BackgroundTasks>();
-    parts.extensions = Extensions::new();
-    if let Some(background) = background {
-        parts.extensions.insert(background);
-    }
-    Request::from_parts(parts, body)
-}
-
 fn resolve_roll_state() -> Result<Arc<AppState>, &'static str> {
     #[cfg(test)]
     if let Ok(state) = TEST_ROLL_STATE.try_with(Clone::clone) {
@@ -129,28 +113,43 @@ fn resolve_roll_state() -> Result<Arc<AppState>, &'static str> {
         .clone()
 }
 
+/// Direct delegation to the one application router (#6754).
+///
+/// The Vercel entry registers no per-family routes: after the narrow
+/// database-free exceptions in [`app`], every `/api/*` request is forwarded
+/// untouched (URI, query, headers, body and the `BackgroundTasks` extension
+/// inserted by the Vercel service) to `comicpile_roll_service::router`, the
+/// same router the standalone service mounts. Path-parameter extraction is
+/// therefore performed exactly once, by the inner match. Non-`/api` paths
+/// never reach this function in production (the static Vercel catch-all in
+/// `vercel.json` owns `/api`), and are answered with the Rust JSON 404 here
+/// so inner-only routes such as the standalone `GET /health` stay private
+/// to that deployment surface.
 async fn native_dispatch(request: Request) -> Response {
     init_tracing();
     // Log only the fixed ingress path, status and elapsed time. Never log query,
     // authorization headers, response JSON or other user data.
     let ingress_path = request.uri().path().to_owned();
     let started = std::time::Instant::now();
-    // Cold-start the native Roll pool only for authenticated traffic.
+    // Cold-start the native Roll pool only for delegated traffic.
     // Keep health independent of DB secrets and failures.
-    let request = prepare_inner_request(request);
-    let mut result = match resolve_roll_state() {
-        Ok(state) => {
-            let mut router = roll_router(state);
-            match router.call(request).await {
-                Ok(response) => response,
-                Err(never) => match never {},
+    let mut result = if !ingress_path.starts_with("/api/") {
+        native_not_found().await
+    } else {
+        match resolve_roll_state() {
+            Ok(state) => {
+                let mut router = roll_router(state);
+                match router.call(request).await {
+                    Ok(response) => response,
+                    Err(never) => match never {},
+                }
             }
+            Err(_) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"detail": "Native Roll unavailable"})),
+            )
+                .into_response(),
         }
-        Err(_) => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(serde_json::json!({"detail": "Native Roll unavailable"})),
-        )
-            .into_response(),
     };
     result
         .headers_mut()
@@ -219,50 +218,21 @@ async fn native_not_found() -> Response {
     response
 }
 
+/// The one Vercel entrypoint (#6754).
+///
+/// Narrow infrastructure exceptions only: health, metrics and demo are
+/// served without database state, so they stay registered here and never
+/// resolve `AppState`. Everything else — including the retired-route
+/// tombstones (`routes/retired_aliases.rs`) and the
+/// `/api/v2/continuityPlans/{*custom_method}` capture, which the inner
+/// router already owns — is delegated untouched to the single application
+/// router by the fallback. There is no per-family ingress registry.
 fn app() -> Router {
-    let router = Router::new()
+    Router::new()
         .route("/api/v2/health", get(native_health))
         .route("/api/metrics", get(native_metrics))
-        // #5958: the v1 mapping preview/commit and plan-projection aliases are
-        // retired; only the AIP-136 v2 custom methods remain mounted.
-        // #5715: the Vercel entry has its own route table. Without a matching
-        // catch-all the canonical custom method falls through to
-        // native_not_found; axum requires a capture to own its whole segment.
-        .route(
-            "/api/v2/continuityPlans/{*custom_method}",
-            post(native_dispatch),
-        )
         .route("/api/v2/demo-roll", get(native_demo))
-        // #5958: retired method pins matching the inner router. They overlap
-        // the still-owned v1 thread paths, so an explicit native_not_found is
-        // required for a 404 rather than a 405.
-        .route("/api/v1/threads/check-duplicates", post(native_not_found))
-        .route("/api/v1/threads/groups:batch", post(native_not_found))
-        // #5934: the retired reactivate writer overlaps the still-owned
-        // POST /api/v1/threads/{thread_id} action dispatcher, so pin the
-        // ingress to the Rust JSON 404 as well as the inner router.
-        .route("/api/v1/threads/reactivate", post(native_not_found))
-        .route("/api/v1/threads/{thread_id}", put(native_not_found))
-        .route("/api/v1/threads/{thread_id}", delete(native_not_found))
-        // #5972: the v1 thread detail read is retired but the POST action
-        // dispatcher still owns this path; pin GET to the JSON 404.
-        .route("/api/v1/threads/{thread_id}", get(native_not_found))
-        // #6502: the v1 CBL comparison POST and reading-list candidate read are
-        // retired. The canonical operations are POST /api/v2/cblSources:compare
-        // (#6499) and GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
-        // The compare POST overlaps the still-owned
-        // GET /api/v1/issue-identity/cbl-sources/{list_id} ingress route, so an
-        // explicit JSON 404 pin is required instead of axum's 405 fallback.
-        .route(
-            "/api/v1/issue-identity/cbl-sources/compare",
-            post(native_not_found),
-        )
-        .route(
-            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            get(native_not_found),
-        );
-    comicpile_roll_service::routes::ingress_all(router, native_dispatch)
-        .fallback(native_not_found)
+        .fallback(native_dispatch)
         .layer(axum::middleware::from_fn(
             comicpile_roll_service::http_cache::ingress_default,
         ))
@@ -293,8 +263,32 @@ mod tests {
 
     const JWT_SECRET: &str = "synthetic-ingress-queue-secret";
 
+    /// Lazy state for delegation probes (#6754): the pool is built against an
+    /// unused loopback port and never connects, because routing, tombstone,
+    /// auth-rejection and fallback responses are all resolved before any
+    /// handler checks out a socket. This replaces the pre-collapse outer
+    /// pins/fallback, which could answer 404 without resolving state at all;
+    /// the assertions inside each scoped test are unchanged.
+    fn delegated_test_state() -> Arc<AppState> {
+        Arc::new(
+            AppState::new(
+                Config::from_lookup(|key| match key {
+                    "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost:5999/unused".into()),
+                    "RUST_ROLL_JWT_SECRET" => Some("synthetic-ingress-delegation-secret".into()),
+                    "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
+                    _ => None,
+                })
+                .expect("delegation test config"),
+            )
+            .expect("delegation test state"),
+        )
+    }
+
     #[path = "http_cache_tests.rs"]
     mod http_cache_tests;
+
+    #[path = "route_equivalence_tests.rs"]
+    mod route_equivalence_tests;
 
     #[tokio::test]
     async fn metrics_aliases_are_unauthenticated_and_database_free() {
@@ -324,7 +318,7 @@ mod tests {
     #[tokio::test]
     async fn github_oauth_routes_are_registered_in_production_ingress() {
         // The inner router tests authorization. This test catches routes
-        // missing from the separate Vercel entrypoint (404/405).
+        // the Vercel entrypoint fails to delegate (404/405).
         for (method, path) in [
             ("GET", "/api/v2/factory/github/start"),
             ("GET", "/api/v2/factory/github/callback"),
@@ -357,85 +351,89 @@ mod tests {
 
     #[tokio::test]
     async fn v2_auth_ingress_is_canonical_and_retired_auth_aliases_are_404() {
-        // #4549: the eight canonical auth operations stay mounted at the
-        // Vercel ingress. Each former v1/bare alias must terminate at the Rust
-        // JSON 404 fallback instead of reaching any auth handler.
-        for (method, path) in [
-            ("GET", "/api/v2/auth/csrf"),
-            ("GET", "/api/v2/auth/me"),
-            ("POST", "/api/v2/auth/register"),
-            ("POST", "/api/v2/auth/login"),
-            ("POST", "/api/v2/auth/refresh"),
-            ("POST", "/api/v2/auth/logout"),
-            ("POST", "/api/v2/auth/forgot-password"),
-            ("POST", "/api/v2/auth/reset-password"),
-        ] {
-            let response = app()
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(path)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("v2 auth ingress response");
-            assert_ne!(
-                response.status(),
-                StatusCode::NOT_FOUND,
-                "{method} {path} must resolve at the Rust ingress"
-            );
-            assert_ne!(
-                response.status(),
-                StatusCode::METHOD_NOT_ALLOWED,
-                "{method} {path}"
-            );
-            assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
-        }
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #4549: the eight canonical auth operations stay mounted at the
+                // Vercel ingress. Each former v1/bare alias must terminate at the Rust
+                // JSON 404 fallback instead of reaching any auth handler.
+                for (method, path) in [
+                    ("GET", "/api/v2/auth/csrf"),
+                    ("GET", "/api/v2/auth/me"),
+                    ("POST", "/api/v2/auth/register"),
+                    ("POST", "/api/v2/auth/login"),
+                    ("POST", "/api/v2/auth/refresh"),
+                    ("POST", "/api/v2/auth/logout"),
+                    ("POST", "/api/v2/auth/forgot-password"),
+                    ("POST", "/api/v2/auth/reset-password"),
+                ] {
+                    let response = app()
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(path)
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("v2 auth ingress response");
+                    assert_ne!(
+                        response.status(),
+                        StatusCode::NOT_FOUND,
+                        "{method} {path} must resolve at the Rust ingress"
+                    );
+                    assert_ne!(
+                        response.status(),
+                        StatusCode::METHOD_NOT_ALLOWED,
+                        "{method} {path}"
+                    );
+                    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
+                }
 
-        for (method, path) in [
-            ("GET", "/api/v1/auth/csrf"),
-            ("GET", "/api/v1/auth/me"),
-            ("POST", "/api/v1/auth/register"),
-            ("POST", "/api/v1/auth/login"),
-            ("POST", "/api/v1/auth/refresh"),
-            ("POST", "/api/v1/auth/logout"),
-            ("POST", "/api/v1/auth/forgot-password"),
-            ("POST", "/api/v1/auth/reset-password"),
-            ("GET", "/api/auth/csrf"),
-            ("GET", "/api/auth/me"),
-            ("POST", "/api/auth/register"),
-            ("POST", "/api/auth/login"),
-            ("POST", "/api/auth/refresh"),
-            ("POST", "/api/auth/logout"),
-            ("POST", "/api/auth/forgot-password"),
-            ("POST", "/api/auth/reset-password"),
-        ] {
-            let response = app()
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(path)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("retired auth alias response");
-            assert_eq!(
-                response.status(),
-                StatusCode::NOT_FOUND,
-                "retired {method} {path} must not be mounted at the ingress"
-            );
-            assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
-            let bytes = to_bytes(response.into_body(), 1024)
-                .await
-                .expect("body bytes");
-            assert_eq!(
-                String::from_utf8_lossy(&bytes),
-                r#"{"detail":"Not Found"}"#,
-                "retired {method} {path} must hit native_not_found"
-            );
-        }
+                for (method, path) in [
+                    ("GET", "/api/v1/auth/csrf"),
+                    ("GET", "/api/v1/auth/me"),
+                    ("POST", "/api/v1/auth/register"),
+                    ("POST", "/api/v1/auth/login"),
+                    ("POST", "/api/v1/auth/refresh"),
+                    ("POST", "/api/v1/auth/logout"),
+                    ("POST", "/api/v1/auth/forgot-password"),
+                    ("POST", "/api/v1/auth/reset-password"),
+                    ("GET", "/api/auth/csrf"),
+                    ("GET", "/api/auth/me"),
+                    ("POST", "/api/auth/register"),
+                    ("POST", "/api/auth/login"),
+                    ("POST", "/api/auth/refresh"),
+                    ("POST", "/api/auth/logout"),
+                    ("POST", "/api/auth/forgot-password"),
+                    ("POST", "/api/auth/reset-password"),
+                ] {
+                    let response = app()
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(path)
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("retired auth alias response");
+                    assert_eq!(
+                        response.status(),
+                        StatusCode::NOT_FOUND,
+                        "retired {method} {path} must not be mounted at the ingress"
+                    );
+                    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
+                    let bytes = to_bytes(response.into_body(), 1024)
+                        .await
+                        .expect("body bytes");
+                    assert_eq!(
+                        String::from_utf8_lossy(&bytes),
+                        r#"{"detail":"Not Found"}"#,
+                        "retired {method} {path} must hit native_not_found"
+                    );
+                }
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -549,35 +547,39 @@ mod tests {
 
     #[tokio::test]
     async fn retired_v1_cbl_adoption_routes_ingress_return_json_404() {
-        // #6506: the v1 adoption-preview, adoption-plan and reading-graph-preview
-        // routes are retired in favor of the v2 cblSources endpoints. The Vercel
-        // ingress must no longer dispatch them; the Rust JSON 404 is the contract.
-        for (method, uri) in [
-            ("GET", "/api/v1/issue-identity/cbl/1/adoption-preview"),
-            ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
-            ("POST", "/api/v1/issue-identity/cbl/1/reading-graph-preview"),
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
-            let bytes = to_bytes(response.into_body(), 8192)
-                .await
-                .expect("body bytes");
-            assert_eq!(
-                String::from_utf8_lossy(&bytes),
-                r#"{"detail":"Not Found"}"#,
-                "{method} {uri}"
-            );
-        }
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #6506: the v1 adoption-preview, adoption-plan and reading-graph-preview
+                // routes are retired in favor of the v2 cblSources endpoints. The Vercel
+                // ingress must no longer dispatch them; the Rust JSON 404 is the contract.
+                for (method, uri) in [
+                    ("GET", "/api/v1/issue-identity/cbl/1/adoption-preview"),
+                    ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
+                    ("POST", "/api/v1/issue-identity/cbl/1/reading-graph-preview"),
+                ] {
+                    let mut router = app();
+                    let response = router
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(uri)
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("router response");
+                    assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+                    let bytes = to_bytes(response.into_body(), 8192)
+                        .await
+                        .expect("body bytes");
+                    assert_eq!(
+                        String::from_utf8_lossy(&bytes),
+                        r#"{"detail":"Not Found"}"#,
+                        "{method} {uri}"
+                    );
+                }
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -642,9 +644,10 @@ mod tests {
 
     #[tokio::test]
     async fn cbl_sources_discover_ingress_reaches_rust_and_requires_auth() {
-        // The bare discover path must be registered in this Vercel entry like
-        // its /browse and /folders siblings; an unregistered path falls through
-        // to the Rust JSON 404 that production CBL source search hit (#5449).
+        // Regression (#5449): the bare discover path once fell through to the
+        // Rust JSON 404 because the entrypoint kept a separate route table.
+        // Since #6754 it delegates to the inner router; this proves the path
+        // reaches it like its /browse and /folders siblings.
         let mut router = app();
         let response = router
             .call(
@@ -678,140 +681,152 @@ mod tests {
 
     #[tokio::test]
     async fn retired_test_backdate_ingress_returns_json_404() {
-        // #5958: the test-only backdate writer has no v2 successor. The Vercel
-        // entry must no longer dispatch it; the Rust JSON 404 is the contract.
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/v1/threads/21/test-backdate?days_ago=5")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        let bytes = to_bytes(response.into_body(), 8192)
-            .await
-            .expect("body bytes");
-        assert_eq!(String::from_utf8_lossy(&bytes), r#"{"detail":"Not Found"}"#);
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #5958: the test-only backdate writer has no v2 successor. The Vercel
+                // entry must no longer dispatch it; the Rust JSON 404 is the contract.
+                let mut router = app();
+                let response = router
+                    .call(
+                        Request::builder()
+                            .method("PUT")
+                            .uri("/api/v1/threads/21/test-backdate?days_ago=5")
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .expect("router response");
+                assert_eq!(response.status(), StatusCode::NOT_FOUND);
+                let bytes = to_bytes(response.into_body(), 8192)
+                    .await
+                    .expect("body bytes");
+                assert_eq!(String::from_utf8_lossy(&bytes), r#"{"detail":"Not Found"}"#);
+            })
+            .await;
     }
 
     #[tokio::test]
     async fn retired_v1_import_status_ingress_returns_json_404() {
-        // #5958: the v1 alias is retired while the v2 import-status read stays
-        // mounted and is covered by `comicvine_v2_ingress_*` below.
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .method("GET")
-                    .uri("/api/v1/comicvine/series/42/import-status")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        let bytes = to_bytes(response.into_body(), 8192)
-            .await
-            .expect("body bytes");
-        assert_eq!(String::from_utf8_lossy(&bytes), r#"{"detail":"Not Found"}"#);
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #5958: the v1 alias is retired while the v2 import-status read stays
+                // mounted and is covered by `comicvine_v2_ingress_*` below.
+                let mut router = app();
+                let response = router
+                    .call(
+                        Request::builder()
+                            .method("GET")
+                            .uri("/api/v1/comicvine/series/42/import-status")
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .expect("router response");
+                assert_eq!(response.status(), StatusCode::NOT_FOUND);
+                let bytes = to_bytes(response.into_body(), 8192)
+                    .await
+                    .expect("body bytes");
+                assert_eq!(String::from_utf8_lossy(&bytes), r#"{"detail":"Not Found"}"#);
+            })
+            .await;
     }
 
     #[tokio::test]
     async fn retired_unowned_legacy_aliases_return_json_404_at_ingress() {
-        // #5958/#5934: retired routes must terminate at the Rust JSON 404.
-        let retired: &[(&str, &str)] = &[
-            ("GET", "/api/v1/creators"),
-            ("GET", "/api/v1/creators/"),
-            ("GET", "/api/v1/creators/summaries"),
-            ("PUT", "/api/v1/releases/"),
-            ("GET", "/api/v1/releases/source"),
-            ("GET", "/api/v1/releases/7"),
-            ("POST", "/api/v1/releases/7/retract"),
-            ("GET", "/api/v1/continuity-rules/"),
-            ("GET", "/api/v1/continuity-rules/3"),
-            ("POST", "/api/v1/continuity-rules/"),
-            ("PUT", "/api/v1/continuity-rules/3"),
-            ("DELETE", "/api/v1/continuity-rules/3"),
-            ("GET", "/api/v1/roll/events/9/recommendation-explanation"),
-            ("GET", "/api/roll/events/9/recommendation-explanation"),
-            ("POST", "/api/v1/threads/"),
-            ("POST", "/api/v1/threads/check-duplicates"),
-            ("POST", "/api/v1/threads/groups:batch"),
-            ("PUT", "/api/v1/threads/21"),
-            ("DELETE", "/api/v1/threads/21"),
-            ("GET", "/api/v1/threads/21/issues"),
-            ("POST", "/api/v1/threads/21/issues"),
-            ("GET", "/api/v1/threads/21/issues/creators"),
-            ("POST", "/api/v1/threads/21/issues:reorder"),
-            ("GET", "/api/v1/threads/21/issues:validateOrder"),
-            ("GET", "/api/v1/threads/21/reading-orders"),
-            ("PUT", "/api/v1/reading-order-groups/7/order"),
-            ("POST", "/api/v1/threads/21/exclude"),
-            ("POST", "/api/v1/threads/21/restore"),
-            ("POST", "/api/v1/threads/reactivate"),
-            // #5979: thread dependency/blocking/connected aliases retired.
-            // The `{thread_id}:getBlockingInfo` action shares the still-owned
-            // dispatcher and is covered by the DB-backed retirement test.
-            ("GET", "/api/v1/threads/21/dependencies"),
-            ("GET", "/api/v1/threads/21/issue-dependencies"),
-            ("POST", "/api/v1/threads:getBlockingInfo"),
-            ("GET", "/api/v1/threads/21/connected"),
-            // #5972: obsolete v1 thread reads retired; the canonical reads are
-            // the v2 Thread resource and the v2 list collection filters.
-            ("GET", "/api/v1/threads/21"),
-            ("GET", "/api/v1/threads/completed/threads"),
-            ("GET", "/api/v1/threads/excluded/threads"),
-            ("GET", "/api/v1/threads/stale"),
-            ("GET", "/api/v1/metrics"),
-            // #6502: the v1 CBL comparison POST and the v1 reading-list
-            // candidate read are retired; their tombstones overlap the
-            // still-owned candidate/cbl-sources routes and must answer the
-            // Rust JSON 404, never dispatch to a removed handler.
-            ("POST", "/api/v1/issue-identity/cbl-sources/compare"),
-            (
-                "GET",
-                "/api/v1/issue-identity/reading-lists/26/cbl-candidates",
-            ),
-            // #6284: the dead Roll taste surface is retired. Its read, dismiss
-            // and verdict aliases (v1 and v2) must terminate at the Rust JSON
-            // 404 rather than dispatch to a removed handler.
-            ("GET", "/api/v1/taste/discoveries"),
-            ("POST", "/api/v1/taste/discoveries/7/dismiss"),
-            ("GET", "/api/v1/users/me/taste-signals"),
-            (
-                "PUT",
-                "/api/v1/users/me/taste-signals/creator/jim-lee/verdict",
-            ),
-            ("GET", "/api/v2/users/me/tasteDiscoveries"),
-            ("POST", "/api/v2/users/me/tasteDiscoveries/7:dismiss"),
-            ("PATCH", "/api/v2/users/me/tasteSignals/1"),
-        ];
-        for (method, uri) in retired {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method(*method)
-                        .uri(*uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
-            let bytes = to_bytes(response.into_body(), 8192)
-                .await
-                .expect("body bytes");
-            assert_eq!(
-                String::from_utf8_lossy(&bytes),
-                r#"{"detail":"Not Found"}"#,
-                "{method} {uri}"
-            );
-        }
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #5958/#5934: retired routes must terminate at the Rust JSON 404.
+                let retired: &[(&str, &str)] = &[
+                    ("GET", "/api/v1/creators"),
+                    ("GET", "/api/v1/creators/"),
+                    ("GET", "/api/v1/creators/summaries"),
+                    ("PUT", "/api/v1/releases/"),
+                    ("GET", "/api/v1/releases/source"),
+                    ("GET", "/api/v1/releases/7"),
+                    ("POST", "/api/v1/releases/7/retract"),
+                    ("GET", "/api/v1/continuity-rules/"),
+                    ("GET", "/api/v1/continuity-rules/3"),
+                    ("POST", "/api/v1/continuity-rules/"),
+                    ("PUT", "/api/v1/continuity-rules/3"),
+                    ("DELETE", "/api/v1/continuity-rules/3"),
+                    ("GET", "/api/v1/roll/events/9/recommendation-explanation"),
+                    ("GET", "/api/roll/events/9/recommendation-explanation"),
+                    ("POST", "/api/v1/threads/"),
+                    ("POST", "/api/v1/threads/check-duplicates"),
+                    ("POST", "/api/v1/threads/groups:batch"),
+                    ("PUT", "/api/v1/threads/21"),
+                    ("DELETE", "/api/v1/threads/21"),
+                    ("GET", "/api/v1/threads/21/issues"),
+                    ("POST", "/api/v1/threads/21/issues"),
+                    ("GET", "/api/v1/threads/21/issues/creators"),
+                    ("POST", "/api/v1/threads/21/issues:reorder"),
+                    ("GET", "/api/v1/threads/21/issues:validateOrder"),
+                    ("GET", "/api/v1/threads/21/reading-orders"),
+                    ("PUT", "/api/v1/reading-order-groups/7/order"),
+                    ("POST", "/api/v1/threads/21/exclude"),
+                    ("POST", "/api/v1/threads/21/restore"),
+                    ("POST", "/api/v1/threads/reactivate"),
+                    // #5979: thread dependency/blocking/connected aliases retired.
+                    // The `{thread_id}:getBlockingInfo` action shares the still-owned
+                    // dispatcher and is covered by the DB-backed retirement test.
+                    ("GET", "/api/v1/threads/21/dependencies"),
+                    ("GET", "/api/v1/threads/21/issue-dependencies"),
+                    ("POST", "/api/v1/threads:getBlockingInfo"),
+                    ("GET", "/api/v1/threads/21/connected"),
+                    // #5972: obsolete v1 thread reads retired; the canonical reads are
+                    // the v2 Thread resource and the v2 list collection filters.
+                    ("GET", "/api/v1/threads/21"),
+                    ("GET", "/api/v1/threads/completed/threads"),
+                    ("GET", "/api/v1/threads/excluded/threads"),
+                    ("GET", "/api/v1/threads/stale"),
+                    ("GET", "/api/v1/metrics"),
+                    // #6502: the v1 CBL comparison POST and the v1 reading-list
+                    // candidate read are retired; their tombstones overlap the
+                    // still-owned candidate/cbl-sources routes and must answer the
+                    // Rust JSON 404, never dispatch to a removed handler.
+                    ("POST", "/api/v1/issue-identity/cbl-sources/compare"),
+                    (
+                        "GET",
+                        "/api/v1/issue-identity/reading-lists/26/cbl-candidates",
+                    ),
+                    // #6284: the dead Roll taste surface is retired. Its read, dismiss
+                    // and verdict aliases (v1 and v2) must terminate at the Rust JSON
+                    // 404 rather than dispatch to a removed handler.
+                    ("GET", "/api/v1/taste/discoveries"),
+                    ("POST", "/api/v1/taste/discoveries/7/dismiss"),
+                    ("GET", "/api/v1/users/me/taste-signals"),
+                    (
+                        "PUT",
+                        "/api/v1/users/me/taste-signals/creator/jim-lee/verdict",
+                    ),
+                    ("GET", "/api/v2/users/me/tasteDiscoveries"),
+                    ("POST", "/api/v2/users/me/tasteDiscoveries/7:dismiss"),
+                    ("PATCH", "/api/v2/users/me/tasteSignals/1"),
+                ];
+                for (method, uri) in retired {
+                    let mut router = app();
+                    let response = router
+                        .call(
+                            Request::builder()
+                                .method(*method)
+                                .uri(*uri)
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("router response");
+                    assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+                    let bytes = to_bytes(response.into_body(), 8192)
+                        .await
+                        .expect("body bytes");
+                    assert_eq!(
+                        String::from_utf8_lossy(&bytes),
+                        r#"{"detail":"Not Found"}"#,
+                        "{method} {uri}"
+                    );
+                }
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -888,42 +903,46 @@ mod tests {
 
     #[tokio::test]
     async fn bug_report_ingress_serves_only_the_v2_create() {
-        // #5956 retired `/api/bug-reports/` and `/api/v1/bug-reports/`; only
-        // `POST /api/v2/bugReports` reaches Rust and requires auth.
-        for uri in [
-            "/api/v2/bugReports",
-            "/api/bug-reports/",
-            "/api/v1/bug-reports/",
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method("POST")
-                        .uri(uri)
-                        .header("content-type", "application/json")
-                        .body(Body::from(r#"{"title":"Bug","description":"Details"}"#))
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            let status = response.status();
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust"
-            );
-            if uri == "/api/v2/bugReports" {
-                let auth = [StatusCode::UNAUTHORIZED, StatusCode::SERVICE_UNAVAILABLE];
-                assert!(
-                    auth.contains(&status),
-                    "{uri} must require auth, got {status}"
-                );
-                continue;
-            }
-            assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
-            let bytes = to_bytes(response.into_body(), 8192).await.expect("body");
-            assert_eq!(String::from_utf8_lossy(&bytes), r#"{"detail":"Not Found"}"#);
-        }
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #5956 retired `/api/bug-reports/` and `/api/v1/bug-reports/`; only
+                // `POST /api/v2/bugReports` reaches Rust and requires auth.
+                for uri in [
+                    "/api/v2/bugReports",
+                    "/api/bug-reports/",
+                    "/api/v1/bug-reports/",
+                ] {
+                    let mut router = app();
+                    let response = router
+                        .call(
+                            Request::builder()
+                                .method("POST")
+                                .uri(uri)
+                                .header("content-type", "application/json")
+                                .body(Body::from(r#"{"title":"Bug","description":"Details"}"#))
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("router response");
+                    let status = response.status();
+                    assert_eq!(
+                        response.headers().get("x-comicpile-api-runtime").unwrap(),
+                        "rust"
+                    );
+                    if uri == "/api/v2/bugReports" {
+                        let auth = [StatusCode::UNAUTHORIZED, StatusCode::SERVICE_UNAVAILABLE];
+                        assert!(
+                            auth.contains(&status),
+                            "{uri} must require auth, got {status}"
+                        );
+                        continue;
+                    }
+                    assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+                    let bytes = to_bytes(response.into_body(), 8192).await.expect("body");
+                    assert_eq!(String::from_utf8_lossy(&bytes), r#"{"detail":"Not Found"}"#);
+                }
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -988,9 +1007,10 @@ mod tests {
 
     #[tokio::test]
     async fn undo_ingress_reaches_authenticated_native_dispatch() {
-        // The Vercel entry owns a route table separate from the inner service.
-        // Both browser-called undo paths must reach native dispatch rather than
-        // falling through to the Rust JSON 404 catch-all (#5885).
+        // Regression (#5885): both browser-called undo paths once fell
+        // through to the Rust JSON 404 catch-all because the entrypoint kept
+        // a separate route table. Since #6754 both must reach the delegated
+        // inner router.
         for (method, uri) in [
             ("GET", "/api/v2/undo/7/snapshots"),
             ("POST", "/api/v2/undo/7/snapshots/9/restore"),
@@ -1023,42 +1043,46 @@ mod tests {
 
     #[tokio::test]
     async fn retired_session_paths_are_not_registered_at_the_ingress() {
-        // #4343 retired the v1 session index/current/single reads and #5708
-        // moved the live v2 family to the canonical lowerCamelCase collection.
-        // No compatibility alias is mounted here, so Vercel's catch-all cannot
-        // revive either shape.
-        for (method, uri) in [
-            ("GET", "/api/v1/sessions/"),
-            ("GET", "/api/v1/sessions/7"),
-            ("GET", "/api/v1/sessions/current/"),
-            ("GET", "/api/v2/reading-sessions"),
-            ("POST", "/api/v2/reading-sessions"),
-            ("GET", "/api/v2/reading-sessions/7/details"),
-            ("GET", "/api/v2/reading-sessions/7/snapshots"),
-        ] {
-            let response = app()
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert_eq!(
-                response.status(),
-                StatusCode::NOT_FOUND,
-                "{method} {uri} must stay retired"
-            );
-        }
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #4343 retired the v1 session index/current/single reads and #5708
+                // moved the live v2 family to the canonical lowerCamelCase collection.
+                // No compatibility alias is mounted here, so Vercel's catch-all cannot
+                // revive either shape.
+                for (method, uri) in [
+                    ("GET", "/api/v1/sessions/"),
+                    ("GET", "/api/v1/sessions/7"),
+                    ("GET", "/api/v1/sessions/current/"),
+                    ("GET", "/api/v2/reading-sessions"),
+                    ("POST", "/api/v2/reading-sessions"),
+                    ("GET", "/api/v2/reading-sessions/7/details"),
+                    ("GET", "/api/v2/reading-sessions/7/snapshots"),
+                ] {
+                    let response = app()
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(uri)
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("router response");
+                    assert_eq!(
+                        response.status(),
+                        StatusCode::NOT_FOUND,
+                        "{method} {uri} must stay retired"
+                    );
+                }
+            })
+            .await;
     }
 
     #[tokio::test]
     async fn migrated_v2_roll_and_release_ingress_never_hits_json_404() {
-        // The Vercel ingress owns a route table separate from the library
-        // router. Every browser-facing path moved in this cutover must be
-        // registered here too, otherwise it falls through to native_not_found.
+        // Regression: every browser-facing path in this cutover once
+        // needed a second registration in the Vercel entry table or it fell
+        // through to native_not_found. Since #6754 delegation covers them.
         for (method, uri) in [
             ("POST", "/api/v2/roll/dismiss-pending"),
             ("POST", "/api/v2/roll/switch-prerequisite"),
@@ -1090,70 +1114,74 @@ mod tests {
 
     #[tokio::test]
     async fn reading_order_groups_v2_ingress_reaches_rust_and_v1_crud_is_gone() {
-        // #5710: the v2 collection is mounted in the Vercel ingress table as
-        // well as the library router; the retired v1 CRUD/detail paths and a
-        // v2 `/detail` action are not.
-        for (method, uri) in [
-            ("GET", "/api/v2/readingOrderGroups"),
-            ("POST", "/api/v2/readingOrderGroups"),
-            ("GET", "/api/v2/readingOrderGroups/42"),
-            ("PATCH", "/api/v2/readingOrderGroups/42"),
-            ("DELETE", "/api/v2/readingOrderGroups/42"),
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .header("content-type", "application/json")
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust",
-                "{method} {uri} runtime header"
-            );
-            assert_ne!(
-                response.status(),
-                StatusCode::NOT_FOUND,
-                "{method} {uri} must reach Rust dispatch, not native_not_found"
-            );
-        }
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #5710: the v2 collection is served by the delegated inner
+                // router; the retired v1 CRUD/detail paths and a v2
+                // `/detail` action are not.
+                for (method, uri) in [
+                    ("GET", "/api/v2/readingOrderGroups"),
+                    ("POST", "/api/v2/readingOrderGroups"),
+                    ("GET", "/api/v2/readingOrderGroups/42"),
+                    ("PATCH", "/api/v2/readingOrderGroups/42"),
+                    ("DELETE", "/api/v2/readingOrderGroups/42"),
+                ] {
+                    let mut router = app();
+                    let response = router
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(uri)
+                                .header("content-type", "application/json")
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("router response");
+                    assert_eq!(
+                        response.headers().get("x-comicpile-api-runtime").unwrap(),
+                        "rust",
+                        "{method} {uri} runtime header"
+                    );
+                    assert_ne!(
+                        response.status(),
+                        StatusCode::NOT_FOUND,
+                        "{method} {uri} must reach Rust dispatch, not native_not_found"
+                    );
+                }
 
-        for (method, uri) in [
-            ("GET", "/api/v1/reading-order-groups/"),
-            ("POST", "/api/v1/reading-order-groups/"),
-            ("GET", "/api/v1/reading-order-groups/42"),
-            ("PATCH", "/api/v1/reading-order-groups/42"),
-            ("DELETE", "/api/v1/reading-order-groups/42"),
-            ("GET", "/api/v1/reading-order-groups/42/detail"),
-            ("GET", "/api/v2/readingOrderGroups/42/detail"),
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert_eq!(
-                response.status(),
-                StatusCode::NOT_FOUND,
-                "retired {method} {uri} must not be mounted at ingress"
-            );
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust"
-            );
-        }
+                for (method, uri) in [
+                    ("GET", "/api/v1/reading-order-groups/"),
+                    ("POST", "/api/v1/reading-order-groups/"),
+                    ("GET", "/api/v1/reading-order-groups/42"),
+                    ("PATCH", "/api/v1/reading-order-groups/42"),
+                    ("DELETE", "/api/v1/reading-order-groups/42"),
+                    ("GET", "/api/v1/reading-order-groups/42/detail"),
+                    ("GET", "/api/v2/readingOrderGroups/42/detail"),
+                ] {
+                    let mut router = app();
+                    let response = router
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(uri)
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("router response");
+                    assert_eq!(
+                        response.status(),
+                        StatusCode::NOT_FOUND,
+                        "retired {method} {uri} must not be mounted at ingress"
+                    );
+                    assert_eq!(
+                        response.headers().get("x-comicpile-api-runtime").unwrap(),
+                        "rust"
+                    );
+                }
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -1190,219 +1218,140 @@ mod tests {
 
     #[tokio::test]
     async fn v2_reading_order_group_ingress_reaches_rust_and_old_v1_is_404() {
-        // #5711: the membership operations moved to v2 URLs. Register them in
-        // this Vercel entry table or the fallback returns the Rust JSON 404
-        // before the dispatched handler runs. The retired v1 aliases must
-        // terminate at that fallback instead of remaining a second authority.
-        for (method, uri) in [
-            ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
-            ("GET", "/api/v2/threads/42/reading-order-group-memberships"),
-            ("GET", "/api/v2/reading-order-groups/7/reading-plans"),
-            ("POST", "/api/v2/reading-order-groups/7/members"),
-            ("POST", "/api/v2/reading-order-groups/7/issue-ranges"),
-            ("DELETE", "/api/v2/reading-order-groups/7/members/10"),
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust",
-                "{method} {uri} runtime header"
-            );
-            assert_ne!(
-                response.status(),
-                StatusCode::NOT_FOUND,
-                "{method} {uri} must reach Rust dispatch, not the 404 fallback"
-            );
-        }
-        for (method, uri) in [
-            ("POST", "/api/v1/threads/groups:batch"),
-            ("GET", "/api/v1/reading-order-groups/threads/42/groups"),
-            ("GET", "/api/v1/reading-order-groups/7/plans"),
-            ("POST", "/api/v1/reading-order-groups/7/members"),
-            ("POST", "/api/v1/reading-order-groups/7/issue-ranges"),
-            ("DELETE", "/api/v1/reading-order-groups/7/members/10"),
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust"
-            );
-            let bytes = to_bytes(response.into_body(), 1024)
-                .await
-                .expect("body bytes");
-            assert_eq!(
-                String::from_utf8_lossy(&bytes),
-                r#"{"detail":"Not Found"}"#,
-                "{method} {uri} must hit native_not_found"
-            );
-        }
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #5711: the membership operations moved to v2 URLs; they
+                // once needed a Vercel-entry registration or the fallback
+                // returned the Rust JSON 404, and the retired v1 aliases
+                // terminated there instead of remaining a second authority.
+                // Since #6754 delegation serves the v2 paths and the inner
+                // fallback/tombstones answer the v1 ones.
+                for (method, uri) in [
+                    ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
+                    ("GET", "/api/v2/threads/42/reading-order-group-memberships"),
+                    ("GET", "/api/v2/reading-order-groups/7/reading-plans"),
+                    ("POST", "/api/v2/reading-order-groups/7/members"),
+                    ("POST", "/api/v2/reading-order-groups/7/issue-ranges"),
+                    ("DELETE", "/api/v2/reading-order-groups/7/members/10"),
+                ] {
+                    let mut router = app();
+                    let response = router
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(uri)
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("router response");
+                    assert_eq!(
+                        response.headers().get("x-comicpile-api-runtime").unwrap(),
+                        "rust",
+                        "{method} {uri} runtime header"
+                    );
+                    assert_ne!(
+                        response.status(),
+                        StatusCode::NOT_FOUND,
+                        "{method} {uri} must reach Rust dispatch, not the 404 fallback"
+                    );
+                }
+                for (method, uri) in [
+                    ("POST", "/api/v1/threads/groups:batch"),
+                    ("GET", "/api/v1/reading-order-groups/threads/42/groups"),
+                    ("GET", "/api/v1/reading-order-groups/7/plans"),
+                    ("POST", "/api/v1/reading-order-groups/7/members"),
+                    ("POST", "/api/v1/reading-order-groups/7/issue-ranges"),
+                    ("DELETE", "/api/v1/reading-order-groups/7/members/10"),
+                ] {
+                    let mut router = app();
+                    let response = router
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(uri)
+                                .body(Body::empty())
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("router response");
+                    assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+                    assert_eq!(
+                        response.headers().get("x-comicpile-api-runtime").unwrap(),
+                        "rust"
+                    );
+                    let bytes = to_bytes(response.into_body(), 1024)
+                        .await
+                        .expect("body bytes");
+                    assert_eq!(
+                        String::from_utf8_lossy(&bytes),
+                        r#"{"detail":"Not Found"}"#,
+                        "{method} {uri} must hit native_not_found"
+                    );
+                }
+            })
+            .await;
     }
 
     #[tokio::test]
     async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
-        // #5950: the item route is the only authority for Edit Series rename
-        // (`PATCH`). If this Vercel entry table omits it, the request
-        // terminates at native_not_found and the UI reports the bare detail
-        // "Not Found" instead of reaching the Rust handler. Series delete was
-        // retired in #6742 and is checked separately below.
-        for (method, uri) in [
-            ("PATCH", "/api/v2/threads/42"),
-            ("POST", "/api/v2/threads"),
-            ("GET", "/api/v2/issue-duplicate-reconciliation/detect"),
-            ("POST", "/api/v2/issue-duplicate-reconciliation/preview"),
-            ("POST", "/api/v2/issue-duplicate-reconciliation/apply"),
-            ("POST", "/api/v2/issue-duplicate-reconciliation/undo"),
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .header("content-type", "application/json")
-                        .body(Body::from("{}"))
-                        .unwrap(),
-                )
-                .await
-                .expect("thread item ingress response");
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust",
-                "{method} {uri} runtime header"
-            );
-            assert!(
-                response.status() == StatusCode::UNAUTHORIZED
-                    || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-                "{method} {uri} must reach Rust dispatch, got {}",
-                response.status()
-            );
-        }
-
-        // #6742: series and issue delete are unregistered, so the ingress
-        // refuses them with 405 before any handler or database write runs.
-        for uri in ["/api/v2/threads/42", "/api/v2/issues/42"] {
-            let request = Request::delete(uri).body(Body::empty()).unwrap();
-            let response = app().call(request).await.expect("retired delete");
-            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
-        }
-    }
-
-    // Compare explicit method/path registrations, not just paths: a GET-only
-    // ingress also returns 405 for a missing POST on the same resource.
-    #[test]
-    fn every_inner_v2_route_has_an_ingress_method() {
-        use std::collections::BTreeSet;
-
-        fn routes(source: &str) -> BTreeSet<(&str, &str)> {
-            let mut result = BTreeSet::new();
-            for route in source.split(".route(").skip(1) {
-                let Some(rest) = route.trim_start().strip_prefix('"') else {
-                    continue;
-                };
-                let (path, tail) = rest.split_once('"').expect("literal route path");
-                if !path.starts_with("/api/v2/") {
-                    continue;
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                // #5950: the item route is the only authority for Edit Series rename
+                // (`PATCH`). When the Vercel entry kept its own table, an
+                // omission terminated at native_not_found and the UI reported
+                // the bare detail "Not Found". Series delete was
+                // retired in #6742 and is checked separately below.
+                for (method, uri) in [
+                    ("PATCH", "/api/v2/threads/42"),
+                    ("POST", "/api/v2/threads"),
+                    ("GET", "/api/v2/issue-duplicate-reconciliation/detect"),
+                    ("POST", "/api/v2/issue-duplicate-reconciliation/preview"),
+                    ("POST", "/api/v2/issue-duplicate-reconciliation/apply"),
+                    ("POST", "/api/v2/issue-duplicate-reconciliation/undo"),
+                ] {
+                    let mut router = app();
+                    let response = router
+                        .call(
+                            Request::builder()
+                                .method(method)
+                                .uri(uri)
+                                .header("content-type", "application/json")
+                                .body(Body::from("{}"))
+                                .unwrap(),
+                        )
+                        .await
+                        .expect("thread item ingress response");
+                    assert_eq!(
+                        response.headers().get("x-comicpile-api-runtime").unwrap(),
+                        "rust",
+                        "{method} {uri} runtime header"
+                    );
+                    assert!(
+                        response.status() == StatusCode::UNAUTHORIZED
+                            || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+                        "{method} {uri} must reach Rust dispatch, got {}",
+                        response.status()
+                    );
                 }
-                let mut depth = 1;
-                let mut methods = 0;
-                for (offset, character) in tail.char_indices() {
-                    match character {
-                        '(' => {
-                            if depth == 1 {
-                                let method = tail[..offset]
-                                    .trim_end()
-                                    .rsplit(|c: char| !c.is_ascii_alphabetic())
-                                    .next()
-                                    .unwrap();
-                                assert!(
-                                    matches!(
-                                        method,
-                                        "get"
-                                            | "post"
-                                            | "patch"
-                                            | "put"
-                                            | "delete"
-                                            | "options"
-                                            | "head"
-                                            | "trace"
-                                            | "connect"
-                                    ),
-                                    "unsupported route method expression for {path}: {method}"
-                                );
-                                result.insert((path, method));
-                                methods += 1;
-                            }
-                            depth += 1;
-                        }
-                        ')' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                break;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                assert!(methods > 0, "no method found for {path}");
-            }
-            result
-        }
 
-        // Routes live per family in `routes/<family>.rs`: `mount` (inner router)
-        // comes first, `ingress` (this Vercel allowlist) second.
-        let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("native/roll-service/src/routes");
-        let mut inner_source = String::new();
-        let mut ingress_source = String::from(include_str!("native_api.rs"));
-        for entry in std::fs::read_dir(dir).expect("routes directory") {
-            let path = entry.expect("routes entry").path();
-            if path.file_name().is_some_and(|name| name == "mod.rs") {
-                continue;
-            }
-            let text = std::fs::read_to_string(&path).expect("family routes file");
-            let (mount, ingress) = text
-                .split_once("pub fn ingress")
-                .unwrap_or((text.as_str(), ""));
-            inner_source.push_str(mount);
-            ingress_source.push_str(ingress);
-        }
-        let inner = routes(&inner_source);
-        let ingress = routes(&ingress_source);
-        assert!(!inner.is_empty() && !ingress.is_empty());
-        let missing: Vec<_> = inner.difference(&ingress).collect();
-        assert!(
-            missing.is_empty(),
-            "missing v2 ingress methods: {missing:?}"
-        );
+                // #6742: series and issue delete are unregistered, so the ingress
+                // refuses them with 405 before any handler or database write runs.
+                for uri in ["/api/v2/threads/42", "/api/v2/issues/42"] {
+                    let request = Request::delete(uri).body(Body::empty()).unwrap();
+                    let response = app().call(request).await.expect("retired delete");
+                    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
+                }
+            })
+            .await;
     }
 
     #[tokio::test]
     async fn v2_thread_issue_read_ingress_reaches_rust_and_never_hits_json_404() {
-        // #5706: both canonical v2 reads must be registered in this Vercel
-        // entry table. An unauthenticated request must reach the dispatched
-        // handler (401) or a cold-start 503; it must never fall through to
-        // native_not_found with the Rust JSON 404.
+        // #5706: both canonical v2 reads once needed a registration in the
+        // Vercel entry table. An unauthenticated request must now reach the
+        // delegated handler (401) or a cold-start 503; it must never fall
+        // through to native_not_found with the Rust JSON 404.
         for (method, uri) in [
             ("GET", "/api/v2/threads/42/issues"),
             ("GET", "/api/v2/threads/42/creatorCredits"),
@@ -1490,11 +1439,11 @@ mod tests {
     #[tokio::test]
     async fn check_duplicates_v2_ingress_reaches_rust_and_never_hits_json_404() {
         // #5705: `POST /api/v2/threads:checkDuplicates` is registered in the
-        // inner service router, but the Vercel entry owns a separate route
-        // table. Without a matching route here a deployed request falls
-        // through to native_not_found and returns the Rust JSON 404. An
-        // unauthenticated request must reach native_dispatch (401 when the
-        // inner router has state, 503 on cold start), never the 404 fallback.
+        // inner service router. It once also needed a matching route in the
+        // Vercel entry's separate table, without which a deployed request
+        // fell through to native_not_found's Rust JSON 404. Since #6754 an
+        // unauthenticated request must reach the delegated inner router
+        // (401 when it has state, 503 on cold start), never the 404 fallback.
         let mut router = app();
         let response = router
             .call(
@@ -1532,11 +1481,11 @@ mod tests {
 
     #[tokio::test]
     async fn series_mappings_preview_v2_ingress_reaches_rust_and_never_hits_json_404() {
-        // #5716: `POST /api/v2/seriesMappings:preview` is registered in the
-        // inner service, but this Vercel entry has its own route table. Without
-        // the route below a deployed request hits native_not_found. An
-        // unauthenticated request must reach native_dispatch (401 with state,
-        // 503 on cold start), never the Rust JSON 404 fallback.
+        // #5716: `POST /api/v2/seriesMappings:preview` once needed a second
+        // registration in the Vercel entry's own route table, without which
+        // a deployed request hit native_not_found. Since #6754 delegation
+        // reaches it: an unauthenticated request must reach the inner
+        // router (401 with state, 503 on cold start), never the JSON 404.
         let mut router = app();
         let response = router
             .call(
@@ -1574,10 +1523,10 @@ mod tests {
 
     #[tokio::test]
     async fn reading_order_v2_routes_reach_rust_and_never_hit_json_404() {
-        // #5715: both canonical routes are registered in the inner service,
-        // but this Vercel entry keeps its own route table. An unauthenticated
-        // request must reach native_dispatch (401 with state, 503 on cold
-        // start), never the Rust JSON 404 fallback.
+        // #5715: both canonical routes once needed a second registration in
+        // the Vercel entry's own route table. Since #6754 an unauthenticated
+        // request must reach the delegated inner router (401 with state,
+        // 503 on cold start), never the Rust JSON 404 fallback.
         for (method, uri, body) in [
             (
                 "POST",
@@ -1622,28 +1571,32 @@ mod tests {
 
     #[tokio::test]
     async fn unknown_api_route_returns_rust_json_404_without_database() {
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .uri("/api/v2/definitely-not-registered")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
-            "rust"
-        );
-        let bytes = to_bytes(response.into_body(), 1024)
-            .await
-            .expect("body bytes");
-        assert_eq!(
-            serde_json::from_slice::<Value>(&bytes).expect("JSON"),
-            serde_json::json!({"detail": "Not Found"})
-        );
+        TEST_ROLL_STATE
+            .scope(delegated_test_state(), async {
+                let mut router = app();
+                let response = router
+                    .call(
+                        Request::builder()
+                            .uri("/api/v2/definitely-not-registered")
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .expect("router response");
+                assert_eq!(response.status(), StatusCode::NOT_FOUND);
+                assert_eq!(
+                    response.headers().get("x-comicpile-api-runtime").unwrap(),
+                    "rust"
+                );
+                let bytes = to_bytes(response.into_body(), 1024)
+                    .await
+                    .expect("body bytes");
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&bytes).expect("JSON"),
+                    serde_json::json!({"detail": "Not Found"})
+                );
+            })
+            .await;
     }
 
     static SCHEMA_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -2333,8 +2286,8 @@ mod tests {
     #[tokio::test]
     async fn cbl_sources_discover_is_served_from_rust_ingress_against_postgres() {
         // Regression for #5449: the bare `GET /api/v1/issue-identity/cbl-sources`
-        // discover path must be registered in this Vercel entry and dispatched
-        // to the Rust service, not fall through to the Rust JSON 404.
+        // discover path once fell through to the Rust JSON 404; it must reach
+        // the Rust service through the delegated entrypoint (#6754).
         let url = disposable_schema_url().await;
         let state = test_state(&url);
         TEST_ROLL_STATE
@@ -2584,7 +2537,7 @@ mod tests {
     #[tokio::test]
     async fn cbl_source_detail_is_served_from_rust_ingress_against_postgres() {
         // Deterministic DB-backed regression for #5484: the source-detail path
-        // must be registered in this Vercel entry and dispatched to the Rust
+        // must be dispatched through the entrypoint to the Rust
         // get_cbl_source_list handler (not fall through to native_not_found).
         // Drive the real handler against a disposable schema and assert the
         // projected detail plus ordered entries, including Comic Vine IDs.

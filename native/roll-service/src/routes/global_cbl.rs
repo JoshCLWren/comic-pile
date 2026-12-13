@@ -1,8 +1,9 @@
 //! Route registration for the `global_cbl` family (#6288).
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`)
-//! live together so adding or changing a route touches only this file; no
-//! shared registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::global_cbl::api as global_cbl_api;
 use crate::*;
@@ -34,75 +35,4 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications",
             post(global_cbl_api::apply_global_cbl_participation),
         )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router
-        .route("/api/v2/globalCblDefinitions", get(native_dispatch.clone()))
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}",
-            get(native_dispatch.clone()).patch(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}",
-            delete(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications",
-            post(native_dispatch),
-        )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{
-        body::Body,
-        http::{Request, StatusCode},
-    };
-    use tower::ServiceExt;
-
-    /// The Vercel entry has its own route table; prove every global CBL
-    /// definition path reaches `native_dispatch` instead of the Rust JSON 404.
-    #[tokio::test]
-    async fn ingress_dispatches_every_global_cbl_path() {
-        let router = ingress(Router::new(), || async { StatusCode::NO_CONTENT });
-        for (method, uri) in [
-            ("GET", "/api/v2/globalCblDefinitions"),
-            ("GET", "/api/v2/globalCblDefinitions/7"),
-            ("PATCH", "/api/v2/globalCblDefinitions/7"),
-            ("GET", "/api/v2/globalCblDefinitions/7/reconciliation"),
-            ("POST", "/api/v2/globalCblDefinitions/7/adoptions"),
-            ("DELETE", "/api/v2/globalCblDefinitions/7/adoptions/11"),
-            (
-                "POST",
-                "/api/v2/globalCblDefinitions/7/adoptions/11/readingPlans/13/applications",
-            ),
-        ] {
-            let response = router
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::NO_CONTENT, "{method} {uri}");
-        }
-    }
 }

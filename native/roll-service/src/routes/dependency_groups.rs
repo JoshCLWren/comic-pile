@@ -1,8 +1,9 @@
 //! Route registration for the `dependency_groups` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
@@ -53,50 +54,5 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
             delete(dependency_groups::remove_member),
-        )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router
-        // #5710: the v2 collection is the only group CRUD authority at the
-        // Vercel ingress. Retired v1 list/Get/PATCH/DELETE/detail routes fall
-        // through to the Rust JSON 404 instead of reaching any handler.
-        .route("/api/v2/readingOrderGroups", get(native_dispatch.clone()))
-        .route("/api/v2/readingOrderGroups", post(native_dispatch.clone()))
-        .route(
-            "/api/v2/readingOrderGroups/{group_id}",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/readingOrderGroups/{group_id}",
-            patch(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/readingOrderGroups/{group_id}",
-            delete(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-order-groups/{group_id}/reading-plans",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-order-groups/{group_id}/members",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-order-groups/{group_id}/issue-ranges",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
-            delete(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/threads/{thread_id}/reading-order-group-memberships",
-            get(native_dispatch.clone()),
         )
 }
