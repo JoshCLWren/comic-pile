@@ -287,14 +287,16 @@
           "hold",
           "after_previous",
           "prerequisite",
-          "reading_cycle"
+          "reading_cycle",
+          "release_date"
         ],
         "type": "string"
       },
       "BlockerOrigin": {
         "enum": [
           "reading_list",
-          "reader_prerequisite"
+          "reader_prerequisite",
+          "publication"
         ],
         "type": "string"
       },
@@ -10826,6 +10828,13 @@
               "null"
             ]
           },
+          "release_date": {
+            "description": "Exact on-sale day (`YYYY-MM-DD`) when `kind` is `release_date`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "waiting_on_issue_ids": {
             "items": {
               "format": "int64",
@@ -13692,6 +13701,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "release_date": {
+            "description": "Exact on-sale day (`YYYY-MM-DD`) when `kind` is `release_date`.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "waiting_on": {
             "items": {
@@ -17305,6 +17321,10 @@
             "format": "int32",
             "type": "integer"
           },
+          "face_plan": {
+            "$ref": "#/components/schemas/RollFacePlan",
+            "description": "Ordered, typed faces of the same bounded pool the next offer draws from.\nComic faces keep the pool order, so `issue_ids`/`thread_ids` stay the\nexisting consumer contract while the plan names every physical face."
+          },
           "graph_status": {
             "$ref": "#/components/schemas/ReadingGraphStatus",
             "description": "Authoritative health of the same Reading List snapshot this pool was\nprojected from (`ok`, `cycle`, or `invalid`), with the exact semantics\nof `GET /api/v2/reading-graph`. A cycle stays visible here even when\nunaffected series still supply eligible faces, so the reader can reach\nthe repair card without Roll hiding the problem behind a full d20."
@@ -17335,7 +17355,102 @@
           "issue_ids",
           "thread_ids",
           "pool_reason",
-          "graph_status"
+          "graph_status",
+          "face_plan"
+        ],
+        "type": "object"
+      },
+      "RollFace": {
+        "description": "One physical face in the ordered plan.",
+        "properties": {
+          "issue_id": {
+            "description": "Exact issue this face resolves to, when it resolves to a comic.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RollFaceKind",
+            "description": "What landing on this face does."
+          },
+          "number": {
+            "description": "One-based physical face number.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Reader-facing action reason, when this is a ranked action face.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread_id": {
+            "description": "Exact thread this face resolves to, when it resolves to a comic.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "number",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "RollFaceKind": {
+        "description": "What one physical face does when the die lands on it.",
+        "enum": [
+          "comic",
+          "deep_cut",
+          "finish_him",
+          "roll_again"
+        ],
+        "type": "string"
+      },
+      "RollFacePlan": {
+        "description": "The ordered, typed faces of one logical die.",
+        "properties": {
+          "comic_count": {
+            "description": "Number of direct comic faces.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "die": {
+            "description": "Logical die that bounded the comic faces.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "faces": {
+            "description": "Every physical face, in order.",
+            "items": {
+              "$ref": "#/components/schemas/RollFace"
+            },
+            "type": "array"
+          },
+          "requires_roll": {
+            "description": "Whether the die performs a physical roll at all (two or more comics).",
+            "type": "boolean"
+          },
+          "resolving_faces": {
+            "description": "One-based faces that resolve to a comic, in plan order.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "die",
+          "comic_count",
+          "requires_roll",
+          "resolving_faces",
+          "faces"
         ],
         "type": "object"
       },
@@ -17433,11 +17548,24 @@
             "format": "int32",
             "type": "integer"
           },
+          "direct_face": {
+            "description": "One-based direct comic face of the final comic.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "explanation": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "face_landings": {
+            "description": "One-based physical faces the die landed on, in order.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
           },
           "issue_id": {
             "format": "int32",
@@ -17490,6 +17618,11 @@
               "null"
             ]
           },
+          "resolving_face": {
+            "description": "One-based face that resolved this offer.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "result": {
             "format": "int32",
             "type": "integer"
@@ -17528,6 +17661,9 @@
           "queue_position",
           "die_size",
           "result",
+          "face_landings",
+          "resolving_face",
+          "direct_face",
           "offset",
           "snoozed_count"
         ],
@@ -19949,6 +20085,17 @@
               "integer",
               "null"
             ]
+          },
+          "upcoming": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ThreadUpcomingSummary",
+                "description": "Future unread on-sale issues and their bounded rows (#6659). Absent\nwhen the thread has none; independent of mapping and reading-order state."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -20484,6 +20631,60 @@
           "color",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "ThreadUpcomingIssue": {
+        "description": "One upcoming exact issue shown on its series card.",
+        "properties": {
+          "issue_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "issue_number": {
+            "type": "string"
+          },
+          "on_sale_date": {
+            "description": "Exact on-sale day (`YYYY-MM-DD`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "issue_number",
+          "on_sale_date"
+        ],
+        "type": "object"
+      },
+      "ThreadUpcomingSummary": {
+        "description": "Per-thread upcoming-release summary and its bounded issue rows.",
+        "properties": {
+          "issue_count": {
+            "description": "Every upcoming unread canonical issue in the thread, not just the\nbounded rows below.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "issue_limit_reached": {
+            "description": "True when `issue_count` exceeds the returned `issues`.",
+            "type": "boolean"
+          },
+          "issues": {
+            "description": "Bounded rows in series order (position, id).",
+            "items": {
+              "$ref": "#/components/schemas/ThreadUpcomingIssue"
+            },
+            "type": "array"
+          },
+          "next_on_sale_date": {
+            "description": "Earliest on-sale day across the whole thread (`YYYY-MM-DD`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_count",
+          "next_on_sale_date",
+          "issues",
+          "issue_limit_reached"
         ],
         "type": "object"
       },
@@ -32698,7 +32899,7 @@
             }
           },
           {
-            "description": "all, unmapped, or missing_cover issue-level maintenance filter",
+            "description": "all, unmapped, missing_cover, or upcoming Queue browse filter",
             "in": "query",
             "name": "browse",
             "required": false,

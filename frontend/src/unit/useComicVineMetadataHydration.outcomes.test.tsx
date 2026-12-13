@@ -7,23 +7,17 @@ import type {
   ComicVineIssueIntelligence,
   MetadataRefreshResponse,
 } from '../services/api-comicvine'
-import { comicVineApi } from '../services/api-comicvine'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-comicvine', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-comicvine')>(
-    '../services/api-comicvine',
-  )
-  return {
-    ...actual,
-    comicVineApi: {
-      getIssueIntelligence: vi.fn(),
-      importIssue: vi.fn(),
-      refreshMetadata: vi.fn(),
-    },
-  }
-})
+const REFRESH = 'POST /api/v2/comicvine/issues/1/metadata:refresh'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let refreshAnswer: MetadataRefreshResponse
 
-const refreshMetadata = vi.mocked(comicVineApi.refreshMetadata)
+function refreshCalls() {
+  return ledger.requests().filter(request => `${request.method} ${request.path}` === REFRESH)
+}
 
 function intelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): ComicVineIssueIntelligence {
   return {
@@ -134,11 +128,18 @@ const OUTCOME_CASES: OutcomeCase[] = [
 
 describe('ComicVine hydration outcome copy and explicit Retry (#5923)', () => {
   beforeEach(() => {
-    refreshMetadata.mockReset()
+    refreshAnswer = response('complete')
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        [REFRESH]: () => ({ data: refreshAnswer }),
+      },
+    })
   })
 
   afterEach(() => {
     vi.useRealTimers()
+    expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('renders a distinct, truthful status for every terminal outcome', async () => {
@@ -149,9 +150,7 @@ describe('ComicVine hydration outcome copy and explicit Retry (#5923)', () => {
     )
 
     for (const testCase of OUTCOME_CASES) {
-      refreshMetadata.mockResolvedValueOnce(
-        response(testCase.outcome, testCase.outcome === 'rate_limited' ? 30 : null),
-      )
+      refreshAnswer = response(testCase.outcome, testCase.outcome === 'rate_limited' ? 30 : null)
       const metadata = intelligence()
       const { unmount } = render(<HydrationPanel metadata={metadata} />)
       await act(async () => {
@@ -168,14 +167,14 @@ describe('ComicVine hydration outcome copy and explicit Retry (#5923)', () => {
 
   it('honours the provider delay before Retry can be used again', async () => {
     vi.useFakeTimers()
-    refreshMetadata.mockResolvedValue(response('rate_limited', 45))
+    refreshAnswer = response('rate_limited', 45)
     const metadata = intelligence()
     render(<HydrationPanel metadata={metadata} />)
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('creator-metadata-retry'))
     })
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
 
     const locked = screen.getByTestId('creator-metadata-retry')
     expect(locked).toBeDisabled()
@@ -188,7 +187,7 @@ describe('ComicVine hydration outcome copy and explicit Retry (#5923)', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
 
     // One second short of the delay: still unavailable.
     await act(async () => {
@@ -203,13 +202,13 @@ describe('ComicVine hydration outcome copy and explicit Retry (#5923)', () => {
     const unlocked = screen.getByTestId('creator-metadata-retry')
     expect(unlocked).toBeEnabled()
     expect(unlocked).toHaveTextContent('Retry refresh')
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
 
-    refreshMetadata.mockResolvedValue(response('no_credits'))
+    refreshAnswer = response('no_credits')
     await act(async () => {
       fireEvent.click(unlocked)
     })
-    expect(refreshMetadata).toHaveBeenCalledTimes(2)
+    expect(refreshCalls()).toHaveLength(2)
   })
 
   it('never issues a refresh without a currently confirmed identity', async () => {
@@ -217,6 +216,6 @@ describe('ComicVine hydration outcome copy and explicit Retry (#5923)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('creator-metadata-retry'))
     })
-    expect(refreshMetadata).not.toHaveBeenCalled()
+    expect(refreshCalls()).toEqual([])
   })
 })
