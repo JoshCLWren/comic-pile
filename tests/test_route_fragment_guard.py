@@ -35,15 +35,19 @@ def test_source_fragments_are_contributor_editable() -> None:
     assert not is_source_fragment("docs/api/route-fragments/nested/threads.json")
 
 
-def _fragment(*operations: tuple[str, str]) -> str:
+def _fragment(
+    *operations: tuple[str, str],
+    exemptions: list[dict[str, object]] | None = None,
+) -> str:
     """Render a minimal source fragment for resource-route policy tests."""
-    return json.dumps(
-        {
-            "operations": [
-                {"method": method, "path": path} for method, path in operations
-            ]
-        }
-    )
+    document: dict[str, object] = {
+        "operations": [
+            {"method": method, "path": path} for method, path in operations
+        ]
+    }
+    if exemptions is not None:
+        document["aip_shapes_baseline"] = exemptions
+    return json.dumps(document)
 
 
 @pytest.mark.parametrize(
@@ -63,7 +67,6 @@ def test_resource_policy_rejects_new_action_shaped_routes(path: str) -> None:
     violations = find_action_route_violations(
         {},
         {source: _fragment(("POST", path))},
-        "",
     )
     assert len(violations) == 1
     assert f"POST {path}" in violations[0]
@@ -80,37 +83,31 @@ def test_resource_policy_accepts_resource_routes_and_preexisting_actions() -> No
         ("GET", "/api/v2/threads/{thread_id}/issues"),
         ("POST", "/api/v1/threads:reorder"),
     )
-    assert find_action_route_violations({source: existing}, {source: existing}, "") == []
-    assert find_action_route_violations({}, {source: resources}, "") == []
+    assert find_action_route_violations({source: existing}, {source: existing}) == []
+    assert find_action_route_violations({}, {source: resources}) == []
 
 
 def test_resource_policy_requires_owned_action_specific_exemption() -> None:
-    """An anonymous or unrelated baseline reason cannot hide a new action."""
+    """An anonymous or unrelated reason cannot hide a new action."""
     source = "docs/api/route-fragments/test.json"
     path = "/api/v2/threads:checkDuplicates"
-    head = {source: _fragment(("POST", path))}
 
-    def baseline(owner: object, reason: str) -> str:
-        return json.dumps(
-            {
-                "entries": [
-                    {
-                        "method": "POST",
-                        "path": path,
-                        "owning_issue": owner,
-                        "reason": reason,
-                    }
-                ]
-            }
-        )
+    def head(owner: object, reason: str) -> dict[str, str]:
+        exemption = {
+            "method": "POST",
+            "path": path,
+            "owning_issue": owner,
+            "reason": reason,
+        }
+        return {source: _fragment(("POST", path), exemptions=[exemption])}
 
-    assert find_action_route_violations({}, head, baseline(5705, "action-shaped-subpath")) == []
+    assert find_action_route_violations({}, head(5705, "action-shaped-subpath")) == []
     for owner, reason in [
         (None, "action-shaped-subpath"),
         (0, "action-shaped-subpath"),
         (5705, "non-lowercamelcase-segment"),
     ]:
-        violations = find_action_route_violations({}, head, baseline(owner, reason))
+        violations = find_action_route_violations({}, head(owner, reason))
         assert len(violations) == 1
 
 
@@ -120,17 +117,16 @@ def test_resource_policy_checks_each_added_method_path_key() -> None:
     path = "/api/v2/roll/reset"
     base = {source: _fragment(("GET", path))}
     head = {source: _fragment(("GET", path), ("POST", path))}
-    violations = find_action_route_violations(base, head, "")
+    violations = find_action_route_violations(base, head)
     assert len(violations) == 1
     assert f"POST {path}" in violations[0]
 
 
-def test_resource_policy_compares_merge_base_with_head_exemptions(
+def test_resource_policy_compares_merge_base_with_head(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The guard reads both fragment revisions and the proposed baseline."""
+    """The guard reads both fragment revisions; no separate baseline file."""
     source = "docs/api/route-fragments/threads.json"
-    exemption_path = guard.ACTION_EXEMPTIONS_PATH
     new_action = "/api/v2/threads:checkDuplicates"
     calls: list[tuple[str, ...]] = []
 
@@ -144,8 +140,6 @@ def test_resource_policy_compares_merge_base_with_head_exemptions(
             return f"{source}\n"
         if args == ("show", f"head:{source}"):
             return _fragment(("POST", new_action))
-        if args == ("ls-tree", "--name-only", "head", "--", exemption_path):
-            return ""
         raise AssertionError(f"unexpected git call: {args}")
 
     monkeypatch.setattr(guard, "_git_text", fake_git)
@@ -189,6 +183,12 @@ def test_guard_is_required_by_ci_summary() -> None:
     assert "route-fragment-guard" in summary["needs"]
     script = "\n".join(str(step.get("run", "")) for step in summary["steps"])
     assert 'needs.route-fragment-guard.result }}" != "success"' in script
+
+
+def test_standalone_route_debt_baselines_are_eliminated() -> None:
+    """#6893: debt lives in owning fragments, not shared standalone files."""
+    assert not (ROOT / "docs" / "api" / "v2-aip-shapes-baseline.json").exists()
+    assert not (ROOT / "docs" / "api" / "v1-route-dispositions.json").exists()
 
 
 def test_route_regeneration_workflow_is_deleted() -> None:
