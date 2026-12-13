@@ -133,7 +133,10 @@ lane is governed by the `e2e-chromium-regression` skill and
 
 DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
 production or a shared database. Migrations are append-only files under
-`native/migrate/migrations/`.
+`native/migrate/migrations/`: name new ones `U<unix-seconds>__slug.sql`
+(`date +%s`; unique per migration, never pre-allocate the next sequential
+number — see `native/migrate/README.md`). A migration that depends on an
+unlanded migration must carry a later number than its dependency.
 
 ## Git and factory
 

@@ -29,11 +29,16 @@ reserved = [679, 1093, 1109]
 [dashboard]
 auth_url = "https://comic-pile.vercel.app/api/v2/factory/github"
 
-# Refinery applies native/migrate/migrations in version order and rejects a
-# version below the last applied one, so the factory serializes these PRs and
-# denies a merge whose version is already used or is not above main's highest.
+# Refinery applies native/migrate/migrations in version order. Legacy
+# V1..V24 are sequential versioned migrations (applied once, never renamed).
+# New migrations are unversioned `U<unix-seconds>__slug.sql`: the number is
+# unique per migration (epoch seconds, so branches never pre-allocate the
+# same next version), and refinery applies an unversioned migration whenever
+# it lands instead of rejecting a number below the database's highest
+# applied one. `increasing` stays off: a branch minted earlier may land
+# after main has moved past its number. A migration that depends on another
+# unlanded migration must carry a later number than its dependency.
 [[migrations]]
 family = "refinery"
 directory = "native/migrate/migrations/"
-version = '^V(?P<version>[0-9]+)__[A-Za-z0-9_]+\.sql$'
-increasing = true
+version = '^(?:V|U)(?P<version>[0-9]+)__[A-Za-z0-9_]+\.sql$'
