@@ -1,16 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const auth = vi.hoisted(() => ({ login: vi.fn() }))
-const api = vi.hoisted(() => ({ post: vi.fn() }))
-
-vi.mock('../App', () => ({ useAuth: () => auth }))
-vi.mock('../services/api', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../services/api')>()
-  return { ...original, default: api }
-})
-
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LoginPage from '../pages/LoginPage'
 import RegisterPage from '../pages/RegisterPage'
 import {
@@ -18,10 +8,41 @@ import {
   isReturningVisitor,
   markReturningVisitor,
 } from '../utils/returningVisitor'
-import { AUTH_TOKEN_STORAGE_KEY } from '../services/api'
+import api, { AUTH_TOKEN_STORAGE_KEY } from '../services/api'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { cast } from '../utils/cast'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+
+const originalAdapter = api.defaults.adapter
+const auth = { login: vi.fn<AuthContextValue['login']>() }
+let ledger: NetworkLedger | null = null
+
+/** Answer the sign-in and sign-up writes with a fresh access token. */
+function installAuthLedger() {
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      'POST /api/v2/auth/login': () => ({ data: { access_token: 'token' } }),
+      'POST /api/v2/auth/register': () => ({ data: { access_token: 'token' } }),
+    },
+  })
+}
+
+afterEach(() => {
+  if (ledger) {
+    expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    ledger = null
+  }
+  api.defaults.adapter = originalAdapter
+})
 
 function renderRoute(ui: React.ReactElement) {
-  return render(<MemoryRouter>{ui}</MemoryRouter>)
+  // The auth pages only sign the reader in, so the other context members stay unused.
+  const value = cast<AuthContextValue>(auth)
+  return render(
+    <AuthContext.Provider value={value}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </AuthContext.Provider>,
+  )
 }
 
 describe('returning-visitor signal (issue #2754)', () => {
@@ -49,7 +70,7 @@ describe('LoginPage auth chrome (issue #2754)', () => {
   beforeEach(() => {
     localStorage.clear()
     auth.login.mockReset()
-    api.post.mockReset()
+    installAuthLedger()
   })
 
   it('welcomes first-time visitors without saying "Welcome Back"', () => {
@@ -83,7 +104,6 @@ describe('LoginPage auth chrome (issue #2754)', () => {
   })
 
   it('marks the browser as returning after a successful sign-in', async () => {
-    api.post.mockResolvedValueOnce({ access_token: 'token' })
     auth.login.mockResolvedValueOnce(undefined)
     renderRoute(<LoginPage />)
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'reader' } })
@@ -98,7 +118,7 @@ describe('RegisterPage auth chrome (issue #2754)', () => {
   beforeEach(() => {
     localStorage.clear()
     auth.login.mockReset()
-    api.post.mockReset()
+    installAuthLedger()
   })
 
   it('reads as a first-time welcome, never a return', () => {
@@ -112,7 +132,6 @@ describe('RegisterPage auth chrome (issue #2754)', () => {
   })
 
   it('marks the browser as returning after a successful sign-up', async () => {
-    api.post.mockResolvedValueOnce({ access_token: 'token' })
     auth.login.mockResolvedValueOnce(undefined)
     renderRoute(<RegisterPage />)
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'reader' } })
