@@ -51,6 +51,7 @@ import {
   useRollCommittedPool,
   useRollSilentRefreshAt,
 } from './useRollCommittedPool'
+import { diceFaceArtFromPlan } from './rollFacePlan'
 import { ThreadPool } from './components/ThreadPool'
 import { BlockedPoolRecovery } from './components/BlockedPoolRecovery'
 import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollTagFiltersBar'
@@ -671,6 +672,13 @@ export default function RollPage() {
                     faceArt={dieFaceArt}
                     spin={actions.spin}
                     onSettled={(token, face) => {
+                      // Only the resolving step of the authoritative landing
+                      // sequence opens the Rate presentation; intermediate
+                      // action landings advance the sequence in place (#6793).
+                      if (!actions.isResolvingSettle(token)) {
+                        actions.handleSettled(token, face)
+                        return
+                      }
                       const signal = {
                         face,
                         issueId: actions.spin?.issueId ?? null,
