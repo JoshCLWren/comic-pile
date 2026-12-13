@@ -12,6 +12,9 @@ use tower::ServiceExt;
 /// Private ETag revalidation tests for the two Roll resources.
 mod etag_revalidation;
 
+/// Owner-scoping and cross-reader isolation for the two Roll resources.
+mod reader_scope_tests;
+
 /// The credential epoch both fixture tokens carry.
 const STORED_EPOCH: i64 = 1_767_225_600;
 const TEST_SECRET: &str = test_support::TEST_JWT_SECRET;
@@ -298,6 +301,23 @@ async fn die_state_and_eligible_ids_are_the_same_faces_the_offer_can_pick() {
     assert_eq!(eligible["graph_status"], "ok");
     assert_eq!(ints(&eligible, "issue_ids"), vec![100, 200, 300, 400]);
     assert_eq!(ints(&eligible, "thread_ids"), vec![10, 20, 30, 40]);
+    let plan = &eligible["face_plan"];
+    assert_eq!(plan["die"], 4);
+    assert_eq!(plan["comic_count"], 4);
+    assert_eq!(plan["requires_roll"], true);
+    assert_eq!(
+        ints(plan, "resolving_faces"),
+        vec![1, 2, 3, 4],
+        "a full d4 has no vacancies"
+    );
+    let faces = plan["faces"].as_array().expect("faces array");
+    assert_eq!(faces.len(), 4);
+    for (index, face) in faces.iter().enumerate() {
+        assert_eq!(face["number"], index + 1);
+        assert_eq!(face["kind"], "comic");
+        assert_eq!(face["thread_id"], (index as i64 + 1) * 10);
+        assert_eq!(face["issue_id"], (index as i64 + 1) * 100);
+    }
 
     let (status, snoozed_eligible) = fixture
         .get(
@@ -312,6 +332,21 @@ async fn die_state_and_eligible_ids_are_the_same_faces_the_offer_can_pick() {
         "the reported pool is the offer pool for the same browser snoozes"
     );
     assert_eq!(ints(&snoozed_eligible, "thread_ids"), expected_threads);
+    assert_eq!(
+        ints(&snoozed_eligible["face_plan"], "resolving_faces"),
+        vec![1, 2, 3, 4]
+    );
+    let faces = snoozed_eligible["face_plan"]["faces"]
+        .as_array()
+        .expect("faces array");
+    assert_eq!(
+        faces
+            .iter()
+            .map(|face| face["thread_id"].as_i64().unwrap() as i32)
+            .collect::<Vec<_>>(),
+        expected_threads,
+        "the face plan keeps the same ordered pool as the existing arrays"
+    );
     // The next two eligible series replace the snoozed faces.
     assert_eq!(
         ints(&snoozed_eligible, "issue_ids"),
@@ -386,50 +421,16 @@ async fn empty_library_reports_no_series_at_eligible_ids() {
     assert_eq!(status, StatusCode::OK);
     assert!(ints(&eligible, "issue_ids").is_empty());
     assert!(ints(&eligible, "thread_ids").is_empty());
+    assert_eq!(eligible["face_plan"]["comic_count"], 0);
+    assert!(eligible["face_plan"]["faces"]
+        .as_array()
+        .expect("faces array")
+        .is_empty());
     assert_eq!(eligible["graph_status"], "ok");
     assert_eq!(
         eligible["pool_reason"], "no_series",
         "a reader with no series must explain the empty pool, not claim ready"
     );
-}
-
-#[tokio::test]
-async fn two_readers_never_see_the_other_readers_die_threads_or_rolls() {
-    let Some(fixture) = Fixture::start().await else {
-        return;
-    };
-    let one = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
-    let two = fixture.token("reader-two", "reader-two-jti", STORED_EPOCH);
-
-    let (status, die_one) = fixture.get("/api/v2/roll/die-state", Some(&one)).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(die_one["die"], 4);
-
-    let (status, die_two) = fixture.get("/api/v2/roll/die-state", Some(&two)).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        die_two["die"], 20,
-        "a legacy d50 outcome projects to the approved d20"
-    );
-    assert!(die_two["last_roll"].is_null());
-
-    let (status, eligible_one) = fixture
-        .get("/api/v2/roll/eligible-issue-ids", Some(&one))
-        .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(ints(&eligible_one, "thread_ids"), vec![10, 20, 30, 40]);
-
-    let (status, eligible_two) = fixture
-        .get("/api/v2/roll/eligible-issue-ids", Some(&two))
-        .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        ints(&eligible_two, "issue_ids"),
-        vec![1100],
-        "the reader prerequisite holds thread 120 behind issue 1100"
-    );
-    assert_eq!(ints(&eligible_two, "thread_ids"), vec![110]);
-    assert!(!ints(&eligible_two, "thread_ids").contains(&70));
 }
 
 #[tokio::test]

@@ -22,6 +22,7 @@ fn inputs() -> OptionInputs {
                     position: 1,
                     status: "unread".into(),
                     issue_number: "130".into(),
+                    on_sale_date: None,
                 },
                 ReadingIssue {
                     id: 14,
@@ -29,6 +30,7 @@ fn inputs() -> OptionInputs {
                     position: 2,
                     status: "unread".into(),
                     issue_number: "142".into(),
+                    on_sale_date: None,
                 },
             ],
             stored: vec![StoredThreadEligibility {
@@ -68,6 +70,7 @@ fn inputs() -> OptionInputs {
         unresolved: vec![],
         roll_tag_filter: None,
         roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
+        as_of_date: None,
     }
 }
 
