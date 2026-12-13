@@ -1,37 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
+import { installReadingListTransport, jsonBody, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-}))
-
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return { ...actual, customCBLApi: mocks }
-})
-
-const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
-
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return { ...actual, cblSourcesApi: cblMocks }
-})
+let transport: ReadingListTransport
 
 function renderBuilder() {
   const client = new QueryClient({
@@ -84,20 +60,15 @@ describe('saved-list editor series skip controls', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     fetchCards.mockResolvedValue([])
-    mocks.list.mockResolvedValue([
-      {
-        id: 9,
-        name: existingList.name,
-        description: existingList.description,
-        mode: existingList.mode,
-        issue_count: 3,
-        updated_at: existingList.updated_at,
-      },
-    ])
-    mocks.get.mockResolvedValue(threeIssueList)
-    mocks.update.mockResolvedValue(threeIssueList)
-    cblMocks.discover.mockResolvedValue([])
-    cblMocks.preview.mockResolvedValue(null)
+    transport = installReadingListTransport({
+      'GET /api/v2/reading-lists': () => ({ data: [listSummary({ ...existingList, issue_count: 3 })] }),
+      'GET /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
+      'PUT /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
+    })
+  })
+
+  afterEach(() => {
+    transport.restore()
   })
 
   it('shows one tri-state control per series and saves whole-series skip intents', async () => {
@@ -142,7 +113,7 @@ describe('saved-list editor series skip controls', () => {
     fireEvent.click(starmanSeries)
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => {
-      expect(mocks.update).toHaveBeenCalledWith(9, {
+      expect(transport.calls('PUT /api/v2/reading-lists/9').map(request => jsonBody(request))).toEqual([{
         name: 'Starman into JSA',
         description: 'The bridge I actually want',
         mode: 'loose',
@@ -154,12 +125,12 @@ describe('saved-list editor series skip controls', () => {
         },
         checkpoint_issue_ids: [],
         expected_updated_at: existingList.updated_at,
-      })
+      }])
     })
   })
 
   it('identifies same-named volumes by run in the label and accessible name', async () => {
-    mocks.get.mockResolvedValue(sameNameVolumesList)
+    transport.handlers['GET /api/v2/reading-lists/9'] = () => ({ data: sameNameVolumesList })
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
