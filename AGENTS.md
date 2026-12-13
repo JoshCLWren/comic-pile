@@ -58,7 +58,7 @@ duplicating the rule here.
 | Every native route module has a DB-backed HTTP test | `node scripts/check_native_route_db_tests.mjs` |
 | New action-shaped v2 routes need an owned exemption | `python3 scripts/check_route_fragment_guard.py` |
 | Exactly one static Vercel API catch-all to the Rust function | `node scripts/check_static_vercel_routing.mjs` |
-| Generated API artifacts are never committed | `node scripts/generate_api_artifacts.mjs` (gitignored) |
+| Only API file committed: `frontend/src/generated/openapi.json`. On conflict never hand-merge it; run `pnpm run generate:api-contract` from the merged Rust source in the same PR | `pnpm run check:api-contract` |
 | Docs links, anchors, stale runtime claims, root sprawl | `python3 scripts/check_markdown_docs.py`, `node scripts/check_doc_code_paths.mjs` |
 | No ad-hoc overlays; dialogs/menus use approved primitives | `frontend/src/unit/OverlayConformance.test.tsx` |
 | Frozen changelog is not edited | `python3 scripts/check_agent_context.py --base origin/main` |
@@ -74,6 +74,21 @@ derived in memory from `docs/api/route-fragments/*.json` plus the residual
 `docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
 publish after merge from the release ledger; a publication delay never blocks an
 implementation PR.
+
+## Design for parallel work
+
+Many agents work this repository at once, so a change that every branch must
+edit in one shared file is a merge conflict waiting to happen. Question the
+sharing before you add coordination. Prefer, in order: eliminate the redundant
+copy; derive it from one canonical source; co-locate the declaration with the
+code it describes; distribute it into one file per area in a discoverable
+directory; coordinate (locks, ordering, owners) only when none of these work.
+Success is collisions that never happen, not better ways to resolve them.
+Worked examples:
+[lint exemptions](https://github.com/JoshCLWren/comic-pile/issues/6891), [E2E inventory](https://github.com/JoshCLWren/comic-pile/issues/6892),
+[route debt baselines](https://github.com/JoshCLWren/comic-pile/issues/6893), [threads route fragment](https://github.com/JoshCLWren/comic-pile/issues/6894),
+[route registration](https://github.com/JoshCLWren/comic-pile/issues/6895), [ingress tests](https://github.com/JoshCLWren/comic-pile/issues/6896),
+[frontend query keys and cache effects](https://github.com/JoshCLWren/comic-pile/issues/6897).
 
 ## API version is not implementation language
 
@@ -129,7 +144,7 @@ cd frontend && pnpm exec playwright test <spec> --project=chromium
 Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium
 is the required target; Firefox/WebKit are optional diagnostics. The regression
 lane is governed by the `e2e-chromium-regression` skill and
-`docs/e2e-behavior-inventory.yaml`.
+`docs/e2e-behavior-inventory/` (one fragment per area).
 
 DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
 production or a shared database. Migrations are append-only files under

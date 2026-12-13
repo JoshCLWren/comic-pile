@@ -1,7 +1,8 @@
 # Scheduled / manually dispatched Chromium regression discovery (issue #1483).
 #
 # Coverage is selected from the canonical behavior inventory
-# (docs/e2e-behavior-inventory.yaml) by scripts/e2e_regression_select.py.
+# (docs/e2e-behavior-inventory/, one fragment per area assembled by
+# scripts/e2e_regression_select.py).
 # This workflow is intentionally NOT a required pull-request gate: broader
 # P1/P2 regression runs on a schedule and explicit dispatch instead.
 #

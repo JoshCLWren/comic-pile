@@ -1,7 +1,7 @@
 //! Session resolution for write paths.
 //!
-//! The bootstrap GET stays strictly read-only (#4490). A write that cannot
-//! proceed without a session resolves the same current session and initializes
+//! There is no bootstrap GET anymore (#4299 retired it). A write that cannot
+//! proceed without a session resolves the current session and initializes
 //! one only when the reader has none, without a client-side
 //! session-initialization request (#6497).
 

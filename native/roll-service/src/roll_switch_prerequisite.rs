@@ -9,15 +9,14 @@
 //! `dependency_recovery` roll event, and the session pointer move.
 //!
 //! Eligibility is the same Reading List authority the native Roll offer uses, and
-//! the refreshed guidance is projected by the same bounded recovery builder the
-//! native bootstrap uses, so a client cannot be told a stale prerequisite is
-//! current.
+//! the refreshed guidance is projected by the bounded recovery builder in
+//! `roll_recovery`, so a client cannot be told a stale prerequisite is current.
 #![forbid(unsafe_code)]
 use crate::{
     auth::AuthenticatedUser,
-    bootstrap::{pending_roll_recovery, BootstrapRollRecovery},
     db, option_inputs,
     reading_session::{self, SessionPolicy},
+    roll_recovery::{pending_roll_recovery, RollRecovery},
     ApiError, AppState,
 };
 use axum::{
@@ -75,7 +74,7 @@ impl IntoResponse for SwitchError {
 }
 
 /// Build the conflict detail that tells the client to refresh the guidance.
-fn stale(recovery: Option<BootstrapRollRecovery>) -> SwitchError {
+fn stale(recovery: Option<RollRecovery>) -> SwitchError {
     let mut detail = json!({
         "code": "stale_roll_recovery",
         "message": "The blocked-roll guidance changed. Refresh and choose a current prerequisite.",

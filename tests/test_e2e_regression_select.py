@@ -25,6 +25,7 @@ from scripts.e2e_regression_select import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SPEC_DIR = REPO_ROOT / "frontend" / "src" / "test"
+PRESPLIT_SNAPSHOT = REPO_ROOT / "tests" / "fixtures" / "e2e-behavior-inventory-presplit.json"
 
 
 def _entry(
@@ -234,3 +235,116 @@ def test_cli_returns_2_on_inventory_error(tmp_path: Path, capsys: pytest.Capture
     )
     assert exit_code == 2
     assert "lists no specs" in capsys.readouterr().err
+
+
+def _write_fragment(directory: Path, area: str, behaviors: list[dict[str, Any]]) -> Path:
+    """Write one per-area inventory fragment into ``directory``."""
+    directory.mkdir(parents=True, exist_ok=True)
+    return _write_inventory(directory / f"{area}.yaml", behaviors)
+
+
+def test_real_inventory_is_split_into_area_fragments() -> None:
+    """The canonical inventory is a directory of per-area fragments plus metadata (#6892)."""
+    assert DEFAULT_INVENTORY.is_dir()
+    assert (DEFAULT_INVENTORY / "_meta.yaml").is_file()
+    assert not (REPO_ROOT / "docs" / "e2e-behavior-inventory.yaml").exists()
+    behaviors = load_inventory(DEFAULT_INVENTORY)
+    fragment_areas = {
+        path.stem for path in DEFAULT_INVENTORY.glob("*.yaml") if path.name != "_meta.yaml"
+    }
+    assert {behavior.area for behavior in behaviors} == fragment_areas
+
+
+def test_real_inventory_matches_presplit_snapshot() -> None:
+    """Fragments reassemble to the exact pre-split inventory (#6892 acceptance).
+
+    The snapshot in ``tests/fixtures/e2e-behavior-inventory-presplit.json``
+    was extracted mechanically from the pre-split single file at the PR
+    merge-base (``git show <merge-base>:docs/e2e-behavior-inventory.yaml``):
+    ``[id, area, priority, status, specs]`` for every entry plus the ``meta``
+    block. Comparison is order-insensitive (sorted tuples) because fragment
+    assembly order differs from the old single-file order, matching the
+    manual proof semantics. Deleting or editing a whole fragment therefore
+    fails here even if the remaining fragments still load.
+    ``meta.coverage_selection`` is the one documented wording difference
+    (``listed here`` -> ``listed in these fragments``); it is excluded from
+    the meta equality and pinned to the current wording instead.
+    """
+    snapshot = json.loads(PRESPLIT_SNAPSHOT.read_text(encoding="utf-8"))
+    behaviors = load_inventory(DEFAULT_INVENTORY)
+    actual = sorted(
+        (
+            behavior.scenario_id,
+            behavior.area,
+            behavior.priority,
+            behavior.status,
+            behavior.specs,
+        )
+        for behavior in behaviors
+    )
+    expected = sorted(
+        (row[0], row[1], row[2], row[3], tuple(row[4])) for row in snapshot["behaviors"]
+    )
+    assert actual == expected
+    meta_document = yaml.safe_load(
+        (DEFAULT_INVENTORY / "_meta.yaml").read_text(encoding="utf-8")
+    )
+    meta = dict(meta_document["meta"])
+    excluded = snapshot["excluded_meta_fields"]["coverage_selection"]
+    assert meta.pop("coverage_selection") == excluded["current"]
+    assert excluded["pre_split"] != excluded["current"]
+    assert meta == snapshot["meta"]
+
+
+def test_fragments_assemble_in_one_inventory(tmp_path: Path) -> None:
+    """Behaviors from every area fragment load as one inventory."""
+    _write_fragment(tmp_path / "inv", "roll", [_entry("ROLL-001", "P1", specs=["a.spec.ts"])])
+    _write_fragment(
+        tmp_path / "inv",
+        "queue",
+        [_entry("QUEUE-001", "P0", specs=["b.spec.ts"], area="queue")],
+    )
+    (tmp_path / "inv" / "_meta.yaml").write_text("meta:\n  owner: test\n", encoding="utf-8")
+    behaviors = load_inventory(tmp_path / "inv")
+    assert sorted(behavior.scenario_id for behavior in behaviors) == ["QUEUE-001", "ROLL-001"]
+
+
+def test_duplicate_ids_across_fragments_fail_load(tmp_path: Path) -> None:
+    """A scenario ID stays unique across fragments, not just within one."""
+    _write_fragment(tmp_path / "inv", "roll", [_entry("ROLL-001", "P1", specs=["a.spec.ts"])])
+    _write_fragment(
+        tmp_path / "inv",
+        "queue",
+        [_entry("ROLL-001", "P1", specs=["a.spec.ts"], area="queue")],
+    )
+    with pytest.raises(InventoryError, match="duplicate scenario id ROLL-001"):
+        load_inventory(tmp_path / "inv")
+
+
+def test_behavior_in_wrong_area_fragment_fails_load(tmp_path: Path) -> None:
+    """Each behavior lives in the fragment named for its area."""
+    _write_fragment(
+        tmp_path / "inv",
+        "roll",
+        [_entry("QUEUE-001", "P1", specs=["a.spec.ts"], area="queue")],
+    )
+    with pytest.raises(InventoryError, match="move it to queue.yaml"):
+        load_inventory(tmp_path / "inv")
+
+
+def test_meta_fragment_with_behaviors_fails_load(tmp_path: Path) -> None:
+    """``_meta.yaml`` carries metadata only."""
+    _write_fragment(tmp_path / "inv", "roll", [_entry("ROLL-001", "P1", specs=["a.spec.ts"])])
+    _write_inventory(
+        tmp_path / "inv" / "_meta.yaml", [_entry("ROLL-002", "P1", specs=["a.spec.ts"])]
+    )
+    with pytest.raises(InventoryError, match="holds metadata only"):
+        load_inventory(tmp_path / "inv")
+
+
+def test_inventory_directory_without_fragments_fails_load(tmp_path: Path) -> None:
+    """A directory with only metadata is not a usable inventory."""
+    (tmp_path / "inv").mkdir()
+    (tmp_path / "inv" / "_meta.yaml").write_text("meta:\n  owner: test\n", encoding="utf-8")
+    with pytest.raises(InventoryError, match="holds no behavior fragments"):
+        load_inventory(tmp_path / "inv")
