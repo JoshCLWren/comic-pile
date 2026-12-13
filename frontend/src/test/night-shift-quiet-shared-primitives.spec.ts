@@ -40,7 +40,7 @@ test.describe('Night Shift A2 shared primitives (#6043)', () => {
     await mkdir(SCREENSHOT_DIRECTORY, { recursive: true })
   })
 
-  test('destructive dialog cancel is transparent at rest and fills only on hover', async ({
+  test('confirmation dialog cancel is transparent at rest and fills only on hover', async ({
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
@@ -51,9 +51,11 @@ test.describe('Night Shift A2 shared primitives (#6043)', () => {
 
     const firstThread = page.getByTestId('queue-thread-item').first()
     await firstThread.locator('button[aria-label="Series actions"]').click()
-    await page.getByRole('menu').getByRole('menuitem', { name: /delete/i }).click()
+    // Delete Series is retired (#6742); Remove from Queue uses the same
+    // shared confirmation primitive.
+    await page.getByRole('menu').getByRole('menuitem', { name: /remove from queue/i }).click()
 
-    const dialog = page.getByRole('dialog', { name: 'Delete Series' })
+    const dialog = page.getByRole('dialog', { name: 'Remove from Queue' })
     await expect(dialog).toBeVisible()
     await settle(page)
 

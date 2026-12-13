@@ -1,19 +1,30 @@
 import { createElement, type ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { validateIssueRangeForStaging } from '../utils/issueParser'
 import { useQueueModals } from '../pages/QueuePage/useQueueModals'
 import { DEFAULT_CREATE_STATE } from '../pages/QueuePage/types'
 import { BugReportRestoreContext } from '../contexts/BugReportRestoreContextValue'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-issues', () => ({
-  issuesApi: {
-    migrateThread: vi.fn(async () => undefined),
-    create: vi.fn(async () => ({ issues: [] })),
-    bulkMarkRead: vi.fn(async () => undefined),
-  },
-}))
+const CREATE_ISSUES = 'POST /api/v2/threads/1/issues'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+
+/** Requests the hook sent, as `METHOD path`. */
+const routes = () => ledger.requests().map(request => `${request.method} ${request.path}`)
+
+beforeEach(() => {
+  ledger = installNetworkLedger(api, {
+    handlers: { [CREATE_ISSUES]: () => ({ data: { issues: [] } }) },
+  })
+})
+
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
+})
 
 describe('#3631 Add Series save enforcement (focus)', () => {
   it('rejects unparseable token "abc" so save cannot proceed (#3631)', () => {
@@ -109,6 +120,7 @@ describe('#3631 Add Series save enforcement (handleCreateSubmit)', () => {
     expect(rendered.submitCreate).not.toHaveBeenCalled()
     expect(rendered.result.current.createError).toContain("'abc' is not a valid issue number")
     expect(toastSpy).not.toHaveBeenCalled()
+    expect(routes()).toEqual([])
   })
 
   it('blocks save when a valid range is mixed with garbage (#3631)', async () => {
@@ -117,6 +129,7 @@ describe('#3631 Add Series save enforcement (handleCreateSubmit)', () => {
 
     expect(rendered.submitCreate).not.toHaveBeenCalled()
     expect(rendered.result.current.createError).toContain('Failed to create series')
+    expect(routes()).toEqual([])
   })
 
   it('still saves a fully valid range (#3631)', async () => {
@@ -129,6 +142,7 @@ describe('#3631 Add Series save enforcement (handleCreateSubmit)', () => {
     )
     expect(toastSpy).not.toHaveBeenCalled()
     expect(rendered.result.current.createError).toBeNull()
+    expect(routes()).toContain(CREATE_ISSUES)
   })
 
   it('still saves numbered labels that carry an issue number, despite preview warnings (#3631)', async () => {
