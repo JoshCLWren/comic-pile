@@ -94,6 +94,9 @@ async function open(page: Page, initial: number, landings: number[], ranked = fa
     const labels = await page.evaluate(() => window.rollAtlasLabels)
     expect(labels).toEqual(Array.from({ length: count }, (_, i) => String(i + 1)))
     if (count < 20) {
+      const activeFilters = page.getByTestId('roll-tag-filters')
+      await expect(activeFilters).toContainText('Excluding')
+      await expect(activeFilters.getByText(tag.name)).toHaveClass(/line-through/)
       await expect(page.locator('[data-smaller-than-die]')).toContainText((20 - count) + ' carry a special action')
     }
   }
