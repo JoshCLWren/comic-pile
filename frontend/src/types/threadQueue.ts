@@ -68,16 +68,10 @@ export type ThreadListItem = Omit<components['schemas']['QueueThreadListItem'], 
  * (#6684): only the thread id, its title and the canonical representative
  * cover URL (next-unread confirmed issue, else first confirmed cover).
  */
-export interface ThreadSummaryItem {
-  id: number
-  title: string
-  series_cover_image_url: string | null
-}
+export type ThreadSummaryItem = components['schemas']['ThreadSummary']
 
 /** Batch response for exact-ID thread summaries (#6684). */
-export interface ThreadSummaryBatchResponse {
-  threads: ThreadSummaryItem[]
-}
+export type ThreadSummaryBatchResponse = components['schemas']['ThreadSummaryBatchResponse']
 
 // Preserve the Queue's established item projection while adopting the native
 // response's generated whole-collection match total (#3614). The field is

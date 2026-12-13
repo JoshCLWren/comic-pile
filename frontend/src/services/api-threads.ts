@@ -1,4 +1,5 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 import { setThreadCurrentIssue } from './api-issues'
 import type {
   BulkQueueExclusionRequest,
@@ -13,7 +14,6 @@ import type {
   ThreadListResponse,
   ThreadPatchPayload,
   ThreadQueryParams,
-  ThreadSummaryBatchResponse,
 } from '../types'
 
 /** Named query contract for completed/excluded collection list bindings. */
@@ -75,10 +75,9 @@ export function createThreadsApi(client: HttpClient) {
      * Queue page; unowned or missing IDs are simply omitted.
      */
     batchGetSummaries: (threadIds: number[]) =>
-      client.post<ThreadSummaryBatchResponse, { thread_ids: number[] }>(
-        '/v2/threads:batchGet',
-        { thread_ids: threadIds },
-      ),
+      typedOperation(client, 'post', '/api/v2/threads:batchGet', {
+        body: { thread_ids: threadIds },
+      }),
     create: (data: ThreadCreatePayload) => client.post<Thread, ThreadCreatePayload>('/v2/threads', data),
     /**
      * AIP-134 partial update on the canonical v2 Thread resource. The field mask

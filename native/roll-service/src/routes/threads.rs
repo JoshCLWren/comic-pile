@@ -19,10 +19,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #6684: bounded exact-ID summary batch for the Roll snooze shelf.
         // AIP-136 collection custom method so the `GET /api/v2/threads`
         // list/filter contract stays untouched.
-        .route(
-            "/api/v2/threads:batchGet",
-            post(thread_summaries::batch_get_thread_summaries),
-        )
+        .merge(thread_summaries::contract_routes().split_for_parts().0)
         .route("/api/threads/{thread_id}", get(threads::get_thread_detail))
         .route(
             "/api/v2/threads/{thread_id}",
