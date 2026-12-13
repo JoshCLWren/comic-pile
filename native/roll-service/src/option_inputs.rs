@@ -540,9 +540,17 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
             .or_default()
             .insert(hit.tag_id);
     }
-    let as_of_date = snapshot
-        .release_context
-        .as_ref()
+    let release = snapshot.release_context.as_ref();
+    if let Some(timezone) = release.and_then(|ctx| ctx.timezone.as_deref()) {
+        if timezone != crate::reading_constraints::DEFAULT_RELEASE_TIMEZONE {
+            tracing::warn!(
+                timezone,
+                expected = crate::reading_constraints::DEFAULT_RELEASE_TIMEZONE,
+                "snapshot release context timezone differs from the documented policy"
+            );
+        }
+    }
+    let as_of_date = release
         .and_then(|ctx| ctx.as_of_date.as_deref())
         .and_then(|raw| chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok());
     Ok(OptionInputs {
