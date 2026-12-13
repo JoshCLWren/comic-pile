@@ -1325,6 +1325,9 @@ pub(crate) async fn query_page(
         upcoming_param,
         sql.matches("t.id = ANY($8::int[])").count()
     );
+    for line in sql.lines().filter(|line| line.contains("$8")) {
+        eprintln!("DEBUG SQL: {line}");
+    }
     params.push(Param::IntArray(upcoming_thread_ids));
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         params.iter().map(Param::as_sql).collect();
