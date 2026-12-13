@@ -100,25 +100,27 @@ application runtime to install.
   contract (`frontend/src/generated/`) are gitignored build outputs: never commit them.
 - Database access uses `deadpool-postgres`/`tokio-postgres`; shared pool and SQL
   helpers live in `native/roll-service/src/db.rs`.
-- Add new client resources under `/api/v2/*`. Route ingress is bot-owned
-  (`docs/api/route-fragments/*.json`); never hand-edit `vercel.json`.
+- Add new client resources under `/api/v2/*`. Catalogue the operation in
+  `docs/api/route-fragments/*.json`; new routes need no `vercel.json` change
+  (one static catch-all forwards every `/api` request to Rust).
 - Regenerate with `node scripts/generate_api_artifacts.mjs` (frontend pnpm hooks do it
   automatically), then run the Rust tests for the route module you changed.
 
-### Route fragments and generated routing files
+### Route fragments and static Vercel routing
 
-Contributors edit only `docs/api/route-fragments/*.json` source fragments
-(excluding `docs/api/route-fragments/vercel-rewrites.json`). Never hand-edit
-`vercel.json`, `docs/api/v2-route-inventory.json`, the `AGENTS.md`
-`<!-- route-burndown -->` section, or `docs/api/route-fragments/vercel-rewrites.json` in a PR.
-Those files are bot-owned and are regenerated post-merge by
-`.github/workflows/regenerate-routes.yml` runs
-`node scripts/generate_route_burndown.mjs`, then
-`node scripts/generate_vercel_routes.mjs`, then the burndown generator again so
-its enrichment is preserved. Both `--check` gates must pass. The
-`route-fragment-guard` workflow fails PRs that include generated files. `vercel.json` stays on
-`main` for Vercel deploy (do not gitignore it); the previous `main` copy
-remains valid until the bot lands.
+Contributors catalogue operations in `docs/api/route-fragments/*.json`
+(residual operations not yet in a fragment live in
+`docs/api/route-catalogue-baseline.json`; migrate them into fragments when
+you touch their family). `scripts/route_inventory.mjs` derives the full
+catalogue in memory at check time — there is no generated inventory, no
+rewrite artifact, and no scheduled regeneration (#6752).
+
+`vercel.json` is an ordinary reviewed source config on `main` for Vercel
+deploy (do not gitignore it): exactly one `/api` catch-all forwards to the
+single Rust function. Edit it in the same PR as any static-routing change
+and run `node scripts/check_static_vercel_routing.mjs`. The
+`route-fragment-guard` job rejects new action-shaped v2 routes without an
+owner-approved exemption.
 
 ### Frontend Development
 

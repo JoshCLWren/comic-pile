@@ -6,8 +6,9 @@
  * makes one showcase request per visit with no polling and no ComicVine API
  * request.
  */
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
+import { openRollPage } from './rollStageFixtures'
 
 const SHOWCASE_PATH = '/api/v2/creators/showcase'
 
@@ -160,5 +161,259 @@ test.describe('Creator showcase strip (#6514)', () => {
     // 4 visits => 4 showcase requests (one per full page visit/load)
     expect(showcaseRequests.length).toBe(4)
     expect(comicVineRequests).toEqual([])
+  })
+})
+
+/**
+ * Issue #6515: the shared showcase wall in the idle desktop Roll workspace.
+ *
+ * A bounded synthetic Roll page supplies the same authenticated showcase
+ * projection and eight distinct covers per creator. No owner data is read.
+ */
+function rollCoverUrl(issueId: number): string {
+  return `https://cdn.example.test/covers/${issueId}.svg`
+}
+
+function makeRollShowcaseResponse(issueCount = 8) {
+  const scene = (
+    creatorKey: string,
+    displayName: string,
+    averageRating: number,
+    ratingsCount: number,
+    issueBase: number,
+    seriesTitle: string,
+  ) => ({
+    canonical_creator_key: creatorKey,
+    display_name: displayName,
+    average_rating: averageRating,
+    ratings_count: ratingsCount,
+    coverage: { status: 'complete', rated_issue_count: ratingsCount, unrated_attributed_issue_count: 0 },
+    issues: Array.from({ length: issueCount }, (_, index) => ({
+      issue_id: issueBase + index,
+      issue_number: String(index + 1),
+      thread_id: Math.floor(issueBase / 100),
+      thread_title: seriesTitle,
+      effective_rating: 9 - index * 0.2,
+      cover_url: rollCoverUrl(issueBase + index),
+    })),
+  })
+  return {
+    scenes: [
+      scene('creator:1', 'Grant Morrison', 8.4, 12, 101, 'Batman'),
+      scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man'),
+    ],
+    fallback: { issues: [] },
+  }
+}
+
+async function installCoverRoutes(page: Page, failIssueId?: number): Promise<string[]> {
+  const requests: string[] = []
+  await page.route('**/covers/**', async (route) => {
+    const url = route.request().url()
+    requests.push(url)
+    const issueId = Number(url.match(/covers\/(\d+)\.svg/)?.[1] ?? 0)
+    if (issueId === failIssueId) {
+      await route.fulfill({ status: 404, body: '' })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#334455"/><text x="20" y="160" fill="white" font-size="24">${issueId}</text></svg>`,
+    })
+  })
+  return requests
+}
+
+function countShowcaseRequests(page: Page): string[] {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/v2/creators/showcase')) requests.push(request.url())
+  })
+  return requests
+}
+
+interface TileBox {
+  id: number
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+function intersects(a: TileBox, b: TileBox): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+test.describe('Creator showcase wall on idle Roll (#6515)', () => {
+  test('desktop idle Roll shows two 2×2 banks from one creator around a fixed die', async ({ page }, testInfo) => {
+    const showcaseRequests = countShowcaseRequests(page)
+    const bootstrapRequests: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/roll/bootstrap')) bootstrapRequests.push(request.url())
+    })
+    const coverRequests = await installCoverRoutes(page)
+    await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
+      showcase: makeRollShowcaseResponse(),
+    })
+
+    const wall = page.getByTestId('creator-showcase-wall')
+    await expect(wall).toBeVisible()
+    await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
+    const tiles = wall.locator('[data-showcase-issue-id]')
+    await expect(tiles).toHaveCount(8)
+
+    const boxes = await tiles.evaluateAll((elements): TileBox[] =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect()
+        return {
+          id: Number(element.getAttribute('data-showcase-issue-id')),
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        }
+      }),
+    )
+    const die = await page.locator('#main-die-3d').boundingBox()
+    expect(die).not.toBeNull()
+    const dieBox = { id: -1, x: die?.x ?? 0, y: die?.y ?? 0, width: die?.width ?? 0, height: die?.height ?? 0 }
+
+    // Four distinct covers on each side, never repeated.
+    const left = boxes.filter((box) => box.x + box.width <= dieBox.x + 1)
+    const right = boxes.filter((box) => box.x >= dieBox.x + dieBox.width - 1)
+    expect(left).toHaveLength(4)
+    expect(right).toHaveLength(4)
+    expect(new Set(boxes.map((box) => box.id)).size).toBe(8)
+    expect(left.map((box) => box.id)).not.toEqual(right.map((box) => box.id))
+    await expect.poll(() => new Set(coverRequests).size).toBe(8)
+
+    // Each bank is exactly two columns by two rows.
+    expect(new Set(left.map((box) => Math.round(box.x))).size).toBe(2)
+    expect(new Set(left.map((box) => Math.round(box.y))).size).toBe(2)
+    expect(new Set(right.map((box) => Math.round(box.x))).size).toBe(2)
+    expect(new Set(right.map((box) => Math.round(box.y))).size).toBe(2)
+
+    // The center stays clear: die, caption and candidate control.
+    const caption = await page.locator('.roll-dice-caption').boundingBox()
+    const candidates = await page.getByTestId('roll-candidates-trigger').boundingBox()
+    const reserved = [
+      dieBox,
+      { id: -2, x: caption?.x ?? 0, y: caption?.y ?? 0, width: caption?.width ?? 0, height: caption?.height ?? 0 },
+      { id: -3, x: candidates?.x ?? 0, y: candidates?.y ?? 0, width: candidates?.width ?? 0, height: candidates?.height ?? 0 },
+    ]
+    for (const box of boxes) {
+      for (const other of reserved) expect(intersects(box, other)).toBe(false)
+    }
+
+    // No page widening and every tile stays inside the stage.
+    const stage = await page.getByTestId('roll-stage').boundingBox()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1441)
+    for (const box of boxes) {
+      expect(box.x).toBeGreaterThanOrEqual((stage?.x ?? 0) - 1)
+      expect(box.x + box.width).toBeLessThanOrEqual((stage?.x ?? 0) + (stage?.width ?? 0) + 1)
+    }
+
+    // Controls keep their bounds while the scene swaps; the die stays fixed.
+    const dieBefore = await page.locator('#main-die-3d').boundingBox()
+    const controls = [
+      wall.getByTestId('showcase-prev'),
+      wall.getByTestId('showcase-toggle'),
+      wall.getByTestId('showcase-next'),
+    ]
+    const before = await Promise.all(controls.map((control) => control.boundingBox()))
+    const meta = await wall.getByTestId('creator-showcase-meta').boundingBox()
+    const foreground = [
+      ...before.map((box, index) => ({ id: 100 + index, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 })),
+      { id: 200, x: meta?.x ?? 0, y: meta?.y ?? 0, width: meta?.width ?? 0, height: meta?.height ?? 0 },
+    ]
+    for (const box of foreground) {
+      for (const other of reserved) expect(intersects(box, other)).toBe(false)
+    }
+    await controls[2]!.click()
+    await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
+    const after = await Promise.all(controls.map((control) => control.boundingBox()))
+    expect(after).toEqual(before)
+    expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
+
+    // One bounded showcase read and one request per distinct cover, no polling.
+    await page.waitForTimeout(1500)
+    expect(showcaseRequests).toHaveLength(1)
+    // The wall reads the bounded showcase projection; Roll no longer sends
+    // the retired Bootstrap read at all (#6498).
+    expect(bootstrapRequests).toHaveLength(0)
+    // The swapped scene loaded its own eight covers; no URL repeated.
+    expect(new Set(coverRequests).size).toBe(16)
+
+    await testInfo.attach('roll-idle-showcase-1440', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    })
+  })
+
+  test('rolling and rating suspend the wall behind a real display:none', async ({ page }) => {
+    await installCoverRoutes(page)
+    await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
+      showcase: makeRollShowcaseResponse(),
+    })
+    const wall = page.getByTestId('creator-showcase-wall')
+    await expect(wall).toBeVisible()
+    // Rendered-behavior assertion, not a class check: the suspended wall must
+    // lose to the unlayered md+ grid rule, so read the computed display.
+    const wallDisplay = () => wall.evaluate((element) => getComputedStyle(element).display)
+    await expect.poll(wallDisplay).toBe('grid')
+
+    // Rolling hides the wall from layout, painting and pointer targeting
+    // while the controller stays mounted for the round trip.
+    await page.locator('#main-die-3d').click()
+    await expect.poll(wallDisplay, { timeout: 2500 }).toBe('none')
+    await expect(wall).toHaveCount(1)
+
+    // The rating workspace keeps the wall out of sight either way: unmounted
+    // with the stage (the #6045 rating composition) or display:none.
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    await expect(wall).toBeHidden()
+  })
+
+  test('phone Roll mounts no wall and requests no showcase art', async ({ page }) => {
+    const showcaseRequests = countShowcaseRequests(page)
+    const coverRequests = await installCoverRoutes(page)
+    await openRollPage(page, { width: 390, height: 844 }, { value: 20 }, {
+      showcase: makeRollShowcaseResponse(),
+    })
+    await expect(page.getByTestId('roll-stage')).toBeVisible()
+    await expect(page.getByTestId('creator-showcase-wall')).toHaveCount(0)
+    await page.waitForTimeout(1000)
+    expect(showcaseRequests).toEqual([])
+    expect(coverRequests).toEqual([])
+  })
+
+  test('desktop without spare space mounts no wall and requests no showcase art', async ({ page }) => {
+    const showcaseRequests = countShowcaseRequests(page)
+    const coverRequests = await installCoverRoutes(page)
+    await openRollPage(page, { width: 800, height: 600 }, { value: 20 }, {
+      showcase: makeRollShowcaseResponse(),
+    })
+    await expect(page.getByTestId('roll-stage')).toBeVisible()
+    await expect(page.getByTestId('creator-showcase-wall')).toHaveCount(0)
+    await page.waitForTimeout(1000)
+    expect(showcaseRequests).toEqual([])
+    expect(coverRequests).toEqual([])
+  })
+
+  test('fewer valid covers are omitted without repeating art or changing creator', async ({ page }) => {
+    await installCoverRoutes(page)
+    await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
+      showcase: makeRollShowcaseResponse(5),
+    })
+    const wall = page.getByTestId('creator-showcase-wall')
+    await expect(wall).toBeVisible()
+    await expect(wall.locator('[data-showcase-issue-id]')).toHaveCount(5)
+    const ids = await wall.locator('[data-showcase-issue-id]').evaluateAll((elements) =>
+      elements.map((element) => Number(element.getAttribute('data-showcase-issue-id'))),
+    )
+    expect(new Set(ids).size).toBe(5)
+    expect(ids).toEqual([101, 102, 103, 104, 105])
+    await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
   })
 })

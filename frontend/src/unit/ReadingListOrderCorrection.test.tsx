@@ -1,40 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ReadingListOrderCorrection from '../components/ReadingListOrderCorrection'
-import type { CustomCBL, CustomCBLEntry } from '../services/api-custom-cbl'
+import type { CustomCBL, CustomCBLEntry, CustomCBLWrite } from '../services/api-custom-cbl'
 
-const mocks = vi.hoisted(() => {
-  const cards: Array<{
-    issue_id: number
-    provider_issue_number?: string | null
-    issue_number_alias?: string | null
-  }> = []
-  return {
-    update: vi.fn(),
-    cards,
-  }
-})
+import axios from 'axios'
+import api from '../services/api'
+import { installNetworkLedger, type LedgerResponse, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../hooks/useIssueCards', () => {
-  const indexIssueCards = (cards: Array<{ issue_id: number }> | undefined) =>
-    new Map((cards ?? []).map((card) => [card.issue_id, card]))
-  return {
-    useIssueCards: () => ({ data: mocks.cards, isPending: false, isError: false }),
-    indexIssueCards,
-  }
-})
-
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return {
-    ...actual,
-    customCBLApi: { ...actual.customCBLApi, update: mocks.update },
-  }
-})
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let cards: Array<{ issue_id: number; provider_issue_number: string }>
+let writes: CustomCBLWrite[]
+let reply: LedgerResponse
 
 function entry(
   id: number,
@@ -89,27 +68,24 @@ function renderCorrection(list: CustomCBL = conflictingList()) {
 
 function cycleError() {
   return {
-    isAxiosError: true,
-    response: {
-      status: 422,
-      data: {
-        detail: {
-          code: 'reading_list_cycle',
-          message: 'Cycle detected',
-          path: [
-            {
-              source_issue_id: 10,
-              source_issue_name: 'Synthetic Series #109',
-              source_thread_id: 3,
-              target_issue_id: 11,
-              target_issue_name: 'Synthetic Series #105',
-              target_thread_id: 3,
-              origin: 'list',
-              prerequisite_origin: null,
-              provenance: [],
-            },
-          ],
-        },
+    status: 422,
+    data: {
+      detail: {
+        code: 'reading_list_cycle',
+        message: 'Cycle detected',
+        path: [
+          {
+            source_issue_id: 10,
+            source_issue_name: 'Synthetic Series #109',
+            source_thread_id: 3,
+            target_issue_id: 11,
+            target_issue_name: 'Synthetic Series #105',
+            target_thread_id: 3,
+            origin: 'list',
+            prerequisite_origin: null,
+            provenance: [],
+          },
+        ],
       },
     },
   }
@@ -117,8 +93,25 @@ function cycleError() {
 
 describe('#6157 Reading List authored-order correction', () => {
   beforeEach(() => {
-    mocks.update.mockReset()
-    mocks.cards = []
+    cards = []
+    writes = []
+    reply = { status: 500, data: { detail: 'Unexpected write' } }
+    ledger = installNetworkLedger(api, { handlers: {
+      'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'test-token' } }),
+      'POST /api/v2/issues/cards': () => ({ data: { items: cards } }),
+      'PUT /api/v2/reading-lists/12': () => reply,
+    } })
+    const transport = axios.getAdapter(api.defaults.adapter)
+    api.defaults.adapter = config => {
+      if (config.method === 'put') writes.push(JSON.parse(String(config.data)))
+      return transport(config)
+    }
+  })
+
+  afterEach(() => {
+    cleanup()
+    api.defaults.adapter = originalAdapter
+    expect(ledger.unhandled()).toEqual([])
   })
 
   it('renders nothing and never writes when the authored order agrees with numbering', () => {
@@ -127,11 +120,11 @@ describe('#6157 Reading List authored-order correction', () => {
     )
 
     expect(container).toBeEmptyDOMElement()
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(writes).toHaveLength(0)
   })
 
-  it('reports the same provider-numbering conflict the reader explains', () => {
-    mocks.cards = [
+  it('reports the same provider-numbering conflict the reader explains', async () => {
+    cards = [
       { issue_id: 10, provider_issue_number: '109' },
       { issue_id: 11, provider_issue_number: '105' },
     ]
@@ -140,7 +133,7 @@ describe('#6157 Reading List authored-order correction', () => {
       conflictingList({ entries: [entry(1, 10, '1', 0), entry(2, 11, '2', 1)] }),
     )
 
-    expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
+    expect(await screen.findByText('This list places #109 before #105.')).toBeVisible()
     expect(screen.getByTestId('apply-reviewed-correction')).toBeEnabled()
   })
 
@@ -152,7 +145,7 @@ describe('#6157 Reading List authored-order correction', () => {
     expect(screen.getByRole('button', { name: 'Keep authored order' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Apply reviewed correction' })).toBeVisible()
     expect(screen.queryByText('Pending change preview')).not.toBeInTheDocument()
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(writes).toHaveLength(0)
   })
 
   it('previews the proposed order and saves only after explicit confirmation', async () => {
@@ -161,7 +154,7 @@ describe('#6157 Reading List authored-order correction', () => {
       updated_at: '2026-12-01T00:05:00Z',
       entries: [entry(2, 11, '105', 0), entry(1, 10, '109', 1)],
     })
-    mocks.update.mockResolvedValue(saved)
+    reply = { data: saved }
     const { onCorrected } = renderCorrection()
 
     await user.click(screen.getByTestId('apply-reviewed-correction'))
@@ -174,13 +167,13 @@ describe('#6157 Reading List authored-order correction', () => {
     ).toBeVisible()
     expect(screen.getByText('Position: #2 → #1')).toBeVisible()
     expect(screen.getByText('Position: #1 → #2')).toBeVisible()
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(writes).toHaveLength(0)
 
     await user.click(screen.getByTestId('confirm-order-correction'))
 
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
-    const [listId, payload] = mocks.update.mock.calls[0]
-    expect(listId).toBe(12)
+    await waitFor(() => expect(writes).toHaveLength(1))
+    const [payload] = writes
+    expect(ledger.summary()['PUT /api/v2/reading-lists/12']).toBe(1)
     expect(payload.issue_ids).toEqual([11, 10])
     expect(payload.expected_updated_at).toBe('2026-12-01T00:00:00Z')
     expect(payload.entry_intents).toEqual({
@@ -192,7 +185,7 @@ describe('#6157 Reading List authored-order correction', () => {
 
   it('surfaces a rejected cycle and leaves the saved order unchanged', async () => {
     const user = userEvent.setup()
-    mocks.update.mockRejectedValue(cycleError())
+    reply = cycleError()
     const { onCorrected } = renderCorrection()
 
     await user.click(screen.getByTestId('apply-reviewed-correction'))
@@ -204,7 +197,7 @@ describe('#6157 Reading List authored-order correction', () => {
     expect(alert).toHaveTextContent('Nothing was saved.')
     expect(onCorrected).not.toHaveBeenCalled()
     expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
-    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(writes).toHaveLength(1)
   })
 
   it('keeps the authored order without writing when the reader chooses it', async () => {
@@ -219,7 +212,7 @@ describe('#6157 Reading List authored-order correction', () => {
       'Keeping the authored order. Nothing was changed.',
     )
     expect(screen.queryByText('Pending change preview')).not.toBeInTheDocument()
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(writes).toHaveLength(0)
   })
 
   it('keeps both actions reachable at 390px and exposes a keyboard focus ring', async () => {

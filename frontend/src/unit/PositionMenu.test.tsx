@@ -44,7 +44,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
     expect(screen.getByRole('button', { name: /series actions/i })).toBeInTheDocument()
@@ -60,7 +59,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -68,7 +66,7 @@ describe('PositionMenu', () => {
     await user.click(trigger)
 
     expect(screen.getByRole('menu')).toBeInTheDocument()
-    expect(screen.getAllByRole('menuitem')).toHaveLength(6)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(5)
   })
 
   it('renders the open menu in the document overlay layer', async () => {
@@ -81,7 +79,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -103,7 +100,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -142,7 +138,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
     const trigger = screen.getByRole('button', { name: /series actions/i })
@@ -168,7 +163,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -190,7 +184,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         positionActionsAvailable
       />
     )
@@ -212,7 +205,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         positionActionsAvailable={false}
       />
     )
@@ -238,7 +230,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         onRemoveFromQueue={onRemoveFromQueue}
         positionActionsAvailable={false}
       />
@@ -263,7 +254,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -285,7 +275,6 @@ describe('PositionMenu', () => {
         onMoveToBack={onMoveToBack}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -307,7 +296,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -329,7 +317,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={onEdit}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -351,7 +338,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={onDependencies}
-        onDelete={vi.fn()}
       />
     )
 
@@ -362,9 +348,8 @@ describe('PositionMenu', () => {
     expect(onDependencies).toHaveBeenCalledWith(mockThread)
   })
 
-  it('calls onDelete when Delete Series is clicked', async () => {
+  it('offers no Delete Series action (#6742)', async () => {
     const user = userEvent.setup()
-    const onDelete = vi.fn()
     render(
       <PositionMenu
         thread={mockThread}
@@ -373,15 +358,14 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={onDelete}
+        onRemoveFromQueue={vi.fn()}
       />
     )
 
-    const trigger = screen.getByRole('button', { name: /series actions/i })
-    await user.click(trigger)
-    await user.click(screen.getByText('Delete Series'))
+    await user.click(screen.getByRole('button', { name: /series actions/i }))
 
-    expect(onDelete).toHaveBeenCalledWith(1)
+    expect(screen.getByRole('menuitem', { name: /remove from queue/i })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /delete/i })).not.toBeInTheDocument()
   })
 
   it('closes the menu after clicking a menu item', async () => {
@@ -395,7 +379,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -417,7 +400,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -439,7 +421,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -461,7 +442,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -482,7 +462,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -503,7 +482,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -524,7 +502,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
     const trigger = screen.getByRole('button', { name: /series actions/i })
@@ -548,7 +525,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -572,9 +548,6 @@ describe('PositionMenu', () => {
     expect(document.activeElement).toBe(menuItems[4])
 
     await user.keyboard('{ArrowDown}')
-    expect(document.activeElement).toBe(menuItems[5])
-
-    await user.keyboard('{ArrowDown}')
     expect(document.activeElement).toBe(menuItems[0])
   })
 
@@ -589,7 +562,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         snoozeLabel="Snooze"
         snoozeDisabled
         onSnooze={onSnooze}
@@ -614,7 +586,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         snoozeLabel="Snooze"
         snoozeDisabled={false}
         onSnooze={vi.fn()}
@@ -638,7 +609,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         snoozeLabel="Unsnooze"
         snoozeDisabled
         snoozeDisabledReason="Backoff has not elapsed"
@@ -664,7 +634,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     )
 
@@ -701,7 +670,6 @@ describe('PositionMenu', () => {
           onMoveToBack={vi.fn()}
           onEdit={vi.fn()}
           onDependencies={vi.fn()}
-          onDelete={vi.fn()}
         />
         <PositionMenu
           thread={mockThread2}
@@ -710,7 +678,6 @@ describe('PositionMenu', () => {
           onMoveToBack={vi.fn()}
           onEdit={vi.fn()}
           onDependencies={vi.fn()}
-          onDelete={vi.fn()}
         />
       </>
     )
@@ -743,7 +710,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         positionActionsAvailable
         sortBy="alphabetical"
       />
@@ -773,9 +739,6 @@ describe('PositionMenu', () => {
     await user.keyboard('{ArrowDown}')
     expect(document.activeElement).toBe(menuItems[4])
 
-    await user.keyboard('{ArrowDown}')
-    expect(document.activeElement).toBe(menuItems[5])
-
     // Should wrap to the first item
     await user.keyboard('{ArrowDown}')
     expect(document.activeElement).toBe(menuItems[0])
@@ -791,7 +754,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         positionActionsAvailable
         sortBy="created"
       />
@@ -823,7 +785,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         positionActionsAvailable
         sortBy="alphabetical"
       />
@@ -851,7 +812,6 @@ describe('PositionMenu', () => {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
         positionActionsAvailable
         sortBy="alphabetical"
       />

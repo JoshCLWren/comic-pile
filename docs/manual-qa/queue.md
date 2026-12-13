@@ -114,3 +114,7 @@
 **Test:** From the Queue row menu choose "Delete series" and confirm "Delete Series" in the "Permanently delete …?" dialog. Reload Queue and reopen the reading order.
 
 **Expected:** The series disappears from Queue with no foreign-key error banner. Its issues, reading history, ratings, events and reading-order entries are removed atomically in one transaction, a delete audit event is recorded, and unrelated series are untouched. Source: #5461, fixed by #5468 (renumbered from MQA-QUEUE-012 after main added the covers scenario with that ID).
+
+## MQA-QUEUE-015: Manage a matching series without losing the search
+
+Search for two series with overlapping titles (for example, “black pa”). At 1793×832, 1440×900 and 390×844, check that each matching title, next issue, count and series actions are visible together and the covers keep their proportions. Open the second row's series actions using the keyboard. Choose **Remove from Queue**, verify the dialog names that exact series, then cancel. Focus, search and scroll position should return unchanged. Clearing the search restores the cover gallery.
