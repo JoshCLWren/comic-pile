@@ -2,7 +2,8 @@
 
 Removing a comic changes what a reader sees next. It must not erase what the
 reader already did. This is the persistence-boundary contract implemented by
-`native/migrate/migrations/V23__reader_history_protection.sql` (#6743).
+`native/migrate/migrations/V24__reader_history_protection.sql` (#6743;
+renumbered from V23 because main claimed V23 for `issue_on_sale_date`).
 
 ## Durable history versus operational state
 
@@ -24,8 +25,8 @@ remain.
 
 | Path | Current-state effect | History outcome |
 | --- | --- | --- |
-| Thread removal (`thread_lifecycle.rs`) | deletes the thread's events, then cascades issues and the thread | events, issue identities and thread identity are archived first |
-| Issue removal (`issue_mutation.rs`) | deletes the issue; `events.issue_id` becomes `NULL` | the prior event association, issue identity, mappings, corrections and read-operation items are archived |
+| Thread removal | the HTTP `DELETE /api/v2/threads/{id}` route is retired and unregistered (#6742/#6774: answers `405`, changes nothing); internal paths such as undo restore still delete post-snapshot thread rows (`undo_apply.rs`), cascading issues and events | events, issue identities and thread identity are archived before the cascade removes them |
+| Issue removal | the HTTP `DELETE /api/v2/issues/{id}` route is retired the same way (#6742); internal/cascade issue deletion still detaches events via `events.issue_id SET NULL` | the prior event association, issue identity, mappings, corrections and read-operation items are archived |
 | Undo restore (`undo_apply.rs`) | may clear event thread/number or remove threads/issues created after the snapshot | prior values and identities are archived; snapshots stay ephemeral |
 | Duplicate reconciliation and undo | moves rating/read events and identity mappings between issues | each move archives the prior owner; existing reconciliation details keep the origin and undo moves it back |
 | Read/rating correction (`issue_service.rs`) | updates the current issue projection | a new `rate`/`issue_unread`/`issue_command` event is appended; the original event is untouched |
