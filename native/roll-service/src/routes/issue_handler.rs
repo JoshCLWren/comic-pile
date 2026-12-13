@@ -13,10 +13,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             patch(issue_handler::read_rate_issue),
         )
         .route("/api/v2/issues/cards", post(issue_handler::issue_cards))
-        .route(
-            "/api/v2/issues/{issue_id}/onSaleDate",
-            patch(issue_on_sale_date::patch_on_sale_date),
-        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -24,10 +20,5 @@ where
     D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
     T: 'static,
 {
-    router
-        .route("/api/v2/issues/cards", post(native_dispatch.clone()))
-        .route(
-            "/api/v2/issues/{issue_id}/onSaleDate",
-            patch(native_dispatch.clone()),
-        )
+    router.route("/api/v2/issues/cards", post(native_dispatch.clone()))
 }

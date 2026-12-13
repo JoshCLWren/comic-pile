@@ -8,11 +8,10 @@ import type { ThreadListItem } from '../types'
 import { issuesApi } from '../services/api-issues'
 
 /**
- * Full-draft regression for #5864 / MQA-QUEUE-008: staging a structural edit in
+ * Full-draft regression for #5864 / MQA-QUEUE-008: staging an issue removal in
  * the Queue page Edit Series dialog must make the close control ask before
  * discarding. The structure preview is deliberately left unresolved to cover
- * the window where the staged edit is not yet a queued mutation. Issue removal
- * was retired in #6742, so a staged reorder is the structural edit covered.
+ * the window where the staged removal is not yet a queued mutation.
  */
 
 vi.mock('../components/PositionSlider', () => ({ default: () => null }))
@@ -24,8 +23,8 @@ vi.mock('../hooks/usePotentialDuplicates', () => ({
 }))
 vi.mock('../services/api-issues', () => ({
   issuesApi: {
-    list: vi.fn(), create: vi.fn(), previewCreate: vi.fn(),
-    previewReorder: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), reorder: vi.fn(),
+    list: vi.fn(), create: vi.fn(), previewCreate: vi.fn(), previewDelete: vi.fn(),
+    previewReorder: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), delete: vi.fn(), reorder: vi.fn(),
   },
 }))
 vi.mock('../services/api-dependencies', async (importOriginal) => {
@@ -38,8 +37,8 @@ vi.mock('../services/api-dependencies', async (importOriginal) => {
 })
 
 const mockedIssuesApiList = vi.mocked(issuesApi.list)
-const mockedPreviewReorder = vi.mocked(issuesApi.previewReorder)
-const mockedReorder = vi.mocked(issuesApi.reorder)
+const mockedPreviewDelete = vi.mocked(issuesApi.previewDelete)
+const mockedDelete = vi.mocked(issuesApi.delete)
 
 // SAFETY: test fixture supplies only the fields QueueModals and IssueToggleList read for this edit draft.
 const EDITING_THREAD = {
@@ -108,27 +107,25 @@ function Harness({ onCloseEdit }: { onCloseEdit: () => void }) {
 beforeEach(() => {
   vi.clearAllMocks()
   mockedIssuesApiList.mockResolvedValue({
-    issues: [
-      { id: 2, thread_id: 99, issue_number: '4', status: 'unread', read_at: null, created_at: 'now' },
-      { id: 3, thread_id: 99, issue_number: '5', status: 'unread', read_at: null, created_at: 'now' },
-    ],
-    total_count: 2, page_size: 100, next_page_token: null,
+    issues: [{ id: 2, thread_id: 99, issue_number: '4', status: 'unread', read_at: null, created_at: 'now' }],
+    total_count: 1, page_size: 100, next_page_token: null,
   })
-  // Leave the preview in flight: the reader staged the reorder but has not
+  // Leave the preview in flight: the reader staged the removal but has not
   // confirmed the projected before/after rows yet.
-  mockedPreviewReorder.mockImplementation(() => new Promise(() => undefined))
-  mockedReorder.mockResolvedValue()
+  mockedPreviewDelete.mockImplementation(() => new Promise(() => undefined))
+  mockedDelete.mockResolvedValue()
 })
 
-describe('Queue Edit Series staged reorder discard (#5864)', () => {
-  it('asks before discarding a draft whose only change is a staged reorder', async () => {
+describe('Queue Edit Series staged removal discard (#5864)', () => {
+  it('asks before discarding a draft whose only change is a staged issue removal', async () => {
     const user = userEvent.setup()
     const close = vi.fn()
     render(<Harness onCloseEdit={close} />)
-    await waitFor(() => expect(screen.getByTestId('issue-pill-2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('issue-delete-2')).toBeInTheDocument())
 
-    await user.click(screen.getByTestId('issue-reorder-toggle'))
-    await user.click(screen.getByTestId('issue-move-down-2'))
+    await user.click(screen.getByTestId('issue-delete-2'))
+    await screen.findByTestId('delete-issue-dialog')
+    await user.click(screen.getByTestId('confirm-delete-issue'))
 
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
     const prompt = await screen.findByRole('dialog', { name: 'Discard changes?' })
@@ -141,27 +138,28 @@ describe('Queue Edit Series staged reorder discard (#5864)', () => {
     expect(close).not.toHaveBeenCalled()
   })
 
-  it('discards only after confirmation and never saves the reorder on close', async () => {
+  it('discards only after confirmation and never deletes the issue on close', async () => {
     const user = userEvent.setup()
     const close = vi.fn()
     render(<Harness onCloseEdit={close} />)
-    await waitFor(() => expect(screen.getByTestId('issue-pill-2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('issue-delete-2')).toBeInTheDocument())
 
-    await user.click(screen.getByTestId('issue-reorder-toggle'))
-    await user.click(screen.getByTestId('issue-move-down-2'))
+    await user.click(screen.getByTestId('issue-delete-2'))
+    await screen.findByTestId('delete-issue-dialog')
+    await user.click(screen.getByTestId('confirm-delete-issue'))
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
 
     const prompt = await screen.findByRole('dialog', { name: 'Discard changes?' })
     await user.click(within(prompt).getByRole('button', { name: 'Discard changes' }))
     expect(close).toHaveBeenCalledTimes(1)
-    expect(mockedReorder).not.toHaveBeenCalled()
+    expect(mockedDelete).not.toHaveBeenCalled()
   })
 
   it('closes an unchanged draft without prompting', async () => {
     const user = userEvent.setup()
     const close = vi.fn()
     render(<Harness onCloseEdit={close} />)
-    await waitFor(() => expect(screen.getByTestId('issue-pill-2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('issue-delete-2')).toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
     expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).not.toBeInTheDocument()

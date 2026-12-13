@@ -7,6 +7,7 @@ import { cast } from '../utils/cast'
 import {
   flattenIssuePages,
   getIssueTotalCount,
+  useDeleteIssue,
   useReorderIssues,
   useThreadDependencies,
   useThreadIssuePages,
@@ -209,6 +210,25 @@ describe('mutations', () => {
     expect(queryClient.getQueryData<Issue[]>(queryKeys.thread.issuePagesAll(10))).toEqual(before)
   })
 
+  it('deletes issue with optimistic filter and rollback', async () => {
+    const a = makeIssue({ id: 60, issue_number: '60' })
+    const b = makeIssue({ id: 61, issue_number: '61' })
+    queryClient.setQueryData<Issue[]>(queryKeys.thread.issuePagesAll(13), [a, b])
+    mockedIssuesApi.delete.mockResolvedValue(undefined)
+
+    const wrapper = createWrapper()
+    const { result } = renderHook(() => useDeleteIssue(13), { wrapper })
+
+    await act(async () => {
+      await result.current.mutateAsync(60)
+    })
+    expect(mockedIssuesApi.delete).toHaveBeenCalledWith(60)
+
+    mockedIssuesApi.delete.mockRejectedValueOnce(new Error('delete fail'))
+    queryClient.setQueryData<Issue[]>(queryKeys.thread.issuePagesAll(13), [a, b])
+    await expect(act(async () => result.current.mutateAsync(60))).rejects.toThrow()
+  })
+
   it('reorders issues with optimistic map and rollback', async () => {
     const a = makeIssue({ id: 70, issue_number: '70' })
     const b = makeIssue({ id: 71, issue_number: '71' })
@@ -262,9 +282,10 @@ describe('disabled and unseeded cache paths', () => {
     expect(mockedIssuesApi.list).not.toHaveBeenCalled()
   })
 
-  it('toggles and reorders with an empty cache and no-op rollback', async () => {
+  it('toggles, deletes, and reorders with an empty cache and no-op rollback', async () => {
     const issue = makeIssue({ id: 90, issue_number: '90', status: 'unread' })
     mockedIssuesApi.markRead.mockResolvedValue(undefined)
+    mockedIssuesApi.delete.mockResolvedValue(undefined)
     mockedIssuesApi.reorder.mockResolvedValue(undefined)
 
     const wrapper = createWrapper()
@@ -280,6 +301,15 @@ describe('disabled and unseeded cache paths', () => {
       act(async () => toggle.current.mutateAsync({ issue, nextStatus: 'read' })),
     ).rejects.toThrow()
     expect(queryClient.getQueryData(queryKeys.thread.issuePagesAll(90))).toBeUndefined()
+
+    const { result: deleter } = renderHook(() => useDeleteIssue(91), { wrapper })
+    await act(async () => {
+      await deleter.current.mutateAsync(901)
+    })
+    expect(mockedIssuesApi.delete).toHaveBeenCalledWith(901)
+
+    mockedIssuesApi.delete.mockRejectedValueOnce(new Error('delete fail'))
+    await expect(act(async () => deleter.current.mutateAsync(901))).rejects.toThrow()
 
     const { result: reorderer } = renderHook(() => useReorderIssues(92), { wrapper })
     await act(async () => {

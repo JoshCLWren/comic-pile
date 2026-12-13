@@ -72,6 +72,7 @@ describe('issuesApi', () => {
     await issuesApi.markUnread(2)
     await issuesApi.move(2, null)
     await issuesApi.reorder(3, [1, 2])
+    await issuesApi.delete(4)
     client.get.mockResolvedValueOnce({ issues: [
       { id: 10, status: 'unread' }, { id: 11, status: 'unread' },
     ], next_page_token: null })
@@ -81,8 +82,7 @@ describe('issuesApi', () => {
     expect(client.delete).toHaveBeenCalledWith('/v2/issues/2/read-markers')
     expect(client.put).toHaveBeenCalledWith('/v2/issues/2/position', { after_issue_id: null })
     expect(client.put).toHaveBeenCalledWith('/v2/threads/3/issue-order', { issue_ids: [1, 2] })
-    expect(client.delete).not.toHaveBeenCalledWith('/v2/issues/4')
-    expect('delete' in issuesApi).toBe(false)
+    expect(client.delete).toHaveBeenCalledWith('/v2/issues/4')
     expect(client.post).toHaveBeenCalledWith('/v2/threads/5/issues', { issue_range: '1-10' })
   })
 })

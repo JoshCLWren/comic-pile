@@ -4,9 +4,13 @@
 //! its orchestration and wire contracts, while [`crate::bug_reports`] keeps the
 //! shared request validation, GitHub client and rate-limit persistence.
 //!
-//! `POST /api/v2/bugReports` is the canonical AIP-133 Create (#5718) used by
-//! the browser and the only bug-report route. #5956 retired the
-//! `/api/bug-reports/` and `/api/v1/bug-reports/` aliases.
+//! * `POST /api/bug-reports/` and `POST /api/v1/bug-reports/` are the retained
+//!   same-path Rust cutover of the retired Python handler (#4852). Their wire
+//!   contract is frozen until authenticated production proof allows retirement.
+//! * `POST /api/v2/bugReports` is the canonical AIP-133 Create (#5718) used by
+//!   the browser. Both surfaces run the same validated submit flow, so
+//!   diagnostic sanitization, ownership checks, rate limiting and the GitHub
+//!   issue body cannot drift.
 //!
 //! The v2 response is an AIP-133 resource: `name` is `bugReports/<issue
 //! number>`, `id` is the stable GitHub issue number, and `issue_url` is
@@ -19,7 +23,7 @@ use crate::{
     auth::AuthenticatedUser,
     bug_reports::{
         github_settings, load_user, parse_request, production_issuer, submit_with_issuer,
-        BugReportCreate, BugReportDiagnostics, BugReportError, DiagnosticError,
+        BugReportCreate, BugReportDiagnostics, BugReportError, BugReportResponse, DiagnosticError,
         DiagnosticPerformance, DiagnosticScreen, DiagnosticScroll, DiagnosticViewport,
         GithubIssuer, GithubSettings, ReportType, SubmitOutcome,
     },
@@ -107,14 +111,53 @@ async fn prepare_submission(
     Ok((request, username, is_admin, github_settings()))
 }
 
+/// Same create flow as the axum handler with an explicitly injected issuer.
+///
+/// Production [`create`] always passes the real HTTPS GitHub issuer. Tests
+/// pass an in-process fake so no network request is ever made while still
+/// exercising parsing, validation, rate limiting and transaction semantics.
+pub(crate) async fn create_with_issuer(
+    state: &Arc<AppState>,
+    user_id: i32,
+    body: Bytes,
+    issuer: &GithubIssuer<'_>,
+) -> Result<Response, BugReportError> {
+    let (request, username, is_admin, settings) = prepare_submission(state, &body, user_id).await?;
+    let outcome = submit_with_issuer(
+        state, user_id, username, is_admin, request, settings, issuer,
+    )
+    .await
+    .map_err(|e| e.sanitized_for(state.environment))?;
+    match outcome {
+        SubmitOutcome::RateLimited(response) => Ok(response),
+        SubmitOutcome::Created(issue_url) => {
+            Ok((StatusCode::CREATED, Json(BugReportResponse { issue_url })).into_response())
+        }
+    }
+}
+
+/// `POST /api/bug-reports/` and `POST /api/v1/bug-reports/`.
+///
+/// Wire parity with the retired Python `create_bug_report`: same method/path,
+/// 201 on success, 422 validation, 503 unconfigured, 429 rate-limit with
+/// headers, 502 GitHub failures. Validation detail arrays are exposed only in
+/// non-production; production returns `{"detail":"Validation failed"}`.
+pub async fn create(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    body: Bytes,
+) -> Result<Response, BugReportError> {
+    let issuer = production_issuer(&state);
+    create_with_issuer(&state, user.id(), body, &issuer).await
+}
+
 /// `POST /api/v2/bugReports` — AIP-133 standard Create for the bug-report
 /// collection (#5718).
 ///
-/// Production [`create_v2`] passes the real HTTPS GitHub issuer. Tests pass an
-/// in-process fake so no network request is ever made while still exercising
-/// parsing, validation, rate limiting and transaction semantics. There is no
-/// trailing slash and no `:submit` custom-method alias.
-pub(crate) async fn create_v2_with_issuer(
+/// Shares the whole write path with the retained same-path handlers; only the
+/// response shape differs. There is no trailing slash and no `:submit`
+/// custom-method alias.
+async fn create_v2_with_issuer(
     state: &Arc<AppState>,
     user_id: i32,
     body: Bytes,
@@ -142,6 +185,44 @@ pub async fn create_v2(
     create_v2_with_issuer(&state, user.id(), body, &issuer).await
 }
 
+/// Documentation-only operation for the mounted unversioned create.
+#[utoipa::path(
+    post,
+    path = "/api/bug-reports/",
+    tag = "bug-reports",
+    request_body = BugReportCreate,
+    responses(
+        (status = 201, description = "GitHub issue created", body = BugReportResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Invalid or blank title/description, or invalid diagnostics"),
+        (status = 429, description = "Non-admin GitHub issue rate limit reached"),
+        (status = 502, description = "GitHub issue creation failed"),
+        (status = 503, description = "GitHub integration not configured")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn create_documentation() {}
+
+/// Documentation-only operation for the mounted versioned create.
+#[utoipa::path(
+    post,
+    path = "/api/v1/bug-reports/",
+    tag = "bug-reports",
+    request_body = BugReportCreate,
+    responses(
+        (status = 201, description = "GitHub issue created", body = BugReportResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Invalid or blank title/description, or invalid diagnostics"),
+        (status = 429, description = "Non-admin GitHub issue rate limit reached"),
+        (status = 502, description = "GitHub issue creation failed"),
+        (status = 503, description = "GitHub integration not configured")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn create_v1_documentation() {}
+
 /// Documentation-only operation for the canonical AIP-133 Create (#5718).
 #[utoipa::path(
     post,
@@ -162,7 +243,28 @@ pub async fn create_v2(
 #[allow(dead_code)]
 pub fn create_v2_documentation() {}
 
-/// OpenAPI document for the canonical v2 bug-report collection.
+/// OpenAPI document for the bug-report same-path surface.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(create_documentation, create_v1_documentation),
+    components(schemas(
+        ReportType,
+        DiagnosticScreen,
+        DiagnosticViewport,
+        DiagnosticScroll,
+        DiagnosticPerformance,
+        DiagnosticError,
+        BugReportDiagnostics,
+        BugReportCreate,
+        BugReportResponse
+    )),
+    modifiers(&BugReportsSecurityAddon)
+)]
+pub struct BugReportsApi;
+
+/// OpenAPI document for the canonical v2 bug-report collection. Kept separate
+/// from [`BugReportsApi`] so the same-path v1/unversioned aliases never leak
+/// into the deployed `/api/v2` contract.
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(create_v2_documentation),
@@ -209,6 +311,22 @@ mod tests {
     use crate::bug_reports::tests::{IssuerProbe, TempGitHubEnv};
     use crate::bug_reports::GithubFuture;
     use std::sync::atomic::Ordering;
+
+    #[test]
+    fn bug_reports_openapi_covers_both_same_paths() {
+        let document = serde_json::to_value(BugReportsApi::openapi()).expect("openapi");
+        let paths = document["paths"].as_object().expect("paths");
+        assert!(paths.contains_key("/api/bug-reports/"));
+        assert!(paths.contains_key("/api/v1/bug-reports/"));
+        for path in ["/api/bug-reports/", "/api/v1/bug-reports/"] {
+            let operation = &document["paths"][path]["post"];
+            assert!(operation["operationId"].is_string());
+            assert!(operation["responses"]["201"].as_object().is_some());
+            assert!(operation["security"].is_array());
+        }
+        assert!(document["components"]["schemas"]["BugReportCreate"].is_object());
+        assert!(document["components"]["schemas"]["BugReportResponse"].is_object());
+    }
 
     #[test]
     fn v2_create_uses_stable_aip_122_resource_name_and_id() {

@@ -40,11 +40,6 @@ export interface RecordedRequest {
   authenticated: boolean
   /** Caller-provided label for the UI action being measured. */
   action: string
-  /**
-   * Request body exactly as it reached the transport. Axios has already
-   * serialized a JSON payload to text here; absent for bodiless requests.
-   */
-  body?: string
 }
 
 /** Response a handler supplies for a recorded request. */
@@ -60,12 +55,8 @@ export interface LedgerResponse {
  * Returning `undefined` means the request is unhandled; it is still recorded
  * and answered with the ledger's default response so a missing stub is visible
  * as an explicit `unhandled()` assertion rather than a silent network call.
- * A handler may return a promise to hold the request in flight until a test
- * settles it.
  */
-export type LedgerHandler = (
-  request: RecordedRequest,
-) => LedgerResponse | undefined | Promise<LedgerResponse | undefined>
+export type LedgerHandler = (request: RecordedRequest) => LedgerResponse | undefined
 
 /** Options for {@link installNetworkLedger}. */
 export interface NetworkLedgerOptions {
@@ -147,9 +138,7 @@ export function canonicalRequest(
 
 function buildResponse(config: InternalAxiosRequestConfig, response: LedgerResponse): AxiosResponse {
   return {
-    // A JSON `null` body is a real answer (an unmapped issue's metadata), so only
-    // an omitted body falls back to an empty object.
-    data: response.data === undefined ? {} : response.data,
+    data: response.data ?? {},
     status: response.status ?? 200,
     statusText: response.status && response.status >= 400 ? 'Error' : 'OK',
     headers: response.headers ?? {},
@@ -197,7 +186,7 @@ export function installNetworkLedger(
   const defaultResponse = options.defaultResponse ?? { status: 200, data: {} }
   let inFlight = 0
 
-  const resolve = (request: RecordedRequest): ReturnType<LedgerHandler> => {
+  const resolve = (request: RecordedRequest): LedgerResponse | undefined => {
     const handler = handlers[`${request.method} ${request.path}`]
     return handler?.(request)
   }
@@ -215,13 +204,12 @@ export function installNetworkLedger(
       sequence,
       authenticated: Boolean(authorization),
       action,
-      body: config.data == null ? undefined : String(config.data),
     }
     requests.push(request)
     inFlight += 1
 
     try {
-      const response = await resolve(request)
+      const response = resolve(request)
       if (!response) {
         const key = `${method} ${path}`
         if (!unhandled.includes(key)) unhandled.push(key)
