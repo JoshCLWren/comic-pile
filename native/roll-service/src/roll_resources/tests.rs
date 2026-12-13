@@ -15,6 +15,9 @@ mod etag_revalidation;
 /// Owner-scoping and cross-reader isolation for the two Roll resources.
 mod reader_scope_tests;
 
+/// Deep Cut ranking through the mounted read and offer (#6790).
+mod deep_cut_http;
+
 /// The credential epoch both fixture tokens carry.
 const STORED_EPOCH: i64 = 1_767_225_600;
 const TEST_SECRET: &str = test_support::TEST_JWT_SECRET;

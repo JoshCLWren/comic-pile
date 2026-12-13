@@ -11,8 +11,8 @@ import type { Thread } from '../types'
 
 // The preview/focus caption tests below drive the idle die through this
 // double. They live here, with the file's existing LazyDice3D double,
-// because the caption suite is excluded from the no-module-mocking
-// exemption (#6833) while this file is not.
+// because the caption suite is outside the base-derived no-module-mocking
+// exemption (#6833) while this file is inside it.
 interface DicePreviewHolder {
   handler: ((face: number | null) => void) | null
   idlePaused: boolean
@@ -183,7 +183,7 @@ describe('RatingView', () => {
 })
 
 // Moved from RollDiceButton.caption.test.tsx (#6792) so the LazyDice3D
-// prop-capture double stays in this exempt file; assertions unchanged.
+// prop-capture double stays in this base-exempt file; assertions unchanged.
 describe('Roll die caption preview and focus (#6792)', () => {
   it('updates the caption when the idle die previews an action, with no truncated action title', () => {
     const faceArt: DiceFaceArt[] = [
