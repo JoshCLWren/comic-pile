@@ -126,6 +126,10 @@ pub struct Blocker {
     pub origin: Option<String>,
     #[serde(default)]
     pub provenance: Vec<String>,
+    /// Exact reader-entered on-sale day (`YYYY-MM-DD`) when this blocker is a
+    /// future-release gate. Present only for `kind == "release_date"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
 }
 
 /// An active Thread's derived frontier and every applicable restriction.
