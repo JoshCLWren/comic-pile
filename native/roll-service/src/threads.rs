@@ -1085,6 +1085,7 @@ struct BlockerGate {
     origin: String,
     list_id: Option<i32>,
     issue_ids: Vec<i32>,
+    release_date: Option<String>,
 }
 
 /// Evaluated reading-order projection for the active queue rows.
@@ -1146,6 +1147,7 @@ impl ReadingProjection {
                         origin: gate.blocker.origin.unwrap_or_default(),
                         list_id: gate.blocker.list_id,
                         issue_ids: gate.described_issue_ids,
+                        release_date: gate.blocker.release_date,
                     })
                     .collect(),
             );
@@ -1176,6 +1178,13 @@ impl ReadingProjection {
         for (thread_id, gates) in &self.gates {
             let mut thread_reasons = Vec::new();
             for gate in gates {
+                if gate.kind == "release_date" {
+                    thread_reasons.push(match gate.release_date.as_deref() {
+                        Some(date) => format!("Not released until {date}."),
+                        None => "Not released yet.".to_string(),
+                    });
+                    continue;
+                }
                 if gate.kind == "reading_cycle" {
                     let names: Vec<String> = gate
                         .issue_ids
