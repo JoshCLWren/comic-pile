@@ -89,6 +89,7 @@ export default function ReadingListSaveBar({
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
+            data-testid="reading-list-discard-button"
             onClick={onDiscard}
             disabled={!dirty || saving}
             className="min-h-11 rounded-xl border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50"
@@ -97,6 +98,7 @@ export default function ReadingListSaveBar({
           </button>
           <button
             type="button"
+            data-testid="reading-list-save-button"
             onClick={onSave}
             disabled={!canSave}
             aria-describedby={statusId}

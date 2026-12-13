@@ -69,11 +69,11 @@ function status(): HTMLElement {
 }
 
 function saveButton(): HTMLElement {
-  return screen.getByRole('button', { name: /^(Save changes|Saving…)$/ })
+  return screen.getByTestId('reading-list-save-button')
 }
 
 function discardButton(): HTMLElement {
-  return screen.getByRole('button', { name: 'Discard changes' })
+  return screen.getByTestId('reading-list-discard-button')
 }
 
 async function loadEditor() {
