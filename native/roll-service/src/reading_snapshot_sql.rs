@@ -161,6 +161,14 @@ roll_filter_issue_tag_hits AS (
     JOIN owned_issues oi ON oi.id = e.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
     WHERE ta.target_type = 'ContinuityPlan'
+),
+-- Deterministic release-day clock: date-only comparison in the documented
+-- release timezone. America/Chicago is the existing default (owner example);
+-- no UTC-midnight unlock. Callers/tests can override as_of_date on the
+-- assembled inputs for deterministic evaluation.
+release_context AS (
+    SELECT to_char((now() AT TIME ZONE 'America/Chicago')::date, 'YYYY-MM-DD') AS as_of_date,
+           'America/Chicago'::text AS timezone
 )"#;
 
 /// The snapshot JSON projection over [`SNAPSHOT_CTES`].
