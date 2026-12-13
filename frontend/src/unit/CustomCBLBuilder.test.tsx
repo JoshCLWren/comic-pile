@@ -99,6 +99,7 @@ describe('CustomCBLBuilder', () => {
     ])
   })
   afterEach(() => {
+    expect(transport.ledger.unhandled()).toEqual([]);
     transport.restore()
   })
   it('navigates 65 strict-list issues in pages, jumps and moves an issue without discarding the others', async () => {

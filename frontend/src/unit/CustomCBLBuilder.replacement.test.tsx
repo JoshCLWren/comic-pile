@@ -118,6 +118,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     ])
   })
   afterEach(() => {
+    expect(transport.ledger.unhandled()).toEqual([]);
     transport.restore()
   })
   it('wires unresolved source material and exact issue identity into the review panel', async () => {
