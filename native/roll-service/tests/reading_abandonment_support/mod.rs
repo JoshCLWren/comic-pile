@@ -387,3 +387,31 @@ pub async fn seed_authority(ctx: &Ctx) -> AuthorityFixture {
         unread_entry_count,
     }
 }
+
+pub struct SmallFixture {
+    pub list_id: i32,
+    pub thread_a: i32,
+    pub thread_b: i32,
+    pub issue_a: i32,
+    pub entry_a: i32,
+    pub entry_b: i32,
+}
+
+/// Minimal two-series strict list for focused contract/concurrency tests.
+pub async fn seed_small(ctx: &Ctx) -> SmallFixture {
+    let thread_a = insert_thread(ctx, ctx.user_id, "Small A", "active", 1).await;
+    let thread_b = insert_thread(ctx, ctx.user_id, "Small B", "active", 2).await;
+    let list_id = insert_list(ctx, ctx.user_id, "Small list", "strict").await;
+    let issue_a = insert_issue(ctx, thread_a, 1, "unread").await;
+    let issue_b = insert_issue(ctx, thread_b, 1, "unread").await;
+    let entry_a = insert_entry(ctx, list_id, issue_a, 1, false, "none").await;
+    let entry_b = insert_entry(ctx, list_id, issue_b, 2, false, "none").await;
+    SmallFixture {
+        list_id,
+        thread_a,
+        thread_b,
+        issue_a,
+        entry_a,
+        entry_b,
+    }
+}
