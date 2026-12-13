@@ -6,6 +6,7 @@ import QueuePage from '../pages/QueuePage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import {
   useCreateThread,
+  useDeleteThread,
   useReactivateThread,
   useUpdateThread,
 } from '../hooks/useThread'
@@ -35,6 +36,7 @@ vi.mock('../hooks/useThread', () => ({
   useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useCreateThread: vi.fn(),
   useUpdateThread: vi.fn(),
+  useDeleteThread: vi.fn(),
   useReactivateThread: vi.fn(),
 }))
 
@@ -109,6 +111,7 @@ const mockedUseCreateThread = vi.mocked(useCreateThread) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseUpdateThread = vi.mocked(useUpdateThread) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseDeleteThread = vi.mocked(useDeleteThread) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseReactivateThread = vi.mocked(useReactivateThread) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
@@ -202,6 +205,7 @@ beforeEach(() => {
     refetch: vi.fn(),
   })
   mockedUseCreateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  mockedUseDeleteThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseReactivateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseMoveToFront.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseMoveToBack.mockReturnValue({ mutate: vi.fn(), isPending: false })

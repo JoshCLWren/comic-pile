@@ -1,25 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ComicIssueCard } from '../components/ComicIssueCard'
-import api from '../services/api'
 import type { IssueCard } from '../services/issueCardsApi'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-// The real mapping action renders here. The card supplies the identity, so it
-// sends no request; the ledger proves that and keeps the test off the network.
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-
-beforeEach(() => {
-  ledger = installNetworkLedger(api)
-})
-
-afterEach(() => {
-  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
-  api.defaults.adapter = originalAdapter
-})
+// The provider number must stay available to mapping/correction; expose it on
+// the stand-in so the reader-facing header regression can prove both sides.
+vi.mock('../components/ComicIssueMappingAction', () => ({
+  default: ({ providerIssueNumber }: { providerIssueNumber?: string | null }) => (
+    <button type="button" data-testid="mapping-action" data-provider-number={providerIssueNumber ?? 'none'}>
+      Map
+    </button>
+  ),
+}))
 
 const baseCard: IssueCard = {
   issue_id: 75,
@@ -86,10 +80,7 @@ describe('reader-facing card rating header provider label (#6193)', () => {
 
   it('keeps the provider number available to mapping and correction while hiding it from the header', () => {
     renderMappedCard({}, true)
-    // The mapping controls still name the provider number for correction.
-    expect(
-      screen.getByRole('button', { name: 'Change ComicVine mapping for issue #46 [CV #18]' }),
-    ).toBeVisible()
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-provider-number', '18')
     expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #83111')
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()
@@ -100,7 +91,7 @@ describe('reader-facing card rating header provider label (#6193)', () => {
       { has_confirmed_identity: false, mapping_state: 'unmapped', comicvine_issue_id: null, provider_issue_number: null },
       true,
     )
-    expect(screen.getByRole('button', { name: 'Map issue #46 to ComicVine' })).toBeVisible()
+    expect(screen.getByTestId('mapping-action')).toBeVisible()
     expect(screen.queryByTestId('comic-issue-provider-identity')).not.toBeInTheDocument()
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()

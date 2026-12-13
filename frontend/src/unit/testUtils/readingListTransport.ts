@@ -33,15 +33,9 @@ export interface ReadingListTransport {
  */
 export function installReadingListTransport(handlers: HandlerMap = {}): ReadingListTransport {
   const original = api.defaults.adapter
-  // The axios request interceptor fetches a CSRF token before unsafe methods;
-  // answer it so a missing test stub is the only unhandled request.
-  const served: HandlerMap = {
-    'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'reading-list-csrf' } }),
-    ...handlers,
-  }
-  const ledger = installNetworkLedger(api, { handlers: served })
+  const ledger = installNetworkLedger(api, { handlers })
   return {
-    handlers: served,
+    handlers,
     ledger,
     calls: key => ledger.requests().filter(request => `${request.method} ${request.path}` === key),
     restore: () => {

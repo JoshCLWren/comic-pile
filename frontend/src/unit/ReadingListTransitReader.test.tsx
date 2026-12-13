@@ -251,28 +251,3 @@ it('#6646 restores transit scroll through the page scroller via the scroll coord
     windowScrollTo.mockRestore()
   }
 })
-
-it('#6735 labels reader transit ranges with the saved total when skipped entries are hidden', async () => {
-  // 130 saved positions, 23 skipped spread through the list. The reader
-  // omits skipped entries from the map input, so saved positions must be
-  // labelled against 130 — never "125–130 of 107".
-  const skippedPositions = new Set(Array.from({ length: 23 }, (_, k) => 4 + k * 5))
-  const entries = Array.from({ length: 130 }, (_, index) => {
-    const position = index + 1
-    return transitEntry(100 + position, position, { skipped: skippedPositions.has(position) })
-  })
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, mode: 'loose', entries })
-  mount()
-
-  expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
-  expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(107)
-  const range = screen.getByTestId('reading-list-transit-range')
-  expect(range).toHaveTextContent('Positions 1–7 of 130')
-  expect(range.textContent).not.toContain('of 107')
-
-  await userEvent.click(screen.getByRole('button', { name: 'Show Series 130 issue 130, position 130, in the bounded transit map' }))
-  expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 125–130 of 130')
-  expect(screen.getByTestId('reading-list-transit-range').textContent).not.toContain('of 107')
-  expect(screen.getByTestId('reading-list-transit-announcer')).toHaveTextContent('Position 130 of 130 selected: Series 130 #130')
-  expect(screen.getByTestId('reading-list-transit-selected')).toHaveTextContent('Position 130 · Series 130 #130')
-})

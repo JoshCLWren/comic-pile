@@ -1,19 +1,18 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCreatorDiscoveries } from '../hooks/useCreatorDiscoveries'
-import api from '../services/api'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
-import type { LedgerResponse } from '../test/network-budget/requestLedger'
+import { creatorDiscoveryApi } from '../services/creatorDiscoveryApi'
 import type { CreatorDiscoveryResponse } from '../types/index'
 
-const DISCOVERIES = 'GET /api/v2/creators/discoveries'
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
-let answer: LedgerResponse
+vi.mock('../services/creatorDiscoveryApi', () => ({
+  creatorDiscoveryApi: {
+    getDiscoveries: vi.fn(),
+  },
+}))
 
-const discoveryReads = () => ledger.requests().filter(request => `${request.method} ${request.path}` === DISCOVERIES)
+const mockedGetDiscoveries = vi.mocked(creatorDiscoveryApi.getDiscoveries)
 
 function makeResponse(): CreatorDiscoveryResponse {
   return {
@@ -47,12 +46,8 @@ function createWrapper() {
 }
 
 beforeEach(() => {
-  answer = { data: makeResponse() }
-  ledger = installNetworkLedger(api, { handlers: { [DISCOVERIES]: () => answer } })
-})
-
-afterEach(() => {
-  api.defaults.adapter = originalAdapter
+  vi.clearAllMocks()
+  mockedGetDiscoveries.mockResolvedValue(makeResponse())
 })
 
 describe('useCreatorDiscoveries', () => {
@@ -62,7 +57,7 @@ describe('useCreatorDiscoveries', () => {
     })
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
-    expect(discoveryReads()).toHaveLength(1)
+    expect(mockedGetDiscoveries).toHaveBeenCalledTimes(1)
     expect(result.current.data?.minimum_reliable_sample).toBe(3)
     expect(result.current.isError).toBe(false)
   })
@@ -73,11 +68,11 @@ describe('useCreatorDiscoveries', () => {
     })
 
     expect(result.current.isPending).toBe(true)
-    expect(discoveryReads()).toHaveLength(0)
+    expect(mockedGetDiscoveries).not.toHaveBeenCalled()
   })
 
   it('surfaces a failed load for the caller to explain', async () => {
-    answer = { status: 500, data: { detail: 'boom' } }
+    mockedGetDiscoveries.mockRejectedValue(new Error('boom'))
     const { result } = renderHook(() => useCreatorDiscoveries(), {
       wrapper: createWrapper(),
     })

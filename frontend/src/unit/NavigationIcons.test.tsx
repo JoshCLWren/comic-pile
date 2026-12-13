@@ -1,30 +1,33 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { AuthProvider } from '../App'
 import Navigation from '../components/Navigation'
-import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../contexts/NavCollapseContext'
-import { ToastProvider } from '../contexts/ToastProvider'
-import api from '../services/api'
-import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import { cast } from '../utils/cast'
 
-const originalAdapter = api.defaults.adapter
-let ledger: NetworkLedger
+vi.mock('../contexts/useToast', () => ({
+  useToast: () => ({ showToast: vi.fn(), removeToast: vi.fn(), toasts: [] }),
+}))
 
-/** A signed-in reader; navigation reads only the auth state and logout. */
-const AUTH_VALUE = cast<AuthContextValue>({
-  authState: {
-    status: 'authenticated',
-    isLoading: false,
-    user: { id: 1, username: 'testuser', email: 'test@test.com' },
+const mockApiGet = vi.fn()
+const mockApiPost = vi.fn()
+const mockSetAccessToken = vi.fn()
+const mockClearAccessToken = vi.fn()
+const mockGetAccessToken = vi.fn(() => 'test-token')
+
+vi.mock('../services/api', () => ({
+  default: {
+    get: (...args: Parameters<typeof mockApiGet>) => mockApiGet(...args),
+    post: (...args: Parameters<typeof mockApiPost>) => mockApiPost(...args),
   },
-  isAuthenticated: true,
-  isLoading: false,
-  user: { id: 1, username: 'testuser', email: 'test@test.com' },
-  logout: vi.fn(),
-})
+  setAccessToken: (...args: Parameters<typeof mockSetAccessToken>) => mockSetAccessToken(...args),
+  clearAccessToken: (...args: Parameters<typeof mockClearAccessToken>) => mockClearAccessToken(...args),
+  getAccessToken: () => mockGetAccessToken(),
+  refreshSession: vi.fn(),
+  isSessionRefreshRejected: () => false,
+}))
 
 beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', {
@@ -38,27 +41,24 @@ beforeEach(() => {
     return cast<MediaQueryList>({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })
   })
   window.dispatchEvent(new Event('resize'))
-  ledger = installNetworkLedger(api)
-})
-
-afterEach(() => {
-  // Rendering the navigation chrome sends nothing.
-  expect(ledger.requests()).toEqual([])
-  api.defaults.adapter = originalAdapter
+  mockApiGet.mockReset()
+  mockApiPost.mockReset()
+  mockSetAccessToken.mockReset()
+  mockClearAccessToken.mockReset()
+  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
+  mockSetAccessToken.mockImplementation(() => undefined)
 })
 
 test('renders recognizable icon primitives in the mobile footer', async () => {
   render(
     <MemoryRouter initialEntries={['/']}>
-      <AuthContext.Provider value={AUTH_VALUE}>
-        <ToastProvider>
-          <BugReportRestoreProvider>
-            <NavCollapseProvider>
-              <Navigation onBugReportSubmit={vi.fn()} />
-            </NavCollapseProvider>
-          </BugReportRestoreProvider>
-        </ToastProvider>
-      </AuthContext.Provider>
+      <AuthProvider>
+        <BugReportRestoreProvider>
+          <NavCollapseProvider>
+            <Navigation onBugReportSubmit={vi.fn()} />
+          </NavCollapseProvider>
+        </BugReportRestoreProvider>
+      </AuthProvider>
     </MemoryRouter>,
   )
 

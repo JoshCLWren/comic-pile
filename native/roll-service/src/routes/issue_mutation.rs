@@ -7,10 +7,11 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    // #6742: destructive issue delete is retired (it erased the issue with its
-    // position in every plan), so `DELETE /api/v2/issues/{issue_id}` is not
-    // registered and the router answers 405 before any writer runs.
     router
+        .route(
+            "/api/v2/issues/{issue_id}",
+            delete(issue_mutation::delete_issue),
+        )
         .route(
             "/api/v2/threads/{thread_id}/issues",
             post(issue_mutation::create_issues).get(issue_read::list_thread_issues),

@@ -127,15 +127,6 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     transport = installReadingListTransport({
       'GET /api/v2/reading-lists': () => ({ data: [listSummary(julixList)] }),
       'GET /api/v2/reading-lists/2': () => ({ data: servedList }),
-      'GET /api/v2/reading-lists/2/reader': () => ({
-        data: {
-          entries: servedList.entries.map((entry) => ({
-            ...entry,
-            availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available',
-            explanation: null,
-          })),
-        },
-      }),
       'GET /api/v2/reading-lists/issue-candidates': () => ({
         data: [{ issue_id: 999001, thread_id: 7777, series_name: 'JLA Classified', issue_number: '1', status: 'unread' }],
       }),
@@ -145,7 +136,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   })
 
   afterEach(() => {
-    const unhandled = transport.ledger.unhandled()
+    const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
     transport.restore()
     expect(unhandled).toEqual([])
   })

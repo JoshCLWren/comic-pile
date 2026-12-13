@@ -22,12 +22,6 @@ interface ReadingListTransitMapProps {
   cardsByIssue: ReadonlyMap<number, IssueCard>
   selectedIssueId: number | null
   onSelectIssue: (issueId: number) => void
-  /**
-   * Saved entries including any the caller omits from `view.entries`
-   * (e.g. skipped entries). Stop positions are saved positions, so the
-   * saved total is the range denominator. Defaults to the visible length.
-   */
-  totalEntryCount?: number
 }
 
 /**
@@ -46,26 +40,22 @@ export function ReadingListTransitMap({
   cardsByIssue,
   selectedIssueId,
   onSelectIssue,
-  totalEntryCount,
 }: ReadingListTransitMapProps) {
   const headingId = useId()
   const [local, setLocal] = useState<TransitViewport>({ full: false, anchor: null })
   const { full, anchor } = viewport ?? local
   const changeViewport = onViewportChange ?? setLocal
   const entries = view.entries ?? []
-  const bounded = buildTransitNeighborhood(entries, selectedIssueId, undefined, anchor, totalEntryCount)
+  const bounded = buildTransitNeighborhood(entries, selectedIssueId, undefined, anchor)
   // The full route reuses the exact same projection with a window that covers
   // the whole saved list, so every position stays reachable without a new view.
   const routeFull = full && bounded.bounded
   const neighborhood = routeFull
-    ? buildTransitNeighborhood(entries, selectedIssueId, Math.max(entries.length, 1), undefined, totalEntryCount)
+    ? buildTransitNeighborhood(entries, selectedIssueId, Math.max(entries.length, 1))
     : bounded
   const modeLabel = view.mode === 'strict' ? 'Strict order' : 'Loose order'
-  // Positions are saved positions, so their denominator is the saved total.
-  // When nothing is omitted the saved and visible totals coincide and the
-  // unbounded label keeps its established wording.
-  const rangeLabel = neighborhood.bounded || neighborhood.savedTotal !== entries.length
-    ? `Positions ${neighborhood.startPosition}–${neighborhood.endPosition} of ${neighborhood.savedTotal}`
+  const rangeLabel = neighborhood.bounded
+    ? `Positions ${neighborhood.startPosition}–${neighborhood.endPosition} of ${neighborhood.total}`
     : `All ${neighborhood.total} positions shown`
 
   if (neighborhood.stops.length === 0) return null

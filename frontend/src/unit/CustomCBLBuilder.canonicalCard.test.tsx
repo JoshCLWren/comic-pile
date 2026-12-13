@@ -40,15 +40,14 @@ beforeEach(() => {
   transport = installReadingListTransport({
     'GET /api/v2/reading-lists': () => ({ data: [listSummary(existingList)] }),
     'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
-    // The builder reads the saved reader projection for position/eligibility (#6737).
-    'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
-    'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
+    'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement snapshot' } }),
   })
 })
 
 afterEach(() => {
-  expect(transport.ledger.unhandled()).toEqual([])
+  const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
   transport.restore()
+  expect(unhandled).toEqual([])
 })
 
 describe('CustomCBLBuilder canonical card coverage (#5905)', () => {

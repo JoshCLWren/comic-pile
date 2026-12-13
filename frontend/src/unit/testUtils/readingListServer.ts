@@ -25,8 +25,6 @@ type Answer<Args extends Array<number | string | object>> = Mock<(...args: Args)
 export interface ReadingListServer {
   list: Answer<[]>
   get: Answer<[listId: number]>
-  /** Saved reader projection; the builder reads position and eligibility from it. */
-  reader: Answer<[listId: number]>
   create: Answer<[body: CustomCBLWrite]>
   update: Answer<[listId: number, body: CustomCBLWrite]>
   delete: Answer<[listId: number]>
@@ -96,7 +94,6 @@ export function installReadingListServer(
   const { listIds = [9], sourceIds = [], planIds = [18] } = options
   const listRoutes = (id: number): HandlerMap => ({
     [`GET /api/v2/reading-lists/${id}`]: () => respond(() => server.get(id)),
-    [`GET /api/v2/reading-lists/${id}/reader`]: () => respond(() => server.reader(id)),
     [`PUT /api/v2/reading-lists/${id}`]: request => respond(() => server.update(id, jsonBody<CustomCBLWrite>(request))),
     [`DELETE /api/v2/reading-lists/${id}`]: () => respond(() => server.delete(id)),
     [`GET /api/v2/reading-lists/${id}/export`]: () => respond(() => server.exportXml(id)),
@@ -135,7 +132,6 @@ export function readingListServer(): ReadingListServer {
   return {
     list: vi.fn(),
     get: vi.fn(),
-    reader: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),

@@ -107,13 +107,6 @@ describe('CustomCBLBuilder replacement flows', () => {
       },
     ])
     server.get.mockResolvedValue(existingList)
-    server.reader.mockResolvedValue({
-      entries: existingList.entries.map((entry) => ({
-        ...entry,
-        availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available',
-        explanation: null,
-      })),
-    })
     server.searchIssues.mockResolvedValue([
       {
         issue_id: 30002,
@@ -125,7 +118,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     ])
   })
   afterEach(() => {
-    const unhandled = transport.ledger.unhandled()
+    const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
     transport.restore()
     expect(unhandled).toEqual([])
   })
