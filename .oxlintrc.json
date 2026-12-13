@@ -60,8 +60,8 @@
   // entries. When this list is empty, delete the whole overrides block.
   // Verified 2026-12-12: a listed file passes lint:anti-slop and an
   // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
-  // Remaining inventory: 718 vi.mock( call sites across 140 files (git grep -l/-o
-  // "vi.mock(" -- frontend/src). 144 entries are listed below; one of them outlived
+  // Remaining inventory: 704 vi.mock( call sites across 136 files (git grep -l/-o
+  // "vi.mock(" -- frontend/src). 140 entries are listed below; one of them outlived
   // the file it exempted, and three are superseded by excludeFiles below.
   "overrides": [
     {
