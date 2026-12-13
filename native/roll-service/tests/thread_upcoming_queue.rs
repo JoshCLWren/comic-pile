@@ -398,6 +398,23 @@ async fn upcoming_badge_and_filter_clear_on_the_next_read_after_release_day() {
             .unwrap()
             .get(0);
         eprintln!("DEBUG as_of {as_of}");
+        for row in conn
+            .query(
+                "SELECT id, title, status, queue_position, user_id FROM threads ORDER BY id",
+                &[],
+            )
+            .await
+            .unwrap()
+        {
+            eprintln!(
+                "DEBUG thread {:?} {:?} {:?} {:?} {:?}",
+                row.get::<_, i32>(0),
+                row.get::<_, String>(1),
+                row.get::<_, String>(2),
+                row.get::<_, i32>(3),
+                row.get::<_, i32>(4)
+            );
+        }
     }
     let (status, before) = call(&ctx, "/api/v2/threads?browse=upcoming").await;
     assert_eq!(status, StatusCode::OK, "{before:?}");
