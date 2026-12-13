@@ -24,7 +24,14 @@ interface PaintRecord {
 
 interface ThemeCase {
   name: string
-  renderConfig: Partial<DiceRenderConfig> | null
+  renderConfig: { global?: Partial<DiceRenderGlobalConfig> } | null
+}
+
+function toFullRenderConfig(
+  renderConfig: ThemeCase['renderConfig'],
+): Partial<DiceRenderConfig> | null {
+  if (!renderConfig) return null
+  return { global: { ...DEFAULT_DICE_RENDER_CONFIG.global, ...renderConfig.global } }
 }
 
 const THEME_CASES: ThemeCase[] = [
@@ -184,7 +191,7 @@ describe('typed special faces on the real dice atlas', () => {
     const art: DiceFaceArt[] = [
       { face: 2, issueId: null, coverUrl: null, action: { kind: 'finish-him' } },
     ]
-    const config = getDiceRenderConfigForSides(sides, renderConfig)
+    const config = getDiceRenderConfigForSides(sides, toFullRenderConfig(renderConfig))
     createComicTextureAtlas(sides, config, art)
     const tile = tileOrigin(2, sides)
 
