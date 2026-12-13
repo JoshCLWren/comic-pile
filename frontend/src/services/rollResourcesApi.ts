@@ -3,12 +3,22 @@ import {
   type DieStateResponse,
   type EligibleIssueIdsResponse,
   type IssueCardsResponse,
+  type RollFace,
+  type RollFaceKind,
+  type RollFacePlan,
   type SwitchPrerequisiteRequest,
   type SwitchPrerequisiteResponse,
 } from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 
-export type { DieStateResponse, EligibleIssueIdsResponse, IssueCardsResponse }
+export type {
+  DieStateResponse,
+  EligibleIssueIdsResponse,
+  IssueCardsResponse,
+  RollFace,
+  RollFaceKind,
+  RollFacePlan,
+}
 export type RollPrerequisiteSwitchRequest = SwitchPrerequisiteRequest['body']
 export type RollPrerequisiteSwitchResponse = SwitchPrerequisiteResponse
 
