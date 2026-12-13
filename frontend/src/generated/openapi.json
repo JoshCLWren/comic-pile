@@ -17273,6 +17273,70 @@
         ],
         "type": "object"
       },
+      "ResumeReadingSeriesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "description": "Exact owned thread whose series reading resumes.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id"
+        ],
+        "type": "object"
+      },
+      "ResumeReadingSeriesResponse": {
+        "properties": {
+          "external_volume_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list_skips_preserved": {
+            "description": "Personal list skips are never undone by resume: a skip recorded before\n(or by) stopping may be an independent earlier intent.",
+            "type": "boolean"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "removed_scopes": {
+            "description": "Exclusion scopes actually removed (`volume` and/or `thread`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "restored_thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "volume_exclusion_retained": {
+            "description": "True when a matching volume row is deliberately retained: either\nseveral confirmed volumes make it unattributable, the row predates\nstop-reading (no originating stop thread recorded, so resume does not\nremove durable exclusions it did not create), or other owned threads\nsharing the sole volume are still excluded by the stop, so dropping\nthe row would silently re-admit their issues. The requested thread is\nstill restored; the shared volume row stays until the last excluded\nsibling resumes.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "thread_id",
+          "removed_scopes",
+          "volume_exclusion_retained",
+          "restored_thread_ids",
+          "list_skips_preserved"
+        ],
+        "type": "object"
+      },
       "RollDieStateResponse": {
         "description": "The reader's current logical die and the approved ladder.",
         "properties": {
@@ -18871,6 +18935,123 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "StopReadingSeriesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "comicvine_volume_id": {
+            "description": "Explicit ComicVine volume identity; must match the thread's sole\nconfirmed volume exactly when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "`auto` (default), `volume`, or `thread`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread_id": {
+            "description": "Exact owned thread whose publishing series stops.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id"
+        ],
+        "type": "object"
+      },
+      "StopReadingSeriesResponse": {
+        "properties": {
+          "abandoned_issue_ids": {
+            "description": "Unread issues abandoned in the affected threads, sorted.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "affected_list_ids": {
+            "description": "Owned lists containing at least one abandoned entry.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "affected_thread_ids": {
+            "description": "Every owned thread inside the effective scope (completed historical\nthreads included for transparency; their status is never changed).",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "already_stopped": {
+            "type": "boolean"
+          },
+          "bypassed_prerequisite_ids": {
+            "description": "Stored authoritative prerequisites leaving an abandoned issue for a\nremaining issue. Rows are preserved; the evaluator bypasses them.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "collection_exclusion_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "excluded_thread_ids": {
+            "description": "Threads moved from active to excluded by this call.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "external_volume_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newly_skipped_entry_count": {
+            "description": "List entries flipped to personally skipped by this call.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "Effective durable scope: `volume` or `thread`.",
+            "type": "string"
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id",
+          "scope",
+          "collection_exclusion_id",
+          "already_stopped",
+          "affected_thread_ids",
+          "excluded_thread_ids",
+          "abandoned_issue_ids",
+          "affected_list_ids",
+          "newly_skipped_entry_count",
+          "bypassed_prerequisite_ids"
+        ],
         "type": "object"
       },
       "StoryArc": {
@@ -29133,6 +29314,116 @@
           }
         ],
         "summary": "Documentation-only operation for the canonical queue-exclusion Create path.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/queue-exclusions:resumeReadingSeries": {
+      "post": {
+        "operationId": "resume_reading_series",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeReadingSeriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeReadingSeriesResponse"
+                }
+              }
+            },
+            "description": "Series resumed for the requested thread only"
+          },
+          "400": {
+            "description": "Invalid thread identity"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Requested thread not found for this reader"
+          },
+          "409": {
+            "description": "Projected reading cycle after resume; nothing was changed"
+          },
+          "422": {
+            "description": "Projected snapshot is invalid; nothing was changed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the resume-reading-series custom method.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/queue-exclusions:stopReadingSeries": {
+      "post": {
+        "operationId": "stop_reading_series",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopReadingSeriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopReadingSeriesResponse"
+                }
+              }
+            },
+            "description": "Series stopped; affected scopes and bypassed prerequisites"
+          },
+          "400": {
+            "description": "Invalid thread, scope, or volume identity"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Requested thread not found for this reader"
+          },
+          "409": {
+            "description": "Ambiguous volume identity or projected reading cycle; nothing was changed"
+          },
+          "422": {
+            "description": "Projected snapshot is invalid; nothing was changed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the stop-reading-series custom method.",
         "tags": [
           "queue-exclusions"
         ],
