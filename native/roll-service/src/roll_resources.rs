@@ -161,6 +161,8 @@ struct DiePayload {
 #[derive(Debug, Deserialize)]
 struct EligiblePayload {
     auth: Option<FoldedAuthRow>,
+    /// Owner resolved by the folded auth; scopes the Deep Cut history read.
+    user_id: Option<i32>,
     snapshot: option_inputs::SnapshotRows,
     die_after: Option<i32>,
 }
@@ -206,6 +208,7 @@ const ELIGIBLE_SELECT: &str = r#"SELECT jsonb_build_object(
         'password_epoch', password_epoch,
         'revoked', revoked
     ) FROM auth),
+    'user_id', (SELECT user_id FROM me),
     'snapshot', (SELECT value FROM snapshot),
     'die_after', (SELECT die_after FROM die_state)
 )::text"#;
@@ -330,11 +333,11 @@ fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
 /// [`crate::roll_pool::offer_frontiers`] does for `POST /api/v2/roll/offer`.
 /// An unacted-on offer remains in the pool when eligible and in range: the
 /// die step and exclusion a later Roll Again records are not previewed here.
-fn select_eligible(
+fn select_pool(
     inputs: option_inputs::OptionInputs,
     die_after: Option<i32>,
     snoozed: &HashSet<i32>,
-) -> Result<RollEligibleIssueIdsResponse, ApiError> {
+) -> Result<EligibleSelection, ApiError> {
     let validated = option_inputs::validated_contained(inputs)?;
     let candidates = validated.eligible_frontiers().map_err(|e| {
         tracing::debug!(
@@ -345,8 +348,6 @@ fn select_eligible(
     })?;
     let die = dice_state::projected_die(die_after);
     let pool = offer_frontiers(&candidates, snoozed, die);
-    let plan = crate::roll_faces::plan::plan_pool(&pool, die);
-    let face_plan = crate::roll_faces::plan::describe(&plan, die);
     // A single reason, derived from the same validated inputs, keeps the
     // empty pool state truthful without re-materializing whole-library
     // diagnostics and without adding database work. It intentionally uses
@@ -360,14 +361,55 @@ fn select_eligible(
     // needed. No second snapshot, evaluator run, or SQL round trip.
     let graph_status =
         crate::reading_graph::ReadingGraphStatus::of(validated.inputs(), Some(&validated));
-    Ok(RollEligibleIssueIdsResponse {
+    Ok(EligibleSelection {
+        die,
+        pool,
+        pool_reason,
+        graph_status,
+    })
+}
+
+/// The bounded pool, before ranked action targets are resolved for it.
+struct EligibleSelection {
+    die: i32,
+    pool: Vec<crate::reading_constraints::EligibleFrontier>,
+    pool_reason: crate::reading_constraints::PoolReason,
+    graph_status: crate::reading_graph::ReadingGraphStatus,
+}
+
+/// Compose the response's face plan from the pool and its Deep Cut target.
+fn eligible_response(
+    selection: EligibleSelection,
+    deep_cut: Option<crate::roll_faces::ActionTarget>,
+) -> RollEligibleIssueIdsResponse {
+    let EligibleSelection {
+        die,
+        pool,
+        pool_reason,
+        graph_status,
+    } = selection;
+    let plan = crate::roll_faces::plan::plan_pool(&pool, die, deep_cut);
+    RollEligibleIssueIdsResponse {
         die,
         issue_ids: pool.iter().map(|item| item.issue_id).collect(),
         thread_ids: pool.iter().map(|item| item.thread_id).collect(),
         pool_reason,
         graph_status,
-        face_plan,
-    })
+        face_plan: crate::roll_faces::plan::describe(&plan, die),
+    }
+}
+
+/// Select the pool without ranked actions (pure graph-health coverage).
+#[cfg(test)]
+fn select_eligible(
+    inputs: option_inputs::OptionInputs,
+    die_after: Option<i32>,
+    snoozed: &HashSet<i32>,
+) -> Result<RollEligibleIssueIdsResponse, ApiError> {
+    Ok(eligible_response(
+        select_pool(inputs, die_after, snoozed)?,
+        None,
+    ))
 }
 
 /// Read the reader's current logical die, the ladder and the last roll.
@@ -392,8 +434,16 @@ pub async fn eligible_issue_ids(
 ) -> Result<Json<RollEligibleIssueIdsResponse>, ApiError> {
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
     let payload = load_eligible_payload(&state, &claims).await?;
+    let user_id = payload.user_id.ok_or_else(invalid_projection)?;
     let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
-    Ok(Json(select_eligible(inputs, payload.die_after, &snoozed)?))
+    let selection = select_pool(inputs, payload.die_after, &snoozed)?;
+    // Deep Cut ranks the same bounded pool the offer will rank (#6790): one
+    // owner-scoped history statement over at most `die` threads, issued only
+    // when the die has a vacancy and two or more comics.
+    let deep_cut =
+        crate::roll_faces::deep_cut::resolve(&state, user_id, &selection.pool, selection.die)
+            .await?;
+    Ok(Json(eligible_response(selection, deep_cut)))
 }
 
 /// Documentation-only operation for the mounted v2 Roll die-state read.
