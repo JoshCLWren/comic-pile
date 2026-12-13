@@ -9,69 +9,18 @@
  *   floating under the cover.
  */
 import { render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
 import type { RatingThread } from '../pages/RollPage/types'
 
-const { getIssueIntelligenceSpy, getIssueIdentitySpy } = vi.hoisted(() => ({
-  getIssueIntelligenceSpy: vi.fn(),
-  getIssueIdentitySpy: vi.fn().mockResolvedValue({
-    has_confirmed_identity: true,
-    comicvine_issue_id: '36956',
-    confirmed_mappings: [],
-    candidate_mappings: [],
-    has_unresolved: false,
-  }),
-}))
-
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    searchSeries: vi.fn().mockResolvedValue({ query: '', results: [], total_available: 0 }),
-    getSeriesIssues: vi.fn().mockResolvedValue({ comicvine_volume_id: 42, series_name: '', issues: [] }),
-    getIssueIntelligence: getIssueIntelligenceSpy,
-    getIssueIdentity: getIssueIdentitySpy,
-    confirmIdentity: vi.fn().mockResolvedValue({}),
-    replaceIdentity: vi.fn().mockResolvedValue({}),
-    refreshMetadata: vi.fn(),
-    applyCorrection: vi.fn(),
-    listCorrections: vi.fn().mockResolvedValue([]),
-    revertCorrection: vi.fn(),
-  },
-}))
-
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn().mockResolvedValue({ tags: [] }),
-      effectiveForIssue: vi.fn().mockResolvedValue({
-        target_type: 'Issue',
-        target_id: 43,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForThread: vi.fn().mockResolvedValue({
-        target_type: 'Thread',
-        target_id: 7,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForPlan: vi.fn().mockResolvedValue({
-        target_type: 'ContinuityPlan',
-        target_id: 0,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-    },
-  }
-})
-
-vi.mock('../pages/RollPage/components/ComicIdentity', () => ({
-  ComicIdentity: () => <div data-testid="comic-identity-stub" />,
-}))
-
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
+
+const INTELLIGENCE = 'GET /api/v2/issues/77/comicvine'
+const IDENTITY = 'GET /api/v2/comicvine/issues/77/identity'
+const EFFECTIVE_TAGS = 'GET /api/v2/tags/effective/issues/77'
+const originalAdapter = api.defaults.adapter
 
 const STORE_DATE = '1993-06-15'
 
@@ -119,13 +68,49 @@ function separatorTexts(progressLine: HTMLElement): string[] {
   )
 }
 
+const CONFIRMED_IDENTITY = {
+  has_confirmed_identity: true,
+  comicvine_issue_id: '36956',
+  confirmed_mappings: [],
+  candidate_mappings: [],
+  has_unresolved: false,
+}
+
+let ledger: NetworkLedger
+let intelligence: ComicVineIssueIntelligence = intelligenceMetadata()
+let identity = CONFIRMED_IDENTITY
+
+/** Serve `metadata` as the issue's ComicVine intelligence. */
+function serveIntelligence(metadata: ComicVineIssueIntelligence) {
+  intelligence = metadata
+}
+
+function intelligenceReads(): number {
+  return ledger.requests().filter((request) => `${request.method} ${request.path}` === INTELLIGENCE).length
+}
+
 describe('Roll header metadata hierarchy (#3011)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    intelligence = intelligenceMetadata()
+    identity = CONFIRMED_IDENTITY
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        [INTELLIGENCE]: () => ({ data: intelligence }),
+        [IDENTITY]: () => ({ data: identity }),
+        [EFFECTIVE_TAGS]: () => ({
+          data: { target_type: 'Issue', target_id: 77, direct_tags: [], effective_tags: [] },
+        }),
+      },
+    })
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('separates only the visible metadata items and glues each separator to its item', async () => {
-    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata())
+    serveIntelligence(intelligenceMetadata())
 
     renderPillar()
 
@@ -153,7 +138,7 @@ describe('Roll header metadata hierarchy (#3011)', () => {
   })
 
   it('does not infer position from read counts when later issues were read first', async () => {
-    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata())
+    serveIntelligence(intelligenceMetadata())
     renderPillar({ ...linkedThread, issue_number: '1', next_issue_number: '1',
       total_issues: 3, issues_remaining: 2 })
     await waitFor(() => expect(screen.getByTestId('comic-progress-line')).toBeInTheDocument())
@@ -163,13 +148,13 @@ describe('Roll header metadata hierarchy (#3011)', () => {
   })
 
   it('drops the issue item and its separator when the running total is unknown', async () => {
-    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata())
+    serveIntelligence(intelligenceMetadata())
 
     renderPillar({ ...linkedThread, total_issues: null })
 
     const progressLine = await screen.findByTestId('comic-progress-line')
     await waitFor(() =>
-      expect(getIssueIntelligenceSpy).toHaveBeenCalled(),
+      expect(intelligenceReads()).toBeGreaterThan(0),
     )
 
     expect(progressLine.textContent).toBe('0% complete\u00a0· 5 left')
@@ -178,7 +163,7 @@ describe('Roll header metadata hierarchy (#3011)', () => {
   })
 
   it('renders the publication date once, never in the header metadata line', async () => {
-    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata())
+    serveIntelligence(intelligenceMetadata())
 
     renderPillar()
 
@@ -187,11 +172,13 @@ describe('Roll header metadata hierarchy (#3011)', () => {
 
     const year = STORE_DATE.slice(0, 4)
     expect(progressLine.textContent).not.toContain(year)
-    expect(document.body.textContent).not.toContain(year)
+    // The real ComicIdentity owns the one publication date on the page.
+    expect(document.body.textContent?.split(year)).toHaveLength(2)
+    expect(screen.getByText('Jun 15, 1993')).toBeInTheDocument()
   })
 
   it('presents the story title as a subtitle of the main issue title', async () => {
-    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata())
+    serveIntelligence(intelligenceMetadata())
 
     renderPillar()
 
@@ -213,19 +200,19 @@ describe('Roll header metadata hierarchy (#3011)', () => {
   })
 
   it('omits the story title when ComicVine has no issue name', async () => {
-    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata({ name: null }))
+    serveIntelligence(intelligenceMetadata({ name: null }))
 
     renderPillar()
 
     await screen.findByTestId('comic-header-title')
     await waitFor(() =>
-      expect(getIssueIntelligenceSpy).toHaveBeenCalled(),
+      expect(intelligenceReads()).toBeGreaterThan(0),
     )
     expect(screen.queryByTestId('comic-story-title')).toBeNull()
   })
 
   it.each([false, true])('preserves authored and alternate numbers but hides the provider number (manual=%s, #6193)', async (manual) => {
-    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata({ issue_number: '101' }))
+    serveIntelligence(intelligenceMetadata({ issue_number: '101' }))
 
     renderPillar({
       ...linkedThread,
@@ -241,14 +228,8 @@ describe('Roll header metadata hierarchy (#3011)', () => {
   })
 
   it.each([false, true])('keeps the displayed issue and mapped ComicVine identity without Provider #18 (manual=%s, #6193)', async (manual) => {
-    getIssueIdentitySpy.mockResolvedValue({
-      has_confirmed_identity: true,
-      comicvine_issue_id: '83111',
-      confirmed_mappings: [],
-      candidate_mappings: [],
-      has_unresolved: false,
-    })
-    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata({
+    identity = { ...CONFIRMED_IDENTITY, comicvine_issue_id: '83111' }
+    serveIntelligence(intelligenceMetadata({
       comicvine_issue_id: '83111',
       series_name: 'Generation X',
       issue_number: '18',
