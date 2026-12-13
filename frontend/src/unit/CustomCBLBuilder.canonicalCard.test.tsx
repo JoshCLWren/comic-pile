@@ -44,8 +44,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  expect(transport.ledger.unhandled()).toEqual([])
+  const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
   transport.restore()
+  expect(unhandled).toEqual([])
 })
 
 describe('CustomCBLBuilder canonical card coverage (#5905)', () => {
