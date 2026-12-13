@@ -2,6 +2,11 @@ import { useState, type KeyboardEvent, type RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
+import {
+  diceSpecialFaceAriaLabel,
+  diceSpecialFaceLabel,
+  diceSpecialFaceTargetLabel,
+} from '../../../components/diceSpecialFaces'
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
 import { resolveHeroCameraDistance } from '../rollStageLayout'
 
@@ -57,6 +62,7 @@ export function RollDiceButton({
   const [hovered, setHovered] = useState(false)
   const displaySides = isDiceSide(sides) ? sides : 6
   const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
+  const focusedAction = focused?.state === 'action' ? focused.action ?? null : null
   const isCoin = displaySides === 2
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
@@ -66,7 +72,13 @@ export function RollDiceButton({
     Math.min((presentationFace ?? value) || 1, displaySides),
   )
   const focusedLabel = focused ? focused.identityLabel ?? `Face ${focused.face}` : null
-  const { title: focusedTitle, issue: focusedIssue } = splitIdentity(focusedLabel ?? '')
+  const { title: focusedTitle, issue: focusedIssue } = focusedAction
+    ? { title: diceSpecialFaceLabel(focusedAction), issue: null }
+    : splitIdentity(focusedLabel ?? '')
+  const focusedActionTarget = focusedAction ? diceSpecialFaceTargetLabel(focusedAction) : null
+  const accessibleLabel = focusedAction
+    ? `${label}. ${diceSpecialFaceAriaLabel(focusedAction)}`
+    : label
 
   // Native buttons already synthesize a click for Enter/Space. Handling the
   // keys explicitly and preventing the default keeps one activation per press
@@ -88,7 +100,7 @@ export function RollDiceButton({
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
         onPointerLeave={() => setHovered(false)}
         disabled={disabled || isRolling}
-        aria-label={label}
+        aria-label={accessibleLabel}
         aria-busy={isRolling}
         title={tooltip}
         data-roll-primary-action="roll"
@@ -112,11 +124,16 @@ export function RollDiceButton({
           />
         </span>
       </button>
-      <div className="roll-dice-caption" data-testid="roll-dice-caption">
+      <div
+        className="roll-dice-caption"
+        data-testid="roll-dice-caption"
+        data-face-kind={focusedAction ? 'action' : focused ? 'comic' : undefined}
+        data-action-kind={focusedAction?.kind}
+      >
         {focused && !isRolling && (
           <>
             <span className="roll-dice-caption-meta">Face {focused.face} of {displaySides}</span>
-            <span className="roll-dice-caption-title">
+            <span className="roll-dice-caption-title" data-face-kind={focusedAction ? 'action' : 'comic'}>
               <span className="roll-dice-caption-title-text">{focusedTitle}</span>
               {focusedIssue && (
                 <>
@@ -125,6 +142,9 @@ export function RollDiceButton({
                 </>
               )}
             </span>
+            {focusedActionTarget && (
+              <span className="roll-dice-caption-action-target">{focusedActionTarget}</span>
+            )}
           </>
         )}
         <span className="roll-dice-hint">{isRolling ? 'Rolling…' : hint}</span>

@@ -157,6 +157,24 @@
   white-space: nowrap;
 }
 
+.roll-dice-caption-title[data-face-kind='action'] .roll-dice-caption-title-text {
+  /* Action names are short; never ellipsize them on a narrow screen. */
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.roll-dice-caption-action-target {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(11px, 1.3vw, 14px);
+  font-weight: 600;
+  color: var(--theme-text-muted);
+}
+
 .roll-die-hero .dice-art-layer img {
   object-position: center top;
 }
