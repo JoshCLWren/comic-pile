@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FunnelIcon } from '@heroicons/react/24/outline'
+import { useDebounce } from '../../../hooks/useDebounce'
 import { useTags } from '../../../hooks/useTags'
 import {
   draftFromSavedFilters,
@@ -9,6 +10,9 @@ import {
   type RollTagFilterDraft,
 } from '../../../hooks/useRollTagFilters'
 import type { RollTagIncludeMode } from '../../../services/api-roll'
+import type { Tag } from '../../../services/api-tags'
+import { isPhysicalTag } from '../rollReadingFormat'
+import { RollReadingFormatControl } from './RollReadingFormatControl'
 
 type TagRole = 'off' | 'include' | 'exclude'
 
@@ -26,6 +30,35 @@ function withRole(draft: RollTagFilterDraft, tagId: number, role: TagRole): Roll
   if (role === 'include') includeTagIds.push(tagId)
   if (role === 'exclude') excludeTagIds.push(tagId)
   return { ...draft, includeTagIds, excludeTagIds }
+}
+
+const PHYSICAL_SEARCH = 'physical'
+
+function TagRoleRow({ tagId, name, draft, onChange }: {
+  tagId: number
+  name: string
+  draft: RollTagFilterDraft
+  onChange: (next: RollTagFilterDraft) => void
+}) {
+  const role = roleOf(draft, tagId)
+  return (
+    <li className="flex flex-wrap items-center gap-2">
+      <span className="min-w-0 flex-1 truncate text-sm text-[var(--theme-text-primary)]">{name}</span>
+      <div role="group" aria-label={`${name} filter`} className="flex gap-1">
+        {(['off', 'include', 'exclude'] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={role === option}
+            onClick={() => onChange(withRole(draft, tagId, option))}
+            className={segmentClass(role === option)}
+          >
+            {ROLE_LABELS[option]}
+          </button>
+        ))}
+      </div>
+    </li>
+  )
 }
 
 const chipClass =
@@ -61,7 +94,17 @@ export function RollTagFiltersClearButton() {
 export function RollTagFiltersBar() {
   const { saved, isLoading, loadError, save, clear, isSaving, saveError } = useRollTagFilters()
   const [draft, setDraft] = useState<RollTagFilterDraft | null>(null)
-  const tags = useTags(undefined, draft !== null)
+  const [search, setSearch] = useState('')
+  const query = useDebounce(search.trim(), 250)
+  const editing = draft !== null
+  const catalog = useTags(undefined, editing)
+  const results = useTags(query, editing && query !== '')
+  // The reader's own `physical` tag: from the saved filters when it is there,
+  // otherwise one bounded name search (#6776). It is never hardcoded.
+  const savedTags = [...(saved?.include_tags ?? []), ...(saved?.exclude_tags ?? [])]
+  const savedPhysical = savedTags.find(isPhysicalTag)
+  const physicalLookup = useTags(PHYSICAL_SEARCH, !isLoading && !loadError && savedPhysical === undefined)
+  const physicalTag = savedPhysical ?? physicalLookup.data?.tags?.find(isPhysicalTag)
 
   if (isLoading) return null
   if (loadError) {
@@ -76,11 +119,35 @@ export function RollTagFiltersBar() {
   const includeMode = parseRollTagIncludeMode(saved?.include_mode ?? 'any')
   const unchanged = draft === null || draftMatchesSaved(draft, saved)
 
+  const names = new Map<number, string>()
+  for (const tag of [...(catalog.data?.tags ?? []), ...(results.data?.tags ?? []), ...savedTags]) {
+    names.set(tag.id, tag.name)
+  }
+  const nameOf = (tagId: number) => names.get(tagId) ?? `Tag ${tagId}`
+  const selectedIds = draft ? [...draft.includeTagIds, ...draft.excludeTagIds] : []
+  const selected = [...selectedIds].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+  const listed: Tag[] = (query !== '' ? results.data?.tags : catalog.data?.tags) ?? []
+  const unselected = listed.filter((tag) => !selectedIds.includes(tag.id))
+  const listLoading = query !== '' ? results.isLoading : catalog.isLoading
+
+  const applyFormat = (next: RollTagFilterDraft) => {
+    if (draft !== null) {
+      setDraft(next)
+      return
+    }
+    void save(next).catch(() => undefined)
+  }
+
+  const closeEditor = () => {
+    setDraft(null)
+    setSearch('')
+  }
+
   const handleSave = async () => {
     if (!draft) return
     try {
       await save(draft)
-      setDraft(null)
+      closeEditor()
     } catch {
       // saveError renders below; the draft stays open for another attempt.
     }
@@ -133,6 +200,21 @@ export function RollTagFiltersBar() {
         </div>
       </div>
 
+      {physicalTag && (
+        <RollReadingFormatControl
+          physicalId={physicalTag.id}
+          filters={draft ?? draftFromSavedFilters(saved)}
+          editorOpen={draft !== null}
+          disabled={isSaving}
+          onChange={applyFormat}
+        />
+      )}
+      {draft === null && saveError && (
+        <p role="alert" className="text-xs font-semibold text-[var(--theme-error)]">
+          Tag filters were not saved.
+        </p>
+      )}
+
       {draft !== null && (
         <div className="surface-panel space-y-3 rounded-xl border border-[var(--theme-border)] p-3" data-testid="roll-tag-filters-editor">
           <fieldset className="flex flex-wrap items-center gap-2">
@@ -149,33 +231,34 @@ export function RollTagFiltersBar() {
               </button>
             ))}
           </fieldset>
-          {tags.isLoading ? (
+          <label className="block text-xs font-semibold text-[var(--theme-text-muted)]">
+            Search tags
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Find a tag, like physical"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-base text-[var(--theme-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] md:text-sm"
+            />
+          </label>
+          {selected.length > 0 && (
+            <ul className="space-y-2" aria-label="Selected tags">
+              {selected.map((tagId) => (
+                <TagRoleRow key={tagId} tagId={tagId} name={nameOf(tagId)} draft={draft} onChange={setDraft} />
+              ))}
+            </ul>
+          )}
+          {listLoading ? (
             <p className="text-xs text-[var(--theme-text-muted)]">Loading tags…</p>
-          ) : (tags.data?.tags.length ?? 0) === 0 ? (
-            <p className="text-xs text-[var(--theme-text-muted)]">You have no tags yet.</p>
+          ) : unselected.length === 0 ? (
+            <p className="text-xs text-[var(--theme-text-muted)]">
+              {query !== '' ? `No other tags match "${query}".` : selected.length > 0 ? 'No other tags.' : 'You have no tags yet.'}
+            </p>
           ) : (
             <ul className="max-h-64 space-y-2 overflow-y-auto" aria-label="Tags">
-              {tags.data?.tags.map((tag) => {
-                const role = roleOf(draft, tag.id)
-                return (
-                  <li key={tag.id} className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-sm text-[var(--theme-text-primary)]">{tag.name}</span>
-                    <div role="group" aria-label={`${tag.name} filter`} className="flex gap-1">
-                      {(['off', 'include', 'exclude'] as const).map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          aria-pressed={role === option}
-                          onClick={() => setDraft(withRole(draft, tag.id, option))}
-                          className={segmentClass(role === option)}
-                        >
-                          {ROLE_LABELS[option]}
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                )
-              })}
+              {unselected.map((tag) => (
+                <TagRoleRow key={tag.id} tagId={tag.id} name={tag.name} draft={draft} onChange={setDraft} />
+              ))}
             </ul>
           )}
           {saveError && (
@@ -194,7 +277,7 @@ export function RollTagFiltersBar() {
             </button>
             <button
               type="button"
-              onClick={() => setDraft(null)}
+              onClick={closeEditor}
               disabled={isSaving}
               className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
             >
