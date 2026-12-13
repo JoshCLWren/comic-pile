@@ -267,3 +267,224 @@ async fn strict_and_loose_lists_project_different_blockers_for_the_same_membersh
         "{loose_entries:?}"
     );
 }
+
+/// Ported from the retired Plan-era preservation test (#3678): the canonical
+/// List half only. Reading the List reader/detail projections must never
+/// mutate progress, ratings history, exclusions, source links, or the
+/// list-owned release subscription.
+#[tokio::test]
+async fn canonical_list_reads_preserve_progress_ratings_history_and_subscriptions() {
+    let (state, _db) = database().await;
+    let (token, csrf, owner) = register(&state, "cpi-preservation").await;
+    let (thread, issues) = seed_series(&state, owner, "JSA", 1, &["1", "2"]).await;
+    let list = seed_list(
+        &state,
+        owner,
+        "JSA",
+        "loose",
+        &[(issues[0], "none"), (issues[1], "hold")],
+    )
+    .await;
+
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+          VALUES (425511, 'JoshCLWren/CBL-ReadingLists', '4255-revision', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+          VALUES (425512, 425511, 'DC/JSA/JSA.cbl', 'JSA', 2, '4255-content-hash',
+                  '4255-revision', TRUE, NOW(), NOW());
+        INSERT INTO custom_cbl_source_links
+          (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
+           source_content_hash, created_at, updated_at)
+          VALUES ({owner}, 425512, {list}, '4255-revision', '4255-content-hash', NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+          VALUES (425513, 'comicvine', 'series', '4255-volume', '{}'::json, NOW(), NOW());
+        INSERT INTO reading_plan_release_sources
+          (id, plan_id, thread_id, external_identity_id, enabled, last_synced_at,
+           custom_cbl_list_id, created_at, updated_at)
+          VALUES (4255003, NULL, {thread}, 425513, FALSE, '2026-11-27T00:00:00Z',
+                  {list}, NOW(), NOW());
+        INSERT INTO collection_exclusions (id, user_id, provider, external_volume_id, created_at)
+          VALUES (425514, {owner}, 'comicvine', 'excluded-volume', NOW());
+        INSERT INTO events (id, type, user_id, issue_id, rating, issues_read, timestamp)
+          VALUES (425515, 'rate', {owner}, {issue0}, 4, 1, NOW());
+        "#,
+        list = list,
+        owner = owner,
+        thread = thread,
+        issue0 = issues[0]
+    ))
+    .await
+    .unwrap();
+    conn.execute(
+        "UPDATE issues SET status='read', read_at=NOW() WHERE id=$1",
+        &[&issues[0]],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    async fn snapshot(state: &Arc<AppState>, owner: i32, list: i32) -> Value {
+        let conn = state.pool.get().await.unwrap();
+        let issues = conn
+            .query(
+                "SELECT i.id, i.status, i.read_at::text, i.position FROM issues i
+                 JOIN threads t ON t.id=i.thread_id WHERE t.user_id=$1 ORDER BY i.id",
+                &[&owner],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| {
+                json!([
+                    row.get::<_, i32>(0),
+                    row.get::<_, String>(1),
+                    row.get::<_, Option<String>>(2),
+                    row.get::<_, i32>(3)
+                ])
+            })
+            .collect::<Vec<_>>();
+        let events = conn
+            .query(
+                "SELECT id, type, user_id, issue_id, rating, issues_read
+                 FROM events WHERE user_id=$1 ORDER BY id",
+                &[&owner],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| {
+                json!([
+                    row.get::<_, i32>(0),
+                    row.get::<_, String>(1),
+                    row.get::<_, i32>(2),
+                    row.get::<_, i32>(3),
+                    row.get::<_, Option<f64>>(4),
+                    row.get::<_, Option<i32>>(5)
+                ])
+            })
+            .collect::<Vec<_>>();
+        let exclusions = conn
+            .query(
+                "SELECT id, user_id, provider, external_volume_id FROM collection_exclusions
+                 WHERE user_id=$1 ORDER BY id",
+                &[&owner],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| {
+                json!([
+                    row.get::<_, i32>(0),
+                    row.get::<_, i32>(1),
+                    row.get::<_, String>(2),
+                    row.get::<_, String>(3)
+                ])
+            })
+            .collect::<Vec<_>>();
+        let source_links = conn
+            .query(
+                "SELECT user_id, cbl_source_list_id, custom_cbl_list_id,
+                        source_revision_sha, source_content_hash, list_version
+                 FROM custom_cbl_source_links ORDER BY id",
+                &[],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| {
+                json!([
+                    row.get::<_, i32>(0),
+                    row.get::<_, i32>(1),
+                    row.get::<_, i32>(2),
+                    row.get::<_, String>(3),
+                    row.get::<_, String>(4),
+                    row.get::<_, i32>(5)
+                ])
+            })
+            .collect::<Vec<_>>();
+        let subscription = conn
+            .query(
+                "SELECT enabled, last_synced_at::text, custom_cbl_list_id
+                 FROM reading_plan_release_sources WHERE custom_cbl_list_id=$1 ORDER BY id",
+                &[&list],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| {
+                json!([
+                    row.get::<_, bool>(0),
+                    row.get::<_, Option<String>>(1),
+                    row.get::<_, Option<i32>>(2)
+                ])
+            })
+            .collect::<Vec<_>>();
+        json!({
+            "issues": issues,
+            "events": events,
+            "exclusions": exclusions,
+            "source_links": source_links,
+            "subscription": subscription,
+        })
+    }
+
+    let before = snapshot(&state, owner, list).await;
+    let (status, list_reader) = get(
+        &state,
+        &token,
+        &csrf,
+        &format!("/api/v2/reading-lists/{list}/reader"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{list_reader}");
+    let (status, list_detail) = get(
+        &state,
+        &token,
+        &csrf,
+        &format!("/api/v2/reading-lists/{list}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{list_detail}");
+    assert_eq!(
+        snapshot(&state, owner, list).await,
+        before,
+        "canonical read projections must never mutate reader-owned data"
+    );
+
+    let conn = state.pool.get().await.unwrap();
+    let links: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM custom_cbl_source_links
+             WHERE custom_cbl_list_id=$1 AND source_revision_sha='4255-revision'
+               AND source_content_hash='4255-content-hash'",
+            &[&list],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(links, 1, "CBL source provenance survives canonical reads");
+    let events: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM events WHERE id=425515 AND rating=4",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(events, 1, "rating history survives canonical reads");
+    let subscription: Option<bool> = conn
+        .query_opt(
+            "SELECT enabled FROM reading_plan_release_sources
+             WHERE custom_cbl_list_id=$1 ORDER BY id LIMIT 1",
+            &[&list],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0));
+    assert_eq!(subscription, Some(false), "subscription state is preserved");
+}

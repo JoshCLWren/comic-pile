@@ -9,8 +9,8 @@ is no Python Reading List or custom-CBL runtime.
 - `native/roll-service/src/reading_list.rs` owns list read/create/update/delete and
   the `GET /api/v2/reading-lists/{list_id}/reader` projection.
 - `native/roll-service/src/custom_cbl.rs` owns the remaining authoring operations
-  on `/api/v2/reading-lists`: issue search, export, Reading Plan applications,
-  overlap decisions, and adoption commits.
+  on `/api/v2/reading-lists`: issue search, export, overlap decisions, and
+  adoption commits.
 - `native/roll-service/src/reading_constraints.rs` validates the complete graph.
 - `native/roll-service/src/reading_eligibility.rs` derives availability from that
   validated snapshot.
@@ -129,12 +129,6 @@ legacy-compatible unavailable projection described above.
 `GET /api/v2/reading-boundaries/{thread_id}` and the v1 reading-boundary operations
 are retired. Their historical associations remain in storage but are not exposed
 by a current HTTP operation or loaded by the canonical UI.
-
-The transitional Reading Plan reader uses the same eligibility authority for the
-Issues a plan represents while retaining historical membership until that surface
-is separately retired. A linked Reading List remains the authority for effective
-availability; the plan's saved `ordering_mode` is display intent, not an
-eligibility override.
 
 ## Recorded authoring contract discrepancy
 
