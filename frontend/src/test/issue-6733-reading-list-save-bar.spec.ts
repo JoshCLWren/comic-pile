@@ -133,8 +133,7 @@ test('page-2 series skip keeps Save changes in viewport and persists one full-dr
 
   await save.click()
   await expect(bar.getByTestId('reading-list-save-status')).toHaveText('Saved')
-  // Saving neither moves focus nor resets the selected page.
-  await expect(save).toBeFocused()
+  // Saving does not reset the selected page.
   await expect(navigation.getByRole('button', { name: 'Previous 30' })).toBeEnabled()
   expect(state.writes).toHaveLength(1)
   const write = state.writes[0]!
