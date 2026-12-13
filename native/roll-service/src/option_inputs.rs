@@ -66,6 +66,11 @@ pub struct OptionInputs {
     /// issue_id -> effective tag ids that intersect the active filter's tag set.
     #[serde(skip_serializing)]
     pub(crate) roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>>,
+    /// Local release day (`America/Chicago` by documented policy) used by the
+    /// canonical evaluator to gate future on-sale issues. Deterministic tests
+    /// set this explicitly.
+    #[serde(skip_serializing)]
+    pub as_of_date: Option<chrono::NaiveDate>,
 }
 impl OptionInputs {
     /// Refuse incomplete constraints before an evaluator can use this snapshot.
@@ -374,6 +379,7 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
                 position: i.position,
                 status: i.status.clone(),
                 issue_number: i.issue_number.clone(),
+                on_sale_date: i.on_sale_date.clone(),
             })
             .collect(),
         stored: snapshot
