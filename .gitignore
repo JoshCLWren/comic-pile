@@ -244,14 +244,17 @@ docs/typing/mypy-inventory.json
 /.docker-test-ingress.conf
 
 # Generated API artifacts are build outputs, never committed (owner rule
-# 2026-11-29: parallel PRs must not share generated files). Produced by
-# `node scripts/generate_api_artifacts.mjs` (frontend pnpm pre-hooks run it).
+# 2026-11-29: parallel PRs must not share generated files), with one narrow
+# exception (#6751): the canonical OpenAPI snapshot
+# frontend/src/generated/openapi.json is tracked so frontend builds never need
+# Rust. Regenerate it with `pnpm run generate:api-contract` (needs cargo);
+# never hand-merge it. The frontend pnpm pre-hooks render openapi.ts and
+# nativeV2Client.ts from it with Node only.
 /native/contracts/v2-runtime.openapi.json
 /native/contracts/same-path-runtime.openapi.json
 /native/contracts/threads-v2.openapi.json
-# `frontend/src/generated/` (no trailing slash) also covers a symlink, which
-# a trailing-slash rule does not ignore.
-/frontend/src/generated
+/frontend/src/generated/*
+!/frontend/src/generated/openapi.json
 
 # Derived in memory by scripts/generate_live_route_census.mjs; never committed.
 /docs/api/v1-retirement-allowlist.json

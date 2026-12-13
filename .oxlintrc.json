@@ -184,7 +184,6 @@
         "frontend/src/unit/ThreadDetailView.scale.test.tsx",
         "frontend/src/unit/ThreadDetailView.test.tsx",
         "frontend/src/unit/YourContextPillar.test.tsx",
-        "frontend/src/unit/auth-bootstrap-retry-budget.test.tsx",
         "frontend/src/unit/auth-provider-recovery.test.tsx",
         "frontend/src/unit/breadcrumbs.threadDetail.test.tsx",
         "frontend/src/unit/creatorViewsDeslopify.test.tsx",
