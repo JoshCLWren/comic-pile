@@ -83,11 +83,19 @@ describe('useReleaseSources', () => {
 
 describe('useEnableReleaseSource', () => {
   it('mutates with correct parameters', async () => {
+    const adapter = api.defaults.adapter
+    if (typeof adapter !== 'function') throw new Error('Expected the network ledger adapter')
+    const bodies: unknown[] = []
+    api.defaults.adapter = config => {
+      if (config.method === 'patch') bodies.push(config.data)
+      return adapter(config)
+    }
     const { result } = renderHook(() => useEnableReleaseSource(), { wrapper: createWrapper() })
     result.current.mutate({ sourceId: 901, enabled: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     // The app client fetches a CSRF token before its first write; only the PATCH is asserted.
     expect(sent().filter(key => key === UPDATE)).toEqual([UPDATE])
+    expect(bodies).toEqual([JSON.stringify({ enabled: false })])
     expect(result.current.data).toEqual({ ...sampleSources[0], enabled: false })
   })
 
