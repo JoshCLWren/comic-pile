@@ -48,11 +48,9 @@ export async function createSeriesIssues({
     return
   }
 
-  const created = await issuesApi.create(
-    threadId,
-    range,
-    date ? { on_sale_date: date } : undefined,
-  )
+  const created = date
+    ? await issuesApi.create(threadId, range, { on_sale_date: date })
+    : await issuesApi.create(threadId, range)
   const lastRead = Math.max(0, Math.min(lastIssueRead, created.issues.length))
   if (lastRead > 0 && created.issues.length > 0) {
     await issuesApi.bulkMarkRead(created.issues.slice(0, lastRead).map((issue) => issue.id))
