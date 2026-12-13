@@ -45,4 +45,9 @@ describe('generated OpenAPI client surface', () => {
       expect(paths).toContain(path)
     }
   })
+
+  it('does not publish the retired Roll bootstrap or session initialization (#4299)', () => {
+    expect(Object.keys(schema.paths)).not.toContain('/api/v2/roll/bootstrap')
+    expect(schema.paths['/api/v2/readingSessions']).not.toHaveProperty('post')
+  })
 })
