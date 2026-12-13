@@ -386,15 +386,21 @@ async fn upsert_external_issue_identity(
         .map_err(db::query_error)?;
     if let Some(existing) = row {
         let id: i32 = existing.get(0);
-        // Preserve existing metadata on retry when present; update URL if newly provided.
-        if let Some(url) = external_url {
-            tx.execute(
-                "UPDATE external_identities SET external_url = COALESCE($1, external_url), updated_at = NOW() WHERE id = $2",
-                &[&url, &id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
+        // Merge the fresh roster metadata into the stored identity instead of
+        // freezing the first observation (#6660): a provider postponement
+        // (`store_date` moving later) must reach the eligibility snapshot,
+        // while deep-hydration fields the roster patch does not carry
+        // (`raw_provider_payload`, credits, artwork) survive the `||` merge.
+        // Keys the roster row omits stay as stored, so an idempotent retry
+        // never erases a known date.
+        tx.execute(
+            "UPDATE external_identities SET external_url = COALESCE($1, external_url), \
+             metadata_json = COALESCE(metadata_json::jsonb, '{}'::jsonb) || $2::jsonb, \
+             updated_at = NOW() WHERE id = $3",
+            &[&external_url, &metadata, &id],
+        )
+        .await
+        .map_err(db::query_error)?;
         return Ok(id);
     }
     let created = tx

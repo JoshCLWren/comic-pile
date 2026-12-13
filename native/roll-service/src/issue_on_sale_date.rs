@@ -18,6 +18,12 @@
 //! foreign issue is a 404 and nothing changes. The write touches only the date
 //! column; position, status, history, ratings, memberships and mappings are
 //! left exactly as they were.
+//!
+//! Eligibility never reads this column alone (#6660): the snapshot loaders
+//! resolve [`effective_on_sale_date`] — the reader date above, or else the
+//! confirmed ComicVine exact-issue `store_date` — so a provider date gates
+//! Roll only until the reader corrects or clears it, and clearing restores
+//! the provider date without any backfill write.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -90,6 +96,26 @@ pub fn for_new_issues(raw: Option<&str>, requested: usize) -> Result<Option<Naiv
         ));
     }
     Ok(Some(date))
+}
+
+/// Resolve the effective on-sale day a reader's Roll eligibility sees (#6660).
+///
+/// An explicit reader-entered date (stored on the issue row) always wins over
+/// a conflicting provider date, until it is cleared — clearing stores `None`
+/// here, so the confirmed provider date applies again with no further write.
+/// The provider candidate is ComicVine's exact-issue `store_date` from a
+/// confirmed issue mapping only; it counts solely when it is one exact
+/// `YYYY-MM-DD` calendar day. Missing, partial (`2026-12`), non-exact
+/// (`2026-1-5`, timestamps) or impossible (`2026-02-30`) provider values are
+/// unknown and preserve legacy eligibility — `cover_date` is never consulted
+/// because callers pass only the confirmed `store_date` value.
+pub fn effective_on_sale_date(reader: Option<&str>, provider: Option<&str>) -> Option<String> {
+    if let Some(reader) = reader {
+        return Some(reader.to_string());
+    }
+    provider
+        .and_then(|raw| parse(raw).ok())
+        .map(|day| day.format("%Y-%m-%d").to_string())
 }
 
 /// Stamp the validated creation date on the issue(s) this request created.
@@ -194,6 +220,51 @@ mod tests {
         assert!(for_new_issues(Some("2026-12-16"), 1).unwrap().is_some());
         assert!(for_new_issues(Some("2026-12-16"), 3).is_err());
         assert!(for_new_issues(Some("bad"), 1).is_err());
+    }
+
+    #[test]
+    fn reader_date_overrides_provider_until_cleared() {
+        // A reader correction wins over a conflicting provider date in either
+        // direction; clearing it (None) restores the provider date.
+        assert_eq!(
+            effective_on_sale_date(Some("2026-12-23"), Some("2026-12-16")).as_deref(),
+            Some("2026-12-23")
+        );
+        assert_eq!(
+            effective_on_sale_date(Some("2026-12-09"), Some("2026-12-16")).as_deref(),
+            Some("2026-12-09")
+        );
+        assert_eq!(
+            effective_on_sale_date(None, Some("2026-12-16")).as_deref(),
+            Some("2026-12-16")
+        );
+        assert_eq!(effective_on_sale_date(None, None), None);
+    }
+
+    #[test]
+    fn provider_date_must_be_one_exact_day() {
+        for raw in [
+            "2026-12",
+            "2026-1-05",
+            "2026-02-30",
+            "2026-13-01",
+            "2026-12-16T00:00:00Z",
+            "2026-12-16 ",
+            " 2026-12-16",
+            "1990",
+            "garbage",
+            "",
+        ] {
+            assert_eq!(
+                effective_on_sale_date(None, Some(raw)),
+                None,
+                "{raw:?} must not become an on-sale date"
+            );
+        }
+        assert_eq!(
+            effective_on_sale_date(None, Some("2024-02-29")).as_deref(),
+            Some("2024-02-29")
+        );
     }
 
     #[test]
