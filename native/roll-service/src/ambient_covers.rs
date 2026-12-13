@@ -295,8 +295,8 @@ mod tests {
         assert_eq!(decode_cursor(&encoded).unwrap(), (42, key.to_owned(), 7));
 
         for invalid in [
-            "",
-            "not-base64!",
+            String::new(),
+            "not-base64!".to_owned(),
             URL_SAFE_NO_PAD.encode("2:42:0123456789abcdef0123456789abcdef:7"),
             URL_SAFE_NO_PAD.encode("1:not-a-seed:0123456789abcdef0123456789abcdef:7"),
             URL_SAFE_NO_PAD.encode("1:42:short:7"),
@@ -304,7 +304,7 @@ mod tests {
             URL_SAFE_NO_PAD.encode("1:42:0123456789abcdef0123456789abcdef:0"),
             URL_SAFE_NO_PAD.encode("1:42:0123456789abcdef0123456789abcdef:7:extra"),
         ] {
-            assert!(decode_cursor(invalid).is_err(), "{invalid} must fail");
+            assert!(decode_cursor(&invalid).is_err(), "{invalid} must fail");
         }
     }
 }
