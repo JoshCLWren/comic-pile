@@ -436,7 +436,7 @@ export default function CustomCBLBuilder({
     [persisted],
   )
   const savedReader = useSavedReadingList(open ? selectedId : null)
-  const savedRows = useMemo(() => new Map(savedReader.data?.entries.map((entry) => [entry.issue_id, entry])), [savedReader.data])
+  const savedRows = useMemo(() => new Map((savedReader.data?.entries ?? []).map((entry) => [entry.issue_id, entry])), [savedReader.data])
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
     [dirty, entries, persisted, persistedRequirements, requirements],
