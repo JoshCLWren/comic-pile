@@ -1,0 +1,189 @@
+//! Durable Roll offer writes and replay (#6791, part of #4405).
+//!
+//! The offer event is the single durable record of an offer. Its context keeps
+//! the idempotency key, the thread this request snoozed, and the physical face
+//! sequence so an exact-key retry returns the original landing sequence without
+//! re-rolling or writing another event.
+
+use crate::{auth::AuthenticatedUser, db, roll_faces::FaceDraw, ApiError};
+use serde_json::{json, Value};
+
+/// Physical landing sequence recorded with one offer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OfferSequence {
+    /// One-based physical faces landed on, in order.
+    pub landings: Vec<usize>,
+    /// One-based face that resolved the offer.
+    pub resolving_face: usize,
+    /// One-based direct comic face of the final comic.
+    pub direct_face: usize,
+}
+
+impl OfferSequence {
+    /// Capture the draw that produced this offer.
+    pub(crate) fn from_draw(drawn: &FaceDraw) -> Self {
+        Self {
+            landings: drawn.landings.clone(),
+            resolving_face: drawn.resolving_face,
+            direct_face: drawn.direct_face,
+        }
+    }
+
+    /// Rebuild a sequence from stored event context.
+    ///
+    /// Events written before this slice have no sequence. Their `result` was
+    /// the one-based direct pool face and the roll resolved immediately, so
+    /// that value is the truthful reconstruction rather than an invented
+    /// Roll Again path.
+    pub(crate) fn replay(context: &Value, result: i32) -> Self {
+        let direct_face = positive(context.get("direct_face"))
+            .unwrap_or_else(|| result.max(1) as usize);
+        let resolving_face =
+            positive(context.get("resolving_face")).unwrap_or(direct_face);
+        let landings: Vec<usize> = context
+            .get("face_landings")
+            .and_then(Value::as_array)
+            .map(|faces| faces.iter().filter_map(positive_value).collect())
+            .filter(|faces: &Vec<usize>| !faces.is_empty())
+            .unwrap_or_else(|| vec![direct_face]);
+        Self {
+            landings,
+            resolving_face,
+            direct_face,
+        }
+    }
+}
+
+fn positive(value: Option<&Value>) -> Option<usize> {
+    value.and_then(positive_value)
+}
+
+fn positive_value(value: &Value) -> Option<usize> {
+    value.as_u64().filter(|value| *value > 0).map(|value| value as usize)
+}
+
+/// A stored offer returned for an exact idempotency-key retry.
+pub(crate) struct StoredOffer {
+    pub thread_id: i32,
+    pub die: i32,
+    pub result: i32,
+    pub issue_id: Option<i32>,
+    pub issue_number: Option<String>,
+    pub snoozed_thread_id: Option<i32>,
+    pub sequence: OfferSequence,
+}
+
+/// Return a stored offer for an exact key retry, including the thread this
+/// offer snoozed so the browser cookie can reconcile an ambiguous response.
+pub(crate) async fn existing_offer(
+    conn: &tokio_postgres::Client,
+    user: AuthenticatedUser,
+    key: &str,
+) -> Result<Option<StoredOffer>, ApiError> {
+    let row = conn
+        .query_opt(
+            "SELECT selected_thread_id,die,result,issue_id,issue_number,
+                    NULLIF(context->>'snoozed_thread_id','')::int,context
+             FROM events
+             WHERE user_id=$1 AND type='roll'
+               AND selected_thread_id IS NOT NULL
+               AND die IS NOT NULL AND result IS NOT NULL
+               AND context->>'roll_offer_key'=$2
+             ORDER BY timestamp DESC,id DESC LIMIT 1",
+            &[&user.id(), &key],
+        )
+        .await
+        .map_err(db::query_error)?;
+    match row {
+        Some(row) => {
+            let result: i32 = row.try_get(2).map_err(db::query_error)?;
+            let context: Value = row.try_get(6).map_err(db::query_error)?;
+            Ok(Some(StoredOffer {
+                thread_id: row.try_get(0).map_err(db::query_error)?,
+                die: row.try_get(1).map_err(db::query_error)?,
+                result,
+                issue_id: row.try_get(3).map_err(db::query_error)?,
+                issue_number: row.try_get(4).map_err(db::query_error)?,
+                snoozed_thread_id: row.try_get(5).map_err(db::query_error)?,
+                sequence: OfferSequence::replay(&context, result),
+            }))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Text-first cast: the driver binds `context` as text, so `$8::json` makes
+/// PostgreSQL infer a JSON parameter and reject the String. `::text::json`
+/// keeps the wire type text and performs the cast server-side.
+pub(crate) const OFFER_EVENT_INSERT: &str = "INSERT INTO events
+   (type,user_id,session_id,selected_thread_id,die,result,issue_id,
+    issue_number,selection_method,context,timestamp)
+ VALUES ('roll',$1,$2,$3,$4,$5,$6,$7,'rust_uniform',$8::text::json,NOW())
+ RETURNING id";
+
+pub(crate) struct OfferWrite<'a> {
+    pub session_id: i32,
+    pub thread_id: i32,
+    pub issue_id: i32,
+    pub issue_number: Option<String>,
+    pub die: i32,
+    pub result: i32,
+    pub idempotency_key: &'a str,
+    pub snoozed_thread_id: Option<i32>,
+    pub sequence: &'a OfferSequence,
+}
+
+/// Write the roll event and advance the retained pending bridge atomically.
+/// Extracted so the real write path can be exercised against disposable Postgres.
+pub(crate) async fn persist_offer(
+    tx: &tokio_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+    write: OfferWrite<'_>,
+) -> Result<i32, ApiError> {
+    let context = json!({
+        "roll_offer_key": write.idempotency_key,
+        "snoozed_thread_id": write.snoozed_thread_id,
+        "face_landings": write.sequence.landings,
+        "resolving_face": write.sequence.resolving_face,
+        "direct_face": write.sequence.direct_face,
+    });
+    let row = tx
+        .query_one(
+            OFFER_EVENT_INSERT,
+            &[
+                &user.id(),
+                &write.session_id,
+                &write.thread_id,
+                &write.die,
+                &write.result,
+                &write.issue_id,
+                &write.issue_number,
+                &context.to_string(),
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
+    // The legacy rating bridge reads both pending columns; leaving the issue
+    // unset would make the next bootstrap fail its pending validation.
+    let updated = tx
+        .execute(
+            "UPDATE sessions
+             SET pending_thread_id=$1,pending_issue_id=$2,
+                 pending_thread_updated_at=NOW()
+             WHERE id=$3 AND user_id=$4",
+            &[
+                &write.thread_id,
+                &write.issue_id,
+                &write.session_id,
+                &user.id(),
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if updated != 1 {
+        return Err(ApiError::Conflict(
+            "Reading session changed; try again".to_string(),
+        ));
+    }
+    Ok(row.get(0))
+}

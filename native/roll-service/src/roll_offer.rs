@@ -11,11 +11,13 @@ use crate::{
     dice_mutation::{self, DiceCommand},
     dice_state, option_inputs,
     reading_session::{self, SessionPolicy},
+    roll_face_plan,
+    roll_faces::{self, FaceDraw, SystemFaceRng},
+    roll_offer_write::{self, existing_offer, persist_offer, OfferSequence, OfferWrite},
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
     ApiError, AppState,
 };
 use axum::{extract::State, Json};
-use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::HashSet, sync::Arc};
@@ -178,121 +180,6 @@ fn response(
         last_rolled_result: Some(result),
         snoozed_thread_id,
     }
-}
-
-struct StoredOffer {
-    thread_id: i32,
-    die: i32,
-    result: i32,
-    issue_id: Option<i32>,
-    issue_number: Option<String>,
-    snoozed_thread_id: Option<i32>,
-}
-
-/// Return a stored offer for an exact key retry, including the thread this
-/// offer snoozed so the browser cookie can reconcile an ambiguous response.
-async fn existing_offer(
-    conn: &tokio_postgres::Client,
-    user: AuthenticatedUser,
-    key: &str,
-) -> Result<Option<StoredOffer>, ApiError> {
-    let row = conn
-        .query_opt(
-            "SELECT selected_thread_id,die,result,issue_id,issue_number,
-                    NULLIF(context->>'snoozed_thread_id','')::int
-             FROM events
-             WHERE user_id=$1 AND type='roll'
-               AND selected_thread_id IS NOT NULL
-               AND die IS NOT NULL AND result IS NOT NULL
-               AND context->>'roll_offer_key'=$2
-             ORDER BY timestamp DESC,id DESC LIMIT 1",
-            &[&user.id(), &key],
-        )
-        .await
-        .map_err(db::query_error)?;
-    match row {
-        Some(row) => Ok(Some(StoredOffer {
-            thread_id: row.try_get(0).map_err(db::query_error)?,
-            die: row.try_get(1).map_err(db::query_error)?,
-            result: row.try_get(2).map_err(db::query_error)?,
-            issue_id: row.try_get(3).map_err(db::query_error)?,
-            issue_number: row.try_get(4).map_err(db::query_error)?,
-            snoozed_thread_id: row.try_get(5).map_err(db::query_error)?,
-        })),
-        None => Ok(None),
-    }
-}
-
-/// Text-first cast: the driver binds `context` as text, so `$8::json` makes
-/// PostgreSQL infer a JSON parameter and reject the String. `::text::json`
-/// keeps the wire type text and performs the cast server-side.
-const OFFER_EVENT_INSERT: &str = "INSERT INTO events
-   (type,user_id,session_id,selected_thread_id,die,result,issue_id,
-    issue_number,selection_method,context,timestamp)
- VALUES ('roll',$1,$2,$3,$4,$5,$6,$7,'rust_uniform',$8::text::json,NOW())
- RETURNING id";
-
-pub(crate) struct OfferWrite<'a> {
-    pub session_id: i32,
-    pub thread_id: i32,
-    pub issue_id: i32,
-    pub issue_number: Option<String>,
-    pub die: i32,
-    pub result: i32,
-    pub idempotency_key: &'a str,
-    pub snoozed_thread_id: Option<i32>,
-}
-
-/// Write the roll event and advance the retained pending bridge atomically.
-/// Extracted so the real write path can be exercised against disposable Postgres.
-pub(crate) async fn persist_offer(
-    tx: &tokio_postgres::Transaction<'_>,
-    user: AuthenticatedUser,
-    write: OfferWrite<'_>,
-) -> Result<i32, ApiError> {
-    let context = json!({
-        "roll_offer_key": write.idempotency_key,
-        "snoozed_thread_id": write.snoozed_thread_id,
-    });
-    let row = tx
-        .query_one(
-            OFFER_EVENT_INSERT,
-            &[
-                &user.id(),
-                &write.session_id,
-                &write.thread_id,
-                &write.die,
-                &write.result,
-                &write.issue_id,
-                &write.issue_number,
-                &context.to_string(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    // The legacy rating bridge reads both pending columns; leaving the issue
-    // unset would make the next bootstrap fail its pending validation.
-    let updated = tx
-        .execute(
-            "UPDATE sessions
-             SET pending_thread_id=$1,pending_issue_id=$2,
-                 pending_thread_updated_at=NOW()
-             WHERE id=$3 AND user_id=$4",
-            &[
-                &write.thread_id,
-                &write.issue_id,
-                &write.session_id,
-                &user.id(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if updated != 1 {
-        return Err(ApiError::Conflict(
-            "Reading session changed; try again".to_string(),
-        ));
-    }
-    Ok(row.get(0))
 }
 
 /// Reject a stale Queue action before recording any snooze/die/offer event.
