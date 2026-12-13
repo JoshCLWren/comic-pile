@@ -57,6 +57,14 @@ pub fn evaluate(
         .map(|i| i.id)
         .collect();
 
+    let issue_on_sale: HashMap<i32, Option<String>> = inputs
+        .core
+        .issues
+        .iter()
+        .map(|i| (i.id, i.on_sale_date.clone()))
+        .collect();
+    let as_of_date = validated.inputs().as_of_date;
+
     // Process in topological order to find first unread issue per thread
     let mut next_unread: HashMap<i32, i32> = HashMap::new();
     let mut issue_satisfied: HashMap<i32, bool> = HashMap::new();
