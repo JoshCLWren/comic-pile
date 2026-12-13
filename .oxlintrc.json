@@ -68,6 +68,7 @@
         "frontend/src/unit/AddSeriesFromComicVineDialog.test.tsx",
         "frontend/src/unit/AddToComicPileDialog.test.tsx",
         "frontend/src/unit/AmbientCoverGallery.creatorRotation.test.tsx",
+        "frontend/src/unit/AnalyticsRoute.test.tsx",
         "frontend/src/unit/App.test.tsx",
         "frontend/src/unit/AuthHardRefresh.test.tsx",
         "frontend/src/unit/BulkTagToolbar.test.tsx",
@@ -106,6 +107,7 @@
         "frontend/src/unit/DuplicateReconciliationRequestBudget.test.tsx",
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
         "frontend/src/unit/HistoryPage.issue-card.test.tsx",
+        "frontend/src/unit/HistoryPage.timeline.test.tsx",
         "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.test.tsx",
@@ -167,6 +169,7 @@
         "frontend/src/unit/ReadingPlanRecovery.test.tsx",
         "frontend/src/unit/RemoveThreadDialog.test.tsx",
         "frontend/src/unit/RollComponents.coverage.test.tsx",
+        "frontend/src/unit/RollDiceButton.caption.test.tsx",
         "frontend/src/unit/RollPage.bootstrap-modal-coverage.test.tsx",
         "frontend/src/unit/RollPage.committed-pool.test.tsx",
         "frontend/src/unit/RollPage.committed-roll-again.test.tsx",
@@ -240,7 +243,15 @@
         "frontend/src/unit/useThreadIssueCreators.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
-      "rules": { "anti-slop/no-module-mocking": "off" }
+      "rules": { "anti-slop/no-module-mocking": "off" },
+      // These three no longer mock modules. Excluding them from this legacy
+      // override applies the repo-wide "error" rule; the shared burndown list
+      // is reconciled with main separately so every batch PR does not conflict.
+      "excludeFiles": [
+        "frontend/src/unit/AnalyticsRoute.test.tsx",
+        "frontend/src/unit/HistoryPage.timeline.test.tsx",
+        "frontend/src/unit/RollDiceButton.caption.test.tsx"
+      ]
     }
   ]
 }
