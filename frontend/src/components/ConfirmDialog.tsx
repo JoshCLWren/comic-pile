@@ -26,7 +26,7 @@ interface ConfirmDialogProps {
  * the harness auto-dismisses them, so an automated delete attempt is
  * indistinguishable from a dead button. The dialog stays open while the
  * action runs and on failure so retry and cancel remain reachable, matching
- * `DeleteThreadDialog`.
+ * `RemoveThreadDialog`.
  */
 export default function ConfirmDialog({
   isOpen,

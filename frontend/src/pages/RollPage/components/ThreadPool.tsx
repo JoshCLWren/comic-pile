@@ -147,6 +147,7 @@ export function ThreadPool({
       dieSlot={view.dieSlot}
       selectedThreadId={selectedThreadId}
       isRolling={view.isRolling ?? false}
+      isRatingView={isRatingView}
       onThreadClick={onThreadClick}
       candidatesTriggerRef={candidatesTriggerRef}
     />

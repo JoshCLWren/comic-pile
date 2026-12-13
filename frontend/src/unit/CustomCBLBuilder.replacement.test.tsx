@@ -456,6 +456,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     // A later save supersedes the replacement snapshot; Undo now targets that
     // newer save instead of replaying the replaced membership.
+    await user.click(screen.getByRole('button', { name: 'Show settings for All-Star Comics #1' }))
     await user.click(screen.getByRole('button', { name: 'Move All-Star Comics #1 earlier' }))
     await user.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => {

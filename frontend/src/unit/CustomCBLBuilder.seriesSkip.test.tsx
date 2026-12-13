@@ -1,37 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
+import { installReadingListTransport, jsonBody, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-}))
-
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return { ...actual, customCBLApi: mocks }
-})
-
-const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
-
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return { ...actual, cblSourcesApi: cblMocks }
-})
+let transport: ReadingListTransport
 
 function renderBuilder() {
   const client = new QueryClient({
@@ -45,6 +21,11 @@ function renderBuilder() {
       <MemoryRouter><CustomCBLBuilder planId={18} /></MemoryRouter>
     </QueryClientProvider>,
   )
+}
+
+/** Advanced per-entry authoring is intentionally disclosed per row (#6736). */
+function expandEntry(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Show settings for ${label}` }))
 }
 
 /** Two Starman issues plus one All-Star issue so mixed series state is observable. */
@@ -79,20 +60,19 @@ describe('saved-list editor series skip controls', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     fetchCards.mockResolvedValue([])
-    mocks.list.mockResolvedValue([
-      {
-        id: 9,
-        name: existingList.name,
-        description: existingList.description,
-        mode: existingList.mode,
-        issue_count: 3,
-        updated_at: existingList.updated_at,
-      },
-    ])
-    mocks.get.mockResolvedValue(threeIssueList)
-    mocks.update.mockResolvedValue(threeIssueList)
-    cblMocks.discover.mockResolvedValue([])
-    cblMocks.preview.mockResolvedValue(null)
+    transport = installReadingListTransport({
+      'GET /api/v2/reading-lists': () => ({ data: [listSummary({ ...existingList, issue_count: 3 })] }),
+      'GET /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
+      // The builder reads the saved reader projection for position/eligibility (#6737).
+      'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: threeIssueList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
+      'PUT /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
+      'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
+    })
+  })
+
+  afterEach(() => {
+    expect(transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    transport.restore()
   })
 
   it('shows one tri-state control per series and saves whole-series skip intents', async () => {
@@ -108,23 +88,31 @@ describe('saved-list editor series skip controls', () => {
     expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
     expect(screen.getByText('0 of 1 skipped in this list')).toBeInTheDocument()
 
-    // Skipping one issue leaves the series control mixed, like the creation flow.
+    // Skipping one issue hides its row and leaves the series control mixed.
+    expandEntry('Starman #56')
     fireEvent.click(screen.getByLabelText('Skip Starman #56 in this list'))
+    expect(screen.queryByLabelText('Skip Starman #56 in this list')).not.toBeInTheDocument()
     expect(starmanSeries).toHaveProperty('indeterminate', true)
     expect(screen.getByText('1 of 2 skipped in this list')).toBeInTheDocument()
+    // The All-Star series is untouched and its row stays visible.
+    expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
+    expect(screen.getByText('All-Star Comics #1')).toBeInTheDocument()
 
     // Clicking the mixed series control skips the rest of that volume only.
     fireEvent.click(starmanSeries)
-    expect(screen.getByLabelText('Skip Starman #55 in this list')).toBeChecked()
-    expect(screen.getByLabelText('Skip Starman #56 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Skip Starman #56 in this list')).not.toBeInTheDocument()
     expect(starmanSeries).toBeChecked()
     expect(starmanSeries).toHaveProperty('indeterminate', false)
     expect(screen.getByText('2 of 2 skipped in this list')).toBeInTheDocument()
+    expect(screen.getByText(/All 2 issues skipped in this list/)).toBeInTheDocument()
     expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
 
     // Clearing the series control restores every issue in that volume.
     fireEvent.click(starmanSeries)
+    expandEntry('Starman #55')
     expect(screen.getByLabelText('Skip Starman #55 in this list')).not.toBeChecked()
+    expandEntry('Starman #56')
     expect(screen.getByLabelText('Skip Starman #56 in this list')).not.toBeChecked()
     expect(screen.getByText('0 of 2 skipped in this list')).toBeInTheDocument()
 
@@ -132,7 +120,7 @@ describe('saved-list editor series skip controls', () => {
     fireEvent.click(starmanSeries)
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => {
-      expect(mocks.update).toHaveBeenCalledWith(9, {
+      expect(transport.calls('PUT /api/v2/reading-lists/9').map(request => jsonBody(request))).toEqual([{
         name: 'Starman into JSA',
         description: 'The bridge I actually want',
         mode: 'loose',
@@ -144,12 +132,12 @@ describe('saved-list editor series skip controls', () => {
         },
         checkpoint_issue_ids: [],
         expected_updated_at: existingList.updated_at,
-      })
+      }])
     })
   })
 
   it('identifies same-named volumes by run in the label and accessible name', async () => {
-    mocks.get.mockResolvedValue(sameNameVolumesList)
+    transport.handlers['GET /api/v2/reading-lists/9'] = () => ({ data: sameNameVolumesList })
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
@@ -165,13 +153,14 @@ describe('saved-list editor series skip controls', () => {
 
     // Skipping the second volume never touches the first volume's issue.
     fireEvent.click(secondRun)
-    expect(screen.getByLabelText('Skip Starman #2 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #2 in this list')).not.toBeInTheDocument()
+    expandEntry('Starman #1')
     expect(screen.getByLabelText('Skip Starman #1 in this list')).not.toBeChecked()
     expect(firstRun).not.toBeChecked()
     expect(secondRun).toBeChecked()
 
     fireEvent.click(firstRun)
-    expect(screen.getByLabelText('Skip Starman #1 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #1 in this list')).not.toBeInTheDocument()
     expect(secondRun).toBeChecked()
   })
 })

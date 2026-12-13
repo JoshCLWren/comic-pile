@@ -1,20 +1,25 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
-import { readingGraphProblemApi } from '../services/api-reading-graph'
-import type { ReadingGraphResponse } from '../services/api-reading-graph'
-import { issueCardsApi } from '../services/issueCardsApi'
+import type { AxiosAdapter } from 'axios'
+import api from '../services/api'
 import { queryKeys } from '../query/queryKeys'
-vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
+import { installNetworkLedger, type LedgerResponse, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-reading-graph', () => ({
-  readingGraphProblemApi: {
-    getGraph: vi.fn(),
-    repair: vi.fn(),
-  },
-}))
+const GRAPH = 'GET /api/v2/reading-graph'
+const CARDS = 'POST /api/v2/issues/cards'
+const REPAIR = '/v2/reading-graph/repairs'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let graphReplies: unknown[]
+let repairReplies: LedgerResponse[]
+let repairBodies: unknown[]
+
+function nextReply<T>(replies: T[]): T | undefined {
+  return replies.length > 1 ? replies.shift() : replies[0]
+}
 
 const graphWithCycle = {
   status: 'cycle' as const,
@@ -87,29 +92,45 @@ function renderCard({ enabled }: { enabled?: boolean } = {}) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  graphReplies = [healthyGraph]
+  repairReplies = []
+  repairBodies = []
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      [GRAPH]: () => ({ data: nextReply(graphReplies) }),
+      [`POST /api${REPAIR}`]: () => nextReply(repairReplies),
+      [CARDS]: () => ({ data: { items: [] } }),
+      'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'fixture-token' } }),
+    },
+  })
+  const adapter = api.defaults.adapter
+  // SAFETY: installNetworkLedger installed an AxiosAdapter on this same client.
+  const installed = adapter as AxiosAdapter
+  api.defaults.adapter = config => {
+    if (config.method === 'post' && config.url === REPAIR) {
+      repairBodies.push(JSON.parse(String(config.data)))
+    }
+    return installed(config)
+  }
+})
+
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
+  expect(ledger.unhandled()).toEqual([])
 })
 
 describe('ReadingGraphProblemCard', () => {
   it('renders a persisted cycle with its readable edges and repairs it only after preview', async () => {
-    const getGraph = vi.mocked(readingGraphProblemApi.getGraph)
-    const repair = vi.mocked(readingGraphProblemApi.repair)
-    getGraph.mockResolvedValueOnce(graphWithCycle).mockResolvedValue(healthyGraph)
-    repair
-      .mockResolvedValueOnce({
-        applied: false,
+    graphReplies = [graphWithCycle, healthyGraph]
+    repairReplies = [false, true].map(applied => ({
+      data: {
+        applied,
         status_before: 'cycle',
         status_after: 'ok',
         removed: 'Reading List deleted',
         graph: healthyGraph,
-      })
-      .mockResolvedValueOnce({
-        applied: true,
-        status_before: 'cycle',
-        status_after: 'ok',
-        removed: 'Reading List deleted',
-        graph: healthyGraph,
-      })
+      },
+    }))
 
     renderCard()
 
@@ -120,7 +141,7 @@ describe('ReadingGraphProblemCard', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Delete Reading List/ }))
     await waitFor(() =>
-      expect(repair).toHaveBeenNthCalledWith(1, {
+      expect(repairBodies[0]).toEqual({
         action: 'delete_list',
         list_id: 7,
         issue_id: null,
@@ -133,7 +154,7 @@ describe('ReadingGraphProblemCard', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Apply repair' }))
     await waitFor(() =>
-      expect(repair).toHaveBeenNthCalledWith(2, {
+      expect(repairBodies[1]).toEqual({
         action: 'delete_list',
         list_id: 7,
         issue_id: null,
@@ -144,60 +165,51 @@ describe('ReadingGraphProblemCard', () => {
     await waitFor(() =>
       expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument(),
     )
+    expect(repairBodies).toHaveLength(2)
   })
 
   it('stays hidden for a healthy graph', async () => {
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(healthyGraph)
     renderCard()
-    await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(ledger.summary()[GRAPH]).toBe(1))
     expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
   })
 
   it('stays hidden for a malformed graph response instead of crashing the page', async () => {
-    // SAFETY: the mock deliberately omits every server field to model the
-    // malformed payload the guard under test must survive; no field is read.
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue({} as ReadingGraphResponse)
+    graphReplies = [{}]
     renderCard()
-    await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(ledger.summary()[GRAPH]).toBe(1))
     expect(screen.queryByTestId('reading-graph-problem')).not.toBeInTheDocument()
   })
 
   it('reads nothing and renders no cached problem when its caller withholds the detailed read', async () => {
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(graphWithCycle)
+    graphReplies = [graphWithCycle]
 
     renderCard({ enabled: false })
 
     await new Promise((resolve) => setTimeout(resolve, 25))
-    expect(readingGraphProblemApi.getGraph).not.toHaveBeenCalled()
+    expect(ledger.summary()[GRAPH]).toBeUndefined()
     expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
   })
 
   it('explains an invalid reference without cycle edges or repair buttons', async () => {
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue({
-      ...healthyGraph,
-      status: 'invalid' as const,
-      unresolved_reference_count: 2,
-    })
+    graphReplies = [{ ...healthyGraph, status: 'invalid', unresolved_reference_count: 2 }]
     renderCard()
 
     expect(await screen.findByText('Missing reference')).toBeInTheDocument()
     expect(screen.getByText(/2 stored row references a missing issue or series/)).toBeInTheDocument()
     expect(screen.getByText(/No automatic repair was found/)).toBeInTheDocument()
-    expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
+    expect(ledger.summary()[CARDS]).toBeUndefined()
   })
 
   it('names an edge-less cycle generically and lets the owner cancel a preview that leaves a problem', async () => {
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue({
-      ...graphWithCycle,
-      cycles: [{ message: 'empty cycle', edges: [] }],
-    })
-    vi.mocked(readingGraphProblemApi.repair).mockResolvedValue({
+    graphReplies = [{ ...graphWithCycle, cycles: [{ message: 'empty cycle', edges: [] }] }]
+    repairReplies = [{ data: {
       applied: false,
       status_before: 'cycle',
       status_after: 'cycle',
       removed: 'One constraint removed',
       graph: graphWithCycle,
-    })
+    } }]
     renderCard()
 
     expect(await screen.findByText('A stored ordering cycle was found.')).toBeInTheDocument()
@@ -209,9 +221,29 @@ describe('ReadingGraphProblemCard', () => {
     expect(screen.getByRole('button', { name: /Delete Reading List/ })).toBeInTheDocument()
   })
 
+  it('renders nothing for a partial payload without a problem status instead of crashing', async () => {
+    // The empty payload models the partial graph response (`{}`) that
+    // crashed the card with "current.cycles is not iterable" in CI; the
+    // component only reads status/cycles from it.
+    graphReplies = [{ status: undefined, cycles: [] }]
+    renderCard()
+    await waitFor(() => expect(ledger.summary()[GRAPH]).toBe(1))
+    expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
+  })
+
+  it('renders an invalid reference payload that omits cycles', async () => {
+    // The payload drops only the cycles field; repairs and the other
+    // fields keep the healthy-graph shape the invalid branch reads.
+    graphReplies = [{ ...healthyGraph, status: 'invalid', cycles: undefined }]
+    renderCard()
+
+    expect(await screen.findByText('Missing reference')).toBeInTheDocument()
+    expect(ledger.summary()[CARDS]).toBeUndefined()
+  })
+
   it('shows a retryable error when the repair preview fails', async () => {
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(graphWithCycle)
-    vi.mocked(readingGraphProblemApi.repair).mockRejectedValue(new Error('boom'))
+    graphReplies = [graphWithCycle]
+    repairReplies = [{ status: 500, data: { detail: 'fixture repair failure' } }]
     renderCard()
 
     await userEvent.click(await screen.findByRole('button', { name: /Delete Reading List/ }))

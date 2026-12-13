@@ -108,6 +108,11 @@ async function mockApis(page: Page) {
         })),
       )
     }
+    if (path.endsWith('/globalCblDefinitions')) {
+      // The reader scans the shared-definition catalog for adoption; an
+      // empty page keeps it from treating these owned lists as adoptions.
+      return json({ definitions: [], next_page_token: null })
+    }
     if (path.endsWith('/reading-graph')) {
       return json({
         status: 'ok',

@@ -11,7 +11,7 @@ import {
   evaluateOperations,
   loadBaseline,
   loadFragmentOperations,
-  loadInventoryOperations,
+  loadCatalogueOperations,
   mergeOperations,
   renderBaseline,
 } from './check_v2_aip_shapes.mjs';
@@ -258,7 +258,7 @@ test('a rendered baseline accepts exactly the current violations', () => {
   }
 });
 
-test('loads fragments and the generated inventory for one operation set', () => {
+test('loads fragments and the residual catalogue baseline for one operation set', () => {
   const root = writeFixture({
     'fragments/threads.json': JSON.stringify({
       defaults: {owning_issue: 4342},
@@ -267,10 +267,7 @@ test('loads fragments and the generated inventory for one operation set', () => 
         {method: 'GET', path: '/api/v2/threads/{thread_id}/issues', owning_issue: 5706},
       ],
     }),
-    'fragments/vercel-rewrites.json': JSON.stringify({
-      operations: [{method: 'GET', path: '/api/v2/ignored-generated-route'}],
-    }),
-    'inventory.json': JSON.stringify({
+    'catalogue-baseline.json': JSON.stringify({
       operations: [
         {method: 'GET', path: '/api/v2/threads'},
         {method: 'GET', path: '/api/v2/auth/me', owning_issue: 4459},
@@ -282,7 +279,7 @@ test('loads fragments and the generated inventory for one operation set', () => 
     assert.equal(fragments.length, 2);
     assert.equal(fragments[1].owning_issue, 5706);
     assert.equal(fragments[0].owning_issue, 4342);
-    const inventory = loadInventoryOperations(path.join(root, 'inventory.json'));
+    const inventory = loadCatalogueOperations(path.join(root, 'catalogue-baseline.json'));
     const merged = mergeOperations(fragments, inventory);
     assert.deepEqual(
       merged.map(operation => `${operation.method} ${operation.path}`).sort(),
@@ -293,7 +290,7 @@ test('loads fragments and the generated inventory for one operation set', () => 
   }
 });
 
-test('repository fragments and inventory satisfy the committed baseline', () => {
+test('repository fragments and catalogue baseline satisfy the committed baseline', () => {
   const result = runCli([]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /0 new violation/);
@@ -307,12 +304,12 @@ test('the CLI fails a new non-AIP route and prints it', () => {
         {method: 'GET', path: '/api/v2/reading-lists2', owning_issue: 5720},
       ],
     }),
-    'inventory.json': JSON.stringify({operations: []}),
+    'catalogue-baseline.json': JSON.stringify({operations: []}),
   });
   try {
     const result = runCli([
       '--fragments', path.join(root, 'fragments'),
-      '--inventory', path.join(root, 'inventory.json'),
+      '--catalogue-baseline', path.join(root, 'catalogue-baseline.json'),
       '--baseline', baselinePath,
     ]);
     assert.equal(result.status, 1);

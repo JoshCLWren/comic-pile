@@ -44,18 +44,10 @@ export function readingListReferencesFromIssues(
   return references
 }
 
-/**
- * The Reading Lists referenced by the next comic and every waiting comic in a
- * canonical boundary explanation. Every surface that mounts the shared
- * explanation gets the same exact-id links without inventing a second route.
- */
+/** Direct memberships of the next comic, never memberships of its blockers. */
 export function readingListReferencesFromBoundary(
   explanation: ReadingBoundaryExplanation | null | undefined,
 ): ReadingListReference[] {
   if (!explanation || explanation.state === 'unavailable') return []
-  const issues: (BoundaryIssue | null | undefined)[] = [
-    explanation.next?.issue,
-    ...(explanation.blockers ?? []).flatMap((blocker) => blocker.waiting_on ?? []),
-  ]
-  return readingListReferencesFromIssues(issues)
+  return readingListReferencesFromIssues([explanation.next?.issue])
 }

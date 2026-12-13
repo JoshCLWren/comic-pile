@@ -2,8 +2,9 @@
 
 The owner canceled the mandatory per-route SQL-budget and
 `pg_stat_statements` parity program. The existing
-`docs/api/sql-budget-sources.json` entries are historical route metadata used
-by the currently generated inventory. **They are not active performance
+`docs/api/sql-budget-sources.json` entries are historical route metadata retained
+for provenance (#6752 removed the generated inventory that used to merge them;
+nothing consumes this file at check time now). **They are not active performance
 requirements, test coverage targets, or grounds for new issues.**
 
 Do not add budgets for newly migrated routes or require a numeric query ceiling

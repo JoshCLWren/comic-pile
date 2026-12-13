@@ -199,6 +199,8 @@ it('refreshes cached issue-card titles when another tab renames a Thread (#5862)
   mocks.get.mockResolvedValue(listWithTitle(NEW_TITLE))
 
   renderBuilder(client)
+  // The shared card mounts only when its row is intentionally expanded (#6736).
+  fireEvent.click(await screen.findByRole('button', { name: `Show settings for ${OLD_TITLE} #13` }))
   expect(
     await screen.findByRole('article', { name: `Issue ${OLD_TITLE} #13` }),
   ).toBeInTheDocument()
