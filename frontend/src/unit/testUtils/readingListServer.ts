@@ -1,11 +1,13 @@
 import { vi, type Mock } from 'vitest'
 import type {
+  CustomCBL,
   CustomCBLWrite,
   ReplacementCommitPayload,
   ReplacementPreviewPayload,
   ReplacementUndoPayload,
 } from '../../services/api-custom-cbl'
 import type { HandlerMap, LedgerResponse } from '../../test/network-budget/requestLedger'
+import { isObject } from '../../utils/runtimeChecks'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './readingListTransport'
 
 /** A JSON response body, the exported XML text, or nothing (204). */
@@ -70,6 +72,11 @@ export interface ReadingListServerOptions {
   planIds?: number[]
 }
 
+/** Tests answer the detail route with a CustomCBL payload, recognised by its entries. */
+function hasEntries(value: unknown): value is CustomCBL {
+  return isObject(value) && 'entries' in value
+}
+
 async function respond<T>(answer: () => T | Promise<T>): Promise<LedgerResponse> {
   try {
     return { data: await answer() }
@@ -92,8 +99,42 @@ export function installReadingListServer(
   options: ReadingListServerOptions = {},
 ): ReadingListTransport {
   const { listIds = [9], sourceIds = [], planIds = [18] } = options
+  // The builder also reads the saved reader projection (`…/reader`) for
+  // position/eligibility (#6737). Derive it from the detail this double last
+  // served for the list, without consuming another `server.get` answer (tests
+  // assert exact `get` call counts and sequence `mockResolvedValueOnce`).
+  const servedDetails = new Map<number, CustomCBL>()
+  const detailWaiters = new Map<number, Array<() => void>>()
+  const captureDetail = (id: number, detail: CustomCBL) => {
+    servedDetails.set(id, detail)
+    for (const resolve of detailWaiters.get(id) ?? []) resolve()
+    detailWaiters.delete(id)
+  }
+  const awaitServedDetail = async (id: number): Promise<CustomCBL | undefined> => {
+    if (!servedDetails.has(id)) {
+      const signal = new Promise<void>(resolve => {
+        detailWaiters.set(id, [...(detailWaiters.get(id) ?? []), resolve])
+      })
+      const timeout = new Promise<void>(resolve => { setTimeout(resolve, 250) })
+      await Promise.race([signal, timeout])
+    }
+    return servedDetails.get(id)
+  }
   const listRoutes = (id: number): HandlerMap => ({
-    [`GET /api/v2/reading-lists/${id}`]: () => respond(() => server.get(id)),
+    [`GET /api/v2/reading-lists/${id}`]: async () => respond(async () => {
+      const served = await server.get(id)
+      if (hasEntries(served)) captureDetail(id, served)
+      return served
+    }),
+    [`GET /api/v2/reading-lists/${id}/reader`]: async () => {
+      const detail = await awaitServedDetail(id)
+      const entries = (detail?.entries ?? []).map(entry => ({
+        ...entry,
+        availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available',
+        explanation: null,
+      }))
+      return { data: { entries } }
+    },
     [`PUT /api/v2/reading-lists/${id}`]: request => respond(() => server.update(id, jsonBody<CustomCBLWrite>(request))),
     [`DELETE /api/v2/reading-lists/${id}`]: () => respond(() => server.delete(id)),
     [`GET /api/v2/reading-lists/${id}/export`]: () => respond(() => server.exportXml(id)),
