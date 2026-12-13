@@ -82,7 +82,10 @@ function renderBuilder() {
 async function openLongList() {
   fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
   fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
-  await screen.findByText('Ultimate Black Panther #1')
+  // Skipped entries are hidden from the ordered list (#6775), so anchor on the
+  // visible-count heading, which reads 130 of 130 before and 107 of 130 after
+  // the persisted Ultimate Black Panther skip.
+  await screen.findByText(/Ordered issues \(\d+ of 130\)/)
 }
 
 describe('saved-list editor persistent save bar', () => {
@@ -96,6 +99,8 @@ describe('saved-list editor persistent save bar', () => {
     transport = installReadingListTransport({
       'GET /api/v2/reading-lists': () => ({ data: [listSummary(longList)] }),
       'GET /api/v2/reading-lists/9': () => ({ data: longList }),
+      // The builder reads the saved reader projection for position/eligibility (#6737).
+      'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: longList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
       'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'Not Found' } }),
       [SAVE]: request => {
         longList = applySavedIntents(longList, jsonBody<CustomCBLWrite>(request))
