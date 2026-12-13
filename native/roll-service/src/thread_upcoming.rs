@@ -93,11 +93,13 @@ pub fn summarize(
             let issues: Vec<ThreadUpcomingIssue> = issues
                 .into_iter()
                 .take(UPCOMING_ISSUE_LIMIT)
-                .map(|(_, issue_id, issue_number, on_sale_date)| ThreadUpcomingIssue {
-                    issue_id,
-                    issue_number,
-                    on_sale_date,
-                })
+                .map(
+                    |(_, issue_id, issue_number, on_sale_date)| ThreadUpcomingIssue {
+                        issue_id,
+                        issue_number,
+                        on_sale_date,
+                    },
+                )
                 .collect();
             (
                 thread_id,

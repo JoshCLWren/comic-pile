@@ -274,7 +274,10 @@ async fn upcoming_filter_shows_future_unread_issues_beyond_the_frontier() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     // Blocked rows stay grouped last, exactly like the normal Queue; the
     // filter never invents a different order.
-    assert_eq!(titles(&body), vec!["Frontier Released", "Absolute Batman: Beyond Ark M"]);
+    assert_eq!(
+        titles(&body),
+        vec!["Frontier Released", "Absolute Batman: Beyond Ark M"]
+    );
     assert_eq!(body["filtered_count"].as_i64(), Some(2), "{body:?}");
     assert_eq!(body["active_count"].as_i64(), Some(4), "{body:?}");
 
@@ -291,8 +294,14 @@ async fn upcoming_filter_shows_future_unread_issues_beyond_the_frontier() {
         absolute_upcoming["issues"][0]["issue_id"].as_i64(),
         Some(i64::from(fixture.absolute_issue))
     );
-    assert_eq!(absolute_upcoming["issues"][0]["issue_number"].as_str(), Some("1"));
-    assert_eq!(absolute_upcoming["issue_limit_reached"].as_bool(), Some(false));
+    assert_eq!(
+        absolute_upcoming["issues"][0]["issue_number"].as_str(),
+        Some("1")
+    );
+    assert_eq!(
+        absolute_upcoming["issue_limit_reached"].as_bool(),
+        Some(false)
+    );
     // Mapping state is a separate projection from the release date.
     assert_eq!(
         absolute["comicvine_mapping"]["needs_mapping_count"].as_i64(),
@@ -361,7 +370,10 @@ async fn upcoming_badge_and_filter_clear_on_the_next_read_after_release_day() {
 
     let (status, before) = call(&ctx, "/api/v2/threads?browse=upcoming").await;
     assert_eq!(status, StatusCode::OK, "{before:?}");
-    assert_eq!(row(&before, "Absolute Batman: Beyond Ark M")["upcoming"]["issue_count"].as_i64(), Some(1));
+    assert_eq!(
+        row(&before, "Absolute Batman: Beyond Ark M")["upcoming"]["issue_count"].as_i64(),
+        Some(1)
+    );
 
     // Release day: the same stored date is no longer in the future. No sync or
     // mutation of the issue is needed, only the next normal Queue read.
@@ -386,7 +398,10 @@ async fn upcoming_badge_and_filter_clear_on_the_next_read_after_release_day() {
     let (status, all) = call(&ctx, "/api/v2/threads").await;
     assert_eq!(status, StatusCode::OK, "{all:?}");
     let absolute = row(&all, "Absolute Batman: Beyond Ark M");
-    assert!(absolute.get("upcoming").is_none(), "no stale upcoming badge: {absolute}");
+    assert!(
+        absolute.get("upcoming").is_none(),
+        "no stale upcoming badge: {absolute}"
+    );
     // The released issue is now an ordinary available frontier.
     assert_eq!(absolute["is_blocked"].as_bool(), Some(false));
 }

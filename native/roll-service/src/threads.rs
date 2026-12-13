@@ -1760,8 +1760,7 @@ mod tests {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("created", &blocked);
         for status in ["completed", "excluded"] {
-            let sql =
-                build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All, "$8");
+            let sql = build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All, "$8");
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
             assert!(
