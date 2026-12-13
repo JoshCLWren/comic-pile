@@ -221,6 +221,7 @@ fn blocker_kind_from_str(kind: &str) -> BlockerKind {
         "hold" => BlockerKind::Hold,
         "after_previous" => BlockerKind::AfterPrevious,
         "reading_cycle" => BlockerKind::ReadingCycle,
+        "release_date" => BlockerKind::ReleaseDate,
         _ => BlockerKind::Prerequisite,
     }
 }
@@ -228,6 +229,7 @@ fn blocker_kind_from_str(kind: &str) -> BlockerKind {
 fn blocker_origin_from_str(origin: &str) -> BlockerOrigin {
     match origin {
         "reader_prerequisite" => BlockerOrigin::ReaderPrerequisite,
+        "publication" => BlockerOrigin::Publication,
         _ => BlockerOrigin::ReadingList,
     }
 }
@@ -331,6 +333,12 @@ fn blocker_reason(
     gate: &crate::reading_blocker_projection::DescribedBlockerGate,
 ) -> String {
     let label = gate_label(snapshot, labels, &gate.blocker);
+    if gate.blocker.kind == "release_date" {
+        return match gate.blocker.release_date.as_deref() {
+            Some(date) => format!("Not released until {date}."),
+            None => "Not released yet.".to_string(),
+        };
+    }
     if gate.described_issue_ids.is_empty() {
         if gate.blocker.kind == "reading_cycle" {
             return "Blocked by a dependency cycle.".to_string();
