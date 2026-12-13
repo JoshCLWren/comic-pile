@@ -9,8 +9,8 @@ Issue: #5720 (parent #4456, epic #4335). Design sources:
 `scripts/check_v2_aip_shapes.mjs` fails a pull request that introduces a new
 `/api/v2` operation which does not follow that contract. It does **not** rename,
 retire or otherwise change any live route. Existing debt is recorded, per
-operation, in [v2-aip-shapes-baseline.json](v2-aip-shapes-baseline.json) with the
-issue that owns its removal.
+operation, in the owning per-family route fragment's `aip_shapes_baseline`
+array (derived at check time) with the issue that owns its removal.
 
 ## Rules enforced
 

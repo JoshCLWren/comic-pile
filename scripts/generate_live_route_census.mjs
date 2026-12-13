@@ -41,10 +41,8 @@ import * as routeDispositions from './route_dispositions.mjs';
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
-
 export const ROUTER_PATH = 'native/roll-service/src/lib.rs';
 export const DISPOSITIONS_PATH = 'docs/api/v1-route-dispositions.json';
 export const INVENTORY_PATH = 'docs/api/route-catalogue-baseline.json';
@@ -455,7 +453,6 @@ function loadVercelRoutes(document) {
   }
   return routes;
 }
-
 
 function inventoryOperations(inventory) {
   const result = new Map();

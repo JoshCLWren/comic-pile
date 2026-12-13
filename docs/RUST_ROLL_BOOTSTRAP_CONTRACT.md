@@ -37,8 +37,9 @@ These checks fail if either operation is registered again:
 - `native/roll-service/tests/service.rs`: the unauthenticated 404 probes.
 - `api/native_api.rs`:
   `retired_roll_bootstrap_and_session_initialization_return_json_404`.
-- `docs/api/v1-route-dispositions.json`: the retirement cross-reference for the
-  GET and the `pinned-404` tombstone for the POST, checked by
+- the owning per-family route fragments' `v1_dispositions` (derived at check
+  time): the retirement cross-reference for the GET and the `pinned-404`
+  tombstone for the POST, checked by
   `node scripts/generate_live_route_census.mjs --check`.
 
 The remaining `GET /api/v2/readingSessions` List/Get/details/snapshots reads
