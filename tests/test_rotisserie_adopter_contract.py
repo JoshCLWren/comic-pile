@@ -172,6 +172,72 @@ def test_factory_code_is_not_tracked_here() -> None:
     assert factory == []
 
 
+def _migration_gate_reasons(proposed: list[str], base_names: list[str]) -> list[str]:
+    """Mirror the factory migration gate's decisions for added files.
+
+    The gate itself (`factory_migration_families.changes` +
+    `factory_migration_versions.conflicts`) lives in Rotisserie. This mirrors
+    its decision-relevant branches against this repo's declared family: a
+    proposal whose name does not match the family pattern is ambiguous and
+    denied, a version already on the base or repeated within the PR is
+    denied, and `increasing` (when set) also denies a version at or below
+    the base top. It pins the adopter config so the pattern cannot silently
+    admit a shape the gate would pass but refinery would refuse at deploy.
+    """
+    config = tomllib.loads((ROOT / ".rotisserie" / "config.toml").read_text(encoding="utf-8"))
+    (family,) = config["migrations"]
+    pattern = re.compile(family["version"])
+    directory = family["directory"]
+    existing: dict[int, str] = {}
+    for name in base_names:
+        match = pattern.fullmatch(name)
+        if match and match.group("version").isdigit():
+            existing.setdefault(int(match.group("version")), directory + name)
+    reasons: list[str] = []
+    seen: dict[int, str] = {}
+    for name in proposed:
+        path = directory + name
+        match = pattern.fullmatch(name)
+        digits = match.group("version") if match else ""
+        version = int(digits) if digits.isdigit() else None
+        if version is None:
+            reasons.append(
+                f"{path} (added) is not a new {family['family']} migration whose name "
+                f"matches {pattern.pattern}; add a new file instead"
+            )
+            continue
+        if version in seen:
+            reasons.append(f"{path} and {seen[version]} both use version {version}")
+            continue
+        seen[version] = path
+        top = max(existing, default=0)
+        if version in existing and existing[version] != path:
+            reasons.append(
+                f"{path} uses version {version}, which the base branch already has "
+                f"as {existing[version]}"
+            )
+        elif family.get("increasing", False) and version <= top and version not in existing:
+            reasons.append(f"{path} uses version {version}, but the base branch is already at {top}")
+    return reasons
+
+
+def test_migration_family_rejects_new_versioned_files_and_admits_unversioned() -> None:
+    """New `V<n>` files are denied (refinery would refuse them); `U<epoch>` pass."""
+    base = sorted(path.name for path in (ROOT / "native/migrate/migrations").glob("*.sql"))
+    assert base, "legacy V migration history must be present"
+    # Untouched legacy history is not a proposal: the gate only checks changes.
+    assert _migration_gate_reasons([], base) == []
+    versioned = _migration_gate_reasons(["V100__new.sql"], base)
+    assert versioned and "add a new file instead" in versioned[0]
+    assert _migration_gate_reasons(["U1790000000__new.sql"], base) == []
+    # A branch minted earlier still lands after main moved past its number.
+    future_base = [*base, "U1790001000__later.sql"]
+    assert _migration_gate_reasons(["U1789999999__earlier.sql"], future_base) == []
+    # Duplicate numbers stay denied, against the base and within one PR.
+    assert _migration_gate_reasons(["U1790001000__clash.sql"], future_base)
+    assert _migration_gate_reasons(["U1790000000__a.sql", "U1790000000__b.sql"], base)
+
+
 def test_adopter_config_names_this_repository() -> None:
     """The adopter config keeps this repository and its existing marker namespace."""
     config = tomllib.loads((ROOT / ".rotisserie" / "config.toml").read_text(encoding="utf-8"))
