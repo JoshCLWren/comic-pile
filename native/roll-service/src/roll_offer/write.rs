@@ -127,6 +127,40 @@ pub(crate) const OFFER_EVENT_INSERT: &str = "INSERT INTO events
  VALUES ('roll',$1,$2,$3,$4,$5,$6,$7,'rust_uniform',$8::text::json,NOW())
  RETURNING id";
 
+/// Keep only faces whose thread is still the owner's active queue entry.
+///
+/// The Read-only Reading List snapshot is taken before the per-reader write
+/// lock, so a concurrent Roll writer can change the queue between the snapshot
+/// and the lock. One bounded owner-scoped read under the lock reconciles that
+/// composition instead of writing a stale thread into the offer event.
+pub(crate) async fn reconcile_pool(
+    tx: &tokio_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+    pool: Vec<crate::reading_constraints::EligibleFrontier>,
+) -> Result<Vec<crate::reading_constraints::EligibleFrontier>, ApiError> {
+    if pool.is_empty() {
+        return Ok(pool);
+    }
+    let thread_ids: Vec<i32> = pool.iter().map(|frontier| frontier.thread_id).collect();
+    let rows = tx
+        .query(
+            "SELECT id FROM threads
+             WHERE user_id=$1 AND id = ANY($2) AND status='active'",
+            &[&user.id(), &thread_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let active: std::collections::HashSet<i32> = rows
+        .iter()
+        .map(|row| row.try_get(0))
+        .collect::<Result<_, _>>()
+        .map_err(db::query_error)?;
+    Ok(pool
+        .into_iter()
+        .filter(|frontier| active.contains(&frontier.thread_id))
+        .collect())
+}
+
 pub(crate) struct OfferWrite<'a> {
     pub session_id: i32,
     pub thread_id: i32,
@@ -231,5 +265,72 @@ mod tests {
         assert_eq!(sequence.landings, vec![2]);
         assert_eq!(sequence.resolving_face, 5);
         assert_eq!(sequence.direct_face, 5);
+    }
+
+    fn frontier(thread_id: i32) -> crate::reading_constraints::EligibleFrontier {
+        crate::reading_constraints::EligibleFrontier {
+            thread_id,
+            issue_id: thread_id * 100,
+            queue_position: thread_id,
+        }
+    }
+
+    async fn seeded(
+        url: &str,
+        statements: &str,
+    ) -> (tokio_postgres::Client, tokio::sync::MutexGuard<'static, ()>) {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let guard = crate::test_support::reset_for_test(&state).await;
+        let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls)
+            .await
+            .expect("disposable Postgres");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+            .batch_execute(statements)
+            .await
+            .expect("seed canonical schema");
+        (client, guard)
+    }
+
+    #[tokio::test]
+    async fn reconcile_pool_drops_threads_that_left_the_owner_queue() {
+        let _admin = crate::test_support::required_test_admin_url();
+        let url = crate::test_support::database_url().await;
+        let (mut client, _db) = seeded(
+            &url,
+            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
+                 INSERT INTO threads
+                     (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (10, 1, 'First', 1, 'active', 1),
+                        (11, 1, 'Second', 1, 'active', 2);"#,
+        )
+        .await;
+        let user = AuthenticatedUser::for_test(1);
+        let tx = client.transaction().await.unwrap();
+        let pool = vec![frontier(10), frontier(11)];
+        let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
+        assert_eq!(
+            kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),
+            vec![10, 11]
+        );
+        tx.execute("UPDATE threads SET status='completed' WHERE id=11", &[])
+            .await
+            .unwrap();
+        let kept = reconcile_pool(&tx, user, pool).await.unwrap();
+        assert_eq!(
+            kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),
+            vec![10],
+            "stale composition is reconciled"
+        );
+        let other = AuthenticatedUser::for_test(2);
+        assert!(reconcile_pool(&tx, other, vec![frontier(10)])
+            .await
+            .unwrap()
+            .is_empty());
+        let _ = tx.rollback().await;
     }
 }
