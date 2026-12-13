@@ -5,7 +5,7 @@
 //! and the offer expose the same ordered, typed faces without duplicating rules.
 
 use crate::reading_constraints::EligibleFrontier;
-use crate::roll_faces::{plan_faces, ActionTarget, ComicPair, FaceKind, FacePlan, FacePlanInput};
+use crate::roll_faces::{plan_faces, ComicPair, FaceKind, FacePlan, FacePlanInput};
 use serde::Serialize;
 
 /// What one physical face does when the die lands on it.
@@ -57,10 +57,9 @@ pub struct RollFacePlan {
 
 /// Compose the plan for an already-bounded, canonically ordered offer pool.
 ///
-/// `deep_cut` is the target [`crate::roll_faces::deep_cut`] ranked from the
-/// same pool (#6790). Finish Him is not resolved yet, so every other genuine
-/// vacancy is Roll Again.
-pub fn plan_pool(pool: &[EligibleFrontier], die: i32, deep_cut: Option<ActionTarget>) -> FacePlan {
+/// Ranked action targets are not resolved in this slice, so every genuine
+/// vacancy is Roll Again, exactly as the owner contract specifies for #6791.
+pub fn plan_pool(pool: &[EligibleFrontier], die: i32) -> FacePlan {
     // Production callers pass `roll_pool::offer_frontiers`, which takes at
     // most `die` candidates, so a transport plan never exceeds the die. The
     // pure domain plan still preserves an oversubscribed pool (#6789); this
@@ -78,7 +77,7 @@ pub fn plan_pool(pool: &[EligibleFrontier], die: i32, deep_cut: Option<ActionTar
             })
             .collect(),
         die,
-        deep_cut,
+        deep_cut: None,
         finish_him: None,
     })
 }
@@ -141,7 +140,7 @@ mod tests {
 
     #[test]
     fn d20_with_sixteen_comics_exposes_four_roll_again_faces() {
-        let plan = describe(&plan_pool(&pool(16), 20, None), 20);
+        let plan = describe(&plan_pool(&pool(16), 20), 20);
         assert_eq!(plan.die, 20);
         assert_eq!(plan.comic_count, 16);
         assert!(plan.requires_roll);
@@ -163,7 +162,7 @@ mod tests {
 
     #[test]
     fn d20_with_ten_comics_exposes_ten_roll_again_faces() {
-        let plan = describe(&plan_pool(&pool(10), 20, None), 20);
+        let plan = describe(&plan_pool(&pool(10), 20), 20);
         assert_eq!(plan.faces.len(), 20);
         assert_eq!(plan.resolving_faces.len(), 10);
         assert_eq!(
@@ -177,7 +176,7 @@ mod tests {
 
     #[test]
     fn full_and_bounded_oversubscribed_pools_have_no_vacancies() {
-        let full = describe(&plan_pool(&pool(20), 20, None), 20);
+        let full = describe(&plan_pool(&pool(20), 20), 20);
         assert_eq!(full.faces.len(), 20);
         assert!(full.faces.len() <= 20);
         assert!(full
@@ -190,7 +189,7 @@ mod tests {
         // `roll_faces::tests`), so the transport plan stays within the die.
         let bounded: Vec<_> =
             crate::roll_pool::offer_frontiers(&pool(23), &std::collections::HashSet::new(), 20);
-        let over = describe(&plan_pool(&bounded, 20, None), 20);
+        let over = describe(&plan_pool(&bounded, 20), 20);
         assert_eq!(over.faces.len(), 20);
         assert!(over.faces.len() <= 20);
         assert_eq!(over.comic_count, 20);
@@ -202,13 +201,13 @@ mod tests {
 
     #[test]
     fn zero_and_one_comics_keep_the_no_roll_shape() {
-        let empty = describe(&plan_pool(&[], 20, None), 20);
+        let empty = describe(&plan_pool(&[], 20), 20);
         assert_eq!(empty.comic_count, 0);
         assert!(empty.faces.is_empty());
         assert!(!empty.requires_roll);
         assert!(empty.resolving_faces.is_empty());
 
-        let single = describe(&plan_pool(&pool(1), 20, None), 20);
+        let single = describe(&plan_pool(&pool(1), 20), 20);
         assert_eq!(single.comic_count, 1);
         assert_eq!(single.faces.len(), 1);
         assert_eq!(single.faces[0].kind, RollFaceKind::Comic);
@@ -222,7 +221,7 @@ mod tests {
             // Bounded pools only, as the handlers pass them: count == die is
             // the full die, never an oversubscribed transport plan.
             for count in 0..=die {
-                let plan = describe(&plan_pool(&pool(count), die, None), die);
+                let plan = describe(&plan_pool(&pool(count), die), die);
                 assert!(plan.faces.len() <= die as usize, "d{die}/{count}");
                 let comics = count.max(0) as usize;
                 // Zero comics is empty recovery and one comic is Read Now;
@@ -250,7 +249,7 @@ mod tests {
 
     #[test]
     fn roll_again_faces_serialize_without_comic_identity() {
-        let plan = describe(&plan_pool(&pool(2), 4, None), 4);
+        let plan = describe(&plan_pool(&pool(2), 4), 4);
         let encoded = serde_json::to_value(&plan).expect("serializes");
         let faces = encoded["faces"].as_array().expect("faces array");
         assert_eq!(faces.len(), 4);
