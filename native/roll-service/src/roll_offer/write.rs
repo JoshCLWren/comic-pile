@@ -146,8 +146,7 @@ pub(crate) async fn reconcile_pool(
     if pool.is_empty() {
         return Ok(pool);
     }
-    let validated =
-        crate::option_inputs::load_validated_contained_in_transaction(tx, user).await?;
+    let validated = crate::option_inputs::load_validated_contained_in_transaction(tx, user).await?;
     let fresh = validated.eligible_frontiers().map_err(|e| {
         tracing::debug!(
             error_kind = crate::error_kind(&e),
@@ -356,9 +355,12 @@ mod tests {
             vec![10],
             "a newly blocked frontier is reconciled while still active"
         );
-        tx.execute("DELETE FROM dependencies WHERE source_issue_id=1000 AND target_issue_id=1100", &[])
-            .await
-            .unwrap();
+        tx.execute(
+            "DELETE FROM dependencies WHERE source_issue_id=1000 AND target_issue_id=1100",
+            &[],
+        )
+        .await
+        .unwrap();
         let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
         assert_eq!(
             kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),

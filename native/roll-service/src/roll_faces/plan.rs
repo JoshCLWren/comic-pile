@@ -187,11 +187,8 @@ mod tests {
         // Production bounds an oversubscribed library to the die before
         // planning (the pure domain oversubscribed shape is covered in
         // `roll_faces::tests`), so the transport plan stays within the die.
-        let bounded: Vec<_> = crate::roll_pool::offer_frontiers(
-            &pool(23),
-            &std::collections::HashSet::new(),
-            20,
-        );
+        let bounded: Vec<_> =
+            crate::roll_pool::offer_frontiers(&pool(23), &std::collections::HashSet::new(), 20);
         let over = describe(&plan_pool(&bounded, 20), 20);
         assert_eq!(over.faces.len(), 20);
         assert!(over.faces.len() <= 20);
