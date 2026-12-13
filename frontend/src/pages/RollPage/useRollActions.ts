@@ -21,13 +21,28 @@ import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import type { ThreadMetadata } from './types'
 import type { DiceFaceArt, DiceSpinCommand } from '../../components/diceTypes'
 import {
+  diceSpecialFaceLabel,
+  diceSpecialFaceTargetLabel,
+} from '../../components/diceSpecialFaces'
+import {
   getRollSettleIdentity,
-  resolveRollWinningFace,
+  resolveRollLandingSequence,
   snapshotRollFaces,
+  type RollFaceSnapshot,
+  type RollLandingStep,
 } from './rollSpin'
 
 /** Deterministic upper bound so an unavailable renderer can never spin forever. */
 export const ROLL_SETTLE_TIMEOUT_MS = 1600
+/** Brief lower-third pause on an action landing before the next commanded face. */
+export const ROLL_ACTION_ANNOUNCE_MS = 800
+
+/** The lower-third announcement for one intermediate action landing (#6793). */
+export interface RollLandingAnnouncement {
+  face: number
+  label: string
+  detail: string | null
+}
 
 interface RollMutations {
   setDieMutation: { mutate: (die: number) => Promise<void>; isPending: boolean }
