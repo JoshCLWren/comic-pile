@@ -189,7 +189,7 @@ describe('Roll reading format and tag search (#6776)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tag' }))
     expect(await screen.findByLabelText('Search tags')).toHaveClass('w-full', 'min-h-11')
-    const row = screen.getByRole('group', { name: 'arc:000 filter' }).closest('li')
+    const row = (await screen.findByRole('group', { name: 'arc:000 filter' })).closest('li')
     expect(row).not.toBeNull()
     expect(row).toHaveClass('flex-wrap')
     expect(screen.getByTestId('roll-tag-filters-editor')).toHaveClass('space-y-3')
