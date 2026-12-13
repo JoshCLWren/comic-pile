@@ -11,13 +11,45 @@ import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
 import { isTransientQueryFailure } from './outageRetryBudget'
 import { notifyReadingPlansChanged } from './crossTabDataSync'
+import { rememberIssueCover } from './coversCacheEffects'
+import { 
+  invalidateReadingPlans,
+  invalidateReadingPlansAfterCrossTabChange,
+  invalidateReadingPlanReleaseSources,
+  invalidateReadingPlanReader,
+  applyCommittedReadingPlan,
+  applyCommittedReadingPlanUpdate,
+} from './readingPlansCacheEffects'
+import { 
+  applyCreatedCustomCBL,
+  applyUpdatedCustomCBL,
+  setReplacementUndoSnapshot,
+  applyDeletedCustomCBL,
+} from './customCblCacheEffects'
+import { invalidateAfterTagMutation } from './tagsCacheEffects'
+import { 
+  invalidateAfterCrossoverMutation,
+  invalidateCrossoverGroupsForThreads,
+} from './crossoverCacheEffects'
+import { invalidateAfterCreatorCreditChange, applyEditedThreadToQueuePages } from './creatorsCacheEffects'
+import { 
+  invalidateComicVineIssueIntelligence,
+  clearComicVineIssueIntelligence,
+  invalidateComicVineIssueIntelligenceMany,
+  clearComicVineIssueIntelligenceMany,
+  invalidateComicVineHydrationProjections,
+  invalidateComicVineIssueIdentity,
+  applyComicVineCorrectionOptimistically,
+} from './comicVineCacheEffects'
 
 /**
  * Centralized cache effects for all React Query mutations in ComicPile.
  * 
  * ALL cache writes, invalidations, and optimistic updates must use these helpers
  * or the sibling domain effect files in this directory (`rollCacheEffects.ts`,
- * `tagCacheEffects.ts`, ...; #6897). Direct calls to `setQueryData`,
+ * `tagCacheEffects.ts`, `coversCacheEffects.ts`, `readingPlansCacheEffects.ts`,
+ * `customCblCacheEffects.ts`, `tagsCacheEffects.ts`, `crossoverCacheEffects.ts`,
+ * `creatorsCacheEffects.ts`, `comicVineCacheEffects.ts`, ...; #6897). Direct calls to `setQueryData`,
  * `invalidateQueries`, or `removeQueries` outside the query layer are
  * prohibited in production code.
  * 
@@ -34,25 +66,37 @@ export function clearSessionCache(client: QueryClient): void {
   client.clear()
 }
 
-/**
- * Remember one exact provider cover URL for an issue (#6111).
- *
- * Any card projection that already loaded the cover can seed this cache-only
- * entry; later compact surfaces read it instead of re-requesting the card.
- * An absent URL never overwrites a cover loaded earlier in the session.
- *
- * @param client - The app QueryClient.
- * @param issueId - Canonical owned issue id.
- * @param coverUrl - Exact provider URL carried by the loaded card.
- */
-export function rememberIssueCover(
-  client: QueryClient,
-  issueId: number,
-  coverUrl: string | null | undefined,
-): void {
-  if (!Number.isInteger(issueId) || issueId <= 0 || !coverUrl) return
-  client.setQueryData(queryKeys.covers.issue(issueId), coverUrl)
-}
+// Re-export from domain-specific files
+export { rememberIssueCover } from './coversCacheEffects'
+export { 
+  invalidateReadingPlans,
+  invalidateReadingPlansAfterCrossTabChange,
+  invalidateReadingPlanReleaseSources,
+  invalidateReadingPlanReader,
+  applyCommittedReadingPlan,
+  applyCommittedReadingPlanUpdate,
+} from './readingPlansCacheEffects'
+export { 
+  applyCreatedCustomCBL,
+  applyUpdatedCustomCBL,
+  setReplacementUndoSnapshot,
+  applyDeletedCustomCBL,
+} from './customCblCacheEffects'
+export { invalidateAfterTagMutation } from './tagsCacheEffects'
+export { 
+  invalidateAfterCrossoverMutation,
+  invalidateCrossoverGroupsForThreads,
+} from './crossoverCacheEffects'
+export { invalidateAfterCreatorCreditChange, applyEditedThreadToQueuePages } from './creatorsCacheEffects'
+export { 
+  invalidateComicVineIssueIntelligence,
+  clearComicVineIssueIntelligence,
+  invalidateComicVineIssueIntelligenceMany,
+  clearComicVineIssueIntelligenceMany,
+  invalidateComicVineHydrationProjections,
+  invalidateComicVineIssueIdentity,
+  applyComicVineCorrectionOptimistically,
+} from './comicVineCacheEffects'
 
 /** Remember the deployment-wide boundary authority for later route loads. */
 export function recordReadingBoundaryEvaluator(
