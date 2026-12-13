@@ -169,6 +169,10 @@ test('moves by pointer and keyboard without losing the draft, and stays inside t
     })
     .toBe(true)
   await expectInsideViewport(dialog, SMALL_DESKTOP)
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Send feedback' }).first()).toBeFocused()
 })
 
 test('keeps a compact, scrollable panel on phones in both themes', async ({
