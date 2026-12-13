@@ -210,3 +210,6 @@ pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod release_gate_tests;

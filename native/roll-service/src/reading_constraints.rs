@@ -2104,7 +2104,6 @@ mod tests {
             vec![13]
         );
     }
-
 }
 #[cfg(test)]
 mod release_gate_tests;

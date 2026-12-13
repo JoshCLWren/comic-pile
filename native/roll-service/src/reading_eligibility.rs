@@ -315,6 +315,6 @@ pub fn evaluate(
 }
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod frontier_gate_tests;
+#[cfg(test)]
+mod tests;

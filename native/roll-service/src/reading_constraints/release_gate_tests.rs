@@ -88,7 +88,10 @@ fn future_on_sale_date_gates_the_frontier_until_the_local_release_day() {
     let postponed = validated(release_inputs(Some("2026-12-23"), Some(day("2026-12-16"))));
     let blockers = postponed.frontier_blockers().expect("frontier blockers");
     assert_eq!(blockers[0].release_date.as_deref(), Some("2026-12-23"));
-    assert!(postponed.eligible_frontiers().expect("frontiers").is_empty());
+    assert!(postponed
+        .eligible_frontiers()
+        .expect("frontiers")
+        .is_empty());
 
     // Clearing the date restores legacy behavior on any as-of day.
     let cleared = validated(release_inputs(None, Some(day("2026-12-11"))));
@@ -99,10 +102,19 @@ fn future_on_sale_date_gates_the_frontier_until_the_local_release_day() {
 
 #[test]
 fn is_future_release_gates_only_known_future_days() {
-    assert!(is_future_release(Some("2026-12-16"), Some(day("2026-12-15"))));
+    assert!(is_future_release(
+        Some("2026-12-16"),
+        Some(day("2026-12-15"))
+    ));
     // The release day itself unlocks; never earlier, never later.
-    assert!(!is_future_release(Some("2026-12-16"), Some(day("2026-12-16"))));
-    assert!(!is_future_release(Some("2026-12-16"), Some(day("2026-12-17"))));
+    assert!(!is_future_release(
+        Some("2026-12-16"),
+        Some(day("2026-12-16"))
+    ));
+    assert!(!is_future_release(
+        Some("2026-12-16"),
+        Some(day("2026-12-17"))
+    ));
     // Unknown or malformed dates and a missing clock preserve legacy behavior.
     assert!(!is_future_release(None, Some(day("2026-12-15"))));
     assert!(!is_future_release(Some("2026-12"), Some(day("2026-12-15"))));
