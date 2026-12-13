@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Scene-semantics regressions for `GET /api/v2/creators/showcase` (#6513):
-//! cover-URL dedupe across scenes and the fallback, the all-unrated library
+//! cover-URL dedupe within each ranked scene (never across creators, #6862)
+//! with the fallback still excluding scene-shown issues/covers, shared-credit
+//! issues appearing in both creators' scenes, the all-unrated library
 //! (mixed fallback with no rating fields), partial coverage, the
 //! five-rated-issue insufficient-sample response, and deterministic ties.
 //! The shared session, request and row-seeding harness lives in
@@ -15,13 +17,14 @@ use creators_showcase_support::*;
 use serde_json::{json, Value};
 
 #[tokio::test]
-async fn showcase_dedupes_cover_urls_across_scenes_and_fallback() {
+async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-cover-dedupe").await;
     let conn = state.pool.get().await.unwrap();
 
     // Creator 100's five rated issues share one cover URL, so its scene keeps
-    // only the first cover; creator 200's five rated issues share the same
-    // cover, so its scene empties and is dropped.
+    // only the first cover — but creator 200's five rated issues sharing the
+    // same cover must NOT lose their scene to creator 100's traversal (#6862):
+    // cover distinctness applies within a scene, not across creators.
     seed_cover_series(
         &conn,
         user_id,
@@ -82,52 +85,185 @@ async fn showcase_dedupes_cover_urls_across_scenes_and_fallback() {
         .as_array()
         .expect("fallback issues array");
 
-    // No empty scenes survive cover-URL dedupe; only creator 100's does.
+    // Both scenes survive: each collapses its own five shared-cover issues to
+    // the first, but neither scene is consumed by the other's traversal.
     for scene in scenes {
         let issues = scene["issues"].as_array().expect("issues array");
         assert!(!issues.is_empty(), "scene must not be empty: {scene:?}");
+        assert_eq!(
+            issues.len(),
+            1,
+            "duplicate cover URLs within one scene collapse to one: {scene:?}"
+        );
+        assert_eq!(issues[0]["cover_url"], "https://img/shared.jpg", "{scene:?}");
     }
-    assert_eq!(
-        scenes.len(),
-        1,
-        "creator 200's scene must be dropped: {scenes:?}"
-    );
+    assert_eq!(scenes.len(), 2, "both creator scenes survive: {scenes:?}");
     assert_eq!(scenes[0]["canonical_creator_key"], "creator:100");
+    assert_eq!(scenes[1]["canonical_creator_key"], "creator:200");
 
-    // Every cover URL appears at most once across scenes + fallback.
-    let mut seen: Vec<String> = Vec::new();
-    let mut collect = |issues: &Value| {
-        for issue in issues.as_array().expect("issues array") {
-            if let Some(cover) = issue["cover_url"].as_str() {
-                assert!(
-                    !seen.iter().any(|existing| existing == cover),
-                    "duplicate cover URL across scenes+fallback: {cover} in {body:?}"
-                );
-                seen.push(cover.to_owned());
-            }
-        }
-    };
+    // Cover URLs are distinct within each scene and within the fallback, and
+    // the fallback still excludes covers already shown in a ranked scene —
+    // but the shared cover legitimately appears once per ranked scene.
+    let mut scene_covers: Vec<String> = Vec::new();
     for scene in scenes {
-        collect(&scene["issues"]);
+        let mut within: Vec<String> = Vec::new();
+        for issue in scene["issues"].as_array().expect("issues array") {
+            let cover = issue["cover_url"].as_str().expect("scene cover");
+            assert!(
+                !within.iter().any(|existing| existing == cover),
+                "duplicate cover URL within one scene: {cover} in {body:?}"
+            );
+            within.push(cover.to_owned());
+            scene_covers.push(cover.to_owned());
+        }
     }
-    collect(&body["fallback"]["issues"]);
-    let _ = fallback;
-
-    // The shared cover survives exactly once (in creator 100's scene) and the
-    // unique fallback cover survives exactly once.
     assert_eq!(
-        seen.iter()
+        scene_covers
+            .iter()
             .filter(|c| c.as_str() == "https://img/shared.jpg")
             .count(),
-        1,
-        "shared cover must appear exactly once: {seen:?}"
+        2,
+        "shared cover appears once in each creator's scene: {scene_covers:?}"
+    );
+
+    // Fallback: the candidate repeating the scene cover is excluded, the
+    // unique cover survives once, and its duplicate collapses.
+    assert_eq!(fallback.len(), 1, "fallback issues: {fallback:?}");
+    assert_eq!(fallback[0]["cover_url"], "https://img/unique.jpg", "{fallback:?}");
+}
+
+/// #6862 acceptance: two creators credited on the same highly rated issues
+/// both retain those issues and their covers; duplicate cover URLs within
+/// one scene still collapse; a second reader sees none of the art.
+#[tokio::test]
+async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
+    let (state, token, csrf, user_id, _guard) = setup_user("showcase-shared").await;
+    let (token_b, csrf_b, _user_b) = register_extra_user(&state, "showcase-shared-b").await;
+    let conn = state.pool.get().await.unwrap();
+
+    // Six issues, every one credited to both creators 100 and 200 and rated
+    // 5.0, so both creators clear the reliability threshold on the identical
+    // pool. The second issue repeats the first issue's cover URL, which must
+    // collapse within each scene without consuming the other scene's cover.
+    let covers = [
+        "https://img/shared-a.jpg",
+        "https://img/shared-a.jpg",
+        "https://img/shared-b.jpg",
+        "https://img/shared-c.jpg",
+        "https://img/shared-d.jpg",
+        "https://img/shared-e.jpg",
+    ];
+    let thread_id = thread(&conn, user_id, "Shared Series", None).await;
+    let mut shared_ids: Vec<i64> = Vec::new();
+    for (index, cover) in covers.iter().enumerate() {
+        let issue_id = issue(
+            &conn,
+            thread_id,
+            &(index + 1).to_string(),
+            index as i32 + 1,
+            "read",
+        )
+        .await;
+        credit_identity_with_cover(
+            &conn,
+            issue_id,
+            &format!("cv-shared-{}", index + 1),
+            json!([
+                writer(100, "Shared Writer A"),
+                writer(200, "Shared Writer B"),
+            ]),
+            cover,
+        )
+        .await;
+        rate(&conn, user_id, thread_id, issue_id, 5.0).await;
+        shared_ids.push(i64::from(issue_id));
+    }
+    // The duplicate-cover second issue collapses within each scene.
+    let expected_ids: Vec<i64> = vec![
+        shared_ids[0],
+        shared_ids[2],
+        shared_ids[3],
+        shared_ids[4],
+        shared_ids[5],
+    ];
+    let expected_covers: Vec<&str> = vec![
+        "https://img/shared-a.jpg",
+        "https://img/shared-b.jpg",
+        "https://img/shared-c.jpg",
+        "https://img/shared-d.jpg",
+        "https://img/shared-e.jpg",
+    ];
+
+    let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let scenes = body["scenes"].as_array().expect("scenes array");
+    assert_eq!(
+        scenes.len(),
+        2,
+        "both creators sharing the issues are ranked: {scenes:?}"
+    );
+    // Equal averages tie-break deterministically by stable creator key.
+    assert_eq!(scenes[0]["canonical_creator_key"], "creator:100");
+    assert_eq!(scenes[1]["canonical_creator_key"], "creator:200");
+
+    for scene in scenes {
+        assert_eq!(scene["average_rating"], 5.0, "{scene:?}");
+        assert_eq!(scene["ratings_count"], 6, "{scene:?}");
+        let issues = scene["issues"].as_array().expect("issues array");
+        let ids: Vec<i64> = issues
+            .iter()
+            .map(|issue| issue["issue_id"].as_i64().unwrap())
+            .collect();
+        assert_eq!(
+            ids, expected_ids,
+            "each creator retains the shared issues (minus the within-scene \
+             duplicate cover): {scene:?}"
+        );
+        let scene_covers: Vec<&str> = issues
+            .iter()
+            .map(|issue| issue["cover_url"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            scene_covers, expected_covers,
+            "neither scene loses covers to the other's traversal: {scene:?}"
+        );
+        let mut distinct_covers = scene_covers.clone();
+        distinct_covers.sort_unstable();
+        distinct_covers.dedup();
+        assert_eq!(
+            distinct_covers.len(),
+            scene_covers.len(),
+            "cover URLs stay distinct within the scene: {scene:?}"
+        );
+    }
+
+    // Every attributed issue was already shown in a ranked scene, so the
+    // mixed fallback stays empty.
+    assert_eq!(
+        body["fallback"]["issues"]
+            .as_array()
+            .expect("fallback issues array")
+            .len(),
+        0,
+        "fallback draws only from unshown issues: {body:?}"
+    );
+
+    // No cross-owner art: a second reader's showcase is entirely empty.
+    let (status_b, body_b) =
+        send(&state, get("/api/v2/creators/showcase", &token_b, &csrf_b)).await;
+    assert_eq!(status_b, StatusCode::OK, "{body_b:?}");
+    assert_eq!(
+        body_b["scenes"].as_array().expect("scenes array").len(),
+        0,
+        "second reader must not see the shared scenes: {body_b:?}"
     );
     assert_eq!(
-        seen.iter()
-            .filter(|c| c.as_str() == "https://img/unique.jpg")
-            .count(),
-        1,
-        "unique cover must appear exactly once: {seen:?}"
+        body_b["fallback"]["issues"]
+            .as_array()
+            .expect("fallback issues array")
+            .len(),
+        0,
+        "second reader must not see fallback art: {body_b:?}"
     );
 }
 
