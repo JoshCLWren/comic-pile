@@ -407,6 +407,12 @@ export type Issue = Omit<components['schemas']['IssueResponse'], 'status' | 'pos
   issue_number_alias?: string | null;
   /** Authored number with alias when distinct. */
   display_issue_number?: string;
+  /**
+   * Reader-entered on-sale day (`YYYY-MM-DD`) from the native issue read, or
+   * `null` when unknown (#6656). Optional because queue-shaped payloads may omit
+   * it while the generated IssueResponse contract catches up.
+   */
+  on_sale_date?: string | null;
 };
 
 /**
