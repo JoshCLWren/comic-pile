@@ -175,7 +175,7 @@ afterEach(() => {
 
 describe('StopReadingAction (series)', () => {
   it('summarizes the stop compactly and commits exactly once through the canonical operation', async () => {
-    handlers[SERIES_STOP_KEY] = () =>
+    transport.handlers[SERIES_STOP_KEY] = () =>
       new Promise<LedgerResponse>((resolve) => {
         resolveHeldCommit = () => resolve({ data: bpStopResponse })
       })
@@ -225,7 +225,7 @@ describe('StopReadingAction (series)', () => {
     // The synthetic Ultimate list: issues #13 onward are the unread tail while
     // #1–12 are already read, and every other series stays in order.
     const blackPanther13to24 = Array.from({ length: 12 }, (_, index) => 13 + index)
-    handlers[SERIES_STOP_KEY] = () => ({
+    transport.handlers[SERIES_STOP_KEY] = () => ({
       data: {
         ...bpStopResponse,
         affected_thread_ids: [3186],
@@ -249,7 +249,7 @@ describe('StopReadingAction (series)', () => {
   })
 
   it('reports the already-stopped state without a restore offer', async () => {
-    handlers[SERIES_STOP_KEY] = () => ({
+    transport.handlers[SERIES_STOP_KEY] = () => ({
       data: { ...bpStopResponse, already_stopped: true, abandoned_issue_ids: [], excluded_thread_ids: [] },
     })
     const user = userEvent.setup()
@@ -262,7 +262,7 @@ describe('StopReadingAction (series)', () => {
   })
 
   it('keeps the dialog open on failure, then retries once', async () => {
-    handlers[SERIES_STOP_KEY] = () => {
+    transport.handlers[SERIES_STOP_KEY] = () => {
       seriesCommitAttempts += 1
       return seriesCommitAttempts === 1
         ? { status: 409, data: { detail: 'Scope changed since preview' } }
@@ -309,7 +309,7 @@ describe('StopReadingAction (whole list / branch)', () => {
   })
 
   it('shows the already-stopped preview without a confirm action', async () => {
-    handlers[AUTHORITY_PREVIEW_KEY] = () => ({
+    transport.handlers[AUTHORITY_PREVIEW_KEY] = () => ({
       data: { ...authorityPreview, unread_issue_count: 0, affected_series_count: 0 },
     })
     const user = userEvent.setup()
@@ -322,7 +322,7 @@ describe('StopReadingAction (whole list / branch)', () => {
   })
 
   it('preserves the dialog on commit failure', async () => {
-    handlers[AUTHORITY_COMMIT_KEY] = () => ({ status: 409, data: { detail: 'Boom' } })
+    transport.handlers[AUTHORITY_COMMIT_KEY] = () => ({ status: 409, data: { detail: 'Boom' } })
     const user = userEvent.setup()
     renderWholeList()
     await user.click(screen.getByRole('button', { name: 'Abandon remaining list' }))
