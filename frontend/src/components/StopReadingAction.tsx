@@ -67,7 +67,6 @@ export default function StopReadingAction(props: StopReadingActionProps) {
     : props.intent === 'whole_list'
       ? 'Abandon remaining list'
       : 'Abandon downstream branch'
-  const confirmLabel = triggerLabel
   const dialogTitle = isSeries
     ? `Stop reading ${props.title}?`
     : props.intent === 'whole_list'
@@ -96,6 +95,12 @@ export default function StopReadingAction(props: StopReadingActionProps) {
   })
   const preview: ReadingAbandonmentPreview | undefined = previewQuery.data
   const nothingToStop = !isSeries && preview != null && preview.unread_issue_count === 0
+  // Mixed/shared scope named by the server preview: some series stop only
+  // here while shared commitments stay protected. The confirm action then
+  // offers that exact choice instead of the generic trigger label.
+  const mixedOrSharedScope =
+    preview != null && (preview.issue_scoped_count > 0 || preview.protected_series_count > 0)
+  const confirmLabel = mixedOrSharedScope ? 'Stop in this list only' : triggerLabel
 
   const commitMutation = useMutation({
     mutationFn: async () => {
@@ -152,6 +157,14 @@ export default function StopReadingAction(props: StopReadingActionProps) {
         })
       }
       await invalidateAfterStopReading(queryClient)
+    },
+    onError: () => {
+      // A rejected commit may mean the scope changed under the cached
+      // preview, leaving its scope_hash exactly what the server refused.
+      // Refetch the preview so the summary and expected_scope_hash are
+      // fresh before any retry; canConfirm stays false while the preview
+      // query is fetching (and while it is in error without fresh data).
+      if (!isSeries) void previewQuery.refetch()
     },
   })
 
@@ -290,13 +303,32 @@ export default function StopReadingAction(props: StopReadingActionProps) {
                 {plural(preview.unread_issue_count, 'issue', 'issues')} will stop. Other series
                 and their order stay as they are.
               </p>
+              {preview.issue_scoped_count > 0 && (
+                <p className="text-sm text-[var(--theme-text-muted)]">
+                  {preview.whole_series_count} whole-series{' '}
+                  {plural(preview.whole_series_count, 'series stops', 'series stop')} everywhere
+                  · {preview.issue_scoped_count} issue-scoped{' '}
+                  {plural(preview.issue_scoped_count, 'series stops', 'series stop')} only in
+                  this list.
+                </p>
+              )}
               {preview.protected_series_count > 0 ? (
                 <p className="text-sm text-[var(--theme-text-muted)]">
                   {preview.protected_series_count}{' '}
                   {plural(preview.protected_series_count, 'series is', 'series are')} also in
                   another active commitment
-                  {otherListNames.length > 0 ? ` (${otherListNames.join(', ')})` : ''}. Those
-                  stay protected — shared series keep reading there; only this list stops.
+                  {otherListNames.length > 0 ? ` (${otherListNames.join(', ')})` : ''}.
+                  Those stay protected — shared series keep reading there; only this list stops.
+                  {preview.protected_issue_count > 0 && (
+                    <>
+                      {' '}
+                      {preview.protected_issue_count} unread{' '}
+                      {plural(preview.protected_issue_count, 'issue in', 'issues in')} those
+                      series stay protected there.
+                    </>
+                  )}{' '}
+                  Choose “Stop in this list only” to proceed here while shared commitments keep
+                  reading, or Cancel to change nothing.
                 </p>
               ) : otherListNames.length > 0 ? (
                 <p className="text-sm text-[var(--theme-text-muted)]">
