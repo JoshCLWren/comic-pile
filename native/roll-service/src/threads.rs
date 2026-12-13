@@ -1713,7 +1713,7 @@ mod tests {
     fn active_queue_rows_ranks_and_totals_share_one_membership_predicate() {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("position", &blocked);
-        let sql = build_threads_sql("active", &order, "", &blocked, QueueBrowseFilter::All);
+        let sql = build_threads_sql("active", &order, "", &blocked, QueueBrowseFilter::All, "$8");
 
         let ranked = cte_body(&sql, "ranked");
         let page = cte_body(&sql, "page");
@@ -1751,7 +1751,8 @@ mod tests {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("created", &blocked);
         for status in ["completed", "excluded"] {
-            let sql = build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All);
+            let sql =
+                build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All, "$8");
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
             assert!(

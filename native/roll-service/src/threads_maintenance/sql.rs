@@ -301,6 +301,19 @@ fn queue_membership_clause(status: &str) -> &'static str {
     }
 }
 
+/// Upcoming-release selection. The reading projection owns which threads have
+/// a future unread issue, so this fragment only applies that exact id set and
+/// never re-derives dates, exclusions or reading order in SQL. Every statement
+/// still binds the parameter: outside the upcoming filter the empty array is a
+/// no-op, keeping cursor placeholder positions stable.
+fn upcoming_filter(browse: QueueBrowseFilter, param: &str) -> String {
+    if browse == QueueBrowseFilter::Upcoming {
+        format!("AND t.id = ANY({param}::int[])")
+    } else {
+        format!("AND (cardinality({param}::int[]) = 0 OR t.id = ANY({param}::int[]))")
+    }
+}
+
 /// Assemble the page statement from its validated fragments.
 ///
 /// Kept pure so the membership, ordering and maintenance-filter contract can be
@@ -367,6 +380,7 @@ mod tests {
             "",
             "false",
             QueueBrowseFilter::MissingCover,
+            "$8",
         );
         // The page, filtered count and maintenance summary share the issue-level predicate.
         assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 3);
@@ -384,6 +398,7 @@ mod tests {
             "",
             "false",
             QueueBrowseFilter::All,
+            "$8",
         );
         assert!(!sql.contains("confirmed.cover_url IS NULL"));
         assert!(sql.contains("'unmapped_issue_count', m.unmapped_issue_count"));
@@ -398,12 +413,43 @@ mod tests {
             "",
             "false",
             QueueBrowseFilter::Unmapped,
+            "$8",
         );
         assert_eq!(
             sql.matches("NOT confirmed.has_confirmed_identity").count(),
             3
         );
         assert!(sql.contains("NOT mi.has_confirmed_identity"));
+    }
+
+    #[test]
+    fn upcoming_filter_applies_the_projection_id_set_to_rows_and_count() {
+        let sql = build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            QueueBrowseFilter::Upcoming,
+            "$8",
+        );
+        // Page rows and the authoritative filtered count share the exact set.
+        assert_eq!(sql.matches("t.id = ANY($8::int[])").count(), 2);
+        assert!(!sql.contains("cardinality($8::int[])"));
+        // Upcoming is not a maintenance defect: no affected rows are invented.
+        assert!(sql.contains("WHERE FALSE AND mi.issue_rank <= 50"));
+        assert!(!sql.contains("{upcoming_filter}"));
+
+        // Other filters still bind the parameter as a no-op, so cursor
+        // placeholders after it never move.
+        let all = build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            QueueBrowseFilter::All,
+            "$8",
+        );
+        assert_eq!(all.matches("cardinality($8::int[]) = 0").count(), 2);
     }
 
     #[test]
@@ -418,7 +464,7 @@ mod tests {
                 "confirmed.cover_url IS NULL",
             ),
         ] {
-            let sql = build_threads_sql("active", "t.title, t.id", "", "false", browse);
+            let sql = build_threads_sql("active", "t.title, t.id", "", "false", browse, "$8");
             // The bound applies to matching issues, not to a series' whole
             // issue list, so a late affected issue is still returned (#6204).
             assert!(sql.contains(&format!(
