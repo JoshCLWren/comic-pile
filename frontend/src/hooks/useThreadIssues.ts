@@ -7,7 +7,7 @@ import type { Issue, IssueDependenciesResponse } from '../types'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
-import { invalidateAfterIssueEdit, optimisticallyUpdateIssueStatus, optimisticallyDeleteIssue, optimisticallyReorderIssues } from '../query/cacheEffects'
+import { invalidateAfterIssueEdit, optimisticallyUpdateIssueStatus, optimisticallyReorderIssues } from '../query/cacheEffects'
 
 export const THREAD_ISSUES_PAGE_SIZE = 100
 
@@ -132,28 +132,6 @@ export function useToggleIssueStatus(threadId: number) {
     },
     onMutate: async ({ issue, nextStatus }) => {
       const rollback = optimisticallyUpdateIssueStatus(queryClient, threadId, issue, nextStatus)
-      return { rollback }
-    },
-    onError: (_err, _vars, context) => {
-      context?.rollback?.()
-    },
-    onSuccess: async () => {
-      await invalidateAfterIssueEdit(queryClient, threadId)
-    },
-  })
-}
-
-/**
- * Mutation to delete an issue.
- */
-export function useDeleteIssue(threadId: number) {
-  return useMutation({
-    mutationFn: async (issueId: number) => {
-      await issuesApi.delete(issueId)
-      return issueId
-    },
-    onMutate: async (issueId) => {
-      const rollback = optimisticallyDeleteIssue(queryClient, threadId, issueId)
       return { rollback }
     },
     onError: (_err, _vars, context) => {

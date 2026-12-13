@@ -220,6 +220,11 @@ async function mockApis(page: Page) {
         { id: 8, name: 'Loose long list', description: 'Long loose sequence', mode: 'loose', issue_count: 91, updated_at: '2026-12-11T00:00:00Z' },
       ])
     }
+    if (path.endsWith('/globalCblDefinitions')) {
+      // The reader scans the shared-definition catalog for adoption; an
+      // empty page keeps it from treating these owned lists as adoptions.
+      return json({ definitions: [], next_page_token: null })
+    }
     if (path.endsWith('/reading-graph')) {
       return json({
         status: 'ok',

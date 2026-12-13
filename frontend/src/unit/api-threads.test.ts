@@ -177,19 +177,6 @@ describe('threadsApi.update', () => {
   })
 })
 
-describe('threadsApi.delete', () => {
-  it('deletes the canonical v2 thread resource (#5703)', async () => {
-    const client = createHttpClientStub()
-    client.delete.mockResolvedValueOnce(undefined)
-
-    const api = createThreadsApi(client)
-    await api.delete(9)
-
-    expect(client.delete).toHaveBeenCalledTimes(1)
-    expect(client.delete).toHaveBeenCalledWith('/v2/threads/9')
-  })
-})
-
 describe('threadsApi.checkExcludedStatus', () => {
   it('aggregates excluded and active ids across chunks', async () => {
     const client = createHttpClientStub()

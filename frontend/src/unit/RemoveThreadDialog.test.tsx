@@ -76,9 +76,8 @@ describe('RemoveThreadDialog', () => {
     expect(screen.getByText(/no longer appear in the active queue or rolls/i)).toBeInTheDocument()
     expect(screen.getByText(/kept everything|keeps everything/i)).toBeInTheDocument()
     expect(screen.getByText(/restore it later/i)).toBeInTheDocument()
-    // The destructive alternative is named explicitly so the two actions are
-    // never mistaken for each other.
-    expect(screen.getByText(/Delete Series/)).toBeInTheDocument()
+    // Delete Series is retired (#6742), so the dialog no longer points to it.
+    expect(screen.queryByText(/Delete Series/)).not.toBeInTheDocument()
   })
 
   it('wires the confirm and cancel actions', async () => {
