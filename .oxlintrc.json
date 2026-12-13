@@ -52,15 +52,15 @@
     "anti-slop/no-module-mocking": "error",
     "anti-slop/require-safety-comment-for-type-assertion": "error"
   },
-    // Issue #2407 ratchet (step 1): no-module-mocking is "error" repo-wide
-    // above. The exact legacy files that still call vi.mock(/jest.mock(/
-    // doMock(/unstable_mockModule( are turned off here, individually, with
-    // no globs. Burndown slices convert one directory/group at a time to
-    // dependency injection and DELETE that file's entry below; never add
-    // entries. When this list is empty, delete the whole overrides block.
-    // Verified 2026-12-12: a listed file passes lint:anti-slop and an
-    // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
-    // Remaining inventory: 868 vi.mock( call sites across 231 files, 230 of them listed below.
+  // Issue #2407 ratchet (step 1): no-module-mocking is "error" repo-wide
+  // above. The exact legacy files that still call vi.mock(/jest.mock(/
+  // doMock(/unstable_mockModule( are turned off here, individually, with
+  // no globs. Burndown slices convert one directory/group at a time to
+  // dependency injection and DELETE that file's entry below; never add
+  // entries. When this list is empty, delete the whole overrides block.
+  // Verified 2026-12-12: a listed file passes lint:anti-slop and an
+  // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
+  // Remaining inventory: 825 vi.mock( call sites across 201 files, 201 of them listed below.
   "overrides": [
     {
       "files": [
