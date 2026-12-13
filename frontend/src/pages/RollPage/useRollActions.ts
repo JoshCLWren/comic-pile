@@ -403,6 +403,15 @@ export function useRollActions({
     return seq != null && seq.token === token && seq.stepIndex === seq.steps.length - 1
   }
 
+  /**
+   * Page-facing check: does this renderer settle resolve the offer? Only the
+   * final landing opens the Rate presentation; intermediate action landings
+   * are handled inside the hook (#6793).
+   */
+  function isResolvingSettle(token: number): boolean {
+    return isFinalLanding(token)
+  }
+
   /** Briefly announce an intermediate action landing on the lower third. */
   function announceLanding(step: RollLandingStep) {
     if (step.action) {
@@ -599,6 +608,7 @@ export function useRollActions({
     handleKeyDown,
     spin,
     handleSettled,
+    isResolvingSettle,
     landingAnnouncement,
   }
 }
