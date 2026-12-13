@@ -45,6 +45,7 @@ use utoipa::OpenApi;
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
+        crate::ambient_covers::ambient_covers_documentation,
         crate::reader_stats::reader_stats_documentation,
         crate::bootstrap::bootstrap_documentation,
         crate::bootstrap::initialize_session_documentation,
@@ -176,6 +177,8 @@ use utoipa::OpenApi;
     ),
     components(schemas(
         crate::activity::ActivityTypeFilter,
+        crate::ambient_covers::AmbientCoverReference,
+        crate::ambient_covers::AmbientCoversPage,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,
         crate::auth::dto::RefreshTokenRequest,
