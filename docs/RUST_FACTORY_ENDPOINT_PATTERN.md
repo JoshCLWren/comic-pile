@@ -20,7 +20,7 @@ cargo test --locked -p comicpile-roll-service <module-or-filter>
 node scripts/check_static_vercel_routing.mjs
 node scripts/generate_live_route_census.mjs --check
 node --test scripts/check_static_vercel_routing.test.mjs
-node scripts/generate_api_artifacts.mjs   # generated contracts/types are gitignored, never committed
+pnpm run generate:api-contract            # regenerate and commit frontend/src/generated/openapi.json
 node scripts/check_native_route_db_tests.mjs
 ```
 

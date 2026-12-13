@@ -79,10 +79,9 @@ export function useRollIssueCards(
 }
 
 /**
- * Composed scoped snapshot (die + eligible ids + visible cards) for the
- * next Roll surface migration. Additive only: it is not wired into
- * RollPage yet, so the monolithic bootstrap remains authoritative and
- * no extra prod requests fire until a surface opts in.
+ * Composed scoped snapshot (die + eligible ids + visible cards). Additive
+ * only: no production surface calls it yet, because RollPage reads the three
+ * scoped resources directly and the retired bootstrap route is not a fallback.
  *
  * @param snoozedThreadIds - Temporary snoozed thread ids, argument, not a URL string.
  * @param api - Roll resources transport, injectable in tests.

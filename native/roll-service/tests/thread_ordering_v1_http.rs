@@ -1109,7 +1109,7 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
         .map(|row| (row.get(0), row.get(1)))
         .collect();
 
-    // Both native Roll reads expose only The Dead Remembered #2. A top-die
+    // The native Roll read exposes only The Dead Remembered #2. A top-die
     // bound, stored queue position, or cached blocked flag cannot resurrect King.
     let (status, eligible) = send(
         &state,
@@ -1120,14 +1120,8 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     assert_eq!(eligible["issue_ids"], json!([dead_2]));
     assert_eq!(eligible["thread_ids"], json!([dead_thread]));
     assert_eq!(eligible["pool_reason"], "ready");
-
-    let (status, bootstrap) = send(&state, get("/api/v2/roll/bootstrap", &token, &csrf)).await;
-    assert_eq!(status, StatusCode::OK, "{bootstrap:?}");
-    assert_eq!(bootstrap["rollable"].as_array().unwrap().len(), 1);
-    assert_eq!(bootstrap["rollable"][0]["thread"]["id"], json!(dead_thread));
-    assert_eq!(bootstrap["rollable"][0]["issue"]["id"], json!(dead_2));
     assert_eq!(
-        bootstrap["rollable"][0]["issue"]["id"].as_i64(),
+        eligible["issue_ids"][0].as_i64(),
         generated_by_source
             .get(&fixture::JULIX_DEAD_REMEMBERED_2_SOURCE_ID)
             .map(|id| i64::from(*id))
@@ -1474,111 +1468,6 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
 }
 
 #[tokio::test]
-async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail() {
-    // Reloading a pending Roll through bootstrap must return the same canonical
-    // display position as the Queue list and Thread Detail, not the raw stored
-    // queue_position (issue #5263, bootstrap/reload surface).
-    let (state, token, csrf, user_id, _guard) = setup_user("tord-boot").await;
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO sessions (user_id, started_at, start_die) VALUES ($1, NOW(), 6)",
-        &[&user_id],
-    )
-    .await
-    .unwrap();
-
-    let early = thread(&conn, user_id, "Early").await;
-    let pick = thread(&conn, user_id, "Pick").await;
-    let late = thread(&conn, user_id, "Late").await;
-    for (id, position) in [(early, 10i32), (pick, 20), (late, 30)] {
-        conn.execute(
-            "UPDATE threads SET queue_position = $1 WHERE id = $2",
-            &[&position, &id],
-        )
-        .await
-        .unwrap();
-    }
-    let issue_id = issue(&conn, pick, "1", 1, "unread").await;
-    frontier(&conn, pick, issue_id).await;
-    conn.execute(
-        "UPDATE threads SET issues_remaining = 1 WHERE id = $1",
-        &[&pick],
-    )
-    .await
-    .unwrap();
-
-    let (list_status, list_body) = send(&state, get("/api/v2/threads", &token, &csrf)).await;
-    assert_eq!(list_status, StatusCode::OK, "{list_body:?}");
-    let threads = list_body["threads"].as_array().unwrap();
-    let pick_list_pos = threads
-        .iter()
-        .find(|row| row["id"].as_i64() == Some(pick as i64))
-        .unwrap()["queue_position"]
-        .as_i64()
-        .unwrap();
-
-    let (detail_status, detail_body) = send(
-        &state,
-        get(&format!("/api/v2/threads/{pick}"), &token, &csrf),
-    )
-    .await;
-    assert_eq!(detail_status, StatusCode::OK, "{detail_body:?}");
-    let pick_detail_pos = detail_body["queue_position"].as_i64().unwrap();
-
-    let (offer_status, offer_body) = send(
-        &state,
-        authed(
-            "POST",
-            "/api/v2/roll/offer",
-            &token,
-            &csrf,
-            Some(json!({
-                "idempotency_key": "roll-offer-bootstrap-001",
-                "snoozed_thread_ids": []
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(offer_status, StatusCode::OK, "{offer_body:?}");
-    assert_eq!(
-        offer_body["thread_id"].as_i64().unwrap(),
-        pick as i64,
-        "{offer_body:?}"
-    );
-    let pick_offer_pos = offer_body["queue_position"].as_i64().unwrap();
-
-    let (bootstrap_status, bootstrap_body) =
-        send(&state, get("/api/v2/roll/bootstrap", &token, &csrf)).await;
-    assert_eq!(bootstrap_status, StatusCode::OK, "{bootstrap_body:?}");
-    let active = bootstrap_body["active_thread"]
-        .as_object()
-        .expect("bootstrap should report the pending offer as active_thread");
-    assert_eq!(
-        active["id"].as_i64().unwrap(),
-        pick as i64,
-        "{bootstrap_body:?}"
-    );
-    let pick_bootstrap_pos = active["queue_position"].as_i64().unwrap();
-
-    assert_eq!(
-        pick_detail_pos, pick_list_pos,
-        "detail must match queue list"
-    );
-    assert_eq!(
-        pick_offer_pos, pick_list_pos,
-        "roll offer must match queue list"
-    );
-    assert_eq!(
-        pick_bootstrap_pos, pick_list_pos,
-        "bootstrap reload must match queue list"
-    );
-    assert_ne!(
-        pick_bootstrap_pos, 20,
-        "bootstrap position must be canonical, not the stored 20"
-    );
-}
-
-#[tokio::test]
 async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze").await;
     let conn = state.pool.get().await.unwrap();
@@ -1729,7 +1618,7 @@ async fn rollable_threads(conn: &Conn, user_id: i32, count: usize) -> Vec<i32> {
 }
 
 #[tokio::test]
-async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
+async fn scoped_pool_excludes_browser_snoozes_but_not_legacy_or_foreign_ids() {
     let (state, token, csrf, user_id, _guard) = setup_user("roll-cookie").await;
     let (_, _, other_user) = register_extra_user(&state, "roll-cookie-other").await;
     let (ids, foreign) = {
@@ -1753,10 +1642,6 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
         .map(i32::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let cookie = format!(
-        "csrf_token={csrf}; comicpile_roll_snoozes={}",
-        json!(cookie_ids)
-    );
 
     for (die, count) in [(6, 6), (8, 8), (20, 18)] {
         let (status, body) = send(
@@ -1775,38 +1660,6 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
         .await;
         assert_eq!(status, StatusCode::OK, "{body:?}");
 
-        let mut request = get("/api/v2/roll/bootstrap", &token, &csrf);
-        request
-            .headers_mut()
-            .insert(header::COOKIE, cookie.parse().unwrap());
-        let (status, bootstrap) = send(&state, request).await;
-        assert_eq!(status, StatusCode::OK, "{bootstrap:?}");
-        assert_eq!(bootstrap["snoozed_count"], json!(4));
-        assert_eq!(bootstrap["snoozed_thread_ids"], json!(snoozed));
-        let displayed_snoozes: Vec<_> = bootstrap["snoozed_threads"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|row| row["id"].as_i64().unwrap() as i32)
-            .collect();
-        assert_eq!(displayed_snoozes, snoozed);
-
-        let visible: Vec<_> = bootstrap["rollable"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|row| row["thread"]["id"].as_i64().unwrap() as i32)
-            .collect();
-        let expected: Vec<_> = ids
-            .iter()
-            .filter(|id| !snoozed.contains(id))
-            .take(die as usize)
-            .copied()
-            .collect();
-        assert_eq!(visible.len(), count);
-        assert_eq!(visible, expected);
-        assert!(visible.contains(&ids[0]), "legacy session snooze leaked");
-
         let (status, scoped) = send(
             &state,
             get(
@@ -1817,7 +1670,21 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{scoped:?}");
-        assert_eq!(scoped["thread_ids"], json!(visible));
+        let visible: Vec<_> = scoped["thread_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| id.as_i64().unwrap() as i32)
+            .collect();
+        let expected: Vec<_> = ids
+            .iter()
+            .filter(|id| !snoozed.contains(id))
+            .take(die as usize)
+            .copied()
+            .collect();
+        assert_eq!(visible.len(), count);
+        assert_eq!(visible, expected);
+        assert!(visible.contains(&ids[0]), "legacy session snooze leaked");
     }
 
     let (status, offer) = send(
@@ -1850,17 +1717,19 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
     .await;
     assert_eq!(status, StatusCode::OK, "{reset:?}");
     assert_eq!(reset["die"], json!(6));
-    // The browser clears its cookie after the successful reset response.
-    let (status, cleared) = send(&state, get("/api/v2/roll/bootstrap", &token, &csrf)).await;
+    // The browser clears its snoozes after the successful reset response.
+    let (status, cleared) = send(
+        &state,
+        get("/api/v2/roll/eligible-issue-ids", &token, &csrf),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{cleared:?}");
-    assert_eq!(cleared["snoozed_count"], json!(0));
-    assert_eq!(cleared["snoozed_thread_ids"], json!([]));
-    assert_eq!(cleared["rollable"].as_array().unwrap().len(), 6);
-    assert!(cleared["pending_thread_id"].is_null());
+    assert_eq!(cleared["die"], json!(6));
+    assert_eq!(cleared["thread_ids"].as_array().unwrap().len(), 6);
 }
 
 #[tokio::test]
-async fn bootstrap_cookie_snoozes_survive_session_turnover_and_no_snooze_case() {
+async fn browser_snoozes_survive_session_turnover_and_no_snooze_case() {
     let (state, token, csrf, user_id, _guard) = setup_user("roll-turnover").await;
     let (_, _, other_user) = register_extra_user(&state, "roll-turnover-other").await;
     let (ids, foreign) = {
@@ -1877,12 +1746,14 @@ async fn bootstrap_cookie_snoozes_survive_session_turnover_and_no_snooze_case() 
         (ids, foreign)
     };
 
-    // No snoozes: bootstrap should expose the full bounded pool.
-    let (status, clear) = send(&state, get("/api/v2/roll/bootstrap", &token, &csrf)).await;
+    // No snoozes: the scoped pool exposes the full bounded window.
+    let (status, clear) = send(
+        &state,
+        get("/api/v2/roll/eligible-issue-ids", &token, &csrf),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{clear:?}");
-    assert_eq!(clear["snoozed_count"], json!(0));
-    assert_eq!(clear["snoozed_thread_ids"], json!([]));
-    assert_eq!(clear["rollable"].as_array().unwrap().len(), 6);
+    assert_eq!(clear["thread_ids"].as_array().unwrap().len(), 6);
 
     // Simulate session turnover: close current session rows and create a fresh session
     // with stale session snoozes that must not be projected as browser snoozes.
@@ -1903,26 +1774,26 @@ async fn bootstrap_cookie_snoozes_survive_session_turnover_and_no_snooze_case() 
         .unwrap();
     }
 
-    let cookie_ids = vec![ids[1], ids[2], foreign];
-    let cookie = format!(
-        "csrf_token={csrf}; comicpile_roll_snoozes={}",
-        json!(cookie_ids)
-    );
-    let mut request = get("/api/v2/roll/bootstrap", &token, &csrf);
-    request
-        .headers_mut()
-        .insert(header::COOKIE, cookie.parse().unwrap());
-    let (status, bootstrap) = send(&state, request).await;
-    assert_eq!(status, StatusCode::OK, "{bootstrap:?}");
+    let (status, scoped) = send(
+        &state,
+        get(
+            &format!(
+                "/api/v2/roll/eligible-issue-ids?snoozed={},{},{foreign}",
+                ids[1], ids[2]
+            ),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scoped:?}");
 
-    // Cookie-only snoozes survive turnover; stale session-only and cross-owner IDs do not.
-    assert_eq!(bootstrap["snoozed_count"], json!(2));
-    assert_eq!(bootstrap["snoozed_thread_ids"], json!([ids[1], ids[2]]));
-    let visible: Vec<_> = bootstrap["rollable"]
+    // Browser snoozes survive turnover; stale session-only and cross-owner IDs do not.
+    let visible: Vec<_> = scoped["thread_ids"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|row| row["thread"]["id"].as_i64().unwrap() as i32)
+        .map(|id| id.as_i64().unwrap() as i32)
         .collect();
     assert!(
         visible.contains(&ids[0]),
@@ -2388,67 +2259,4 @@ async fn roll_unsnooze_of_a_removed_series_removes_only_the_snooze() {
     assert_eq!(pending, Some(replacement));
     assert!(snoozed_ids.is_empty());
     assert_eq!(die, die_before);
-}
-
-#[tokio::test]
-async fn bootstrap_active_thread_exposes_authored_alias_and_confirmed_provider_number() {
-    let (state, token, csrf, user_id, _guard) = setup_user("tord-alias").await;
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO sessions (user_id, started_at, start_die) VALUES ($1, NOW(), 6)",
-        &[&user_id],
-    )
-    .await
-    .unwrap();
-
-    let pick = thread(&conn, user_id, "Mixed numbering").await;
-    let issue_id = issue(&conn, pick, "3", 1, "unread").await;
-    conn.execute(
-        "UPDATE issues SET issue_number_alias = '100' WHERE id = $1",
-        &[&issue_id],
-    )
-    .await
-    .unwrap();
-    frontier(&conn, pick, issue_id).await;
-    let identity_id: i32 = conn
-        .query_one(
-            "INSERT INTO external_identities
-                (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-             VALUES ('comicvine', 'issue', '4050-101',
-                     '{\"issue_number\": \"101\", \"image_url\": \"https://comicvine.test/4050-101.jpg\"}'::jsonb,
-                     NOW(), NOW()) RETURNING id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', 1.0, '{}'::jsonb, NOW(), NOW())",
-        &[&issue_id, &identity_id],
-    )
-    .await
-    .unwrap();
-
-    let (offer_status, offer_body) = send(
-        &state,
-        authed(
-            "POST",
-            "/api/v2/roll/offer",
-            &token,
-            &csrf,
-            Some(json!({ "idempotency_key": "roll-offer-alias-001", "snoozed_thread_ids": [] })),
-        ),
-    )
-    .await;
-    assert_eq!(offer_status, StatusCode::OK, "{offer_body:?}");
-
-    let (status, body) = send(&state, get("/api/v2/roll/bootstrap", &token, &csrf)).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let active = body["active_thread"].as_object().expect("pending thread");
-    assert_eq!(active["id"].as_i64(), Some(pick as i64), "{body:?}");
-    assert_eq!(active["issue_number"].as_str(), Some("3"));
-    assert_eq!(active["issue_number_alias"].as_str(), Some("100"));
-    assert_eq!(active["provider_issue_number"].as_str(), Some("101"));
 }
