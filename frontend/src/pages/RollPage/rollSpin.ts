@@ -3,6 +3,7 @@ import {
   type ResolvedDiceFaceArt,
 } from '../../components/diceFaceArt'
 import type { DiceFaceArt } from '../../components/diceTypes'
+import type { DiceSpecialFace } from '../../components/diceSpecialFaces'
 import { isNumber } from '../../utils/runtimeChecks'
 import { getDiceFaceCount } from '../../components/diceFaceArt'
 
@@ -11,6 +12,16 @@ export interface RollOfferIdentity {
   thread_id: number | null
   issue_id: number | null
   result: number | undefined | null
+}
+
+/**
+ * The authoritative landing sequence fields (#6791). Optional because older
+ * callers (unsnooze-shaped responses, recovered selections) predate them.
+ */
+export interface RollOfferSequence extends RollOfferIdentity {
+  face_landings?: number[] | null
+  resolving_face?: number | null
+  direct_face?: number | null
 }
 
 /**
