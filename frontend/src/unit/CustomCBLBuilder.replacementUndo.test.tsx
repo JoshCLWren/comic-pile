@@ -69,6 +69,7 @@ describe('CustomCBLBuilder replacement undo', () => {
   })
 
   afterEach(() => {
+    expect(transport.ledger.unhandled()).toEqual([])
     transport.restore()
     vi.restoreAllMocks()
   })

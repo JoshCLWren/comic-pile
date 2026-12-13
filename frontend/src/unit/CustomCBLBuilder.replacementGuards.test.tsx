@@ -80,6 +80,7 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
   })
 
   afterEach(() => {
+    expect(transport.ledger.unhandled()).toEqual([])
     transport.restore()
     vi.restoreAllMocks()
   })
