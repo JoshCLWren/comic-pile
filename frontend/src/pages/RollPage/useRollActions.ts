@@ -28,6 +28,7 @@ import {
   getRollSettleIdentity,
   resolveRollLandingSequence,
   snapshotRollFaces,
+  type RollFaceSnapshot,
   type RollLandingStep,
 } from './rollSpin'
 
