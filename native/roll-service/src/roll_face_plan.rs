@@ -208,12 +208,15 @@ mod tests {
             for count in 0..=die + 1 {
                 let plan = describe(&plan_pool(&pool(count), die), die);
                 let comics = count.max(0) as usize;
+                // Zero comics is empty recovery and one comic is Read Now;
+                // neither composes action faces.
+                let expected_faces = if comics < 2 {
+                    comics
+                } else {
+                    comics + (die - count).max(0) as usize
+                };
                 assert_eq!(plan.comic_count, comics, "d{die}/{count}");
-                assert_eq!(
-                    plan.faces.len(),
-                    comics + (die - count).max(0) as usize,
-                    "d{die}/{count}"
-                );
+                assert_eq!(plan.faces.len(), expected_faces, "d{die}/{count}");
                 for (index, face) in plan.faces[..comics].iter().enumerate() {
                     assert_eq!(face.number, index + 1);
                     assert_eq!(face.thread_id, Some(index as i32 + 1));
