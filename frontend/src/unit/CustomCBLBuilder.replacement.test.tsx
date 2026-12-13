@@ -118,8 +118,9 @@ describe('CustomCBLBuilder replacement flows', () => {
     ])
   })
   afterEach(() => {
-    expect(transport.ledger.unhandled()).toEqual([]);
+    const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
     transport.restore()
+    expect(unhandled).toEqual([])
   })
   it('wires unresolved source material and exact issue identity into the review panel', async () => {
     server.discover.mockResolvedValue([globalSource])

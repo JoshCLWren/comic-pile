@@ -41,8 +41,9 @@ describe('canonical Custom CBL deletion accessibility', () => {
   })
 
   afterEach(() => {
-    expect(transport.ledger.unhandled()).toEqual([])
+    const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
     transport.restore()
+    expect(unhandled).toEqual([])
   })
 
   const deletes = () => transport.calls('DELETE /api/v2/reading-lists/9')

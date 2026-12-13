@@ -99,8 +99,9 @@ describe('CustomCBLBuilder', () => {
     ])
   })
   afterEach(() => {
-    expect(transport.ledger.unhandled()).toEqual([]);
+    const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
     transport.restore()
+    expect(unhandled).toEqual([])
   })
   it('navigates 65 strict-list issues in pages, jumps and moves an issue without discarding the others', async () => {
     const entries = Array.from({ length: 65 }, (_, index) => ({

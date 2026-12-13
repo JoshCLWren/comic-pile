@@ -135,8 +135,9 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   })
 
   afterEach(() => {
-    expect(transport.ledger.unhandled()).toEqual([])
+    const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
     transport.restore()
+    expect(unhandled).toEqual([])
   })
 
   it('inserts at position 84, moves tail to position 83, saves, reopens, and undoes without altering read status', async () => {

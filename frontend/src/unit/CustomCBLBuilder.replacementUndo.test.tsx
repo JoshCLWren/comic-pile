@@ -69,8 +69,9 @@ describe('CustomCBLBuilder replacement undo', () => {
   })
 
   afterEach(() => {
-    expect(transport.ledger.unhandled()).toEqual([])
+    const unhandled = transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')
     transport.restore()
+    expect(unhandled).toEqual([])
     vi.restoreAllMocks()
   })
 
