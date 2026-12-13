@@ -23,6 +23,7 @@ import { ReadingListReferenceLinks } from '../../components/ReadingListReference
 import type { ReadingListReference } from '../../utils/readingListReferences'
 import { useResponsive } from '../../utils/responsive'
 import { seriesMetadataParts } from './queueSeriesMetadata'
+import UpcomingReleaseSummary from './UpcomingReleaseSummary'
 
 interface QueueThreadCardProps {
   thread: ThreadListItem
@@ -358,6 +359,7 @@ export default function QueueThreadCard({
               </button>
             )}
           </div>
+          <UpcomingReleaseSummary upcoming={thread.upcoming} />
           <ThreadTagChips
             tags={thread.tags}
             label={`Tags for ${thread.title}`}

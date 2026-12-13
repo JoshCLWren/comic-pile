@@ -17,7 +17,11 @@ import { undoApi as defaultUndoApi } from '../../services/api-undo'
 import { issueDependenciesApi } from '../../services/api-dependencies'
 import type { ThreadIssueDependenciesResponse } from '../../services/api-dependencies'
 import { getApiErrorDetail } from '../../utils/apiError'
-import { validateIssueRangeForStaging } from '../../utils/issueParser'
+import { parseIssueRangeDetailed, validateIssueRangeForStaging } from '../../utils/issueParser'
+import IssueOnSaleDateEditor, {
+  OnSaleDateField,
+} from '../../components/IssueOnSaleDateEditor'
+import { onSaleDateInputError } from '../../utils/onSaleDate'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
 import { AliasSkipNotice, PostCreateUndoBar } from './IssueEditPreviewParts'
@@ -100,6 +104,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [addRange, setAddRange] = useState('')
+  const [addOnSaleDate, setAddOnSaleDate] = useState('')
   const [isAdding, setIsAdding] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -115,6 +120,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     range: string
     response: IssueEditPreviewResponse
     selectedStrategy: 'safe_default' | 'numeric_resort'
+    onSaleDate?: string
   } | null>(null)
   const [isPreviewing, setIsPreviewing] = useState(false)
   /** Preview fetch failure, surfaced in a retryable modal (#4654). */
@@ -204,6 +210,14 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   )
   const addValidationError = addRangeValidation.error
   const isAddRangeValid = addRangeValidation.valid
+  // A date describes one issue. Multi-issue ranges never show or send it.
+  const addIssueCount = useMemo(
+    () => (addRange.trim() && isAddRangeValid ? parseIssueRangeDetailed(addRange).total : 0),
+    [addRange, isAddRangeValid],
+  )
+  useEffect(() => {
+    if (addIssueCount !== 1) setAddOnSaleDate('')
+  }, [addIssueCount])
   const addErrorDescription = [
     addValidationError ? addValidationErrorId : null,
     addError ? addServerErrorId : null,
@@ -269,6 +283,16 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     syncOptimisticIssues(baseIssuesRef.current, pendingMutationsRef.current)
     onIssueChanged?.()
   }, [onIssueChanged, syncOptimisticIssues])
+
+  // A date write changes only this exact issue row; keep the local list in
+  // step with the canonical response while the shared invalidation refreshes
+  // Queue/Roll/Reading List projections.
+  const onOnSaleDateSaved = useCallback((issueId: number, onSaleDate: string | null) => {
+    baseIssuesRef.current = baseIssuesRef.current.map((issue) =>
+      issue.id === issueId ? { ...issue, on_sale_date: onSaleDate } : issue,
+    )
+    syncOptimisticIssues(baseIssuesRef.current, pendingMutationsRef.current)
+  }, [syncOptimisticIssues])
 
   const fetchAllIssues = useCallback(async (): Promise<Issue[]> => {
     const collected = await collectAllPages({
@@ -360,6 +384,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
         if (mutation.acceptedAliasNumbers && mutation.acceptedAliasNumbers.length > 0) {
           options.accepted_alias_numbers = mutation.acceptedAliasNumbers
         }
+        if (mutation.onSaleDate) options.on_sale_date = mutation.onSaleDate
         const response = await issuesService.create(threadId, mutation.issueRange, options)
         if (response.undo_session_id != null && response.undo_snapshot_id != null) {
           recordUndoAction({
@@ -637,6 +662,12 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     if (!validation.valid) {
       return
     }
+    const dateError = onSaleDateInputError(addOnSaleDate)
+    if (dateError) {
+      setAddError(dateError)
+      return
+    }
+    const exactDate = addIssueCount === 1 ? addOnSaleDate.trim() || undefined : undefined
     setAddError(null)
     setPreviewError(null)
     setAliasSkipNotice(null)
@@ -650,6 +681,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           range,
           response,
           selectedStrategy: 'safe_default',
+          onSaleDate: exactDate,
         })
       } catch (err: unknown) {
         console.error('[IssueToggleList] Error previewing issues:', err)
@@ -663,8 +695,13 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     }
     setIsAdding(true)
     try {
-      await issuesService.create(threadId, range)
+      if (exactDate) {
+        await issuesService.create(threadId, range, { on_sale_date: exactDate })
+      } else {
+        await issuesService.create(threadId, range)
+      }
       setAddRange('')
+      setAddOnSaleDate('')
       await loadIssues()
     } catch (err: unknown) {
       console.error('[IssueToggleList] Error adding issues:', err)
@@ -700,8 +737,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       strategy: previewState.selectedStrategy,
       expectedIssueIds: response.expected_issue_ids,
       acceptedAliasNumbers,
+      onSaleDate: previewState.onSaleDate,
     })
     setAddRange('')
+    setAddOnSaleDate('')
     setPreviewState(null)
     setAcceptedAliasNumbers([])
   }
@@ -1054,6 +1093,17 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    status={issue.status === 'read' ? 'read' : 'unread'}
                    onMutated={onDirectIssueMutated}
                  />
+                 {issuesService.onSaleDate && (
+                   <IssueOnSaleDateEditor
+                     issueId={issue.id}
+                     threadId={threadId}
+                     initialDate={issue.on_sale_date ?? null}
+                     issueLabel={`#${issue.issue_number}`}
+                     compact
+                     saveDate={issuesService.onSaleDate}
+                     onSaved={(date) => onOnSaleDateSaved(issue.id, date)}
+                   />
+                 )}
               <IssueDependencyIndicator
                 issue={issue}
                 dependencies={dependencies[issue.id]}
@@ -1162,6 +1212,13 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           {(isAdding || isPreviewing) ? '…' : 'Add'}
         </button>
       </div>
+      {addIssueCount === 1 && (
+        <OnSaleDateField id={`${addInputId}-on-sale-date`} value={addOnSaleDate}
+          onChange={(value) => { setAddOnSaleDate(value); setAddError(null) }}
+          label="On-sale date for this issue (optional)"
+          helperText="Roll holds this issue until its release day. Leave empty when unknown."
+          compact />
+      )}
       {undoActions.length > 0 && (
         <PostCreateUndoBar
           isUndoing={isUndoing}

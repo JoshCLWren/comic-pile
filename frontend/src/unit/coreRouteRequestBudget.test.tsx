@@ -419,6 +419,10 @@ describe('core route request budgets', () => {
       'GET /v2/roll/die-state': 1,
       'GET /v2/roll/eligible-issue-ids': 1,
       'GET /v2/roll/tagFilters': 1,
+      // One bounded name search finds the reader's own `physical` tag for
+      // the All / Physical / Digital control (#6776). It is skipped when the
+      // saved filters already carry that tag.
+      'GET /v2/tags?search=physical': 1,
       'POST /v2/issues/cards': 1,
     })
   })

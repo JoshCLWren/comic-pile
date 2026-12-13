@@ -41,6 +41,25 @@ described below. The Roll pool removes this browser's temporary snoozes before t
 Issue/Thread identities and normalized volume IDs, including ComicVine numeric and
 `4050-` spellings; titles never infer identity.
 
+## Release dates
+
+Reader-entered exact on-sale dates (#6656) gate the canonical frontier with one
+shared rule (`reading_constraints::is_future_release`). The snapshot computes a
+deterministic as-of day as `now() AT TIME ZONE 'America/Chicago'` — the existing
+owner/session timezone policy, never a UTC-midnight unlock — and carries it in
+the snapshot's `release_context`. Queue, Roll, reading boundary, bootstrap, roll
+offers/resources and the transaction loaders all read that same value, so every
+candidate projection agrees without a second evaluator, a scheduled write, or a
+provider lookup on the hot path. A known-future date blocks only the next unread
+frontier with a typed `release_date` blocker that carries the exact `YYYY-MM-DD`
+day; it never marks the Issue read or excluded and creates no dependency edge.
+Unknown, malformed, or cleared dates preserve legacy eligibility.
+
+The persisted gate sequence, projection agreement, and UTC-midnight boundary are
+covered by `native/roll-service/src/reading_snapshot_sql/release_gate_tests.rs`;
+the deterministic as-of cases live in
+`native/roll-service/src/reading_constraints/release_gate_tests.rs`.
+
 ## Execution authority
 
 Reading List evaluation is the only execution authority. There is no rollout

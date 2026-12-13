@@ -71,8 +71,9 @@ describe('saved-list editor series skip controls', () => {
   })
 
   afterEach(() => {
-    expect(transport.ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    const unhandled = transport.ledger.unhandled()
     transport.restore()
+    expect(unhandled).toEqual([])
   })
 
   it('shows one tri-state control per series and saves whole-series skip intents', async () => {
