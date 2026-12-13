@@ -29,6 +29,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
+#[path = "support/local_server.rs"]
+mod local_server;
 #[path = "support/schema_dump.rs"]
 mod schema_dump;
 use schema_dump::{first_diff_context, normalize_schema_dump, pg_dump_schema};
