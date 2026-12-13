@@ -62,6 +62,7 @@ mod tests {
                 gate_issue_id: None,
                 origin: Some("reader".to_string()),
                 provenance: vec!["reader".to_string()],
+                release_date: None,
             },
             Blocker {
                 kind: "hold".to_string(),
@@ -71,6 +72,7 @@ mod tests {
                 gate_issue_id: None,
                 origin: None,
                 provenance: vec![],
+                release_date: None,
             },
         ];
 
