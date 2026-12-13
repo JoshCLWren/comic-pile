@@ -80,7 +80,6 @@
         "frontend/src/unit/ComicIssueCover.coverCache.test.tsx",
         "frontend/src/unit/ComicIssueMappingAction.test.tsx",
         "frontend/src/unit/ComicPillar.correction-overflow.test.tsx",
-        "frontend/src/unit/ComicPillar.coverRepair.test.tsx",
         "frontend/src/unit/ComicPillar.header-overlap.test.tsx",
         "frontend/src/unit/ComicPillarCoverRefresh.test.tsx",
         "frontend/src/unit/ComicPillarWrongComic.test.tsx",
