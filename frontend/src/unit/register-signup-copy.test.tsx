@@ -1,16 +1,33 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
-
-const auth = vi.hoisted(() => ({ login: vi.fn() }))
-
-vi.mock('../App', () => ({ useAuth: () => auth }))
-vi.mock('../services/api', () => ({ default: { post: vi.fn() } }))
-
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RegisterPage from '../pages/RegisterPage'
+import api from '../services/api'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { cast } from '../utils/cast'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+
+beforeEach(() => {
+  ledger = installNetworkLedger(api)
+})
+
+afterEach(() => {
+  // The signup copy is static: rendering the page sends nothing.
+  expect(ledger.requests()).toEqual([])
+  api.defaults.adapter = originalAdapter
+})
 
 function renderRoute(ui: React.ReactElement) {
-  return render(<MemoryRouter>{ui}</MemoryRouter>)
+  // The register page only signs the reader in, so the other context members stay unused.
+  const value = cast<AuthContextValue>({ login: vi.fn() })
+  return render(
+    <AuthContext.Provider value={value}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </AuthContext.Provider>,
+  )
 }
 
 describe('RegisterPage signup copy (issue #2756)', () => {
