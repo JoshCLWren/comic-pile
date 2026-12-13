@@ -1,4 +1,5 @@
-import { useState, type CSSProperties } from 'react'
+import { useContext, useState, type CSSProperties } from 'react'
+import { AuthContext } from '../contexts/AuthContext'
 import { Link } from 'react-router-dom'
 import { CubeIcon, UserIcon } from '@heroicons/react/24/outline'
 import { useQuery } from '@tanstack/react-query'
@@ -21,6 +22,7 @@ interface DemoRollPageProps {
 }
 
 export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
+  const signedIn = useContext(AuthContext)?.isAuthenticated
   const [rating, setRating] = useState(DEFAULT_RATING)
   const [rated, setRated] = useState(false)
 
@@ -77,11 +79,11 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
     <div className="min-h-screen px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-page">
       <div className="max-w-2xl mx-auto space-y-6">
         <section
-          aria-label="Guest demo hero"
+          aria-label={signedIn ? 'Sample roll' : 'Guest demo hero'}
           className="surface-panel grid items-center gap-4 rounded-2xl p-5 md:grid-cols-[minmax(0,1fr)_auto]"
         >
           <h1 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight md:text-2xl text-center md:text-left">
-            Roll once. Then build your stack.
+            {signedIn ? 'Try a sample roll' : 'Roll once. Then build your stack.'}
           </h1>
           <CoverStackHero />
         </section>
@@ -156,22 +158,24 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
             </p>
           </section>
 
-          <div className="border-t border-[var(--theme-border)] pt-4 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to="/register"
-              className="h-12 inline-flex items-center gap-2 rounded-xl px-6 text-sm font-black bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-              data-testid="demo-signup-cta"
-            >
-              <UserIcon className="h-4 w-4" aria-hidden="true" /> Create your queue
-            </Link>
-            <Link
-              to="/login"
-              className="action-quiet h-12 inline-flex items-center rounded-xl px-6 text-sm font-bold"
-              data-testid="demo-login-cta"
-            >
-              Sign in
-            </Link>
-          </div>
+          {!signedIn && (
+            <div className="border-t border-[var(--theme-border)] pt-4 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to="/register"
+                className="h-12 inline-flex items-center gap-2 rounded-xl px-6 text-sm font-black bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+                data-testid="demo-signup-cta"
+              >
+                <UserIcon className="h-4 w-4" aria-hidden="true" /> Create your queue
+              </Link>
+              <Link
+                to="/login"
+                className="action-quiet h-12 inline-flex items-center rounded-xl px-6 text-sm font-bold"
+                data-testid="demo-login-cta"
+              >
+                Sign in
+              </Link>
+            </div>
+          )}
         </section>
 
         <div className="text-center">

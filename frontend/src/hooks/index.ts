@@ -1,7 +1,7 @@
 export { useThread, useStaleThreads, useCreateThread, useUpdateThread, useReactivateThread } from './useThread'
 export { useMoveToPosition, useMoveToFront, useMoveToBack, useQueueThreads } from './useQueue'
 export { useRate } from './useRate'
-export { useRoll, useDismissPending, useSetDie, useResetDice, useReroll } from './useRoll'
+export { useRoll, useSetDie, useResetDice, useReroll } from './useRoll'
 export { useSnooze } from './useSnooze'
 export { useBugReport } from './useBugReport'
 export { useComicVineIssueIntelligence } from './useComicVineIssueIntelligence'

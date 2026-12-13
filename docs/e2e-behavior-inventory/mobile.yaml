@@ -1,0 +1,18 @@
+# Canonical E2E behavior inventory: mobile behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  # ---- Primary mobile interaction path (P0) ----
+  - id: MOBILE-001
+    area: mobile
+    behavior: "Primary mobile interaction path works for core user journeys"
+    priority: P0
+    status: covered
+    specs: ["p0-mobile-interaction.spec.ts"]
+
+  - id: MOBILE-003
+    area: mobile
+    behavior: "Narrow rating actions keep contained touch targets at tablet and phone widths"
+    priority: P1
+    status: covered
+    specs: ["issue-2350-rating-action-reflow.spec.ts"]

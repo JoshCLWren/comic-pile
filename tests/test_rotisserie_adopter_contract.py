@@ -173,14 +173,18 @@ def test_factory_code_is_not_tracked_here() -> None:
 
 
 def test_adopter_config_names_this_repository() -> None:
-    """The adopter config keeps this repository and its existing marker namespace."""
+    """The adopter config keeps this repository.
+
+    Marker prefixes are derived from the repository name by the factory
+    runtime (factory_adopter.marker_prefix), so no marker namespace is
+    configured here.
+    """
     config = tomllib.loads((ROOT / ".rotisserie" / "config.toml").read_text(encoding="utf-8"))
     assert config["repository"] == {
         "host": "github.com",
         "owner": "JoshCLWren",
         "name": "comic-pile",
     }
-    assert config["markers"]["namespace"] == "comic-pile-factory"
 
 
 def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:

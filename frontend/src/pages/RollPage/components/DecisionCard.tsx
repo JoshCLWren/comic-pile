@@ -20,7 +20,6 @@ interface DecisionCardProps {
   errorMessage: string
   rateIsPending: boolean
   rerollIsPending?: boolean
-  dismissIsPending: boolean
   onUpdateRating: (value: string) => void
   onSubmitRating: (finishSession: boolean) => void
   onReroll?: () => Promise<void>
@@ -45,7 +44,6 @@ export function DecisionCard({
   predictedDie,
   errorMessage,
   rateIsPending,
-  dismissIsPending,
   onUpdateRating,
   onSubmitRating,
   onReroll,
@@ -200,7 +198,7 @@ export function DecisionCard({
           <button
             type="button"
             onClick={onCancel}
-            disabled={dismissIsPending || (manual && rateIsPending)}
+            disabled={manual && rateIsPending}
             data-testid="cancel-roll"
             className={rollSecondaryActionClass}
           >

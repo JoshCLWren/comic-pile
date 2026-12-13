@@ -19,7 +19,7 @@ const spies = vi.hoisted(() => ({
   refetch: vi.fn().mockResolvedValue({}),
   invalidateRollBootstrapOnNavigation: vi.fn().mockResolvedValue({}),
   setDie: vi.fn().mockResolvedValue({}),
-  roll: vi.fn().mockResolvedValue({}), dismissPending: vi.fn().mockResolvedValue({}),
+  roll: vi.fn().mockResolvedValue({}),
   snooze: vi.fn().mockResolvedValue({}),
   unsnooze: vi.fn().mockResolvedValue({}), unsnoozeNative: vi.fn().mockResolvedValue({}), moveFront: vi.fn().mockResolvedValue({}),
   moveBack: vi.fn().mockResolvedValue({}), shuffle: vi.fn().mockResolvedValue({}),
@@ -102,7 +102,7 @@ vi.mock('../hooks/useRoll', () => ({
   useUnsnooze: () => ({ mutate: spies.unsnoozeNative, isPending: false }),
   useSetDie: () => ({ mutate: spies.setDie, isPending: false }),
   useResetDice: () => ({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }),
-  useRoll: () => ({ mutate: spies.roll, isPending: false }), useDismissPending: () => ({ mutate: spies.dismissPending, isPending: false }),
+  useRoll: () => ({ mutate: spies.roll, isPending: false }),
 }))
 vi.mock('../hooks/useSnooze', () => ({ useSnooze: () => ({ mutate: spies.snooze, isPending: false }), useUnsnooze: () => ({ mutate: spies.unsnooze, isPending: false }) }))
 vi.mock('../hooks/useQueue', () => ({ useMoveToFront: () => ({ mutate: spies.moveFront, isPending: false }), useMoveToBack: () => ({ mutate: spies.moveBack, isPending: false }), useShuffleQueue: () => ({ mutate: spies.shuffle, isPending: false }), useActiveSeriesCount: () => null, useRestoreExclusionGroup: () => ({ mutate: vi.fn(), isPending: false, isError: false }) }))
@@ -243,7 +243,7 @@ describe('RollPage parent handlers', () => {
     rollFixture.snoozed_threads = sessionData.snoozed_threads
     rollFixture.snoozed_count = 0
     rollFixture.pool_reason = 'ready'
-    for (const mutation of [spies.setDie, spies.roll, spies.dismissPending, spies.snooze, spies.unsnooze, spies.moveFront, spies.moveBack, spies.shuffle]) mutation.mockResolvedValue({ thread_id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, result: 3 })
+    for (const mutation of [spies.setDie, spies.roll, spies.snooze, spies.unsnooze, spies.moveFront, spies.moveBack, spies.shuffle]) mutation.mockResolvedValue({ thread_id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, result: 3 })
     // Rate publishes its authoritative bootstrap snapshot to the page; the mock
     // mirrors that contract so no page-level bootstrap refetch is expected.
     spies.rate.mockImplementation(async () => ({
@@ -445,7 +445,6 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4')
     expect(spies.roll).not.toHaveBeenCalled()
     expect(spies.rate).not.toHaveBeenCalled()
-    expect(spies.dismissPending).not.toHaveBeenCalled()
     expect(spies.setDie).not.toHaveBeenCalled()
     expect(spies.snooze).not.toHaveBeenCalled()
   })
@@ -459,9 +458,8 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByTestId('roll-back-to-queue'))
 
     // "Back to queue" is navigation, not resolution (issue #3761): the pending
-    // read must survive, so the header action never dismisses it, and the
+    // read must survive, so the header action never clears it, and the
     // reader lands on /queue (issue #3107).
-    expect(spies.dismissPending).not.toHaveBeenCalled()
     await waitFor(() => expect(spies.navigate).toHaveBeenCalledWith('/queue'))
 
     // navigate is mocked here, so the page is still mounted. The preserved
@@ -478,7 +476,6 @@ describe('RollPage parent handlers', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
 
     await user.click(screen.getByTestId('roll-back-to-queue'))
-    expect(spies.dismissPending).not.toHaveBeenCalled()
     await waitFor(() => expect(spies.navigate).toHaveBeenCalledWith('/queue'))
 
     // Returning to Roll remounts the page and hydrates from bootstrap. Because
@@ -567,13 +564,12 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'refresh rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
     spies.refetch.mockResolvedValue({})
-    // Cancel clears the browser selection locally (#6493): no dismiss-pending
-    // request and no Bootstrap refetch, asserted by spies. The cleared store
+    // Cancel clears the browser selection locally (#6493): no server request
+    // and no refetch, asserted by spies. The cleared store
     // is what stops pending-session hydration from reopening the rating.
     const refetchCallsBeforeCancel = spies.refetch.mock.calls.length
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
-    expect(spies.dismissPending).not.toHaveBeenCalled()
     expect(spies.refetch.mock.calls.length).toBe(refetchCallsBeforeCancel)
     expect(readRollPendingSelection(null)).toBeNull()
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
@@ -1107,10 +1103,6 @@ describe('RollPage parent handlers', () => {
     render(<RollPage />)
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
-    spies.dismissPending.mockImplementationOnce(async () => {
-      rollFixture.pending_thread_id = null
-      rollFixture.active_thread = null
-    })
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })

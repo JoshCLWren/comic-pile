@@ -159,7 +159,6 @@ it('calls every remaining API resource endpoint', async () => {
   await threadsApi.listStale()
   await threadsApi.listStale(7)
   await rollApi.roll()
-  await rollApi.dismissPending()
   await rollApi.reroll()
   await rollApi.setDie(6)
   await undoApi.undo(1, 'snap')

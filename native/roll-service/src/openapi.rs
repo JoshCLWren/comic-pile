@@ -51,7 +51,6 @@ use utoipa::OpenApi;
         crate::roll_offer::unsnooze_documentation,
         crate::roll_reset::reset_documentation,
         crate::roll_switch_prerequisite::switch_prerequisite_documentation,
-        crate::dismiss_pending::dismiss_pending_documentation,
         crate::roll_tag_filters::get_tag_filters_documentation,
         crate::roll_tag_filters::put_tag_filters_documentation,
         crate::roll_resources::die_state_documentation,
