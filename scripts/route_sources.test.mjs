@@ -75,6 +75,6 @@ test('two independent families are both registered without editing a shared list
   const ingress = parseRegisteredRoutes(readIngressRouterSource(root));
   assert.deepEqual(
     ingress.map(r => `${r.method} ${r.path}`).sort(),
-    ['GET /api/v2/health', 'GET /api/v2/gadgets', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
+    ['GET /api/v2/gadgets', 'GET /api/v2/health', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
   );
 });
