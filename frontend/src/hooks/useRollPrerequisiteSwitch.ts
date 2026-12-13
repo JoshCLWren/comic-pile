@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AuthContext } from '../contexts/AuthContext'
-import { invalidateAfterRollPrerequisiteSwitch } from '../query/cacheEffects'
+import { invalidateAfterRollPrerequisiteSwitch } from '../query/rollCacheEffects'
 import { isAmbiguousNetworkFailure } from './rollMutationReconciliation'
 import { rollResourcesApi } from '../services/rollResourcesApi'
 import {
