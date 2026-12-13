@@ -38,7 +38,7 @@ What’s New is backed by the release API and Neon release ledger. A dedicated p
 - [Operational health](OPERATIONAL_HEALTH.md): native liveness, identity evidence, logging, and database-readiness checks.
 - [Reading List runtime](READING_LIST_RUNTIME.md): canonical reading order, Roll eligibility, manual Read/Rate, and current rollout-setting behavior.
 - [Reading List authoring](api/READING_LIST_AUTHORING.md): v2 write contract, graph validation, confirmation, and known cycle-response discrepancy.
-- [Roll bootstrap contract](RUST_ROLL_BOOTSTRAP_CONTRACT.md): current read-only Bootstrap payload, explicit session initialization, and scoped-resource migration status.
+- [Roll bootstrap retirement](RUST_ROLL_BOOTSTRAP_CONTRACT.md): the deleted Roll bootstrap and session-initialization routes, what replaced them, and the guards that keep them retired.
 - [Shared catalog identity](SHARED_CATALOG_CONTRACT.md): catalog identity tables, current native readers, and the accepted future-writer invariants.
 - [Rate limiting](rate_limiting.md): native auth lockout/limiter and provider backoff behavior.
 - [React architecture](REACT_ARCHITECTURE.md): frontend architecture, TanStack Query server-state layer, and build structure.

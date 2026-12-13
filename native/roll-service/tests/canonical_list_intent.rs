@@ -302,7 +302,7 @@ async fn canonical_list_reads_preserve_progress_ratings_history_and_subscription
           VALUES ({owner}, 425512, {list}, '4255-revision', '4255-content-hash', NOW(), NOW());
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-          VALUES (425513, 'comicvine', 'series', '4255-volume', '{}'::json, NOW(), NOW());
+          VALUES (425513, 'comicvine', 'series', '4255-volume', '{{}}'::json, NOW(), NOW());
         INSERT INTO reading_plan_release_sources
           (id, plan_id, thread_id, external_identity_id, enabled, last_synced_at,
            custom_cbl_list_id, created_at, updated_at)

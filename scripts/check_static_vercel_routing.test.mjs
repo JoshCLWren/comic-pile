@@ -20,7 +20,7 @@ test('repository vercel.json keeps exactly one API catch-all and one Rust functi
   assert.equal(apiRoutes[0].src, '/api(?:/.*)?');
   assert.equal(apiRoutes[0].dest, '/api/native_api.rs');
   assert.equal(config.builds.filter(build => build.use === '@vercel/rust').length, 1);
-  assert.ok(operations.length >= 193, 'derived catalogue covers every surviving v2 operation plus retained v1');
+  assert.ok(operations.length >= 191, 'derived catalogue covers every surviving v2 operation plus retained v1');
 });
 
 test('every removed explicit route surface still resolves through the catch-all', () => {
@@ -78,8 +78,9 @@ test('an explicit API rewrite, second Rust build, or method restriction fails cl
 test('derived catalogue preserves the pre-change operation counts and retired records', () => {
   const inventory = deriveInventory(ROOT);
   // 212 on main (incl. PUT /api/v2/issues/{issue_id}/on-sale-date, #6656) minus the
-  // 19 Reading Plan operations retired by #3678; Reading Lists are the only surface.
-  assert.equal(inventory.operations.length, 193);
+  // 19 Reading Plan operations retired by #3678 and minus GET /api/v2/roll/bootstrap
+  // and POST /api/v2/readingSessions retired by #4299.
+  assert.equal(inventory.operations.length, 191);
   assert.equal(inventory.v1_operations.length, 7); // -1: retired v1 project-preview baseline row removed (#3678)
   assert.equal(inventory.unversioned_operations.length, 0);
   assert.equal(inventory.retired_legacy_operations.length, 6);

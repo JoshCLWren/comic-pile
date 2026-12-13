@@ -231,6 +231,8 @@ fn app() -> Router {
         // #5958: retired method pins matching the inner router. They overlap
         // the still-owned v1 thread paths, so an explicit native_not_found is
         // required for a 404 rather than a 405.
+        // #4299: retired session-init POST; GET List owns the path, so pin a 404.
+        .route("/api/v2/readingSessions", post(native_not_found))
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
@@ -1969,36 +1971,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn canonical_bootstrap_preserves_auth_and_query_through_rust_ingress() {
-        let request = Request::builder()
-            .method("GET")
-            .uri("/api/v2/roll/bootstrap?timezone=America%2FChicago")
-            .header("authorization", "Bearer synthetic-test-token")
-            .body(Body::empty())
-            .expect("canonical request");
-        assert_eq!(
-            request.uri().to_string(),
-            "/api/v2/roll/bootstrap?timezone=America%2FChicago"
-        );
-        assert_eq!(
-            request.headers().get("authorization"),
-            Some(&axum::http::HeaderValue::from_static(
-                "Bearer synthetic-test-token"
-            ))
-        );
-
-        // Exercise the actual production Axum router with no special-case URL rewrite.
-        let mut router = app();
-        let response = router.call(request).await.expect("Rust response");
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime"),
-            Some(&axum::http::HeaderValue::from_static("rust"))
-        );
-        assert!(
-            response.status() == StatusCode::SERVICE_UNAVAILABLE
-                || response.status() == StatusCode::UNAUTHORIZED,
-            "canonical path must reach Rust startup or bearer authentication"
-        );
+    async fn retired_roll_bootstrap_and_session_initialization_return_json_404() {
+        // #4299: the retired bootstrap and session-init POST answer a JSON 404, not 401.
+        for (method, uri) in [
+            ("GET", "/api/v2/roll/bootstrap?timezone=America%2FChicago"),
+            ("POST", "/api/v2/readingSessions"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .header("authorization", "Bearer synthetic-test-token")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+            let bytes = to_bytes(response.into_body(), 8192)
+                .await
+                .expect("body bytes");
+            assert_eq!(
+                String::from_utf8_lossy(&bytes),
+                r#"{"detail":"Not Found"}"#,
+                "{method} {uri}"
+            );
+        }
     }
 
     #[tokio::test]

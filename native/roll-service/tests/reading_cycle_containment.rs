@@ -442,20 +442,8 @@ async fn bprd_legacy_numeric_reorder_reproduces_exact_cycle_but_reads_survive() 
         .iter()
         .any(|(label, _)| label == "103"));
 
-    // A reader session exists for the normal Roll bootstrap read.
-    let (status, session) = send(
-        &state,
-        auth,
-        "POST",
-        "/api/v2/readingSessions",
-        Some(json!({"timezone": null})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{session}");
-
     // Read-side containment: the same persisted graph no longer 500s.
     for path in [
-        "/api/v2/roll/bootstrap",
         "/api/v2/roll/eligible-issue-ids",
         "/api/v2/roll/die-state",
         "/api/v2/threads",
@@ -740,24 +728,11 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
         .unwrap()
         .contains("Nothing was changed"));
 
-    // Both readers have a session before the bootstrap read.
-    for auth in [auth, other_auth] {
-        let (status, session) = send(
-            &state,
-            auth,
-            "POST",
-            "/api/v2/readingSessions",
-            Some(json!({"timezone": null})),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{session}");
-    }
-
     // Read paths stay available for the affected owner and the second owner.
     for auth in [auth, other_auth] {
         for path in [
-            "/api/v2/roll/bootstrap",
             "/api/v2/roll/eligible-issue-ids",
+            "/api/v2/roll/die-state",
             "/api/v2/threads",
             "/api/v2/reading-graph",
         ] {
