@@ -135,6 +135,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   })
 
   afterEach(() => {
+    expect(transport.ledger.unhandled()).toEqual([])
     transport.restore()
   })
 

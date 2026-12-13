@@ -41,6 +41,7 @@ describe('canonical Custom CBL deletion accessibility', () => {
   })
 
   afterEach(() => {
+    expect(transport.ledger.unhandled()).toEqual([])
     transport.restore()
   })
 
