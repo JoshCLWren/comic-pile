@@ -1355,6 +1355,11 @@ pub(crate) async fn query_page(
         );
         ApiError::Internal("Internal Server Error".to_string())
     })?;
+    eprintln!(
+        "DEBUG payload filtered={} rows={:?}",
+        payload.filtered_count,
+        payload.rows.iter().map(|row| (row.id, row.title.clone())).collect::<Vec<_>>()
+    );
     Ok((
         payload.auth,
         payload.active_count,
