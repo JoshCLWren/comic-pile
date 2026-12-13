@@ -127,9 +127,13 @@ An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704
   ingress or contracts, and both return the Rust JSON 404. The Roll page reads
   die-state, eligible-issue-ids and issue cards instead, and a Roll write that
   needs a reading session initializes one itself server-side (#6497). See
-  [RUST_ROLL_BOOTSTRAP_CONTRACT.md](RUST_ROLL_BOOTSTRAP_CONTRACT.md). The
-  canonical `GET /api/v2/readingSessions` list/get/details/snapshots reads
-  remain.
+  [RUST_ROLL_BOOTSTRAP_CONTRACT.md](RUST_ROLL_BOOTSTRAP_CONTRACT.md).
+- The read-only `GET /api/v2/readingSessions` list/get/details/snapshots reads
+  and `GET /api/v2/undo/{session_id}/snapshots` are retired (#5886) with no
+  compatibility alias and return the Rust JSON 404; chronological history is
+  `GET /api/v2/activity`. The issue-create undo restore
+  (`POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`) remains
+  until #3230 migrates it.
 - `POST /api/v1/rate/` and `POST /api/rate/` are retired. Direct issue read/rate
   uses `PATCH /api/v2/issues/{issue_id}`.
 - `GET /api/v1/sessions/`, `GET /api/v1/sessions/{id}`, and their unversioned
@@ -175,8 +179,8 @@ the Rust JSON 404. The Roll page reads `GET /api/v2/roll/die-state`,
 `GET /api/v2/roll/eligible-issue-ids` and `POST /api/v2/issues/cards`; a Roll
 write that needs a reading session initializes one itself server-side (#6497),
 so no client calls a session-initialization endpoint. Durable `ReadingSession`
-history remains server-side, and the remaining `GET /api/v2/readingSessions`
-reads belong to #5886. The Roll pool takes the
+history remains server-side; the read-only `GET /api/v2/readingSessions`
+reads were retired by #5886. The Roll pool takes the
 first `die` eligible series after excluding this browser's temporary snoozes,
 replenishing from deeper eligible queue ranks (#6029).
 
@@ -246,10 +250,10 @@ These are known discrepancies, not supported API guidance:
   `GET /api/v2/readingSessions/{session_id}`) without server session lifetime or
   pending state, and moves the existing details/snapshot reads onto the
   same lowerCamelCase resource. The former create (session-initialization)
-  operation was retired by #4299 and returns the JSON 404.
-  `frontend/src/services/api-sessions.ts` owns those
-  reads; History still uses `/api/v2/activity` for its event stream. Retired v1
-  paths are not reintroduced as current guidance.
+  operation was retired by #4299, and #5886 retired the whole read-only
+  collection with its session page; all return the JSON 404. History uses
+  `/api/v2/activity` for its event stream. Retired v1 and v2 session paths are
+  not reintroduced as current guidance.
 - Earlier documentation referred to a separate `api/native_issue.rs` ingress. <!-- docs-path-check: ignore -->
   Current `main` builds only `api/native_api.rs`; the static catch-all in
   `vercel.json` forwards every `/api` request there and Axum owns routing.

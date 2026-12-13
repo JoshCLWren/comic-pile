@@ -251,6 +251,25 @@ impl Reader {
             .get(0)
     }
 
+    /// The newest restore point of a session, read straight from the table
+    /// now that the read-only snapshot listing is retired (#5886).
+    async fn newest_snapshot(&self, session_id: i32) -> (i64, String) {
+        let row = self
+            .state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one(
+                "SELECT id, COALESCE(description, '') FROM snapshots
+                 WHERE session_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
+                &[&session_id],
+            )
+            .await
+            .unwrap();
+        (i64::from(row.get::<_, i32>(0)), row.get(1))
+    }
+
     async fn snooze_events(&self) -> i64 {
         self.state
             .pool
@@ -593,17 +612,8 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
     assert_eq!(reader.die().await, 12);
 
     let session_id = reader.session_id().await;
-    let (status, snaps) = reader
-        .send(
-            "GET",
-            &format!("/api/v2/undo/{session_id}/snapshots"),
-            None,
-            &[],
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{snaps}");
-    assert_eq!(snaps["snapshots"][0]["description"], "After rating");
-    let snapshot_id = snaps["snapshots"][0]["id"].as_i64().unwrap();
+    let (snapshot_id, description) = reader.newest_snapshot(session_id).await;
+    assert_eq!(description, "After rating");
     let (status, undone) = reader
         .send(
             "POST",
@@ -687,15 +697,7 @@ async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
         .await;
     assert_eq!(status, StatusCode::OK, "rate: {rated}");
     let session_id = reader.session_id().await;
-    let (_, snaps) = reader
-        .send(
-            "GET",
-            &format!("/api/v2/undo/{session_id}/snapshots"),
-            None,
-            &[],
-        )
-        .await;
-    let snapshot_id = snaps["snapshots"][0]["id"].as_i64().unwrap();
+    let (snapshot_id, _) = reader.newest_snapshot(session_id).await;
     let (status, undone) = reader
         .send(
             "POST",

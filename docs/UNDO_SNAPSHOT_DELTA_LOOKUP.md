@@ -2,7 +2,7 @@
 
 > **Status: historical Python implementation note.** The service/repository paths
 > below are retained for design provenance. Current undo behavior is implemented in
-> `native/roll-service/src/undo_apply.rs` and `native/roll-service/src/undo_snapshots.rs`.
+> `native/roll-service/src/undo_apply.rs`; the read-only snapshot listing was retired in #5886.
 <!-- docs-path-check: historical -->
 
 ## What changed

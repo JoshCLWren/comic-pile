@@ -360,7 +360,7 @@
       "path": "/api/v1/sessions/{session_id}",
       "status": "not-live",
       "disposition": "GET /api/v2/readingSessions | GET /api/v2/readingSessions/{session_id}",
-      "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route."
+      "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route. #5886 later retired the v2 read-only replacements too; history is GET /api/v2/activity."
     },
     {
       "issue": 5702,
@@ -742,12 +742,6 @@
       "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
       "rollout_status": "pinned-404",
       "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
-    },
-    "POST /api/v2/readingSessions": {
-      "owner_issue": 4299,
-      "replacement": "retire-without-replacement",
-      "rollout_status": "pinned-404",
-      "notes": "#4299: session initialization is retired; Roll writes initialize a session themselves (#6497). The explicit 404 tombstone overlaps the still-owned GET /api/v2/readingSessions list and must not answer 405."
     },
     "POST /api/v1/threads/groups:batch": {
       "owner_issue": 5958,

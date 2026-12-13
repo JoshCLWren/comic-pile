@@ -28,9 +28,6 @@ use utoipa::OpenApi;
     crate::tags::bulk_unassign_tag_documentation,
     crate::tags::unassign_tag_documentation,
     crate::tags::usage_tag_documentation,
-    crate::session_history::list_session_snapshots_documentation,
-    crate::session_details::get_session_details_documentation,
-    crate::undo_snapshots::list_undo_snapshots_documentation,
     crate::undo_apply::undo_to_snapshot_documentation,
     crate::threads::get_bare_thread_detail_documentation,
     crate::creators::list_creators_documentation,
@@ -78,7 +75,6 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::preferences::PreferencesApi::openapi())
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
-        .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::cbl_catalog::CblCatalogApi::openapi())
@@ -346,118 +342,76 @@ mod tests {
         }
     }
 
-    /// #5885: the browser-called session and undo drill-downs are served by
-    /// native handlers at the exact v2 paths the frontend calls. Their
-    /// documented success/error responses and DTOs must keep the retired
-    /// Python wire contract, including the `type` event key and the always
-    /// emitted snapshot/thread arrays.
+    /// #5885: the issue-create undo restore is served by a native handler at
+    /// the exact v2 path the frontend calls. #5886 retired the read-only
+    /// session and snapshot drill-downs, so their paths must stay unpublished.
     #[test]
     fn same_path_contract_preserves_migrated_session_and_undo_wire_contract() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
-        for (path, method, operation_id, schema, errors) in [
-            (
-                "/api/v2/readingSessions/{session_id}/details",
-                "get",
-                "get_session_details_documentation",
-                "SessionDetailsResponse",
-                &["401", "404", "503"][..],
-            ),
-            (
-                "/api/v2/readingSessions/{session_id}/snapshots",
-                "get",
-                "list_session_snapshots_documentation",
-                "SessionSnapshotsResponse",
-                &["401", "404"][..],
-            ),
-            (
-                "/api/v2/undo/{session_id}/snapshots",
-                "get",
-                "list_undo_snapshots_documentation",
-                "UndoSnapshotsResponse",
-                &["401", "404", "503"][..],
-            ),
-            (
-                "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
-                "post",
-                "undo_to_snapshot_documentation",
-                "UndoApplyResponse",
-                &["401", "404", "409", "503"][..],
-            ),
-        ] {
-            let operation = &paths[path][method];
-            assert!(operation.is_object(), "missing {method} {path}");
-            assert_eq!(operation["operationId"].as_str(), Some(operation_id));
-            assert_eq!(
-                operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-                serde_json::json!(format!("#/components/schemas/{schema}")),
-                "{method} {path} must keep its Python response schema"
+        let path = "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore";
+        let operation = &paths[path]["post"];
+        assert!(operation.is_object(), "missing POST {path}");
+        assert_eq!(
+            operation["operationId"].as_str(),
+            Some("undo_to_snapshot_documentation")
+        );
+        assert_eq!(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            serde_json::json!("#/components/schemas/UndoApplyResponse"),
+            "POST {path} must keep its Python response schema"
+        );
+        for error in ["401", "404", "409", "503"] {
+            assert!(
+                operation["responses"][error].is_object(),
+                "POST {path} must document {error}"
             );
-            for error in errors {
-                assert!(
-                    operation["responses"][error].is_object(),
-                    "{method} {path} must document {error}"
-                );
-            }
         }
 
         let schemas = document["components"]["schemas"]
             .as_object()
             .expect("schemas");
-        for (name, required) in [
-            (
-                "SessionDetailsResponse",
-                vec![
-                    "session_id",
-                    "started_at",
-                    "start_die",
-                    "ladder_path",
-                    "narrative_summary",
-                    "current_die",
-                    "events",
-                ],
-            ),
-            ("SessionSnapshotsResponse", vec!["session_id", "snapshots"]),
-            ("UndoSnapshotsResponse", vec!["session_id", "snapshots"]),
-            (
-                "UndoApplyResponse",
-                vec![
-                    "id",
-                    "started_at",
-                    "start_die",
-                    "user_id",
-                    "ladder_path",
-                    "current_die",
-                    "has_restore_point",
-                    "snapshot_count",
-                    "snoozed_thread_ids",
-                    "snoozed_threads",
-                    "skipped_thread_ids",
-                    "skipped_threads",
-                    "reading_mode_suggested",
-                ],
-            ),
+        assert_eq!(
+            schemas["UndoApplyResponse"]["required"],
+            serde_json::json!([
+                "id",
+                "started_at",
+                "start_die",
+                "user_id",
+                "ladder_path",
+                "current_die",
+                "has_restore_point",
+                "snapshot_count",
+                "snoozed_thread_ids",
+                "snoozed_threads",
+                "skipped_thread_ids",
+                "skipped_threads",
+                "reading_mode_suggested",
+            ]),
+            "UndoApplyResponse must keep its Python required wire fields"
+        );
+        for path in [
+            "/api/v2/readingSessions",
+            "/api/v2/readingSessions/{session_id}",
+            "/api/v2/readingSessions/{session_id}/details",
+            "/api/v2/readingSessions/{session_id}/snapshots",
+            "/api/v2/undo/{session_id}/snapshots",
         ] {
-            assert_eq!(
-                schemas[name]["required"],
-                serde_json::json!(required),
-                "{name} must keep its Python required wire fields"
+            assert!(
+                !paths.contains_key(path),
+                "#5886 retired read-only session operation {path} must not be published"
             );
         }
-        let event_properties = &schemas["SessionEventDetail"]["properties"];
-        assert!(
-            event_properties["type"].is_object(),
-            "events must expose the Python/frontend `type` key"
-        );
-        assert!(
-            event_properties.get("type_").is_none(),
-            "the Rust field name must not leak onto the wire"
-        );
-        for snapshot in ["SessionSnapshotItem", "UndoSnapshotItem"] {
-            assert_eq!(
-                schemas[snapshot]["required"],
-                serde_json::json!(["id", "session_id", "created_at"]),
-                "{snapshot} must keep the Python required keys"
+        for retired in [
+            "SessionDetailsResponse",
+            "SessionSnapshotsResponse",
+            "UndoSnapshotsResponse",
+            "ListReadingSessionsResponse",
+            "ReadingSessionResource",
+        ] {
+            assert!(
+                !schemas.contains_key(retired),
+                "#5886 retired schema {retired} must not be published"
             );
         }
     }

@@ -1,6 +1,8 @@
 # Reading sessions
 
-**Entry:** `/sessions/:id` from History or other session navigation.
+**Status: Session page retired ([#5886](https://github.com/JoshCLWren/comic-pile/issues/5886)).** The owner directive of 2026-11-27 removes sessions, including the v2 read-only session views: `/sessions/:id`, its History links and the `GET /api/v2/readingSessions` reads are gone. Recorded activity is checked on History (`GET /api/v2/activity`). The scenarios below are kept as history.
+
+**Entry (historical):** `/sessions/:id` from History or other session navigation.
 
 **Owner rulings:** the automatic current-session lifecycle and Restore Session Start are retired ([#4405](https://github.com/JoshCLWren/comic-pile/issues/4405), [#4343](https://github.com/JoshCLWren/comic-pile/issues/4343)); durable reading-history `ReadingSession` identities, details, snapshots, and undo remain. `POST /api/v2/readingSessions` initializes that durable history explicitly.
 

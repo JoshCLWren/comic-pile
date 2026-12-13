@@ -41,8 +41,10 @@ These checks fail if either operation is registered again:
   GET and the `pinned-404` tombstone for the POST, checked by
   `node scripts/generate_live_route_census.mjs --check`.
 
-The remaining `GET /api/v2/readingSessions` List/Get/details/snapshots reads
-belong to #5886, and session-dependent writers move under #3230.
+#5886 then retired the `GET /api/v2/readingSessions` List/Get/details/snapshots
+reads and the session page, so no read-only session route remains;
+session-dependent writers, including the issue-create undo restore, move under
+#3230.
 
 `native/contracts/roll-bootstrap-v1.openapi.json` and `tests/fixtures/roll-v2/`
 are frozen historical material from the retired Python oracle. Nothing serves

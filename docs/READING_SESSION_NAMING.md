@@ -11,7 +11,7 @@ Auth state uses precise names: access token, refresh token, `password_changed_at
 | Concept | Current symbol/path | Notes |
 | --- | --- | --- |
 | Durable reading history | `ReadingSession` in `native/roll-service/src/reading_session.rs` | Owner-scoped durable history |
-| Reading-session SQL/persistence | `native/roll-service/src/reading_session.rs`, `session_details.rs`, `session_history.rs`, `undo_apply.rs` | Qualified by the reading-history domain |
+| Reading-session SQL/persistence | `native/roll-service/src/reading_session.rs`, `undo_apply.rs` | Qualified by the reading-history domain |
 | Auth identity | `native/roll-service/src/auth/` | Access/refresh credentials and credential epoch only |
 | Password reset | `native/roll-service/src/auth/services.rs` | Reset-token and user credential state; must not read/write reading history |
 | Public wire table name | `sessions` | Storage compatibility name; not a code-level domain noun |
@@ -20,17 +20,14 @@ The auth module must not import or call reading-history persistence. Revoke cred
 
 ## Current HTTP resources
 
-- `GET /api/v2/readingSessions` lists the authenticated reader's durable, event-derived sessions with bounded keyset pagination.
-- `GET /api/v2/readingSessions/{session_id}` returns one owned event-derived session resource (stable `readingSessions/{session_id}` name).
-- `GET /api/v2/readingSessions/{session_id}/details` returns one owned history detail.
-- `GET /api/v2/readingSessions/{session_id}/snapshots` returns owned snapshots.
-- Undo snapshot list/restore uses `/api/v2/undo/{session_id}/snapshots...`.
+- No read-only session resource remains. #5886 retired `GET /api/v2/readingSessions`, `/{session_id}`, `/details`, `/snapshots` and `GET /api/v2/undo/{session_id}/snapshots` with no renamed compatibility alias; each returns the Rust JSON 404. Chronological history is `GET /api/v2/activity`.
+- `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore` remains only for the issue-create undo until #3230 moves that writer to operation-specific undo; #5886 then removes it with the session-only tables.
 
 The v1 session list/get operations and their unversioned aliases are retired. `POST /api/v2/readingSessions` (session initialization) and `GET /api/v2/roll/bootstrap` are also retired (#4299): neither is registered and both return the Rust JSON 404. The Roll page instead reads die-state, eligible-issue-ids and issue cards, and a Roll write that needs a reading session initializes one itself server-side (`reading_session_write::resolve_or_initialize`, #6497), so no client calls a session-initialization endpoint. See [RUST_ROLL_BOOTSTRAP_CONTRACT.md](RUST_ROLL_BOOTSTRAP_CONTRACT.md).
 
 **Compatibility note:** [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405) establishes sessionless Roll with browser-owned pending state. Pending selection is browser-owned (#4350) and no client-facing bootstrap or session-initialization route remains (#4299); durable `ReadingSession` history is still server-side. The qualified `ReadingSession` name remains necessary for durable history.
 
-Storage/API edges keep the established wire names listed above: the `sessions` table, the `session_id` path parameter, and the `SessionDetails`/`SessionSnapshotsResponse` client types. Retired v1-era names such as `/api/session/`, `SessionListItem`, or singular `SessionDetail` are not current contracts. Ambiguity is resolved in code, not by renaming an established wire contract.
+Storage/API edges keep the established wire names listed above: the `sessions` table, and the `session_id` path parameter of the remaining undo restore. Retired v1-era names such as `/api/session/`, `SessionListItem`, or singular `SessionDetail` are not current contracts. Ambiguity is resolved in code, not by renaming an established wire contract.
 
 ## Historical incident and rationale
 
