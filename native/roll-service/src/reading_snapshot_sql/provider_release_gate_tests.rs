@@ -87,7 +87,7 @@ async fn fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
         INSERT INTO issues
             (id, thread_id, issue_number, status, created_at, position, catalog_issue_id, merged_into_issue_id)
         VALUES
-            (9728, 9717, '1', 'unread', NOW(), 1, NULL, 9727);
+            (9728, 9717, '1-DUP', 'unread', NOW(), 2, NULL, 9727);
 
         INSERT INTO external_identities
             (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
