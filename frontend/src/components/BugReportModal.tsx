@@ -92,7 +92,6 @@ export default function BugReportModal({
         isOpen={isOpen}
         title="Feedback Sent"
         onClose={onClose}
-        presentation="floating"
         overlayClassName="bug-report-modal__overlay"
         data-testid="bug-report-modal"
       >
@@ -132,7 +131,6 @@ export default function BugReportModal({
       isOpen={isOpen}
       title={isFeature ? 'Request a Feature' : 'Report a Bug'}
       onClose={onClose}
-      presentation="floating"
       overlayClassName="bug-report-modal__overlay"
       data-testid="bug-report-modal"
     >

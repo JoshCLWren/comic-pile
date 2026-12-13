@@ -4,17 +4,14 @@
 //! most 32 distinct issues total) plus an unranked mixed-collection fallback
 //! scene capped at six issues. Ranked scenes are independent exhibitions:
 //! a shared issue or cover may appear in more than one creator's scene, and
-//! issue/cover distinctness applies only within a single scene (#6862). A
-//! ranked scene shows only issues with a usable stored cover: missing and
-//! repeated art is skipped and later issues fill the slot, and a creator with
-//! no usable art gives its place to the next eligible creator (#6864). The
+//! issue/cover distinctness applies only within a single scene (#6862). The
 //! fallback still draws from issues and covers not shown in any ranked scene.
 //! Reuses the canonical creator aggregations in `creators_v2.rs` (headline-role
 //! population, latest effective personal ratings, stable creator keys, the
 //! five-rated-issue reliability threshold, coverage semantics). Never computes
 //! averages from the sampled covers, makes no ComicVine calls, and does no image
-//! proxying. Cover URLs come from bounded set-based SQL queries over the stored
-//! provider metadata, one per batch of candidate creators.
+//! proxying. Cover URLs come from one bounded set-based SQL query over the stored
+//! provider metadata.
 
 use crate::{
     db::{checkout, query_error},
@@ -71,8 +68,6 @@ const MAX_ISSUES_PER_SCENE: usize = 8;
 const MAX_DISTINCT_ISSUES: usize = 32;
 /// The unranked fallback keeps its original six-issue cap.
 const MAX_FALLBACK_ISSUES: usize = 6;
-/// Candidate creators whose covers load together in one bounded query.
-const COVER_BATCH_POOLS: usize = 8;
 
 /// One creator's candidate pool: rated headline issue IDs sorted by rating desc.
 struct CreatorPool {
@@ -127,51 +122,6 @@ async fn load_covers(
         covers.entry(*id).or_insert(None);
     }
     Ok(covers)
-}
-
-/// A stored cover is usable when it is a non-blank URL.
-fn usable_cover(url: Option<&String>) -> Option<&str> {
-    url.map(|url| url.trim()).filter(|url| !url.is_empty())
-}
-
-/// Fill one creator's scene in rating order (#6864): skip issues with no
-/// usable stored cover and issues repeating an issue ID or cover URL already
-/// in this scene, then keep going until the scene holds eight issues or the
-/// creator's rated issues run out. An empty result means the creator has no
-/// usable art and the caller moves on to the next candidate.
-fn scene_issues(
-    pool: &CreatorPool,
-    library: &super::CreatorLibrary,
-    covers: &HashMap<i64, Option<String>>,
-) -> Vec<CreatorShowcaseIssue> {
-    let mut issues: Vec<CreatorShowcaseIssue> = Vec::new();
-    let mut seen_ids: HashSet<i64> = HashSet::new();
-    let mut seen_covers: HashSet<&str> = HashSet::new();
-    for issue_id in &pool.rated_issue_ids {
-        if issues.len() >= MAX_ISSUES_PER_SCENE {
-            break;
-        }
-        let Some(cover) = usable_cover(covers.get(issue_id).and_then(Option::as_ref)) else {
-            continue;
-        };
-        if seen_ids.contains(issue_id) || seen_covers.contains(cover) {
-            continue;
-        }
-        let Some(issue) = library.issue(*issue_id) else {
-            continue;
-        };
-        seen_ids.insert(*issue_id);
-        seen_covers.insert(cover);
-        issues.push(CreatorShowcaseIssue {
-            issue_id: issue.id,
-            issue_number: issue.issue_number.clone(),
-            thread_id: issue.thread_id,
-            thread_title: issue.thread_title.clone(),
-            effective_rating: library.ratings.get(issue_id).copied(),
-            cover_url: Some(cover.to_owned()),
-        });
-    }
-    issues
 }
 
 /// Build the ranked creator pools from the library, mirroring the summary
@@ -253,59 +203,86 @@ pub async fn get_showcase(
     let library = super::load_library(&state, user_id, super::LibraryScope::Full, false).await?;
     let pools = build_pools(&library);
 
-    // Fill ranked scenes creator by creator (#6864). Covers load in one
-    // set-based query per batch of candidate creators, so the next eligible
-    // creator can take a slot when an earlier one has no usable art, and the
-    // usual case of four well-covered creators costs one query.
-    let mut covers: HashMap<i64, Option<String>> = HashMap::new();
     let mut scenes: Vec<CreatorShowcaseScene> = Vec::new();
-    for batch in pools.chunks(COVER_BATCH_POOLS) {
-        if scenes.len() >= MAX_SCENES {
-            break;
-        }
-        let missing: Vec<i64> = batch
-            .iter()
-            .flat_map(|pool| pool.rated_issue_ids.iter().copied())
-            .filter(|id| !covers.contains_key(id))
-            .collect::<BTreeSet<i64>>()
-            .into_iter()
-            .collect();
-        covers.extend(load_covers(&state, user_id, &missing).await?);
-        for pool in batch {
-            if scenes.len() >= MAX_SCENES {
+    // Union of issue IDs selected for any ranked scene. Ranked scenes do not
+    // exclude each other's issues (#6862: shared credits are normal, so the
+    // same highly rated issue may headline several creators); this union is
+    // kept only so the mixed fallback below still draws from unshown issues.
+    let mut scene_issue_ids: HashSet<i64> = HashSet::new();
+
+    for pool in pools.iter().take(MAX_SCENES) {
+        let mut scene_issues: Vec<CreatorShowcaseIssue> = Vec::new();
+        // Distinctness is per scene: an issue repeats across scenes freely,
+        // never twice inside one scene.
+        let mut seen_in_scene: HashSet<i64> = HashSet::new();
+        for issue_id in &pool.rated_issue_ids {
+            if scene_issues.len() >= MAX_ISSUES_PER_SCENE {
                 break;
             }
-            let issues = scene_issues(pool, &library, &covers);
-            if issues.is_empty() {
+            if seen_in_scene.contains(issue_id) {
                 continue;
             }
-            scenes.push(CreatorShowcaseScene {
-                canonical_creator_key: pool.key.clone(),
-                display_name: pool.display_name.clone(),
-                average_rating: pool.average_rating,
-                ratings_count: pool.ratings_count,
-                coverage: super::coverage(&library),
-                issues,
+            let Some(issue) = library.issue(*issue_id) else {
+                continue;
+            };
+            let rating = library.ratings.get(issue_id).copied();
+            scene_issues.push(CreatorShowcaseIssue {
+                issue_id: issue.id,
+                issue_number: issue.issue_number.clone(),
+                thread_id: issue.thread_id,
+                thread_title: issue.thread_title.clone(),
+                effective_rating: rating,
+                cover_url: None,
             });
+            seen_in_scene.insert(*issue_id);
+            scene_issue_ids.insert(*issue_id);
         }
+        if scene_issues.is_empty() {
+            continue;
+        }
+        let scene = CreatorShowcaseScene {
+            canonical_creator_key: pool.key.clone(),
+            display_name: pool.display_name.clone(),
+            average_rating: pool.average_rating,
+            ratings_count: pool.ratings_count,
+            coverage: super::coverage(&library),
+            issues: scene_issues,
+        };
+        scenes.push(scene);
     }
 
-    // Ranked scenes do not exclude each other's issues or covers (#6862:
-    // shared credits are normal). These unions only keep the mixed fallback
-    // below drawing from issues and covers no ranked scene shows.
-    let scene_issue_ids: HashSet<i64> = scenes
+    // Batch load covers for all selected scene issues.
+    let selected_ids: Vec<i64> = scenes
         .iter()
         .flat_map(|scene| scene.issues.iter().map(|issue| issue.issue_id))
         .collect();
-    let scene_cover_urls: HashSet<String> = scenes
-        .iter()
-        .flat_map(|scene| {
-            scene
-                .issues
-                .iter()
-                .filter_map(|issue| issue.cover_url.clone())
-        })
-        .collect();
+    let covers = load_covers(&state, user_id, &selected_ids).await?;
+    for scene in scenes.iter_mut() {
+        for issue in scene.issues.iter_mut() {
+            issue.cover_url = covers.get(&issue.issue_id).cloned().flatten();
+        }
+    }
+
+    // Dedupe cover URLs within each scene only (#6862): a cover may appear in
+    // different creators' scenes, but repeats inside one scene collapse to the
+    // first issue carrying it, so traversal order across scenes can no longer
+    // empty a later scene. Issues dropped here stay in `scene_issue_ids`, so
+    // the fallback does not resurrect them. Track the union of retained scene
+    // covers for the fallback below.
+    let mut scene_cover_urls: HashSet<String> = HashSet::new();
+    for scene in scenes.iter_mut() {
+        let mut seen_in_scene: HashSet<String> = HashSet::new();
+        scene.issues.retain(
+            |issue| !matches!(&issue.cover_url, Some(url) if !seen_in_scene.insert(url.clone())),
+        );
+        for issue in &scene.issues {
+            if let Some(url) = &issue.cover_url {
+                scene_cover_urls.insert(url.clone());
+            }
+        }
+    }
+    // Within-scene cover-URL dedupe can empty a scene; drop empty scenes.
+    scenes.retain(|scene| !scene.issues.is_empty());
 
     // Fallback: unranked mixed-collection scene from remaining attributed issues.
     // Collect a bounded candidate pool, load covers in one query, then filter
