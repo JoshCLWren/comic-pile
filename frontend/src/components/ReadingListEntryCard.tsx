@@ -17,6 +17,7 @@ function toGate(value: string): ReadingListGate {
 }
 
 
+
 interface Props {
   entry: CustomCBLEntry
   index: number
@@ -102,7 +103,6 @@ export default function ReadingListEntryCard({
             <span className="sr-only">Position {index + 1} of {entryCount}. </span>
             <span className={isRead ? 'font-semibold text-[var(--theme-success)]' : 'font-semibold text-[var(--theme-text-dim)]'}>{statusLabel}</span>
             {isNextUnread && <span className="inline-block rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-continuity-accent)]">Up next</span>}
-            {entry.skipped && <span className={badgeClass}>Skipped in this list</span>}
             {entry.is_checkpoint && <span className={badgeClass}>Checkpoint</span>}
           </p>
         </div>
@@ -245,7 +245,6 @@ export default function ReadingListEntryCard({
                   variant="compact"
                   showCover={false}
                   hideIdentity
-                  hideAliasControl
                   onMutated={onIssueMutated}
                 />
               </div>

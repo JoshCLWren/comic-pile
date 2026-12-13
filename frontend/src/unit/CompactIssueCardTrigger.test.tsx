@@ -1,13 +1,42 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
+import api from '../services/api'
+import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
+import type { EffectiveTagsResponse } from '../services/api-tags'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../components/ComicIssueMappingAction', () => ({
-  default: ({ issueId }: { issueId: number | null }) => <span data-testid="shared-map-action">{issueId}</span>,
-}))
+// The real mapping action renders. Card reads and writes stay on the service
+// spies below; the ledger answers the expanded card's metadata reads and
+// proves nothing else reaches the network.
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+
+const intelligence: ComicVineIssueIntelligence = {
+  comicvine_issue_id: '4000-9',
+  comicvine_url: 'https://comicvine.gamespot.com/hellboy-9/4000-9/',
+  series_name: 'Hellboy',
+  series_id: 10,
+  issue_number: '9',
+  name: null,
+  description: null,
+  image_url: null,
+  cover_date: null,
+  store_date: null,
+  creators: [],
+  story_arcs: [],
+  metadata_status: 'hydrated',
+  refresh_retry_after_seconds: null,
+}
+const noTags: EffectiveTagsResponse = {
+  target_type: 'issue',
+  target_id: 37,
+  direct_tags: [],
+  effective_tags: [],
+}
 
 const card: IssueCard = {
   issue_id: 37, thread_id: 10, thread_title: 'Hellboy', issue_number: '9',
@@ -28,9 +57,20 @@ function setup(node: React.ReactNode) {
 }
 
 beforeEach(() => {
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      'GET /api/v2/issues/37/comicvine': () => ({ data: intelligence }),
+      'GET /api/v2/tags/effective/issues/37': () => ({ data: noTags }),
+    },
+  })
   fetchCards.mockReset()
   patchIssue.mockReset()
   fetchCards.mockResolvedValue([card])
+})
+
+afterEach(() => {
+  expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+  api.defaults.adapter = originalAdapter
 })
 
 describe('compact shared issue entry across dense lists', () => {
@@ -57,7 +97,9 @@ describe('compact shared issue entry across dense lists', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
     expect(screen.getByTestId('comic-issue-card')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
-    expect(screen.getByTestId('shared-map-action')).toHaveTextContent('37')
+    // The shared mapping control treats the row as an owned, mapped issue.
+    expect(screen.getByTestId('comic-mapping-action')).not.toHaveAttribute('data-mapping-scope')
+    expect(screen.getByRole('button', { name: 'Change ComicVine mapping for issue #9' })).toBeVisible()
     expect(fetchCards).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()

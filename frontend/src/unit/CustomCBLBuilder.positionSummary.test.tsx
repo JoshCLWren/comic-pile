@@ -133,9 +133,9 @@ describe('Reading List position summary (#6737)', () => {
     expandRow(rowFor('Other Series #55'))
     expect(within(rowFor('Other Series #55')).queryByText(/Waiting:|After earlier/)).toBeNull()
 
-    // The skipped entry reports that it is skipped only in this list.
-    expandRow(rowFor('Black Panther #13'))
-    expect(within(rowFor('Black Panther #13')).getByText('Skipped in this list only; it does not wait and is not waited on.')).toBeInTheDocument()
+    // Skipped entries are omitted from the editor sequence (#6735): the skipped
+    // Black Panther neither waits nor shows authored-order waits.
+    expect(rows.some((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Black Panther #13'))).toBe(false)
     expect(screen.queryByText(/Waits on .*earlier comics/)).toBeNull()
   })
 
@@ -147,7 +147,10 @@ describe('Reading List position summary (#6737)', () => {
     expandRow(wolverineRow)
     fireEvent.click(within(wolverineRow).getByRole('checkbox', { name: 'Skip Ultimate Wolverine #1 in this list' }))
     await waitFor(() => expect(screen.getByTestId('reading-list-position-next-unread')).toHaveTextContent('Next unread: #54 · Other Series #54 (unread).'))
-    expect(within(wolverineRow).getByText('Skipped in this list only; it does not wait and is not waited on.')).toBeInTheDocument()
+    // The newly skipped row leaves the visible sequence (#6735) while the
+    // summary recomputes from the draft order.
+    expect(screen.getAllByTestId('reading-list-entry').some((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Ultimate Wolverine #1'))).toBe(false)
+    expect(screen.getByTestId('reading-list-position-summary')).toHaveTextContent('2 skipped')
     expect(screen.getByText('Availability reflects the saved list until you save your edits.')).toBeInTheDocument()
   })
 
@@ -170,7 +173,10 @@ describe('Reading List position summary (#6737)', () => {
 
     const searchInput = screen.getByLabelText('Find an issue in this reading list')
     fireEvent.change(searchInput, { target: { value: 'Black Panther' } })
-    expect(screen.getByText('Black Panther #13')).toBeInTheDocument()
+    // Skipped entries never match the in-list search (#6735), so this search
+    // hides the current position and Resume must clear it.
+    expect(screen.queryByText('Black Panther #13')).toBeNull()
+    expect(screen.getByText(/No active issues match this search/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume to current position' }))
     await waitFor(() => expect(searchInput).toHaveValue(''))

@@ -235,6 +235,11 @@ async function mockApis(page: Page) {
         { id: 9, name: 'Ultimate Universe', mode: 'loose', issue_count: 130, updated_at: '2026-12-11T00:00:00Z' },
       ])
     }
+    if (path.endsWith('/globalCblDefinitions')) {
+      // The reader scans the shared-definition catalog for adoption; an
+      // empty page keeps it from treating these owned lists as adoptions.
+      return json({ definitions: [], next_page_token: null })
+    }
     if (path.endsWith('/reading-graph')) {
       return json({
         status: 'ok',
@@ -451,9 +456,7 @@ for (const width of [390, 1440]) {
     await expect(summary).toContainText('Eligible now: Other Series #54')
     await expect(summary).toContainText('Waiting for a cross-list milestone')
     await expect(page.getByText(/Waits on .*earlier comics/)).toHaveCount(0)
-
-    // F1 (#6737): the summary and Resume are in the viewport at load, checked by
-    // bounding box only so Playwright auto-scrolling cannot mask a buried summary.
+    // F1 (#6737): bounding-box check at load so Playwright auto-scroll cannot mask a buried summary.
     const expectSummaryInViewport = async () => {
       await expect(summary).toBeVisible()
       await expect.poll(async () => {
@@ -465,11 +468,9 @@ for (const width of [390, 1440]) {
     }
     await expect.poll(() => summary.evaluate((element) => getComputedStyle(element).position)).toBe('sticky')
     await expectSummaryInViewport()
-
     // Still pinned after scrolling the app scroller away from the summary.
     await page.evaluate(() => document.getElementById('root')?.scrollBy(0, 700))
     await expectSummaryInViewport()
-
     const search = page.getByLabel('Find an issue in this reading list')
     const wolverine = page.getByTestId('reading-list-entry').filter({ hasText: 'Ultimate Wolverine #1' })
     await search.fill('Ultimate Wolverine')
@@ -479,8 +480,7 @@ for (const width of [390, 1440]) {
     await expect(search).toHaveValue('Ultimate Wolverine')
     await expectSummaryInViewport()
 
-    // Independent of pagination: page forward in the full list, then prove
-    // the summary is still in the viewport before any summary click.
+    // Independent of pagination: page forward, then prove the summary is still in view.
     await search.fill('')
     await page.getByRole('button', { name: 'Next 30' }).first().click()
     await expect(page.getByText('Page 2 of 5')).toBeVisible()

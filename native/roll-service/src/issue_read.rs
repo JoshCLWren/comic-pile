@@ -6,18 +6,13 @@
 //! * `GET /api/v2/issues/{issue_id}`
 //! * `GET /api/v2/issues/{issue_id}/dependencies`
 //!
-//! The third browser-called read in the family,
-//! `GET /api/v1/issues/{issue_id}/comicvine`, reuses the existing
-//! [`crate::comicvine_issue::issue_intelligence`] handler, which already
-//! serves `GET /api/v2/issues/{issue_id}/comicvine`.
+//! ComicVine intelligence is served by [`crate::comicvine_issue::issue_intelligence`].
 //! Read-state mutations and `GET .../reader-context` live in
-//! [`crate::issue_read_state`] and [`crate::reader_context`].
+//! [`crate::issue_read_state`] and [`crate::reader_context`]. Wire parity:
 //!
-//! Wire parity with Python:
-//!
-//! * `GET /api/v2/issues/{issue_id}` returns `IssueResponse`
-//!   (`id`, `thread_id`, `issue_number`, `position`, `status`, `read_at`,
-//!   `created_at`). `read_at`/`created_at` are UTC ISO-8601 strings with
+//! * `GET /api/v2/issues/{issue_id}` returns `IssueResponse` (`id`, `thread_id`,
+//!   `issue_number`, `position`, `status`, `read_at`, `created_at`,
+//!   `on_sale_date`). `read_at`/`created_at` are UTC ISO-8601 strings with
 //!   millisecond precision (`YYYY-MM-DD"T"HH24:MI:SS.MS"Z"`), matching the
 //!   `to_char` format the existing card projection uses for `read_at`.
 //! * `GET /api/v2/issues/{issue_id}/dependencies` returns
@@ -55,6 +50,8 @@ pub struct IssueDetailResponse {
     pub status: String,
     pub read_at: Option<String>,
     pub created_at: String,
+    /// Reader-entered on-sale day (`YYYY-MM-DD`); `null` when unknown (#6656).
+    pub on_sale_date: Option<String>,
 }
 
 /// Wire parity with Python `IssueDependencyEdge` (`app/schemas/dependency.py`).
@@ -82,7 +79,7 @@ pub struct ThreadIssueDependenciesResponse {
     pub issues: Vec<IssueDependenciesResponse>,
 }
 
-const DETAIL_SQL: &str = "SELECT i.id, i.thread_id, i.issue_number, i.position, i.status, to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), NULLIF(BTRIM(i.issue_number_alias), '') FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1 AND t.user_id = $2 AND i.merged_into_issue_id IS NULL";
+const DETAIL_SQL: &str = "SELECT i.id, i.thread_id, i.issue_number, i.position, i.status, to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), NULLIF(BTRIM(i.issue_number_alias), ''), to_char(i.on_sale_date, 'YYYY-MM-DD') FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1 AND t.user_id = $2 AND i.merged_into_issue_id IS NULL";
 
 const OWNED_SQL: &str = "SELECT i.id FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1 AND t.user_id = $2 AND i.merged_into_issue_id IS NULL";
 
@@ -124,6 +121,7 @@ pub async fn get_issue(
         read_at: row.get(5),
         created_at: row.get(6),
         issue_number_alias: row.get(7),
+        on_sale_date: row.get(8),
     }))
 }
 
@@ -255,17 +253,15 @@ pub async fn get_thread_issue_dependencies(
     Ok(Json(ThreadIssueDependenciesResponse { thread_id, issues }))
 }
 
-// Browser-hot thread issue listing cut over from Python by #4832.
-// The ownership check, filtered count and bounded page run in one SQL
-// statement regardless of how many issues a reader has. The same-path
-// legacy POST remains Python until its own migration.
+// Browser-hot thread issue listing (#4832): ownership check, filtered count
+// and bounded page run in one SQL statement however many issues a reader has.
 
 const THREAD_ISSUES_PAGE_SQL: &str = r#"
 WITH owned AS (
     SELECT id FROM threads WHERE id = $1 AND user_id = $2
 ), matching AS (
     SELECT i.id, i.thread_id, i.issue_number, i.position,
-           i.status, i.read_at, i.created_at
+           i.status, i.read_at, i.created_at, i.on_sale_date
     FROM issues i
     JOIN owned t ON t.id = i.thread_id
     WHERE ($3::text IS NULL OR i.status = $3) AND i.merged_into_issue_id IS NULL
@@ -274,7 +270,8 @@ WITH owned AS (
 ), paged AS (
     SELECT m.id, m.thread_id, m.issue_number, m.position, m.status,
            to_char(m.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS read_at,
-           to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at
+           to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+           to_char(m.on_sale_date, 'YYYY-MM-DD') AS on_sale_date
     FROM matching m
     WHERE ($4::integer IS NULL OR (m.position, m.id) > ($4, $5))
     ORDER BY m.position, m.id
@@ -600,6 +597,7 @@ mod tests {
                 status: "unread".into(),
                 read_at: None,
                 created_at: "2026-11-15T00:00:00.000Z".into(),
+                on_sale_date: None,
             }],
             total_count: 5,
             page_size: 1,
@@ -623,6 +621,7 @@ mod tests {
             status: "unread".into(),
             read_at: None,
             created_at: "2026-11-08T04:00:00.000Z".into(),
+            on_sale_date: Some("2026-12-16".into()),
         })
         .expect("serializable detail");
         assert_eq!(
@@ -634,7 +633,8 @@ mod tests {
                 "position": 2,
                 "status": "unread",
                 "read_at": null,
-                "created_at": "2026-11-08T04:00:00.000Z"
+                "created_at": "2026-11-08T04:00:00.000Z",
+                "on_sale_date": "2026-12-16"
             })
         );
     }

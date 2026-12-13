@@ -6,7 +6,7 @@
  * that survives a Roll round trip, manual start under reduced motion, and no
  * showcase read when the measured stage cannot show the wall.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
@@ -356,5 +356,12 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(showcaseQuery()?.isDisabled()).toBe(true)
     expect(showcaseReads()).toEqual([])
     expect(tileIds()).toEqual([])
+  })
+
+  it('issues one bounded showcase read when the desktop stage has spare space', async () => {
+    queryClient.clear()
+    renderStage()
+    await waitFor(() => expect(showcaseReads()).toHaveLength(1))
+    expect(await screen.findByTestId('creator-showcase-wall')).toBeInTheDocument()
   })
 })
