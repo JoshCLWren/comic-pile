@@ -323,12 +323,42 @@ mod tests {
                  INSERT INTO threads
                      (id, user_id, title, issues_remaining, status, queue_position)
                  VALUES (10, 1, 'First', 1, 'active', 1),
-                        (11, 1, 'Second', 1, 'active', 2);"#,
+                        (11, 1, 'Second', 1, 'active', 2);
+                 INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (1000, 10, '1', 'unread', now(), 1),
+                        (1100, 11, '1', 'unread', now(), 1);
+                 UPDATE threads SET next_unread_issue_id=1000 WHERE id=10;
+                 UPDATE threads SET next_unread_issue_id=1100 WHERE id=11;"#,
         )
         .await;
         let user = AuthenticatedUser::for_test(1);
         let tx = client.transaction().await.unwrap();
         let pool = vec![frontier(10), frontier(11)];
+        let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
+        assert_eq!(
+            kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),
+            vec![10, 11]
+        );
+        // A prerequisite recorded after the caller's snapshot blocks the
+        // second series while its thread stays active: status alone would
+        // keep offering it, the fresh evaluator must not.
+        tx.execute(
+            "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, note, origin)
+             VALUES (NOW(), 1000, 1100, '', 'reader')",
+            &[],
+        )
+        .await
+        .unwrap();
+        let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
+        assert_eq!(
+            kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),
+            vec![10],
+            "a newly blocked frontier is reconciled while still active"
+        );
+        tx.execute("DELETE FROM dependencies WHERE source_issue_id=1000 AND target_issue_id=1100", &[])
+            .await
+            .unwrap();
         let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
         assert_eq!(
             kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),

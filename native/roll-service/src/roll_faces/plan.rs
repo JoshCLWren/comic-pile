@@ -60,6 +60,14 @@ pub struct RollFacePlan {
 /// Ranked action targets are not resolved in this slice, so every genuine
 /// vacancy is Roll Again, exactly as the owner contract specifies for #6791.
 pub fn plan_pool(pool: &[EligibleFrontier], die: i32) -> FacePlan {
+    // Production callers pass `roll_pool::offer_frontiers`, which takes at
+    // most `die` candidates, so a transport plan never exceeds the die. The
+    // pure domain plan still preserves an oversubscribed pool (#6789); this
+    // transport entry point must not be handed one silently.
+    debug_assert!(
+        pool.len() <= die.max(0) as usize,
+        "plan_pool requires the bounded offer pool"
+    );
     plan_faces(FacePlanInput {
         pool: pool
             .iter()
@@ -167,17 +175,27 @@ mod tests {
     }
 
     #[test]
-    fn full_and_oversubscribed_pools_have_no_vacancies() {
+    fn full_and_bounded_oversubscribed_pools_have_no_vacancies() {
         let full = describe(&plan_pool(&pool(20), 20), 20);
         assert_eq!(full.faces.len(), 20);
+        assert!(full.faces.len() <= 20);
         assert!(full
             .faces
             .iter()
             .all(|face| face.kind == RollFaceKind::Comic));
 
-        let over = describe(&plan_pool(&pool(23), 20), 20);
-        assert_eq!(over.faces.len(), 23);
-        assert_eq!(over.comic_count, 23);
+        // Production bounds an oversubscribed library to the die before
+        // planning (the pure domain oversubscribed shape is covered in
+        // `roll_faces::tests`), so the transport plan stays within the die.
+        let bounded: Vec<_> = crate::roll_pool::offer_frontiers(
+            &pool(23),
+            &std::collections::HashSet::new(),
+            20,
+        );
+        let over = describe(&plan_pool(&bounded, 20), 20);
+        assert_eq!(over.faces.len(), 20);
+        assert!(over.faces.len() <= 20);
+        assert_eq!(over.comic_count, 20);
         assert!(over
             .faces
             .iter()
@@ -203,8 +221,11 @@ mod tests {
     #[test]
     fn every_supported_ladder_keeps_comics_ordered_and_fills_only_vacancies() {
         for die in [2, 4, 6, 8, 10, 12, 20] {
-            for count in 0..=die + 1 {
+            // Bounded pools only, as the handlers pass them: count == die is
+            // the full die, never an oversubscribed transport plan.
+            for count in 0..=die {
                 let plan = describe(&plan_pool(&pool(count), die), die);
+                assert!(plan.faces.len() <= die as usize, "d{die}/{count}");
                 let comics = count.max(0) as usize;
                 // Zero comics is empty recovery and one comic is Read Now;
                 // neither composes action faces.

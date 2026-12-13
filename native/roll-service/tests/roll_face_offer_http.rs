@@ -400,10 +400,20 @@ async fn read_and_offer_align_across_d20_sixteen_ten_full_and_zero_one() {
     assert_eq!(one["face_plan"]["comic_count"], 1);
     assert_eq!(one["face_plan"]["requires_roll"], false);
     assert_eq!(one["face_plan"]["faces"].as_array().unwrap().len(), 1);
-    let offer = reader.offer(&all_threads[1..]).await;
+    let one_key = key("roll-one-");
+    let (status, offer) = reader.offer_with_key(&all_threads[1..], &one_key).await;
+    assert_eq!(status, StatusCode::OK, "one-comic offer: {offer}");
     assert!(offer["face_landings"].as_array().unwrap().is_empty());
     assert_eq!(offer["direct_face"], 1);
     assert_eq!(offer["resolving_face"], 1);
+    // Same-key replay of the empty-landings shape is exact, not `[1]`.
+    let (status, replay) = reader.offer_with_key(&all_threads[1..], &one_key).await;
+    assert_eq!(status, StatusCode::OK, "one-comic replay: {replay}");
+    assert_eq!(replay["face_landings"], offer["face_landings"]);
+    assert!(replay["face_landings"].as_array().unwrap().is_empty());
+    assert_eq!(replay["direct_face"], offer["direct_face"]);
+    assert_eq!(replay["resolving_face"], offer["resolving_face"]);
+    assert_eq!(replay["thread_id"], offer["thread_id"]);
 
     // Every eligible thread snoozed leaves no offer.
     reader.reset_dice().await;
