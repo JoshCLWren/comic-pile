@@ -93,6 +93,7 @@ pub mod roll_exclusions;
 pub mod roll_face_plan;
 pub mod roll_faces;
 pub mod roll_offer;
+mod roll_offer_write;
 pub mod roll_pool;
 pub mod roll_reset;
 pub mod roll_resources;
