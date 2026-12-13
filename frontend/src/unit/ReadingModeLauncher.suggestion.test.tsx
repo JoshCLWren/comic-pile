@@ -38,6 +38,7 @@ function dismissCalls() {
 beforeEach(async () => {
   modeState = suggested
   holdDismiss = false
+  releaseDismiss = () => {}
   // The launcher is gated by its real env flag; reload so FEATURES reads it,
   // and install the ledger on the api client instance the launcher uses.
   vi.stubEnv('VITE_FEATURE_READING_MODE_QUIZ', 'true')
