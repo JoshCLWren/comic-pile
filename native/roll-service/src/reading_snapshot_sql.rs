@@ -8,7 +8,7 @@
 /// precedence of `comicvine_issue`'s mapped CTE (`confidence DESC NULLS LAST,
 /// ei.id`). The value is returned unvalidated: the Rust loaders resolve the
 /// effective date with `issue_on_sale_date::effective_on_sale_date`, so only
-/// an exact `YYYY-MM-DD` provider day ever gates and missing/malformed values
+/// a valid provider `store_date` day ever gates and missing/malformed values
 /// stay legacy-unknown. `cover_date` is deliberately never read. The snapshot
 /// CTEs below inline this exact expression (a `concat!` cannot splice a const
 /// into the statement literal), and the core transaction loader formats this

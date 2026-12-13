@@ -104,18 +104,24 @@ pub fn for_new_issues(raw: Option<&str>, requested: usize) -> Result<Option<Naiv
 /// a conflicting provider date, until it is cleared — clearing stores `None`
 /// here, so the confirmed provider date applies again with no further write.
 /// The provider candidate is ComicVine's exact-issue `store_date` from a
-/// confirmed issue mapping only; it counts solely when it is one exact
-/// `YYYY-MM-DD` calendar day. Missing, partial (`2026-12`), non-exact
-/// (`2026-1-5`, timestamps) or impossible (`2026-02-30`) provider values are
-/// unknown and preserve legacy eligibility — `cover_date` is never consulted
-/// because callers pass only the confirmed `store_date` value.
+/// confirmed issue mapping only, parsed with the exact parser release-sync
+/// intake already uses (`reading_plan_sync::parse_store_date`): a
+/// `YYYY-MM-DD` day counts as that calendar day, and a full provider
+/// timestamp counts as its UTC day. Missing, partial (`2026-12`, `2026-1-5`)
+/// or impossible (`2026-02-30`) provider values are unknown and preserve
+/// legacy eligibility — `cover_date` is never consulted because callers pass
+/// only the confirmed `store_date` value.
 pub fn effective_on_sale_date(reader: Option<&str>, provider: Option<&str>) -> Option<String> {
     if let Some(reader) = reader {
         return Some(reader.to_string());
     }
     provider
-        .and_then(|raw| parse(raw).ok())
-        .map(|day| day.format("%Y-%m-%d").to_string())
+        .and_then(|raw| {
+            crate::reading_plan_sync::parse_store_date(Some(&serde_json::Value::String(
+                raw.to_string(),
+            )))
+        })
+        .map(|stamp| stamp.date_naive().format("%Y-%m-%d").to_string())
 }
 
 /// Stamp the validated creation date on the issue(s) this request created.
@@ -242,15 +248,12 @@ mod tests {
     }
 
     #[test]
-    fn provider_date_must_be_one_exact_day() {
+    fn provider_date_must_be_a_valid_store_date_day() {
         for raw in [
             "2026-12",
             "2026-1-05",
             "2026-02-30",
             "2026-13-01",
-            "2026-12-16T00:00:00Z",
-            "2026-12-16 ",
-            " 2026-12-16",
             "1990",
             "garbage",
             "",
@@ -264,6 +267,12 @@ mod tests {
         assert_eq!(
             effective_on_sale_date(None, Some("2024-02-29")).as_deref(),
             Some("2024-02-29")
+        );
+        // A full provider timestamp is the same value release-sync intake
+        // parses; its UTC day is the on-sale day.
+        assert_eq!(
+            effective_on_sale_date(None, Some("2026-12-16T00:00:00Z")).as_deref(),
+            Some("2026-12-16")
         );
     }
 
