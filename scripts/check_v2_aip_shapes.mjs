@@ -95,7 +95,6 @@ export function loadCatalogueOperations(baselineFile) {
  *
  * @param {Array<Array<{method: string, path: string, owning_issue: number|null, source: string}>>} sources
  */
-
 export function mergeOperations(...sources) {
   /** @type {Map<string, {method: string, path: string, owning_issue: number|null, source: string}>} */
   const merged = new Map();
@@ -210,9 +209,10 @@ export function renderBaseline(violations, fallbackIssue) {
   return `{\n  "schema_version": 1,\n  "description": ${JSON.stringify(
     'Accepted pre-existing noncompliance with the AIP v2 URL-shape contract in'
       + ' docs/api/AIP_V2_SHAPE_GUARD.md. Entries are METHOD path pairs with the'
-      + ' issue that retires them. scripts/check_v2_aip_shapes.mjs fails any'
-      + ' violation that is not listed here. Remove an entry when its route is'
-      + ' renamed or retired.',
+      + ' issue that retires them, declared in the owning route fragment\'s'
+      + ' aip_shapes_baseline. scripts/check_v2_aip_shapes.mjs fails any'
+      + ' violation that is not declared there. Remove an entry when its route'
+      + ' is renamed or retired.',
   )},\n  "generated_from": "docs/api/route-fragments/*.json + docs/api/route-catalogue-baseline.json",\n  "entries": [\n${rows}\n  ]\n}\n`;
 }
 
