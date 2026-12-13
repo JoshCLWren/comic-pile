@@ -8,6 +8,7 @@ import {
   getDiceSpecialFaceSymbol,
   normalizeDiceSpecialFace,
   type DiceSymbolPath,
+  type DiceSymbolPoint,
 } from '../components/diceSpecialFaces'
 import { cast } from '../utils/cast'
 
@@ -41,8 +42,8 @@ function recordingContext() {
   return { ctx: cast<CanvasRenderingContext2D>(ctx), paths, strokes }
 }
 
-function points(paths: readonly DiceSymbolPath[]): Array<[number, number]> {
-  return paths.flatMap((path) => path.points.map(([x, y]) => [x, y] as [number, number]))
+function points(paths: readonly DiceSymbolPath[]): DiceSymbolPoint[] {
+  return paths.flatMap((path) => path.points)
 }
 
 describe('typed special Roll faces', () => {

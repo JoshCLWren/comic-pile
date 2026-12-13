@@ -52,9 +52,7 @@ async function installAtlasStrokeRecorder(page: Page): Promise<void> {
     }
     proto.stroke = function () {
       strokes.push({ style: String(this.strokeStyle), points: current.slice() })
-      // Reflect.apply keeps the zero-argument browser call even though the DOM
-      // lib types stroke as requiring a Path2D.
-      return Reflect.apply(stroke, this, [])
+      return stroke.call(this)
     }
   })
 }

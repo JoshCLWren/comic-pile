@@ -3,8 +3,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
 
-const dicePreview = vi.hoisted(() => ({
-  handler: null as ((face: number | null) => void) | null,
+interface DicePreviewHolder {
+  handler: ((face: number | null) => void) | null
+}
+
+const dicePreview = vi.hoisted((): DicePreviewHolder => ({
+  handler: null,
 }))
 
 vi.mock('../components/LazyDice3D', () => ({

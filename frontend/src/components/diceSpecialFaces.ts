@@ -11,6 +11,8 @@
  * fallback/playground so both surfaces show the same minimalist mark.
  */
 
+import { isNonEmptyString, isNumber, isObject, isString } from '../utils/runtimeChecks'
+
 export type DiceSpecialFaceKind = 'roll-again' | 'deep-cut' | 'finish-him'
 
 /** An exact comic already on the die that a ranked action resolves to. */
@@ -46,36 +48,35 @@ export function isDiceSpecialFaceKind(value: unknown): value is DiceSpecialFaceK
 }
 
 function normalizeTarget(value: unknown): DiceActionTarget | null {
-  if (!value || typeof value !== 'object') return null
-  const record = value as Record<string, unknown>
-  if (typeof record.issueId !== 'number' || !Number.isInteger(record.issueId) || record.issueId < 0) {
+  if (!isObject(value)) return null
+  if (!isNumber(value.issueId) || !Number.isInteger(value.issueId) || value.issueId < 0) {
     return null
   }
-  const target: DiceActionTarget = { issueId: record.issueId }
-  if (typeof record.threadId === 'number' && Number.isInteger(record.threadId)) {
-    target.threadId = record.threadId
+  const target: DiceActionTarget = { issueId: value.issueId }
+  if (isNumber(value.threadId) && Number.isInteger(value.threadId)) {
+    target.threadId = value.threadId
   }
-  if (typeof record.identityLabel === 'string' && record.identityLabel.length > 0) {
-    target.identityLabel = record.identityLabel
+  if (isNonEmptyString(value.identityLabel)) {
+    target.identityLabel = value.identityLabel
   }
-  if (typeof record.reason === 'string' && record.reason.length > 0) {
-    target.reason = record.reason
+  if (isNonEmptyString(value.reason)) {
+    target.reason = value.reason
   }
   return target
 }
 
 /** Accept only a well-formed typed action; malformed data falls back to ordinary face states. */
 export function normalizeDiceSpecialFace(value: unknown): DiceSpecialFace | null {
-  if (!value || typeof value !== 'object') return null
-  const record = value as Record<string, unknown>
-  if (!isDiceSpecialFaceKind(record.kind)) return null
-  if (record.kind === 'roll-again') return { kind: 'roll-again' }
-  const target = normalizeTarget(record.target)
-  return target ? { kind: record.kind, target } : { kind: record.kind }
+  if (!isObject(value)) return null
+  if (!isDiceSpecialFaceKind(value.kind)) return null
+  const kind = value.kind
+  if (kind === 'roll-again') return { kind: 'roll-again' }
+  const target = normalizeTarget(value.target)
+  return target ? { kind, target } : { kind }
 }
 
 export function diceSpecialFaceLabel(face: DiceSpecialFace | DiceSpecialFaceKind): string {
-  return SPECIAL_FACE_LABELS[typeof face === 'string' ? face : face.kind]
+  return SPECIAL_FACE_LABELS[isString(face) ? face : face.kind]
 }
 
 /** Target identity for the lower third, or null for Roll Again / an unresolved target. */
