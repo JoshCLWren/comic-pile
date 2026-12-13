@@ -8,8 +8,14 @@ export interface ThreadQueueExclusionGroup {
   source_name: string
 }
 
-/** Issue-level Queue browse filter (#6204). */
-export type QueueBrowseFilter = 'all' | 'unmapped' | 'missing_cover'
+/** Queue browse filter: maintenance views plus upcoming releases (#6204, #6659). */
+export type QueueBrowseFilter = 'all' | 'unmapped' | 'missing_cover' | 'upcoming'
+
+/** One future unread issue carried by a Queue series row (#6659). */
+export type ThreadUpcomingIssue = components['schemas']['ThreadUpcomingIssue']
+
+/** Per-series upcoming release summary (#6659). */
+export type ThreadUpcomingSummary = components['schemas']['ThreadUpcomingSummary']
 
 /** One exact issue surfaced by a Queue maintenance filter. */
 export interface ThreadMaintenanceIssue {
