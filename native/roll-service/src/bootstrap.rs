@@ -1169,8 +1169,7 @@ mod recovery_diagnostic_tests {
                         status: "unread".into(),
                         issue_number: id.to_string(),
                         on_sale_date: None,
-                                    on_sale_date: None,
-                })
+                    })
                     .collect(),
                 stored: vec![],
             },
@@ -1181,8 +1180,8 @@ mod recovery_diagnostic_tests {
             unresolved: vec![],
             roll_tag_filter: None,
             roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
-        }
             as_of_date: None,
+        }
     }
 
     fn edge(source: i32, target: i32) -> ConstraintEdge {
