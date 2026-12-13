@@ -118,7 +118,7 @@ pub struct RollEligibleIssueIdsResponse {
     /// Ordered, typed faces of the same bounded pool the next offer draws from.
     /// Comic faces keep the pool order, so `issue_ids`/`thread_ids` stay the
     /// existing consumer contract while the plan names every physical face.
-    pub face_plan: crate::roll_face_plan::RollFacePlan,
+    pub face_plan: crate::roll_faces::plan::RollFacePlan,
 }
 
 /// Query parameters for `GET /api/v2/roll/eligible-issue-ids`.
@@ -345,7 +345,8 @@ fn select_eligible(
     })?;
     let die = dice_state::projected_die(die_after);
     let pool = offer_frontiers(&candidates, snoozed, die);
-    let face_plan = crate::roll_face_plan::describe(&crate::roll_face_plan::plan_pool(&pool, die), die);
+    let plan = crate::roll_faces::plan::plan_pool(&pool, die);
+    let face_plan = crate::roll_faces::plan::describe(&plan, die);
     // A single reason, derived from the same validated inputs, keeps the
     // empty pool state truthful without re-materializing whole-library
     // diagnostics and without adding database work. It intentionally uses

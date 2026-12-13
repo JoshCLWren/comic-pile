@@ -11,9 +11,7 @@ use crate::{
     dice_mutation::{self, DiceCommand},
     dice_state, option_inputs,
     reading_session::{self, SessionPolicy},
-    roll_face_plan,
     roll_faces::{self, SystemFaceRng},
-    roll_offer_write::{existing_offer, persist_offer, OfferSequence, OfferWrite},
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
     ApiError, AppState,
 };
@@ -23,6 +21,9 @@ use serde_json::json;
 use std::{collections::HashSet, sync::Arc};
 use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
+
+mod write;
+use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
 
 /// Leave room for the derived snooze key inside the writer's 128-byte limit.
 const MAX_OFFER_KEY: usize = 100;
@@ -241,7 +242,7 @@ fn draw_offer(
     die: i32,
     rng: &mut impl roll_faces::FaceRng,
 ) -> Option<(crate::reading_constraints::EligibleFrontier, OfferSequence)> {
-    let plan = roll_face_plan::plan_pool(pool, die);
+    let plan = roll_faces::plan::plan_pool(pool, die);
     let drawn = roll_faces::draw(&plan, rng)?;
     let selected = *pool.get(drawn.direct_face - 1)?;
     Some((selected, OfferSequence::from_draw(&drawn)))
@@ -645,11 +646,7 @@ mod face_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        config::Config,
-        roll_offer_write::OFFER_EVENT_INSERT,
-        router,
-    };
+    use crate::{config::Config, roll_offer::write::OFFER_EVENT_INSERT, router};
     use axum::{
         body::Body,
         http::{Request, StatusCode},
