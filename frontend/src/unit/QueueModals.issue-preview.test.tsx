@@ -188,4 +188,40 @@ describe('Add Series issue input preview', () => {
     await user.click(screen.getByText('Show issue breakdown'))
     await waitFor(() => expect(screen.getByText('3')).toBeInTheDocument())
   })
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('sends an on-sale date with a single manual issue (#6658)', async () => {
+    const createIssues = vi.spyOn(issuesApi, 'create').mockResolvedValue({
+      issues: [{
+        id: 7,
+        thread_id: 42,
+        issue_number: '1',
+        status: 'unread',
+        read_at: null,
+        created_at: '2026-12-11T00:00:00Z',
+      }],
+      total_count: 1,
+      page_size: 1,
+      next_page_token: null,
+    })
+    const migrateThread = vi.spyOn(issuesApi, 'migrateThread')
+    render(<Harness issues="1" threadId={42} />)
+
+    const date = await screen.findByLabelText(/On-sale date/)
+    fireEvent.change(date, { target: { value: '2026-12-16' } })
+    fireEvent.click(screen.getByRole('button', { name: /create series/i }))
+
+    await waitFor(() =>
+      expect(createIssues).toHaveBeenCalledWith(42, '1', { on_sale_date: '2026-12-16' }),
+    )
+    expect(migrateThread).not.toHaveBeenCalled()
+  })
+
+  it('does not offer a date when the range creates several issues (#6658)', async () => {
+    render(<Harness issues="1-2" />)
+
+    expect(await screen.findByText('Will create 2 issues')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/On-sale date/)).not.toBeInTheDocument()
+  })
 })
