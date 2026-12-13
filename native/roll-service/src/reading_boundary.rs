@@ -100,6 +100,7 @@ pub struct ReadingBoundaryBlocker {
     pub reason: String,
     pub waiting_on: Vec<BoundaryIssue>,
     pub editor: Option<BoundaryEditorTarget>,
+    release_date: None,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -382,6 +383,7 @@ fn project_blocker(
             .collect(),
         editor: blocker_editor(snapshot, labels, blocker),
     }
+    release_date: None,
 }
 
 fn summary(

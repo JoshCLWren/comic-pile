@@ -43,6 +43,7 @@ fn blocker(kind: &str, list_id: i32, waiting: Vec<i32>, gate: Option<i32>) -> Bl
         origin: None,
         provenance: Vec::new(),
     }
+    release_date: None,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -205,6 +206,7 @@ pub(crate) fn evaluate(
                     prerequisite_id: Some(prerequisite.prerequisite_id),
                     origin: Some(prerequisite.origin.clone()),
                     provenance: prerequisite.provenance.clone(),
+                                    release_date: None,
                 });
         }
     }

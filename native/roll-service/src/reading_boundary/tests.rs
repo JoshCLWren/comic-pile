@@ -88,6 +88,7 @@ fn summary_states_match_python() {
         reason: "Reader prerequisite: read Fourth World #2 first".to_string(),
         waiting_on: vec![],
         editor: None,
+            release_date: None,
     });
     assert_eq!(
         summary("Test", Some(&state), next.as_ref(), &blockers, 1),

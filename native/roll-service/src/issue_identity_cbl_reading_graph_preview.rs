@@ -124,6 +124,7 @@ pub struct ReadingGraphBlocker {
     pub waiting_on_issue_ids: Vec<i64>,
     pub gate_issue_id: Option<i64>,
     pub explanation: String,
+    release_date: None,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -598,6 +599,7 @@ fn issue_references(
                                 .collect(),
                             gate_issue_id: gate.blocker.gate_issue_id.map(i64::from),
                             explanation: blocker_explanation(context, &gate),
+                                                    release_date: None,
                         })
                         .collect()
                 })

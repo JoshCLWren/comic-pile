@@ -146,6 +146,7 @@ pub fn evaluate(
                         gate_issue_id: None,
                         origin: edge.prerequisite_origin.clone(),
                         provenance: edge.provenance.clone(),
+                                            release_date: None,
                     }
                 } else if edge.origin.contains("hold") {
                     Blocker {
@@ -156,6 +157,7 @@ pub fn evaluate(
                         gate_issue_id: None,
                         origin: None,
                         provenance: vec![],
+                                            release_date: None,
                     }
                 } else if edge.origin.contains("strict_order")
                     || edge.origin.contains("strict order")
@@ -168,6 +170,7 @@ pub fn evaluate(
                         gate_issue_id: None,
                         origin: None,
                         provenance: vec![],
+                                            release_date: None,
                     }
                 } else if edge.origin.contains("after_previous") {
                     Blocker {
@@ -178,6 +181,7 @@ pub fn evaluate(
                         gate_issue_id: None,
                         origin: None,
                         provenance: vec![],
+                                            release_date: None,
                     }
                 } else {
                     Blocker {
@@ -188,6 +192,7 @@ pub fn evaluate(
                         gate_issue_id: None,
                         origin: None,
                         provenance: vec![],
+                                            release_date: None,
                     }
                 }
             });
@@ -270,6 +275,7 @@ pub fn evaluate(
                         gate_issue_id: None,
                         origin: None,
                         provenance: vec![],
+                                            release_date: None,
                     }],
                 },
             );
