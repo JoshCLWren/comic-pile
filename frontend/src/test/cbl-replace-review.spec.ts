@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test'
 import { createThread } from './helpers'
 import {
   allowNoReplacementSnapshotYet,
-  allowSessionlessRollBootstrap,
   applyReadingList,
   authHeaders,
   confirmComicVineIssue,
@@ -30,7 +29,6 @@ import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 test.describe('CBL replacement review', () => {
   test.beforeEach(({ allowExpectedBrowserFailures }) => {
     allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
-    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
   })
 
   test('replaces one owned Reading List and undoes list membership only', async ({

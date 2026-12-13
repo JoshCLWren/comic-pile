@@ -77,14 +77,6 @@ test.describe.serial('#6665 Queue desktop drawer run', () => {
     const { access_token: token } = (await loggedIn.json()) as { access_token: string }
     const headers = await apiHeaders(request, token)
 
-    // Settle the reading session so the Queue surface does not log an expected
-    // bootstrap 404 as a browser console error.
-    const session = await request.post('/api/v2/readingSessions', {
-      headers,
-      data: { timezone: 'America/Chicago' },
-    })
-    expect(session.ok(), await session.text()).toBeTruthy()
-
     const issue = await createThreadWithExactIssue(request, headers, THREAD_TITLE, 44)
     run = { token, issue }
   })
