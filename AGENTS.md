@@ -16,6 +16,14 @@ calls that no check can make.
   discoveries in the existing issue/PR handoff. A failing `main` check is not a
   new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
+- **Verify the console before trusting it.** The installed `baste` is a build of
+  the Rotisserie checkout at install time, not a live view; `--version` prints
+  only the package version, which does not change between builds. Before
+  believing any `baste` error, hang or rejected argument, refresh:
+  `git -C <rotisserie> checkout main && git -C <rotisserie> pull --ff-only`,
+  then `uv tool install --reinstall --offline <rotisserie>`. A stale build is
+  not factory state. Leave that checkout clean on `main`; run lanes in
+  worktrees.
 - Open PRs ready for review; draft only when the user asks.
 
 ## Read before you start
