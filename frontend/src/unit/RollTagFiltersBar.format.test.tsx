@@ -115,6 +115,86 @@ describe('Roll reading format and tag search (#6776)', () => {
     await waitFor(() => expect(formatButton('Physical')).toHaveAttribute('aria-pressed', 'true'))
   })
 
+  it('drops a pending Match all prompt when the editor is canceled or the draft changes', async () => {
+    saved = savedFrom({ include_tag_ids: [1, 501], exclude_tag_ids: [], include_mode: 'any' })
+    renderBar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit tag filters' }))
+    fireEvent.click(formatButton('Physical'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('your 2 other include tags')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(saveFilters).not.toHaveBeenCalled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit tag filters' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(formatButton('Physical'))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'arc:001 filter' })).getByRole('button', { name: 'Include' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('refetches the actual eligible pool implied by each saved format and clear', async () => {
+    const issues = [
+      { id: 10, tags: [500] },
+      { id: 11, tags: [501] },
+      { id: 12, tags: [500, 501] },
+      { id: 13, tags: [] },
+    ]
+    const eligible = vi.fn(async () => {
+      const include = saved.include_tags.map((tag) => tag.id)
+      const exclude = saved.exclude_tags.map((tag) => tag.id)
+      const issue_ids = issues
+        .filter((issue) => {
+          if (issue.tags.some((tagId) => exclude.includes(tagId))) return false
+          if (include.length === 0) return true
+          return saved.include_mode === 'all'
+            ? include.every((tagId) => issue.tags.includes(tagId))
+            : include.some((tagId) => issue.tags.includes(tagId))
+        })
+        .map((issue) => issue.id)
+      return { die: 6, issue_ids, thread_ids: issue_ids, pool_reason: 'ready', graph_status: 'ok' }
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const observer = new QueryObserver(queryClient, {
+      queryKey: queryKeys.roll.eligibleIssueIds([]),
+      queryFn: eligible,
+    })
+    const unsubscribe = observer.subscribe(() => undefined)
+    renderBar(queryClient)
+    await screen.findByRole('group', { name: 'Reading format' })
+    await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([10, 11, 12, 13]))
+
+    fireEvent.click(formatButton('Physical'))
+    await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([10, 12]))
+    fireEvent.click(formatButton('Digital'))
+    await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([11, 13]))
+    fireEvent.click(formatButton('All'))
+    await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([10, 11, 12, 13]))
+    unsubscribe()
+  })
+
+  it('keeps the format control and editor usable at a phone width', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    window.dispatchEvent(new Event('resize'))
+    renderBar()
+    const group = await screen.findByRole('group', { name: 'Reading format' })
+    expect(group).toHaveClass('flex-wrap')
+    for (const name of ['All', 'Physical', 'Digital'] as const) {
+      expect(formatButton(name)).toHaveClass('min-h-11')
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tag' }))
+    expect(await screen.findByLabelText('Search tags')).toHaveClass('w-full', 'min-h-11')
+    const row = screen.getByRole('group', { name: 'arc:000 filter' }).closest('li')
+    expect(row).not.toBeNull()
+    expect(row).toHaveClass('flex-wrap')
+    expect(screen.getByTestId('roll-tag-filters-editor')).toHaveClass('space-y-3')
+  })
+
   it('says when physical is only one of several Match any tags', async () => {
     saved = savedFrom({ include_tag_ids: [500, 501], exclude_tag_ids: [], include_mode: 'any' })
     renderBar()
