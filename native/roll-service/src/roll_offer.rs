@@ -417,6 +417,7 @@ pub async fn offer(
         die,
         result,
         snoozed_thread_id,
+        &sequence,
     )))
 }
 
@@ -632,7 +633,11 @@ pub fn offer_documentation() {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{config::Config, router};
+    use crate::{
+        config::Config,
+        roll_offer_write::OFFER_EVENT_INSERT,
+        router,
+    };
     use axum::{
         body::Body,
         http::{Request, StatusCode},
@@ -828,6 +833,11 @@ mod tests {
         assert_eq!(stored.issue_id, Some(100));
         assert_eq!(stored.issue_number.as_deref(), Some("1"));
         assert_eq!(stored.snoozed_thread_id, Some(7));
+        // An event written before the face sequence existed reconstructs the
+        // immediate direct landing from its stored result.
+        assert_eq!(stored.sequence.landings, vec![2]);
+        assert_eq!(stored.sequence.resolving_face, 2);
+        assert_eq!(stored.sequence.direct_face, 2);
         assert!(existing_offer(&client, other, "roll-offer-abc")
             .await
             .unwrap()
@@ -937,6 +947,11 @@ mod tests {
         )
         .await;
         let user = AuthenticatedUser::for_test(1);
+        let sequence = OfferSequence {
+            landings: vec![6, 2],
+            resolving_face: 2,
+            direct_face: 2,
+        };
 
         let tx = client.transaction().await.unwrap();
         let event_id = persist_offer(
@@ -951,6 +966,7 @@ mod tests {
                 result: 2,
                 idempotency_key: "test-offer-write-001",
                 snoozed_thread_id: Some(9),
+                sequence: &sequence,
             },
         )
         .await
