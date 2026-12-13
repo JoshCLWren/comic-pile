@@ -107,11 +107,6 @@
         "frontend/src/unit/DirectReadIssuePanel.readingDetails.test.tsx",
         "frontend/src/unit/DuplicateReconciliationRequestBudget.test.tsx",
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
-<<<<<<< HEAD
-        "frontend/src/unit/HistoryPage.test.tsx",
-=======
-        "frontend/src/unit/HistoryPage.issue-card.test.tsx",
->>>>>>> 76a55eafb99263ac2e043d90f3dc3289fdcb9b0c
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
         "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
