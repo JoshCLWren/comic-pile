@@ -10,7 +10,8 @@ use std::sync::LazyLock;
 /// pagination stable and bounded without per-issue reads.
 pub(super) static COVER_POOL_SQL: LazyLock<String> = LazyLock::new(|| {
     let cover = crate::issue_cover::cover_sql("ei.metadata_json");
-    format!(r#"
+    format!(
+        r#"
 WITH owned AS (
   SELECT DISTINCT i.id AS issue_id, i.issue_number
   FROM issues i
@@ -43,7 +44,8 @@ FROM deduped
 WHERE issue_id > $2::bigint
 ORDER BY issue_id
 LIMIT $3::bigint
-"#)
+"#
+    )
 });
 
 #[cfg(test)]
@@ -59,11 +61,23 @@ mod tests {
             sql.contains("e.type = 'rate' AND e.rating IS NOT NULL"),
             "rated marker missing"
         );
-        assert!(sql.contains("iem.status = 'confirmed'"), "unconfirmed mapping used");
+        assert!(
+            sql.contains("iem.status = 'confirmed'"),
+            "unconfirmed mapping used"
+        );
         assert!(sql.contains("ei.provider = 'comicvine'"), "wrong provider");
-        assert!(sql.contains("ei.entity_type = 'issue'"), "wrong entity type");
-        assert!(sql.contains("image_url IS NOT NULL"), "usable cover filter missing");
-        assert!(sql.contains("issue_id > $2::bigint"), "keyset cursor missing");
+        assert!(
+            sql.contains("ei.entity_type = 'issue'"),
+            "wrong entity type"
+        );
+        assert!(
+            sql.contains("image_url IS NOT NULL"),
+            "usable cover filter missing"
+        );
+        assert!(
+            sql.contains("issue_id > $2::bigint"),
+            "keyset cursor missing"
+        );
         assert!(sql.contains("LIMIT $3::bigint"), "unbounded page");
         assert!(
             !sql.contains("INSERT") && !sql.contains("UPDATE") && !sql.contains("DELETE"),
