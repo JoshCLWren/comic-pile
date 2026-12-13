@@ -162,6 +162,15 @@ export function QueueModals({
     if (openModal !== 'create') setLastReadInput('')
   }, [openModal])
 
+  // The date describes exactly one issue. When the range stops resolving to a
+  // single issue, drop the now-hidden value instead of carrying an ambiguous
+  // date into the create request (#6658).
+  useEffect(() => {
+    if (issuePreview !== 1 && createForm.onSaleDate) {
+      setCreateForm({ ...createForm, onSaleDate: '' })
+    }
+  }, [createForm, issuePreview, setCreateForm])
+
   const initialCredits = editingThread ? getManualCreatorCreditList(editingThread) : []
   const editFormIsDirty =
     editingThread != null &&
