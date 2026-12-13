@@ -12,6 +12,7 @@ import { createToastSpy } from './toastSpy'
 import { ToastContextSpy } from './toastTestHarness'
 import { createRouterHarness } from './routerTestHarness'
 import api, { getAccessToken, setAccessToken } from '../services/api'
+import type { ApiRequestConfig } from '../services/httpClient'
 import {
   installNetworkLedger,
   type LedgerResponse,
@@ -242,11 +243,22 @@ test('shows loading and non-auth failure states and logs out gracefully', async 
 })
 
 test('does not make a redundant /auth/me call after AuthProvider resolves user', async () => {
-  const meTimeouts: Array<number | undefined> = []
+  const meRequests: Array<{
+    timeout: number | undefined
+    skipAuthRedirect: boolean | undefined
+    skipAuthRefresh: boolean | undefined
+  }> = []
   // SAFETY: the ledger installs an axios adapter on the client it is given.
   const ledgerAdapter = api.defaults.adapter as AxiosAdapter
   api.defaults.adapter = config => {
-    if (config.url === '/v2/auth/me') meTimeouts.push(config.timeout)
+    if (config.url === '/v2/auth/me') {
+      const requestConfig: ApiRequestConfig = config
+      meRequests.push({
+        timeout: requestConfig.timeout,
+        skipAuthRedirect: requestConfig.skipAuthRedirect,
+        skipAuthRefresh: requestConfig.skipAuthRefresh,
+      })
+    }
     return ledgerAdapter(config)
   }
   renderWithAuth()
@@ -261,7 +273,7 @@ test('does not make a redundant /auth/me call after AuthProvider resolves user',
   const authMeCalls = ledger.requests().filter(request => `${request.method} ${request.path}` === ME)
   expect(authMeCalls).toHaveLength(1)
   expect(authMeCalls[0]?.authenticated).toBe(true)
-  expect(meTimeouts).toEqual([15000])
+  expect(meRequests).toEqual([{ timeout: 15000, skipAuthRedirect: true, skipAuthRefresh: true }])
 })
 
 test('clears authentication when AuthProvider bootstrap returns unauthorized', async () => {

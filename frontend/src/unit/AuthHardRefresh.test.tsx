@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { AxiosError, type AxiosAdapter } from 'axios'
 import { AuthProvider, useAuth, type AuthContextValue } from '../App'
 import api, { getAccessToken, setAccessToken } from '../services/api'
+import type { ApiRequestConfig } from '../services/httpClient'
 import { installNetworkLedger, type HandlerMap, type NetworkLedger } from '../test/network-budget/requestLedger'
 
 const ME = 'GET /api/v2/auth/me'
@@ -11,8 +12,12 @@ const testUser = { username: 'testuser', email: 'test@example.com' }
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
 let handlers: HandlerMap
-/** Timeout of every `/auth/me` request the provider sent. */
-let meTimeouts: Array<number | undefined>
+/** Timeout and auth-skip flags of every `/auth/me` request the provider sent. */
+let meRequests: Array<{
+  timeout: number | undefined
+  skipAuthRedirect: boolean | undefined
+  skipAuthRefresh: boolean | undefined
+}>
 
 function meReads() {
   return ledger.requests().filter(request => `${request.method} ${request.path}` === ME)
@@ -35,7 +40,7 @@ describe('hard refresh session bootstrap', () => {
     authState = null
     setAccessToken(null)
     delete window.__COMIC_PILE_ACCESS_TOKEN
-    meTimeouts = []
+    meRequests = []
     handlers = {
       [ME]: () => ({ data: testUser }),
       'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'unauthenticated' } }),
@@ -44,7 +49,14 @@ describe('hard refresh session bootstrap', () => {
     // SAFETY: the ledger installs an axios adapter on the client it is given.
     const ledgerAdapter = api.defaults.adapter as AxiosAdapter
     api.defaults.adapter = config => {
-      if (config.url === '/v2/auth/me') meTimeouts.push(config.timeout)
+      if (config.url === '/v2/auth/me') {
+        const requestConfig: ApiRequestConfig = config
+        meRequests.push({
+          timeout: requestConfig.timeout,
+          skipAuthRedirect: requestConfig.skipAuthRedirect,
+          skipAuthRefresh: requestConfig.skipAuthRefresh,
+        })
+      }
       return ledgerAdapter(config)
     }
     vi.stubGlobal('BroadcastChannel', undefined)
@@ -71,7 +83,7 @@ describe('hard refresh session bootstrap', () => {
       expect(authState?.isAuthenticated).toBe(true)
     })
     expect(meReads()).toHaveLength(1)
-    expect(meTimeouts).toEqual([15000])
+    expect(meRequests).toEqual([{ timeout: 15000, skipAuthRedirect: true, skipAuthRefresh: true }])
   })
 
   test('preserves the authenticated screen when resume validation is temporarily unavailable', async () => {
