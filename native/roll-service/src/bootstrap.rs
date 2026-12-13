@@ -1168,7 +1168,9 @@ mod recovery_diagnostic_tests {
                         position: id,
                         status: "unread".into(),
                         issue_number: id.to_string(),
-                    })
+                        on_sale_date: None,
+                                    on_sale_date: None,
+                })
                     .collect(),
                 stored: vec![],
             },

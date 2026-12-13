@@ -389,28 +389,36 @@ mod tests {
                         position: 1,
                         status: "read".into(),
                         issue_number: "360".into(),
-                    },
+                        on_sale_date: None,
+                                    on_sale_date: None,
+                },
                     ReadingIssue {
                         id: 2029,
                         thread_id: 305,
                         position: 2,
                         status: "unread".into(),
                         issue_number: "361".into(),
-                    },
+                        on_sale_date: None,
+                                    on_sale_date: None,
+                },
                     ReadingIssue {
                         id: 2101,
                         thread_id: 306,
                         position: 1,
                         status: "unread".into(),
                         issue_number: "80".into(),
-                    },
+                        on_sale_date: None,
+                                    on_sale_date: None,
+                },
                     ReadingIssue {
                         id: 2102,
                         thread_id: 306,
                         position: 2,
                         status: "unread".into(),
                         issue_number: "1/2".into(),
-                    },
+                        on_sale_date: None,
+                                    on_sale_date: None,
+                },
                 ],
                 stored: vec![
                     StoredThreadEligibility {
@@ -649,14 +657,18 @@ mod tests {
                 position: 1,
                 status: "unread".into(),
                 issue_number: "1".into(),
-            });
+                on_sale_date: None,
+                                    on_sale_date: None,
+                });
             inputs.core.issues.push(ReadingIssue {
                 id: target_id,
                 thread_id,
                 position: 2,
                 status: "unread".into(),
                 issue_number: "2".into(),
-            });
+                on_sale_date: None,
+                                    on_sale_date: None,
+                });
             inputs.core.stored.push(StoredThreadEligibility {
                 thread_id,
                 next_issue_id: Some(source_id),
