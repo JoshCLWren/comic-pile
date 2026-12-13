@@ -57,6 +57,7 @@ pub enum BlockerKind {
 pub enum BlockerOrigin {
     ReadingList,
     ReaderPrerequisite,
+    Publication,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
