@@ -12,8 +12,8 @@ use crate::{
     dice_state, option_inputs,
     reading_session::{self, SessionPolicy},
     roll_face_plan,
-    roll_faces::{self, FaceDraw, SystemFaceRng},
-    roll_offer_write::{self, existing_offer, persist_offer, OfferSequence, OfferWrite},
+    roll_faces::{self, SystemFaceRng},
+    roll_offer_write::{existing_offer, persist_offer, OfferSequence, OfferWrite},
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
     ApiError, AppState,
 };
@@ -232,6 +232,21 @@ async fn reconcile_pool(
         .collect())
 }
 
+/// Draw one offer from the reconciled pool on an injectable RNG.
+///
+/// Kept pure so a scripted RNG can prove an automatic Roll Again repeats on
+/// the frozen plan without any write, snooze, die step or extra request.
+fn draw_offer(
+    pool: &[crate::reading_constraints::EligibleFrontier],
+    die: i32,
+    rng: &mut impl roll_faces::FaceRng,
+) -> Option<(crate::reading_constraints::EligibleFrontier, OfferSequence)> {
+    let plan = roll_face_plan::plan_pool(pool, die);
+    let drawn = roll_faces::draw(&plan, rng)?;
+    let selected = *pool.get(drawn.direct_face - 1)?;
+    Some((selected, OfferSequence::from_draw(&drawn)))
+}
+
 pub async fn offer(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -367,16 +382,10 @@ pub async fn offer(
     // The eligible read and this offer compose the same ordered plan. The draw
     // is pure: an automatic Roll Again repeats on the frozen plan and never
     // re-enters the snooze/die-step path above.
-    let plan = roll_face_plan::plan_pool(&pool, die);
-    let drawn: FaceDraw = roll_faces::draw(&plan, &mut SystemFaceRng)
-        .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
-    let selected = pool
-        .get(drawn.direct_face - 1)
-        .copied()
+    let (selected, sequence) = draw_offer(&pool, die, &mut SystemFaceRng)
         .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
     // `result` keeps its existing meaning: the one-based direct comic face.
-    let result = drawn.direct_face as i32;
-    let sequence = OfferSequence::from_draw(&drawn);
+    let result = sequence.direct_face as i32;
 
     let issue_number = validated
         .inputs()
