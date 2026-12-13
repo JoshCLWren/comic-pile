@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Handler-level HTTP regressions for the canonical Thread write resources
-//! (#5703): `PATCH /api/v2/threads/{thread_id}` and
-//! `DELETE /api/v2/threads/{thread_id}`.
+//! (#5703): `PATCH /api/v2/threads/{thread_id}` and the retired
+//! `DELETE /api/v2/threads/{thread_id}` (#6742).
 
 use axum::{
     body::{to_bytes, Body},
@@ -253,7 +253,7 @@ async fn patch_stale_expected_precondition_returns_409_and_writes_nothing() {
 }
 
 #[tokio::test]
-async fn patch_and_delete_reject_cross_account_writes_with_404() {
+async fn patch_and_delete_reject_cross_account_writes() {
     let ctx = setup("v2owner").await;
     let thread = seed_thread(&ctx, ctx.user_id, "Owned").await;
     let (other_token, other_csrf, _other_user) = register_user(
@@ -280,46 +280,41 @@ async fn patch_and_delete_reject_cross_account_writes_with_404() {
         authed("DELETE", &uri, &other_token, &other_csrf, None),
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-    assert_eq!(body["detail"], format!("Thread {thread} not found"));
+    // Series delete is retired (#6742): the method is not registered.
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{body:?}");
     assert!(stored(&ctx, thread).await.is_some());
 }
 
 #[tokio::test]
-async fn delete_v2_removes_thread_and_subsequent_operations_return_404() {
+async fn delete_v2_is_retired_and_keeps_the_thread_and_its_dependents() {
+    // #6742: deleting a series used to remove its issues, reading events,
+    // ratings, reading-order items and Reading List membership. The method is
+    // no longer registered, so nothing is written and the thread stays usable.
     let ctx = setup("v2delete").await;
-    let thread = seed_thread(&ctx, ctx.user_id, "Delete me").await;
+    let thread = seed_thread(&ctx, ctx.user_id, "Keep me").await;
     let uri = format!("/api/v2/threads/{thread}");
     let conn = ctx.state.pool.get().await.unwrap();
+    let issue_id: i32 = conn
+        .query_one(
+            "INSERT INTO issues (thread_id, issue_number, status, read_at, created_at, position)
+             VALUES ($1, '1', 'read', NOW(), NOW(), 1) RETURNING id",
+            &[&thread],
+        )
+        .await
+        .unwrap()
+        .get(0);
     let event_id: i32 = conn
         .query_one(
-            "INSERT INTO events (type, timestamp, user_id, thread_id)
-             VALUES ('rate', NOW(), $1, $2) RETURNING id",
-            &[&ctx.user_id, &thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let session_id: i32 = conn
-        .query_one(
-            "INSERT INTO sessions (start_die, user_id) VALUES (6, $1) RETURNING id",
-            &[&ctx.user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let snapshot_id: i32 = conn
-        .query_one(
-            "INSERT INTO snapshots (session_id, event_id, thread_states, created_at)
-             VALUES ($1, $2, '{}'::json, NOW()) RETURNING id",
-            &[&session_id, &event_id],
+            "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, rating)
+             VALUES ('rate', NOW(), $1, $2, $3, 4.5::float8) RETURNING id",
+            &[&ctx.user_id, &thread, &issue_id],
         )
         .await
         .unwrap()
         .get(0);
     let order_id: i32 = conn
         .query_one(
-            "INSERT INTO reading_orders (name, user_id) VALUES ('Delete fixture', $1) RETURNING id",
+            "INSERT INTO reading_orders (name, user_id) VALUES ('Keep fixture', $1) RETURNING id",
             &[&ctx.user_id],
         )
         .await
@@ -332,90 +327,10 @@ async fn delete_v2_removes_thread_and_subsequent_operations_return_404() {
     )
     .await
     .unwrap();
-    let issue_id: i32 = conn
-        .query_one(
-            "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-             VALUES ($1, '1', 'unread', NOW(), 1) RETURNING id",
-            &[&thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let reading_list_id: i32 = conn
-        .query_one(
-            "INSERT INTO custom_cbl_lists (user_id, name, description, mode, created_at, updated_at, overlap_decisions_updated_at)
-             VALUES ($1, 'Delete fixture list', NULL, 'loose', NOW(), NOW(), NOW()) RETURNING id",
-            &[&ctx.user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let reading_list_entry_id: i32 = conn
-        .query_one(
-            "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
-             VALUES ($1, $2, 0, NOW(), false, '[]'::json, 'none', false) RETURNING id",
-            &[&reading_list_id, &issue_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    drop(conn);
-
-    let (status, body) = call(&ctx, "DELETE", &uri, None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
-    assert!(stored(&ctx, thread).await.is_none());
-
-    let conn = ctx.state.pool.get().await.unwrap();
-    let remaining = conn
-        .query_one(
-            "SELECT (SELECT count(*) FROM events WHERE id = $1),
-                    (SELECT count(*) FROM snapshots WHERE id = $2),
-                    (SELECT count(*) FROM reading_order_items WHERE thread_id = $3),
-                    (SELECT count(*) FROM custom_cbl_entries WHERE id = $4)",
-            &[&event_id, &snapshot_id, &thread, &reading_list_entry_id],
-        )
-        .await
-        .unwrap();
-    assert_eq!(remaining.get::<_, i64>(0), 0, "thread event removed");
-    assert_eq!(remaining.get::<_, i64>(1), 0, "dependent snapshot removed");
-    assert_eq!(remaining.get::<_, i64>(2), 0, "reading-order item removed");
-    assert_eq!(
-        remaining.get::<_, i64>(3),
-        0,
-        "reading-list membership removed"
-    );
-    drop(conn);
-
-    let (status, body) = call(&ctx, "DELETE", &uri, None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-    assert_eq!(body["detail"], format!("Thread {thread} not found"));
-    let (status, body) = call(&ctx, "PATCH", &uri, Some(json!({"title": "No"}))).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-}
-
-#[tokio::test]
-async fn delete_v2_removes_thread_with_reading_list_membership_dependencies() {
-    // #5950: a confirmed delete must also succeed when the thread's issues are
-    // referenced by Reading List membership rows. Those entries carry an
-    // `issue_id` FK (not a `thread_id` FK), so they are cleaned up only by the
-    // cascading issue delete. Prove the whole chain resolves to 204 and leaves
-    // no orphaned membership or removed list behind.
-    let ctx = setup("v2deletelist").await;
-    let thread = seed_thread(&ctx, ctx.user_id, "Listed series").await;
-    let conn = ctx.state.pool.get().await.unwrap();
-    let issue_id: i32 = conn
-        .query_one(
-            "INSERT INTO issues (thread_id, issue_number, status, position, created_at)
-             VALUES ($1, '1', 'unread', 1, NOW()) RETURNING id",
-            &[&thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
     let list_id: i32 = conn
         .query_one(
             "INSERT INTO custom_cbl_lists (user_id, name, created_at, updated_at)
-             VALUES ($1, 'Delete fixture list', NOW(), NOW()) RETURNING id",
+             VALUES ($1, 'Keep fixture list', NOW(), NOW()) RETURNING id",
             &[&ctx.user_id],
         )
         .await
@@ -430,30 +345,35 @@ async fn delete_v2_removes_thread_with_reading_list_membership_dependencies() {
     .unwrap();
     drop(conn);
 
-    let uri = format!("/api/v2/threads/{thread}");
     let (status, body) = call(&ctx, "DELETE", &uri, None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{body:?}");
+    assert!(stored(&ctx, thread).await.is_some());
 
     let conn = ctx.state.pool.get().await.unwrap();
-    let counts = conn
+    let kept = conn
         .query_one(
-            "SELECT (SELECT count(*) FROM threads WHERE id = $1),
-                    (SELECT count(*) FROM issues WHERE thread_id = $1),
-                    (SELECT count(*) FROM custom_cbl_entries WHERE issue_id = $2),
-                    (SELECT count(*) FROM custom_cbl_lists WHERE id = $3)",
-            &[&thread, &issue_id, &list_id],
+            "SELECT (SELECT count(*) FROM issues WHERE id = $1),
+                    (SELECT rating FROM events WHERE id = $2 AND issue_id = $1),
+                    (SELECT count(*) FROM reading_order_items WHERE thread_id = $3),
+                    (SELECT count(*) FROM custom_cbl_entries WHERE issue_id = $1),
+                    (SELECT count(*) FROM events WHERE user_id = $4 AND type = 'delete')",
+            &[&issue_id, &event_id, &thread, &ctx.user_id],
         )
         .await
         .unwrap();
-    assert_eq!(counts.get::<_, i64>(0), 0, "thread removed");
-    assert_eq!(counts.get::<_, i64>(1), 0, "thread issues removed");
+    assert_eq!(kept.get::<_, i64>(0), 1, "issue kept");
     assert_eq!(
-        counts.get::<_, i64>(2),
-        0,
-        "reading-list membership removed"
+        kept.get::<_, Option<f64>>(1),
+        Some(4.5),
+        "rating kept on its issue"
     );
-    assert_eq!(counts.get::<_, i64>(3), 1, "reading list itself retained");
+    assert_eq!(kept.get::<_, i64>(2), 1, "reading-order item kept");
+    assert_eq!(kept.get::<_, i64>(3), 1, "reading-list membership kept");
+    assert_eq!(kept.get::<_, i64>(4), 0, "no delete audit event");
     drop(conn);
+
+    let (status, body) = call(&ctx, "PATCH", &uri, Some(json!({"title": "Still here"}))).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
 }
 
 /// Read-only Queue revisits must return the same ids, order and totals, and

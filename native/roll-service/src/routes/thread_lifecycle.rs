@@ -18,15 +18,13 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #5932: AIP-136 custom methods on the v2 Thread resource are dispatched
         // on the `:{action}` suffix because matchit rejects a `{param}` followed
         // by literal text. The POST action dispatcher is merged with the
-        // PATCH/DELETE resource methods on the same path; method order carries
+        // PATCH resource method on the same path; method order carries
         // no routing meaning, and the resource methods stay first so the
         // generated route census keeps recording this path's PATCH owner
         // instead of the custom method.
         .route(
             "/api/v2/threads/{thread_id}",
-            patch(thread_lifecycle::patch_thread)
-                .delete(thread_lifecycle::delete_thread_v2)
-                .post(threads_v2::post_thread_v2_action),
+            patch(thread_lifecycle::patch_thread).post(threads_v2::post_thread_v2_action),
         )
         // #5934: the legacy exclude/restore/reactivate writers are retired.
         // Their v2 replacements are `POST /api/v2/queue-exclusions`,
@@ -55,12 +53,12 @@ where
             "/api/v2/threads:checkDuplicates",
             post(native_dispatch.clone()),
         )
-        // #5950: `PATCH`/`DELETE /api/v2/threads/{thread_id}` are the only
-        // authority for the Edit Series rename and delete actions. The inner
-        // service registers them, but this Vercel entry owns a separate route
-        // table: without a matching entry here the fallback returns the Rust
-        // JSON 404 (`{"detail":"Not Found"}`) before either handler runs, so a
-        // confirmed series delete and a title rename both failed in production.
+        // #5950: `PATCH /api/v2/threads/{thread_id}` is the only authority for
+        // the Edit Series rename. The inner service registers it, but this
+        // Vercel entry owns a separate route table: without a matching entry
+        // here the fallback returns the Rust JSON 404 before the handler runs.
+        // #6742: series delete is retired (it erased reading history), so
+        // DELETE is no longer registered on either table and answers 405.
         // #5932: the `POST /api/v2/threads/{thread_id}:reactivate` custom method
         // shares this inner path (the service dispatches on the colon suffix),
         // so POST must be merged into this entry too, or the fallback 404s
@@ -68,9 +66,7 @@ where
         // sync with the inner comicpile_roll_service router.
         .route(
             "/api/v2/threads/{thread_id}",
-            patch(native_dispatch.clone())
-                .delete(native_dispatch.clone())
-                .post(native_dispatch.clone()),
+            patch(native_dispatch.clone()).post(native_dispatch.clone()),
         )
         // #5972: retired v1 excluded/stale read collections return the
         // standard router 404 (no mount).
