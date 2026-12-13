@@ -218,7 +218,7 @@ pub(crate) struct ExistingExclusion {
     pub(crate) id: i32,
     pub(crate) volume: Option<(String, String)>,
     pub(crate) thread_id: Option<i32>,
-    /// Thread whose stop-reading call created a volume row (#6744, V24).
+    /// Thread whose stop-reading call created a volume row (#6744, V26).
     /// `None` marks a pre-existing durable exclusion that resume must not
     /// remove, because no stop created it.
     pub(crate) origin_thread_id: Option<i32>,

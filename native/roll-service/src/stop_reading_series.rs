@@ -12,7 +12,7 @@
 //! graph is validated strictly before commit; a cycle or any other failure
 //! rolls the whole operation back. Resume restores only the requested
 //! thread. It removes thread-scoped rows for that exact thread and volume
-//! rows a stop-reading call created (recorded as `origin_thread_id`, V24);
+//! rows a stop-reading call created (recorded as `origin_thread_id`, V26);
 //! a volume row that predates stop-reading is retained, because resume must
 //! not delete durable exclusions no stop created. A stop-created volume row
 //! is also retained while another owned thread carrying that volume is still
@@ -279,7 +279,7 @@ pub async fn resume_reading_series(
     let mut volume_exclusion_retained = false;
     if let Some(key) = &sole_volume {
         // Provenance partition: a volume row a stop-reading call created
-        // records its originating thread (V24) and may be removed here (once
+        // records its originating thread (V26) and may be removed here (once
         // no excluded sibling still depends on it). A row without an origin
         // predates stop-reading — e.g. a legacy manual volume exclusion —
         // and resume must not delete a durable exclusion it did not create.
