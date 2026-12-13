@@ -8,21 +8,20 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AxiosAdapter } from 'axios'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import HistoryPage from '../pages/HistoryPage'
+import api from '../services/api'
 import type { ActivityItem } from '../services/api-activity'
-import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
+import type { IssueCard } from '../services/issueCardsApi'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const listMock = vi.hoisted(() => vi.fn())
-
-vi.mock('../services/api-activity', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-activity')>()
-  return { ...actual, activityApi: { list: listMock } }
-})
-
-vi.mock('../components/ComicIssueMappingAction', () => ({
-  default: ({ issueId }: { issueId: number | null }) => <span data-testid="shared-map-action">{issueId}</span>,
-}))
+const ACTIVITY = 'GET /api/v2/activity'
+const CARDS = 'POST /api/v2/issues/cards'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let activityItems: ActivityItem[]
+let cardBatches: number[][]
 
 const sagaCard: IssueCard = {
   issue_id: 1121330,
@@ -37,7 +36,6 @@ const sagaCard: IssueCard = {
   comicvine_issue_id: '4000-4',
   cover_image_url: 'https://comicvine.gamespot.com/a/uploads/original/saga4.jpg',
 }
-const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
 function item(overrides: Partial<ActivityItem> & Pick<ActivityItem, 'event_id' | 'type' | 'timestamp'>): ActivityItem {
   return {
@@ -66,15 +64,37 @@ function renderHistory() {
 }
 
 beforeEach(() => {
-  listMock.mockReset()
-  fetchCards.mockReset()
-  fetchCards.mockResolvedValue([sagaCard])
+  activityItems = []
+  cardBatches = []
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      [ACTIVITY]: () => ({ data: { items: activityItems, next_page_token: null } }),
+      [CARDS]: () => ({ data: { items: [sagaCard] } }),
+    },
+  })
+  // SAFETY: the ledger installs an axios adapter on the client it is given.
+  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
+  api.defaults.adapter = config => {
+    if (config.data) {
+      const body: { issue_ids?: number[] } = JSON.parse(String(config.data))
+      if (body.issue_ids) cardBatches.push(body.issue_ids)
+    }
+    return ledgerAdapter(config)
+  }
+})
+
+afterEach(() => {
+  try {
+    // Every request the page sent had a route answer (the CSRF prefetch aside).
+    expect(ledger.unhandled().filter(route => route !== 'GET /api/v2/auth/csrf')).toEqual([])
+  } finally {
+    api.defaults.adapter = originalAdapter
+  }
 })
 
 describe('History exact-issue actions (#4445)', () => {
   it('batches one card projection for visible owned issue ids and renders the shared trigger', async () => {
-    listMock.mockResolvedValue({
-      items: [
+    activityItems = [
         item({
           event_id: 1050511,
           type: 'roll',
@@ -91,14 +111,12 @@ describe('History exact-issue actions (#4445)', () => {
           thread_id: 3153,
           thread_title: 'Saga',
         }),
-      ],
-      next_page_token: null,
-    })
+    ]
 
     renderHistory()
 
     const list = await screen.findByRole('list', { name: 'Activity history' })
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([1121330]))
+    await waitFor(() => expect(cardBatches).toEqual([[1121330]]))
     // Collapsed rows stay compact: no card body mounts until expansion.
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
     const rows = within(list).getAllByRole('listitem')
@@ -108,8 +126,7 @@ describe('History exact-issue actions (#4445)', () => {
   })
 
   it('opens the shared card with the exact issue, cover and actions on activation', async () => {
-    listMock.mockResolvedValue({
-      items: [
+    activityItems = [
         item({
           event_id: 1050511,
           type: 'rate',
@@ -120,9 +137,7 @@ describe('History exact-issue actions (#4445)', () => {
           thread_title: 'Saga',
           issue_number: '4',
         }),
-      ],
-      next_page_token: null,
-    })
+    ]
 
     renderHistory()
 

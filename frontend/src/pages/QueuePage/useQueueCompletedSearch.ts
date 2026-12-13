@@ -51,6 +51,9 @@ export function useQueueCompletedSearch(
       if (browseFilter === 'missing_cover') {
         return (thread.maintenance?.missing_cover_issue_count ?? 0) > 0
       }
+      if (browseFilter === 'upcoming') {
+        return (thread.upcoming?.issue_count ?? 0) > 0
+      }
       return true
     },
     [browseFilter],

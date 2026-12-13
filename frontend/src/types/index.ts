@@ -9,6 +9,8 @@ export type {
   ThreadQueueExclusionGroup,
   ThreadSummaryBatchResponse,
   ThreadSummaryItem,
+  ThreadUpcomingIssue,
+  ThreadUpcomingSummary,
 } from './threadQueue'
 
 export interface BulkQueueExclusionRequest {
@@ -129,7 +131,7 @@ export interface ThreadQueryParams {
   collection?: 'active' | 'completed' | 'excluded' | 'stale';
   /** Stale horizon in days (collection=stale only). */
   days?: number;
-  browse?: 'all' | 'unmapped' | 'missing_cover';
+  browse?: 'all' | 'unmapped' | 'missing_cover' | 'upcoming';
   page_size?: number;
   page_token?: string;
 }
