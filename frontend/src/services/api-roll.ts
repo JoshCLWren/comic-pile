@@ -16,13 +16,29 @@ type ManualDieCommand = {
 }
 
 /**
- * The offer request/response is the generated native v2 contract (#6791):
- * `OfferRequest['body']` owns the payload and `OfferResponse` carries the
- * authoritative face plan sequence (`face_landings`, `resolving_face`,
- * `direct_face`) plus the snoozed thread id.
+ * The offer request is the generated native v2 payload (#6791). The response
+ * comes back through the generated client and is normalized to the internal
+ * `RollResponse` shape (optional contract fields become explicit nulls), which
+ * now also carries the authoritative landing sequence fields.
  */
 type RollOfferPayload = OfferRequest['body']
-type RollOfferResponse = OfferResponse
+type RollOfferResponse = RollResponse & { snoozed_thread_id?: number | null }
+
+/** Normalize a generated `OfferResponse` to the internal `RollOfferResponse`. */
+function normalizeOfferResponse(raw: OfferResponse): RollOfferResponse {
+  return {
+    ...raw,
+    issue_id: raw.issue_id ?? null,
+    issue_number: raw.issue_number ?? null,
+    next_issue_id: raw.next_issue_id ?? null,
+    next_issue_number: raw.next_issue_number ?? null,
+    total_issues: raw.total_issues ?? null,
+    reading_progress: raw.reading_progress ?? null,
+    explanation: raw.explanation ?? null,
+    last_rolled_result: raw.last_rolled_result ?? null,
+    snoozed_thread_id: raw.snoozed_thread_id ?? null,
+  }
+}
 
 type PendingOffer = { key: string; expectedPendingThreadId?: number }
 
@@ -206,7 +222,7 @@ export function createRollApi(client: HttpClient) {
     }
     // The generated native v2 client owns the offer URL, method and body
     // contract; the response is the authoritative sequence shape (#6791).
-    const response = await nativeV2.offer({ body: payload })
+    const response = normalizeOfferResponse(await nativeV2.offer({ body: payload }))
     if (unresolvedOffer?.key === key) unresolvedOffer = null
     clearPendingOfferKey(key)
     if (response.snoozed_thread_id) {
