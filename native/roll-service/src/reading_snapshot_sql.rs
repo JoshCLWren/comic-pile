@@ -203,7 +203,8 @@ pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
             FROM roll_tag_filter_row
         ) r),
         'roll_filter_issue_tag_hits', COALESCE((SELECT jsonb_agg(to_jsonb(h))
-            FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id) h), '[]'::jsonb)
+            FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id) h), '[]'::jsonb),
+        'release_context', (SELECT to_jsonb(r) FROM release_context r)
     ) AS value
 )"#;
 
