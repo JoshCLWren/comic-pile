@@ -64,6 +64,7 @@ describe('saved-list editor series skip controls', () => {
       'GET /api/v2/reading-lists': () => ({ data: [listSummary({ ...existingList, issue_count: 3 })] }),
       'GET /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
       'PUT /api/v2/reading-lists/9': () => ({ data: threeIssueList }),
+      'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement snapshot' } }),
     })
   })
 

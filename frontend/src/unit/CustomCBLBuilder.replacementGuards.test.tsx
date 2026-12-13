@@ -76,6 +76,7 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
       'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
       [PREVIEW]: () => ({ data: serverReplacementPreview }),
       [COMMIT]: () => ({ data: commitResult }),
+      'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement snapshot' } }),
     })
   })
 
