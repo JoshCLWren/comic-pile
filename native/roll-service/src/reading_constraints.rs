@@ -1143,7 +1143,7 @@ impl ValidatedReadingInputs {
         Ok(self
             .frontier_blockers()?
             .into_iter()
-            .filter(|frontier| frontier.unsatisfied.is_empty())
+            .filter(|frontier| frontier.unsatisfied.is_empty() && frontier.release_date.is_none())
             .map(|frontier| EligibleFrontier {
                 thread_id: frontier.thread_id,
                 issue_id: frontier.issue_id,
@@ -1160,6 +1160,14 @@ impl ValidatedReadingInputs {
     pub fn frontier_blockers(&self) -> Result<Vec<FrontierBlockers>, ValidationError> {
         let edges = self.unsatisfied_edges()?;
         let excluded = &self.inputs.excluded_issue_ids;
+        let as_of_date = self.inputs.as_of_date;
+        let on_sale_by_issue: HashMap<i32, Option<String>> = self
+            .inputs
+            .core
+            .issues
+            .iter()
+            .map(|issue| (issue.id, issue.on_sale_date.clone()))
+            .collect();
         let mut next_unread: BTreeMap<i32, (i32, i32)> = BTreeMap::new();
         for issue in &self.inputs.core.issues {
             if issue.status != "unread"
