@@ -129,7 +129,7 @@ cd frontend && pnpm exec playwright test <spec> --project=chromium
 Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium
 is the required target; Firefox/WebKit are optional diagnostics. The regression
 lane is governed by the `e2e-chromium-regression` skill and
-`docs/e2e-behavior-inventory.yaml`.
+`docs/e2e-behavior-inventory/` (one fragment per area).
 
 DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
 production or a shared database. Migrations are append-only files under

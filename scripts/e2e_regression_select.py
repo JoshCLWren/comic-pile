@@ -1,7 +1,8 @@
 """Select Chromium regression specs from the canonical E2E behavior inventory.
 
-The canonical inventory (``docs/e2e-behavior-inventory.yaml``) is the coverage
-source of truth for scheduled and manually dispatched Chromium regression runs
+The canonical inventory (``docs/e2e-behavior-inventory/``, one ``<area>.yaml``
+fragment per behavior area plus ``_meta.yaml``, #6892) is the coverage source
+of truth for scheduled and manually dispatched Chromium regression runs
 (issue #1483). This module maps a priority scope (``p0``, ``p1-p2``, ``all``)
 to the spec files listed on covered behaviors, fails closed when a covered
 behavior references a missing spec file, and emits a JSON selection manifest
@@ -24,7 +25,8 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INVENTORY = REPO_ROOT / "docs" / "e2e-behavior-inventory.yaml"
+DEFAULT_INVENTORY = REPO_ROOT / "docs" / "e2e-behavior-inventory"
+META_FRAGMENT = "_meta.yaml"
 DEFAULT_SPEC_DIR = REPO_ROOT / "frontend" / "src" / "test"
 
 MANIFEST_SCHEMA = "comic-pile.e2e-regression-selection.v1"
@@ -96,39 +98,129 @@ def _parse_specs(value: object, context: str) -> tuple[str, ...]:
     return tuple(specs)
 
 
+def _read_yaml_mapping(path: Path) -> dict[object, object]:
+    """Read one inventory YAML document that must be a mapping.
+
+    Args:
+        path: The YAML file to read.
+
+    Returns:
+        The top-level mapping.
+
+    Raises:
+        InventoryError: If the document is not a mapping.
+    """
+    loaded: object = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(loaded, dict):
+        raise InventoryError(f"{path} must contain a YAML mapping at the top level")
+    return loaded
+
+
+def _behavior_documents(path: Path) -> list[tuple[Path, str | None, list[object]]]:
+    """Return each behavior list with its source file and required area.
+
+    A directory is the canonical layout (#6892): every ``<area>.yaml`` holds a
+    non-empty ``behaviors`` list whose entries all use that area, and
+    ``_meta.yaml`` carries only the field contract and metadata. A single YAML
+    file with a ``behaviors`` list is still accepted for hermetic fixtures.
+
+    Args:
+        path: The inventory directory or a single inventory YAML file.
+
+    Returns:
+        ``(source, required area or None, raw behaviors)`` in assembly order:
+        fragments sorted by file name.
+
+    Raises:
+        InventoryError: If the inventory is missing, empty or malformed.
+    """
+    if path.is_dir():
+        fragments = sorted(path.glob("*.yaml"))
+        documents: list[tuple[Path, str | None, list[object]]] = []
+        for fragment in fragments:
+            loaded = _read_yaml_mapping(fragment)
+            if fragment.name == META_FRAGMENT:
+                if "behaviors" in loaded:
+                    raise InventoryError(
+                        f"{fragment} holds metadata only; move behaviors to their area fragment"
+                    )
+                continue
+            raw = loaded.get("behaviors")
+            if not isinstance(raw, list) or not raw:
+                raise InventoryError(f"{fragment} must define a non-empty 'behaviors' list")
+            documents.append((fragment, fragment.stem, raw))
+        if not documents:
+            raise InventoryError(f"{path} holds no behavior fragments")
+        return documents
+    if not path.is_file():
+        raise InventoryError(f"inventory not found: {path}")
+    raw_behaviors = _read_yaml_mapping(path).get("behaviors")
+    if not isinstance(raw_behaviors, list) or not raw_behaviors:
+        raise InventoryError(f"{path} must define a non-empty 'behaviors' list")
+    return [(path, None, raw_behaviors)]
+
+
 def load_inventory(path: Path) -> list[Behavior]:
     """Load and validate behaviors from the canonical inventory.
 
     Args:
-        path: Path to the inventory YAML file.
+        path: The inventory directory of per-area fragments, or a single
+            inventory YAML file.
 
     Returns:
-        The parsed behaviors in file order.
+        The parsed behaviors, fragment by fragment in file-name order and in
+        file order within each fragment.
 
     Raises:
-        InventoryError: If the file is missing, malformed, or violates the
+        InventoryError: If the inventory is missing, malformed, or violates the
             documented field contract (including a ``covered`` behavior that
-            does not list at least one spec file).
+            does not list at least one spec file, an entry filed under another
+            area's fragment, or a scenario ID used twice in any fragments).
     """
-    if not path.exists():
-        raise InventoryError(f"inventory not found: {path}")
-    loaded: object = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(loaded, dict):
-        raise InventoryError(f"{path} must contain a YAML mapping at the top level")
-    raw_behaviors = loaded.get("behaviors")
-    if not isinstance(raw_behaviors, list) or not raw_behaviors:
-        raise InventoryError(f"{path} must define a non-empty 'behaviors' list")
-
     behaviors: list[Behavior] = []
-    seen_ids: set[str] = set()
+    first_source: dict[str, Path] = {}
+    for source, required_area, raw_behaviors in _behavior_documents(path):
+        behaviors.extend(_load_behaviors(source, required_area, raw_behaviors, first_source))
+    return behaviors
+
+
+def _load_behaviors(
+    path: Path,
+    required_area: str | None,
+    raw_behaviors: list[object],
+    first_source: dict[str, Path],
+) -> list[Behavior]:
+    """Validate one fragment's behaviors against the shared ID registry.
+
+    Args:
+        path: The fragment the behaviors came from.
+        required_area: The area every entry must use, or ``None``.
+        raw_behaviors: The fragment's raw ``behaviors`` list.
+        first_source: Scenario ID to the file that first defined it, shared
+            across fragments so a duplicate in another fragment is rejected.
+
+    Returns:
+        The fragment's behaviors in file order.
+
+    Raises:
+        InventoryError: If an entry violates the field contract.
+    """
+    behaviors: list[Behavior] = []
     for index, entry in enumerate(raw_behaviors):
         context = f"{path} behaviors[{index}]"
         if not isinstance(entry, dict):
             raise InventoryError(f"{context} must be a mapping")
         scenario_id = _require_str(entry.get("id"), f"{context}.id")
-        if scenario_id in seen_ids:
-            raise InventoryError(f"duplicate scenario id {scenario_id}")
-        seen_ids.add(scenario_id)
+        if scenario_id in first_source:
+            raise InventoryError(
+                f"duplicate scenario id {scenario_id} in {path} (first defined in {first_source[scenario_id]})"
+            )
+        first_source[scenario_id] = path
+        area = _require_str(entry.get("area"), f"{context}.area")
+        if required_area is not None and area != required_area:
+            raise InventoryError(
+                f"{context}.area is {area!r} but this is the {required_area!r} fragment; move it to {area}.yaml"
+            )
         priority = _require_str(entry.get("priority"), f"{context}.priority")
         if priority not in VALID_PRIORITIES:
             raise InventoryError(f"{context}.priority must be one of {sorted(VALID_PRIORITIES)}")
@@ -143,7 +235,7 @@ def load_inventory(path: Path) -> list[Behavior]:
         behaviors.append(
             Behavior(
                 scenario_id=scenario_id,
-                area=_require_str(entry.get("area"), f"{context}.area"),
+                area=area,
                 description=_require_str(entry.get("behavior"), f"{context}.behavior"),
                 priority=priority,
                 status=status,
@@ -315,7 +407,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--inventory",
         type=Path,
         default=DEFAULT_INVENTORY,
-        help="Path to the canonical inventory YAML.",
+        help="Canonical inventory directory (or a single inventory YAML file).",
     )
     parser.add_argument(
         "--spec-dir",

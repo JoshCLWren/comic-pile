@@ -1,13 +1,13 @@
 ---
 name: e2e-chromium-regression
-description: Run, triage, and maintain the inventory-driven Chromium regression lane (P0 core scope plus scheduled P1/P2 discovery). Use when running playwright.regression.config.ts or frontend/scripts/e2e-regression.mjs, when the E2E Chromium Regression workflow fails, or when changing docs/e2e-behavior-inventory.yaml.
+description: Run, triage, and maintain the inventory-driven Chromium regression lane (P0 core scope plus scheduled P1/P2 discovery). Use when running playwright.regression.config.ts or frontend/scripts/e2e-regression.mjs, when the E2E Chromium Regression workflow fails, or when changing the docs/e2e-behavior-inventory/ fragments.
 metadata:
   opencode/slash: "true"
 ---
 
 # Chromium regression lane
 
-Coverage source of truth: `docs/e2e-behavior-inventory.yaml`. Scopes: `p0`, `p1-p2` (scheduled default), and `all`. Policy and CI details: `docs/E2E_CHROMIUM_REGRESSION.md`.
+Coverage source of truth: `docs/e2e-behavior-inventory/`, one `<area>.yaml` fragment per behavior area (field contract in `_meta.yaml`). Scopes: `p0`, `p1-p2` (scheduled default), and `all`. Policy and CI details: `docs/E2E_CHROMIUM_REGRESSION.md`.
 
 ## Slot-safe local runtime
 
