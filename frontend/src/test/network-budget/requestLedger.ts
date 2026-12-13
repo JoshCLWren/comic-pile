@@ -188,7 +188,7 @@ export function installNetworkLedger(
   const defaultResponse = options.defaultResponse ?? { status: 200, data: {} }
   let inFlight = 0
 
-  const resolve = (request: RecordedRequest): ReturnType<LedgerHandler> => {
+  const resolve = (request: RecordedRequest): LedgerResponse | undefined => {
     const handler = handlers[`${request.method} ${request.path}`]
     return handler?.(request)
   }
@@ -206,13 +206,12 @@ export function installNetworkLedger(
       sequence,
       authenticated: Boolean(authorization),
       action,
-      body: config.data == null ? undefined : String(config.data),
     }
     requests.push(request)
     inFlight += 1
 
     try {
-      const response = await resolve(request)
+      const response = resolve(request)
       if (!response) {
         const key = `${method} ${path}`
         if (!unhandled.includes(key)) unhandled.push(key)
