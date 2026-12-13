@@ -163,8 +163,8 @@ roll_filter_issue_tag_hits AS (
     WHERE ta.target_type = 'ContinuityPlan'
 ),
 -- Deterministic release-day clock: date-only comparison in the documented
--- release timezone. America/Chicago is the existing default (owner example);
--- no UTC-midnight unlock. Callers/tests can override as_of_date on the
+-- release timezone. America/Chicago is the existing default (owner example),
+-- never a UTC-midnight unlock. Callers/tests can override as_of_date on the
 -- assembled inputs for deterministic evaluation.
 release_context AS (
     SELECT to_char((now() AT TIME ZONE 'America/Chicago')::date, 'YYYY-MM-DD') AS as_of_date,
