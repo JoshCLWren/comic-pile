@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
@@ -11,34 +11,19 @@ import {
   previewResponse,
   serverReplacementPreview,
 } from './fixtures/customCblReplacementSources'
+import { installReadingListTransport, jsonBody, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  update: vi.fn(),
-  searchIssues: vi.fn(),
-  replacementPreview: vi.fn(),
-  replacementCommit: vi.fn(),
-}))
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return { ...actual, customCBLApi: mocks }
-})
-const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return { ...actual, cblSourcesApi: cblMocks }
-})
+let transport: ReadingListTransport
+
+const PREVIEW = 'POST /api/v2/reading-lists/9/replacements:preview'
+const COMMIT = 'POST /api/v2/reading-lists/9/replacements'
+const UPDATE = 'PUT /api/v2/reading-lists/9'
 
 /** Source that adopts only the first saved comic, leaving the second as a manual extra. */
 async function openReview() {
   const entry = existingList.entries[0]!
-  cblMocks.discover.mockResolvedValue([globalSource])
-  cblMocks.preview.mockResolvedValue(
+  transport.handlers['GET /api/v2/cblSources'] = () => ({ data: { items: [globalSource] } })
+  transport.handlers[`GET /api/v2/cblSources/${globalSource.id}/adoptionPreview`] = () => ({ data:
     previewResponse([
       {
         cbl_position: 0,
@@ -53,7 +38,7 @@ async function openReview() {
         resolution_status: 'resolved_exact',
       },
     ]),
-  )
+  })
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -73,31 +58,37 @@ async function openReview() {
 }
 
 function guardError(code: string) {
-  return {
-    isAxiosError: true,
-    response: { status: 409, data: { detail: { code, message: code } } },
-  }
+  return { status: 409, data: { detail: { code, message: code } } }
+}
+
+/** Replacement commit bodies the editor sent, in order. */
+function commits() {
+  return transport.calls(COMMIT).map(request => jsonBody<{ issue_ids: number[]; confirm_manual_removals?: boolean; idempotency_key: string }>(request))
 }
 
 describe('CustomCBLBuilder transactional replacement guards', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
-    mocks.list.mockResolvedValue([
-      { id: 9, name: existingList.name, description: existingList.description,
-        mode: existingList.mode, issue_count: 2, updated_at: existingList.updated_at },
-    ])
-    mocks.get.mockResolvedValue(existingList)
-    mocks.searchIssues.mockResolvedValue([])
-    mocks.replacementPreview.mockResolvedValue(serverReplacementPreview)
-    mocks.replacementCommit.mockResolvedValue(commitResult)
+    transport = installReadingListTransport({
+      'GET /api/v2/reading-lists': () => ({ data: [listSummary(existingList)] }),
+      'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
+      'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
+      [PREVIEW]: () => ({ data: serverReplacementPreview }),
+      [COMMIT]: () => ({ data: commitResult }),
+    })
+  })
+
+  afterEach(() => {
+    transport.restore()
+    vi.restoreAllMocks()
   })
 
   it('previews the exact list and chosen source through the v2 endpoint', async () => {
     await openReview()
-    expect(mocks.replacementPreview).toHaveBeenCalledWith(9, expect.objectContaining({
-      source_list_id: globalSource.id,
-    }))
+    expect(transport.calls(PREVIEW).map(request => jsonBody<{ source_list_id: number }>(request))).toContainEqual(
+      expect.objectContaining({ source_list_id: globalSource.id }),
+    )
   })
 
   it('keeps saved manual extras by default and sends consent only after the explicit opt-out', async () => {
@@ -106,8 +97,8 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
     expect(screen.getByTestId('confirm-replace')).toBeDisabled()
     fireEvent.click(screen.getByTestId('confirm-manual-removal'))
     fireEvent.click(screen.getByTestId('confirm-replace'))
-    await waitFor(() => expect(mocks.replacementCommit).toHaveBeenCalledTimes(1))
-    expect(mocks.replacementCommit).toHaveBeenCalledWith(9, expect.objectContaining({
+    await waitFor(() => expect(commits()).toHaveLength(1))
+    expect(commits()[0]).toEqual(expect.objectContaining({
       issue_ids: [26360],
       confirm_manual_removals: true,
     }))
@@ -115,13 +106,17 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
 
   it('reuses one idempotency key when the same reviewed commit is retried after a failure', async () => {
     await openReview()
-    mocks.replacementCommit.mockRejectedValueOnce(new Error('Connection lost'))
+    transport.handlers[COMMIT] = () => {
+      // The first attempt fails in transit; the retry reaches the server.
+      transport.handlers[COMMIT] = () => ({ data: commitResult })
+      return Promise.reject(new Error('Connection lost'))
+    }
     fireEvent.click(screen.getByTestId('confirm-replace'))
     expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost')
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    const [first, second] = mocks.replacementCommit.mock.calls.map((call) => call[1])
-    expect(first.idempotency_key).toBe(second.idempotency_key)
+    const [first, second] = commits()
+    expect(first!.idempotency_key).toBe(second!.idempotency_key)
   })
 
   it.each([
@@ -129,10 +124,10 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
     ['manual_entry_removal_requires_confirmation', 'manual comics would be dropped'],
   ])('shows the %s rejection and writes nothing', async (code, text) => {
     await openReview()
-    mocks.replacementCommit.mockRejectedValueOnce(guardError(code))
+    transport.handlers[COMMIT] = () => guardError(code)
     fireEvent.click(screen.getByTestId('confirm-replace'))
     expect(await screen.findByRole('alert')).toHaveTextContent(text)
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(transport.calls(UPDATE)).toHaveLength(0)
     expect(screen.getByTestId('cbl-replace-review')).toBeInTheDocument()
   })
 
@@ -140,15 +135,15 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
     await openReview()
     fireEvent.click(screen.getByTestId('cancel-replace'))
     expect(screen.queryByTestId('cbl-replace-review')).not.toBeInTheDocument()
-    expect(mocks.replacementCommit).not.toHaveBeenCalled()
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(transport.calls(COMMIT)).toHaveLength(0)
+    expect(transport.calls(UPDATE)).toHaveLength(0)
   })
 
   it('never falls back to the generic list update for a replacement commit', async () => {
     await openReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    expect(mocks.replacementCommit).toHaveBeenCalledTimes(1)
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(transport.calls(COMMIT)).toHaveLength(1)
+    expect(transport.calls(UPDATE)).toHaveLength(0)
   })
 })
