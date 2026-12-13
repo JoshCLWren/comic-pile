@@ -363,6 +363,9 @@ fn gate_label(
     if blocker.kind == "reading_cycle" {
         return "Dependency cycle".to_string();
     }
+    if blocker.kind == "release_date" {
+        return "Release date".to_string();
+    }
     let list_name = list_name(snapshot, labels, blocker.list_id);
     format!(
         "{} in {list_name}",
