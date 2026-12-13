@@ -10,7 +10,8 @@
 
 use axum::{
     body::{to_bytes, Body},
-    http::StatusCode,
+    http::{Request, StatusCode},
+    routing::get,
     Json, Router,
 };
 use comicpile_roll_service::{config::Config, AppState};
@@ -23,70 +24,20 @@ use tower::Service;
 /// Entry-level v2 ingress routes defined at the Vercel entry point.
 /// These routes are registered directly in the entry file and are not
 /// captured by reading the route family files' `ingress` functions.
-const ENTRY_LEVEL_V2_INGRESS_ROUTES: &[(&'static str, &'static str)] = &[
+const ENTRY_LEVEL_V2_INGRESS_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v2/health"),
     ("GET", "/api/metrics"),
     ("POST", "/api/v2/continuityPlans/{*custom_method}"),
     ("GET", "/api/v2/demo-roll"),
 ];
 
-fn extract_routes(source: &str) -> BTreeSet<(&'static str, &'static str)> {
-    let mut result = BTreeSet::new();
-    for route in source.split(".route(").skip(1) {
-        let Some(rest) = route.trim_start().strip_prefix('"') else {
-            continue;
-        };
-        let (path, tail) = rest.split_once('"').expect("literal route path");
-        if !path.starts_with("/api/v2/") {
-            continue;
-        }
-        let mut depth = 1;
-        for (offset, character) in tail.char_indices() {
-            match character {
-                '(' => {
-                    if depth == 1 {
-                        let method = tail[..offset]
-                            .trim_end()
-                            .rsplit(|c: char| !c.is_ascii_alphabetic())
-                            .next()
-                            .unwrap();
-                        if matches!(
-                            method,
-                            "get"
-                                | "post"
-                                | "patch"
-                                | "put"
-                                | "delete"
-                                | "options"
-                                | "head"
-                                | "trace"
-                                | "connect"
-                        ) {
-                            result.insert((path, method));
-                        }
-                    }
-                    depth += 1;
-                }
-                ')' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    result
-}
-
-/// Build the expected ingress routes from the routes directory and entry-level routes.
-fn build_expected_ingress_routes() -> BTreeSet<(&'static str, &'static str)> {
+/// Entry-level v2 ingress routes defined at the Vercel entry point.
+fn build_expected_ingress_routes() -> BTreeSet<String> {
     let mut result = BTreeSet::new();
 
     // Start with entry-level routes
     for (path, method) in ENTRY_LEVEL_V2_INGRESS_ROUTES {
-        result.insert((*path, *method));
+        result.insert(format!("{method} {path}"));
     }
 
     let routes_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -132,7 +83,7 @@ fn build_expected_ingress_routes() -> BTreeSet<(&'static str, &'static str)> {
                                         | "trace"
                                         | "connect"
                                 ) {
-                                    result.insert((path_part, method));
+                                    result.insert(format!("{method} {path_part}"));
                                 }
                             }
                             depth += 1;
@@ -153,7 +104,7 @@ fn build_expected_ingress_routes() -> BTreeSet<(&'static str, &'static str)> {
 }
 
 /// Build the inner router routes from the routes directory.
-fn build_inner_router_routes() -> BTreeSet<(&'static str, &'static str)> {
+fn build_inner_router_routes() -> BTreeSet<String> {
     let mut result = BTreeSet::new();
     let routes_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -197,7 +148,7 @@ fn build_inner_router_routes() -> BTreeSet<(&'static str, &'static str)> {
                                     | "trace"
                                     | "connect"
                             ) {
-                                result.insert((path_part, method));
+                                result.insert(format!("{method} {path_part}"));
                             }
                         }
                         depth += 1;
