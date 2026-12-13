@@ -55,6 +55,10 @@ export function ReadingListReader({
   // Skipped entries are omitted from the displayed sequence, the route/map and
   // the counts. They remain in the saved list with their order, history and ratings.
   const skippedCount = allEntries.reduce((count, entry) => count + (entry.skipped ? 1 : 0), 0)
+  const skippedUnreadCount = allEntries.reduce(
+    (count, entry) => count + (entry.skipped && entry.status !== 'read' ? 1 : 0),
+    0,
+  )
   const entries = allEntries.filter((entry) => !entry.skipped)
   // One bounded batch for every visible entry — never one request per row.
   const issueCards = useIssueCards(
@@ -146,7 +150,7 @@ export function ReadingListReader({
   }
   return <section ref={reader} aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
-    <ReadingListHero view={view} cardsByIssue={cardsByIssue} totalEntryCount={allEntries.length} />
+    <ReadingListHero view={view} cardsByIssue={cardsByIssue} totalEntryCount={allEntries.length} skippedUnreadCount={skippedUnreadCount} />
     {shared.definition && participation.data && <SharedOrder definition={shared.definition} list={participation.data} />}
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">
@@ -307,13 +311,14 @@ export function ReadingListReader({
                 viewport={viewport}
                 onViewportChange={setViewport}
                 onSelectIssue={selectIssue}
+                totalEntryCount={allEntries.length}
               />
             </div>
           </div>
         </div>
         <p role="status" className="sr-only" data-testid="reading-list-transit-announcer">
           {selectedEntry
-            ? `Position ${selectedEntry.position} of ${entries.length} shown selected: ${selectedEntry.series_name} #${selectedEntry.issue_number}`
+            ? `Position ${selectedEntry.position} of ${allEntries.length} selected: ${selectedEntry.series_name} #${selectedEntry.issue_number}`
             : ''}
         </p>
         {selectedEntry && (

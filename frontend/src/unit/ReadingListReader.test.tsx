@@ -351,6 +351,19 @@ it('#6735 omits a list-locally skipped entry from the sequence, cards and counts
   await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([10]))
 })
 
+it('#6735 does not claim completion while a hidden skipped entry is unread', async () => {
+  const withSkip = structuredClone(view)
+  withSkip.entries = [
+    { ...withSkip.entries![0]!, status: 'read', availability: 'read' },
+    { ...withSkip.entries![1]!, skipped: true, status: 'unread', availability: 'available' },
+  ]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue(withSkip)
+  mount()
+  await screen.findByTestId('reading-list-night-shift-hero')
+  expect(screen.queryByText('Complete — every issue in this list is read.')).not.toBeInTheDocument()
+  expect(screen.getByText(/All active issues are read, but 1 skipped entry remains unread and hidden/)).toBeVisible()
+})
+
 it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {
   const first = (view.entries ?? [])[0]
   vi.mocked(customCBLApi.getReader).mockResolvedValue({

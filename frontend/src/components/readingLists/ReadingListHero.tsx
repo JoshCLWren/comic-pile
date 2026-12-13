@@ -8,6 +8,13 @@ interface ReadingListHeroProps {
   cardsByIssue: ReadonlyMap<number, IssueCard>
   /** Total saved entries including skipped ones. */
   totalEntryCount?: number
+  /**
+   * Unread entries the caller omits from `view.entries` because they are
+   * skipped. A list with hidden skipped unread entries is not complete
+   * even when every active entry is read. Derived from the view itself
+   * when the caller passes the unfiltered entries.
+   */
+  skippedUnreadCount?: number
 }
 
 /**
@@ -15,17 +22,20 @@ interface ReadingListHeroProps {
  * reader read model: availability is never inferred from display position, so
  * a blocked strict entry is not advertised as the next required issue.
  */
-export function ReadingListHero({ view, cardsByIssue, totalEntryCount }: ReadingListHeroProps) {
+export function ReadingListHero({ view, cardsByIssue, totalEntryCount, skippedUnreadCount }: ReadingListHeroProps) {
   const entries = view.entries ?? []
   const active = entries.filter((entry) => !entry.skipped)
   const savedTotal = totalEntryCount ?? entries.length
+  const skippedUnread = skippedUnreadCount ??
+    entries.filter((entry) => entry.skipped && entry.status !== 'read').length
   const readCount = active.filter((entry) => entry.status === 'read').length
   const available = entries.filter(
     (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
   )
   const blocked = entries.find((entry) => entry.availability === 'blocked' && !entry.skipped)
   const isEmpty = entries.length === 0
-  const isComplete = !isEmpty && active.length > 0 && readCount === active.length
+  const activeComplete = !isEmpty && active.length > 0 && readCount === active.length
+  const isComplete = activeComplete && skippedUnread === 0
   const modeLabel = view.mode === 'strict' ? 'Strict order' : 'Loose order'
   const percent = active.length === 0 ? 0 : Math.round((readCount / active.length) * 100)
   const next = view.mode === 'strict' ? available[0] ?? null : null
@@ -85,6 +95,13 @@ export function ReadingListHero({ view, cardsByIssue, totalEntryCount }: Reading
       {isComplete && (
         <p className="mt-4 text-sm font-bold text-[var(--theme-success)]">
           Complete — every issue in this list is read.
+        </p>
+      )}
+
+      {activeComplete && skippedUnread > 0 && (
+        <p className="mt-4 text-sm text-[var(--theme-text-muted)]">
+          All active issues are read, but {skippedUnread} skipped{' '}
+          {skippedUnread === 1 ? 'entry remains' : 'entries remain'} unread and hidden.
         </p>
       )}
 
