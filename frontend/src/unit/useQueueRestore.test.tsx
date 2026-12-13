@@ -71,6 +71,7 @@ describe('useQueueRestore', () => {
       await result.current.handleRestore(7)
     })
 
+    expect(restoreRequests()).toEqual([RESTORE_THREAD])
     expect(result.current.restoreError).toBe(
       'Could not restore that series to the queue. Check your connection and try again.',
     )
