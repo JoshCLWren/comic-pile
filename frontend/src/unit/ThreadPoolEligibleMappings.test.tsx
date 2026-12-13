@@ -283,6 +283,28 @@ describe('ThreadPool eligible mappings', () => {
     expect(screen.queryByRole('button', { name: /Die face 4:/i })).not.toBeInTheDocument()
   })
 
+  it('reports the die size and special-action faces separately (#6793)', () => {
+    render(
+      <MemoryRouter>
+        <ThreadPool
+          {...baseProps}
+          dieSize={6}
+          actionFaceCount={3}
+          pool={[
+            { id: 7, title: 'Amazing Adventures', issue_number: '12' },
+            { id: 8, title: 'Ultimate Spider-Man', issue_number: '3' },
+            { id: 9, title: 'Secret Six', issue_number: '1' },
+          ]}
+        />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByText('3 of 6 faces in play'))
+    expect(screen.getByText(
+      '3 of d6 faces show an in-play series and 3 carry a special action — the roll picks among all 6 faces.',
+    )).toBeVisible()
+  })
+
   it('shows route memberships as informational without claiming blocking', () => {
     render(
       <MemoryRouter>

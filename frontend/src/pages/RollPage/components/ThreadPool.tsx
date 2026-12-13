@@ -179,8 +179,8 @@ export function ThreadPool({
               </summary>
               <p>
                 {actionFaceCount > 0
-                  ? `${displayPool.length} of d{dieSize} faces show an in-play series and ${actionFaceCount} carry a special action — the roll picks among all ${dieSize} faces.`
-                  : `Only ${displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.`}
+                  ? `${displayPool.length} of d${dieSize} faces show an in-play series and ${actionFaceCount} carry a special action — the roll picks among all ${dieSize} faces.`
+                  : `Only ${displayPool.length} of d${dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.`}
               </p>
             </details>
           )}
