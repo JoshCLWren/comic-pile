@@ -1,9 +1,8 @@
-//! Native Roll service with authenticated GET bootstrap and owner-scoped PostgreSQL access.
+//! Native Roll service with authenticated, owner-scoped PostgreSQL access.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod activity;
 pub mod ambient_covers;
 pub mod auth;
-pub mod bootstrap;
 pub mod bug_reports;
 pub mod bug_reports_create;
 pub mod catalog_commit;
@@ -94,6 +93,7 @@ pub mod roll_exclusions;
 pub mod roll_faces;
 pub mod roll_offer;
 pub mod roll_pool;
+pub mod roll_recovery;
 pub mod roll_reset;
 pub mod roll_resources;
 pub mod roll_switch_prerequisite;
@@ -625,7 +625,7 @@ async fn runtime_identity(request: Request, next: Next) -> Response {
     response
 }
 
-/// Mount health and bootstrap routes; no partial-success fallback.
+/// Mount every native route family; no partial-success fallback.
 pub fn router(state: Arc<AppState>) -> Router {
     use auth::middleware::csrf_middleware;
     routes::mount_all(Router::new())
@@ -683,7 +683,7 @@ mod tests {
             default
         );
         assert_eq!(
-            request_timeout_for("/api/v1/roll/bootstrap", default),
+            request_timeout_for("/api/v2/roll/die-state", default),
             default
         );
     }

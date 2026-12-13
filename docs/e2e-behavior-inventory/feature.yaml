@@ -1,0 +1,110 @@
+# Canonical E2E behavior inventory: feature behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  - id: HISTORY-001
+    area: feature
+    behavior: "History text, series, activity-type and reader-local date filters reach the activity resource with stable chronology, clear/reset, and truthful empty states"
+    priority: P1
+    status: covered
+    specs: ["issue-3575-history-filters.spec.ts"]
+
+  - id: LIBRARY-001
+    area: feature
+    behavior: "Owned Library/Queue search keeps its query, facets and exact row across a details round trip, appends keyset pages without duplicates, and distinguishes an empty collection from a filtered no-match or failed request"
+    priority: P1
+    status: covered
+    specs: ["issue-6645-library-search-panel.spec.ts"]
+    mobile: "320–390px rows stay contained with the title and issue number before secondary metadata and a stable cover/text frame"
+
+  - id: LIBRARY-002
+    area: feature
+    behavior: "One bounded editorial publisher/decade shelf is projected from already-loaded owned results, keeps ordinary search and issue navigation unchanged, adds no request or paging, and never guesses a missing decade"
+    priority: P1
+    status: covered
+    specs: ["issue-6691-library-editorial-shelf.spec.ts"]
+    mobile: "390px keeps proportional covers and exact titles contained with no horizontal overflow in Light and Dark"
+
+  - id: READER-STATS-001
+    area: feature
+    behavior: "An authenticated completed read appears exactly once in Reading Stats totals and the reader-local calendar"
+    priority: P1
+    status: covered
+    specs: ["issue-5694-reader-stats.spec.ts"]
+
+  - id: CREATOR-001
+    area: feature
+    behavior: "Creator browse, detail, and comparison routes render responsive summaries"
+    priority: P1
+    status: covered
+    specs:
+      - "issue-2030-creator-detail.spec.ts"
+      - "issue-2774-creators-browse.spec.ts"
+      - "issue-3091-creator-comparison.spec.ts"
+      - "issue-6329-creator-cover-strip.spec.ts"
+
+  - id: CREATOR-002
+    area: feature
+    behavior: "Creator issue links deep-link to the exact canonical issue, scroll to it, focus it with an accessible name, and highlight it without mutating reading state"
+    priority: P1
+    status: covered
+    specs: ["issue-3626-creator-issue-deep-link.spec.ts"]
+
+  - id: CREATOR-003
+    area: feature
+    behavior: "The creator showcase strip renders on More and Reader Stats at desktop and phone widths without horizontal overflow, exposes only slideshow controls to focus, and makes one showcase request per visit with no polling or ComicVine request"
+    priority: P1
+    status: covered
+    specs: ["issue-6267-cover-showcase.spec.ts"]
+
+  - id: CREATOR-004
+    area: feature
+    behavior: "The creator showcase wall composes two tight 2×2 banks around the idle desktop Roll die without overlapping the die, caption or candidates control, keeps control bounds stable across a scene swap, suspends behind a real display:none through rolling and rating, and mounts no wall or showcase art on phones or when the measured stage has no spare space"
+    priority: P1
+    status: covered
+    specs: ["issue-6267-cover-showcase.spec.ts"]
+
+  - id: RMODE-001
+    area: feature
+    behavior: "Reading-mode quiz gating and Rust v2 persistence behave per contract; the retired Roll header mode chip stays absent"
+    priority: P1
+    status: covered
+    specs: ["reading-mode-acceptance.spec.ts", "reading-mode-quiz.spec.ts"]
+
+  # ---- Secondary features (P2) ----
+  - id: CONT-001
+    area: feature
+    behavior: "User can create and modify continuity plans with parallel lanes"
+    priority: P2
+    status: covered
+    specs: ["continuity-parallel-lanes.spec.ts", "continuity-checkpoint-convergence.spec.ts"]
+
+  - id: CONT-002
+    area: feature
+    behavior: "Continuity lists reflow with the page instead of nested scrollers at tablet widths"
+    priority: P2
+    status: covered
+    specs: ["issue-2297-story-arcs-nested-scroll.spec.ts", "issue-2298-crossover-reading-order.spec.ts"]
+
+  - id: CONT-003
+    area: feature
+    behavior: "Planner selections and dialogs stay visible and reachable at tablet widths"
+    priority: P2
+    status: covered
+    specs: ["issue-2299-planner-selected-title.spec.ts"]
+
+  - id: THEME-001
+    area: feature
+    behavior: "Night Shift is the sole visual identity across surfaces, with System, Light, and Dark appearance modes applied before first paint and no built-in palette selector"
+    priority: P2
+    status: covered
+    specs: ["night-shift-visual-identity.spec.ts", "night-shift-quiet-chrome.spec.ts", "night-shift-quiet-shared-primitives.spec.ts", "issue-6639-appearance-mode.spec.ts"]
+
+  # Direct-read exact issue detail (#6641).
+  - id: DIRECT-READ-001
+    area: feature
+    behavior: "One exact owned issue opens in the same cover-forward detail from Queue and Roll: origin focus returns on close, missing art/identity/credits/history degrade with scoped retry, blocked direct actions still write, cancelling a mapping or rating draft leaves evidence unchanged, and an exact rating survives reload without touching unrelated read or queue state"
+    priority: P1
+    status: covered
+    specs: ["issue-6641-direct-read-panel.spec.ts"]
+    mobile: "Title first, stable 2:3 cover, then stacked full-width exact actions without horizontal overflow"

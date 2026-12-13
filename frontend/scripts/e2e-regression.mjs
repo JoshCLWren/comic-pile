@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Inventory-driven Chromium regression runner (issue #1483).
 //
-// 1. Selects spec files from docs/e2e-behavior-inventory.yaml via
+// 1. Selects spec files from the docs/e2e-behavior-inventory/ fragments via
 //    scripts/e2e_regression_select.py (the coverage source of truth).
 // 2. Builds the frontend so the served assets match the repo.
 // 3. Runs playwright with playwright.regression.config.ts against the

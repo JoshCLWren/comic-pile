@@ -5,14 +5,14 @@
 //! documentation-only operation is generated from the same Rust request and
 //! response types the mounted handlers use, and the aggregate merges the
 //! existing per-domain [`utoipa::OpenApi`] documents (`QueueApi`, `ThreadsApi`,
-//! `IssueApi`) with the v2 auth, bootstrap, dice, offer, reset
+//! `IssueApi`) with the v2 auth, dice, offer, reset
 //! and reading-boundary declarations.
 //!
 //! The artifact `native/contracts/v2-runtime.openapi.json` is generated from this module and is not committed (see `native/contracts/README.md`); `scripts/export_openapi_schema.mjs` merges this runtime contract into the single generated frontend client.
 
 use utoipa::OpenApi;
 
-/// The native `/api/v2` operations that are declared in the auth, bootstrap,
+/// The native `/api/v2` operations that are declared in the auth,
 /// dice, offer, reset and reading-boundary modules.
 ///
 /// `QueueApi`, `ThreadsApi` and `IssueApi` already publish the
@@ -47,8 +47,6 @@ use utoipa::OpenApi;
         crate::activity::list_activity_documentation,
         crate::ambient_covers::ambient_covers_documentation,
         crate::reader_stats::reader_stats_documentation,
-        crate::bootstrap::bootstrap_documentation,
-        crate::bootstrap::initialize_session_documentation,
         crate::dice_api::manual_die_documentation,
         crate::roll_offer::offer_documentation,
         crate::roll_offer::unsnooze_documentation,
@@ -188,7 +186,6 @@ use utoipa::OpenApi;
         crate::auth::dto::ResetPasswordRequest,
         crate::auth::dto::PasswordResetResponse,
         crate::auth::dto::CsrfResponse,
-        crate::bootstrap::InitializeSessionRequest,
         crate::dice_api::ManualDieRequest,
         crate::dice_api::DiceCommandReceipt,
         crate::roll_offer::RollOfferRequest,
@@ -877,180 +874,36 @@ mod tests {
     }
 
     #[test]
-    fn bootstrap_and_reading_session_responses_keep_their_typed_ui_fields() {
+    fn retired_bootstrap_and_session_initialization_stay_unpublished() {
+        // #4299: the whole-library Roll bootstrap and the session-initializing
+        // POST were deleted. Re-publishing either one fails here.
         let document = document();
-        assert_eq!(
-            document["paths"]["/api/v2/roll/bootstrap"]["get"]["responses"]["200"]["content"]
-                ["application/json"]["schema"]["$ref"]
-                .as_str(),
-            Some("#/components/schemas/BootstrapResponseV2")
+        assert!(
+            document["paths"].get("/api/v2/roll/bootstrap").is_none(),
+            "GET /api/v2/roll/bootstrap was retired by #4299"
         );
-        assert_eq!(
-            document["paths"]["/api/v2/readingSessions"]["post"]["responses"]["200"]["content"]
-                ["application/json"]["schema"]["$ref"]
-                .as_str(),
-            Some("#/components/schemas/ReadingSessionCreatedResponse")
+        assert!(
+            document["paths"]["/api/v2/readingSessions"]
+                .get("post")
+                .is_none(),
+            "POST /api/v2/readingSessions was retired by #4299"
         );
+        let schemas = document["components"]["schemas"]
+            .as_object()
+            .expect("schemas object");
+        for name in schemas.keys() {
+            assert!(
+                !name.starts_with("Bootstrap")
+                    && name != "ReadingSessionCreatedResponse"
+                    && name != "InitializeSessionRequest",
+                "retired bootstrap schema {name} is still published"
+            );
+        }
+    }
 
-        assert_fields(
-            &document,
-            "BootstrapResponseV2",
-            &[
-                "session_id",
-                "user_id",
-                "pending_thread_id",
-                "last_rolled_result",
-                "session_mode",
-                "active_thread",
-                "roll_recovery",
-                "bandwidth",
-                "rollable",
-                "pool_reason",
-                "last_read",
-                "snoozed_threads",
-                "snoozed_count",
-                "snoozed_thread_ids",
-                "timezone",
-            ],
-        );
-        assert_fields(
-            &document,
-            "BootstrapSessionMode",
-            &[
-                "active_bandwidth",
-                "predicted_bandwidth",
-                "bandwidth_confidence",
-                "bandwidth_source",
-                "bandwidth_version",
-                "active_intent",
-                "predicted_intent",
-                "intent_confidence",
-                "intent_source",
-                "intent_version",
-                "session_mode_correction_guidance",
-            ],
-        );
-        assert_fields(
-            &document,
-            "BootstrapBandwidth",
-            &[
-                "predicted_bandwidth",
-                "active_bandwidth",
-                "confidence",
-                "source",
-                "mode_version",
-            ],
-        );
-        assert_fields(
-            &document,
-            "BootstrapActiveThread",
-            &[
-                "id",
-                "title",
-                "issues_remaining",
-                "queue_position",
-                "last_rolled_result",
-                "total_issues",
-                "reading_progress",
-                "issues_read",
-                "last_rating",
-                "tags",
-                "issue_id",
-                "issue_number",
-                "issue_number_alias",
-                "provider_issue_number",
-                "next_issue_id",
-                "next_issue_number",
-            ],
-        );
-        assert_fields(
-            &document,
-            "BootstrapLastRead",
-            &[
-                "issue_id",
-                "issue_number",
-                "thread_id",
-                "thread_title",
-                "read_at",
-                "cover_url",
-            ],
-        );
-        assert_fields(
-            &document,
-            "BootstrapThreadSummary",
-            &["id", "title", "last_activity_at", "tags"],
-        );
-        assert_fields(
-            &document,
-            "BootstrapTag",
-            &[
-                "id",
-                "name",
-                "normalized_name",
-                "scope",
-                "owner_user_id",
-                "color",
-                "created_at",
-                "updated_at",
-            ],
-        );
-        assert_fields(
-            &document,
-            "BootstrapRollableItem",
-            &[
-                "thread",
-                "issue",
-                "identity",
-                "reader",
-                "routes",
-                "overflow_routes_count",
-            ],
-        );
-        assert_fields(
-            &document,
-            "BootstrapIssueSummary",
-            &["id", "number", "canonical_series_title", "cover_url"],
-        );
-        assert_fields(
-            &document,
-            "BootstrapIdentitySummary",
-            &[
-                "source",
-                "canonical_series_id",
-                "state",
-                "series_mapping_state",
-            ],
-        );
-        assert_fields(
-            &document,
-            "BootstrapReaderStats",
-            &[
-                "latest_rating",
-                "average_rating",
-                "rating_count",
-                "read_count",
-                "issue_count",
-                "progress_scope",
-            ],
-        );
-        assert_fields(&document, "BootstrapRoute", &["kind", "name"]);
-        assert_fields(
-            &document,
-            "BootstrapRollRecovery",
-            &[
-                "original_thread_id",
-                "original_thread_title",
-                "direct_blockers",
-                "readable_prerequisites",
-                "chains",
-                "diagnostics",
-            ],
-        );
-        assert_fields(
-            &document,
-            "ReadingSessionCreatedResponse",
-            &["session_id", "created"],
-        );
+    #[test]
+    fn scoped_roll_responses_keep_their_typed_ui_fields() {
+        let document = document();
         assert_fields(
             &document,
             "RollDieStateResponse",

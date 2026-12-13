@@ -61,13 +61,16 @@ FROM python-env AS frontend-deps
 RUN npm install -g pnpm@10.15.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY frontend/package.json frontend/
+# Lockfile-pinned openapi-typescript for the Node-only API type step (#6751).
+COPY tools/openapi-types/package.json tools/openapi-types/
 RUN pnpm install --frozen-lockfile
 
 # Stage 4: Frontend build.
 FROM frontend-deps AS frontend-build
-# frontend/src/generated/ (gitignored) is produced by the CI `rust-ingress` job
-# and downloaded into the build context before this image is built; the root
-# scripts/ generator is not copied, so the pre-build hook only verifies it.
+# The pre-build hook renders frontend/src/generated/openapi.ts and
+# nativeV2Client.ts from the committed snapshot openapi.json with Node only
+# (#6751), using just these four generator scripts; no cargo is involved.
+COPY scripts/export_openapi_schema.mjs scripts/generate_native_client.mjs scripts/generate_openapi_types.mjs scripts/generate_api_artifacts.mjs scripts/
 COPY frontend/ frontend/
 # Local API forwarding derives from production ingress, which must be present
 # when Vite evaluates its configuration inside this isolated Docker stage.

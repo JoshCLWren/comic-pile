@@ -10,7 +10,6 @@ use crate::*;
 mod activity;
 mod ambient_covers;
 mod auth;
-mod bootstrap;
 mod bug_reports;
 mod catalog_commit;
 mod catalog_series_mapping_preview;
@@ -81,7 +80,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = activity::mount(router);
     let router = ambient_covers::mount(router);
     let router = auth::mount(router);
-    let router = bootstrap::mount(router);
     let router = bug_reports::mount(router);
     let router = catalog_commit::mount(router);
     let router = catalog_series_mapping_preview::mount(router);
@@ -157,7 +155,6 @@ where
     let router = activity::ingress(router, native_dispatch.clone());
     let router = ambient_covers::ingress(router, native_dispatch.clone());
     let router = auth::ingress(router, native_dispatch.clone());
-    let router = bootstrap::ingress(router, native_dispatch.clone());
     let router = bug_reports::ingress(router, native_dispatch.clone());
     let router = catalog_commit::ingress(router, native_dispatch.clone());
     let router = catalog_series_mapping_preview::ingress(router, native_dispatch.clone());
