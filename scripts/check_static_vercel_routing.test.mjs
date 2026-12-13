@@ -80,7 +80,7 @@ test('derived catalogue preserves the pre-change operation counts and retired re
   // 212 on main (incl. PUT /api/v2/issues/{issue_id}/on-sale-date, #6656) minus the
   // 19 Reading Plan operations retired by #3678; Reading Lists are the only surface.
   assert.equal(inventory.operations.length, 193);
-  assert.equal(inventory.v1_operations.length, 8);
+  assert.equal(inventory.v1_operations.length, 7); // -1: retired v1 project-preview baseline row removed (#3678)
   assert.equal(inventory.unversioned_operations.length, 0);
   assert.equal(inventory.retired_legacy_operations.length, 6);
   const keys = inventory.operations.map(operation => `${operation.method} ${operation.path}`);

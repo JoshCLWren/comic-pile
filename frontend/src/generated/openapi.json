@@ -5939,82 +5939,6 @@
         ],
         "type": "object"
       },
-      "CustomCBLApplyRequest": {
-        "properties": {
-          "expected_updated_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lane_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "CustomCBLApplyResponse": {
-        "properties": {
-          "added_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "lanes": {
-            "items": {},
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          },
-          "nodes": {
-            "items": {},
-            "type": "array"
-          },
-          "ordering_mode": {
-            "type": "string"
-          },
-          "skipped_existing_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "user_id",
-          "name",
-          "ordering_mode",
-          "lanes",
-          "nodes",
-          "created_at",
-          "updated_at",
-          "added_issue_ids",
-          "skipped_existing_issue_ids"
-        ],
-        "type": "object"
-      },
       "CustomCBLEntryIntent": {
         "properties": {
           "gate": {
@@ -8246,76 +8170,6 @@
             ]
           }
         },
-        "type": "object"
-      },
-      "GlobalCblParticipationApplyRequest": {
-        "additionalProperties": false,
-        "description": "Request payload for applying a global CBL participation to a reading plan.",
-        "properties": {
-          "expected_updated_at": {
-            "description": "Optimistic concurrency token from the plan's `updated_at`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lane_id": {
-            "description": "Optional target lane id within the plan. Defaults to the first lane.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "GlobalCblParticipationApplyResponse": {
-        "description": "Response from applying a global CBL participation to a reading plan.",
-        "properties": {
-          "added_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "adoption_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "custom_cbl_list_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "definition_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "nodes": {
-            "items": {},
-            "type": "array"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "skipped_existing_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "definition_id",
-          "adoption_id",
-          "custom_cbl_list_id",
-          "plan_id",
-          "added_issue_ids",
-          "skipped_existing_issue_ids",
-          "nodes"
-        ],
         "type": "object"
       },
       "GlobalCblUnresolvedReference": {
@@ -11202,74 +11056,6 @@
           "thread_id",
           "position",
           "source"
-        ],
-        "type": "object"
-      },
-      "NativeReadingOrderProjectionPreview": {
-        "properties": {
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/NativeReadingOrderProjectionConflict"
-            },
-            "type": "array"
-          },
-          "dropped_node_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/NativeReadingOrderProjectionEntry"
-            },
-            "type": "array"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "plan_name": {
-            "type": "string"
-          },
-          "plan_ordering_mode": {
-            "type": "string"
-          },
-          "reading_order_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "reading_order_name": {
-            "type": "string"
-          },
-          "total_positions": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "plan_id",
-          "plan_name",
-          "plan_ordering_mode",
-          "reading_order_id",
-          "reading_order_name",
-          "entries",
-          "conflicts",
-          "total_positions",
-          "dropped_node_ids"
-        ],
-        "type": "object"
-      },
-      "NativeReadingOrderProjectionRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "reading_order_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reading_order_id"
         ],
         "type": "object"
       },
@@ -15019,53 +14805,44 @@
         "type": "object"
       },
       "ReadingOrderProjectionPreview": {
-        "description": "Response contract for the preview endpoint.",
         "properties": {
           "conflicts": {
             "items": {
-              "$ref": "#/components/schemas/ReadingOrderProjectionConflict"
+              "$ref": "#/components/schemas/NativeReadingOrderProjectionConflict"
             },
-            "title": "Conflicts",
             "type": "array"
           },
           "dropped_node_ids": {
-            "default": [],
             "items": {
               "type": "string"
             },
-            "title": "Dropped Node Ids",
             "type": "array"
           },
           "entries": {
             "items": {
-              "$ref": "#/components/schemas/ReadingOrderProjectionEntry"
+              "$ref": "#/components/schemas/NativeReadingOrderProjectionEntry"
             },
-            "title": "Entries",
             "type": "array"
           },
           "plan_id": {
-            "title": "Plan Id",
+            "format": "int32",
             "type": "integer"
           },
           "plan_name": {
-            "title": "Plan Name",
             "type": "string"
           },
           "plan_ordering_mode": {
-            "title": "Plan Ordering Mode",
             "type": "string"
           },
           "reading_order_id": {
-            "title": "Reading Order Id",
+            "format": "int32",
             "type": "integer"
           },
           "reading_order_name": {
-            "title": "Reading Order Name",
             "type": "string"
           },
           "total_positions": {
-            "minimum": 0.0,
-            "title": "Total Positions",
+            "format": "int32",
             "type": "integer"
           }
         },
@@ -15077,24 +14854,22 @@
           "reading_order_name",
           "entries",
           "conflicts",
-          "total_positions"
+          "total_positions",
+          "dropped_node_ids"
         ],
-        "title": "ReadingOrderProjectionPreview",
         "type": "object"
       },
       "ReadingOrderProjectionRequest": {
-        "description": "Request contract for the Python preview; confirmation is served by Rust.",
+        "additionalProperties": false,
         "properties": {
           "reading_order_id": {
-            "exclusiveMinimum": 0.0,
-            "title": "Reading Order Id",
+            "format": "int32",
             "type": "integer"
           }
         },
         "required": [
           "reading_order_id"
         ],
-        "title": "ReadingOrderProjectionRequest",
         "type": "object"
       },
       "ReadingOrderProjectionResult": {
@@ -20969,66 +20744,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview": {
-      "post": {
-        "description": "Preview a deterministic projection without mutating any resource.\n\nThe preview is recomputed from the persisted plan JSON on every call so\nthat callers always see the current state, even after concurrent edits.\nDuplicate thread references, missing owned threads, and non-thread\nnodes are reported as conflicts before any mutation is permitted.",
-        "operationId": "preview_plan_projection_api_v1_continuity_plans__plan_id__reading_orders_project_preview_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "title": "Plan Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReadingOrderProjectionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingOrderProjectionPreview"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Preview Plan Projection",
-        "tags": [
-          "dependencies",
-          "dependencies",
-          "reading-orders"
-        ]
-      }
-    },
     "/api/v1/continuity-rules/": {
       "get": {
         "operationId": "continuity_rules_list",
@@ -26520,93 +26235,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications": {
-      "post": {
-        "description": "Apply the caller's participation in a shared definition to a continuity plan. The participation's issues are merged into the plan's target lane (defaulting to the first lane). Cross-lane source issues are reused in place, not duplicated. Personal skipped/overlap state on the participation is preserved. Does not compile plan-owned continuity rules.",
-        "operationId": "apply_global_cbl_participation_docs",
-        "parameters": [
-          {
-            "description": "Shared definition identifier",
-            "in": "path",
-            "name": "definition_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The caller's adoption identifier",
-            "in": "path",
-            "name": "adoption_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Continuity plan identifier",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GlobalCblParticipationApplyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GlobalCblParticipationApplyResponse"
-                }
-              }
-            },
-            "description": "Participation applied to plan"
-          },
-          "400": {
-            "description": "Invalid authored fields or entries"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Definition, adoption, or plan not found"
-          },
-          "409": {
-            "description": "Stale expected_updated_at or participation would cycle the reader's graph"
-          },
-          "422": {
-            "description": "Validation failed (empty CBL, unknown lane, duplicate plan issue)"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "globalCblDefinitions"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v2/issue-duplicate-reconciliation/apply": {
       "post": {
         "operationId": "issue_duplicate_reconciliation_apply",
@@ -28771,80 +28399,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications": {
-      "post": {
-        "operationId": "apply_custom_cbl_documentation",
-        "parameters": [
-          {
-            "description": "Owned custom CBL identifier",
-            "in": "path",
-            "name": "list_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Continuity plan identifier",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CustomCBLApplyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CustomCBLApplyResponse"
-                }
-              }
-            },
-            "description": "Reading Plan updated with the custom CBL merged into one lane"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Reading List not found"
-          },
-          "409": {
-            "description": "Stale plan version token"
-          },
-          "422": {
-            "description": "Empty list, unknown lane, or cycle conflict"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for Reading Plan application.",
-        "tags": [
-          "reading-lists"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest": {
       "get": {
         "description": "Returns the newest un-undone replacement snapshot only when it still applies\nto the list's current version. A later save, completed Undo, missing list, or\nforeign owner all resolve to 404.",
@@ -29377,60 +28931,6 @@
           }
         ],
         "summary": "Documentation-only operation for removing a group member (v2).",
-        "tags": [
-          "reading-order-groups"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/reading-order-groups/{group_id}/reading-plans": {
-      "get": {
-        "operationId": "dependency_groups_v2_list_reading_plans",
-        "parameters": [
-          {
-            "description": "Owned group identifier",
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NativeDependencyGroupSummary"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Linked continuity plans"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Group not found"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for listing linked continuity plans (v2).",
         "tags": [
           "reading-order-groups"
         ],
