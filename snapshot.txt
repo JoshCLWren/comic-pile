@@ -1,17 +1,17 @@
-utc: 2026-12-13T21:43:46Z
-uptime: 6521.68s load: 0.08 0.10 0.09
-processes: 171
+utc: 2026-12-13T21:44:02Z
+uptime: 6538.09s load: 0.30 0.14 0.10
+processes: 170
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1088        3396         129       11971       14893
+Mem:           15982        1253        3046         129       12156       14728
 Swap:           3071         273        2798
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   97G   48G  68% /
-/dev/root       145G   97G   48G  68% /
+/dev/root       145G   98G   48G  68% /
+/dev/root       145G   98G   48G  68% /
 --- top rss (KiB, name only)
-159696 Runner.Worker
-103132 provjobd3825534
+159700 Runner.Worker
+102816 provjobd3825534
 85760 postgres
 79812 Runner.Listener
 53216 dockerd
