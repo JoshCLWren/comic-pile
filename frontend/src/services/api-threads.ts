@@ -101,7 +101,6 @@ export function createThreadsApi(client: HttpClient) {
       }
       return client.patch<Thread, ThreadPatchPayload>(`/v2/threads/${id}`, body)
     },
-    delete: (id: number) => client.delete<void>(`/v2/threads/${id}`),
     /**
      * Removes one series from the active queue through the canonical v2 manual
      * exclusion form (#5933). Omitting `source` is the manual, ungrouped
