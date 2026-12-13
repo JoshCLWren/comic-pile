@@ -143,7 +143,7 @@ function expectPathsInsideTile(face: number, sides: DiceSide): void {
   }
 }
 
-const SOLIDS: DiceSide[] = [4, 6, 8, 10, 12, 20, 30]
+const SOLIDS: DiceSide[] = [2, 4, 6, 8, 10, 12, 20, 30, 50, 100]
 
 describe('typed special faces on the real dice atlas', () => {
   it.each(SOLIDS)('paints every action mark inside its exact d%i tile', (sides) => {

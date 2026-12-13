@@ -417,6 +417,9 @@ export default function DicePlayground() {
               Tune numeral rendering, placement, and UV mapping live.
             </p>
             <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Entry: /dice-playground.html</p>
+            <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
+              Fixtures: ?fixture=art for covers · ?fixture=actions for typed special faces
+            </p>
           </header>
 
           <div
