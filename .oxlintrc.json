@@ -60,9 +60,9 @@
   // entries. When this list is empty, delete the whole overrides block.
   // Verified 2026-12-12: a listed file passes lint:anti-slop and an
   // unlisted probe file using vi.mock( fails it (oxlint 1.96.0).
-  // Remaining inventory: 736 vi.mock( call sites across 153 files (git grep -l/-o
-  // "vi.mock(" -- frontend/src). 157 entries are listed below; one of them outlived
-  // the file it exempted.
+  // Remaining inventory: 722 vi.mock( call sites across 142 files (git grep -l/-o
+  // "vi.mock(" -- frontend/src). 146 entries are listed below; one of them outlived
+  // the file it exempted, and three are superseded by excludeFiles below.
   "overrides": [
     {
       "files": [
@@ -100,7 +100,6 @@
         "frontend/src/unit/DirectReadIssuePanel.readingDetails.test.tsx",
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
         "frontend/src/unit/HistoryPage.timeline.test.tsx",
-        "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
         "frontend/src/unit/Navigation.collapse.test.tsx",
         "frontend/src/unit/Navigation.sidebar-polish.test.tsx",
@@ -205,15 +204,12 @@
         "frontend/src/unit/rollDieModeReadout.test.tsx",
         "frontend/src/unit/setup.ts",
         "frontend/src/unit/testUtils/dice3dHarness.ts",
-        "frontend/src/unit/useComicVineMetadataHydration.outcomes.test.tsx",
-        "frontend/src/unit/useComicVineMetadataHydration.strictmode.test.tsx",
         "frontend/src/unit/useCreatorsList.test.tsx",
         "frontend/src/unit/useQueueCompletedSearch.test.tsx",
         "frontend/src/unit/useQueueThreadActions.test.tsx",
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
         "frontend/src/unit/useRate.test.tsx",
         "frontend/src/unit/useRoll.test.tsx",
-        "frontend/src/unit/useTags.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssues.test.tsx"
       ],
