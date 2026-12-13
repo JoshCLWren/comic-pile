@@ -23,7 +23,7 @@ use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
 
 mod write;
-use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
+use write::{existing_offer, persist_offer, reconcile_pool, OfferSequence, OfferWrite};
 
 /// Leave room for the derived snooze key inside the writer's 128-byte limit.
 const MAX_OFFER_KEY: usize = 100;
@@ -201,40 +201,6 @@ fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Resul
         ));
     }
     Ok(())
-}
-
-/// Keep only faces whose thread is still the owner's active queue entry.
-///
-/// The Read-only Reading List snapshot is taken before the per-reader write
-/// lock, so a concurrent Roll writer can change the queue between the snapshot
-/// and the lock. One bounded owner-scoped read under the lock reconciles that
-/// composition instead of writing a stale thread into the offer event.
-async fn reconcile_pool(
-    tx: &tokio_postgres::Transaction<'_>,
-    user: AuthenticatedUser,
-    pool: Vec<crate::reading_constraints::EligibleFrontier>,
-) -> Result<Vec<crate::reading_constraints::EligibleFrontier>, ApiError> {
-    if pool.is_empty() {
-        return Ok(pool);
-    }
-    let thread_ids: Vec<i32> = pool.iter().map(|frontier| frontier.thread_id).collect();
-    let rows = tx
-        .query(
-            "SELECT id FROM threads
-             WHERE user_id=$1 AND id = ANY($2) AND status='active'",
-            &[&user.id(), &thread_ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let active: HashSet<i32> = rows
-        .iter()
-        .map(|row| row.try_get(0))
-        .collect::<Result<_, _>>()
-        .map_err(db::query_error)?;
-    Ok(pool
-        .into_iter()
-        .filter(|frontier| active.contains(&frontier.thread_id))
-        .collect())
 }
 
 /// Draw one offer from the reconciled pool on an injectable RNG.
@@ -941,37 +907,6 @@ mod tests {
             .await
             .unwrap();
         assert!(row.get::<_, i32>(0) > 0);
-    }
-
-    #[tokio::test]
-    async fn reconcile_pool_drops_threads_that_left_the_owner_queue() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let url = crate::test_support::database_url().await;
-        let (mut client, _db) = seeded(
-            &url,
-            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
-                 INSERT INTO threads
-                     (id, user_id, title, issues_remaining, status, queue_position)
-                 VALUES (10, 1, 'First', 1, 'active', 1),
-                        (11, 1, 'Second', 1, 'active', 2);"#,
-        )
-        .await;
-        let user = AuthenticatedUser::for_test(1);
-        let tx = client.transaction().await.unwrap();
-        let pool = vec![frontier(10), frontier(11)];
-        let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
-        assert_eq!(ids(&kept), vec![10, 11]);
-        tx.execute("UPDATE threads SET status='completed' WHERE id=11", &[])
-            .await
-            .unwrap();
-        let kept = reconcile_pool(&tx, user, pool).await.unwrap();
-        assert_eq!(ids(&kept), vec![10], "stale composition is reconciled");
-        let other = AuthenticatedUser::for_test(2);
-        assert!(reconcile_pool(&tx, other, vec![frontier(10)])
-            .await
-            .unwrap()
-            .is_empty());
-        let _ = tx.rollback().await;
     }
 
     #[tokio::test]
