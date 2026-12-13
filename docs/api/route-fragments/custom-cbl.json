@@ -302,24 +302,6 @@
       "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications",
       "owning_issue": 4844,
       "reason": "non-lowercamelcase-segment"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v2/reading-sessions",
-      "owning_issue": 4335,
-      "reason": "non-lowercamelcase-segment"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/reading-sessions/{session_id}/details",
-      "owning_issue": 4839,
-      "reason": "non-lowercamelcase-segment"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/reading-sessions/{session_id}/snapshots",
-      "owning_issue": 4839,
-      "reason": "non-lowercamelcase-segment"
     }
   ],
   "v1_dispositions": {

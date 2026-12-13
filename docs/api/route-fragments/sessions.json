@@ -80,5 +80,25 @@
         "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route."
       }
     ]
-  }
+  },
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-sessions",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-sessions/{session_id}/details",
+      "owning_issue": 4839,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-sessions/{session_id}/snapshots",
+      "owning_issue": 4839,
+      "reason": "non-lowercamelcase-segment"
+    }
+  ]
 }
