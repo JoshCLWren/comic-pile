@@ -210,7 +210,6 @@
         "frontend/src/unit/ThreadDetailView.test.tsx",
         "frontend/src/unit/ThreadPool.bootstrap-branches.test.tsx",
         "frontend/src/unit/ThreadPoolEmptyPoolBranches.test.tsx",
-        "frontend/src/unit/WhatsNewPage.test.tsx",
         "frontend/src/unit/YourContextPillar.test.tsx",
         "frontend/src/unit/auth-bootstrap-retry-budget.test.tsx",
         "frontend/src/unit/auth-chrome-copy.test.tsx",
