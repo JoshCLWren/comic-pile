@@ -1,5 +1,9 @@
 /**
  * Issue #6514: shared ambient creator showcase strip on More and Reader Stats.
+ * Issue #6515: the same showcase as the creator cover wall on idle desktop
+ * Roll (implementation merged via #6701; the wall describe block below is
+ * the Chromium acceptance evidence for its placement, scene-swap and
+ * responsive/no-request criteria).
  *
  * Verifies the compact strip renders at mobile and desktop widths with no
  * horizontal overflow, only slideshow controls are focusable, and the page
