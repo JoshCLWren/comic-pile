@@ -100,7 +100,9 @@ pub struct ReadingBoundaryBlocker {
     pub reason: String,
     pub waiting_on: Vec<BoundaryIssue>,
     pub editor: Option<BoundaryEditorTarget>,
-    release_date: None,
+    /// Exact on-sale day (`YYYY-MM-DD`) when `kind` is `release_date`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
