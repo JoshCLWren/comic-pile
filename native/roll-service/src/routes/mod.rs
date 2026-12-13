@@ -209,3 +209,71 @@ where
     let router = undo_snapshots::ingress(router, native_dispatch.clone());
     router
 }
+
+/// Helper for tests: create an ingress test router that dispatches to `native_dispatch`.
+///
+/// This mirrors the Vercel entry point's ingress routes without requiring the
+/// Vercel runtime. Tests can use this to verify route registration and HTTP responses.
+#[cfg(test)]
+pub fn ingress_test_router<D>(native_dispatch: D) -> Router
+where
+    D: axum::handler::Handler<impl Send + 'static, ()> + Clone + Send + Sync + 'static,
+{
+    let router = Router::new()
+        .route("/api/v2/health", get(|| async {
+            serde_json::json!({"status": "ok", "runtime": "rust", "service": "roll"})
+        }))
+        .route("/api/metrics", get(|| async {
+            serde_json::json!({"uptime": 0, "request_count": 0})
+        }))
+        .route("/api/v2/demo-roll", get(|| async {
+            serde_json::json!({
+                "title": "Sample: The Dark Knight Returns (Demo)",
+                "result": 4
+            })
+        }))
+        .route(
+            "/api/v2/continuityPlans/{*custom_method}",
+            post(native_dispatch.clone()),
+        )
+        // Retired pins
+        .route("/api/v2/readingSessions", post(|| async {
+            (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/check-duplicates", post(|| async {
+            (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/groups:batch", post(|| async {
+            (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/reactivate", post(|| async {
+            (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", put(|| async {
+            (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", delete(|| async {
+            (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route("/api/v1/threads/{thread_id}", get(|| async {
+            (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+        }))
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            post(|| async {
+                (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+            }),
+        )
+        .route(
+            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+            get(|| async {
+                (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+            }),
+        )
+        .fallback(|| async {
+            (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"detail": "Not Found"})))
+        })
+        .with_state(());
+
+    ingress_all(router, native_dispatch)
+}
