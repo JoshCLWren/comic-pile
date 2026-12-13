@@ -60,6 +60,14 @@ pub fn summarize(
     };
     let mut rows: HashMap<i32, Vec<(i32, i32, String, String)>> = HashMap::new();
     for issue in &core.issues {
+        eprintln!(
+            "DEBUG summarize id={} thread={} status={} date={:?} excluded={} today={today}",
+            issue.id,
+            issue.thread_id,
+            issue.status,
+            issue.on_sale_date,
+            excluded_issue_ids.contains(&issue.id)
+        );
         if issue.status != "unread" || excluded_issue_ids.contains(&issue.id) {
             continue;
         }
