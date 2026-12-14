@@ -82,16 +82,13 @@ export function RollStage({
     measure()
   }, [pool.length, measure])
 
-  // The wall is a desktop composition: it never mounts on a phone, and even on
-  // desktop it appears only when the measured stage leaves real spare space
-  // beside the die. A roll or the rating workspace suspends its rotation but a
-  // roll never hides it: the stage must not blank out around the die while the
-  // die is rolling (#6936). It stays mounted so an explicit pause survives the
-  // round trip, and only the rating composition (which owns the workspace)
-  // takes it out of sight.
+  // The wall is a desktop idle composition: it never mounts on a phone, and
+  // even on desktop it appears only when the measured stage leaves real spare
+  // space beside the die. It stays mounted (hidden) while rolling or rating so
+  // an explicit pause survives the round trip.
   const showcaseEligible = isDesktop && hasShowcaseSpace(stageBox.width, stageBox.height, size)
-  const showcaseSuspended = isRolling || isRatingView
-  const showcaseShown = showcaseEligible && !isRatingView
+  const showcaseIdle = !isRolling && !isRatingView
+  const showcaseShown = showcaseEligible && showcaseIdle
 
   // SAFETY: `--roll-hero-size` is a custom CSS property accepted by React's
   // CSSProperties index signature; the value is a bounded pixel string.
@@ -102,15 +99,16 @@ export function RollStage({
 
   return (
     <div className="roll-stage" data-testid="roll-stage" ref={stageRef} style={stageStyle}>
-      {/* #6662: decorative print backdrop for the stage. It is static and
-          pointer-inert, so a roll keeps it in place instead of blanking the
-          stage around the die (#6936). CSS owns its responsive treatment. */}
-      <div className="roll-stage-backdrop" data-testid="roll-stage-backdrop" aria-hidden="true" />
+      {/* #6662: decorative print backdrop for the desktop idle stage only.
+          CSS hides it below `md`; rolling drops it entirely. */}
+      {!isRolling && (
+        <div className="roll-stage-backdrop" data-testid="roll-stage-backdrop" aria-hidden="true" />
+      )}
       {isDesktop && (
         <AmbientCoverGallery
           variant="wall"
           enabled={showcaseEligible}
-          suspended={showcaseSuspended}
+          suspended={!showcaseIdle}
           className={showcaseShown ? '' : 'hidden'}
         />
       )}

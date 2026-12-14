@@ -8,12 +8,10 @@
  */
 
 /*
- * Hidden wall (rating workspace). A roll keeps the wall painted around the die
- * and only suspends its rotation (#6936); the rating composition owns the
- * workspace and takes the wall out of sight. Tailwind v4 emits the `hidden`
+ * Suspended wall (Roll in progress or rating). Tailwind v4 emits the `hidden`
  * utility inside @layer utilities, and layered rules lose to unlayered author
  * CSS regardless of order, so the md+ grid below would keep the wall visible.
- * Restate hiding unlayered so the hidden wall is truly display:none — no
+ * Restate hiding unlayered so the suspended wall is truly display:none — no
  * painting, no layout box, and no pointer target on its creator link or
  * slideshow controls (#6515).
  */
