@@ -138,8 +138,9 @@ function assertCanvasCovered(geometry: CanvasGeometry): void {
     previousBottom = bandBottom
   }
   expect(rows[0][0].y).toBeLessThanOrEqual(canvas.y + TOLERANCE)
-  expect(previousBottom).not.toBeNull()
-  expect(previousBottom as number).toBeGreaterThanOrEqual(canvas.bottom - TOLERANCE)
+  const bottom = previousBottom
+  if (bottom === null) throw new Error('expected at least one row band')
+  expect(bottom).toBeGreaterThanOrEqual(canvas.bottom - TOLERANCE)
 }
 
 async function loadFixtureWithHeldArt(page: Page): Promise<{ artRequests: () => number }> {
