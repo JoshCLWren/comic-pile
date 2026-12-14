@@ -139,8 +139,8 @@ it('calls dependency endpoints with expected paths', async () => {
   await dependenciesApi.createDependency({ sourceId: 1, targetId: 2 })
   await dependenciesApi.deleteDependency(7)
 
-  expect(get).toHaveBeenCalledWith('/v2/dependencies/blocked')
-  expect(get).toHaveBeenCalledWith('/v2/threads/11/dependencies')
+  expect(get).toHaveBeenCalledWith('/v2/dependencies/blocked', {})
+  expect(get).toHaveBeenCalledWith('/v2/threads/11/dependencies', {})
   expect(get).toHaveBeenCalledWith('/v2/threads/12/eligibility')
   expect(post).toHaveBeenCalledWith('/v2/dependencies/', {
     source_type: 'thread',
@@ -148,7 +148,7 @@ it('calls dependency endpoints with expected paths', async () => {
     target_type: 'thread',
     target_id: 2,
   })
-  expect(del).toHaveBeenCalledWith('/v2/dependencies/7')
+  expect(del).toHaveBeenCalledWith('/v2/dependencies/7', { data: undefined })
 })
 
 it('calls every remaining API resource endpoint', async () => {
