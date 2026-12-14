@@ -204,19 +204,6 @@
   ],
   "v1_operations": [
     {
-      "method": "POST",
-      "path": "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4842,
-      "consumers": [
-        "frontend/src/services/api-continuity-plans.ts",
-        "frontend/src/services/api-reading-orders.ts",
-        "frontend/src/services/api-cbl-sources.ts",
-        "frontend/src/services/api-reading-graph.ts"
-      ]
-    },
-    {
       "method": "GET",
       "path": "/api/v1/reading-order-groups/",
       "runtime": "native-rust",
@@ -331,5 +318,101 @@
       "retired_by_issue": 4337,
       "replacement": "PATCH /api/v2/issues/{issue_id}"
     }
-  ]
+  ],
+  "aip_shapes_baseline": [],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/continuity-plans/",
+        "owner_issue": 5715,
+        "replacement": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
+        "rollout_status": "slice-open",
+        "notes": "Stateless preview; no server-side projection mutation."
+      }
+    ],
+    "overrides": {},
+    "retired_cross_references": [
+      {
+        "issue": 4343,
+        "method": "GET",
+        "path": "/api/v1/sessions/current/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "Event-derived v2 state supersedes the legacy current-session resource."
+      },
+      {
+        "issue": 5708,
+        "method": "GET",
+        "path": "/api/v1/sessions/{session_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route. #5886 later retired the v2 read-only replacements too; history is GET /api/v2/activity."
+      },
+      {
+        "issue": 5715,
+        "method": "POST",
+        "path": "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
+        "status": "not-live",
+        "disposition": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/continuity-rules/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "POST",
+        "path": "/api/v1/continuity-rules/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "DELETE",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "GET",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5958,
+        "method": "PUT",
+        "path": "/api/v1/continuity-rules/{rule_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5276,
+        "method": "GET",
+        "path": "/api/v1/cron/release-sync",
+        "status": "not-live",
+        "disposition": "GET /api/v2/cron/release-sync",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ],
+    "known_unowned_baseline": [],
+    "known_stale_callers": []
+  }
 }

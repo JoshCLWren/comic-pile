@@ -50,8 +50,8 @@ function ownedIssueIdOf(resolvedIssueId: number | null | undefined): number | nu
  * @returns The return path and its human label.
  */
 function backDestination(state: JsonRecord | null): CblBackDestination {
-  const path = isString(state?.from) && state.from ? state.from : '/continuity-plans'
-  const label = isString(state?.label) && state.label ? state.label : 'Reading Plans'
+  const path = isString(state?.from) && state.from ? state.from : '/cbl-sources'
+  const label = isString(state?.label) && state.label ? state.label : 'CBL sources'
   return { path, label }
 }
 

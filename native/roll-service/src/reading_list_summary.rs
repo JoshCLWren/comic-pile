@@ -28,9 +28,6 @@ pub struct ReadingListSummary {
     pub preview_issue_ids: Vec<i32>,
 }
 
-// `openapi.rs` still lists the historical documentation name; aliasing it to the
-// handler-generated path item keeps the published contract sourced from the handler.
-pub use self::__path_list_reading_lists as __path_list_reading_lists_documentation;
 /// List the caller's Reading Lists.
 #[utoipa::path(
     get,

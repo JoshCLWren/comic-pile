@@ -12,15 +12,13 @@ describe('rollResourcesApi', () => {
   it('reads die state from the scoped native resource', async () => {
     const { transport, api } = apiWithTransport()
     await api.dieState()
-    expect(transport.get).toHaveBeenCalledWith('/v2/roll/die-state')
+    expect(transport.get).toHaveBeenCalledWith('/v2/roll/die-state', {})
   })
 
   it('reads eligible issue ids, defaulting to no snoozes', async () => {
     const { transport, api } = apiWithTransport()
     await api.eligibleIssueIds()
-    expect(transport.get).toHaveBeenCalledWith('/v2/roll/eligible-issue-ids', {
-      params: undefined,
-    })
+    expect(transport.get).toHaveBeenCalledWith('/v2/roll/eligible-issue-ids', {})
   })
 
   it('reads eligible issue ids with browser snoozes as one query value', async () => {

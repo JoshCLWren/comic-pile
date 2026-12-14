@@ -14,6 +14,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { installFixtures } from './rollTransitionFixtures'
+import { chooseRollMoreAction } from './rollMoreActions'
 
 const PHONE = { width: 390, height: 844 }
 const DESKTOP = { width: 1440, height: 900 }
@@ -139,9 +140,7 @@ test.describe('Rate Back control placement (#6671)', () => {
     })
     await page.setViewportSize(PHONE)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('button', { name: 'Pick manually', exact: true }).first()).toBeVisible()
-
-    await page.getByRole('button', { name: 'Pick manually', exact: true }).first().click()
+    await chooseRollMoreAction(page, 'Pick manually')
     const picker = page.getByRole('dialog', { name: 'Pick manually' })
     await picker.getByRole('combobox', { name: 'Series' }).fill('Manual Only Comic')
     await picker.getByRole('option', { name: /Manual Only Comic/ }).click()

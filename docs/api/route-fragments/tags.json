@@ -45,16 +45,6 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/tags/effective/plans/{plan_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/tags/effective/plans/[^/]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4335
-    },
-    {
-      "bucket": "operations",
-      "method": "GET",
       "path": "/api/v2/tags/effective/threads/{thread_id}",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/tags/effective/threads/[^/]+$",
@@ -151,6 +141,20 @@
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 4335
+    }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/tags/{tag_id}/assignment-batches",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/tags/{tag_id}/unassignment-batches",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
     }
   ]
 }

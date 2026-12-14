@@ -11,13 +11,12 @@ import { rollKeys } from './rollKeys'
 import { sessionKeys } from './sessionKeys'
 import { threadKeys } from './threadKeys'
 import { coversKeys } from './coversKeys'
-import { readingPlansKeys } from './readingPlansKeys'
 import { cblSourcesKeys } from './cblSourcesKeys'
 import { tagsKeys } from './tagsKeys'
-import { crossoverKeys } from './crossoverKeys'
 import { creatorKeys, creatorsKeys } from './creatorsKeys'
 import { preferencesKeys } from './preferencesKeys'
 import { releasesKeys } from './releasesKeys'
+import { releaseSubscriptionsKeys } from './releaseSubscriptionsKeys'
 import { searchKeys } from './searchKeys'
 import { issueDuplicateReconciliationKeys } from './issueDuplicateReconciliationKeys'
 import { demoKeys } from './demoKeys'
@@ -25,7 +24,6 @@ import { readingOrdersKeys } from './readingOrdersKeys'
 import { readerContextKeys } from './readerContextKeys'
 import { issueCardsKeys } from './issueCardsKeys'
 import { undoKeys } from './undoKeys'
-import { continuityCorrectionKeys } from './continuityCorrectionKeys'
 
 export type { QueuePageKeyOptions, QueueSort } from './queueKeys'
 export type { CompletedPageKeyOptions } from './completedKeys'
@@ -48,18 +46,16 @@ export const queryKeys = {
   readerContext: readerContextKeys,
   issueCards: issueCardsKeys,
   covers: coversKeys,
-  readingPlans: readingPlansKeys,
   cblSources: cblSourcesKeys,
   readingGraph: readingGraphKeys,
   customCBLs: customCblKeys,
   tags: tagsKeys,
-  crossover: crossoverKeys,
   creator: creatorKeys,
   undo: undoKeys,
   creators: creatorsKeys,
-  continuityCorrection: continuityCorrectionKeys,
   preferences: preferencesKeys,
   releases: releasesKeys,
+  releaseSubscriptions: releaseSubscriptionsKeys,
   search: searchKeys,
   issueDuplicateReconciliation: issueDuplicateReconciliationKeys,
 } as const
