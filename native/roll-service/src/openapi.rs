@@ -77,20 +77,6 @@ use utoipa::OpenApi;
         crate::issue_read::list_thread_issues_documentation,
         crate::issue_read::list_thread_issues_v2_documentation,
         crate::thread_issues::creator_credits_documentation,
-        crate::tags::list_tags_documentation,
-        crate::tags::create_tag_documentation,
-        crate::tags::effective_issue_documentation,
-        crate::tags::effective_plan_documentation,
-        crate::tags::effective_thread_documentation,
-        crate::tags::effective_thread_issues_documentation,
-        crate::tags::get_tag_documentation,
-        crate::tags::update_tag_documentation,
-        crate::tags::delete_tag_documentation,
-        crate::tags::assign_tag_documentation,
-        crate::tags::bulk_assign_tag_documentation,
-        crate::tags::bulk_unassign_tag_documentation,
-        crate::tags::unassign_tag_documentation,
-        crate::tags::usage_tag_documentation,
         crate::reading_mode::get_reading_mode_documentation,
         crate::reading_mode::set_reading_mode_documentation,
         crate::reading_mode::dismiss_reading_mode_suggestion_documentation,
@@ -411,6 +397,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::tags::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())

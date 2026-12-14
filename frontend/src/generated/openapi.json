@@ -140,7 +140,7 @@
             "type": "integer"
           },
           "target_type": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagTargetType"
           }
         },
         "required": [
@@ -592,7 +592,7 @@
             "type": "array"
           },
           "target_type": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagTargetType"
           }
         },
         "required": [
@@ -3318,7 +3318,7 @@
             "type": "string"
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           }
         },
         "required": [
@@ -11125,7 +11125,7 @@
             "type": "string"
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           }
         },
         "required": [
@@ -18454,7 +18454,7 @@
             ]
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           },
           "updated_at": {
             "type": "string"
@@ -18465,6 +18465,7 @@
           "name",
           "normalized_name",
           "scope",
+          "owner_user_id",
           "color",
           "created_at",
           "updated_at"
@@ -18600,6 +18601,23 @@
         ],
         "title": "TagResponse",
         "type": "object"
+      },
+      "TagScope": {
+        "description": "Visibility of a tag: shared with every reader, or owned by one reader.\n\nDocumentation-only: the wire value stays the stored string, and the\nhandlers reject any other request value with 400.",
+        "enum": [
+          "global",
+          "private"
+        ],
+        "type": "string"
+      },
+      "TagTargetType": {
+        "description": "Kinds of record a tag can be assigned to.\n\nDocumentation-only: the handlers reject any other request value with 400.",
+        "enum": [
+          "Issue",
+          "Thread",
+          "ContinuityPlan"
+        ],
+        "type": "string"
       },
       "TagUsageResponse": {
         "properties": {
@@ -31020,7 +31038,18 @@
     },
     "/api/v2/tags": {
       "get": {
-        "operationId": "list_tags_documentation",
+        "operationId": "list_tags",
+        "parameters": [
+          {
+            "description": "Case-insensitive tag-name filter; blank means every visible tag",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -31030,7 +31059,20 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Visible tags"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31038,13 +31080,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the tags visible to the reader.",
         "tags": [
           "tags"
         ],
         "x-comicpile-native-v2": true
       },
       "post": {
-        "operationId": "create_tag_documentation",
+        "operationId": "create_tag",
         "requestBody": {
           "content": {
             "application/json": {
@@ -31064,7 +31107,56 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Created or redirected tag with near matches"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Name or assignment already exists"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31072,6 +31164,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Create a tag, or return the existing global tag of that name.",
         "tags": [
           "tags"
         ],
@@ -31080,7 +31173,7 @@
     },
     "/api/v2/tags/effective/issues/{issue_id}": {
       "get": {
-        "operationId": "effective_issue_documentation",
+        "operationId": "effective_tags_for_issue",
         "parameters": [
           {
             "description": "Issue id",
@@ -31102,7 +31195,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Direct and effective tags"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31110,6 +31229,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read an issue's direct and inherited tags.",
         "tags": [
           "tags"
         ],
@@ -31118,10 +31238,10 @@
     },
     "/api/v2/tags/effective/plans/{plan_id}": {
       "get": {
-        "operationId": "effective_plan_documentation",
+        "operationId": "effective_tags_for_plan",
         "parameters": [
           {
-            "description": "Plan id",
+            "description": "Reading Plan id",
             "in": "path",
             "name": "plan_id",
             "required": true,
@@ -31140,7 +31260,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Direct and effective tags"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31148,6 +31294,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read a Reading Plan's direct and inherited tags.",
         "tags": [
           "tags"
         ],
@@ -31156,7 +31303,7 @@
     },
     "/api/v2/tags/effective/threads/{thread_id}": {
       "get": {
-        "operationId": "effective_thread_documentation",
+        "operationId": "effective_tags_for_thread",
         "parameters": [
           {
             "description": "Thread id",
@@ -31178,7 +31325,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Direct and effective tags"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31186,6 +31359,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read a thread's direct and inherited tags.",
         "tags": [
           "tags"
         ],
@@ -31194,7 +31368,7 @@
     },
     "/api/v2/tags/effective/threads/{thread_id}/issues": {
       "get": {
-        "operationId": "effective_thread_issues_documentation",
+        "operationId": "effective_tags_for_thread_issues",
         "parameters": [
           {
             "description": "Thread id",
@@ -31216,7 +31390,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Effective tags per issue"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31224,6 +31424,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read effective tags for every issue in one thread.",
         "tags": [
           "tags"
         ],
@@ -31232,7 +31433,7 @@
     },
     "/api/v2/tags/{tag_id}": {
       "delete": {
-        "operationId": "delete_tag_documentation",
+        "operationId": "delete_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -31254,7 +31455,43 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "What the delete removed"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31262,13 +31499,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Delete a tag and its assignments.",
         "tags": [
           "tags"
         ],
         "x-comicpile-native-v2": true
       },
       "get": {
-        "operationId": "get_tag_documentation",
+        "operationId": "get_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -31290,7 +31528,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "The tag"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31298,13 +31562,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one visible tag.",
         "tags": [
           "tags"
         ],
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "operationId": "update_tag_documentation",
+        "operationId": "update_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -31336,7 +31601,66 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "The updated tag"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Name or assignment already exists"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31344,6 +31668,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Rename or recolor a tag.",
         "tags": [
           "tags"
         ],
@@ -31352,7 +31677,7 @@
     },
     "/api/v2/tags/{tag_id}/assignment-batches": {
       "post": {
-        "operationId": "bulk_assign_tag_documentation",
+        "operationId": "bulk_assign_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -31384,7 +31709,66 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Per-target outcome"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Name or assignment already exists"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31392,6 +31776,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Assign one tag to many targets; other tags are untouched.",
         "tags": [
           "tags"
         ],
@@ -31400,7 +31785,7 @@
     },
     "/api/v2/tags/{tag_id}/assignments": {
       "post": {
-        "operationId": "assign_tag_documentation",
+        "operationId": "assign_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -31432,7 +31817,66 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "The new assignment"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Name or assignment already exists"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31440,6 +31884,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Assign a tag to one target.",
         "tags": [
           "tags"
         ],
@@ -31448,7 +31893,7 @@
     },
     "/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}": {
       "delete": {
-        "operationId": "unassign_tag_documentation",
+        "operationId": "unassign_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -31461,12 +31906,12 @@
             }
           },
           {
-            "description": "Target type",
+            "description": "Target kind",
             "in": "path",
             "name": "target_type",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/TagTargetType"
             }
           },
           {
@@ -31489,7 +31934,50 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "The removed assignment"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31497,6 +31985,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Remove a tag from one target.",
         "tags": [
           "tags"
         ],
@@ -31505,7 +31994,7 @@
     },
     "/api/v2/tags/{tag_id}/unassignment-batches": {
       "post": {
-        "operationId": "bulk_unassign_tag_documentation",
+        "operationId": "bulk_unassign_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -31537,7 +32026,56 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Per-target outcome"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31545,6 +32083,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Remove one tag from many targets; other tags are untouched.",
         "tags": [
           "tags"
         ],
@@ -31553,7 +32092,7 @@
     },
     "/api/v2/tags/{tag_id}/usage": {
       "get": {
-        "operationId": "usage_tag_documentation",
+        "operationId": "get_tag_usage",
         "parameters": [
           {
             "description": "Tag id",
@@ -31575,7 +32114,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Assignment counts"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -31583,6 +32148,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Count what deleting a tag would remove.",
         "tags": [
           "tags"
         ],
