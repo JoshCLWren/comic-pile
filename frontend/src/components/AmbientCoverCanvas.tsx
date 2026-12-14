@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useCanvasSize } from '../hooks/useCanvasSize'
 import ImageWithLoading from './ImageWithLoading'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import './AmbientCoverCanvas.css'
@@ -28,6 +29,7 @@ export interface AmbientCoverCanvasProps {
   width?: number
   height?: number
   className?: string
+  onCoverError?: (src: string) => void
 }
 
 /** Hard cap on visible tiles, regardless of container area. */
@@ -135,38 +137,9 @@ export default function AmbientCoverCanvas({
   width: widthProp,
   height: heightProp,
   className,
+  onCoverError,
 }: AmbientCoverCanvasProps) {
-  const rootRef = useRef<HTMLDivElement>(null)
-  const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null)
-
-  const hasExplicitSize = widthProp !== undefined && heightProp !== undefined
-
-  useEffect(() => {
-    if (hasExplicitSize) return undefined
-    const element = rootRef.current
-    if (!element || typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0]
-      if (!entry) return
-      const { width, height } = entry.contentRect
-      setMeasured((previous) => {
-        if (
-          previous &&
-          Math.abs(previous.width - width) < 1 &&
-          Math.abs(previous.height - height) < 1
-        ) {
-          return previous
-        }
-        return { width, height }
-      })
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [hasExplicitSize])
-
-  const width = hasExplicitSize ? widthProp : (measured?.width ?? 0)
-  const height = hasExplicitSize ? heightProp : (measured?.height ?? 0)
-
+  const { rootRef, width, height } = useCanvasSize(widthProp, heightProp)
   const resolved = useMemo(() => resolveCovers(covers), [covers])
   const plan = useMemo(() => planAmbientGrid(width, height), [width, height])
 
@@ -208,22 +181,12 @@ export default function AmbientCoverCanvas({
           >
             {tiles.map((tile, index) => (
               <div
-                key={`${tile.src}:${index}`}
+                key={index}
                 className="ambient-cover-canvas__tile"
                 data-testid="ambient-cover-tile"
                 style={{ width: plan.tileWidth, height: plan.tileHeight }}
               >
-                <ImageWithLoading
-                  src={tile.src}
-                  alt=""
-                  loading="lazy"
-                  fetchPriority="low"
-                  width={Math.round(plan.tileWidth)}
-                  height={Math.round(plan.tileHeight)}
-                  sizes={`${Math.round(plan.tileWidth)}px`}
-                  showSpinner={false}
-                  className="ambient-cover-canvas__image"
-                />
+                <CoverTile src={tile.src} plan={plan} onError={onCoverError} />
               </div>
             ))}
           </div>
@@ -232,4 +195,43 @@ export default function AmbientCoverCanvas({
       ) : null}
     </div>
   )
+}
+
+// A slot, not a URL, owns the painted image. Leave it mounted until the
+// replacement in the same slot decodes, including during resize/backfill.
+function CoverTile({ src, plan, onError }: {
+  src: string
+  plan: AmbientGridPlan
+  onError?: (src: string) => void
+}) {
+  const [painted, setPainted] = useState<string | null>(null)
+  const layers = painted && painted !== src ? [painted, src] : [src]
+  return layers.map(url => (
+    <div key={url} className="absolute inset-0"
+      style={{ opacity: painted && painted !== url ? 0 : 1 }}>
+      <ImageWithLoading
+        src={url}
+        alt=""
+        loading="lazy"
+        fetchPriority="low"
+        width={Math.round(plan.tileWidth)}
+        height={Math.round(plan.tileHeight)}
+        showSpinner={false}
+        transitionDurationMs={0}
+        className="ambient-cover-canvas__image"
+        onError={() => onError?.(url)}
+        onLoad={image => {
+          if (painted === url) return
+          const commit = () => {
+            if (image.isConnected) setPainted(url)
+          }
+          if (image.decode) {
+            void image.decode().then(commit, () => {
+              if (image.isConnected) onError?.(url)
+            })
+          } else commit()
+        }}
+      />
+    </div>
+  ))
 }
