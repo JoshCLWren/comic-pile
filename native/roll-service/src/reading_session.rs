@@ -891,6 +891,48 @@ mod tests {
         tx.rollback().await.unwrap();
     }
 
+    /// #3230 review: session initialization writes no undo evidence. The
+    /// retired writer stamped a full-library `session_start` checkpoint on
+    /// every init; per-action writers own undo evidence now, so init must
+    /// leave the snapshots table untouched for the user.
+    #[tokio::test]
+    async fn initialize_writes_no_undo_snapshot() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _db = crate::test_support::reset_for_test(&state).await;
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("fixture connection");
+        connection
+            .batch_execute("INSERT INTO users (id, username) VALUES (1, 'init-reader');")
+            .await
+            .unwrap();
+        drop(connection);
+
+        let user = AuthenticatedUser::for_test(1);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        initialize_at(&state, user, None, SessionPolicy::default(), now)
+            .await
+            .expect("initialize succeeds");
+
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("assertion connection");
+        let snapshots: i64 = connection
+            .query_one("SELECT count(*) FROM snapshots WHERE user_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            snapshots, 0,
+            "init creates no session_start/full undo evidence"
+        );
+    }
+
     fn deadlock() -> ApiError {
         ApiError::DeadlockDetected
     }

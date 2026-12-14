@@ -556,10 +556,11 @@ async fn bulk_mark(
     }
 
     // Record the exact bulk operation before mutating state so undo can write compensating events without reverting unrelated later changes (#4655).
+    // The writer stamps the 90-day expiry itself (#3230), never a default.
     let op_row = tx
         .query_one(
-            "INSERT INTO issue_read_operations (user_id, operation_type)
-             VALUES ($1, $2)
+            "INSERT INTO issue_read_operations (user_id, operation_type, expires_at)
+             VALUES ($1, $2, NOW() + interval '90 days')
              RETURNING id, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')",
             &[&user.id(), &operation_type],
         )
@@ -1031,7 +1032,7 @@ pub async fn undo_issue_read_operation(
             "SELECT id, operation_type,
                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
                     to_char(undone_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
-                    applied_event_cursor, (expires_at IS NULL OR expires_at > NOW()) AS undo_live
+                    applied_event_cursor, COALESCE(expires_at > NOW(), false) AS undo_live
              FROM issue_read_operations
              WHERE id = $1 AND user_id = $2
              FOR UPDATE",
@@ -1049,10 +1050,9 @@ pub async fn undo_issue_read_operation(
             "Issue read operation {operation_id} has already been undone"
         )));
     }
+    // Expired evidence answers exactly like a missing operation (#3230).
     if !op.get::<_, bool>(5) {
-        return Err(ApiError::Conflict(format!(
-            "Issue read operation {operation_id} undo evidence has expired"
-        )));
+        return Err(operation_not_found(operation_id));
     }
 
     let item_rows = tx

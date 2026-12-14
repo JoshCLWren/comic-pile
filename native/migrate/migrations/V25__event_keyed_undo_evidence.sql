@@ -21,22 +21,24 @@ SET user_id = sess.user_id
 FROM public.sessions sess
 WHERE sess.id = s.session_id AND s.user_id IS NULL;
 
--- Delta evidence (version-two per-action payloads) expires 90 days after
--- creation, retroactive to rows written before this migration.
+-- Live delta evidence requires the explicit delta identity: classification
+-- metadata `snapshot_kind = 'delta'` stamped with `schema_version = 2` by a
+-- per-action writer. A payload that merely claims `_version = 2` (or a lone
+-- `schema_version = 2` on a session-start/legacy-full row) is NOT live
+-- evidence: payload fields alone must never resurrect full-restore semantics.
 UPDATE public.snapshots
 SET expires_at = created_at + interval '90 days'
 WHERE snapshot_kind = 'delta'
-   OR schema_version = 2
-   OR (thread_states ->> '_version') = '2';
+  AND schema_version = 2;
 
--- Session-start/full snapshots are no longer restore points. Expiring them at
--- creation is non-destructive: the row remains until #5886 drops the column,
--- but no reader may apply it any more.
+-- Every other row (session-start, legacy-full, unknown, unclassified, or a
+-- v2-shaped payload without the explicit delta identity) is no longer a
+-- restore point. Expiring it at creation is non-destructive: the row remains
+-- until #5886 drops the column, but no reader may apply it any more.
 UPDATE public.snapshots
 SET expires_at = created_at
 WHERE snapshot_kind IS DISTINCT FROM 'delta'
-  AND schema_version IS DISTINCT FROM 2
-  AND (thread_states ->> '_version') IS DISTINCT FROM '2';
+   OR schema_version IS DISTINCT FROM 2;
 
 -- Evidence is no longer owned by a session lifecycle: the column becomes
 -- nullable legacy linkage and deleting a session can no longer cascade-delete
@@ -66,3 +68,11 @@ CREATE INDEX IF NOT EXISTS ix_issue_read_operations_user_expiry
     ON public.issue_read_operations (user_id, expires_at, created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_issue_duplicate_reconciliations_user_expiry
     ON public.issue_duplicate_reconciliations (user_id, expires_at, applied_at DESC);
+
+-- Expiry is structural, not optional: every backfilled row above carries an
+-- expires_at, and writers stamp one explicitly. A missing expiry can never
+-- again be read as "live forever"; readers additionally treat NULL as
+-- expired so an unmigrated row fails closed.
+ALTER TABLE public.snapshots ALTER COLUMN expires_at SET NOT NULL;
+ALTER TABLE public.issue_read_operations ALTER COLUMN expires_at SET NOT NULL;
+ALTER TABLE public.issue_duplicate_reconciliations ALTER COLUMN expires_at SET NOT NULL;

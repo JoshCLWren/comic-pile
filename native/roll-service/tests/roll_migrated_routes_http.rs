@@ -149,10 +149,10 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
              INSERT INTO events (session_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
              VALUES (9701, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
                     (9701, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0);
-             INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, expires_at, description)
-             VALUES (9721, 9701, {owner_id}, '{{}}'::json, '{{}}'::json, NOW(), NOW(), 'Session start'),
-                    (9722, 9701, {owner_id}, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating'),
-                    (9723, 9702, {foreign_id}, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW(), NOW() + interval '90 days', 'Foreign snapshot');"
+             INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
+             VALUES (9721, 9701, {owner_id}, '{{}}'::json, '{{}}'::json, NOW(), NOW(), 'Session start', 'session_start', NULL),
+                    (9722, 9701, {owner_id}, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
+                    (9723, 9702, {foreign_id}, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW(), NOW() + interval '90 days', 'Foreign snapshot', 'delta', 2);"
         ))
         .await
         .unwrap();

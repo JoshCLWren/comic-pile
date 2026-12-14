@@ -1444,8 +1444,9 @@ async fn bulk_read_operation_can_be_undone_without_reverting_unrelated_changes()
 }
 
 /// #3230: bulk-operation undo evidence expires 90 days after creation,
-/// retroactive. An expired operation cannot be undone (409, nothing changes)
-/// but its record stays readable as permanent history.
+/// retroactive. An expired operation cannot be undone (404, indistinguishable
+/// from a missing/foreign operation; nothing changes) but its record stays
+/// readable as permanent history.
 #[tokio::test]
 async fn expired_bulk_read_operation_cannot_be_undone() {
     let (state, token, csrf, user_id, _guard) = setup_user("irs-3230-exp").await;
@@ -1490,10 +1491,11 @@ async fn expired_bulk_read_operation_cannot_be_undone() {
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{undo_body:?}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{undo_body:?}");
     assert_eq!(
         undo_body["detail"],
-        format!("Issue read operation {operation_id} undo evidence has expired")
+        format!("Issue read operation {operation_id} not found"),
+        "expired evidence answers exactly like a missing operation"
     );
     for issue_id in &issues {
         assert_eq!(issue_state(&conn, *issue_id).await.0, "read");

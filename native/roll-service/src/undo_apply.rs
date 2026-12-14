@@ -19,9 +19,9 @@
 //!
 //! This is the most complex operation as it involves:
 //! - Session ownership verification
-//! - Snapshot ownership and type detection (full vs delta)
-//! - Full snapshot: restores entire library state (threads, issues, session)
-//! - Delta snapshot: restores only changed state from a rating event
+//! - Snapshot ownership and explicit delta-identity detection
+//! - Delta snapshot: restores only changed state from a rating event; the
+//!   full-snapshot replay branch is deleted (#3230) — see `live_delta_payload`
 //! - Event issue reference cleanup for counter-only threads
 //! - Undo event recording
 //! - Delta snapshot deletion after apply
@@ -132,9 +132,15 @@ pub struct SessionIntentState {
 }
 
 const SESSION_OWNERSHIP_SQL: &str = "SELECT id, to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), to_char(ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), start_die, manual_die, user_id, pending_thread_id, timezone, reading_bandwidth, reading_intent, reading_mode_source, reading_mode_suggested, predicted_bandwidth, active_bandwidth, bandwidth_confidence, bandwidth_source, bandwidth_version, predicted_intent, active_intent, intent_confidence, intent_source, intent_version, snoozed_thread_ids, pending_issue_id, to_char(pending_thread_updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), skipped_thread_ids FROM sessions WHERE id = $1 AND user_id = $2";
-const SNAPSHOT_SQL: &str = "SELECT id, event_id, thread_states, session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND (expires_at IS NULL OR expires_at > NOW())";
-const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > NOW()) AND (thread_states->>'_version')::int = 2 ORDER BY created_at DESC, id DESC LIMIT 1";
-const SNAPSHOT_COUNT_SQL: &str = "SELECT count(*)::int FROM snapshots WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > NOW()) AND (thread_states->>'_version')::int = 2";
+// Live delta identity (#3230): classification metadata stamped by a
+// per-action writer (`snapshot_kind = 'delta'`, `schema_version = 2`) plus a
+// stamped, unexpired `expires_at`. A NULL expiry never matches `> NOW()`, so
+// unmigrated rows fail closed. A payload claiming `_version = 2` alone is
+// NOT identity — full/legacy shapes must stay unreachable (see
+// `live_delta_payload` for the payload-shape half of the gate).
+const SNAPSHOT_SQL: &str = "SELECT id, event_id, thread_states, session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND expires_at > NOW()";
+const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND expires_at > NOW() ORDER BY created_at DESC, id DESC LIMIT 1";
+const SNAPSHOT_COUNT_SQL: &str = "SELECT count(*)::int FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND expires_at > NOW()";
 const LADDER_SQL: &str = "SELECT die_after FROM events WHERE session_id = $1 AND type IN ('rate','snooze','undo') AND die_after IS NOT NULL ORDER BY timestamp ASC, id ASC";
 const CURRENT_DIE_SQL: &str = "SELECT die_after, context::text FROM events WHERE session_id = $1 AND type IN ('rate','snooze','undo') AND die_after IS NOT NULL ORDER BY timestamp DESC, id DESC LIMIT 1";
 const LATEST_ACTION_SQL: &str = "SELECT type, selected_thread_id, result FROM events WHERE session_id = $1 AND type IN ('roll','rate','snooze','rolled_but_skipped') ORDER BY timestamp DESC, id DESC LIMIT 1";
@@ -262,15 +268,44 @@ pub(crate) fn current_die(
     manual_die.filter(|value| *value != 0).unwrap_or(start_die)
 }
 
-/// Check if a snapshot uses the version-two delta contract.
-fn is_delta_snapshot(thread_states: &Option<Value>) -> bool {
-    thread_states
-        .as_ref()
-        .and_then(|v| v.as_object())
-        .and_then(|obj| obj.get(SNAPSHOT_VERSION_KEY))
-        .and_then(|v| v.as_i64())
+/// Payload-shape half of live-delta identity (#3230). The SQL gate already
+/// requires explicit delta classification (`snapshot_kind = 'delta'`,
+/// `schema_version = 2`, unexpired); this validates the payload itself:
+///
+/// * it is an object stamped `_version = 2`;
+/// * no thread entry carries a full-snapshot `issue_states` replay — such a
+///   field resurrects restore-to-start semantics and is rejected fail-closed,
+///   even inside an otherwise v2-shaped payload;
+/// * every issue-tracking thread entry carries the bounded `issue_changes`
+///   preimage array a per-action writer stamps (a tracking entry without it
+///   could only be a full/legacy shape).
+fn live_delta_payload(thread_states: &Value) -> bool {
+    let Some(obj) = thread_states.as_object() else {
+        return false;
+    };
+    if obj
+        .get(SNAPSHOT_VERSION_KEY)
+        .and_then(Value::as_i64)
         .map(|v| v == SNAPSHOT_VERSION as i64)
-        .unwrap_or(false)
+        != Some(true)
+    {
+        return false;
+    }
+    obj.iter().all(|(key, state)| {
+        if key.starts_with('_') {
+            return true;
+        }
+        let Some(state) = state.as_object() else {
+            return false;
+        };
+        if state.contains_key(ISSUE_STATES_KEY) {
+            return false;
+        }
+        if state.get(USES_ISSUE_TRACKING_KEY).and_then(Value::as_bool) == Some(true) {
+            return state.get(ISSUE_CHANGES_KEY).is_some_and(Value::is_array);
+        }
+        true
+    })
 }
 
 /// Apply a snapshot's `session_state` to the in-memory session projection.
@@ -518,7 +553,10 @@ fn issue_state_number(issue_state: &Value) -> String {
         .to_string()
 }
 
-/// Restore a single thread from snapshot state (full or delta).
+/// Restore a single thread from delta snapshot state. There is deliberately
+/// no full-snapshot branch (#3230): `live_delta_payload` rejects any payload
+/// carrying `issue_states`, and issue-tracking entries without `issue_changes`
+/// never reach this function.
 async fn restore_thread_from_state(
     tx: &tokio_postgres::Transaction<'_>,
     thread_id: i32,
@@ -526,13 +564,7 @@ async fn restore_thread_from_state(
     user_id: i32,
     pre_loaded_thread: Option<tokio_postgres::Row>,
 ) -> Result<(), ApiError> {
-    let uses_issue_tracking = state
-        .get(USES_ISSUE_TRACKING_KEY)
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
     let has_issue_changes = state.get(ISSUE_CHANGES_KEY).is_some();
-    let has_issue_states = state.get(ISSUE_STATES_KEY).is_some();
 
     // Compact delta path: apply only changed-issue preimages
     if has_issue_changes {
@@ -648,153 +680,6 @@ async fn restore_thread_from_state(
         }
 
         // Restore thread counters from state
-        if let Some(total_issues) = state.get("total_issues").and_then(|v| v.as_i64()) {
-            tx.execute(
-                "UPDATE threads SET total_issues = $1 WHERE id = $2 AND user_id = $3",
-                &[&(total_issues as i32), &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        if let Some(next_unread_issue_id) =
-            state.get("next_unread_issue_id").and_then(|v| v.as_i64())
-        {
-            tx.execute(
-                "UPDATE threads SET next_unread_issue_id = $1 WHERE id = $2 AND user_id = $3",
-                &[&(next_unread_issue_id as i32), &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        if let Some(reading_progress) = state.get("reading_progress").and_then(|v| v.as_str()) {
-            tx.execute(
-                "UPDATE threads SET reading_progress = $1 WHERE id = $2 AND user_id = $3",
-                &[&reading_progress, &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        if let Some(issues_remaining) = state.get("issues_remaining").and_then(|v| v.as_i64()) {
-            tx.execute(
-                "UPDATE threads SET issues_remaining = $1 WHERE id = $2 AND user_id = $3",
-                &[&(issues_remaining as i32), &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        // A rating that read the last issue completes the series. Undo must
-        // reactivate it, or it stays out of the queue and the Roll pool (#6026).
-        if let Some(status) = state.get("status").and_then(|v| v.as_str()) {
-            tx.execute(
-                "UPDATE threads SET status = $1 WHERE id = $2 AND user_id = $3",
-                &[&status, &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        if let Some(manual) = state
-            .get("queue_position_is_manual")
-            .and_then(|v| v.as_bool())
-        {
-            tx.execute(
-                "UPDATE threads SET queue_position_is_manual = $1 WHERE id = $2 AND user_id = $3",
-                &[&manual, &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        // The writer records the preimage including an explicit null.
-        if let Some(value) = state.get("last_activity_at") {
-            tx.execute(
-                "UPDATE threads SET last_activity_at = $1::text::timestamptz WHERE id = $2 AND user_id = $3",
-                &[&value.as_str(), &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-
-        return Ok(());
-    }
-
-    // Full snapshot path: restore issue_states
-    if has_issue_states || uses_issue_tracking {
-        // Drop issue pointer
-        tx.execute(
-            "UPDATE threads SET next_unread_issue_id = NULL WHERE id = $1 AND user_id = $2",
-            &[&thread_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-        let existing_issues = tx
-            .query("SELECT id FROM issues WHERE thread_id = $1", &[&thread_id])
-            .await
-            .map_err(db::query_error)?;
-        let existing_ids: std::collections::HashSet<i32> = existing_issues
-            .iter()
-            .filter_map(|row| row.try_get(0).ok())
-            .collect();
-
-        let empty_values: Vec<serde_json::Value> = Vec::new();
-        let snapshot_issues = state
-            .get(ISSUE_STATES_KEY)
-            .and_then(|v| v.as_array())
-            .unwrap_or(&empty_values);
-        let snapshot_ids: std::collections::HashSet<i32> = snapshot_issues
-            .iter()
-            .filter_map(|i| i.get("id").and_then(|v| v.as_i64().map(|x| x as i32)))
-            .collect();
-
-        // Delete extra issues
-        let extra_ids: Vec<i32> = existing_ids.difference(&snapshot_ids).copied().collect();
-        if !extra_ids.is_empty() {
-            tx.execute("DELETE FROM issues WHERE id = ANY($1)", &[&extra_ids])
-                .await
-                .map_err(db::query_error)?;
-        }
-
-        // Restore/create issues
-        for (pos, issue_state) in snapshot_issues.iter().enumerate() {
-            let issue_id = issue_state_id(issue_state)?;
-            let issue_number = issue_state_number(issue_state);
-            let status = issue_state
-                .get("status")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unread");
-            let read_at = issue_state.get("read_at").and_then(|v| v.as_str());
-            let position = issue_state
-                .get("position")
-                .and_then(|v| v.as_i64())
-                .unwrap_or((pos + 1) as i64);
-            let catalog_issue_id = issue_state.get("catalog_issue_id").and_then(|v| v.as_i64());
-            // Session-start snapshots never captured `catalog_issue_id`, so an
-            // absent key must not clear a live link (Python issue #3226). Only
-            // an explicit null in the snapshot clears the link.
-            let has_catalog_issue_id = issue_state.get("catalog_issue_id").is_some();
-
-            tx
-                .execute(
-                    "INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position, catalog_issue_id)
-                     VALUES ($1, $2, $3, $4, $5::text::timestamptz, NOW(), $6, $7)
-                     ON CONFLICT (id) DO UPDATE SET issue_number = $3, status = $4,
-                         read_at = $5::text::timestamptz, position = $6,
-                         catalog_issue_id = CASE WHEN $8::boolean THEN $7 ELSE issues.catalog_issue_id END",
-                    &[
-                        &issue_id,
-                        &thread_id,
-                        &issue_number,
-                        &status,
-                        &read_at,
-                        &(position as i32),
-                        &catalog_issue_id,
-                        &has_catalog_issue_id,
-                    ],
-                )
-                .await
-                .map_err(db::query_error)?;
-        }
-
-        // Restore thread counters
         if let Some(total_issues) = state.get("total_issues").and_then(|v| v.as_i64()) {
             tx.execute(
                 "UPDATE threads SET total_issues = $1 WHERE id = $2 AND user_id = $3",
@@ -1191,11 +1076,12 @@ pub async fn undo_to_snapshot(
             let snapshot_session_state: Option<Value> = snapshot_row.try_get(3).ok();
 
             // #3230: session-start/full snapshots are retired. Only a live
-            // per-action delta may be applied, and only as the owner's latest
-            // delta; anything else is indistinguishable from a missing
-            // snapshot and mutates nothing.
-            let is_delta = is_delta_snapshot(&Some(snapshot_thread_states.clone()));
-            if !is_delta {
+            // per-action delta may be applied: explicit delta identity in SQL
+            // (kind + schema version + unexpired) AND a valid delta payload
+            // shape here. Anything else — including a `_version = 2` payload
+            // carrying full `issue_states` replay fields — is
+            // indistinguishable from a missing snapshot and mutates nothing.
+            if !live_delta_payload(&snapshot_thread_states) {
                 return Err(snapshot_not_found());
             }
             let latest_delta_row = tx
@@ -1256,13 +1142,12 @@ pub async fn undo_to_snapshot(
             .await?;
 
             // Retire the effective rating atomically with restoring progress,
-            // recording History and consuming the snapshot.
-            if is_delta {
-                if let Some(event_id) = snapshot_event_id {
-                    invalidate_rating_events(&tx, user.id(), event_id, snapshot_id).await?;
-                }
-                delete_delta_snapshot(&tx, snapshot_id).await?;
+            // recording History and consuming the snapshot. Only live deltas
+            // reach this point (gate above), so consumption is unconditional.
+            if let Some(event_id) = snapshot_event_id {
+                invalidate_rating_events(&tx, user.id(), event_id, snapshot_id).await?;
             }
+            delete_delta_snapshot(&tx, snapshot_id).await?;
 
             Ok(session)
         }
@@ -1819,7 +1704,7 @@ mod tests {
                 "INSERT INTO users (id, username) VALUES (9101, 'undo-json-test');
                  INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked) VALUES (9201, 9101, 'Snoozed Comic', 3, NULL, NULL, 1, 'active', false);
                  INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, pending_thread_id, reading_mode_suggested, snoozed_thread_ids) VALUES (9301, 9101, NOW(), NULL, 6, NULL, NULL, false, '[9201]'::json);
-                 INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, description) VALUES (9401, 9301, 9101, '{\"_version\": 2}'::json, '{}'::json, NOW(), 'Pre-undo');",
+                 INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version) VALUES (9401, 9301, 9101, '{\"_version\": 2}'::json, '{}'::json, NOW(), NOW() + interval '90 days', 'Pre-undo', 'delta', 2);",
             )
             .await
             .expect("seed canonical JSON-snooze undo fixture");
@@ -1865,11 +1750,11 @@ mod tests {
                  VALUES (9301, 9101, NOW(), NULL, 12, NULL, NULL, false, '[]'::json);
                  INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
                  VALUES (9601, 9101, 9301, 'rate', NOW(), 9201, 9501, '1', 3.0, 12, 20);
-                 INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, description, snapshot_kind, schema_version)
+                 INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
                  VALUES (9401, 9301, 9101, 9601,
                    '{\"_version\": 2, \"9201\": {\"uses_issue_tracking\": true, \"issue_changes\": [{\"id\": 9501, \"number\": \"1\", \"status\": \"unread\", \"read_at\": null, \"position\": 1, \"catalog_issue_id\": null}], \"issues_remaining\": 2, \"total_issues\": 2, \"next_unread_issue_id\": 9501, \"reading_progress\": \"in_progress\"}}'::json,
                    '{\"start_die\": 12, \"manual_die\": null, \"current_die\": 12, \"pending_thread_id\": 9201, \"pending_issue_id\": 9501, \"pending_thread_updated_at\": null, \"ended_at\": null, \"snoozed_thread_ids\": [], \"skipped_thread_ids\": []}'::json,
-                   NOW(), 'After rating', 'delta', 2);
+                   NOW(), NOW() + interval '90 days', 'After rating', 'delta', 2);
                  UPDATE sessions SET pending_thread_id = 9201, pending_issue_id = 9501, pending_thread_updated_at = NOW() WHERE id = 9301;"
             )
             .await
@@ -2058,6 +1943,97 @@ mod tests {
             .expect("snapshot count")
             .get(0);
         assert_eq!(stored, 1, "expiration is non-destructive: the row remains");
+    }
+
+    /// #3230 review P1 (payload-level): a v2-shaped payload carrying a full
+    /// `issue_states` replay must be rejected even when the row otherwise
+    /// looks like live delta evidence (kind/schema/expiry all valid). The
+    /// full replay would delete issue 9502 (absent from the payload's list)
+    /// and rewrite 9501; neither may happen, and no undo event is recorded.
+    #[tokio::test]
+    async fn v2_payload_with_full_issue_states_replay_is_rejected() {
+        let (state, user, _guard) = rating_undo_fixture().await;
+        let connection = db::checkout(&state).await.expect("fixture connection");
+        connection
+            .execute(
+                "UPDATE snapshots SET thread_states =
+                     '{\"_version\": 2, \"9201\": {\"uses_issue_tracking\": true, \"issue_states\": [{\"id\": 9501, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}]}}'::json
+                 WHERE id = 9401",
+                &[],
+            )
+            .await
+            .expect("swap in the full-replay payload");
+        drop(connection);
+
+        let error = undo_to_snapshot(Path((9301, 9401)), user, State(state.clone()))
+            .await
+            .expect_err("a full-shape payload must never replay");
+        assert_eq!(error.status(), StatusCode::NOT_FOUND);
+        assert_eq!(error.detail(), "Snapshot not found");
+
+        let connection = db::checkout(&state).await.expect("post-undo connection");
+        let surviving: i64 = connection
+            .query_one("SELECT count(*) FROM issues WHERE id = 9502", &[])
+            .await
+            .expect("issue 9502 row")
+            .get(0);
+        assert_eq!(surviving, 1, "full replay must not delete the extra issue");
+        let status: String = connection
+            .query_one("SELECT status FROM issues WHERE id = 9501", &[])
+            .await
+            .expect("issue 9501 row")
+            .get(0);
+        assert_eq!(status, "read", "full replay must not rewrite issues");
+        let undo_events: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM events WHERE type = 'undo' AND user_id = 9101",
+                &[],
+            )
+            .await
+            .expect("undo events")
+            .get(0);
+        assert_eq!(undo_events, 0, "rejected payload records no undo event");
+        let stored: i64 = connection
+            .query_one("SELECT count(*) FROM snapshots WHERE id = 9401", &[])
+            .await
+            .expect("snapshot count")
+            .get(0);
+        assert_eq!(stored, 1, "rejection is non-destructive: the row remains");
+    }
+
+    /// #3230 review P1 (identity-level): `_version = 2` in the payload alone
+    /// is not live delta identity. Rows classified `legacy_full`, or stamped
+    /// with an unsupported schema version, answer as missing snapshots even
+    /// with a well-formed delta payload and a future expiry.
+    #[tokio::test]
+    async fn v2_payload_without_explicit_delta_identity_is_rejected() {
+        let (state, user, _guard) = rating_undo_fixture().await;
+        let connection = db::checkout(&state).await.expect("fixture connection");
+        for classification in [
+            "UPDATE snapshots SET snapshot_kind = 'legacy_full' WHERE id = 9401",
+            "UPDATE snapshots SET snapshot_kind = 'delta', schema_version = 3 WHERE id = 9401",
+            "UPDATE snapshots SET snapshot_kind = 'delta', schema_version = NULL WHERE id = 9401",
+        ] {
+            connection
+                .execute(classification, &[])
+                .await
+                .expect("restamp classification");
+            let error = undo_to_snapshot(Path((9301, 9401)), user, State(state.clone()))
+                .await
+                .expect_err("payload-only v2 claims must not apply");
+            assert_eq!(error.status(), StatusCode::NOT_FOUND, "{classification}");
+            assert_eq!(error.detail(), "Snapshot not found", "{classification}");
+            let connection = db::checkout(&state).await.expect("post-undo connection");
+            let status: String = connection
+                .query_one("SELECT status FROM issues WHERE id = 9501", &[])
+                .await
+                .expect("issue row")
+                .get(0);
+            assert_eq!(
+                status, "read",
+                "rejected identity reverts nothing: {classification}"
+            );
+        }
     }
 
     /// #3230: a full (session-start) snapshot is a retired restore-to-start

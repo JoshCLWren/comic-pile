@@ -608,71 +608,14 @@ async fn thread_pre_states(
         .collect())
 }
 
-/// Capture the active reading session's pre-action state for undo.
-///
-/// The snapshot stores the session fields a rating can change (the pending Roll
-/// offer, snoozes, die and ephemeral mode state) so the undo service can
-/// restore them exactly. The payload is stored on the rating event's identity
-/// (#3230), not keyed by this session row: when there is no active session a
-/// direct rating still has no undo record, matching the retired Python writer.
-async fn active_session_pre_state(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<Option<Value>, ApiError> {
-    let row = tx
-        .query_opt(
-            "SELECT id, start_die, manual_die, pending_thread_id, pending_issue_id,
-                    pending_thread_updated_at::text, ended_at::text,
-                    COALESCE(snoozed_thread_ids::text, 'null'),
-                    predicted_bandwidth, active_bandwidth, bandwidth_confidence,
-                    bandwidth_source, bandwidth_version, bandwidth_updated_at::text,
-                    active_intent, predicted_intent, intent_confidence,
-                    intent_source, intent_version
-             FROM sessions
-             WHERE user_id=$1 AND ended_at IS NULL
-             ORDER BY started_at DESC, id DESC LIMIT 1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    let snoozed: Value = row
-        .get::<_, Option<String>>(7)
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or(Value::Null);
-    let session_state = json!({
-        "start_die": row.get::<_, i32>(1),
-        "manual_die": row.get::<_, Option<i32>>(2),
-        "pending_thread_id": row.get::<_, Option<i32>>(3),
-        "pending_issue_id": row.get::<_, Option<i32>>(4),
-        "pending_thread_updated_at": row.get::<_, Option<String>>(5),
-        "ended_at": row.get::<_, Option<String>>(6),
-        "snoozed_thread_ids": snoozed,
-        "predicted_bandwidth": row.get::<_, Option<String>>(8),
-        "active_bandwidth": row.get::<_, Option<String>>(9),
-        "bandwidth_confidence": row.get::<_, Option<f64>>(10),
-        "bandwidth_source": row.get::<_, Option<String>>(11),
-        "bandwidth_version": row.get::<_, Option<String>>(12),
-        "bandwidth_updated_at": row.get::<_, Option<String>>(13),
-        "active_intent": row.get::<_, Option<String>>(14),
-        "predicted_intent": row.get::<_, Option<String>>(15),
-        "intent_confidence": row.get::<_, Option<f64>>(16),
-        "intent_source": row.get::<_, Option<String>>(17),
-        "intent_version": row.get::<_, Option<String>>(18),
-    });
-    Ok(Some(session_state))
-}
-
-/// One rating's bounded pre-action undo payload.
+/// One rating's bounded pre-action undo payload. Keyed by the rating event and
+/// its owner (#3230); no reading-session identity is captured or consulted.
 struct RatingSnapshot<'a> {
     event_id: i32,
     thread_id: i32,
     thread_state: Value,
     issue_state: Value,
     pre_positions: &'a HashMap<i32, ThreadPreState>,
-    session_state: Value,
     pre_die: i32,
 }
 
@@ -713,8 +656,10 @@ async fn insert_rating_snapshot(
     if !blocked_changes.is_empty() {
         states.insert("_blocked_changes".into(), Value::Object(blocked_changes));
     }
-    let mut session_state = snapshot.session_state;
-    session_state["current_die"] = json!(snapshot.pre_die);
+    // The only session-shaped field the undo service consumes from a rating
+    // delta is the restored die step; it is event-derived (captured by the
+    // caller), never read from a session row.
+    let session_state = json!({"current_die": snapshot.pre_die});
     // #3230: undo evidence is keyed by the rating event and its owner, never
     // by a session. It expires 90 days after creation (V25); expiration is
     // evaluated by readers, with no archive or background job.
@@ -877,21 +822,14 @@ pub(crate) async fn persist(
     });
 
     // Capture the pre-action undo payload before any read/progress/queue write.
-    // A direct rating outside an active session has no undo row, matching the
-    // retired Python writer; when one is written it is event-keyed (#3230).
-    let pre_session = active_session_pre_state(tx, user).await?;
-    let pre_positions = if pre_session.is_some() {
-        Some(thread_pre_states(tx, user).await?)
-    } else {
-        None
-    };
+    // Correction evidence is unconditional and event-keyed (#3230): a direct
+    // rating with no active session still writes its undo delta, keyed by
+    // user + rating event. No session row is created or consulted here.
+    let pre_positions = thread_pre_states(tx, user).await?;
     // The undo event records the die the reader saw: the event-derived die
     // (#4352). The legacy session manual die is never consulted; a stale one
     // made undoing a d10 rating restore d12 (#6026).
-    let pre_die = match &pre_session {
-        Some(_) => Some(dice_state::current_die(tx, user).await?),
-        None => None,
-    };
+    let pre_die = dice_state::current_die(tx, user).await?;
     let old_rating_row = tx
         .query_opt(
             "SELECT rating FROM events
@@ -1134,24 +1072,21 @@ pub(crate) async fn persist(
         .map_err(db::query_error)?;
     }
 
-    if let (Some(session_state), Some(pre_positions), Some(pre_die)) =
-        (pre_session, pre_positions, pre_die)
-    {
-        insert_rating_snapshot(
-            tx,
-            user,
-            RatingSnapshot {
-                event_id,
-                thread_id,
-                thread_state: thread_pre_state,
-                issue_state,
-                pre_positions: &pre_positions,
-                session_state,
-                pre_die,
-            },
-        )
-        .await?;
-    }
+    // Unconditional: every completed issue action leaves its bounded,
+    // event-keyed undo delta (#3230), whether or not a reading session exists.
+    insert_rating_snapshot(
+        tx,
+        user,
+        RatingSnapshot {
+            event_id,
+            thread_id,
+            thread_state: thread_pre_state,
+            issue_state,
+            pre_positions: &pre_positions,
+            pre_die,
+        },
+    )
+    .await?;
     Ok(result)
 }
 
@@ -1363,6 +1298,92 @@ mod tests {
         })
         .is_err());
         assert!(validate_cards(&IssueCardsRequest { issue_ids: vec![0] }).is_err());
+    }
+
+    /// #3230 (review P1): a direct rating with NO reading session row at all
+    /// still writes its undo delta, keyed by user + rating event with
+    /// `session_id IS NULL`, and the writer creates no session row.
+    #[tokio::test]
+    async fn direct_rating_without_any_session_writes_event_keyed_undo() {
+        let _admin = crate::test_support::required_test_admin_url();
+        let url = crate::test_support::database_url().await;
+        let _state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _db = crate::test_support::reset_for_test(&_state).await;
+        let (mut client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+            .await
+            .expect("disposable Postgres");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+            .batch_execute(
+                "INSERT INTO users (id, username) VALUES (1, 'sessionless-reader');
+                 INSERT INTO threads
+                     (id, user_id, title, status, issues_remaining,
+                      reading_progress, queue_position, queue_position_is_manual,
+                      is_blocked, total_issues)
+                 VALUES (10, 1, 'Sessionless run', 'active', 2, 'in_progress', 1, false, false, 2);
+                 INSERT INTO issues (id, thread_id, issue_number, status, position, created_at)
+                 VALUES (101, 10, '1', 'unread', 1, now()), (102, 10, '2', 'unread', 2, now());
+                 UPDATE threads SET next_unread_issue_id = 101 WHERE id = 10;",
+            )
+            .await
+            .expect("seed sessionless rating fixture");
+        assert_eq!(
+            client
+                .query_one("SELECT COUNT(*) FROM sessions WHERE user_id = 1", &[])
+                .await
+                .unwrap()
+                .get::<_, i64>(0),
+            0,
+            "fixture deliberately has no session row"
+        );
+
+        let user = AuthenticatedUser::for_test(1);
+        let tx = client.transaction().await.unwrap();
+        let result = persist(&tx, user, 101, &request(Some("read"), Some(4.5)))
+            .await
+            .expect("direct rating succeeds without a session");
+        tx.commit().await.unwrap();
+        assert!(result.read_event_created);
+        assert_eq!(result.final_rating, Some(4.5));
+
+        assert_eq!(
+            client
+                .query_one("SELECT COUNT(*) FROM sessions WHERE user_id = 1", &[])
+                .await
+                .unwrap()
+                .get::<_, i64>(0),
+            0,
+            "the rating writer must not create a session row"
+        );
+        let snapshot = client
+            .query_one(
+                "SELECT session_id, user_id, event_id, snapshot_kind,
+                        schema_version, expires_at > NOW()
+                 FROM snapshots WHERE user_id = 1",
+                &[],
+            )
+            .await
+            .expect("the sessionless rating still leaves undo evidence");
+        assert_eq!(
+            snapshot.get::<_, Option<i32>>(0),
+            None,
+            "session_id IS NULL"
+        );
+        assert_eq!(snapshot.get::<_, i32>(1), 1);
+        assert!(
+            snapshot.get::<_, Option<i32>>(2).is_some(),
+            "keyed by rating event"
+        );
+        assert_eq!(snapshot.get::<_, String>(3), "delta");
+        assert_eq!(snapshot.get::<_, i32>(4), 2);
+        assert!(
+            snapshot.get::<_, bool>(5),
+            "evidence carries a live 90-day expiry"
+        );
     }
 
     #[tokio::test]
@@ -1863,7 +1884,9 @@ mod tests {
         assert_eq!(states["10"]["issue_changes"][0]["status"], "unread");
         let session_state: Value = serde_json::from_str(&snapshot.get::<_, String>(1)).unwrap();
         assert_eq!(session_state["current_die"], 8);
-        assert_eq!(session_state["pending_issue_id"], 101);
+        // #3230: the delta captures no session pre-state; the restored die is
+        // the only session-shaped field the undo service consumes.
+        assert_eq!(session_state.get("pending_issue_id"), None);
 
         // An identical retry replays the original receipt and never steps the
         // ladder or the queue twice.

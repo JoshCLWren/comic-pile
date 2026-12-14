@@ -1328,8 +1328,8 @@ pub async fn apply_reconciliation(
         .query_one(
             r#"
             INSERT INTO issue_duplicate_reconciliations
-                (user_id, canonical_issue_id, duplicate_issue_ids, preview_token, undo_snapshot, details)
-            VALUES ($1, $2, $3, $4, $5, $6)
+                (user_id, canonical_issue_id, duplicate_issue_ids, preview_token, undo_snapshot, details, expires_at)
+            VALUES ($1, $2, $3, $4, $5, $6, NOW() + interval '90 days')
             RETURNING id
             "#,
             &[&user.id(), &req.canonical_issue_id, &req.duplicate_issue_ids, &req.preview_token, &undo_snapshot, &details],
@@ -1404,7 +1404,7 @@ pub async fn undo_reconciliation(
         .query_opt(
             r#"
             SELECT id, canonical_issue_id, duplicate_issue_ids, undone_at, details, undo_snapshot,
-                   (expires_at IS NULL OR expires_at > NOW()) AS undo_live
+                   COALESCE(expires_at > NOW(), false) AS undo_live
             FROM issue_duplicate_reconciliations
             WHERE id = $1 AND user_id = $2
             FOR UPDATE
@@ -1427,10 +1427,11 @@ pub async fn undo_reconciliation(
 
     // #3230: reconciliation undo evidence is temporary (90 days, V25). An
     // expired reconciliation stays applied and recorded; it just cannot be
-    // reversed any more.
+    // reversed any more. Expired evidence answers exactly like a missing or
+    // foreign reconciliation (404, same detail).
     let undo_live: bool = row.get(6);
     if !undo_live {
-        return Err(conflict("Reconciliation undo evidence has expired"));
+        return Err(not_found("Reconciliation not found"));
     }
 
     let canonical_issue_id: i32 = row.get(1);
