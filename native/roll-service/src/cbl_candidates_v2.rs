@@ -281,7 +281,9 @@ pub async fn get_reading_list_cbl_candidates(
             .await
             .map_err(db::query_error)?;
         for row in global_links {
-            linked_source_revisions.entry(row.get(0)).or_insert(row.get(1));
+            linked_source_revisions
+                .entry(row.get(0))
+                .or_insert(row.get(1));
         }
     }
 
@@ -350,6 +352,16 @@ pub async fn get_reading_list_cbl_candidates(
         next_page_token,
         previous_page_token,
     }))
+}
+
+/// Resolve one occurrence's identity, reporting a conflicting mapping instead
+/// of silently choosing one of several confirmed ComicVine IDs.
+fn occurrence_identity(confirmed: Option<&Vec<String>>) -> (Option<String>, bool) {
+    match confirmed.map(Vec::as_slice) {
+        Some([only]) => (Some(only.clone()), false),
+        Some(many) if many.len() > 1 => (None, true),
+        _ => (None, false),
+    }
 }
 
 /// Parse and validate the `page_size` parameter.

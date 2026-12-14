@@ -749,17 +749,13 @@ fn same_occurrence_multiset(left: &[Option<String>], right: &[Option<String>]) -
 /// Classify a list sequence against one source sequence. Exact requires every
 /// occurrence to be resolved and the complete ordered sequences to be equal;
 /// equal counts or equal title sets are never enough.
-fn compare_occurrences(
-    list: &[Option<String>],
-    source: &[Option<String>],
-) -> OccurrenceComparison {
+fn compare_occurrences(list: &[Option<String>], source: &[Option<String>]) -> OccurrenceComparison {
     let unresolved_list = list.iter().filter(|item| item.is_none()).count() as i32;
     let unresolved_source = source.iter().filter(|item| item.is_none()).count() as i32;
     let common = occurrence_lcs_len(list, source) as i32;
     let exact = unresolved_list == 0 && unresolved_source == 0 && list == source;
-    let multiset_equal = unresolved_list == 0
-        && unresolved_source == 0
-        && same_occurrence_multiset(list, source);
+    let multiset_equal =
+        unresolved_list == 0 && unresolved_source == 0 && same_occurrence_multiset(list, source);
     let (classification, occurrence_status) = if unresolved_list > 0 || unresolved_source > 0 {
         ("incomplete", "incomplete")
     } else if exact {
@@ -869,10 +865,7 @@ pub(crate) async fn compute_source_comparison(
                 ApiError::Internal("CBL compare failed".to_string())
             })?;
         for row in source_rows {
-            rows_by_list
-                .entry(row.get(0))
-                .or_default()
-                .push(row.get(2));
+            rows_by_list.entry(row.get(0)).or_default().push(row.get(2));
         }
     }
     let input_id_set: HashSet<&str> = input_ids_vec.iter().map(String::as_str).collect();
