@@ -6608,7 +6608,7 @@
             "type": "array"
           },
           "query": {
-            "description": "Echo of the applied suggestion filter, trimmed; `null` without one.",
+            "description": "Echo of the applied suggestion filter, trimmed.",
             "type": [
               "string",
               "null"
@@ -6616,8 +6616,7 @@
           }
         },
         "required": [
-          "groups",
-          "query"
+          "groups"
         ],
         "type": "object"
       },
@@ -8823,7 +8822,6 @@
             "type": "array"
           },
           "next_page_token": {
-            "description": "`null` on the last page.",
             "type": [
               "string",
               "null"
@@ -8836,7 +8834,6 @@
         },
         "required": [
           "items",
-          "next_page_token",
           "scope"
         ],
         "type": "object"
@@ -9458,28 +9455,6 @@
         ],
         "type": "object"
       },
-      "NativeFacetsResponse": {
-        "description": "Response for `GET /api/v2/library/facets`.",
-        "properties": {
-          "groups": {
-            "items": {
-              "$ref": "#/components/schemas/FacetGroup"
-            },
-            "type": "array"
-          },
-          "query": {
-            "description": "Echo of the applied suggestion filter, trimmed.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "groups"
-        ],
-        "type": "object"
-      },
       "NativeIssueCreatorsEntry": {
         "description": "Stored creator credits for one issue (Python `IssueCreatorsEntry`).",
         "properties": {
@@ -9538,32 +9513,6 @@
           "position",
           "status",
           "created_at"
-        ],
-        "type": "object"
-      },
-      "NativeLibrarySearchResponse": {
-        "description": "Response for `GET /api/v2/library/issueMatches`.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/LibrarySearchItem"
-            },
-            "type": "array"
-          },
-          "next_page_token": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "scope": {
-            "description": "Echo of the resolved scope (`library` or `queue`).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "items",
-          "scope"
         ],
         "type": "object"
       },
@@ -25314,7 +25263,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeFacetsResponse"
+                  "$ref": "#/components/schemas/FacetsResponse"
                 }
               }
             },
@@ -25434,7 +25383,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeLibrarySearchResponse"
+                  "$ref": "#/components/schemas/LibrarySearchResponse"
                 }
               }
             },
