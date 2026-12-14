@@ -18,20 +18,21 @@
 
 use std::{env, fs, path::Path};
 
-/// True only when `name` is declared as a top-level function in `source`.
+/// True only when `name` is declared as a top-level `pub`/`pub(crate)`
+/// function in `source`.
 ///
-/// Comments and similarly named helpers (`fn ingress_dispatches_...`) must not
-/// count, so the identifier has to be complete and followed immediately by the
-/// argument list or generic parameters.
+/// Comments, private or nested declarations, and similarly named helpers
+/// (`fn ingress_dispatches_...`) must not count: the parent routes module
+/// invokes `{family}::mount`/`ingress`, so the declaration has to be
+/// visible from there, and top-level items are flush-left. The identifier
+/// also has to be complete and followed immediately by the argument list
+/// or generic parameters.
 fn declares_fn(source: &str, name: &str) -> bool {
     source.lines().any(|line| {
-        let mut line = line.trim_start();
-        for prefix in ["pub(crate) ", "pub "] {
-            if let Some(rest) = line.strip_prefix(prefix) {
-                line = rest.trim_start();
-            }
-        }
-        let Some(rest) = line.strip_prefix("fn ") else {
+        let Some(rest) = line
+            .strip_prefix("pub(crate) fn ")
+            .or_else(|| line.strip_prefix("pub fn "))
+        else {
             return false;
         };
         let Some(rest) = rest.strip_prefix(name) else {
@@ -39,6 +40,75 @@ fn declares_fn(source: &str, name: &str) -> bool {
         };
         rest.starts_with('(') || rest.starts_with('<')
     })
+}
+
+/// True when `family` (a file stem under `src/routes/`) can be emitted
+/// verbatim as a Rust module identifier. Anything else (`bad-name`, a
+/// leading digit, a keyword, a lone `_`) would generate invalid Rust, so
+/// the build fails loudly instead of emitting a broken `mod` declaration.
+fn is_valid_family_name(family: &str) -> bool {
+    let mut chars = family.chars();
+    match chars.next() {
+        Some(first) if first == '_' || first.is_alphabetic() => {}
+        _ => return false,
+    }
+    if family == "_" || !chars.all(|c| c == '_' || c.is_alphanumeric()) {
+        return false;
+    }
+    !matches!(
+        family,
+        "as" | "break"
+            | "const"
+            | "continue"
+            | "crate"
+            | "else"
+            | "enum"
+            | "extern"
+            | "false"
+            | "fn"
+            | "for"
+            | "if"
+            | "impl"
+            | "in"
+            | "let"
+            | "loop"
+            | "match"
+            | "mod"
+            | "move"
+            | "mut"
+            | "pub"
+            | "ref"
+            | "return"
+            | "self"
+            | "Self"
+            | "static"
+            | "struct"
+            | "super"
+            | "trait"
+            | "true"
+            | "type"
+            | "unsafe"
+            | "use"
+            | "where"
+            | "while"
+            | "async"
+            | "await"
+            | "dyn"
+            | "abstract"
+            | "become"
+            | "box"
+            | "do"
+            | "final"
+            | "macro"
+            | "override"
+            | "priv"
+            | "typeof"
+            | "unsized"
+            | "virtual"
+            | "yield"
+            | "try"
+            | "union"
+    )
 }
 
 fn main() {
@@ -56,6 +126,12 @@ fn main() {
             }
             let family = name.trim_end_matches(".rs").to_string();
             let path = crate_root.join(routes_dir).join(&name);
+            assert!(
+                is_valid_family_name(&family),
+                "route family file {} has stem `{family}`, which is not a \
+                 valid Rust module identifier",
+                path.display()
+            );
             let source = fs::read_to_string(&path)
                 .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
             // Every family mounts inner-router routes. Not every family exposes
@@ -63,11 +139,15 @@ fn main() {
             // must be declared exactly, never inferred from a comment/helper.
             assert!(
                 declares_fn(&source, "mount"),
-                "route family {} must declare `fn mount`",
+                "route family {} must declare a top-level \
+                 `pub(crate) fn mount`",
                 path.display()
             );
             let has_ingress = declares_fn(&source, "ingress");
-            let path = path.to_string_lossy().replace('\\', "\\\\");
+            let path = path
+                .to_string_lossy()
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"");
             Some((family, path, has_ingress))
         })
         .collect();
