@@ -1,5 +1,4 @@
 import { test as base, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
-import { installAuthenticatedInitScript } from './authInitScript';
 
 type TestFixtures = {
   page: Page;
@@ -445,7 +444,15 @@ export const test = base.extend<TestFixtures>({
 
      const { accessToken } = await registerWithRetry(request, testUser);
 
-     await installAuthenticatedInitScript(page, accessToken);
+     // Keep clearing and installing the token in one script: Playwright does
+     // not guarantee the execution order of separately registered init scripts.
+     await page.addInitScript((token: string) => {
+       if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+       localStorage.clear();
+       localStorage.setItem('auth_token', token);
+       // SAFETY: the api client reads this global token slot, which the test sets and clears directly
+       (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = token;
+     }, accessToken);
 
      // Navigate to home page
      // Use 'domcontentloaded' instead of 'load' to avoid timeout in SPAs

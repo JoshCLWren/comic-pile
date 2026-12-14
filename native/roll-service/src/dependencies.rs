@@ -72,13 +72,6 @@ pub struct DependencyResponse {
 /// (`app/schemas/dependency.py`): the `blocking` list holds edges where this
 /// thread's issues block others, `blocked_by` holds edges where this thread's
 /// issues are blocked. Each entry is the enriched `DependencyResponse`.
-/// Acknowledgement returned by a dependency delete.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct DependencyDeletedResponse {
-    #[schema(value_type = String)]
-    pub message: &'static str,
-}
-
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ThreadDependenciesResponse {
     pub blocking: Vec<DependencyResponse>,
@@ -230,24 +223,6 @@ async fn graph_preflight(tx: &Transaction<'_>, user: AuthenticatedUser) -> Resul
 }
 
 /// `POST /api/v2/dependencies/`
-#[utoipa::path(
-    post,
-    path = "/api/v2/dependencies/",
-    tag = "dependencies",
-    description = "Create one owner-scoped issue-level reader dependency after combined reading-graph preflight. The complete projected Reading List graph is validated inside the write transaction before commit; a cyclic edge is rejected with the named series/issues and nothing is changed.",
-    request_body = DependencyCreateRequest,
-    responses(
-        (status = 201, description = "Created dependency", body = DependencyResponse),
-        (status = 400, description = "Invalid, self or duplicate dependency; malformed JSON is plain text", body = crate::ErrorBody<'static>),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Issue not found", body = crate::ErrorBody<'static>),
-        (status = 409, description = "Reading constraint cycle: nothing was changed", body = crate::ErrorBody<'static>),
-        (status = 415, description = "Body is not application/json (plain text)"),
-        (status = 422, description = "Unknown or mistyped field (plain text), or an invalid reading snapshot", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn create_dependency(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -357,26 +332,11 @@ pub async fn create_dependency(
 ///
 /// Owner-scoped: another reader's edge is indistinguishable from a missing
 /// one (404), and only the constraint row is removed.
-#[utoipa::path(
-    delete,
-    path = "/api/v2/dependencies/{dependency_id}",
-    tag = "dependencies",
-    description = "Delete one owner-scoped dependency and refresh denormalized blocked flags. Issues, read state, ratings and history are preserved.",
-    params(("dependency_id" = i32, Path, description = "Dependency id")),
-    responses(
-        (status = 200, description = "Deleted", body = DependencyDeletedResponse),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Dependency not found", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn delete_dependency(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Path(dependency_id): Path<i32>,
-) -> Result<Json<DependencyDeletedResponse>, ApiError> {
+) -> Result<Json<serde_json::Value>, ApiError> {
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
@@ -402,9 +362,7 @@ pub async fn delete_dependency(
     }
     issue_service::refresh_blocked_threads(&tx, user.id()).await?;
     tx.commit().await.map_err(db::query_error)?;
-    Ok(Json(DependencyDeletedResponse {
-        message: "Dependency deleted",
-    }))
+    Ok(Json(serde_json::json!({"message": "Dependency deleted"})))
 }
 
 /// `GET /api/v2/threads/{thread_id}/dependencies`
@@ -414,21 +372,6 @@ pub async fn delete_dependency(
 /// a 404 with the Python detail text. Each direction is one bounded JOIN
 /// ordered by dependency id; labels mirror Python `enrich_dependencies`
 /// (`"{title} #{issue_number}"`, `is_issue_level=true`).
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/dependencies",
-    tag = "dependencies",
-    description = "List owner-scoped dependency edges where one thread blocks others and where it is blocked: {blocking, blocked_by} of enriched DependencyResponse entries ordered by dependency id.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 200, description = "Thread dependencies", body = ThreadDependenciesResponse),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Thread not found", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn get_thread_dependencies(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -458,25 +401,276 @@ pub async fn get_thread_dependencies(
     }))
 }
 
-/// The runtime mount and canonical contract share one registration (#6762).
-///
-/// `/api/v2/dependencies/{dependency_id}` serves this module's delete and the
-/// legacy note read/update from `legacy_dependencies`; utoipa-axum takes one
-/// path per `routes!` call, so the three methods register together here.
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(create_dependency))
-        .routes(utoipa_axum::routes!(crate::legacy_dependencies::blocked))
-        .routes(utoipa_axum::routes!(
-            delete_dependency,
-            crate::legacy_dependencies::get,
-            crate::legacy_dependencies::update
-        ))
-        .routes(utoipa_axum::routes!(get_thread_dependencies))
+/// Documentation-only operation for the mounted dependency create.
+#[utoipa::path(
+    post,
+    path = "/api/v2/dependencies/",
+    tag = "dependencies",
+    description = "Create one owner-scoped issue-level reader dependency after combined reading-graph preflight. The complete projected Reading List graph is validated inside the write transaction before commit; a cyclic edge is rejected with the named series/issues and nothing is changed.",
+    request_body = DependencyCreateRequest,
+    responses(
+        (status = 201, description = "Created dependency", body = DependencyResponse),
+        (status = 400, description = "Invalid or duplicate dependency"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Issue not found"),
+        (status = 409, description = "Reading constraint cycle: nothing was changed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn create_dependency_documentation() {}
+
+/// Documentation-only operation for the mounted dependency delete.
+#[utoipa::path(
+    delete,
+    path = "/api/v2/dependencies/{dependency_id}",
+    tag = "dependencies",
+    description = "Delete one owner-scoped dependency and refresh denormalized blocked flags. Issues, read state, ratings and history are preserved.",
+    params(
+        ("dependency_id" = i32, Path, description = "Dependency id")
+    ),
+    responses(
+        (status = 200, description = "Deleted"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Dependency not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn delete_dependency_documentation() {}
+
+/// Documentation-only operation for the mounted thread-dependencies read.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/dependencies",
+    tag = "dependencies",
+    description = "List owner-scoped dependency edges where one thread blocks others and where it is blocked. Wire parity with the retired Python read: {blocking, blocked_by} of enriched DependencyResponse entries ordered by dependency id.",
+    params(
+        ("thread_id" = i32, Path, description = "Owned thread identifier")
+    ),
+    responses(
+        (status = 200, description = "Thread dependencies", body = ThreadDependenciesResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn get_thread_dependencies_documentation() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(
+        source_type: &str,
+        source_id: i32,
+        target_type: &str,
+        target_id: i32,
+    ) -> DependencyCreateRequest {
+        DependencyCreateRequest {
+            source_type: source_type.into(),
+            source_id,
+            target_type: target_type.into(),
+            target_id,
+        }
+    }
+
+    #[test]
+    fn create_validation_mirrors_python_semantics() {
+        assert_eq!(
+            validate_create_request(&request("issue", 10, "issue", 20)).unwrap(),
+            (10, 20)
+        );
+        let mixed = validate_create_request(&request("issue", 10, "thread", 20)).unwrap_err();
+        assert_eq!(mixed.status(), StatusCode::BAD_REQUEST);
+        assert!(mixed.detail().contains("Mixed thread/issue"));
+        let thread = validate_create_request(&request("thread", 1, "thread", 2)).unwrap_err();
+        assert_eq!(thread.status(), StatusCode::BAD_REQUEST);
+        assert!(thread.detail().contains("no longer supported"));
+        let self_edge = validate_create_request(&request("issue", 10, "issue", 10)).unwrap_err();
+        assert_eq!(self_edge.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(self_edge.detail(), "Cannot create dependency on self");
+        let unknown = validate_create_request(&request("volume", 10, "issue", 20)).unwrap_err();
+        assert_eq!(unknown.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn create_dependency_persists_reader_edge_through_handler() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _db_guard = crate::test_support::reset_for_test(&state).await;
+        let conn = state
+            .pool
+            .get()
+            .await
+            .expect("disposable Postgres connection");
+        conn.batch_execute(
+            "INSERT INTO users (id, username) VALUES (1,'dependency-handler-owner');
+             INSERT INTO threads (id,title,issues_remaining,queue_position,status,user_id,created_at)
+             VALUES (11,'Alpha',0,1,'active',1,NOW()),(12,'Beta',0,2,'active',1,NOW());
+             INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
+             VALUES (101,11,'1','unread',NOW(),1),(102,11,'2','unread',NOW(),2),
+                    (201,12,'1','unread',NOW(),1),(202,12,'2','unread',NOW(),2);",
+        )
+        .await
+        .expect("canonical dependency fixtures");
+        drop(conn);
+        let user = crate::auth::AuthenticatedUser::for_test(1);
+        let (status, created) = create_dependency(
+            State(state.clone()),
+            user,
+            Json(request("issue", 101, "issue", 201)),
+        )
+        .await
+        .expect("benign dependency creates");
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(created.0.source_label.as_deref(), Some("Alpha #1"));
+        assert_eq!(created.0.target_label.as_deref(), Some("Beta #1"));
+        let conn = state.pool.get().await.unwrap();
+        let origin: Option<String> = conn
+            .query_one(
+                "SELECT origin FROM dependencies WHERE id=$1",
+                &[&created.0.id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(origin.as_deref(), Some("reader"));
+        drop(conn);
+        let deleted = delete_dependency(
+            State(state.clone()),
+            user,
+            axum::extract::Path(created.0.id),
+        )
+        .await
+        .expect("owner delete succeeds");
+        assert_eq!(deleted.0["message"], "Dependency deleted");
+    }
+
+    #[test]
+    fn labels_and_ahead_warning_name_actual_issues() {
+        assert_eq!(issue_label("B.P.R.D.", "142"), "B.P.R.D. #142");
+        assert!(ahead_warning("140", 5, "139", 4).unwrap().contains("#140"));
+        assert!(ahead_warning("140", 5, "139", 4)
+            .unwrap()
+            .contains("1 issue"));
+        assert!(ahead_warning("141", 6, "139", 4)
+            .unwrap()
+            .contains("2 issues"));
+        assert!(ahead_warning("139", 4, "139", 4).is_none());
+        assert!(ahead_warning("138", 3, "139", 4).is_none());
+    }
+
+    #[test]
+    fn thread_dependencies_wire_matches_python_shape() {
+        let entry = DependencyResponse {
+            id: 11,
+            source_issue_id: Some(101),
+            target_issue_id: Some(201),
+            source_thread_id: Some(11),
+            target_thread_id: Some(12),
+            is_issue_level: true,
+            created_at: "2026-11-08 20:19:24.123456".into(),
+            note: Some("Note visible in list".into()),
+            source_label: Some("Alpha #1".into()),
+            target_label: Some("Beta #1".into()),
+            source_issue_thread_id: Some(11),
+            target_issue_thread_id: Some(12),
+            warning: None,
+        };
+        let value = serde_json::to_value(ThreadDependenciesResponse {
+            blocking: vec![entry.clone()],
+            blocked_by: vec![],
+        })
+        .expect("serializable thread dependencies");
+        assert!(value["blocking"].is_array());
+        assert!(value["blocked_by"].is_array());
+        assert_eq!(value["blocking"][0]["source_label"], "Alpha #1");
+        assert_eq!(value["blocking"][0]["note"], "Note visible in list");
+        assert_eq!(value["blocking"][0]["is_issue_level"], true);
+        assert_eq!(value["blocked_by"].as_array().expect("array").len(), 0);
+    }
+
+    #[test]
+    fn thread_dependencies_sql_preserves_python_parity() {
+        assert!(THREAD_OWNED_SQL.contains("t.user_id = $2"));
+        for sql in [THREAD_BLOCKING_SQL, THREAD_BLOCKED_BY_SQL] {
+            assert!(sql.contains("ORDER BY d.id"), "bounded ordering");
+            assert!(sql.contains("st.user_id = $2"), "source owner scope");
+            assert!(sql.contains("tt.user_id = $2"), "target owner scope");
+            assert!(sql.contains("JOIN issues si"), "source joins");
+            assert!(sql.contains("JOIN threads st"), "source thread join");
+        }
+        assert!(THREAD_BLOCKING_SQL.contains("si.thread_id = $1"));
+        assert!(THREAD_BLOCKED_BY_SQL.contains("ti.thread_id = $1"));
+        assert!(!THREAD_BLOCKING_SQL.contains(';'));
+        assert!(!THREAD_BLOCKED_BY_SQL.contains(';'));
+    }
+
+    #[tokio::test]
+    async fn thread_dependencies_handler_separates_blocking_and_blocked_by() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _db_guard = crate::test_support::reset_for_test(&state).await;
+        let conn = state
+            .pool
+            .get()
+            .await
+            .expect("disposable Postgres connection");
+        conn.batch_execute(
+            "INSERT INTO users (id, username) VALUES (1,'thread-deps-owner');
+             INSERT INTO threads (id,title,issues_remaining,queue_position,status,user_id,created_at)
+             VALUES (21,'Alpha',0,1,'active',1,NOW()),(22,'Beta',0,2,'active',1,NOW());
+             INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
+             VALUES (301,21,'1','unread',NOW(),1),(401,22,'1','unread',NOW(),1);
+             INSERT INTO dependencies (source_issue_id,target_issue_id,origin,classification,note,created_at)
+             VALUES (301,401,'reader','A',NULL,TIMESTAMPTZ '2026-11-10 12:00:00.123000+00');",
+        )
+        .await
+        .expect("thread dependency fixtures");
+        drop(conn);
+        let user = crate::auth::AuthenticatedUser::for_test(1);
+        let alpha = get_thread_dependencies(State(state.clone()), user, axum::extract::Path(21))
+            .await
+            .expect("alpha thread dependencies");
+        assert_eq!(alpha.0.blocking.len(), 1);
+        assert_eq!(alpha.0.blocked_by.len(), 0);
+        assert_eq!(alpha.0.blocking[0].target_label.as_deref(), Some("Beta #1"));
+        let response_json = serde_json::to_value(&alpha.0).expect("serialize dependency response");
+        assert_eq!(
+            response_json["blocking"][0]["created_at"],
+            "2026-11-10T12:00:00.123000Z"
+        );
+        let beta = get_thread_dependencies(State(state.clone()), user, axum::extract::Path(22))
+            .await
+            .expect("beta thread dependencies");
+        assert_eq!(beta.0.blocking.len(), 0);
+        assert_eq!(beta.0.blocked_by.len(), 1);
+        assert_eq!(
+            beta.0.blocked_by[0].source_label.as_deref(),
+            Some("Alpha #1")
+        );
+        let missing = get_thread_dependencies(State(state.clone()), user, axum::extract::Path(999))
+            .await
+            .expect_err("missing thread is 404");
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        assert_eq!(missing.detail(), "Thread 999 not found");
+    }
+
+    #[test]
+    fn thread_dependency_timestamp_without_fraction_matches_python_json() {
+        let created_at = DateTime::parse_from_rfc3339("2026-11-10T12:00:00Z")
+            .expect("timestamp")
+            .with_timezone(&Utc);
+        assert_eq!(
+            format_dependency_created_at(created_at),
+            "2026-11-10T12:00:00Z"
+        );
+    }
 }
-
-#[cfg(test)]
-mod contract_tests;
-
-#[cfg(test)]
-mod tests;
