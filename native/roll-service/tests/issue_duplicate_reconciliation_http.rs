@@ -1270,6 +1270,9 @@ async fn three_alias_pairs_leave_one_rollable_identity_and_full_history() {
 }
 
 /// #3230 review: expired reconciliation undo answers 404 like a missing reconciliation.
+/// The expired-and-undone ordering pin lives in
+/// `issue_duplicate_reconciliation_undo_expiry_http.rs` (this file is at its
+/// file-size ratchet cap).
 #[tokio::test(flavor = "multi_thread")]
 async fn expired_reconciliation_undo_returns_not_found_and_retains_row() {
     let ctx = setup("dupr3230exp").await;
