@@ -56,7 +56,6 @@ function renderRatingView({ currentDie, rating, predictedDie }: { currentDie: nu
           errorMessage: '',
           rateIsPending: false,
           snoozeIsPending: false,
-          dismissIsPending: false,
           onUpdateRating: callbacks.onUpdateRating,
           onSubmitRating: callbacks.onSubmitRating,
           onSnooze: callbacks.onSnooze,

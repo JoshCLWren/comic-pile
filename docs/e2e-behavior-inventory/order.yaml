@@ -1,0 +1,74 @@
+# Canonical E2E behavior inventory: order behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  # ---- Reading-order behavior (P0) ----
+  - id: ORDER-001
+    area: order
+    behavior: "Reading order follows declared dependency graph"
+    priority: P0
+    status: covered
+    specs: ["p0-dependencies-reading-order.spec.ts"]
+
+  - id: LIST-005
+    area: order
+    behavior: "A Reading List whose delete is blocked by Reading Plan authority links to that Plan, where the single authority can be relinked only after acknowledgement and canceling writes nothing"
+    priority: P1
+    status: covered
+    specs: ["issue-6625-authority-relink.spec.ts"]
+
+  - id: LIST-001
+    area: order
+    behavior: "Canonical Reading List deletion stays accessible and owner-scoped, rejects linked-plan deletion without mutation, and preserves global history, reader prerequisites, and overlapping lists"
+    priority: P1
+    status: covered
+    specs: ["custom-cbl-delete-confirm.spec.ts", "custom-cbl-delete-prerequisite-survival.spec.ts"]
+
+  - id: LIST-002
+    area: order
+    behavior: "CBL source adoption commits into a canonical owned Reading List, restores committed choices on reopen, preserves per-series graph decisions, and never writes on cancel"
+    priority: P1
+    status: covered
+    specs: ["cbl-add-update-owned-list.spec.ts"]
+
+  - id: LIST-003
+    area: order
+    behavior: "A committed CBL replacement stays undoable after leaving the Reading List editor and after a full reload, restoring list membership without erasing saved ratings"
+    priority: P1
+    status: covered
+    specs: ["replacement-undo-persistence.spec.ts"]
+
+  - id: LIST-004
+    area: order
+    behavior: "CBL replacement through the v2 preview/commit/undo endpoints replaces only the targeted Reading List (even with a same-named twin), writes nothing on cancel, a stale list version, or a stale CBL source revision, keeps saved manual extras unless explicitly opted out, replays an exact retry without a second write, rejects a concurrent stale writer, preserves a saved overlap choice through replacement so it drives Roll blocking before, during, and after, and Undo after a new post-commit rating leaves read history (ReadingSessions, issue read state) and ratings intact"
+    priority: P1
+    status: covered
+    specs: ["cbl-replace-review.spec.ts", "cbl-replace-review-safety.spec.ts"]
+
+  - id: LIST-006
+    area: order
+    behavior: "Two readers adopt one shared Reading List definition with independent progress and personal skips; author edits reach every adopter, stale and unauthorized edits surface conflict and permission feedback, and removing one adoption leaves the definition and the other reader intact"
+    priority: P1
+    status: covered
+    specs: ["reading-list-discovery.spec.ts"]
+
+  - id: LIST-007
+    area: order
+    behavior: "The Reading Lists index renders owned list progress and first-five authored covers from the bounded list summary, issues zero full-reader requests, sends at most one bounded card batch for the visible page, and opens the full reader only for an explicitly opened list"
+    priority: P1
+    status: covered
+    specs: ["issue-6721-reading-list-index-summary.spec.ts"]
+
+  - id: LIST-008
+    area: order
+    behavior: "The Reading List reader omits list-locally skipped entries from the displayed sequence, active counts and transit map at desktop and narrow widths, shows the skipped-hidden note with a manage link, labels transit ranges with the saved total rather than the visible count, and shows the all-skipped panel (zero rows, no map, no skipped note) when every saved entry is skipped"
+    priority: P1
+    status: covered
+    specs: ["issue-6735-reader-skipped-visibility.spec.ts"]
+
+  - id: RECOVERY-006
+    area: order
+    behavior: "Authored-order numbering conflict is explained and resolved only by a reviewed correction while reader-authored order stays authoritative"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey-remaining.spec.ts"]

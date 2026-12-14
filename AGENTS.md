@@ -16,6 +16,14 @@ calls that no check can make.
   discoveries in the existing issue/PR handoff. A failing `main` check is not a
   new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
+- **Verify the console before trusting it.** The installed `baste` is a build of
+  the Rotisserie checkout at install time, not a live view. Before believing any
+  `baste` error, hang or rejected argument, check the build's provenance
+  (`baste --version`, and the install check in `baste doctor`); a build that
+  cannot say what it came from is stale. Refresh with
+  `git -C <rotisserie> checkout main && git -C <rotisserie> pull --ff-only` and
+  `uv tool install --reinstall --offline <rotisserie>`. A stale build is not
+  factory state. Leave that checkout clean on `main`; run lanes in worktrees.
 - Open PRs ready for review; draft only when the user asks.
 
 ## Read before you start
@@ -75,6 +83,21 @@ derived in memory from `docs/api/route-fragments/*.json` plus the residual
 publish after merge from the release ledger; a publication delay never blocks an
 implementation PR.
 
+## Design for parallel work
+
+Many agents work this repository at once, so a change that every branch must
+edit in one shared file is a merge conflict waiting to happen. Question the
+sharing before you add coordination. Prefer, in order: eliminate the redundant
+copy; derive it from one canonical source; co-locate the declaration with the
+code it describes; distribute it into one file per area in a discoverable
+directory; coordinate (locks, ordering, owners) only when none of these work.
+Success is collisions that never happen, not better ways to resolve them.
+Worked examples:
+[lint exemptions](https://github.com/JoshCLWren/comic-pile/issues/6891), [E2E inventory](https://github.com/JoshCLWren/comic-pile/issues/6892),
+[route debt baselines](https://github.com/JoshCLWren/comic-pile/issues/6893), [threads route fragment](https://github.com/JoshCLWren/comic-pile/issues/6894),
+[route registration](https://github.com/JoshCLWren/comic-pile/issues/6895), [ingress tests](https://github.com/JoshCLWren/comic-pile/issues/6896),
+[frontend query keys and cache effects](https://github.com/JoshCLWren/comic-pile/issues/6897).
+
 ## API version is not implementation language
 
 `v1` / `v2` in a path is a contract version, not a runtime. Before changing an
@@ -129,11 +152,14 @@ cd frontend && pnpm exec playwright test <spec> --project=chromium
 Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium
 is the required target; Firefox/WebKit are optional diagnostics. The regression
 lane is governed by the `e2e-chromium-regression` skill and
-`docs/e2e-behavior-inventory.yaml`.
+`docs/e2e-behavior-inventory/` (one fragment per area).
 
 DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
 production or a shared database. Migrations are append-only files under
-`native/migrate/migrations/`.
+`native/migrate/migrations/`: name new ones `U<unix-seconds>__slug.sql`
+(`date +%s`; unique per migration, never pre-allocate the next sequential
+number — see `native/migrate/README.md`). A migration that depends on an
+unlanded migration must carry a later number than its dependency.
 
 ## Git and factory
 
@@ -146,9 +172,9 @@ routine label corrections.
 
 Vercel routes every `/api` request to the one Rust function
 (`api/native_api.rs`) via the static catch-all in `vercel.json`; API version
-is not implementation language. The per-operation catalogue (211 v2 + 8
-retained v1 operations at #6752) is derived in memory by
-`scripts/route_inventory.mjs` from `docs/api/route-fragments/*.json` plus
+is not implementation language. The per-operation catalogue is derived in
+memory by `scripts/route_inventory.mjs` (`deriveInventory`) from
+`docs/api/route-fragments/*.json` plus
 `docs/api/route-catalogue-baseline.json`, and the live census
 (`scripts/generate_live_route_census.mjs --check`) derives owners/consumers
 from the real router. There is no generated inventory to refresh.

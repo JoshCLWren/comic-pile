@@ -27,7 +27,6 @@ const FAMILY_PREFIXES = [
   ['issue_handler', 'issues-and-ratings', 'transactional-mutation'],
   ['roll_', 'roll-and-reading-list-engine', 'roll-transaction'],
   ['dice_', 'roll-and-reading-list-engine', 'roll-transaction'],
-  ['dismiss_pending', 'roll-and-reading-list-engine', 'roll-transaction'],
   ['bootstrap', 'roll-and-reading-list-engine', 'roll-transaction'],
   ['demo', 'roll-and-reading-list-engine', 'roll-transaction'],
   ['session_', 'reading-sessions-history-and-undo', 'session-transaction'],

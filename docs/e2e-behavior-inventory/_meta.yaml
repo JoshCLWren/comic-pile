@@ -1,0 +1,50 @@
+# Canonical E2E behavior inventory for ComicPile
+#
+# Epic:       #1476 — Rebuild ComicPile E2E from a canonical behavior inventory
+# Child work: #1479 — inventory canonical user behaviors with stable scenario IDs
+#             #1483 — scheduled/manual Chromium regression runs selected from this inventory
+#             #6892 — split into one fragment per area so parallel work does not collide
+#
+# This directory is the single, authoritative inventory of what ComicPile's
+# browser E2E suite must protect. Each `<area>.yaml` holds the behaviors of one
+# area, and its entries must use that area; scripts/e2e_regression_select.py
+# assembles every fragment and rejects a scenario ID used twice anywhere. Add a
+# behavior to the fragment for its area, and a new area as a new fragment.
+# It is the source of truth for coverage work; the retired Playwright suite
+# and closed bug history were consulted only as supporting evidence, not
+# copied as the new specification.
+#
+# Ownership rule (from #1479): the stable scenario ID is the permanent identity
+# for E2E coverage. Future implementation work must cite the inventory IDs it
+# owns so two factories do not independently create coverage for the same
+# behavior.
+#
+# Field contract per behavior:
+#   id       — stable scenario ID (e.g. ROLL-001)
+#   area     — product area (auth, queue, roll, rate, snooze, thread, dep,
+#              order, mobile, regression, security, feature)
+#   behavior — user-visible behavior / invariant at the user-contract level
+#   priority — P0 | P1 | P2
+#   status   — uncovered | covered | blocked
+#   specs    — required when status is `covered`: the Playwright spec files
+#              (basenames under frontend/src/test/) that own this scenario ID.
+#              The scheduled regression selector (scripts/e2e_regression_select.py)
+#              executes exactly these files, so a covered entry with a missing
+#              spec file fails selection instead of silently losing coverage.
+#   mobile   — optional note when behavior materially differs on mobile
+#   evidence — optional supporting references (legacy tests / bug history)
+
+meta:
+  version: 2
+  generated_for: "current product behavior (after #1478 legacy suite removal)"
+  source_of_truth: "current routes, UI, APIs, user workflows, business invariants"
+  coverage_selection: "scripts/e2e_regression_select.py maps priority scopes (p0, p1-p2, all) to the spec files listed in these fragments"
+  priority_definitions:
+    P0: "Core user journey that must never regress; protects startup and primary flows."
+    P1: "Important historical regression or secondary flow that should be covered."
+    P2: "Useful but non-critical surface; covered opportunistically."
+  status_definitions:
+    uncovered: "No fresh Chromium coverage exists yet for this behavior."
+    covered: "A deterministic fresh Chromium spec owns this scenario ID."
+    blocked: "Cannot be covered until a prerequisite (infra/feature) lands."
+
