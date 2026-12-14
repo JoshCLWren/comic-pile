@@ -13612,6 +13612,7 @@
             "type": "boolean"
           },
           "issue_number": {
+            "description": "Always present on the wire; `null` when the item has no issue number.",
             "type": [
               "string",
               "null"
@@ -13633,6 +13634,7 @@
           "thread_id",
           "thread_title",
           "position",
+          "issue_number",
           "is_read"
         ],
         "type": "object"
@@ -13753,6 +13755,7 @@
             "type": "integer"
           },
           "description": {
+            "description": "Always present on the wire; `null` when the order has no description.",
             "type": [
               "string",
               "null"
@@ -13779,6 +13782,7 @@
         "required": [
           "id",
           "name",
+          "description",
           "total_items",
           "completed_items",
           "items"
@@ -29361,15 +29365,43 @@
             "description": "Related threads connected through dependencies"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
-            "description": "Request validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread id is not an integer"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -29378,6 +29410,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Serve `GET /api/v2/threads/{thread_id}/connections` (#5977).",
         "tags": [
           "dependencies"
         ],
@@ -30035,12 +30068,33 @@
             "description": "Owned reading orders containing the thread"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "422": {
-            "description": "Request validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread id is not an integer"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -30049,6 +30103,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Serve `GET /api/v2/threads/{thread_id}/readingOrders`.",
         "tags": [
           "reading-orders"
         ],
@@ -30057,6 +30112,7 @@
     },
     "/api/v2/threads/{thread_id}:reactivate": {
       "post": {
+        "description": "Serves `POST /api/v2/threads/{thread_id}:{action}` and dispatches on the\nsuffix; `:reactivate` is the only action. Unknown actions (and a bare\n`POST /api/v2/threads/{id}`) are a JSON 404, exactly like any other\nunrouted path.",
         "operationId": "reactivate_thread_v2",
         "parameters": [
           {
@@ -30092,15 +30148,62 @@
             "description": "Completed thread reactivated with the requested unread issues"
           },
           "400": {
-            "description": "Thread is not completed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread is not completed, or the path is malformed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
           },
           "404": {
-            "description": "Thread not found for this reader"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread not found for this reader, or an unknown custom method"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reactivate a completed thread with new unread issues.",
         "tags": [
           "threads"
         ],
