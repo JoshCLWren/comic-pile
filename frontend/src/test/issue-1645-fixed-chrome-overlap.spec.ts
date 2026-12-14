@@ -214,12 +214,12 @@ test.describe('Fixed chrome overlap (#1645)', () => {
 
     const header = page.locator('[data-authenticated-shell] > main header')
     await expect(header).toBeVisible()
-    // The retired "Ladder" tooltip is now the "Die" glossary link beside the
-    // die-size group; both are live header chrome at tablet width.
-    const ladder = header.getByRole('link', { name: 'Die' })
+    // #6937: one compact die-size trigger is the live header chrome at
+    // tablet width — no seven-button group and no standalone die label.
+    const dieTrigger = header.getByTestId('roll-die-size-trigger')
     const pickManually = header.getByRole('button', { name: 'Pick manually' })
-    await expect(ladder).toBeVisible()
-    await expect(header.getByRole('group', { name: 'Die sizes' })).toBeVisible()
+    await expect(dieTrigger).toBeVisible()
+    await expect(header.getByRole('group', { name: 'Die sizes' })).toHaveCount(0)
     await expect(pickManually).toBeVisible()
     await expect(header.locator('#die-selector')).toBeVisible()
 
