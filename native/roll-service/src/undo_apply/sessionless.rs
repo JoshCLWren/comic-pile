@@ -222,12 +222,8 @@ pub async fn undo_snapshot(
                         .collect()
                 })
                 .unwrap_or_default();
-            clear_corrected_event_issue_references(
-                &tx,
-                snapshot_event_id,
-                &counter_thread_ids,
-            )
-            .await?;
+            clear_corrected_event_issue_references(&tx, snapshot_event_id, &counter_thread_ids)
+                .await?;
 
             record_undo_event(
                 &tx,
@@ -359,7 +355,10 @@ mod tests {
             .await
             .expect("restored issue")
             .get(0);
-        assert_eq!(restored, "unread", "the captured issue preimage is restored");
+        assert_eq!(
+            restored, "unread",
+            "the captured issue preimage is restored"
+        );
         let undo_event: (Option<i32>, i32) = connection
             .query_one(
                 "SELECT session_id, thread_id FROM events WHERE type = 'undo' AND user_id = 9201",
