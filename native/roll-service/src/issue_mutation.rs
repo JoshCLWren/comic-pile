@@ -341,7 +341,9 @@ pub(crate) async fn reseat_positions(
 /// existing `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`
 /// deletes the created issues and restores the captured pre-edit issue positions
 /// and thread counters (#4026/#4027 reused by Edit Series). No separate
-/// importer or new HTTP resource is introduced.
+/// importer or new HTTP resource is introduced. The delta is keyed by its
+/// owner and expires after 90 days (#3230); the session row is consulted only
+/// for the legacy response routing fields until #5886 deletes that route.
 async fn insert_edit_undo_snapshot(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -401,12 +403,13 @@ async fn insert_edit_undo_snapshot(
     let snapshot = tx
         .query_one(
             "INSERT INTO snapshots
-                (session_id, event_id, thread_states, session_state, created_at,
+                (user_id, event_id, thread_states, session_state, created_at, expires_at,
                  description, snapshot_kind, schema_version)
              VALUES ($1, NULL, $2::text::json, '{}'::text::json, NOW(),
+                     NOW() + interval '90 days',
                      'Before Edit Series add', 'delta', 2)
              RETURNING id",
-            &[&session_id, &states],
+            &[&user_id, &states],
         )
         .await
         .map_err(db::query_error)?;

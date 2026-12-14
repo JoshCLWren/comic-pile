@@ -1403,7 +1403,8 @@ pub async fn undo_reconciliation(
     let row = tx
         .query_opt(
             r#"
-            SELECT id, canonical_issue_id, duplicate_issue_ids, undone_at, details, undo_snapshot
+            SELECT id, canonical_issue_id, duplicate_issue_ids, undone_at, details, undo_snapshot,
+                   (expires_at IS NULL OR expires_at > NOW()) AS undo_live
             FROM issue_duplicate_reconciliations
             WHERE id = $1 AND user_id = $2
             FOR UPDATE
@@ -1422,6 +1423,14 @@ pub async fn undo_reconciliation(
             undone: true,
             warnings: vec!["Reconciliation was already undone.".to_string()],
         }));
+    }
+
+    // #3230: reconciliation undo evidence is temporary (90 days, V25). An
+    // expired reconciliation stays applied and recorded; it just cannot be
+    // reversed any more.
+    let undo_live: bool = row.get(6);
+    if !undo_live {
+        return Err(conflict("Reconciliation undo evidence has expired"));
     }
 
     let canonical_issue_id: i32 = row.get(1);

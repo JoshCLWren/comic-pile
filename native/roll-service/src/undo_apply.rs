@@ -7,8 +7,12 @@
 //! Wire parity with Python `undo_to_snapshot` (`app/api/undo.py`):
 //!
 //! * Ownership: session and snapshot must belong to the authenticated user (404 if not found or foreign).
-//! * Applies a snapshot to restore session state (full or delta snapshot).
-//! * Delta snapshots can only be applied if they are the latest (409 Conflict otherwise).
+//! * #3230: only per-action delta evidence may be applied. Session-start/full
+//!   snapshots are retired restore-to-start points and answer as missing
+//!   snapshots without mutating anything; delta evidence is keyed by its
+//!   owner and rating event and expires 90 days after creation. The session
+//!   path segment remains only for wire compatibility until #5886 deletes
+//!   this route and its clients.
 //! * Returns full SessionResponse with restored state.
 //! * Deadlock retry handling (3 attempts with exponential backoff).
 //! * Delta snapshots are deleted after successful application.
@@ -128,9 +132,9 @@ pub struct SessionIntentState {
 }
 
 const SESSION_OWNERSHIP_SQL: &str = "SELECT id, to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), to_char(ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), start_die, manual_die, user_id, pending_thread_id, timezone, reading_bandwidth, reading_intent, reading_mode_source, reading_mode_suggested, predicted_bandwidth, active_bandwidth, bandwidth_confidence, bandwidth_source, bandwidth_version, predicted_intent, active_intent, intent_confidence, intent_source, intent_version, snoozed_thread_ids, pending_issue_id, to_char(pending_thread_updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), skipped_thread_ids FROM sessions WHERE id = $1 AND user_id = $2";
-const SNAPSHOT_SQL: &str = "SELECT id, event_id, thread_states, session_state, snapshot_kind FROM snapshots WHERE id = $1 AND session_id = $2";
-const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE session_id = $1 AND (thread_states->>'_version')::int = 2 ORDER BY created_at DESC, id DESC LIMIT 1";
-const SNAPSHOT_COUNT_SQL: &str = "SELECT count(*)::int FROM snapshots WHERE session_id = $1";
+const SNAPSHOT_SQL: &str = "SELECT id, event_id, thread_states, session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND (expires_at IS NULL OR expires_at > NOW())";
+const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > NOW()) AND (thread_states->>'_version')::int = 2 ORDER BY created_at DESC, id DESC LIMIT 1";
+const SNAPSHOT_COUNT_SQL: &str = "SELECT count(*)::int FROM snapshots WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > NOW()) AND (thread_states->>'_version')::int = 2";
 const LADDER_SQL: &str = "SELECT die_after FROM events WHERE session_id = $1 AND type IN ('rate','snooze','undo') AND die_after IS NOT NULL ORDER BY timestamp ASC, id ASC";
 const CURRENT_DIE_SQL: &str = "SELECT die_after, context::text FROM events WHERE session_id = $1 AND type IN ('rate','snooze','undo') AND die_after IS NOT NULL ORDER BY timestamp DESC, id DESC LIMIT 1";
 const LATEST_ACTION_SQL: &str = "SELECT type, selected_thread_id, result FROM events WHERE session_id = $1 AND type IN ('roll','rate','snooze','rolled_but_skipped') ORDER BY timestamp DESC, id DESC LIMIT 1";
@@ -267,136 +271,6 @@ fn is_delta_snapshot(thread_states: &Option<Value>) -> bool {
         .and_then(|v| v.as_i64())
         .map(|v| v == SNAPSHOT_VERSION as i64)
         .unwrap_or(false)
-}
-
-/// Apply a full (session-start or legacy) snapshot.
-async fn apply_full_snapshot(
-    tx: &tokio_postgres::Transaction<'_>,
-    session: &mut SessionState,
-    snapshot_thread_states: &Value,
-    snapshot_session_state: &Option<Value>,
-    user_id: i32,
-) -> Result<(), ApiError> {
-    let current_threads = tx
-        .query("SELECT id FROM threads WHERE user_id = $1", &[&user_id])
-        .await
-        .map_err(db::query_error)?;
-    let current_thread_ids: std::collections::HashSet<i32> = current_threads
-        .iter()
-        .map(|row| {
-            row.try_get(0).map_err(|e| {
-                tracing::debug!(
-                    error_kind = crate::error_kind(&e),
-                    "preserved underlying error before mapping"
-                );
-                internal()
-            })
-        })
-        .collect::<Result<_, ApiError>>()?;
-
-    let snapshot_thread_ids: std::collections::HashSet<i32> = snapshot_thread_states
-        .as_object()
-        .map(|obj| obj.keys().filter_map(|k| k.parse::<i32>().ok()).collect())
-        .unwrap_or_default();
-
-    let threads_to_delete = current_thread_ids
-        .difference(&snapshot_thread_ids)
-        .copied()
-        .collect::<Vec<_>>();
-
-    if !threads_to_delete.is_empty() {
-        // Clear pending thread references
-        tx
-            .execute(
-                "UPDATE sessions SET pending_thread_id = NULL, pending_issue_id = NULL, pending_thread_updated_at = NULL WHERE id = $1 AND user_id = $2",
-                &[&session.id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-
-        // Keep the in-memory projection in step with that write. Session-start
-        // snapshots omit the pending fields, so `apply_session_state` cannot
-        // clear them; without this the restored session is persisted with the
-        // id of a thread this restore just deleted, and the FK rolls the whole
-        // restore back (a pending thread added after the snapshot).
-        session.pending_thread_id = None;
-        session.pending_issue_id = None;
-        session.pending_thread_updated_at = None;
-
-        // Clear event references
-        tx.execute(
-            "UPDATE events SET thread_id = NULL WHERE session_id = $1 AND thread_id = ANY($2)",
-            &[&session.id, &threads_to_delete],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-        // Delete threads
-        tx.execute(
-            "DELETE FROM threads WHERE id = ANY($1) AND user_id = $2",
-            &[&threads_to_delete, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
-
-    // Restore threads from snapshot
-    let restore_thread_ids: Vec<i32> = snapshot_thread_states
-        .as_object()
-        .map(|obj| {
-            obj.keys()
-                .filter_map(|k| {
-                    let tid = k.parse::<i32>().ok()?;
-                    if !k.starts_with('_') {
-                        Some(tid)
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
-    if !restore_thread_ids.is_empty() {
-        let threads_rows = tx
-            .query(
-                "SELECT id, title, issues_remaining, total_issues, reading_progress, next_unread_issue_id, user_id FROM threads WHERE id = ANY($1)",
-                &[&restore_thread_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let mut threads_by_id: HashMap<i32, tokio_postgres::Row> = HashMap::new();
-        for row in threads_rows {
-            let tid: i32 = row.try_get(0).map_err(|e| {
-                tracing::debug!(
-                    error_kind = crate::error_kind(&e),
-                    "preserved underlying error before mapping"
-                );
-                internal()
-            })?;
-            threads_by_id.insert(tid, row);
-        }
-
-        for (thread_id_str, state_val) in snapshot_thread_states
-            .as_object()
-            .unwrap_or(&serde_json::Map::new())
-        {
-            if thread_id_str.starts_with('_') {
-                continue;
-            }
-            let tid: i32 = thread_id_str.parse().map_err(|_| internal())?;
-            let thread = threads_by_id.get(&tid).cloned();
-
-            restore_thread_from_state(tx, tid, state_val, user_id, thread).await?;
-        }
-    }
-
-    // Restore session state
-    if let Some(sess_state) = snapshot_session_state {
-        apply_session_state(session, sess_state);
-    }
-
-    Ok(())
 }
 
 /// Apply a snapshot's `session_state` to the in-memory session projection.
@@ -1301,7 +1175,7 @@ pub async fn undo_to_snapshot(
 
             // Get snapshot
             let snapshot_row = tx
-                .query_opt(SNAPSHOT_SQL, &[&snapshot_id, &session_id])
+                .query_opt(SNAPSHOT_SQL, &[&snapshot_id, &user.id()])
                 .await
                 .map_err(db::tx_error)?
                 .ok_or_else(snapshot_not_found)?;
@@ -1316,40 +1190,32 @@ pub async fn undo_to_snapshot(
             })?;
             let snapshot_session_state: Option<Value> = snapshot_row.try_get(3).ok();
 
-            // Check if delta snapshot and validate it's the latest
+            // #3230: session-start/full snapshots are retired. Only a live
+            // per-action delta may be applied, and only as the owner's latest
+            // delta; anything else is indistinguishable from a missing
+            // snapshot and mutates nothing.
             let is_delta = is_delta_snapshot(&Some(snapshot_thread_states.clone()));
-            if is_delta {
-                let latest_delta_row = tx
-                    .query_opt(LATEST_DELTA_SQL, &[&session_id])
-                    .await
-                    .map_err(db::tx_error)?;
-                let latest_delta_id: Option<i32> =
-                    latest_delta_row.and_then(|row| row.try_get(0).ok().flatten());
-                if latest_delta_id != Some(snapshot_id) {
-                    return Err(conflict_only_latest());
-                }
+            if !is_delta {
+                return Err(snapshot_not_found());
+            }
+            let latest_delta_row = tx
+                .query_opt(LATEST_DELTA_SQL, &[&user.id()])
+                .await
+                .map_err(db::tx_error)?;
+            let latest_delta_id: Option<i32> =
+                latest_delta_row.and_then(|row| row.try_get(0).ok().flatten());
+            if latest_delta_id != Some(snapshot_id) {
+                return Err(conflict_only_latest());
             }
 
-            // Apply snapshot
-            if is_delta {
-                apply_delta_snapshot(
-                    &tx,
-                    &mut session,
-                    &snapshot_thread_states,
-                    &snapshot_session_state,
-                    user.id(),
-                )
-                .await?;
-            } else {
-                apply_full_snapshot(
-                    &tx,
-                    &mut session,
-                    &snapshot_thread_states,
-                    &snapshot_session_state,
-                    user.id(),
-                )
-                .await?;
-            }
+            apply_delta_snapshot(
+                &tx,
+                &mut session,
+                &snapshot_thread_states,
+                &snapshot_session_state,
+                user.id(),
+            )
+            .await?;
 
             // Handle counter-only snapshots - clear event issue references
             let counter_thread_ids: Vec<i32> = snapshot_thread_states
@@ -1422,7 +1288,7 @@ pub async fn undo_to_snapshot(
 
                 // Snapshot count
                 let snapshot_count: i32 = connection
-                    .query_one(SNAPSHOT_COUNT_SQL, &[&session_id])
+                    .query_one(SNAPSHOT_COUNT_SQL, &[&user.id()])
                     .await
                     .map_err(db::query_error)?
                     .try_get(0)
@@ -1953,7 +1819,7 @@ mod tests {
                 "INSERT INTO users (id, username) VALUES (9101, 'undo-json-test');
                  INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked) VALUES (9201, 9101, 'Snoozed Comic', 3, NULL, NULL, 1, 'active', false);
                  INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, pending_thread_id, reading_mode_suggested, snoozed_thread_ids) VALUES (9301, 9101, NOW(), NULL, 6, NULL, NULL, false, '[9201]'::json);
-                 INSERT INTO snapshots (id, session_id, thread_states, session_state, created_at, description) VALUES (9401, 9301, '{}'::json, '{}'::json, NOW(), 'Pre-undo');",
+                 INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, description) VALUES (9401, 9301, 9101, '{\"_version\": 2}'::json, '{}'::json, NOW(), 'Pre-undo');",
             )
             .await
             .expect("seed canonical JSON-snooze undo fixture");
@@ -1999,8 +1865,8 @@ mod tests {
                  VALUES (9301, 9101, NOW(), NULL, 12, NULL, NULL, false, '[]'::json);
                  INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
                  VALUES (9601, 9101, 9301, 'rate', NOW(), 9201, 9501, '1', 3.0, 12, 20);
-                 INSERT INTO snapshots (id, session_id, event_id, thread_states, session_state, created_at, description, snapshot_kind, schema_version)
-                 VALUES (9401, 9301, 9601,
+                 INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, description, snapshot_kind, schema_version)
+                 VALUES (9401, 9301, 9101, 9601,
                    '{\"_version\": 2, \"9201\": {\"uses_issue_tracking\": true, \"issue_changes\": [{\"id\": 9501, \"number\": \"1\", \"status\": \"unread\", \"read_at\": null, \"position\": 1, \"catalog_issue_id\": null}], \"issues_remaining\": 2, \"total_issues\": 2, \"next_unread_issue_id\": 9501, \"reading_progress\": \"in_progress\"}}'::json,
                    '{\"start_die\": 12, \"manual_die\": null, \"current_die\": 12, \"pending_thread_id\": 9201, \"pending_issue_id\": 9501, \"pending_thread_updated_at\": null, \"ended_at\": null, \"snoozed_thread_ids\": [], \"skipped_thread_ids\": []}'::json,
                    NOW(), 'After rating', 'delta', 2);
@@ -2157,12 +2023,49 @@ mod tests {
         );
     }
 
-    /// Greptile #4617381402: a full (session-start) restore must not erase a
-    /// live catalog link when the snapshot omits `catalog_issue_id`, while an
-    /// explicit null in the snapshot must still clear it (Python
-    /// `update_issue_from_state`, issue #3226).
+    /// #3230: per-action delta evidence expires 90 days after creation,
+    /// retroactive. An expired delta answers as a missing snapshot, mutates
+    /// nothing, and its row stays stored (non-destructive expiration).
     #[tokio::test]
-    async fn full_restore_preserves_catalog_links_when_snapshot_omits_the_key() {
+    async fn expired_delta_restore_is_rejected_without_mutating_state() {
+        let (state, user, _guard) = rating_undo_fixture().await;
+        let connection = db::checkout(&state).await.expect("fixture connection");
+        connection
+            .execute(
+                "UPDATE snapshots SET expires_at = NOW() - interval '1 day' WHERE id = 9401",
+                &[],
+            )
+            .await
+            .expect("expire the delta evidence");
+        drop(connection);
+
+        let error = undo_to_snapshot(Path((9301, 9401)), user, State(state.clone()))
+            .await
+            .expect_err("expired undo evidence must not apply");
+        assert_eq!(error.status(), StatusCode::NOT_FOUND);
+        assert_eq!(error.detail(), "Snapshot not found");
+
+        let connection = db::checkout(&state).await.expect("post-undo connection");
+        let status: String = connection
+            .query_one("SELECT status FROM issues WHERE id = 9501", &[])
+            .await
+            .expect("issue row")
+            .get(0);
+        assert_eq!(status, "read", "an expired delta reverts nothing");
+        let stored: i64 = connection
+            .query_one("SELECT count(*) FROM snapshots WHERE id = 9401", &[])
+            .await
+            .expect("snapshot count")
+            .get(0);
+        assert_eq!(stored, 1, "expiration is non-destructive: the row remains");
+    }
+
+    /// #3230: a full (session-start) snapshot is a retired restore-to-start
+    /// point. Applying it must fail as a missing snapshot and mutate nothing:
+    /// live catalog links (including one the payload would have cleared) and
+    /// the stored snapshot row itself survive untouched.
+    #[tokio::test]
+    async fn full_session_start_restore_is_rejected_without_mutating_catalog_links() {
         let state = test_support::test_state(2)
             .await
             .expect("RUST_ROLL_TEST_DATABASE_URL is required");
@@ -2183,8 +2086,8 @@ mod tests {
                         (9502, 9201, '2', 'unread', NULL, NOW(), 2, 9622);
                  INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
                  VALUES (9301, 9101, NOW(), NULL, 12, NULL, false, '[]'::json);
-                 INSERT INTO snapshots (id, session_id, thread_states, session_state, created_at, description)
-                 VALUES (9401, 9301,
+                 INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, description)
+                 VALUES (9401, 9301, 9101,
                    '{\"9201\": {\"uses_issue_tracking\": true, \"issue_states\": [{\"id\": 9501, \"number\": \"1\", \"status\": \"read\", \"position\": 1}, {\"id\": 9502, \"number\": \"2\", \"status\": \"unread\", \"position\": 2, \"catalog_issue_id\": null}]}}'::json,
                    '{\"start_die\": 12, \"manual_die\": null}'::json,
                    NOW(), 'Session start');"
@@ -2193,13 +2096,15 @@ mod tests {
             .expect("seed catalog-link restore fixture");
         drop(connection);
 
-        let Json(_) = undo_to_snapshot(
+        let error = undo_to_snapshot(
             Path((9301, 9401)),
             AuthenticatedUser::for_test(9101),
             State(state.clone()),
         )
         .await
-        .expect("full snapshot applies");
+        .expect_err("a session-start snapshot is not a restore point (#3230)");
+        assert_eq!(error.status(), StatusCode::NOT_FOUND);
+        assert_eq!(error.detail(), "Snapshot not found");
 
         let connection = db::checkout(&state).await.expect("post-undo connection");
         let kept: Option<i64> = connection
@@ -2210,25 +2115,34 @@ mod tests {
         assert_eq!(
             kept,
             Some(9611),
-            "an absent snapshot key must preserve the live catalog link"
+            "a rejected restore must preserve the live catalog link"
         );
-        let cleared: Option<i64> = connection
+        let other: Option<i64> = connection
             .query_one("SELECT catalog_issue_id FROM issues WHERE id = 9502", &[])
             .await
             .expect("issue 9502 row")
             .get(0);
         assert_eq!(
-            cleared, None,
-            "an explicit snapshot null must clear the catalog link"
+            other,
+            Some(9622),
+            "a rejected restore must not clear the other catalog link either"
+        );
+        let stored: i64 = connection
+            .query_one("SELECT count(*) FROM snapshots WHERE id = 9401", &[])
+            .await
+            .expect("snapshot count")
+            .get(0);
+        assert_eq!(
+            stored, 1,
+            "rejection is non-destructive: the row stays inert"
         );
     }
 
-    /// Greptile #4617381412: a session-start restore whose pending thread was
-    /// added after the snapshot deletes that thread but must also clear the
-    /// in-memory pending fields, otherwise whole-session persistence writes the
-    /// deleted id back and the FK rolls the restore back.
+    /// #3230: a session-start restore is retired, so a thread added after the
+    /// snapshot (and the pending pointer to it) must survive untouched instead
+    /// of being deleted by a restore-to-start replay.
     #[tokio::test]
-    async fn full_restore_clears_pending_refs_for_thread_added_after_snapshot() {
+    async fn full_session_start_restore_is_rejected_and_keeps_later_thread_pending() {
         let state = test_support::test_state(2)
             .await
             .expect("RUST_ROLL_TEST_DATABASE_URL is required");
@@ -2242,8 +2156,8 @@ mod tests {
                         (9299, 9101, 'Added Later', 1, 1, 2, 'active', false);
                  INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, pending_thread_id, reading_mode_suggested, snoozed_thread_ids)
                  VALUES (9301, 9101, NOW(), NULL, 12, NULL, 9299, false, '[]'::json);
-                 INSERT INTO snapshots (id, session_id, thread_states, session_state, created_at, description)
-                 VALUES (9401, 9301,
+                 INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, description)
+                 VALUES (9401, 9301, 9101,
                    '{\"9201\": {\"uses_issue_tracking\": false, \"issues_remaining\": 3}}'::json,
                    '{\"start_die\": 12, \"manual_die\": null}'::json,
                    NOW(), 'Session start');"
@@ -2252,13 +2166,15 @@ mod tests {
             .expect("seed pending-thread restore fixture");
         drop(connection);
 
-        let Json(_) = undo_to_snapshot(
+        let error = undo_to_snapshot(
             Path((9301, 9401)),
             AuthenticatedUser::for_test(9101),
             State(state.clone()),
         )
         .await
-        .expect("full restore succeeds despite the pending thread being deleted");
+        .expect_err("a session-start snapshot is not a restore point (#3230)");
+        assert_eq!(error.status(), StatusCode::NOT_FOUND);
+        assert_eq!(error.detail(), "Snapshot not found");
 
         let connection = db::checkout(&state).await.expect("post-undo connection");
         let late_thread: i64 = connection
@@ -2266,7 +2182,10 @@ mod tests {
             .await
             .expect("thread count")
             .get(0);
-        assert_eq!(late_thread, 0, "the post-snapshot thread is deleted");
+        assert_eq!(
+            late_thread, 1,
+            "the post-snapshot thread survives a rejected restore"
+        );
         let pending_thread: Option<i32> = connection
             .query_one(
                 "SELECT pending_thread_id FROM sessions WHERE id = 9301",
@@ -2276,8 +2195,9 @@ mod tests {
             .expect("session row")
             .get(0);
         assert_eq!(
-            pending_thread, None,
-            "the deleted thread id must not be persisted as pending"
+            pending_thread,
+            Some(9299),
+            "the pending pointer is untouched by a rejected restore"
         );
     }
 
@@ -2299,8 +2219,8 @@ mod tests {
                  VALUES (9201, 9101, 'Offer Target', 3, 3, 1, 'active', false);
                  INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, pending_thread_id, reading_mode_suggested, snoozed_thread_ids)
                  VALUES (9301, 9101, NOW(), NULL, 12, NULL, NULL, false, '[]'::json);
-                 INSERT INTO snapshots (id, session_id, thread_states, session_state, created_at, description)
-                 VALUES (9401, 9301,
+                 INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, description)
+                 VALUES (9401, 9301, 9101,
                    '{\"9201\": {\"uses_issue_tracking\": false, \"issues_remaining\": 3}}'::json,
                    '{\"start_die\": 12, \"manual_die\": null}'::json,
                    NOW(), 'Session start');"
@@ -2352,10 +2272,13 @@ mod tests {
             .batch_execute("COMMIT")
             .await
             .expect("holder commit releases the lock");
-        let Json(_) = undo
+        // The seeded snapshot is a retired session-start row (#3230): once the
+        // lock is released undo reads it, rejects it, and changes nothing.
+        let error = undo
             .await
             .expect("undo task joined")
-            .expect("undo completes after lock release");
+            .expect_err("a session-start snapshot is not a restore point (#3230)");
+        assert_eq!(error.status(), StatusCode::NOT_FOUND);
 
         assert!(
             still_blocked,

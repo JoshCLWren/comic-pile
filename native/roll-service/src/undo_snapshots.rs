@@ -46,15 +46,24 @@ pub struct UndoSnapshotsResponse {
 /// One bounded statement: verify session ownership and project its snapshots
 /// without a second, unscoped lookup. The `[]` fallback preserves the Python
 /// wire contract for an owned session with no restore points.
+///
+/// #3230: only live per-action undo evidence is listed. Rows are keyed by
+/// owner (and, for ratings, by event); expired evidence and retired
+/// session-start/full snapshots (already expired by V25) stay stored but are
+/// never offered as restore points. `session_id` in each item falls back to
+/// the path session for rows written after writers stopped stamping it.
 const OWNED_SNAPSHOTS_SQL: &str = "SELECT COALESCE((
      SELECT json_agg(json_build_object(
          'id', s.id,
-         'session_id', s.session_id,
+         'session_id', COALESCE(s.session_id, rs.id),
          'created_at', to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
          'description', s.description,
          'event_id', s.event_id
      ) ORDER BY s.created_at DESC, s.id DESC)
-     FROM snapshots s WHERE s.session_id = rs.id
+     FROM snapshots s
+     WHERE s.user_id = rs.user_id
+       AND (s.expires_at IS NULL OR s.expires_at > NOW())
+       AND (s.thread_states ->> '_version') = '2'
  ), '[]'::json)::text
  FROM sessions rs
  WHERE rs.id = $1 AND rs.user_id = $2";
@@ -182,7 +191,7 @@ mod tests {
             .batch_execute(
                 "INSERT INTO users (id, username) VALUES (9101, 'undo-snapshots-test'), (9102, 'undo-snapshots-other');
                  INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die) VALUES (9301, 9101, NOW(), NULL, 6, NULL), (9302, 9102, NOW(), NULL, 6, NULL);
-                 INSERT INTO snapshots (session_id, created_at, description, event_id, thread_states) VALUES (9301, NOW(), 'Session start', NULL, '{}'::json), (9301, NOW() + interval '1 minute', 'Before rating', NULL, '{}'::json), (9302, NOW(), 'Other session', NULL, '{}'::json);",
+                 INSERT INTO snapshots (session_id, user_id, created_at, expires_at, description, event_id, thread_states) VALUES (9301, 9101, NOW(), NOW(), 'Session start', NULL, '{}'::json), (NULL, 9101, NOW() + interval '1 minute', NOW() + interval '90 days', 'Before rating', NULL, '{\"_version\": 2}'::json), (NULL, 9101, NOW() - interval '91 days', NOW() - interval '1 day', 'Expired rating', NULL, '{\"_version\": 2}'::json), (9302, 9102, NOW(), NOW() + interval '90 days', 'Other session', NULL, '{\"_version\": 2}'::json);",
             )
             .await
             .expect("seed undo snapshots fixture");
@@ -197,36 +206,38 @@ mod tests {
             .await
             .expect("list snapshots");
         assert_eq!(response.session_id, 9301);
-        assert_eq!(response.snapshots.len(), 2);
-        // Should be in reverse chronological order
-        assert!(response.snapshots[0].created_at >= response.snapshots[1].created_at);
+        // #3230: only live per-action delta evidence is a restore point. The
+        // retired session-start row and the expired delta stay stored but are
+        // not listed, and another user's delta never appears.
+        assert_eq!(response.snapshots.len(), 1);
         assert_eq!(
             response.snapshots[0].description,
             Some("Before rating".to_string())
         );
-        assert_eq!(
-            response.snapshots[1].description,
-            Some("Session start".to_string())
-        );
+        assert_eq!(response.snapshots[0].session_id, 9301);
     }
 
     #[tokio::test]
     async fn list_undo_snapshots_emits_empty_array_for_owned_session_without_snapshots() {
-        let (state, user, _guard) = database_fixture().await;
+        let (state, _user, _guard) = database_fixture().await;
         let connection = db::checkout(&state).await.expect("fixture connection");
         connection
-            .execute(
-                "INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die)
-                 VALUES (9303, 9101, NOW(), NULL, 6, NULL)",
-                &[],
+            .batch_execute(
+                "INSERT INTO users (id, username) VALUES (9103, 'undo-snapshots-empty');
+                 INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die)
+                 VALUES (9303, 9103, NOW(), NULL, 6, NULL)",
             )
             .await
             .expect("seed owned session without snapshots");
         drop(connection);
 
-        let Json(response) = list_undo_snapshots(Path(9303), user, State(state.clone()))
-            .await
-            .expect("list snapshots");
+        let Json(response) = list_undo_snapshots(
+            Path(9303),
+            AuthenticatedUser::for_test(9103),
+            State(state.clone()),
+        )
+        .await
+        .expect("list snapshots");
         assert_eq!(response.session_id, 9303);
         assert!(
             response.snapshots.is_empty(),

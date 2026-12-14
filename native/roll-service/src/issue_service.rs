@@ -611,13 +611,14 @@ async fn thread_pre_states(
 /// Capture the active reading session's pre-action state for undo.
 ///
 /// The snapshot stores the session fields a rating can change (the pending Roll
-/// offer, snoozes, die and ephemeral mode state) so the existing Python undo
-/// service can restore them exactly. A direct rating without an active session
-/// has no session-keyed undo record, matching the retired Python writer.
+/// offer, snoozes, die and ephemeral mode state) so the undo service can
+/// restore them exactly. The payload is stored on the rating event's identity
+/// (#3230), not keyed by this session row: when there is no active session a
+/// direct rating still has no undo record, matching the retired Python writer.
 async fn active_session_pre_state(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
-) -> Result<Option<(i32, Value)>, ApiError> {
+) -> Result<Option<Value>, ApiError> {
     let row = tx
         .query_opt(
             "SELECT id, start_die, manual_die, pending_thread_id, pending_issue_id,
@@ -661,13 +662,12 @@ async fn active_session_pre_state(
         "intent_source": row.get::<_, Option<String>>(17),
         "intent_version": row.get::<_, Option<String>>(18),
     });
-    Ok(Some((row.get(0), session_state)))
+    Ok(Some(session_state))
 }
 
 /// One rating's bounded pre-action undo payload.
 struct RatingSnapshot<'a> {
     event_id: i32,
-    session_id: i32,
     thread_id: i32,
     thread_state: Value,
     issue_state: Value,
@@ -715,12 +715,15 @@ async fn insert_rating_snapshot(
     }
     let mut session_state = snapshot.session_state;
     session_state["current_die"] = json!(snapshot.pre_die);
+    // #3230: undo evidence is keyed by the rating event and its owner, never
+    // by a session. It expires 90 days after creation (V25); expiration is
+    // evaluated by readers, with no archive or background job.
     tx.execute(
         "INSERT INTO snapshots
-         (session_id,event_id,thread_states,session_state,created_at,description,snapshot_kind,schema_version)
-         VALUES ($1,$2,$3::text::json,$4::text::json,NOW(),'After rating','delta',2)",
+         (user_id,event_id,thread_states,session_state,created_at,expires_at,description,snapshot_kind,schema_version)
+         VALUES ($1,$2,$3::text::json,$4::text::json,NOW(),NOW() + interval '90 days','After rating','delta',2)",
         &[
-            &snapshot.session_id,
+            &user.id(),
             &snapshot.event_id,
             &Value::Object(states).to_string(),
             &session_state.to_string(),
@@ -874,8 +877,8 @@ pub(crate) async fn persist(
     });
 
     // Capture the pre-action undo payload before any read/progress/queue write.
-    // A direct rating outside an active session has no session-keyed undo row,
-    // matching the retired Python writer.
+    // A direct rating outside an active session has no undo row, matching the
+    // retired Python writer; when one is written it is event-keyed (#3230).
     let pre_session = active_session_pre_state(tx, user).await?;
     let pre_positions = if pre_session.is_some() {
         Some(thread_pre_states(tx, user).await?)
@@ -1131,7 +1134,7 @@ pub(crate) async fn persist(
         .map_err(db::query_error)?;
     }
 
-    if let (Some((session_id, session_state)), Some(pre_positions), Some(pre_die)) =
+    if let (Some(session_state), Some(pre_positions), Some(pre_die)) =
         (pre_session, pre_positions, pre_die)
     {
         insert_rating_snapshot(
@@ -1139,7 +1142,6 @@ pub(crate) async fn persist(
             user,
             RatingSnapshot {
                 event_id,
-                session_id,
                 thread_id,
                 thread_state: thread_pre_state,
                 issue_state,
@@ -1576,7 +1578,7 @@ mod tests {
         let blocked_snapshot = first
             .query_one(
                 "SELECT thread_states::text, session_state::text FROM snapshots
-                 WHERE session_id=1 ORDER BY id DESC LIMIT 1",
+                 WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                 &[],
             )
             .await
@@ -1845,7 +1847,7 @@ mod tests {
             .query_one(
                 "SELECT thread_states::text, session_state::text, description,
                         snapshot_kind, schema_version, event_id
-                 FROM snapshots WHERE session_id=1 ORDER BY id DESC LIMIT 1",
+                 FROM snapshots WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                 &[],
             )
             .await
@@ -1896,7 +1898,7 @@ mod tests {
         // A replayed request must not write a second undo point.
         assert_eq!(
             client
-                .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id=1", &[])
+                .query_one("SELECT COUNT(*) FROM snapshots WHERE user_id=1", &[])
                 .await
                 .unwrap()
                 .get::<_, i64>(0),
@@ -2032,7 +2034,7 @@ mod tests {
             &client
                 .query_one(
                     "SELECT thread_states::text FROM snapshots
-                     WHERE session_id=1 ORDER BY id DESC LIMIT 1",
+                     WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                     &[],
                 )
                 .await
@@ -2532,7 +2534,7 @@ mod tests {
             .get(0);
         assert_eq!(after, 1, "exactly one logical rating/read event");
         let snapshots: i64 = client
-            .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+            .query_one("SELECT COUNT(*) FROM snapshots WHERE user_id = 1", &[])
             .await
             .unwrap()
             .get(0);
@@ -2638,7 +2640,7 @@ mod tests {
             .get(0);
         assert_eq!(events, 1, "exactly one logical rating/read event");
         let snapshots: i64 = client
-            .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+            .query_one("SELECT COUNT(*) FROM snapshots WHERE user_id = 1", &[])
             .await
             .unwrap()
             .get(0);

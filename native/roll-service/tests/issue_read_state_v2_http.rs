@@ -1443,6 +1443,78 @@ async fn bulk_read_operation_can_be_undone_without_reverting_unrelated_changes()
     assert!(!thread_row(&conn, dependent_thread).await.blocked);
 }
 
+/// #3230: bulk-operation undo evidence expires 90 days after creation,
+/// retroactive. An expired operation cannot be undone (409, nothing changes)
+/// but its record stays readable as permanent history.
+#[tokio::test]
+async fn expired_bulk_read_operation_cannot_be_undone() {
+    let (state, token, csrf, user_id, _guard) = setup_user("irs-3230-exp").await;
+    let conn = state.pool.get().await.unwrap();
+    let (_thread_id, issues) = series(
+        &conn,
+        user_id,
+        "Expiring Bulk",
+        1,
+        "active",
+        &[("1", "unread"), ("2", "unread")],
+    )
+    .await;
+
+    let (status, body) = send(
+        &state,
+        post(
+            "/api/v2/issue-read-markers",
+            &token,
+            &csrf,
+            Some(json!({"issue_ids": issues})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let operation_id = body["id"].as_i64().unwrap();
+    conn.execute(
+        "UPDATE issue_read_operations SET expires_at = NOW() - interval '1 day' WHERE id = $1",
+        &[&operation_id],
+    )
+    .await
+    .unwrap();
+
+    let (status, undo_body) = send(
+        &state,
+        authed(
+            "POST",
+            &format!("/api/v2/issue-read-operations/{operation_id}/undo"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{undo_body:?}");
+    assert_eq!(
+        undo_body["detail"],
+        format!("Issue read operation {operation_id} undo evidence has expired")
+    );
+    for issue_id in &issues {
+        assert_eq!(issue_state(&conn, *issue_id).await.0, "read");
+    }
+
+    // The operation record remains readable history; only undo expired.
+    let (status, fetched) = send(
+        &state,
+        authed(
+            "GET",
+            &format!("/api/v2/issue-read-operations/{operation_id}"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fetched:?}");
+    assert_eq!(fetched["id"].as_i64(), Some(operation_id));
+}
+
 #[tokio::test]
 async fn bulk_read_undo_skips_issues_changed_after_operation() {
     let (state, token, csrf, user_id, _guard) = setup_user("irs-4655c").await;

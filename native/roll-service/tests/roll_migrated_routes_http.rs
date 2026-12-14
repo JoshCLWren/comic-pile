@@ -149,10 +149,10 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
              INSERT INTO events (session_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
              VALUES (9701, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
                     (9701, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0);
-             INSERT INTO snapshots (id, session_id, thread_states, session_state, created_at, description)
-             VALUES (9721, 9701, '{{}}'::json, '{{}}'::json, NOW(), 'Session start'),
-                    (9722, 9701, '{{}}'::json, '{{}}'::json, NOW() + interval '1 minute', 'After rating'),
-                    (9723, 9702, '{{}}'::json, '{{}}'::json, NOW(), 'Foreign snapshot');"
+             INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, expires_at, description)
+             VALUES (9721, 9701, {owner_id}, '{{}}'::json, '{{}}'::json, NOW(), NOW(), 'Session start'),
+                    (9722, 9701, {owner_id}, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating'),
+                    (9723, 9702, {foreign_id}, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW(), NOW() + interval '90 days', 'Foreign snapshot');"
         ))
         .await
         .unwrap();
@@ -228,15 +228,18 @@ async fn session_and_undo_snapshot_http_reads_are_owner_scoped() {
     let (_token2, _csrf2, foreign) = register_extra_user(&state, "snapshotf").await;
     seed_session_drilldown_fixture(&state, owner, foreign).await;
 
-    for path in [
-        "/api/v2/readingSessions/9701/snapshots",
-        "/api/v2/undo/9701/snapshots",
+    // The session-history read still lists the inert stored rows until #5886
+    // deletes it; the undo-evidence read only offers live per-action deltas
+    // (#3230), so the retired session-start row is absent there.
+    for (path, expected_len) in [
+        ("/api/v2/readingSessions/9701/snapshots", 2),
+        ("/api/v2/undo/9701/snapshots", 1),
     ] {
         let (status, body) = send(&state, authed("GET", path, &token, &csrf, None)).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body:?}");
         assert_eq!(body["session_id"].as_i64(), Some(9701));
         let snapshots = body["snapshots"].as_array().expect("snapshots array");
-        assert_eq!(snapshots.len(), 2, "{path}");
+        assert_eq!(snapshots.len(), expected_len, "{path}");
         for snapshot in snapshots {
             for key in ["id", "session_id", "created_at", "description", "event_id"] {
                 assert!(snapshot.get(key).is_some(), "{path} missing `{key}`");
@@ -249,10 +252,12 @@ async fn session_and_undo_snapshot_http_reads_are_owner_scoped() {
                 "{path} must emit UTC timestamps: {snapshot:?}"
             );
         }
-        assert!(
-            snapshots[0]["created_at"].as_str() >= snapshots[1]["created_at"].as_str(),
-            "{path} must return newest snapshots first"
-        );
+        for pair in snapshots.windows(2) {
+            assert!(
+                pair[0]["created_at"].as_str() >= pair[1]["created_at"].as_str(),
+                "{path} must return newest snapshots first"
+            );
+        }
 
         for (id, detail) in [(9702, "Session not found"), (9999, "Session not found")] {
             let foreign_path = path.replace("/9701/", &format!("/{id}/"));
@@ -274,7 +279,7 @@ async fn undo_restore_http_preserves_wire_contract_and_owner_scope() {
         &state,
         authed(
             "POST",
-            "/api/v2/undo/9701/snapshots/9721/restore",
+            "/api/v2/undo/9701/snapshots/9722/restore",
             &token,
             &csrf,
             None,
@@ -303,9 +308,14 @@ async fn undo_restore_http_preserves_wire_contract_and_owner_scope() {
         assert!(body[key].is_array(), "`{key}` must always be a list");
     }
 
-    // A foreign session and a snapshot outside the owned session are both
-    // indistinguishable from a missing resource.
+    // A foreign session, a snapshot outside the owned session, and the
+    // retired session-start snapshot (9721) are all indistinguishable from a
+    // missing resource (#3230).
     for (path, detail) in [
+        (
+            "/api/v2/undo/9701/snapshots/9721/restore",
+            "Snapshot not found",
+        ),
         (
             "/api/v2/undo/9702/snapshots/9723/restore",
             "Session not found",
