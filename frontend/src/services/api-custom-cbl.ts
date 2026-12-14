@@ -3,7 +3,6 @@ export type ReadingListReader = components['schemas']['ReadingListReader']
 export type SharedDefinition = components['schemas']['GlobalCblDefinitionDetail']
 export type DefinitionWrite = components['schemas']['GlobalCblDefinitionWrite']
 export type DefinitionSummary = components['schemas']['GlobalCblDefinitionSummary']
-export type ReadingListSharedDefinition = components['schemas']['ReadingListSharedDefinition']
 /** One opaque-cursor catalog page of shared definitions, including its next-page token. */
 export type DefinitionSummaryPage = components['schemas']['GlobalCblDefinitionList']
 type Overlaps = components['schemas']['OverlapDecisionSetResponse']
@@ -210,8 +209,6 @@ export function createCustomCBLApi(client: HttpClient) {
       params: { page_size: 50, page_token: pageToken },
     }),
     definition: (id: number) => client.get<SharedDefinition>(`${definitions}/${id}`),
-    sharedDefinitionForList: (listId: number) =>
-      client.get<ReadingListSharedDefinition>(`/v2/reading-lists/${listId}/sharedDefinition`),
     editDefinition: (id: number, body: DefinitionWrite) =>
       client.patch<components['schemas']['GlobalCblDefinitionEdit']>(`${definitions}/${id}`, body),
     adopt: (id: number) => client.post<components['schemas']['GlobalCblAdoption']>(`${definitions}/${id}/adoptions`),
