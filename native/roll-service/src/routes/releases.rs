@@ -21,3 +21,9 @@ where
 {
     router.route("/api/v2/releases", get(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // The live public releases read is documented from its handler (#6963, via
+    // `contract_routes`); the retired v1 release writers stay unpublished.
+    crate::releases::contract_routes().into_openapi()
+}

@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -29,4 +30,8 @@ where
             "/api/v2/reading-orders/{reading_order_id}/items",
             post(native_dispatch.clone()),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::reading_orders::ReadingOrdersApi::openapi()
 }

@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -70,4 +71,10 @@ where
             "/api/v2/threads:explainEligibility",
             post(native_dispatch.clone()),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = crate::thread_ordering::contract_routes().into_openapi();
+    doc = doc.merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi());
+    doc
 }

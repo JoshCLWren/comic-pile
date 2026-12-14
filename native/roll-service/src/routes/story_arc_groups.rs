@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -32,4 +33,8 @@ where
             "/api/v2/storyArcGroups:createReadingList",
             post(native_dispatch.clone()),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::story_arc_groups::StoryArcGroupsApi::openapi()
 }

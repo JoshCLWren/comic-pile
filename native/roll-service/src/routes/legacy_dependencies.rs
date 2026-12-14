@@ -19,3 +19,7 @@ where
 {
     router.route("/api/v2/dependencies/blocked", get(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    utoipa::openapi::OpenApi::default()
+}

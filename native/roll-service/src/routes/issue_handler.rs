@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -27,4 +28,10 @@ where
             "/api/v2/issues/{issue_id}/onSaleDate",
             patch(native_dispatch.clone()),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = crate::issue_service::IssueApi::openapi();
+    doc = doc.merge_from(crate::issue_on_sale_date::contract_routes().into_openapi());
+    doc
 }

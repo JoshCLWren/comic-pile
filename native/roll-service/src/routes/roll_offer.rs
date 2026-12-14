@@ -20,3 +20,7 @@ where
         .route("/api/v2/roll/offer", post(native_dispatch.clone()))
         .route("/api/v2/roll/unsnooze", post(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::roll_offer::contract_routes().into_openapi()
+}

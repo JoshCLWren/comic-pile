@@ -20,3 +20,8 @@ where
 {
     router.route("/api/v2/ambientCovers", get(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    use utoipa::OpenApi;
+    crate::issue_cover::ambient_pool::AmbientCoverPoolApi::openapi()
+}

@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -24,4 +25,8 @@ where
     router
         // #5958: the real Vercel Cron now targets the canonical v2 path.
         .route("/api/v2/cron/release-sync", get(native_dispatch.clone()))
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::reading_plan_sync::ReadingPlanSyncApi::openapi()
 }

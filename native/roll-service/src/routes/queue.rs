@@ -26,3 +26,7 @@ where
         )
         .route("/api/v2/queue-orders", post(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::queue::contract_routes().into_openapi()
+}

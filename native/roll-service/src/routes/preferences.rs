@@ -23,3 +23,9 @@ where
             patch(native_dispatch.clone()),
         )
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract (#6935): the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::preferences::contract_routes().into_openapi()
+}

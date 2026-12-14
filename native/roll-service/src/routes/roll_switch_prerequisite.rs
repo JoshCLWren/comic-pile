@@ -28,3 +28,7 @@ where
             post(native_dispatch.clone()),
         )
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::roll_switch_prerequisite::contract_routes().into_openapi()
+}

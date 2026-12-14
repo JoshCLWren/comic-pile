@@ -72,3 +72,19 @@ where
     //
     // The remaining issue-identity ingress registrations:
 }
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::issue_identity::cbl_adoption_commit_documentation,),
+    components(schemas(
+        crate::issue_identity::CommitSeriesDecision,
+        crate::issue_identity::CommitEntryOverride,
+        crate::issue_identity::CblAdoptionCommitRequest,
+        crate::issue_identity::CblAdoptionCommitResponseWire,
+    ))
+)]
+struct IssueIdentityDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <IssueIdentityDoc as utoipa::OpenApi>::openapi()
+}

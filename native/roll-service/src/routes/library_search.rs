@@ -21,3 +21,7 @@ where
         .route("/api/v2/library/facets", get(native_dispatch.clone()))
         .route("/api/v2/library/issueMatches", get(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::library_search::contract_routes().into_openapi()
+}

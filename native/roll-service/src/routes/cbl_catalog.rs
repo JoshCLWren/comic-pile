@@ -35,3 +35,7 @@ where
             get(native_dispatch.clone()),
         )
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    utoipa::openapi::OpenApi::default()
+}

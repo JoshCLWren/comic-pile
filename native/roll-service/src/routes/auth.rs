@@ -28,3 +28,9 @@ where
         )
         .route("/api/v2/auth/reset-password", post(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract (#6755): the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::auth::handlers::contract_routes().into_openapi()
+}

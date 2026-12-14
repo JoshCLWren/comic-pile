@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 import {readIngressRouterSource, readInnerRouterSource, ROUTES_DIR} from './route_sources.mjs';
+import {compileAxumStub, compileUtoipaStub} from './route_sources_test_support.mjs';
 import {parseRegisteredRoutes} from './check_final_legacy_route_guard.mjs';
 
 function stage(t) {
@@ -135,6 +136,15 @@ function familySource(name) {
     '    router',
     '}',
     '',
+    'pub(crate) fn openapi() -> utoipa::openapi::OpenApi {',
+    '    utoipa::openapi::OpenApi::default()',
+    '}',
+    '',
+    '#[cfg(test)]',
+    "pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {",
+    '    &[]',
+    '}',
+    '',
   ].join('\n');
 }
 
@@ -175,53 +185,27 @@ function stageBuildCrate(t, files) {
     '    routes::ingress_all(router, native_dispatch)',
     '}',
     '',
+    'pub fn check_openapi() -> utoipa::openapi::OpenApi {',
+    '    routes::openapi_all()',
+    '}',
+    '',
   ].join('\n'));
   for (const [name, source] of Object.entries(files))
     writeFileSync(path.join(root, 'src', 'routes', name), source);
   return root;
 }
 
-// Minimal axum stand-in providing exactly the surface the generated
-// registration and the scratch families name: a generic Router with a
-// default state parameter, and handler::Handler<T, ()>.
-function compileAxumStub(t) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'route-axum-stub-'));
-  t.after(() => rmSync(dir, {recursive: true, force: true}));
-  const stub = path.join(dir, 'axum.rs');
-  writeFileSync(stub, [
-    'pub struct Router<S = ()> {',
-    '    _state: std::marker::PhantomData<S>,',
-    '}',
-    '',
-    'impl<S> Router<S> {',
-    '    pub fn new() -> Self {',
-    '        Self { _state: std::marker::PhantomData }',
-    '    }',
-    '}',
-    '',
-    'pub mod handler {',
-    '    pub trait Handler<T, S = ()> {}',
-    '}',
-    '',
-  ].join('\n'));
-  const rlib = path.join(dir, 'libaxum.rlib');
-  const res = spawnSync('rustc',
-    ['--edition', '2021', '--crate-type', 'rlib', '--crate-name', 'axum', stub, '-o', rlib],
-    {encoding: 'utf8'});
-  assert.equal(res.status, 0, `compiling the axum stub failed:\n${res.stderr}`);
-  return rlib;
-}
-
 // Compile the scratch crate through the real routes/mod.rs include path:
 // ROUTES_GENERATED_SRC points rustc at the file build.rs just generated,
 // exactly as Cargo's cargo:rustc-env line does for the real crate.
-function compileScratchCrate(root, axumRlib) {
+function compileScratchCrate(root, axumRlib, utoipaRlib) {
   const generated = path.join(root, 'out', 'routes_generated.rs');
   const res = spawnSync(
     'rustc',
     [
       '--edition', '2021', '--crate-type', 'rlib', '--crate-name', 'scratch_proof',
       path.join(root, 'src', 'lib.rs'), '--extern', `axum=${axumRlib}`,
+      '--extern', `utoipa=${utoipaRlib}`,
       '-o', path.join(root, 'scratch.rlib'),
     ],
     {encoding: 'utf8', env: {...process.env, ROUTES_GENERATED_SRC: generated}},
@@ -252,6 +236,7 @@ const families = (generated, name) => new RegExp(`macro_rules! ${name} \\{[\\s\\
 test('build.rs registers a new family file without editing routes/mod.rs and drops it when removed', t => {
   const bin = compileBuildRs(t);
   const axumRlib = compileAxumStub(t);
+  const utoipaRlib = compileUtoipaStub(t);
   const root = stageBuildCrate(t, {
     'widgets.rs': familySource('widgets'),
     'gadgets.rs': familySource('gadgets'),
@@ -265,7 +250,7 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
     assert.match(families(run.generated, 'for_each_ingress_route_family'), registration);
   }
   // The generated registration compiles through the real include path.
-  compileScratchCrate(root, axumRlib);
+  compileScratchCrate(root, axumRlib, utoipaRlib);
   // The central file was never touched for the new family.
   assert.equal(
     readFileSync(path.join(root, 'src', 'routes', 'mod.rs'), 'utf8'),
@@ -280,7 +265,7 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   for (const macro of ['for_each_mounted_route_family', 'for_each_ingress_route_family'])
     assert.match(families(run.generated, macro), /\$callback!\(widgets, "widgets\.rs"/);
   // And the shrunk registration still compiles (no stale gadgets module).
-  compileScratchCrate(root, axumRlib);
+  compileScratchCrate(root, axumRlib, utoipaRlib);
 });
 
 test('build.rs output is checkout-independent and embeds no absolute path', t => {
@@ -388,7 +373,7 @@ test('build.rs rejects invalid family names and private, nested, or commented-ou
   assert.match(run.generated, /\$callback!\(r#type, "r#type\.rs"/);
   // And the raw-keyword registration actually compiles through the
   // real include path, not just looks right as text.
-  compileScratchCrate(rawType, compileAxumStub(t));
+  compileScratchCrate(rawType, compileAxumStub(t), compileUtoipaStub(t));
 });
 
 test('build.rs rejects raw-identifier twins that normalize to the same module', t => {
@@ -431,7 +416,7 @@ test('build.rs rejects raw-identifier twins that normalize to the same module', 
   run = runBuildRs(bin, rawAlone);
   assert.equal(run.status, 0, `build.rs rejected r#foo.rs alone:\n${run.stderr}`);
   assert.match(run.generated, /\$callback!\(r#foo, "r#foo\.rs"/);
-  compileScratchCrate(rawAlone, compileAxumStub(t));
+  compileScratchCrate(rawAlone, compileAxumStub(t), compileUtoipaStub(t));
 
   // Distinct Rust identifiers are not over-rejected: normalization
   // strips only the raw prefix, never case or a leading underscore.
@@ -444,7 +429,7 @@ test('build.rs rejects raw-identifier twins that normalize to the same module', 
   assert.equal(run.status, 0, `build.rs rejected distinct foo/_foo/Foo modules:\n${run.stderr}`);
   for (const family of ['foo', '_foo', 'Foo'])
     assert.match(run.generated, new RegExp(`\\$callback!\\(${family}, "${family}\\.rs"`));
-  compileScratchCrate(distinct, compileAxumStub(t));
+  compileScratchCrate(distinct, compileAxumStub(t), compileUtoipaStub(t));
 });
 
 test('only registered annotated handlers count as mounted operations', t => {

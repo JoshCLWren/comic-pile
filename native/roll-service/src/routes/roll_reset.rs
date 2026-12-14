@@ -18,3 +18,7 @@ where
 {
     router.route("/api/v2/roll/reset", post(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::roll_reset::contract_routes().into_openapi()
+}

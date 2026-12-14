@@ -17,3 +17,9 @@ where
 {
     router.route("/api/v2/readerStats", get(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract: the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::reader_stats::contract_routes().into_openapi()
+}

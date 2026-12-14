@@ -20,3 +20,7 @@ where
         get(native_dispatch.clone()).put(native_dispatch),
     )
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::roll_tag_filters::contract_routes().into_openapi()
+}

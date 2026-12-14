@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -43,4 +44,17 @@ where
         .route("/api/v2/threads:batchGet", post(native_dispatch.clone()))
         .route("/api/threads/{thread_id}", get(native_dispatch.clone()))
         .route("/api/v2/threads/{thread_id}", get(native_dispatch.clone()))
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Merge order is part of the contract: utoipa keeps the first schema for a
+    // name, so the typed v2 `ThreadResponse` must land before the lifecycle
+    // module's raw-`Value` emission (#5932). This mirrors the order the former
+    // central list used.
+    let mut doc = crate::threads_v2::ThreadsV2Api::openapi();
+    doc = doc.merge_from(crate::threads_v2::contract_routes().into_openapi());
+    doc = doc.merge_from(crate::threads::ThreadsApi::openapi());
+    doc = doc.merge_from(crate::threads::contract_routes().into_openapi());
+    doc = doc.merge_from(crate::thread_summaries::contract_routes().into_openapi());
+    doc
 }

@@ -10,6 +10,7 @@
 //! adding a route touches only this file.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -49,4 +50,8 @@ where
         )
         .route("/api/v2/cblOccurrences", get(native_dispatch.clone()))
         .route("/api/v2/cblSources:compare", post(native_dispatch.clone()))
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::cbl_sources_v2::openapi::CblSourcesApi::openapi()
 }

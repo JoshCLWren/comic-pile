@@ -24,6 +24,10 @@ where
     router.route("/api/v2/bugReports", post(native_dispatch))
 }
 
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::bug_reports_create::bug_reports_v2_openapi()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

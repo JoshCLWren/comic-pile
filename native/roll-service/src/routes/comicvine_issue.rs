@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route(
@@ -22,4 +23,8 @@ where
         "/api/v2/issues/{issue_id}/comicvine",
         get(native_dispatch.clone()),
     )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::comicvine_issue::ComicVineIssueApi::openapi()
 }

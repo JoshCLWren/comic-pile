@@ -18,3 +18,7 @@ where
 {
     router.route("/api/v2/roll/dice-command", post(native_dispatch.clone()))
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::dice_api::contract_routes().into_openapi()
+}
