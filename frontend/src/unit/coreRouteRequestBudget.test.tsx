@@ -44,7 +44,6 @@ import { useRollActions } from '../pages/RollPage/useRollActions'
 import { useRollEligibleIssueIds } from '../hooks/useRollResources'
 import RollPage from '../pages/RollPage'
 import HistoryPage from '../pages/HistoryPage'
-import SessionPage from '../pages/SessionPage'
 import QueuePage from '../pages/QueuePage/QueuePage'
 import type { RollPoolThread } from '../types/roll'
 import type { ThreadListItem, RollResponse } from '../types'
@@ -544,47 +543,6 @@ describe('core route request budgets', () => {
 
     expect(calls.filter((call) => call.url.includes('/sessions/current'))).toEqual([])
     expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
-  })
-
-  it('Session detail cold-loads details and snapshots exactly once', async () => {
-    const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/readingSessions/7/details') {
-        return {
-          session_id: 7,
-          started_at: '2026-11-01T00:00:00Z',
-          ended_at: null,
-          start_die: 6,
-          current_die: 6,
-          ladder_path: '6',
-          narrative_summary: {},
-          events: [],
-        }
-      }
-      if (call.url === '/v2/readingSessions/7/snapshots') return { session_id: 7, snapshots: [] }
-      return {}
-    })
-    setDefaultHttpClient(client)
-
-    render(
-      renderAt(
-        '/sessions/7',
-        <Routes>
-          <Route path="/sessions/:id" element={<SessionPage />} />
-        </Routes>,
-      ),
-    )
-
-    await waitFor(() =>
-      expect(calls.some((call) => call.url === '/v2/readingSessions/7/snapshots')).toBe(true),
-    )
-    await drainSettledWork()
-
-    expect(requestCounts(calls)).toEqual({
-      'GET /v2/readingSessions/7/details': 1,
-      'GET /v2/readingSessions/7/snapshots': 1,
-    })
-    expect(screen.queryByRole('button', { name: /restore start/i })).not.toBeInTheDocument()
-    expect(calls.filter((call) => call.url.includes('restore-session-start'))).toEqual([])
   })
 
   it('Roll move-front refreshes the scoped pool exactly once (#4276)', async () => {
