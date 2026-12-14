@@ -180,6 +180,19 @@
     {
       "bucket": "operations",
       "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/shared-definition",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/shared-definition$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6943,
+      "consumers": [
+        "frontend/src/services/api-custom-cbl.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
       "path": "/api/v2/reading-lists/{list_id}/cblCandidates",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/reading-lists/[0-9]+/cblCandidates$",
