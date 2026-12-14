@@ -188,7 +188,9 @@ export function useShowcaseSlideshow({
       } else if (paging.isSinglePage) {
         setIndex(0)
       } else {
-        // A new seed resets the index. A failed restart must wait for another step.
+        // A new seed resets the index and starts its own empty-page budget.
+        // A failed restart must wait for another step.
+        emptyPagesRef.current = 0
         waitingForRestartRef.current = true
         setWaiting(origin)
         paging.restart()
@@ -231,6 +233,8 @@ export function useShowcaseSlideshow({
     } else {
       setWaiting(null)
       if (!paging.isSinglePage) {
+        // The new exhibition starts its own empty-page budget.
+        emptyPagesRef.current = 0
         waitingFromCountRef.current = count
         waitingForRestartRef.current = true
         setWaiting('auto')

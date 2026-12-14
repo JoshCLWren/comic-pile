@@ -9,17 +9,20 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import type {
   CreatorShowcasePageParams,
   CreatorShowcaseResponse,
   CreatorShowcaseScene,
 } from '../services/api-creators'
 
-const mocks = vi.hoisted(() => ({ getShowcase: vi.fn() }))
+type ShowcaseResponder = (params: CreatorShowcasePageParams) => Promise<CreatorShowcaseResponse>
 
-vi.mock('../services/api-creators', () => ({
-  creatorsApi: { getShowcase: mocks.getShowcase },
-}))
+const SHOWCASE = '/api/v2/creators/showcase'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let respondWith: ShowcaseResponder = async () => page(1, [], null)
 
 const INTERVAL = 13000
 
@@ -108,10 +111,10 @@ function failAllCovers(container: HTMLElement) {
 }
 
 function tokensRequested(): Array<string | undefined> {
-  return mocks.getShowcase.mock.calls.map((call) => {
-    const params = call[0] as CreatorShowcasePageParams | undefined
-    return params?.pageToken
-  })
+  return ledger
+    .requests()
+    .filter((request) => request.path === SHOWCASE)
+    .map((request) => request.query.page_token?.[0])
 }
 
 describe('AmbientCoverGallery showcase paging guard (#6869)', () => {
@@ -121,20 +124,28 @@ describe('AmbientCoverGallery showcase paging guard (#6869)', () => {
       'matchMedia',
       vi.fn((query: string) => new FakeMediaQueryList(false, query)),
     )
-    mocks.getShowcase.mockReset()
+    respondWith = async () => page(1, [], null)
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        [`GET ${SHOWCASE}`]: async (request) => ({
+          data: await respondWith({ pageToken: request.query.page_token?.[0] }),
+        }),
+      },
+    })
   })
 
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    api.defaults.adapter = originalAdapter
   })
 
   it('requests the next page when every cover on the current page fails to load', async () => {
-    mocks.getShowcase.mockImplementation(async (params: CreatorShowcasePageParams = {}) => {
+    respondWith = async (params) => {
       if (!params.pageToken) return page(1, [1], 'p2')
       if (params.pageToken === 'p2') return page(1, [2], null)
       throw new Error(`unexpected page ${params.pageToken}`)
-    })
+    }
     const { container } = renderGallery()
     await settle()
     expect(container.querySelector('img')).toHaveAttribute('src', expect.stringContaining('1.jpg'))
@@ -151,14 +162,14 @@ describe('AmbientCoverGallery showcase paging guard (#6869)', () => {
 
   it('stops after a bounded run of empty pages and recovers through an explicit retry', async () => {
     let firstPage = page(1, [1], 'p2')
-    mocks.getShowcase.mockImplementation(async (params: CreatorShowcasePageParams = {}) => {
+    respondWith = async (params) => {
       if (!params.pageToken) return firstPage
       // Every follow-up page is empty, but keeps claiming another page.
       if (params.pageToken === 'p2') return page(1, [], 'p3')
       if (params.pageToken === 'p3') return page(1, [], 'p4')
       if (params.pageToken === 'p4') return page(1, [], 'p5')
       throw new Error(`requested past the bound: ${params.pageToken}`)
-    })
+    }
     const { container } = renderGallery()
     await settle()
     failAllCovers(container)
@@ -182,13 +193,44 @@ describe('AmbientCoverGallery showcase paging guard (#6869)', () => {
     expect(screen.queryByTestId('creator-showcase-stalled')).not.toBeInTheDocument()
   })
 
+  it('gives a fresh exhibition its own full run of empty pages after an automatic restart', async () => {
+    let firstPages = 0
+    respondWith = async (params) => {
+      if (!params.pageToken) {
+        firstPages += 1
+        // The first exhibition shows one scene; the restarted one starts empty.
+        return firstPages === 1 ? page(1, [1], 'p2') : page(2, [], 'q2')
+      }
+      if (params.pageToken === 'p2') return page(1, [], 'p3')
+      if (params.pageToken === 'p3') return page(1, [], null)
+      if (params.pageToken === 'q2') return page(2, [], 'q3')
+      if (params.pageToken === 'q3') return page(2, [], 'q4')
+      if (params.pageToken === 'q4') return page(2, [], 'q5')
+      throw new Error(`requested past the bound: ${params.pageToken}`)
+    }
+    const { container } = renderGallery()
+    await settle()
+    failAllCovers(container)
+
+    // Two empty pages exhaust the first exhibition, which restarts on a new seed.
+    await tick(1)
+    expect(tokensRequested()).toEqual([undefined, 'p2', 'p3', undefined])
+    expect(screen.queryByTestId('creator-showcase-stalled')).not.toBeInTheDocument()
+
+    // The new exhibition gets three empty follow-up pages of its own before
+    // stopping, instead of inheriting the two the old exhibition used.
+    await tick(3)
+    expect(tokensRequested()).toEqual([undefined, 'p2', 'p3', undefined, 'q2', 'q3', 'q4'])
+    expect(screen.getByTestId('creator-showcase-stalled')).toBeInTheDocument()
+  })
+
   it('advances normal pages exactly once per exhaustion', async () => {
-    mocks.getShowcase.mockImplementation(async (params: CreatorShowcasePageParams = {}) => {
+    respondWith = async (params) => {
       if (!params.pageToken) return page(1, [1, 2], 'p2')
       if (params.pageToken === 'p2') return page(1, [3, 4], 'p3')
       if (params.pageToken === 'p3') return page(1, [5], null)
       throw new Error(`unexpected page ${params.pageToken}`)
-    })
+    }
     renderGallery()
     await settle()
     expect(screen.getByRole('link', { name: 'Creator 1' })).toBeInTheDocument()
@@ -200,7 +242,7 @@ describe('AmbientCoverGallery showcase paging guard (#6869)', () => {
   })
 
   it('still renders covers that load and rotates after a partial failure', async () => {
-    mocks.getShowcase.mockImplementation(async (params: CreatorShowcasePageParams = {}) => {
+    respondWith = async (params) => {
       if (!params.pageToken) {
         return {
           scenes: [scene(1, [1, 101]), scene(2)],
@@ -210,7 +252,7 @@ describe('AmbientCoverGallery showcase paging guard (#6869)', () => {
         }
       }
       throw new Error(`unexpected page ${params.pageToken}`)
-    })
+    }
     const { container } = renderGallery()
     await settle()
     expect(container.querySelectorAll('img')).toHaveLength(2)
