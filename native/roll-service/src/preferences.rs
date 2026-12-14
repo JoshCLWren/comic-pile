@@ -8,9 +8,11 @@
 
 #![forbid(unsafe_code)]
 
-use crate::{auth::AuthenticatedUser, ApiError};
+use crate::{auth::AuthenticatedUser, ApiError, AppState};
 use axum::Json;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use utoipa_axum::router::OpenApiRouter;
 
 /// Handler-level statement count for the preferences operations.
 ///
@@ -35,20 +37,48 @@ pub struct UserPreferencesResponse {
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct UserPreferencesPatchRequest {}
 
-/// `GET /api/v2/users/me/preferences`
+/// Read the authenticated user's preferences.
 ///
 /// Night Shift is fixed. This returns only the authenticated user id and does
 /// not consult the retired `user_preferences.theme` column.
+#[utoipa::path(
+    get,
+    path = "/api/v2/users/me/preferences",
+    tag = "users",
+    operation_id = "get_user_preferences",
+    responses(
+        (status = 200, description = "The authenticated user's preferences", body = UserPreferencesResponse),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable while authenticating")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_user_preferences(
     user: AuthenticatedUser,
 ) -> Result<Json<UserPreferencesResponse>, ApiError> {
     Ok(Json(UserPreferencesResponse { user_id: user.id() }))
 }
 
-/// `PATCH /api/v2/users/me/preferences`
+/// Update the authenticated user's preferences.
 ///
 /// The request has no writable appearance fields. Legacy unknown fields are
 /// ignored by Serde, and no preference row is read, seeded, or updated.
+#[utoipa::path(
+    patch,
+    path = "/api/v2/users/me/preferences",
+    tag = "users",
+    operation_id = "patch_user_preferences",
+    request_body = UserPreferencesPatchRequest,
+    responses(
+        (status = 200, description = "The authenticated user's preferences", body = UserPreferencesResponse),
+        (status = 400, description = "Request body is not valid JSON (plain-text Axum rejection)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Request is missing an application/json content type (plain-text Axum rejection)"),
+        (status = 422, description = "Request body does not decode as a preferences patch (plain-text Axum rejection)"),
+        (status = 503, description = "Database temporarily unavailable while authenticating")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn patch_user_preferences(
     user: AuthenticatedUser,
     Json(_request): Json<UserPreferencesPatchRequest>,
@@ -56,69 +86,18 @@ pub async fn patch_user_preferences(
     Ok(Json(UserPreferencesResponse { user_id: user.id() }))
 }
 
-/// Documentation-only operation for reading user preferences.
-#[utoipa::path(
-    get,
-    path = "/api/v2/users/me/preferences",
-    tag = "users",
-    responses(
-        (status = 200, description = "The authenticated user's preferences", body = UserPreferencesResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub(crate) fn get_user_preferences_documentation() {}
-
-/// Documentation-only operation for updating user preferences.
-#[utoipa::path(
-    patch,
-    path = "/api/v2/users/me/preferences",
-    tag = "users",
-    request_body = UserPreferencesPatchRequest,
-    responses(
-        (status = 200, description = "The authenticated user's preferences", body = UserPreferencesResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid request body"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub(crate) fn patch_user_preferences_documentation() {}
-
-/// OpenAPI document for the native preferences surface.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(get_user_preferences_documentation, patch_user_preferences_documentation),
-    components(schemas(UserPreferencesResponse, UserPreferencesPatchRequest)),
-    modifiers(&PreferencesSecurityAddon)
-)]
-pub struct PreferencesApi;
-
-struct PreferencesSecurityAddon;
-impl utoipa::Modify for PreferencesSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
+/// The runtime mount and canonical contract share one registration (#6753).
+pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
+    OpenApiRouter::new().routes(utoipa_axum::routes!(
+        get_user_preferences,
+        patch_user_preferences
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::AppState;
     use std::sync::atomic::Ordering;
-    use utoipa::OpenApi;
 
     #[test]
     fn legacy_theme_fields_are_ignored_without_restoring_a_preference() {
@@ -131,16 +110,54 @@ mod tests {
     }
 
     #[test]
-    fn checked_in_openapi_contract_is_current() {
-        let checked_in = include_str!("../../../native/contracts/preferences-v1.openapi.json");
-        let generated = PreferencesApi::openapi()
-            .to_pretty_json()
-            .expect("serializable OpenAPI document");
+    fn handler_registration_is_the_preferences_contract() {
+        let document =
+            serde_json::to_value(contract_routes().into_openapi()).expect("preferences OpenAPI");
+        let path = &document["paths"]["/api/v2/users/me/preferences"];
+        let methods: Vec<&str> = path
+            .as_object()
+            .expect("preferences path item")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(methods, ["get", "patch"]);
+        for (method, statuses) in [
+            ("get", &["200", "401", "503"][..]),
+            ("patch", &["200", "400", "401", "415", "422", "503"][..]),
+        ] {
+            let operation = &path[method];
+            assert_eq!(
+                operation["operationId"],
+                format!("{method}_user_preferences")
+            );
+            assert_eq!(operation["tags"], serde_json::json!(["users"]));
+            assert_eq!(
+                operation["security"],
+                serde_json::json!([{"HTTPBearer": []}])
+            );
+            let documented: Vec<&str> = operation["responses"]
+                .as_object()
+                .expect("responses")
+                .keys()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(documented, statuses, "{method} statuses");
+            assert_eq!(
+                operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+                "#/components/schemas/UserPreferencesResponse"
+            );
+            assert_eq!(
+                operation["responses"]["401"]["content"]["application/json"]["schema"]["$ref"],
+                "#/components/schemas/ErrorBody"
+            );
+        }
         assert_eq!(
-            checked_in.trim_end(),
-            generated.trim_end(),
-            "Regenerate native/contracts/preferences-v1.openapi.json with \
-             cargo run --example preferences_openapi"
+            path["patch"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/UserPreferencesPatchRequest"
+        );
+        assert_eq!(
+            document["components"]["schemas"]["UserPreferencesResponse"]["required"],
+            serde_json::json!(["user_id"])
         );
     }
 
