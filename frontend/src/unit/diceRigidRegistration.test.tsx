@@ -103,6 +103,55 @@ describe('rigid die artwork registration (#6046)', () => {
     }
   })
 
+  it.each([2, 4, 6, 8, 10, 12, 20] as const)('d%i: each cover and seam switches at physical grazing incidence', async (sides) => {
+    // Capture the actual atlas/mesh frames, not a square stand-in for each shape.
+    // SAFETY: the atlas painter only uses these 2D context operations.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
+      fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(),
+    }))
+    const capture = vi.spyOn(DiceArtLayer.prototype, 'setFaces')
+    const faceArt = Array.from({ length: sides }, (_, i) => ({
+      face: i + 1, issueId: 1001 + i,
+      coverUrl: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E',
+    }))
+    const { unmount } = render(<Dice3D sides={sides} value={1} freeze faceArt={faceArt} />)
+    const args = capture.mock.calls.at(-1)
+    unmount()
+    if (!args) throw new Error('Missing physical frames')
+    const [frames] = args
+    expect(frames.size).toBe(sides)
+    const layer = new DiceArtLayer(document.createElement('div'))
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+    camera.position.set(0, 0, CAMERA_Z)
+    const mesh = new THREE.Object3D()
+    try {
+      const ready = layer.setFaces(...args)
+      for (const image of layer.root.querySelectorAll('img')) image.dispatchEvent(new Event('load'))
+      await ready
+      for (const [face, facet] of frames) {
+        const image = layer.root.querySelector<HTMLElement>(`img[data-die-face="${face}"]`)
+        const seam = layer.root.querySelector<HTMLElement>(`[data-die-seam="${face}"]`)
+        if (!image || !seam) throw new Error(`Missing covered face ${face}`)
+        const normal = new THREE.Vector3(...facet.normal).normalize()
+        const depth = normal.dot(new THREE.Vector3(...facet.center))
+        // A ray to the camera is tangent when cameraZ * cos(tilt) = signed plane depth.
+        const tangent = Math.acos(depth / CAMERA_Z)
+        // XYZ Euler: yaw into the YZ plane, then pitch to +Z and past the edge.
+        const yaw = -Math.atan2(normal.x, normal.z)
+        const pitch = Math.atan2(normal.y, Math.hypot(normal.x, normal.z))
+        for (const delta of [-0.04, -1e-6, 1e-6, 0.04]) {
+          mesh.rotation.set(pitch + tangent + delta, yaw, 0)
+          layer.update(mesh, camera, VIEWPORT, VIEWPORT)
+          const expected = delta < 0 ? 'visible' : 'hidden'
+          expect([image.style.visibility, seam.style.visibility], `face ${face} at tangent + ${delta}`)
+            .toEqual([expected, expected])
+        }
+      }
+    } finally {
+      layer.dispose()
+    }
+  })
+
   it('does not retrace the entire authoritative spin backwards when landing on its starting face', () => {
     // SAFETY: the atlas painter only uses these 2D context operations.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
