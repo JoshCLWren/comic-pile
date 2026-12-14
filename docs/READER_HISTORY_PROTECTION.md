@@ -47,9 +47,7 @@ Triggers copy the pre-mutation row before:
 - an identity mapping is deleted or re-associated;
 - a metadata correction or bulk read-operation item is deleted.
 
-The trigger never blocks the original operation. Normal deletes, corrections,
-duplicate reconciliation and its undo keep their existing current-state
-behavior; the archive retains the exact prior identity and rating. Receipt-only
+The trigger never blocks the original operation. Normal deletes and corrections keep their existing current-state behavior; the archive retains the exact prior identity and rating. Receipt-only
 `events.context` updates are not archived.
 
 ## Privileged maintenance boundary

@@ -23,7 +23,6 @@ const GROUPS: MoreGroup[] = [
   {
     title: 'Management',
     items: [
-      { to: '/duplicate-reconciliation', label: 'Duplicate reconciliation', description: 'Review and resolve possible duplicates.' },
       { to: '/cbl-sources', label: 'CBL sources', description: 'Browse and adopt community reading orders.' },
     ],
   },

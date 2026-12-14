@@ -55,7 +55,6 @@ Result: **6 passed; 0 failed; 0 ignored** (668 other tests filtered out).
 | `option_inputs::tests::rehearsal_card_projection_is_owner_scoped_confirmed_only_and_bounded` | One set-based call for a mixed batch returns only the caller's cards in first-request order. Catalog-only and missing-mapping cards are `unmapped` with no provider fields; confirmed cards expose only confirmed identity; A's rating never appears on B's card; the distinct edition stays separate. `validate_cards` rejects a 201-id batch. |
 | `issue_identity::guard_db_tests::rehearsal_unknown_identity_fails_closed_and_queries_stay_bounded` | An unknown issue yields `collection_identity_requires_review` with no invented volume. A cross-reader shared catalog fact is not blocked by the other reader's exclusion. A `DbExec` counting wrapper shows 1 fact and 10 repeated facts execute an identical number of statements (≤ 8) — no N+1. |
 | `issue_identity::guard_db_tests::rehearsal_rollback_restores_exclusion_state` | Adding a reader-B exclusion changes the guard decision to `collection_volume_excluded`; rolling the transaction back restores the original unexcluded decision. |
-| `issue_duplicate_reconciliation::tests::rehearsal_same_owner_duplicate_is_not_a_cross_owner_shared_reference` | Same-owner duplicate pairs are detected exactly as `([9201,9202], "cv-issue:4050-0001")`; reader B's shared reference produces no pair and never appears in A's pairs. |
 
 ### Existing and new equivalent tests (exact pass counts)
 
@@ -87,7 +86,7 @@ nothing persisted outside the disposable database.
 
 - Each test holds the crate-wide canonical-schema lock and truncates application tables before
   seeding; afterward the next test resets them again.
-- Guard and duplicate probes run inside read-only transactions and end with explicit `rollback()`.
+- Guard probes run inside read-only transactions and end with explicit `rollback()`.
 - The exclusion rollback test intentionally writes inside a read-write transaction and rolls it
   back, then verifies the pre-transaction decision through a fresh read-only transaction.
 - No migration file was added or edited; no schema is dropped, altered or created by any rehearsal
@@ -102,7 +101,7 @@ destructive operation:
 1. Run the three owner-scoped census queries (catalog-only issues, catalog-only threads, confirmed
    vs canonical disagreement) against an **authorized disposable replica or export only**. Require
    zero catalog-only reader rows and zero confirmed/canonical disagreements, with counts recorded.
-2. Require this rehearsal's exact before/after parity, owner isolation, duplicate and unknown-identity
+2. Require this rehearsal's exact before/after parity, owner isolation and unknown-identity
    results to pass on the same pinned commit that is proposed for cleanup.
 3. Proposed forward shape (no DDL/DML applied here): for each confirmed mapping already carrying the
    same canonical identity as the reader's catalog FK, drop only the redundant nullable FK columns
