@@ -104,7 +104,6 @@ export function auxBudget(path: string): readonly string[] {
 export function isPeerRollRow(row: string): boolean {
   return (
     row.startsWith('GET /api/v2/roll/') ||
-    row.startsWith('GET /api/v2/reading-graph') ||
-    row.startsWith('POST /api/v2/readingSessions')
+    row.startsWith('GET /api/v2/reading-graph')
   )
 }

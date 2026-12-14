@@ -5,6 +5,24 @@
   "known_unowned_baseline": [],
   "retired_cross_references": [
     {
+      "issue": 4340,
+      "method": "POST",
+      "path": "/api/v2/roll/dismiss-pending",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "notes": "#4340: Cancel clears only the browser-owned pending selection (#6541), and a fresh Roll no longer snoozes the stale stored offer. Absent from the Rust router and the ingress, so the fallback answers 404.",
+      "retired_by_issue": 4340
+    },
+    {
+      "issue": 4299,
+      "method": "GET",
+      "path": "/api/v2/roll/bootstrap",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "notes": "#4299: the whole-library Roll bootstrap is deleted after #4350 moved the page to GET /api/v2/roll/die-state, GET /api/v2/roll/eligible-issue-ids and POST /api/v2/issues/cards. Absent from the Rust router and the ingress, so the fallback answers 404.",
+      "retired_by_issue": 4299
+    },
+    {
       "issue": 4549,
       "method": "GET",
       "path": "/api/auth/csrf",
@@ -350,8 +368,8 @@
       "method": "GET",
       "path": "/api/v1/sessions/{session_id}",
       "status": "not-live",
-      "disposition": "GET /api/v2/readingSessions | GET /api/v2/readingSessions/{session_id}",
-      "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route."
+      "disposition": "retire-without-replacement",
+      "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route. #5886 later retired the v2 read-only replacements too; history is GET /api/v2/activity."
     },
     {
       "issue": 5702,
@@ -733,12 +751,6 @@
       "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
       "rollout_status": "pinned-404",
       "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
-    },
-    "GET /api/v2/roll/bootstrap": {
-      "owner_issue": 4299,
-      "replacement": "retire-without-replacement",
-      "rollout_status": "awaiting-caller-migration-4350",
-      "notes": "#4299 owns server deletion after #4350 moves every caller to scoped Roll resources."
     },
     "POST /api/v1/threads/groups:batch": {
       "owner_issue": 5958,

@@ -229,7 +229,6 @@ Selected current URL patterns (React Router preserves these; `App.tsx` is author
 | `/thread/:id` | ThreadDetailView | Single-thread detail and issues |
 | `/creators/:creatorKey` | CreatorDetailPage | Creator summaries and analytics |
 | `/history` | HistoryPage | Event log with undo |
-| `/sessions/:id` | SessionPage | Session details and snapshots |
 | `/crossovers`, `/crossovers/:group` | CrossoversPage / CrossoverDetailPage | Crossover groups |
 | `/continuity-plans*` | ContinuityPlannerPage / ContinuityPlansIndexPage | Reading-plan builder |
 | `/whats-new` | WhatsNewPage | Release feed |
@@ -288,16 +287,16 @@ actions) is documented in [`REACT_INTERACTION_POLICY.md`](REACT_INTERACTION_POLI
 - **Client-side (non-server) state** stays in dedicated providers:
   `ToastProvider`, `NavCollapseProvider`, `BugReportRestoreProvider`, and
   `PositionMenuProvider`. Transient dice animation is local; the current pending
-  Roll selection comes from the server bootstrap, which is a recorded #4405
-  compatibility discrepancy rather than the sessionless/browser-owned target.
-- **Session data is server state**: reading-history lists/details/snapshots use
-  React Query through `useSessions`, `useSessionDetails`, and
-  `useSessionSnapshots`; the current Roll session/pending projection comes from
-  the roll bootstrap. The old `SessionContext` global session mirror and the
-  Map-based `CacheContext` were deleted in #2573 — there is exactly one
-  server-state cache (TanStack Query). The session list/get methods in
-  `frontend/src/services/api-sessions.ts` still target retired v1 paths; the
-  details/snapshots methods use current v2 resources. See the recorded
+  Roll selection is browser-owned (#4350) — there is no server-side Roll
+  bootstrap or session-initialization route (#4299; see
+  [`RUST_ROLL_BOOTSTRAP_CONTRACT.md`](RUST_ROLL_BOOTSTRAP_CONTRACT.md)).
+- **Reading history is server state**: History reads chronological durable
+  events through `GET /api/v2/activity` via React Query; Roll reads use the
+  scoped die-state, eligible-issue-ids and issue-cards resources with
+  browser-owned pending state. The old `SessionContext` global session mirror
+  and the Map-based `CacheContext` were deleted in #2573 — there is exactly one
+  server-state cache (TanStack Query). The read-only session client, hooks and
+  session page were removed with their v2 routes in #5886. See the recorded
   reconciliation gap in [`API.md`](API.md#recorded-reconciliation-gaps).
 
 ## API Service Layer

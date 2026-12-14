@@ -23,6 +23,10 @@ This module provides the bounded, event-driven recovery path:
 Discovery is read-only, bounded (no schedule and no unbounded historical
 rescan), and idempotent: the trusted publisher remains the only ledger writer
 and treats a repeated source identity as a no-op.
+
+Deployed-revision truth is owned by ``deployed_revision_verdict`` (alias API
+= deployment truth, health identity = content truth, HEAD never evidence);
+selection and publication require its ``publishable`` verdict.
 """
 
 from __future__ import annotations
@@ -71,10 +75,17 @@ if __package__:
         _read_url_json as _read_url_json,
         _repository_parts,
         _source_from_pull as _source_from_pull,
-        fetch_production_revision,
+        fetch_production_revision as fetch_production_revision,
         parse_anchor,
         production_revision as production_revision,
-)
+    )
+    from .deployed_revision import (
+        DeployedRevisionVerdict,
+        FetchVerdict,
+        fetch_deployed_revision_verdict,
+        require_verdict_evidence,
+        single_revision_verdict,
+    )
 else:  # `python scripts/release_recovery.py` from the repository root
     from release_recovery_core import (
         DEFAULT_LOOKBACK_HOURS,
@@ -107,10 +118,32 @@ else:  # `python scripts/release_recovery.py` from the repository root
         _read_url_json as _read_url_json,
         _repository_parts,
         _source_from_pull as _source_from_pull,
-        fetch_production_revision,
+        fetch_production_revision as fetch_production_revision,
         parse_anchor,
         production_revision as production_revision,
-)
+    )
+    from deployed_revision import (
+        DeployedRevisionVerdict,
+        FetchVerdict,
+        fetch_deployed_revision_verdict,
+        require_verdict_evidence,
+        single_revision_verdict,
+    )
+
+
+def _load_verdict(
+    target: str | None,
+    fetch_verdict: FetchVerdict | None,
+    legacy_revision: Callable[[], str] | None,
+    is_ancestor: AncestorCheck,
+    health_url: str = PRODUCTION_HEALTH_URL,
+) -> DeployedRevisionVerdict:
+    """Resolve a verdict: injected, legacy, or the shared default loader."""
+    if fetch_verdict is not None:
+        return fetch_verdict(target)
+    if legacy_revision is not None:
+        return single_revision_verdict(target, legacy_revision(), is_ancestor=is_ancestor)
+    return fetch_deployed_revision_verdict(target, health_url=health_url, is_ancestor=is_ancestor)
 
 
 def git_is_ancestor(ancestor: str, descendant: str) -> bool:
@@ -162,29 +195,38 @@ def verify_deployed(
     merge_sha: str,
     *,
     health_url: str = PRODUCTION_HEALTH_URL,
-    fetch_revision: Callable[[str], str] = fetch_production_revision,
+    fetch_revision: Callable[[str], str] | None = None,
+    fetch_verdict: FetchVerdict | None = None,
     is_ancestor: AncestorCheck = git_is_ancestor,
 ) -> str:
     """Re-prove a merge is live in production before using a database credential.
 
+    Requires ``publishable`` from ``deployed_revision_verdict``: both alias
+    and content revisions contain the merge (retained ancestry check).
+
     Args:
         merge_sha: Merge commit SHA being published.
-        health_url: Production health URL.
-        fetch_revision: Injectable deployed-revision loader.
+        health_url: Production health URL for the default loader.
+        fetch_revision: Legacy single-revision injection (tests only).
+        fetch_verdict: Injectable shared-verdict loader.
         is_ancestor: Injectable ancestry check.
 
     Returns:
-        The deployed revision SHA.
+        The alias (deployed) revision SHA proven to contain the merge.
 
     Raises:
-        RecoveryError: Production is unhealthy or no longer contains the merge.
+        RecoveryError: Evidence unavailable or a reader lacks the merge.
     """
-    live_sha = fetch_revision(health_url)
-    if not is_ancestor(merge_sha, live_sha):
+    legacy = (lambda: fetch_revision(health_url)) if fetch_revision is not None else None
+    verdict = _load_verdict(merge_sha, fetch_verdict, legacy, is_ancestor, health_url)
+    if not verdict.publishable or verdict.alias_revision is None:
         raise RecoveryError(
-            f"merge {merge_sha} is not contained in deployed revision {live_sha}"
+            f"merge {merge_sha} is not contained in deployed revision "
+            f"(alias_revision={verdict.alias_revision}, "
+            f"content_revision={verdict.content_revision}, "
+            f"evidence={'; '.join(verdict.evidence)})"
         )
-    return live_sha
+    return verdict.alias_revision
 
 
 def select_missing_source(
@@ -212,9 +254,7 @@ def select_missing_source(
         if not related:
             return source
         if len(related) != 1 or related[0] != (source.number, source.merge_commit_sha):
-            raise RecoveryError(
-                f"release-ledger provenance conflict for PR #{source.number}"
-            )
+            raise RecoveryError(f"release-ledger provenance conflict for PR #{source.number}")
     return None
 
 
@@ -266,9 +306,7 @@ def _lookup_existing_rows(
         if (number is not None and (not isinstance(number, int) or isinstance(number, bool))) or (
             sha is not None and not isinstance(sha, str)
         ):
-            raise RecoveryError(
-                "release-ledger lookup returned invalid source provenance"
-            )
+            raise RecoveryError("release-ledger lookup returned invalid source provenance")
         rows.append((number, sha))
     return rows
 
@@ -280,7 +318,8 @@ def select_sources(
     pr_number: int | None = None,
     since: datetime | None = None,
     request_json: FetchJson = _github_request,
-    fetch_revision: Callable[[], str] = fetch_production_revision,
+    fetch_revision: Callable[[], str] | None = None,
+    fetch_verdict: FetchVerdict | None = None,
     is_ancestor: AncestorCheck = git_is_ancestor,
     lookup: LedgerLookup = _lookup_existing_rows,
 ) -> JsonObject:
@@ -292,7 +331,8 @@ def select_sources(
         pr_number: Restrict selection to one exact merged PR when supplied.
         since: Explicit bounded window anchor for an older, known gap.
         request_json: Injectable GitHub JSON loader.
-        fetch_revision: Injectable production revision loader.
+        fetch_revision: Legacy single-revision injection (tests only).
+        fetch_verdict: Injectable shared-verdict loader.
         is_ancestor: Injectable ancestry check.
         lookup: Injectable ledger provenance lookup.
 
@@ -303,14 +343,19 @@ def select_sources(
         raise RecoveryError("--pr must be positive")
     if since is not None and since.tzinfo is None:
         raise RecoveryError("recovery anchor must include a timezone")
-    live_sha = fetch_revision()
+    verdict = _load_verdict(None, fetch_verdict, fetch_revision, is_ancestor)
+    require_verdict_evidence(verdict)
     if pr_number is not None:
         candidates = [_fetch_one(repository, pr_number, request_json)]
     else:
         candidates = _discover(
             repository, since_hours=since_hours, since=since, request_json=request_json
         )
-    deployed = deployed_sources(candidates, live_sha, is_ancestor)
+    deployed = [
+        s
+        for s in candidates
+        if verdict.is_publishable_for(s.merge_commit_sha, is_ancestor=is_ancestor)
+    ]
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
     existing = lookup(repository, numbers, shas)
@@ -321,7 +366,9 @@ def select_sources(
         if (source.number, source.merge_commit_sha) not in existing_identities
     ]
     summary: JsonObject = {
-        "deployed_revision": live_sha,
+        "deployed_revision": verdict.alias_revision,
+        "alias_revision": verdict.alias_revision,
+        "content_revision": verdict.content_revision,
         "anchor": since.isoformat() if since is not None else None,
         "candidates": len(candidates),
         "deployed_candidates": len(deployed),
@@ -390,11 +437,10 @@ def _lookup_coverage_rows(
             raise RecoveryError("release-ledger coverage lookup returned invalid rows")
         row_id, number, sha = row
         if (
-            row_id is not None
-            and (not isinstance(row_id, int) or isinstance(row_id, bool))
-        ) or (
-            number is not None and (not isinstance(number, int) or isinstance(number, bool))
-        ) or (sha is not None and not isinstance(sha, str)):
+            (row_id is not None and (not isinstance(row_id, int) or isinstance(row_id, bool)))
+            or (number is not None and (not isinstance(number, int) or isinstance(number, bool)))
+            or (sha is not None and not isinstance(sha, str))
+        ):
             raise RecoveryError("release-ledger coverage lookup returned invalid provenance")
         rows.append((row_id, number, sha))
     return rows
@@ -406,7 +452,8 @@ def verify_coverage(
     since_hours: int = DEFAULT_LOOKBACK_HOURS,
     since: datetime | None = None,
     request_json: FetchJson = _github_request,
-    fetch_revision: Callable[[], str] = fetch_production_revision,
+    fetch_revision: Callable[[], str] | None = None,
+    fetch_verdict: FetchVerdict | None = None,
     is_ancestor: AncestorCheck = git_is_ancestor,
     lookup: CoverageLookup = _lookup_coverage_rows,
 ) -> JsonObject:
@@ -421,7 +468,8 @@ def verify_coverage(
         since_hours: Bounded discovery lookback used without an explicit anchor.
         since: Explicit bounded window anchor.
         request_json: Injectable GitHub JSON loader.
-        fetch_revision: Injectable production revision loader.
+        fetch_revision: Legacy single-revision injection (tests only).
+        fetch_verdict: Injectable shared-verdict loader.
         is_ancestor: Injectable ancestry check.
         lookup: Injectable ledger coverage lookup.
 
@@ -434,11 +482,16 @@ def verify_coverage(
     """
     if since is not None and since.tzinfo is None:
         raise RecoveryError("recovery anchor must include a timezone")
-    live_sha = fetch_revision()
+    verdict = _load_verdict(None, fetch_verdict, fetch_revision, is_ancestor)
+    require_verdict_evidence(verdict)
     candidates = _discover(
         repository, since_hours=since_hours, since=since, request_json=request_json
     )
-    deployed = deployed_sources(candidates, live_sha, is_ancestor)
+    deployed = [
+        s
+        for s in candidates
+        if verdict.is_publishable_for(s.merge_commit_sha, is_ancestor=is_ancestor)
+    ]
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
     rows = lookup(repository, numbers, shas)
@@ -461,14 +514,10 @@ def verify_coverage(
             )
         )
         exact = [
-            row
-            for row in related
-            if row[1] == source.number and row[2] == source.merge_commit_sha
+            row for row in related if row[1] == source.number and row[2] == source.merge_commit_sha
         ]
         if related and (len(exact) != 1 or len(related) != 1 or exact[0][0] is None):
-            raise RecoveryError(
-                f"release-ledger provenance conflict for PR #{source.number}"
-            )
+            raise RecoveryError(f"release-ledger provenance conflict for PR #{source.number}")
         entry: JsonObject = {
             "pr_number": source.number,
             "merge_sha": source.merge_commit_sha,
@@ -479,7 +528,9 @@ def verify_coverage(
             missing.append(entry)
 
     return {
-        "deployed_revision": live_sha,
+        "deployed_revision": verdict.alias_revision,
+        "alias_revision": verdict.alias_revision,
+        "content_revision": verdict.content_revision,
         "anchor": since.isoformat() if since is not None else None,
         "candidates": len(candidates),
         "deployed_candidates": len(deployed),
@@ -524,9 +575,7 @@ def _changed_files(
     """
     owner, name = _repository_parts(repository)
     query = urllib.parse.urlencode({"per_page": 100, "page": 1})
-    result = request_json(
-        f"{GITHUB_API_BASE}/repos/{owner}/{name}/pulls/{number}/files?{query}"
-    )
+    result = request_json(f"{GITHUB_API_BASE}/repos/{owner}/{name}/pulls/{number}/files?{query}")
     if not isinstance(result, list) or not all(isinstance(item, dict) for item in result):
         raise RecoveryError("GitHub changed-file response must be an object list")
     # The writer validates at most 100 files; never treat a truncated response
@@ -555,9 +604,10 @@ def ground_candidate(
     Raises:
         RecoveryError: The candidate does not match the selected source.
     """
-    if payload.get("source_repository") != repository or payload.get(
-        "source_pr_number"
-    ) != pr_number:
+    if (
+        payload.get("source_repository") != repository
+        or payload.get("source_pr_number") != pr_number
+    ):
         raise RecoveryError("candidate does not match the selected source")
     if (
         payload.get("visibility", "public") != "public"
@@ -638,6 +688,8 @@ def _write_coverage_markdown(summary: JsonObject, path: Path) -> None:
         "## Release ledger coverage",
         "",
         f"- Deployed revision: `{summary['deployed_revision']}`",
+        f"- Alias revision: `{summary.get('alias_revision', summary['deployed_revision'])}`",
+        f"- Content revision: `{summary.get('content_revision', summary['deployed_revision'])}`",
         f"- Window anchor: {summary['anchor'] or 'relative lookback'}",
         f"- Qualifying deployed sources: {summary['deployed_candidates']}",
         f"- Ledger rows confirmed: {summary['covered_count']}",
@@ -655,9 +707,7 @@ def _write_coverage_markdown(summary: JsonObject, path: Path) -> None:
             )
     for item in missing:
         if isinstance(item, dict):
-            lines.append(
-                f"- Missing PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`"
-            )
+            lines.append(f"- Missing PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -688,17 +738,13 @@ def _parser() -> argparse.ArgumentParser:
     select_parser = subparsers.add_parser("select")
     select_parser.add_argument("--repository", required=True)
     select_parser.add_argument("--pr", type=int)
-    select_parser.add_argument(
-        "--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS
-    )
+    select_parser.add_argument("--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS)
     select_parser.add_argument("--since")
     select_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
 
     coverage_parser = subparsers.add_parser("verify-coverage")
     coverage_parser.add_argument("--repository", required=True)
-    coverage_parser.add_argument(
-        "--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS
-    )
+    coverage_parser.add_argument("--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS)
     coverage_parser.add_argument("--since")
     coverage_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
     coverage_parser.add_argument("--summary-markdown", type=Path)
@@ -721,14 +767,13 @@ def main() -> int:
     args = _parser().parse_args()
     try:
         if args.command in ("select", "verify-coverage"):
-            anchor = (
-                parse_anchor(args.since)
-                if getattr(args, "since", None)
-                else None
-            )
-            def revision() -> str:
-                """Read the live production revision for this bounded run."""
-                return fetch_production_revision(args.health_url)
+            anchor = parse_anchor(args.since) if getattr(args, "since", None) else None
+
+            def fetch_verdict(
+                target_revision: str | None = None,
+            ) -> DeployedRevisionVerdict:
+                """Load the shared deployed-revision verdict for this run."""
+                return fetch_deployed_revision_verdict(target_revision, health_url=args.health_url)
 
             if args.command == "select":
                 summary = select_sources(
@@ -736,14 +781,14 @@ def main() -> int:
                     since_hours=args.lookback_hours,
                     pr_number=args.pr,
                     since=anchor,
-                    fetch_revision=revision,
+                    fetch_verdict=fetch_verdict,
                 )
             else:
                 summary = verify_coverage(
                     args.repository,
                     since_hours=args.lookback_hours,
                     since=anchor,
-                    fetch_revision=revision,
+                    fetch_verdict=fetch_verdict,
                 )
                 if args.summary_markdown is not None:
                     _write_coverage_markdown(summary, args.summary_markdown)

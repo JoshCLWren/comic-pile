@@ -87,16 +87,6 @@ test.describe.serial('#6666 Queue cover-repair neighbour restore run', () => {
     const { access_token: token } = (await loggedIn.json()) as { access_token: string }
     const headers = await apiHeaders(request, token)
 
-    // A sessionless reader legitimately gets 404 from the read-only bootstrap
-    // projection, but the browser logs that response as a console error. This
-    // fixture starts the real reading session so the run exercises the settled
-    // Queue surface without expected-failure allowances.
-    const session = await request.post('/api/v2/readingSessions', {
-      headers,
-      data: { timezone: 'America/Chicago' },
-    })
-    expect(session.ok(), await session.text()).toBeTruthy()
-
     // Creation order is the filtered order: two rows above the repaired
     // middle row keep the open below the fold, and the After row is the
     // nearest surviving neighbour below it.

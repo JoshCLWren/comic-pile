@@ -4,7 +4,7 @@
  * pool, using the issue's deterministic example: ordered series 1-12, series 1
  * passed by Roll Again (so it is in the browser snooze cookie).
  *
- * The server builds bootstrap `roll_pool` and the scoped eligible ids from the
+ * The server builds the scoped eligible ids from the
  * same committed die and cookie; the page must render exactly that window,
  * including replenished faces, never a preview of the next reroll or a d6
  * fallback when a scoped read fails after a successful write.
@@ -20,7 +20,6 @@ import {
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { ToastProvider } from '../contexts/ToastProvider'
 import {
-  useDismissPending,
   useRoll,
   useSetDie,
 } from '../hooks/useRoll'
@@ -59,7 +58,6 @@ vi.mock('../hooks/useRoll', () => ({
   useSetDie: vi.fn(),
   useResetDice: () => ({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }),
   useRoll: vi.fn(),
-  useDismissPending: vi.fn(),
 }))
 vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
 vi.mock('../hooks/useQueue', () => ({
@@ -185,7 +183,6 @@ beforeEach(() => {
   // SAFETY: Test stubs for the mutation hooks; stub shapes match the mutation returns and are only read for isPending/mutate.
   vi.mocked(useSetDie).mockReturnValue(cast<ReturnType<typeof useSetDie>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: vi.fn(), isPending: false }))
-  vi.mocked(useDismissPending).mockReturnValue(cast<ReturnType<typeof useDismissPending>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useSnooze).mockReturnValue(cast<ReturnType<typeof useSnooze>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useMoveToFront).mockReturnValue(cast<ReturnType<typeof useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useMoveToBack).mockReturnValue(cast<ReturnType<typeof useMoveToBack>>({ mutate: vi.fn(), isPending: false }))

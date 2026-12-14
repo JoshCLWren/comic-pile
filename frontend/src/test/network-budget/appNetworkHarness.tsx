@@ -151,7 +151,6 @@ export function defaultHandlers(auth: AuthMode, user: HarnessUser): HandlerMap {
         frontier_audit: null,
       },
     }),
-    'POST /api/v2/readingSessions': () => ({ data: { session_id: 1, created: false } }),
   }
 }
 

@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test'
 import { createThread } from './helpers'
 import {
   allowNoReplacementSnapshotYet,
-  allowSessionlessRollBootstrap,
   applyReadingList,
   authHeaders,
   confirmComicVineIssue,
@@ -15,7 +14,7 @@ import {
   getLastRating,
   getOverlapDecisions,
   getReadingList,
-  getReadingSessions,
+  getActivityHistory,
   isThreadBlocked,
   saveOverlapDecision,
   seedThreadSeriesVolume,
@@ -30,7 +29,6 @@ import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 test.describe('CBL replacement review', () => {
   test.beforeEach(({ allowExpectedBrowserFailures }) => {
     allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
-    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
   })
 
   test('replaces one owned Reading List and undoes list membership only', async ({
@@ -344,7 +342,7 @@ test.describe('CBL replacement review', () => {
     })
     expect(rating.ok(), await rating.text()).toBeTruthy()
     expect(await getLastRating(page, rated.id)).toBe(4.5)
-    const sessionsBeforeUndo = await getReadingSessions(page)
+    const historyBeforeUndo = await getActivityHistory(page)
     const readStateBeforeUndo = await getIssueReadState(page, rated.id, ratedIssueId)
     expect(readStateBeforeUndo.status).toBe('read')
     expect(readStateBeforeUndo.read_at).not.toBeNull()
@@ -358,7 +356,7 @@ test.describe('CBL replacement review', () => {
     // The post-commit rating, the ReadingSession history it created, and the
     // issue's read state are all exactly as they were before Undo.
     expect(await getLastRating(page, rated.id)).toBe(4.5)
-    expect(await getReadingSessions(page)).toEqual(sessionsBeforeUndo)
+    expect(await getActivityHistory(page)).toEqual(historyBeforeUndo)
     expect(await getIssueReadState(page, rated.id, ratedIssueId)).toEqual(readStateBeforeUndo)
   })
 
