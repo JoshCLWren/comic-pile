@@ -13340,6 +13340,9 @@
           }
         },
         "required": [
+          "bandwidth",
+          "intent",
+          "source",
           "suggested"
         ],
         "type": "object"
@@ -26266,7 +26269,7 @@
     },
     "/api/v2/reading-mode": {
       "get": {
-        "operationId": "get_reading_mode_documentation",
+        "operationId": "get_reading_mode",
         "responses": {
           "200": {
             "content": {
@@ -26279,6 +26282,13 @@
             "description": "Current reading-mode state"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -26290,13 +26300,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Return the active session's current reading mode (read + get-or-create).",
         "tags": [
           "reading-mode"
         ],
         "x-comicpile-native-v2": true
       },
       "put": {
-        "operationId": "set_reading_mode_documentation",
+        "operationId": "set_reading_mode",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26318,11 +26329,31 @@
             },
             "description": "Newly stored reading-mode state"
           },
+          "400": {
+            "description": "Request body is not valid JSON (plain-text Axum rejection)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Request is missing an application/json content type (plain-text Axum rejection)"
+          },
           "422": {
-            "description": "Invalid source, quiz resolution, or mode values"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid source, quiz resolution, or mode values; a body without `source` is a plain-text Axum rejection"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -26333,6 +26364,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Set the active session reading mode (quiz answers or manual pair).",
         "tags": [
           "reading-mode"
         ],
@@ -26341,7 +26373,7 @@
     },
     "/api/v2/reading-mode/suggestion-dismissals": {
       "post": {
-        "operationId": "dismiss_reading_mode_suggestion_documentation",
+        "operationId": "dismiss_reading_mode_suggestion",
         "responses": {
           "200": {
             "content": {
@@ -26354,6 +26386,13 @@
             "description": "Unchanged reading-mode state with suggestion cleared"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -26365,6 +26404,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Dismiss the suggestion without changing the current mode.",
         "tags": [
           "reading-mode"
         ],
@@ -26373,7 +26413,7 @@
     },
     "/api/v2/reading-mode/suggestions": {
       "post": {
-        "operationId": "suggest_reading_mode_documentation",
+        "operationId": "suggest_reading_mode",
         "responses": {
           "200": {
             "content": {
@@ -26386,6 +26426,13 @@
             "description": "Reading-mode state with suggestion enabled"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -26397,6 +26444,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Mark the active session as a candidate for the reading-mode quiz.",
         "tags": [
           "reading-mode"
         ],
@@ -29683,7 +29731,8 @@
     },
     "/api/v2/users/me/preferences": {
       "get": {
-        "operationId": "get_user_preferences_documentation",
+        "description": "Night Shift is fixed. This returns only the authenticated user id and does\nnot consult the retired `user_preferences.theme` column.",
+        "operationId": "get_user_preferences",
         "responses": {
           "200": {
             "content": {
@@ -29696,10 +29745,17 @@
             "description": "The authenticated user's preferences"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
-            "description": "Database temporarily unavailable"
+            "description": "Database temporarily unavailable while authenticating"
           }
         },
         "security": [
@@ -29707,14 +29763,15 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for reading user preferences.",
+        "summary": "Read the authenticated user's preferences.",
         "tags": [
           "users"
         ],
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "operationId": "patch_user_preferences_documentation",
+        "description": "The request has no writable appearance fields. Legacy unknown fields are\nignored by Serde, and no preference row is read, seeded, or updated.",
+        "operationId": "patch_user_preferences",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29736,14 +29793,27 @@
             },
             "description": "The authenticated user's preferences"
           },
+          "400": {
+            "description": "Request body is not valid JSON (plain-text Axum rejection)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Request is missing an application/json content type (plain-text Axum rejection)"
+          },
           "422": {
-            "description": "Invalid request body"
+            "description": "Request body does not decode as a preferences patch (plain-text Axum rejection)"
           },
           "503": {
-            "description": "Database temporarily unavailable"
+            "description": "Database temporarily unavailable while authenticating"
           }
         },
         "security": [
@@ -29751,7 +29821,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for updating user preferences.",
+        "summary": "Update the authenticated user's preferences.",
         "tags": [
           "users"
         ],
