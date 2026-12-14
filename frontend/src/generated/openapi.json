@@ -23296,6 +23296,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the creators in the reader's library.",
         "tags": [
           "creators"
         ],
@@ -23304,7 +23305,7 @@
     },
     "/api/v2/creators/compare": {
       "get": {
-        "operationId": "compare_documentation",
+        "operationId": "creators_compare",
         "parameters": [
           {
             "in": "query",
@@ -23338,6 +23339,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Compare the requested creators side by side.",
         "tags": [
           "creators"
         ],
@@ -23346,7 +23348,7 @@
     },
     "/api/v2/creators/discoveries": {
       "get": {
-        "operationId": "discoveries_documentation",
+        "operationId": "creators_discoveries",
         "responses": {
           "200": {
             "content": {
@@ -23367,6 +23369,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List creator discoveries from the reader's library.",
         "tags": [
           "creators"
         ],
@@ -23432,7 +23435,7 @@
     },
     "/api/v2/creators/summaries": {
       "get": {
-        "operationId": "summaries_documentation",
+        "operationId": "creators_summaries",
         "parameters": [
           {
             "in": "query",
@@ -23466,6 +23469,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Summarize the requested creators.",
         "tags": [
           "creators"
         ],
@@ -23474,7 +23478,7 @@
     },
     "/api/v2/creators/team-chemistry": {
       "get": {
-        "operationId": "team_chemistry_documentation",
+        "operationId": "creators_team_chemistry",
         "responses": {
           "200": {
             "content": {
@@ -23495,6 +23499,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List creator pairings and how the reader rated them.",
         "tags": [
           "creators"
         ],
@@ -23503,7 +23508,7 @@
     },
     "/api/v2/creators/{creator_key}": {
       "get": {
-        "operationId": "detail_documentation",
+        "operationId": "creators_detail",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23559,6 +23564,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one creator's detail page.",
         "tags": [
           "creators"
         ],
@@ -23567,7 +23573,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value}": {
       "get": {
-        "operationId": "rating_distribution_documentation",
+        "operationId": "creators_rating_distribution_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23632,6 +23638,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one bucket of a creator's rating distribution.",
         "tags": [
           "creators"
         ],
@@ -23640,7 +23647,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/role-stats/{role}": {
       "get": {
-        "operationId": "role_documentation",
+        "operationId": "creators_role_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23705,6 +23712,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one of a creator's roles.",
         "tags": [
           "creators"
         ],
@@ -23713,7 +23721,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/series-stats/{series_key}": {
       "get": {
-        "operationId": "series_documentation",
+        "operationId": "creators_series_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23778,6 +23786,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one series in a creator's series stats.",
         "tags": [
           "creators"
         ],
@@ -23786,7 +23795,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/{metric_type}": {
       "get": {
-        "operationId": "metric_documentation",
+        "operationId": "creators_metric_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23875,6 +23884,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one creator metric.",
         "tags": [
           "creators"
         ],
@@ -23883,7 +23893,7 @@
     },
     "/api/v2/creators/{creator_key}/series/{series_key}/issues": {
       "get": {
-        "operationId": "series_issues_documentation",
+        "operationId": "creators_series_issues",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23948,6 +23958,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List a creator's issues in one series.",
         "tags": [
           "creators"
         ],
