@@ -36,4 +36,18 @@ fn handler_registration_is_the_reader_stats_contract() {
         operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         json!("#/components/schemas/ReaderStatsResponse")
     );
+    // The common 503 is the database_unavailable envelope, not ErrorBody;
+    // pin that no JSON body is documented for it (the rarer request-timeout
+    // path is the only ErrorBody 503 the handler can return).
+    assert!(
+        operation["responses"]["503"].get("content").is_none(),
+        "503 must not document an ErrorBody body: {operation}",
+    );
+    for code in ["400", "401"] {
+        assert_eq!(
+            operation["responses"][code]["content"]["application/json"]["schema"]["$ref"],
+            json!("#/components/schemas/ErrorBody"),
+            "{code} keeps the documented JSON envelope",
+        );
+    }
 }

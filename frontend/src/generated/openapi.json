@@ -25793,13 +25793,6 @@
             "description": "Not authenticated"
           },
           "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
             "description": "Database temporarily unavailable"
           }
         },

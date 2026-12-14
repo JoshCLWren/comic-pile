@@ -492,7 +492,7 @@ fn current_streak(days: &[NaiveDate], today: NaiveDate) -> i32 {
         (status = 200, description = "Owner-scoped reader statistics", body = ReaderStatsResponse),
         (status = 400, description = "Malformed query string, or an invalid date range, days or time zone", body = crate::ErrorBody<'static>),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+        (status = 503, description = "Database temporarily unavailable")
     ),
     security(("HTTPBearer" = []))
 )]
