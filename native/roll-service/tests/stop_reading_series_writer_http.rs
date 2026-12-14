@@ -126,16 +126,16 @@ async fn release_sync_after_stop_refuses_excluded_volume_and_imports_unrelated()
     let (_, _, b_user) = register_user(&ctx.state, "stoprelease-reader-b").await;
     seed_ultimate_fixture(&ctx, b_user).await;
     // Release sources for the stopped volume (BP thread) and the unrelated
-    // Priest Black Panther volume, under one plan owned by the reader.
+    // Priest Black Panther volume, under the reader's canonical Reading List.
+    // The retired Reading Plan product owned these before #3678; release
+    // subscriptions are now owned by the Reading List itself.
     exec(
         &ctx.state,
         &format!(
-            "INSERT INTO continuity_plans (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at) \
-             VALUES (6745901, {}, 'Ultimate release watch', 'informational', '[]'::json, '[]'::json, NOW(), NOW());\
-             INSERT INTO reading_plan_release_sources (id, plan_id, thread_id, external_identity_id, enabled, created_at, updated_at) VALUES \
-             (6745902, 6745901, {BP}, 6744201, true, NOW(), NOW()),\
-             (6745903, 6745901, {PRIEST}, 6744208, true, NOW(), NOW());",
-            ctx.user_id
+            "INSERT INTO reading_plan_release_sources \
+             (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at) VALUES \
+             (6745902, {LIST}, {BP}, 6744201, true, NOW(), NOW()),\
+             (6745903, {LIST}, {PRIEST}, 6744208, true, NOW(), NOW());"
         ),
     )
     .await;
@@ -170,7 +170,7 @@ async fn release_sync_after_stop_refuses_excluded_volume_and_imports_unrelated()
         &ctx.state,
         authed(
             "POST",
-            "/api/v2/reading-plan-sync/runs",
+            "/api/v2/releases/sync/runs",
             &ctx.token,
             &ctx.csrf,
             Some(json!({"as_of": "2026-12-12T00:00:00Z"})),

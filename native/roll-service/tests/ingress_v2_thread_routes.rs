@@ -333,18 +333,11 @@ async fn series_mappings_preview_v2_ingress_reaches_rust_and_never_hits_json_404
 
 #[tokio::test]
 async fn reading_order_v2_routes_reach_rust_and_never_hit_json_404() {
-    // #5715: both canonical routes are registered in the inner service,
+    // #5715: the canonical route is registered in the inner service,
     // but this Vercel entry keeps its own route table. An unauthenticated
     // request must reach native_dispatch (401 with state, 503 on cold
     // start), never the Rust JSON 404 fallback.
-    for (method, uri, body) in [
-        (
-            "POST",
-            "/api/v2/continuityPlans/7:previewReadingOrderProjection",
-            r#"{"reading_order_id":3}"#,
-        ),
-        ("GET", "/api/v2/threads/9/readingOrders", ""),
-    ] {
+    for (method, uri, body) in [("GET", "/api/v2/threads/9/readingOrders", "")] {
         let mut router = app();
         let response = router
             .call(
