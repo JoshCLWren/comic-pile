@@ -2659,13 +2659,12 @@ async fn do_cbl_adoption_commit(
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
-    // display name nor the legacy continuity Plan decides which list is
-    // updated: same-name sources and other readers can never collide, and the
-    // compatibility Plan write below can never redirect this upsert.
-    let (canonical_list_id, current_version, previous_selections) = {
+    // display name nor any legacy Plan decides which list is updated:
+    // same-name sources and other readers can never collide.
+    let (canonical_list_id, current_version, previous_selections, canonical_name) = {
         let link = tx
             .run_query_opt(
-                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json
+                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json, l.name
                  FROM custom_cbl_source_links sl
                  JOIN custom_cbl_lists l ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
                  WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2
@@ -2684,6 +2683,7 @@ async fn do_cbl_adoption_commit(
             let linked_list_id: i32 = row.get(0);
             let version: i32 = row.get(1);
             let selections: Option<JsonValue> = row.get(2);
+            let name: String = row.get(3);
             if let Some(expected) = request.list_version {
                 if expected != version {
                     // Return before any write: dropping the transaction rolls
@@ -2693,7 +2693,7 @@ async fn do_cbl_adoption_commit(
                     )));
                 }
             }
-            (linked_list_id, version, selections)
+            (linked_list_id, version, selections, name)
         } else {
             // Display name is not identity. A collision with another list (or
             // another reader's list of the same name) is harmless here.
@@ -2717,7 +2717,7 @@ async fn do_cbl_adoption_commit(
                         CommitErr::Unexpected(format!("create reading list: {e}"))
                     }
                 })?;
-            (row.get::<_, i32>(0), 0, None)
+            (row.get::<_, i32>(0), 0, None, display_name)
         }
     };
     let list_version = current_version.checked_add(1).ok_or_else(|| {
@@ -2736,41 +2736,52 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    let canonical_source_path = format!("custom-cbl:{canonical_list_id}");
-    let adopted_issue_ids: Vec<i32> = merge.4.clone();
+    // Materialize the planned entries (creating missing issues and threads as
+    // needed) and derive this source's committed issue set. Legacy Plan nodes
+    // are neither read nor written.
+    let materialized = materialize_adoption_entries_tx(
+        &mut tx,
+        &AdoptionMaterializeCtx {
+            user_id,
+            planned: &planned,
+            series_overrides: &override_bool,
+        },
+    )
+    .await?;
 
     // A single source can resolve several positions to the same canonical
     // issue. Deduplicate while keeping source order so the set-based insert
     // respects the (list_id, issue_id) unique constraint (#5523).
     let mut seen_adopted = std::collections::HashSet::new();
-    let adopted_issue_ids: Vec<i32> = adopted_issue_ids
+    let adopted_issue_ids: Vec<i32> = materialized
+        .adopted_issue_ids
         .into_iter()
         .filter(|issue_id| seen_adopted.insert(*issue_id))
         .collect();
 
-    // The source link is the durable identity, so it also carries the last
-    // adopted issue set. A compatibility Plan can be retired or recreated
-    // without losing the ability to reconcile exclusions on the canonical list.
-    if let Some(previous) = previous_selections
+    // The source link is the durable identity and carries the last adopted
+    // issue set, so exclusions reconcile against this source's own history
+    // without consulting a legacy Plan.
+    let mut previous_source_issue_ids: Vec<i32> = previous_selections
         .as_ref()
         .and_then(|value| value.get("adopted_issue_ids"))
         .and_then(|value| value.as_array())
-    {
-        for value in previous {
-            if let Some(id) = value.as_i64() {
-                let id = id as i32;
-                if !previous_source_issue_ids.contains(&id) {
-                    previous_source_issue_ids.push(id);
-                }
-            }
-        }
-    }
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_i64())
+                .map(|id| id as i32)
+                .collect()
+        })
+        .unwrap_or_default();
+    previous_source_issue_ids.sort_unstable();
+    previous_source_issue_ids.dedup();
 
     // Reconcile this source's list entries to the newly committed adopted set
     // inside the same transaction. An issue included by an earlier commit but
     // excluded now must not survive in the list or its reader/Queue projections.
-    // Removal is scoped to issues that carry this source's provenance on the
-    // plan, so manually added entries or entries from other sources remain.
+    // Removal is scoped to issues this source previously adopted, so manually
+    // added entries or entries from other sources remain.
     if !previous_source_issue_ids.is_empty() {
         tx.run_execute(
             "DELETE FROM custom_cbl_entries e
@@ -2832,106 +2843,6 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
-    // Existing authorities for this Plan other than the list being adopted.
-    // Read them before retiring anything: an untargeted adoption must keep
-    // them, while a targeted adoption explicitly supersedes them (#6625).
-    let competing_authority_ids: Vec<i32> = tx
-        .run_query(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1
-               AND custom_cbl_list_id IS NOT NULL
-               AND custom_cbl_list_id <> $2",
-            &[&plan_id, &canonical_list_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("lookup previous authority: {e}"))
-            }
-        })?
-        .into_iter()
-        .map(|row| row.get::<_, Option<i32>>(0).unwrap_or_default())
-        .collect();
-    // "Add this reading order" (no explicit Plan) must not silently move an
-    // existing Plan's authority to the newly created list. The reader relinks
-    // deliberately from the Plan's recovery surface instead. An explicitly
-    // targeted adoption is that deliberate choice, so it still supersedes.
-    let preserve_existing_authority =
-        target_plan_id.is_none() && !competing_authority_ids.is_empty();
-
-    // Retire any previous authoritative Reading List for this plan so that
-    // exactly one custom-cbl authority remains. The old row keeps its raw
-    // source path as history; only the FK to the canonical list is cleared.
-    let retired_source_list_ids: Vec<i32> = if preserve_existing_authority {
-        Vec::new()
-    } else {
-        tx.run_execute(
-            "UPDATE reading_plan_sources
-             SET custom_cbl_list_id = NULL
-             WHERE plan_id = $1
-               AND custom_cbl_list_id IS NOT NULL
-               AND custom_cbl_list_id <> $2",
-            &[&plan_id, &canonical_list_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("retire previous authority: {e}"))
-            }
-        })?;
-        competing_authority_ids
-    };
-
-    if !preserve_existing_authority {
-        // Link plan to authoritative reading list via reading_plan_sources.
-        tx.run_execute(
-            "UPDATE reading_plan_sources
-             SET custom_cbl_list_id = $1, cbl_source_list_id = $4, adopted_at = COALESCE(adopted_at, NOW())
-             WHERE plan_id = $2 AND raw_source_path = $3",
-            &[&canonical_list_id, &plan_id, &canonical_source_path, &list_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("update reading plan source link: {e}"))
-            }
-        })?;
-        let updated_source = tx
-            .run_query_opt(
-                "SELECT id FROM reading_plan_sources WHERE plan_id = $1 AND raw_source_path = $2",
-                &[&plan_id, &canonical_source_path],
-            )
-            .await
-            .map_err(|e| {
-                if crate::db::is_transport_failure(&e) {
-                    CommitErr::Db(ApiError::database_unavailable())
-                } else {
-                    CommitErr::Unexpected(format!("lookup reading plan source: {e}"))
-                }
-            })?;
-        if updated_source.is_none() {
-            tx.run_execute(
-                "INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, cbl_source_list_id, adopted_at, recorded_at)
-                 VALUES ($1, $2, $3, $4, NOW(), NOW())",
-                &[&plan_id, &canonical_source_path, &canonical_list_id, &list_id],
-            )
-            .await
-            .map_err(|e| {
-                if crate::db::is_transport_failure(&e) {
-                    CommitErr::Db(ApiError::database_unavailable())
-                } else {
-                    CommitErr::Unexpected(format!("insert reading plan source: {e}"))
-                }
-            })?;
-        }
-    }
-
     // Persist the committed source identity, checkbox decisions and approved
     // overlap decisions in the same transaction as the list entries. This is
     // the state a reopened list restores; uncommitted UI selections never
@@ -2946,69 +2857,77 @@ async fn do_cbl_adoption_commit(
         .overlap_decisions
         .clone()
         .unwrap_or_else(|| serde_json::json!([]));
-    tx.run_execute(
-        "INSERT INTO custom_cbl_source_links
-           (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-            source_content_hash, list_version, selections_json, overlap_decisions_json,
-            created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
-         ON CONFLICT (user_id, cbl_source_list_id)
-         DO UPDATE SET
-            custom_cbl_list_id = EXCLUDED.custom_cbl_list_id,
-            source_revision_sha = EXCLUDED.source_revision_sha,
-            source_content_hash = EXCLUDED.source_content_hash,
-            list_version = EXCLUDED.list_version,
-            selections_json = EXCLUDED.selections_json,
-            overlap_decisions_json = EXCLUDED.overlap_decisions_json,
-            updated_at = NOW()",
-        &[
-            &user_id,
-            &list_id,
-            &canonical_list_id,
-            &revision_sha,
-            &content_hash,
-            &list_version,
-            &selections,
-            &overlap_decisions,
-        ],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("upsert adoption source link: {e}"))
-        }
-    })?;
+    // The link's list ID is immutable on conflict: a concurrent or stale write
+    // can never silently re-point this source at another Reading List. The
+    // reader-row lock above serializes adoption writers, so the returned ID
+    // must be the one this transaction already reconciled.
+    let linked_list_id: i32 = tx
+        .run_query_one(
+            "INSERT INTO custom_cbl_source_links
+               (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
+                source_content_hash, list_version, selections_json, overlap_decisions_json,
+                created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
+             ON CONFLICT (user_id, cbl_source_list_id)
+             DO UPDATE SET
+                source_revision_sha = EXCLUDED.source_revision_sha,
+                source_content_hash = EXCLUDED.source_content_hash,
+                list_version = EXCLUDED.list_version,
+                selections_json = EXCLUDED.selections_json,
+                overlap_decisions_json = EXCLUDED.overlap_decisions_json,
+                updated_at = NOW()
+             RETURNING custom_cbl_list_id",
+            &[
+                &user_id,
+                &list_id,
+                &canonical_list_id,
+                &revision_sha,
+                &content_hash,
+                &list_version,
+                &selections,
+                &overlap_decisions,
+            ],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("upsert adoption source link: {e}"))
+            }
+        })?
+        .get(0);
+    if linked_list_id != canonical_list_id {
+        return Err(CommitErr::AlreadyAdopted(format!(
+            "This source is already linked to Reading List {linked_list_id}."
+        )));
+    }
 
-    let prow = tx.run_query_one("SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1", &[&plan_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("reload plan: {e}")) })?;
-    let status = if requested_target_plan_id.is_some() {
+    let status = if request.list_version.is_some() {
         StatusCode::OK
     } else {
         StatusCode::CREATED
-    }; // Python: targeted=200, general=201
+    };
     let resp = CblAdoptionCommitResponseWire {
-        id: prow.get(0),
-        user_id: prow.get(1),
-        name: prow.get(2),
-        ordering_mode: prow.get(3),
-        lanes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
-            .unwrap_or(serde_json::json!([])),
-        nodes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(5))
-            .unwrap_or(serde_json::json!([])),
-        created_at: prow.get(6),
-        updated_at: prow.get(7),
-        reused_positions: merge.0,
-        created_positions: merge.1,
-        excluded_positions: merge.2,
-        unresolved_positions: merge.3,
         custom_cbl_list_id: canonical_list_id,
         list_version,
+        name: canonical_name,
+        reused_positions: materialized.reused_positions,
+        created_positions: materialized.created_positions,
+        excluded_positions: materialized.excluded_positions,
+        unresolved_positions: materialized.unresolved_positions,
         selections: Some(selections),
         overlap_decisions: Some(overlap_decisions),
-        retired_source_list_ids,
     };
-    store_cbl_adoption_receipt(&tx, user_id, list_id, plan_id, &request_fingerprint, &resp).await?;
+    store_cbl_adoption_receipt(
+        &tx,
+        user_id,
+        list_id,
+        canonical_list_id,
+        &request_fingerprint,
+        &resp,
+    )
+    .await?;
     tx.commit().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
