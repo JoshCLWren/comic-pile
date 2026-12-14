@@ -598,6 +598,26 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     unmount()
   })
 
+  it('keeps the Roll coin flipping forward with cover art and a live caption', () => {
+    const frames = frameDriver()
+    const onPreviewFace = vi.fn()
+    const art = [1, 2].map(face => ({ face, issueId: face, coverUrl: null }))
+    const { unmount } = render(
+      <Dice3D sides={2} value={1} faceArt={art} onPreviewFace={onPreviewFace} />,
+    )
+    frames.tick(1000)
+    const mesh = diceMock.lastMesh
+    const start = mesh?.rotation.x ?? 0
+    const step = 2 * Math.PI / IDLE_COIN_FLIP_RADIANS_PER_MS / 100
+    for (let i = 1; i <= 100; i++) {
+      frames.tick(1000 + i * step)
+      expect((mesh?.rotation.x ?? 0) - start).toBeCloseTo(i * step * IDLE_COIN_FLIP_RADIANS_PER_MS, 6)
+      if (i === 50) expect(onPreviewFace).toHaveBeenLastCalledWith(2)
+    }
+    expect(onPreviewFace).toHaveBeenLastCalledWith(1)
+    unmount()
+  })
+
   it('holds a locked die stable across animation frames', () => {
     const frames = frameDriver()
     const { container, unmount } = render(<Dice3D sides={2} value={2} lockMotion />)

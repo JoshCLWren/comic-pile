@@ -1031,11 +1031,13 @@ export default function Dice3D({
           isStable = settledTokenRef.current != null;
         }
       } else if (freeze || lockMotion || reduced || hiddenRef.current || idlePausedRef.current) {
+        showcaseCarryRef.current = null; idleTourRef.current = null
         isStable = true;
       } else {
         setPhase('idle')
         idleElapsedRef.current += deltaMs
-        if (onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
+        const flipCoin = sides === 2 && showcaseOrderRef.current.length === 2
+        if (!flipCoin && onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
           const frame = getShowcaseFrame(idleElapsedRef.current, showcaseOrderRef.current, sides, numberNormalsRef.current, faceFramesRef.current)
           // Entering the showcase eases from the presented pose instead of snapping to its frame (#6965).
           const carry = showcaseCarryRef.current ?? (showcaseCarryRef.current = { from: { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z }, elapsed: 0 })
