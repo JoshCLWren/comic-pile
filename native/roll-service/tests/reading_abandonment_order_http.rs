@@ -189,7 +189,7 @@ async fn branch_commit_and_restore_preserve_exact_survivor_order_and_history() {
         .iter()
         .map(|series| series["thread_id"].as_i64().unwrap())
         .collect();
-    let mut expected_threads = vec![
+    let mut expected_threads = [
         fx.thread_by_series["Delta"],
         fx.thread_by_series["Charlie"],
         fx.thread_by_series["Echo"],
