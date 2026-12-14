@@ -122,7 +122,7 @@ limited to repository tooling and the hand-run QA mirror refresh script.
 **Key Points**:
 
 - Axum handlers and route registration live in `native/roll-service/src/lib.rs`
-  and per-resource modules (`roll_offer.rs`, `continuity_plans.rs`, ...)
+  and per-resource modules (`roll_offer.rs`, `reading_list.rs`, ...)
 - Shared connection-pool and SQL helpers live in `native/roll-service/src/db.rs`
 - Request and response DTOs derive `serde`/`utoipa` so the generated contract stays
   aligned with the handlers

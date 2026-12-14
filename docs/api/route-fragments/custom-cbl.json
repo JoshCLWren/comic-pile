@@ -110,19 +110,6 @@
     },
     {
       "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/reading-lists/[0-9]+/reading-plans/[0-9]+/applications$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4844,
-      "consumers": [
-        "frontend/src/services/api-custom-cbl.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
       "method": "GET",
       "path": "/api/v2/reading-lists/{list_id}/overlap-decisions",
       "dest": "/api/native_api.rs",
@@ -157,19 +144,6 @@
       "path": "/api/v2/reading-lists/{list_id}/adoption-commits",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/reading-lists/[0-9]+/adoption-commits$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4844,
-      "consumers": [
-        "frontend/src/services/api-cbl-sources.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/reading-lists/[0-9]+/reading-plans/[0-9]+/adoption-commits$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 4844,
