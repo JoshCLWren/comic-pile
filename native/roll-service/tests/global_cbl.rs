@@ -388,4 +388,3 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
 }
-

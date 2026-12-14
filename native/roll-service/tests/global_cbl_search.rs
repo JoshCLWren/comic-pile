@@ -1,3 +1,34 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! #6944: bounded server-side search for shared CBL definitions.
+//!
+//! DB-backed HTTP tests: a definition beyond the first browse page is
+//! reachable by literal search, the cursor is bound to its query, same-name
+//! adaptations stay distinct, empty search keeps browse behavior, `%`/`_` are
+//! literal, and personal adoption overlays never leak across callers.
+
+mod global_cbl_common;
+
+use axum::http::StatusCode;
+use comicpile_roll_service::{config::Config, test_support, AppState};
+use global_cbl_common::*;
+use serde_json::Value;
+use std::sync::Arc;
+
+async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    let url = test_support::database_url().await;
+    let state = Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ));
+    let guard = test_support::reset_for_test(&state).await;
+    (state, guard)
+}
+
 async fn insert_definition(
     state: &Arc<AppState>,
     id: i32,
@@ -175,16 +206,11 @@ async fn search_retains_distinct_same_name_adaptations_across_pages() {
     .await;
     assert_eq!(status, StatusCode::OK, "{page_one}");
     assert_eq!(definition_ids(&page_one), vec![9420]);
-    let token = page_one["next_page_token"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let token = page_one["next_page_token"].as_str().unwrap().to_owned();
     let (status, page_two) = authed(
         &state,
         "GET",
-        &format!(
-            "/api/v2/globalCblDefinitions?q=twin%20adaptation&page_size=1&page_token={token}"
-        ),
+        &format!("/api/v2/globalCblDefinitions?q=twin%20adaptation&page_size=1&page_token={token}"),
         &reader,
         None,
     )
@@ -209,8 +235,26 @@ async fn empty_search_browses_and_search_wildcards_are_literal() {
     let authority = register(&state, "global-literal-authority").await;
     let reader = register(&state, "global-literal-reader").await;
     seed_world(&state, authority.id, reader.id, reader.id).await;
-    insert_definition(&state, 9430, "authored:percent", "100% Pure", "", authority.id, None).await;
-    insert_definition(&state, 9431, "authored:ex", "100X Pure", "", authority.id, None).await;
+    insert_definition(
+        &state,
+        9430,
+        "authored:percent",
+        "100% Pure",
+        "",
+        authority.id,
+        None,
+    )
+    .await;
+    insert_definition(
+        &state,
+        9431,
+        "authored:ex",
+        "100X Pure",
+        "",
+        authority.id,
+        None,
+    )
+    .await;
     insert_definition(
         &state,
         9432,
@@ -259,7 +303,11 @@ async fn empty_search_browses_and_search_wildcards_are_literal() {
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "blank search resumes a browse cursor");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "blank search resumes a browse cursor"
+    );
 
     // `%` and `_` in the term are literal characters, never LIKE wildcards.
     let (status, percent) = authed(
