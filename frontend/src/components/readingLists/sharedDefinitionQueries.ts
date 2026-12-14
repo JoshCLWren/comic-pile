@@ -28,8 +28,9 @@ export function useCatalog(enabled = true) {
 
 /**
  * True when this session already read the shared-definition catalog, so an
- * opened list resolves its adoption from that cache instead of issuing a
- * cold-load catalog request (#4503 route request budgets).
+ * opened list resolves its adoption with the exact-ID lookup instead of
+ * waiting for the reader to ask (#4503 route request budgets). This only
+ * reads the in-memory cache; it never loads a catalog page.
  */
 function useCatalogRead(): boolean {
   const client = useQueryClient()
@@ -38,33 +39,28 @@ function useCatalogRead(): boolean {
 }
 
 /**
- * Automatic catalog paging budget for the participation-ID lookup (page size
- * 50, so 150 summaries). There is no direct definition-by-list-ID endpoint,
- * and most lists are not shared adoptions, so paging the whole opaque
- * catalog on every mount would be unbounded sequential work for a lookup
- * that usually cannot match. Pages the user loads while browsing the
- * catalog still accumulate in the shared cache and can match later.
- */
-const MAX_SHARED_CATALOG_PAGES = 3
-
-/**
- * List IDs are participation IDs, never definition IDs. Follow opaque cursors until matched.
+ * Resolve the shared definition linked to one owned Reading List by exact
+ * participation ID (#6943). The server joins `global_cbl_definition_adoptions`
+ * on the list ID, so resolution is one bounded request at any catalog size —
+ * never a scan (or poll) of catalog pages, however deep the definition sits.
  *
- * The catalog read is reader-initiated (`scan`): a cold editor mount reads no
- * catalog page, while a reader who already loaded the catalog or explicitly
- * asked for the shared view gets the authored fields.
+ * List IDs are participation IDs, never definition IDs. An owned list with no
+ * adoption resolves to an explicit `definition: null` (`exhausted`), not a
+ * fabricated identity.
+ *
+ * The lookup is reader-initiated for the editor (`scan`): a cold editor mount
+ * issues no request, while a reader who already loaded the catalog or
+ * explicitly asked for the shared view gets the authored fields.
  */
 export function useSharedList(listId: number | null, scan = true) {
   const active = listId != null && scan
-  const catalog = useCatalog(active)
-  const summary = listId == null || !scan
-    ? undefined
-    : catalog.items.find(item => item.my_custom_cbl_list_id === listId)
-  const { fetchNextPage, hasNextPage, isFetching, isError } = catalog
-  const searchExhausted = !summary && catalog.pages.length >= MAX_SHARED_CATALOG_PAGES
-  useEffect(() => {
-    if (active && listId && !summary && !searchExhausted && hasNextPage && !isFetching && !isError) void fetchNextPage()
-  }, [active, listId, summary, searchExhausted, hasNextPage, isFetching, isError, fetchNextPage])
+  const lookup = useQuery({
+    queryKey: queryKeys.customCBLs.sharedDefinitionForList(listId ?? 0),
+    queryFn: () => customCBLApi.sharedDefinitionForList(listId ?? 0),
+    enabled: active,
+    retry: false,
+  })
+  const summary = active ? lookup.data?.definition : undefined
   const id = summary?.id ?? 0
   const detail = useQuery({
     queryKey: queryKeys.customCBLs.definition(id),
@@ -81,17 +77,17 @@ export function useSharedList(listId: number | null, scan = true) {
     lastRevision.current = revision
   }, [client, revision])
   return { summary, definition: detail.data, reload: detail.refetch, failed: detail.isError,
-    /** The reader-initiated scan finished without a match, so say so instead of silently falling back. */
-    exhausted: active && !summary && (searchExhausted || (!hasNextPage && !isFetching && !isError)),
-    pending: Boolean(active && !isError && !summary && (catalog.isPending || (hasNextPage && !searchExhausted))) }
+    /** The exact-ID lookup answered that this owned list has no shared definition. */
+    exhausted: active && lookup.isSuccess && !summary,
+    pending: Boolean(active && !lookup.isError && !summary && (lookup.isPending || lookup.isFetching)) }
 }
 
 /**
  * Reader-initiated shared-definition lookup for one open list.
  *
- * The scan runs when the reader already loaded the catalog this session (they
- * arrived from discovery, so no cold-load request is issued) or asked for the
- * shared view explicitly.
+ * The exact-ID lookup runs when the reader already loaded the catalog this
+ * session (they arrived from discovery, so no catalog request is issued) or
+ * asked for the shared view explicitly.
  */
 export function useSharedListLookup(listId: number | null) {
   const [requested, setRequested] = useState(false)
