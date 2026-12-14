@@ -747,21 +747,13 @@ fn one_selected_adoption_payload() -> Value {
     })
 }
 
-fn assert_one_selected_adoption(body: &Value, plan_id: i64) {
-    assert_eq!(body["id"], plan_id, "{body}");
+fn assert_one_selected_adoption(body: &Value, list_id: i64) {
+    assert_eq!(body["custom_cbl_list_id"], list_id, "{body}");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
     assert_eq!(body["reused_positions"], json!([]), "{body}");
     assert_eq!(body["excluded_positions"], json!([1]), "{body}");
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
-    let nodes = body["nodes"].as_array().unwrap();
-    assert_eq!(
-        nodes.len(),
-        1,
-        "only the selected entry belongs in the plan: {body}"
-    );
-    assert_eq!(nodes[0]["node_type"], "issue", "{body}");
-    assert_eq!(nodes[0]["label"], "Mister Miracle #1", "{body}");
-    assert!(nodes[0]["ref_id"].as_i64().unwrap() > 0, "{body}");
+    assert!(body.get("nodes").is_none(), "{body}");
 }
 
 #[tokio::test]
@@ -787,8 +779,8 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let plan_id = body["id"].as_i64().expect("plan id");
-    assert_one_selected_adoption(&body, plan_id);
+    let list_id = body["custom_cbl_list_id"].as_i64().expect("canonical list id");
+    assert_one_selected_adoption(&body, list_id);
 
     assert_eq!(
         crossover_snapshot(&state).await,
@@ -1049,17 +1041,7 @@ async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
     );
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
 
-    let plan_id = body["id"].as_i64().unwrap() as i32;
-    let list_id: i32 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let list_id = body["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let entry_count: i64 = conn
         .query_one(
             "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
@@ -1424,8 +1406,7 @@ async fn adoption_commit_recommit_is_idempotent() {
         status1 == StatusCode::CREATED || status1 == StatusCode::OK,
         "{status1} {body1}"
     );
-    let plan_id = body1["id"].as_i64().expect("plan id");
-    let nodes1 = body1["nodes"].as_array().cloned().unwrap_or_default();
+    let list_id1 = body1["custom_cbl_list_id"].as_i64().expect("list id");
 
     let (status2, body2) = post_json(
         &state,
@@ -1439,12 +1420,9 @@ async fn adoption_commit_recommit_is_idempotent() {
         status2 == StatusCode::CREATED || status2 == StatusCode::OK,
         "{status2} {body2}"
     );
-    assert_eq!(body2["id"], plan_id, "re-commit must target same plan");
-    let nodes2 = body2["nodes"].as_array().cloned().unwrap_or_default();
     assert_eq!(
-        nodes2.len(),
-        nodes1.len(),
-        "re-commit must not duplicate nodes: first={body1} second={body2}"
+        body2["custom_cbl_list_id"], list_id1,
+        "re-commit must target the same canonical Reading List"
     );
     // #5522: a re-commit with the same fingerprint replays the authoritative
     // stored receipt instead of recomputing the merge. Assert the whole wire
@@ -1530,13 +1508,7 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         status1 == StatusCode::CREATED || status1 == StatusCode::OK,
         "{status1} {body1}"
     );
-    let plan_id = body1["id"].as_i64().expect("plan id");
-    let nodes1 = body1["nodes"].as_array().cloned().unwrap_or_default();
-    assert_eq!(
-        nodes1.len(),
-        228,
-        "large adoption must commit all 228 entries atomically: {body1}"
-    );
+    let list_id1 = body1["custom_cbl_list_id"].as_i64().expect("list id");
     let created1 = body1["created_positions"]
         .as_array()
         .cloned()
@@ -1571,24 +1543,27 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         status2 == StatusCode::CREATED || status2 == StatusCode::OK,
         "{status2} {body2}"
     );
-    assert_eq!(body2["id"], plan_id, "replay must target same plan");
+    assert_eq!(
+        body2["custom_cbl_list_id"], list_id1,
+        "replay must target the same canonical Reading List"
+    );
     assert_eq!(
         body2, body1,
         "large adoption replay must return authoritative receipt: first={body1} second={body2}"
     );
 
     let conn = state.pool.get().await.unwrap();
-    let persisted_nodes: i64 = conn
+    let persisted_entries: i64 = conn
         .query_one(
-            "SELECT jsonb_array_length(nodes_json::jsonb)::bigint FROM continuity_plans WHERE id = $1",
-            &[&(plan_id as i32)],
+            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&(list_id1 as i32)],
         )
         .await
         .unwrap()
         .get(0);
     assert_eq!(
-        persisted_nodes, 228,
-        "replayed large adoption must not duplicate persisted nodes"
+        persisted_entries, 228,
+        "replayed large adoption must not duplicate list entries"
     );
 
     // #5522: the authoritative response must be stored inside the commit
