@@ -92,8 +92,18 @@ test('two independent families are both registered without editing a shared list
 // directory (e.g. a hardcoded family list): a brand-new family file must
 // appear in the generated registration with no edit to the central
 // routes/mod.rs, and must disappear again when the family file is removed.
-const BUILD_RS = path.join(
-  path.dirname(fileURLToPath(import.meta.url)), '..', 'native', 'roll-service', 'build.rs',
+//
+// Listing the generated text is not enough. The scratch crate copies the
+// real src/routes/mod.rs verbatim (its `include!(env!("ROUTES_GENERATED_SRC"))`
+// line included) and rustc compiles it against the generated file, with a
+// crate root that calls routes::mount_all/routes::ingress_all. A generated
+// registration that does not compile through that real include path -- a
+// wrong #[path], a missing family module, a mount/ingress call with the
+// wrong signature, a broken include -- fails this test at compile time.
+const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BUILD_RS = path.join(REPO_ROOT, 'native', 'roll-service', 'build.rs');
+const REAL_ROUTES_MOD_RS = path.join(
+  REPO_ROOT, 'native', 'roll-service', 'src', 'routes', 'mod.rs',
 );
 
 function compileBuildRs(t) {
@@ -107,29 +117,121 @@ function compileBuildRs(t) {
 }
 
 function familySource(name) {
+  // Compilable stand-in with the real family signatures (see routes/auth.rs):
+  // the generated mount_all/ingress_all must type-check against these.
   return [
-    'pub(crate) fn mount(router: R) -> R {',
-    `    router.route("/api/v2/${name}", get(${name}::list))`,
+    `// Scratch ${name} family.`,
+    'use crate::*;',
+    '',
+    'pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {',
+    '    router',
     '}',
     '',
-    'pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router {',
-    `    router.route("/api/v2/${name}", get(native_dispatch.clone()))`,
+    'pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router',
+    'where',
+    "    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,",
+    "    T: 'static,",
+    '{',
+    '    let _ = native_dispatch;',
+    '    router',
     '}',
     '',
   ].join('\n');
 }
 
-// A scratch crate root as build.rs sees it: src/routes/ only. The central
-// src/routes/mod.rs lists just `widgets`; it is never edited for gadgets.
+// A scratch crate as build.rs sees it and as rustc later compiles it:
+// src/routes/mod.rs is the real central file copied verbatim (never edited
+// when a family is added; build.rs excludes it from the scan), and the
+// crate root calls the generated mount_all/ingress_all so a registration
+// that compiles only on paper -- or not at all -- fails compilation here.
 function stageBuildCrate(t, files) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'build-rs-crate-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   mkdirSync(path.join(root, 'src', 'routes'), {recursive: true});
-  writeFileSync(path.join(root, 'src', 'routes', 'mod.rs'), 'mod widgets;\n');
+  writeFileSync(
+    path.join(root, 'src', 'routes', 'mod.rs'),
+    readFileSync(REAL_ROUTES_MOD_RS, 'utf8'),
+  );
+  writeFileSync(path.join(root, 'src', 'lib.rs'), [
+    'pub mod routes;',
+    '',
+    'pub use std::sync::Arc;',
+    '',
+    'pub use axum::Router;',
+    '',
+    'pub struct AppState;',
+    '',
+    'pub fn check_mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {',
+    '    routes::mount_all(router)',
+    '}',
+    '',
+    'pub fn check_ingress<D, T>(router: Router, native_dispatch: D) -> Router',
+    'where',
+    "    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,",
+    "    T: 'static,",
+    '{',
+    '    routes::ingress_all(router, native_dispatch)',
+    '}',
+    '',
+  ].join('\n'));
   for (const [name, source] of Object.entries(files)) {
     writeFileSync(path.join(root, 'src', 'routes', name), source);
   }
   return root;
+}
+
+// Minimal axum stand-in providing exactly the surface the generated
+// registration and the scratch families name: a generic Router with a
+// default state parameter, and handler::Handler<T, ()>.
+function compileAxumStub(t) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'route-axum-stub-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const stub = path.join(dir, 'axum.rs');
+  writeFileSync(stub, [
+    'pub struct Router<S = ()> {',
+    '    _state: std::marker::PhantomData<S>,',
+    '}',
+    '',
+    'impl<S> Router<S> {',
+    '    pub fn new() -> Self {',
+    '        Self { _state: std::marker::PhantomData }',
+    '    }',
+    '}',
+    '',
+    'pub mod handler {',
+    '    pub trait Handler<T, S = ()> {}',
+    '}',
+    '',
+  ].join('\n'));
+  const rlib = path.join(dir, 'libaxum.rlib');
+  const res = spawnSync(
+    'rustc',
+    ['--edition', '2021', '--crate-type', 'rlib', '--crate-name', 'axum', stub, '-o', rlib],
+    {encoding: 'utf8'},
+  );
+  assert.equal(res.status, 0, `compiling the axum stub failed:\n${res.stderr}`);
+  return rlib;
+}
+
+// Compile the scratch crate through the real routes/mod.rs include path:
+// ROUTES_GENERATED_SRC points rustc at the file build.rs just generated,
+// exactly as Cargo's cargo:rustc-env line does for the real crate.
+function compileScratchCrate(root, axumRlib) {
+  const generated = path.join(root, 'out', 'routes_generated.rs');
+  const res = spawnSync(
+    'rustc',
+    [
+      '--edition', '2021', '--crate-type', 'rlib', '--crate-name', 'scratch_proof',
+      path.join(root, 'src', 'lib.rs'), '--extern', `axum=${axumRlib}`,
+      '-o', path.join(root, 'scratch.rlib'),
+    ],
+    {encoding: 'utf8', env: {...process.env, ROUTES_GENERATED_SRC: generated}},
+  );
+  assert.equal(
+    res.status, 0,
+    'scratch crate failed to compile the generated registration through ' +
+      `the real routes/mod.rs include path:\n${res.stderr}`,
+  );
 }
 
 function runBuildRs(bin, root) {
@@ -151,6 +253,7 @@ function runBuildRs(bin, root) {
 
 test('build.rs registers a new family file without editing routes/mod.rs and drops it when removed', t => {
   const bin = compileBuildRs(t);
+  const axumRlib = compileAxumStub(t);
   const root = stageBuildCrate(t, {
     'widgets.rs': familySource('widgets'),
     'gadgets.rs': familySource('gadgets'),
@@ -163,8 +266,13 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
     assert.match(run.generated, new RegExp(`${family}::mount\\(router\\)`));
     assert.match(run.generated, new RegExp(`${family}::ingress\\(router, native_dispatch\\.clone\\(\\)\\)`));
   }
+  // The generated registration compiles through the real include path.
+  compileScratchCrate(root, axumRlib);
   // The central file was never touched for the new family.
-  assert.equal(readFileSync(path.join(root, 'src', 'routes', 'mod.rs'), 'utf8'), 'mod widgets;\n');
+  assert.equal(
+    readFileSync(path.join(root, 'src', 'routes', 'mod.rs'), 'utf8'),
+    readFileSync(REAL_ROUTES_MOD_RS, 'utf8'),
+  );
 
   rmSync(path.join(root, 'src', 'routes', 'gadgets.rs'));
   run = runBuildRs(bin, root);
@@ -172,9 +280,11 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   assert.doesNotMatch(run.generated, /gadgets/);
   assert.match(run.generated, /widgets::mount\(router\)/);
   assert.match(run.generated, /widgets::ingress\(router, native_dispatch\.clone\(\)\)/);
+  // And the shrunk registration still compiles (no stale gadgets module).
+  compileScratchCrate(root, axumRlib);
 });
 
-test('build.rs rejects a non-identifier family filename and a private or nested mount', t => {
+test('build.rs rejects invalid family names and private, nested, or commented-out mounts', t => {
   const bin = compileBuildRs(t);
 
   const badName = stageBuildCrate(t, {'bad-name.rs': familySource('bad_name')});
@@ -207,6 +317,70 @@ test('build.rs rejects a non-identifier family filename and a private or nested 
   run = runBuildRs(bin, nestedMount);
   assert.notEqual(run.status, 0, 'build.rs accepted a nested fn mount');
   assert.match(run.stderr, /pub\(crate\) fn mount/);
+
+  // Flush-left indentation must not fool the check either: only brace
+  // depth decides what is top-level.
+  const unindentedNested = stageBuildCrate(t, {
+    'widgets.rs': [
+      'mod inner {',
+      'pub(crate) fn mount(router: R) -> R {',
+      'router',
+      '}',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  run = runBuildRs(bin, unindentedNested);
+  assert.notEqual(run.status, 0, 'build.rs accepted an unindented nested fn mount');
+  assert.match(run.stderr, /pub\(crate\) fn mount/);
+
+  // A nested block comment containing a flush-left mount is still a
+  // comment (Rust block comments nest; closing the inner one must not
+  // resurrect the declaration).
+  const commentedMount = stageBuildCrate(t, {
+    'widgets.rs': [
+      '/* outer /* inner */',
+      'pub(crate) fn mount(router: R) -> R {',
+      'router',
+      '}',
+      'still outer */',
+      '',
+    ].join('\n'),
+  });
+  run = runBuildRs(bin, commentedMount);
+  assert.notEqual(run.status, 0, 'build.rs accepted a mount inside a block comment');
+  assert.match(run.stderr, /pub\(crate\) fn mount/);
+
+  const stringMount = stageBuildCrate(t, {
+    'widgets.rs': [
+      'const FAKE: &str = "pub(crate) fn mount(router: R) -> R { router }";',
+      '',
+    ].join('\n'),
+  });
+  run = runBuildRs(bin, stringMount);
+  assert.notEqual(run.status, 0, 'build.rs accepted a mount inside a string literal');
+  assert.match(run.stderr, /pub\(crate\) fn mount/);
+
+  // Family-name contract: plain keywords, raw path keywords, a leading
+  // digit and non-ASCII stems are rejected loudly. Non-ASCII rejection
+  // is the documented narrower-than-Rust contract (see build.rs).
+  for (const badFile of ['type.rs', 'r#crate.rs', '9lives.rs', 'café.rs']) {
+    const bad = stageBuildCrate(t, {[badFile]: familySource('widgets')});
+    run = runBuildRs(bin, bad);
+    assert.notEqual(run.status, 0, `build.rs accepted family file ${badFile}`);
+    assert.match(run.stderr, /not a\s+valid Rust module identifier/);
+  }
+
+  // A raw keyword stem is a valid Rust module identifier, generated
+  // verbatim as `mod r#type;`.
+  const rawType = stageBuildCrate(t, {'r#type.rs': familySource('type')});
+  run = runBuildRs(bin, rawType);
+  assert.equal(run.status, 0, `build.rs rejected r#type.rs:\n${run.stderr}`);
+  assert.match(run.generated, /pub\(crate\) mod r#type;/);
+  assert.match(run.generated, /r#type::mount\(router\)/);
+  // And the raw-keyword registration actually compiles through the
+  // real include path, not just looks right as text.
+  compileScratchCrate(rawType, compileAxumStub(t));
 });
 
 test('only registered annotated handlers count as mounted operations', t => {
