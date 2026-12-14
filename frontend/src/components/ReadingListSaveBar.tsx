@@ -67,7 +67,7 @@ export default function ReadingListSaveBar({
         className="fixed inset-x-0 bottom-[calc(var(--mobile-nav-height)+env(safe-area-inset-bottom))] z-30 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 shadow-[0_-4px_16px_color-mix(in_srgb,var(--theme-bg-page)_70%,transparent)] md:inset-x-auto md:bottom-4 md:right-4 md:w-[min(30rem,calc(100vw-2rem))] md:rounded-xl md:border md:px-4 md:py-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p role={saveFailed ? 'alert' : 'status'} aria-live="polite" className={`text-xs font-bold ${statusClass}`}>
+          <p aria-live={saveFailed ? 'assertive' : 'polite'} aria-atomic="true" className={`text-xs font-bold ${statusClass}`}>
             {status}
           </p>
           <div className="flex flex-wrap items-center gap-2">
