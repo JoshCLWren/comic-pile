@@ -45,6 +45,16 @@ async fn setup_user(prefix: &str) -> Session {
         .unwrap(),
     ));
     let guard = test_support::reset_for_test(&state).await;
+    let (token, owner) = register(&state, prefix).await;
+    (state, token, owner, guard)
+}
+
+/// Register one more reader in the already-reset test database.
+///
+/// A second `setup_user` would deadlock on the suite-wide `DB_LOCK` (it is not
+/// reentrant) and truncate the rows the first reader's pool depends on, so
+/// multi-reader tests register against the state they already hold.
+async fn register(state: &Arc<AppState>, prefix: &str) -> (String, i32) {
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
     let response = router(state.clone())
         .oneshot(
@@ -81,7 +91,7 @@ async fn setup_user(prefix: &str) -> Session {
         .await
         .unwrap()
         .get(0);
-    (state, token, owner, guard)
+    (token, owner)
 }
 
 async fn stranger(conn: &Client, prefix: &str) -> i32 {
@@ -131,7 +141,7 @@ async fn mark_read(conn: &Client, issue_id: i32) {
 async fn rate_event(conn: &Client, user_id: i32, issue_id: i32, rating: f64) {
     conn.execute(
         "INSERT INTO events (type, \"timestamp\", rating, issue_id, user_id)
-         VALUES ('rate', now(), $2, $3, $4)",
+         VALUES ('rate', now(), $1, $2, $3)",
         &[&rating, &issue_id, &user_id],
     )
     .await
@@ -389,13 +399,8 @@ async fn cover_pool_owner_isolation_against_second_reader() {
     assert_eq!(items[0]["image_url"], "https://cdn.test/mine.jpg");
 
     // Stranger registers and gets their own pool, not the owner's.
-    let (stranger_state, stranger_token, _, _) = setup_user("isolation-stranger").await;
-    let (status, body) = get(
-        &stranger_state,
-        &stranger_token,
-        "/api/v2/ambientCovers",
-    )
-    .await;
+    let (stranger_token, _) = register(&state, "isolation-stranger").await;
+    let (status, body) = get(&state, &stranger_token, "/api/v2/ambientCovers").await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
     assert_eq!(items.len(), 0);
