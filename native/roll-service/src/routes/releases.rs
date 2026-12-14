@@ -11,7 +11,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #5958: the release-writer v1 endpoints are retired; the canonical
         // v2 releases list is the only live release read. Release writing is
         // performed by the dedicated release-writer workflow, not an alias.
-        .route("/api/v2/releases", get(releases::list))
+        .merge(releases::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -22,22 +22,8 @@ where
     router.route("/api/v2/releases", get(native_dispatch.clone()))
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        crate::releases::list_documentation,
-        crate::releases::get_documentation,
-        crate::releases::reconcile_documentation,
-        crate::releases::publish_documentation,
-        crate::releases::retract_documentation,
-    ),
-    components(schemas(
-        crate::releases::PublicReleaseResponse,
-        crate::releases::ReleaseListResponse,
-    ))
-)]
-struct ReleasesDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <ReleasesDoc as utoipa::OpenApi>::openapi()
+    // The live public releases read is documented from its handler (#6963, via
+    // `contract_routes`); the retired v1 release writers stay unpublished.
+    crate::releases::contract_routes().into_openapi()
 }
