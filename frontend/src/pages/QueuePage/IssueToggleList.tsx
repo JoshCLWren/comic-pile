@@ -56,7 +56,7 @@ import type { IssueMutation, QueuedIssueMutation } from './types'
  * Actions are applied newest-first so a create + reorder batch unwinds cleanly.
  */
 type UndoAction =
-  | { kind: 'snapshot'; sessionId: number; snapshotId: number }
+  | { kind: 'snapshot'; snapshotId: number }
   | { kind: 'reorder'; issueIds: number[] }
 
 type DraftReorder = {
@@ -81,7 +81,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   dependenciesApi?: IssueToggleListDependenciesApi
   /** Injectable undo API; defaults to the shared #4026/#4027 undo service. */
   undoApi?: {
-    undo: (sessionId: number | string, snapshotId: number | string) => Promise<void>
+    undo: (snapshotId: number | string) => Promise<void>
   }
   /**
    * When true, mutations queue locally without hitting the server until

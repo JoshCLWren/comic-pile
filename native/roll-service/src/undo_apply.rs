@@ -1558,7 +1558,7 @@ pub fn undo_to_snapshot_documentation() {}
 /// OpenAPI document for the undo apply same-path surface.
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(undo_to_snapshot_documentation),
+    paths(undo_to_snapshot_documentation, sessionless::undo_snapshot_documentation),
     components(schemas(
         UndoApplyResponse,
         SessionActiveThread,
