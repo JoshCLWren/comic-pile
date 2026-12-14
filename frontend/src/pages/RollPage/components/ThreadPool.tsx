@@ -6,6 +6,7 @@ import type { RollPoolThread, RollPoolReason } from '../../../types/roll'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import type { RollPoolStatus } from '../useRollCommittedPool'
 import { RollStage } from './RollStage'
+import { RollStatusLine } from './RollStatusLine'
 import {
   BookOpenIcon,
   ChevronRightIcon,
@@ -64,6 +65,8 @@ interface ThreadPoolProps {
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
   /** Saved Roll tag filters, shown above the pool (#6512). */
   tagFilters?: ReactNode
+  /** Largest die on the authoritative ladder, for the max-size notice. */
+  maxDie?: number
   /** Clear action offered when the saved tag filters hide every face (#6512). */
   filteredOutAction?: ReactNode
   /**
@@ -101,6 +104,7 @@ export function ThreadPool({
   blockedRecovery,
   candidatesTriggerRef,
   tagFilters,
+  maxDie,
   filteredOutAction,
   actionFaceCount = 0,
 }: ThreadPoolProps) {
@@ -113,6 +117,12 @@ export function ThreadPool({
   // recovery CTA is reachable when a cookie alone removed every die face.
   const hasBrowserSnoozes = (browserSnoozedThreadIds?.length ?? 0) > 0
   const hasSnoozes = snoozedTotal > 0 || hasBrowserSnoozes
+  // Same conditions the header used before #6940 moved them here: the offset
+  // shows only when snoozes push the pool past the die, and the max-size note
+  // only when snoozing can no longer grow it.
+  const snoozeOffsetActive =
+    snoozedThreads.length > 0 && dieSize != null && pool.length + snoozedThreads.length > dieSize
+  const atMaxDie = snoozedThreads.length > 0 && dieSize != null && maxDie != null && dieSize >= maxDie
   const cardByIssueId = useMemo(
     () => new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card])),
     [issueCards?.items],
@@ -161,27 +171,17 @@ export function ThreadPool({
     <div
       className={`px-3 md:px-4 pb-[max(5rem,env(safe-area-inset-bottom))] md:pb-0 flex flex-col ${!isRatingView ? 'flex-1 min-h-0' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
     >
-      {!isRatingView && tagFilters}
-      {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-2 md:mb-4">
-        <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)]"></div>
-        <div className="flex-1">
-          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
-            {poolStatus === 'unavailable' ? 'Pool not current' : `${displayPool.length} in play`}
-          </p>
-          {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-            <details className="mt-1 text-[11px] text-[var(--theme-text-muted)]" data-smaller-than-die>
-              <summary className="cursor-pointer">
-                {displayPool.length} of {dieSize} faces in play
-              </summary>
-              <p>
-                {actionFaceCount > 0
-                  ? `${displayPool.length} of d${dieSize} faces show an in-play series and ${actionFaceCount} carry a special action — the roll picks among all ${dieSize} faces.`
-                  : `Only ${displayPool.length} of d${dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.`}
-              </p>
-            </details>
-          )}
-        </div>
-      </div>}
+      {!isRatingView && (
+        <RollStatusLine
+          poolStatus={poolStatus}
+          inPlay={displayPool.length}
+          dieSize={dieSize}
+          snoozedOffset={snoozeOffsetActive ? snoozedThreads.length : 0}
+          atMaxDie={atMaxDie}
+          actionFaceCount={actionFaceCount}
+          filters={tagFilters}
+        />
+      )}
 
       {/* overflow-hidden keeps the stage (and its minimum-size die) inside this
           bounded pool region so it can never paint or hit-test over the

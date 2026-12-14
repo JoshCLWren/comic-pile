@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { DICE_LADDER } from '../../components/diceLadder'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
@@ -467,6 +468,9 @@ export default function RollPage() {
   // Session Error is for a page with no Roll state at all, or an expired
   // session. A failed refetch over cached state stays on the page; a 404 keeps
   // the scoped-resource Roll page alive (see `RollSessionError`).
+  // The authoritative ladder's top die, falling back to the static ladder
+  // while die-state settles (the same rule the size selector uses).
+  const maxLadderDie = (scopedDieState?.ladder?.length ? scopedDieState.ladder : DICE_LADDER).at(-1)
   const hasRollState = scopedEligibleIssueIds != null || scopedDieState != null
   if (
     rollLoadStatus === 401 ||
@@ -491,8 +495,6 @@ export default function RollPage() {
       <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
       <RollHeader
         currentDie={selectedDie}
-        dieSize={dieSize}
-        snoozedThreads={snoozedThreads}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
         manualRead={manualReadOpen}
@@ -633,6 +635,7 @@ export default function RollPage() {
               pool={pool}
               dieSize={dieSize}
               actionFaceCount={committedPool.facePlan?.die === displayDie ? countActionFaces(committedPool.facePlan) : 0}
+              maxDie={maxLadderDie}
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}

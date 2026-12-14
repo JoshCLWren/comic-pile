@@ -33,26 +33,18 @@ use utoipa::OpenApi;
         crate::auth::dto::me_documentation,
         crate::auth::dto::forgot_password_documentation,
         crate::auth::dto::reset_password_documentation,
-        crate::catalog_commit::commit_documentation,
         // #5716: stateless AIP-136 preview, deliberately separate from the
         // durable commit operation registered above.
         crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
-        // #5715: canonical AIP-136 projection preview and AIP-122 thread
-        // reading-order collection. The retained v1 aliases stay in the
-        // same-path contract only and must not be published here.
-        crate::thread_ordering::thread_reading_orders_v2_documentation,
+        // #5715: the thread reading-order collection is registered from its
+        // handler below (#6756); the retained v1 aliases stay in the same-path
+        // contract only.
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
-        crate::reader_stats::reader_stats_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
         crate::reading_graph::repair_documentation,
-        crate::issue_mutation::create_issues_documentation,
-        crate::issue_mutation::issue_order_documentation,
-        crate::issue_mutation::preview_issue_create_documentation,
-        crate::issue_mutation::preview_issue_structure_documentation,
-        crate::issue_on_sale_date::patch_on_sale_date_documentation,
         crate::issue_read::get_issue_documentation,
         crate::issue_read::get_issue_dependencies_documentation,
         crate::issue_read::get_thread_issue_dependencies_documentation,
@@ -78,11 +70,10 @@ use utoipa::OpenApi;
         crate::reading_list::delete_reading_list_documentation,
         crate::reading_list::update_reading_list_documentation,
         crate::reading_list::read_reading_list_documentation,
-        crate::continuity_rules::list_documentation,
-        crate::continuity_rules::create_documentation,
-        crate::continuity_rules::get_documentation,
-        crate::continuity_rules::update_documentation,
-        crate::continuity_rules::delete_documentation,
+        crate::reading_abandonment::preview_reading_list_abandonment_documentation,
+        crate::reading_abandonment::commit_reading_list_abandonment_documentation,
+        crate::reading_abandonment::list_reading_list_abandonments_documentation,
+        crate::reading_abandonment::restore_reading_list_abandonment_documentation,
         // All five same-path releases operations are documented in this
         // browser-facing native contract: the two public reads plus the
         // writer-authorized source/publish/retract operations, which carry
@@ -164,6 +155,13 @@ use utoipa::OpenApi;
         crate::reading_list::ReadingListReader,
         crate::reading_list::ReadingListWrite,
         crate::reading_list::ReadingListPredecessorChange,
+        crate::reading_abandonment::AbandonmentRequest,
+        crate::reading_abandonment::SharedCommitment,
+        crate::reading_abandonment::AffectedList,
+        crate::reading_abandonment::AbandonmentSeriesPreview,
+        crate::reading_abandonment::AbandonmentPreview,
+        crate::reading_abandonment::AbandonmentOperation,
+        crate::reading_abandonment::AbandonmentOperationList,
         crate::issue_read::IssueDependencyEdge,
         crate::issue_read::IssueDependenciesResponse,
         crate::issue_read::ThreadIssueDependenciesResponse,
@@ -174,9 +172,6 @@ use utoipa::OpenApi;
         crate::thread_issues::CreatorCredit,
         crate::thread_issues::IssueCreatorsEntry,
         crate::thread_issues::ThreadCreatorCreditsResponse,
-        crate::continuity_rules::ContinuityRuleRequest,
-        crate::continuity_rules::ContinuityRuleResponse,
-        crate::continuity_rules::ConvergenceTarget,
         // #5715: preview DTOs are shared with the retained v1 alias, while the
         // thread reading-order collection keeps its frozen wire shape.
         crate::thread_ordering::ThreadReadingOrdersResponse,
@@ -302,8 +297,11 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi())
         // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
+        .merge_from(crate::threads_v2::contract_routes().into_openapi())
+        .merge_from(crate::thread_ordering::contract_routes().into_openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::reader_stats::contract_routes().into_openapi())
         .merge_from(crate::dice_api::contract_routes().into_openapi())
         .merge_from(crate::roll_offer::contract_routes().into_openapi())
         .merge_from(crate::roll_reset::contract_routes().into_openapi())
@@ -313,6 +311,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::reading_boundary::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
+        .merge_from(crate::issue_mutation::contract_routes().into_openapi())
+        .merge_from(crate::issue_on_sale_date::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
@@ -321,6 +321,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::library_search::contract_routes().into_openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         .merge_from(crate::cbl_candidates_v2::CblCandidatesApi::openapi())
+        .merge_from(crate::cbl_candidates_v2::contract_routes().into_openapi())
+        .merge_from(crate::catalog_commit::contract_routes().into_openapi())
         // #4026: explicit-target CBL replacement contract (preview/commit/undo).
         .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
         .merge_from(
