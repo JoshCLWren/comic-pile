@@ -416,7 +416,7 @@ async fn bootstrap_once(
             None => return Err(ApiError::NotFound("No active session".to_string())),
         };
         // Pending selection is disposable UI state. Return a nulled projection for
-        // stale pointers without persisting any repair; write paths repair on offer/reset/dismiss.
+        // stale pointers without persisting any repair; write paths repair on offer/reset.
         let (thread_valid, issue_valid) = pending_validity(
             &tx,
             user,

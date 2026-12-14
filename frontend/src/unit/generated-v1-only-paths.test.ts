@@ -35,7 +35,6 @@ describe('generated OpenAPI client surface', () => {
     expect(paths).not.toContain('/api/v1/metrics')
     for (const path of [
       '/api/v2/releases',
-      '/api/v2/roll/dismiss-pending',
       '/api/v2/roll/switch-prerequisite',
       '/api/v2/readingSessions',
       '/api/v2/readingSessions/{session_id}',
@@ -49,5 +48,9 @@ describe('generated OpenAPI client surface', () => {
   it('does not publish the retired Roll bootstrap or session initialization (#4299)', () => {
     expect(Object.keys(schema.paths)).not.toContain('/api/v2/roll/bootstrap')
     expect(schema.paths['/api/v2/readingSessions']).not.toHaveProperty('post')
+  })
+
+  it('does not publish the retired Roll dismiss-pending (#4340)', () => {
+    expect(Object.keys(schema.paths)).not.toContain('/api/v2/roll/dismiss-pending')
   })
 })

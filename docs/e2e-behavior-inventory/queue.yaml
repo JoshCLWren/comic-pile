@@ -1,0 +1,75 @@
+# Canonical E2E behavior inventory: queue behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  # ---- Queue availability (P0) ----
+  - id: QUEUE-001
+    area: queue
+    behavior: "Queue page displays pending comics in order and allows marking as completed"
+    priority: P0
+    status: covered
+    specs: ["issue-932-queue-bounded-pagination.spec.ts", "issue-2571-queue-pagination-regression.spec.ts"]
+
+  - id: QUEUE-002
+    area: queue
+    behavior: "Queue keeps one scroll surface across virtualization with no nested scrollers or blank regions"
+    priority: P1
+    status: covered
+    specs: ["issue-2184-queue-nested-scroll.spec.ts", "issue-2725-queue-virtualization-blank-region.spec.ts"]
+
+  - id: QUEUE-003
+    area: queue
+    behavior: "Queue Read Now lands on the rating view for the chosen thread"
+    priority: P1
+    status: covered
+    specs: ["issue-2153-queue-read-now.spec.ts"]
+
+  - id: QUEUE-004
+    area: queue
+    behavior: "Queue card text and titles stay readable inside their row at desktop and tablet widths"
+    priority: P1
+    status: covered
+    specs: ["issue-1637-queue-text-overflow.spec.ts", "issue-2284-queue-tablet-title-width.spec.ts"]
+
+  # ---- Recovery flows (P1) ----
+  - id: RECOVERY-001
+    area: queue
+    behavior: "Queue numbering-alias conflict deep-links to the exact-issue recovery surface, confirms the suggested provider identity, and settles the row without changing authored order"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-002
+    area: queue
+    behavior: "Safe sibling series mapping preview commits only reviewed exact matches and leaves review-needed rows untouched"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  # Queue phone sheet neighbour restore after cover repair (#6666). Kept ahead
+  # of the #6643 block so it merges cleanly while main appends to this file.
+  - id: QUEUE-SHEET-003
+    area: queue
+    behavior: "At 390px with Missing covers active, a successful cover repair inside the phone sheet removes the opened middle row from the filter while the sheet stays open; closing it keeps Missing covers active and restores focus and scroll to the nearest surviving neighbour row"
+    priority: P1
+    status: covered
+    specs: ["issue-6666-queue-cover-repair.spec.ts"]
+    mobile: "The sheet is page-owned so it survives its origin row leaving the filtered list"
+
+  # Queue phone exact-issue sheet (#6643).
+  - id: QUEUE-SHEET-001
+    area: queue
+    behavior: "At 390px the Queue cover gallery opens one exact issue per row in the shared phone sheet with its exact owned title and distinct cover; closing with the Close control or browser Back restores the active filter, scroll anchor and focus on the initiating row control without a route or API change"
+    priority: P1
+    status: covered
+    specs: ["issue-6643-queue-phone-sheet.spec.ts"]
+    mobile: "The gallery stays the browsing surface behind a standard bottom sheet"
+
+  # Queue desktop exact-issue drawer (#6665).
+  - id: QUEUE-SHEET-002
+    area: queue
+    behavior: "At 1440px the Queue row opens its exact owned issue in the same shared detail docked as a right-side drawer with its exact title, and closing restores focus on the initiating row control without a route or API change"
+    priority: P1
+    status: covered
+    specs: ["issue-6665-queue-desktop-drawer.spec.ts"]
+    desktop: "The drawer spans the viewport height at the right edge; the phone bottom sheet is unchanged"

@@ -12,7 +12,7 @@ Each scenario has a stable `MQA-*` ID, prerequisites when needed, concrete actio
 4. Reconcile any observed failure against existing GitHub issues/PRs and investigate the root cause before opening a new issue. Never open one issue per failed assertion automatically. Retest a fixed behavior without deleting the scenario.
 5. Maintain these expected workflows when a product decision changes. Keep scenario IDs stable and do not treat the absence of a future feature as evidence that its requirement was abandoned.
 
-The separate [E2E behavior inventory](../e2e-behavior-inventory.yaml) tracks automated browser regression coverage. This inventory serves human or browser-operating agents doing manual QA. **QA scheduling is outside this inventory.**
+The separate [E2E behavior inventory](../e2e-behavior-inventory/_meta.yaml) tracks automated browser regression coverage. This inventory serves human or browser-operating agents doing manual QA. **QA scheduling is outside this inventory.**
 
 ## Features
 
