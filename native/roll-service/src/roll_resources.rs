@@ -121,7 +121,8 @@ pub struct RollEligibleIssueIdsResponse {
 }
 
 /// Query parameters for `GET /api/v2/roll/eligible-issue-ids`.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct EligibleIssueIdsQuery {
     /// Browser-owned temporary snoozed thread identifiers, comma separated.
     pub snoozed: Option<String>,
@@ -412,6 +413,20 @@ fn select_eligible(
 }
 
 /// Read the reader's current logical die, the ladder and the last roll.
+#[utoipa::path(
+    get,
+    path = "/api/v2/roll/die-state",
+    tag = "roll",
+    operation_id = "die_state",
+    description = "The published response is the actual handler DTO, so the current logical die, approved d2-d20 ladder, default die and last roll stay in the live contract.",
+    responses(
+        (status = 200, description = "Current logical die, approved ladder and last roll", body = RollDieStateResponse),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 500, description = "Invalid native Roll projection", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn die_state(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -426,6 +441,23 @@ pub async fn die_state(
 }
 
 /// Read the ordered eligible issue identifiers for the current die.
+#[utoipa::path(
+    get,
+    path = "/api/v2/roll/eligible-issue-ids",
+    tag = "roll",
+    operation_id = "eligible_issue_ids",
+    description = "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does.",
+    params(EligibleIssueIdsQuery),
+    responses(
+        (status = 200, description = "Ordered eligible issue identifiers for the current die", body = RollEligibleIssueIdsResponse),
+        (status = 400, description = "Query string cannot be parsed (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Invalid temporary snooze identifiers", body = crate::ErrorBody<'static>),
+        (status = 500, description = "Invalid native Roll projection", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn eligible_issue_ids(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -445,43 +477,13 @@ pub async fn eligible_issue_ids(
     Ok(Json(eligible_response(selection, deep_cut)))
 }
 
-/// Documentation-only operation for the mounted v2 Roll die-state read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/roll/die-state",
-    tag = "roll",
-    description = "The published response is the actual handler DTO, so the current logical die, approved d2-d20 ladder, default die and last roll stay in the live contract.",
-    responses(
-        (status = 200, description = "Current logical die, approved ladder and last roll", body = RollDieStateResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 500, description = "Invalid native Roll projection"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn die_state_documentation() {}
-
-/// Documentation-only operation for the mounted v2 eligible-identifier read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/roll/eligible-issue-ids",
-    tag = "roll",
-    description = "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does.",
-    params(
-        ("snoozed" = Option<String>, Query, description = "Comma-separated browser-owned temporary snoozed thread identifiers")
-    ),
-    responses(
-        (status = 200, description = "Ordered eligible issue identifiers for the current die", body = RollEligibleIssueIdsResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid temporary snooze identifiers"),
-        (status = 500, description = "Invalid native Roll projection"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn eligible_issue_ids_documentation() {}
+/// The documented operations in this module, registered from their handlers
+/// for both the application router and the canonical OpenAPI document (#6758).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(die_state))
+        .routes(utoipa_axum::routes!(eligible_issue_ids))
+}
 
 #[cfg(test)]
 mod graph_health_tests;

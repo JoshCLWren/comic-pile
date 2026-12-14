@@ -1,9 +1,9 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import type { SummariesResponse } from '../generated/nativeV2Client'
+import type { CreatorsSummariesResponse as NativeCreatorSummariesResponse } from '../generated/nativeV2Client'
 
 const RECOVERY_CONFIG = { skipAuthRedirect: true }
 
-export type CreatorSummariesResponse = SummariesResponse
+export type CreatorSummariesResponse = NativeCreatorSummariesResponse
 export type CreatorSummaryItem = CreatorSummariesResponse['summaries'][string]
 export type CreatorSummaryCoverage = CreatorSummariesResponse['coverage']
 

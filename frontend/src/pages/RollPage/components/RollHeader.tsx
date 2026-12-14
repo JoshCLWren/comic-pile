@@ -1,6 +1,5 @@
 import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import OverflowMenu from '../../../components/OverflowMenu'
-import Tooltip from '../../../components/Tooltip'
 import { DICE_LADDER } from '../../../components/diceLadder'
 import type { RollPoolThread } from '../../../types/roll'
 import {
@@ -8,7 +7,7 @@ import {
   ROLL_WORKSPACE_MAX_WIDTH,
   ROLL_WORKSPACE_TRACKS,
 } from '../workspaceLayout'
-import type { DieStateResponse } from '../../../generated/nativeV2Client'
+import type { DieStateResponse } from '../../../services/rollResourcesApi'
 
 /**
  * Presentation shared by both renderings of the one Back to queue action
@@ -23,8 +22,6 @@ export const ROLL_BACK_ACTION_CLASSES =
 
 interface RollHeaderProps {
   currentDie: number
-  dieSize: number
-  snoozedThreads: Array<{ id: number; title: string }>
   pool: RollPoolThread[]
   isRatingView: boolean
   manualRead?: boolean
@@ -32,6 +29,9 @@ interface RollHeaderProps {
   onSetDie: (die: number) => Promise<boolean> | boolean
   onOpenOverride: () => void
   onOpenDieModal: () => void
+  /** Opens the existing whole-queue shuffle confirmation (#6939). */
+  onShuffle?: () => void
+  shufflePending?: boolean
   onBackToQueue?: () => void
   dieState?: DieStateResponse | null
 }
@@ -47,7 +47,7 @@ interface RollHeaderProps {
  *   2. die-size selection  - one compact current-size menu trigger at every
  *                      width (#6937); the menu is a choice list, not the
  *                      Reset Dice dialog
- *   3. manual pick   - demoted to a secondary control in the header row (#2197)
+ *   3. More Roll actions - Reset Dice, Pick manually and Shuffle queue (#6939)
  *
  * Rating chrome (issue #2712): the rating workspace is the visual contract, so
  * the header resolves to the same bounded shell and the same Comic/Decision
@@ -59,10 +59,9 @@ interface RollHeaderProps {
  * so the trigger shows the current die as its label, the menu marks it
  * checked, and there is no Auto/Manual segment to select (#4353).
  *
- * Phone density (issue #6027): the die stage owns the viewport, so the header
- * keeps one row of always-visible controls (`Pick manually` stays visible) while
- * `Reset Dice` collapses into an accessible overflow menu. The breakpoint is
- * expressed in CSS so a resize never needs a re-render to stay correct.
+ * Secondary actions (issue #6939): Reset Dice, Pick manually and Shuffle queue
+ * share one More Roll actions menu at every width, so the die stage owns the
+ * viewport and the header stays one row (#6027).
  * Size selection itself is the same single trigger at every width (#6937):
  * no desktop ladder, no phone dialog picker, and no standalone die label.
  * The trigger value is always the authoritative die (`dieState` falling back
@@ -71,8 +70,6 @@ interface RollHeaderProps {
  */
 export function RollHeader({
   currentDie,
-  dieSize,
-  snoozedThreads,
   pool,
   isRatingView,
   manualRead = false,
@@ -80,6 +77,8 @@ export function RollHeader({
   onSetDie,
   onOpenOverride,
   onOpenDieModal,
+  onShuffle,
+  shufflePending = false,
   onBackToQueue,
   dieState,
 }: RollHeaderProps) {
@@ -93,7 +92,6 @@ export function RollHeader({
   // the fallback while the die-state query settles or fails.
   const effectiveLadder =
     dieState?.ladder && dieState.ladder.length > 0 ? dieState.ladder : DICE_LADDER
-  const maxLadderDie = effectiveLadder[effectiveLadder.length - 1]
 
   // The page title, its supporting copy, and the die-context notices share one
   // block so the die view keeps its existing header copy and the rating view can
@@ -112,31 +110,7 @@ export function RollHeader({
         >
           {manualRead ? 'A comic you chose from your library' : 'A random comic from your library'}
         </span>
-      ) : (
-        <>
-          {snoozedThreads.length > 0 && effectiveDie >= maxLadderDie && (
-            <div className="mt-1 flex items-center gap-2">
-              <span className="text-xs text-[var(--theme-text-muted)]">
-                pool at max size (d{dieSize}) - snoozing won&apos;t increase it further
-              </span>
-            </div>
-          )}
-          {snoozedThreads.length > 0 && pool.length + snoozedThreads.length > dieSize && (
-            <div className="mt-1 flex items-center gap-2">
-              <Tooltip content="Snoozed offset">
-                <span className="modifier-badge cursor-help border-b border-dashed border-[var(--theme-border)] text-[10px] font-black text-[var(--theme-comic-accent)]">
-                  +{snoozedThreads.length}
-                </span>
-              </Tooltip>
-              <Tooltip content="Snoozed offset active">
-                <span className="cursor-help border-b border-dashed border-[var(--theme-border)] text-xs text-[var(--theme-text-muted)]">
-                  offset active
-                </span>
-              </Tooltip>
-            </div>
-          )}
-        </>
-      )}
+      ) : null}
     </div>
   )
 
@@ -221,44 +195,39 @@ export function RollHeader({
                 more series in the roll.
               </span>
             </div>
-            {/* Phones keep one control row: the tertiary die reset moves into the
-                shared overflow menu instead of wrapping onto its own line, while
-                the same button stays direct on pointer/desktop layouts (#6027). */}
-            <button
-              type="button"
-              onClick={onOpenDieModal}
-              disabled={setDiePending}
-              aria-haspopup="dialog"
-              className="hidden md:inline-flex min-h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-sm font-semibold text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-            >
-              Reset Dice
-            </button>
-            <div className="md:hidden">
-              <OverflowMenu
-                label="More Roll actions"
-                triggerTestId="roll-header-overflow"
-                items={[
-                  {
-                    key: 'reset-dice',
-                    label: 'Reset Dice',
-                    ariaLabel: 'Reset Dice',
-                    disabled: setDiePending,
-                    onSelect: onOpenDieModal,
-                  },
-                ]}
-              />
-            </div>
-            <Tooltip content="Pick a specific series for the next result.">
-              <button
-                type="button"
-                onClick={onOpenOverride}
-                data-roll-primary-action="pick-manually"
-                aria-haspopup="dialog"
-                className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
-              >
-                Pick manually
-              </button>
-            </Tooltip>
+            {/* One More Roll actions menu at every width (#6939): the three idle
+                secondary actions each open their existing dialog, so opening
+                the menu or cancelling a dialog never mutates anything. */}
+            <OverflowMenu
+              label="More Roll actions"
+              triggerTestId="roll-header-overflow"
+              items={[
+                {
+                  key: 'reset-dice',
+                  label: 'Reset Dice',
+                  ariaLabel: 'Reset Dice',
+                  disabled: setDiePending,
+                  onSelect: onOpenDieModal,
+                },
+                {
+                  key: 'pick-manually',
+                  label: 'Pick manually',
+                  ariaLabel: 'Pick manually',
+                  description: 'Pick a specific series for the next result.',
+                  onSelect: onOpenOverride,
+                },
+                ...(onShuffle
+                  ? [{
+                      key: 'shuffle-queue',
+                      label: 'Shuffle queue',
+                      ariaLabel: 'Shuffle queue',
+                      description: 'Randomizes your complete active queue.',
+                      disabled: shufflePending || pool.length < 2,
+                      onSelect: onShuffle,
+                    }]
+                  : []),
+              ]}
+            />
           </div>
         </div>
       )}

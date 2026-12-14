@@ -13,7 +13,7 @@ beforeEach(() => {
 })
 
 describe('librarySearchApi (issue #5959)', () => {
-  it('reads facets and search through the generated native v2 client', async () => {
+  it('reads facets and search through the typed operation adapter', async () => {
     client.get.mockResolvedValueOnce({ groups: [], query: null })
     client.get.mockResolvedValueOnce({ items: [], next_page_token: null, scope: 'queue' })
 

@@ -9,8 +9,17 @@ Issue: #5720 (parent #4456, epic #4335). Design sources:
 `scripts/check_v2_aip_shapes.mjs` fails a pull request that introduces a new
 `/api/v2` operation which does not follow that contract. It does **not** rename,
 retire or otherwise change any live route. Existing debt is recorded, per
-operation, in [v2-aip-shapes-baseline.json](v2-aip-shapes-baseline.json) with the
-issue that owns its removal.
+operation, in the owning per-family route fragment's `aip_shapes_baseline`
+array (derived at check time) with the issue that owns its removal.
+
+Declare debt in the nearest owning family fragment: the fragment whose
+`owned_path_patterns` cover the path, or the matching sub-resource fragment when
+a family is split (for example `threads-issues.json`). An operation that is
+still a residual catalogue entry is declared by its nearest family fragment,
+not by the shared catalogue; [route-catalogue-baseline.json](route-catalogue-baseline.json)
+only declares debt for a family that has no fragment at all. The v1 disposition
+matrix follows the same rule under the `v1_dispositions` key, so unrelated
+families never edit one shared baseline file (#6893).
 
 ## Rules enforced
 
@@ -62,7 +71,7 @@ The nonconforming patterns are known and owned:
   `reading-orders`, `reading-order-groups`, `reading-sessions`,
   `reading-plan-sync`, `queue-entries`, `queue-exclusions`,
   `issue-read-markers`, `issue-read-marker-removals`,
-  `issue-duplicate-reconciliation`, `series-mapping-commits`, `demo-roll`,
+  `series-mapping-commits`, `demo-roll`,
   `reading-graph`, `reading-boundaries`, plus hyphenated sub-collections such as
   `adoption-commits`, `overlap-decisions`, `release-sources`,
   `assignment-batches`, `issue-candidates`, `issue-ranges`, `reader-context`,
@@ -71,8 +80,7 @@ The nonconforming patterns are known and owned:
   `POST /api/v2/dependencies/`, `GET /api/v2/reading-orders/`,
   `POST /api/v2/continuity-plans/release-sources/` and
   `GET /api/v2/continuity-plans/{plan_id}/release-sources/`.
-- **Action-shaped subpaths**: `/api/v2/issue-duplicate-reconciliation/{apply,
-  detect,preview,undo}`, `/api/v2/queue-exclusions/restore`,
+- **Action-shaped subpaths**: `/api/v2/queue-exclusions/restore`,
   `/api/v2/queue-exclusion-groups/{group_id}/restore`,
   `/api/v2/comicvine/resolve`, `/api/v2/comicvine/search/series`,
   `/api/v2/creators/compare`, `/api/v2/reading-lists/{list_id}/export`,

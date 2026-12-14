@@ -57,7 +57,6 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
   { path: '/settings', auth: 'protected', spec: 'unit/SettingsPage.test.tsx' },
   { path: '/more', auth: 'protected', spec: 'unit/MorePage.test.tsx' },
   { path: '/help', auth: 'redirect', redirectTo: '/glossary', spec: 'test/network-budget/auxiliaryRoutes.network.test.tsx' },
-  { path: '/duplicate-reconciliation', auth: 'protected', spec: 'unit/DuplicateReconciliationRequestBudget.test.tsx' },
   { path: '*', auth: 'unknown', spec: 'test/network-budget/publicRoutes.network.test.tsx' },
 ]
 

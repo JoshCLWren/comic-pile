@@ -7,8 +7,10 @@ import type {
   GetIssueDependenciesResponse,
   IssueCardsResponse,
   IssueReadRateResponse,
-  ListActivityResponse,
 } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
+
+type ListActivityResponse = components['schemas']['ActivityResponse']
 
 async function createReadingList(
   page: Page,
