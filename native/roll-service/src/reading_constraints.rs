@@ -695,8 +695,10 @@ impl ValidatedReadingInputs {
         names: &BTreeMap<i32, String>,
     ) -> Result<Self, ValidationError> {
         if inputs_exceed_graph_budget(&inputs) {
-            let mut problem = GraphProblem::default();
-            problem.analysis_truncated = true;
+            let problem = GraphProblem {
+                analysis_truncated: true,
+                ..Default::default()
+            };
             return Ok(Self {
                 inputs,
                 topological_order: Vec::new(),
@@ -724,10 +726,12 @@ impl ValidatedReadingInputs {
         let edges = match constraint_edges_bounded(&snapshot, &mut graph_budget) {
             Ok(edges) => edges,
             Err(EdgeBuildError::Budget(budget)) => {
-                let mut problem = GraphProblem::default();
-                problem.analysis_truncated = true;
-                problem.analysis_nodes_visited = budget.nodes_examined;
-                problem.analysis_edges_followed = budget.edges_examined;
+                let problem = GraphProblem {
+                    analysis_truncated: true,
+                    analysis_nodes_visited: budget.nodes_examined,
+                    analysis_edges_followed: budget.edges_examined,
+                    ..Default::default()
+                };
                 return Ok(Self {
                     inputs,
                     topological_order: Vec::new(),
