@@ -377,10 +377,11 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: /edit series/i }))
     expect(spies.navigate).toHaveBeenCalledWith('/thread/1', { state: { openEditModal: true } })
 
-    await user.click(screen.getAllByRole('button', { name: 'd6' })[0]!)
-    await user.click(screen.getAllByRole('button', { name: 'd4' })[0]!)
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'd4' }))
     expect(screen.queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()
-    expect(spies.setDie).toHaveBeenCalled()
+    expect(spies.setDie).toHaveBeenCalledTimes(1)
+    expect(spies.setDie).toHaveBeenCalledWith(4)
   })
 
   it('runs the dice keyboard and timed roll completion paths', async () => {
@@ -649,7 +650,7 @@ describe('RollPage parent handlers', () => {
   it('falls back to the standard die display for an unsupported session die', () => {
     sessionData.current_die = 7
     render(<RollPage />)
-    expect(screen.getAllByRole('button', { name: 'd6' })[0]).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^current die d6$/i })).toBeInTheDocument()
   })
 
   it('separates snoozed threads from the active pool', () => {
@@ -811,9 +812,15 @@ describe('RollPage parent handlers', () => {
   it('handles set-die failures from the controls', async () => {
     spies.setDie.mockRejectedValue(new Error('die failed'))
     render(<RollPage />)
-    await userEvent.setup().click(screen.getAllByRole('button', { name: 'd6' })[0]!)
-    await userEvent.setup().click(screen.getAllByRole('button', { name: 'd4' })[0]!)
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'd4' })[0]).toBeInTheDocument())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'd4' }))
+    expect(spies.setDie).toHaveBeenCalledTimes(1)
+    expect(spies.setDie).toHaveBeenCalledWith(4)
+    // The failed request is never shown as the current die (#6937).
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^current die d6$/i })).toBeInTheDocument(),
+    )
     spies.setDie.mockResolvedValue({})
   })
 
@@ -1140,7 +1147,7 @@ describe('RollPage parent handlers', () => {
     sessionData.current_die = 0
     sessionData.last_rolled_result = null
     render(<RollPage />)
-    expect(screen.getAllByRole('button', { name: 'd6' })[0]).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^current die d6$/i })).toBeInTheDocument()
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
 
