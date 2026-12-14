@@ -791,10 +791,11 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     expect({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }).toEqual(mid)
 
     // The first frame after a long freeze carries a 60 ms delta; a stale carry
-    // would slerp from the pre-pause pose and jump, so the step must stay small.
+    // would slerp from the pre-pause pose and jump (~0.073), so the step must
+    // stay near the fresh-carry step (~0.003).
     rerender(<Dice3D {...props} />)
     frames.tick(5016)
-    expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.1)
+    expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.02)
     unmount()
   })
 
