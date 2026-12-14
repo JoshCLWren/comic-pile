@@ -9,19 +9,6 @@ use utoipa::OpenApi;
 // taste discovery read/dismiss contract retired with the dead Roll taste
 // surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
-    crate::tags::list_tags_documentation,
-    crate::tags::create_tag_documentation,
-    crate::tags::effective_issue_documentation,
-    crate::tags::effective_thread_documentation,
-    crate::tags::effective_thread_issues_documentation,
-    crate::tags::get_tag_documentation,
-    crate::tags::update_tag_documentation,
-    crate::tags::delete_tag_documentation,
-    crate::tags::assign_tag_documentation,
-    crate::tags::bulk_assign_tag_documentation,
-    crate::tags::bulk_unassign_tag_documentation,
-    crate::tags::unassign_tag_documentation,
-    crate::tags::usage_tag_documentation,
     crate::undo_apply::undo_to_snapshot_documentation,
     crate::threads::get_bare_thread_detail_documentation,
     crate::creators::list_creators_documentation,
