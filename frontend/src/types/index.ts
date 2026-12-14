@@ -1,4 +1,5 @@
 import type { components } from '../generated/openapi'
+import type { RollFaceSequence } from './roll'
 
 export type {
   QueueBrowseFilter,
@@ -524,7 +525,7 @@ export interface GraphLayout {
 /**
  * Response data from the dice roll endpoint
  */
-export interface RollResponse {
+export interface RollResponse extends RollFaceSequence {
   /** ID of the selected thread */
   thread_id: number;
   /** Title of the selected thread */
@@ -557,16 +558,6 @@ export interface RollResponse {
   explanation?: string | null;
   /** Last rolled result for active thread context (when present) */
   last_rolled_result?: number | null;
-  /**
-   * One-based physical faces the die landed on, in order, as recorded by the
-   * authoritative offer (#6791). Absent only from pre-sequence callers; the
-   * automatic Roll Again reroll it names never issues another offer.
-   */
-  face_landings?: number[];
-  /** One-based physical face that resolved this offer (#6791). */
-  resolving_face?: number;
-  /** One-based direct comic face of the final comic (#6791); equals `result`. */
-  direct_face?: number;
 }
 
 /**
