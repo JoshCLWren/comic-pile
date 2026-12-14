@@ -30,6 +30,24 @@ pub struct ReadingListSummary {
 
 /// List the caller's Reading Lists.
 #[utoipa::path(
+    operation_id = "list_reading_lists",
+    get,
+    path = "/api/v2/reading-lists",
+    tag = "reading-lists",
+    description = "Owner-scoped compact Reading List rows ordered by name.",
+    responses(
+        (status = 200, description = "Owned Reading Lists", body = Vec<ReadingListSummary>),
+        (status = 401, description = "Not authenticated"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+
+)]
+#[allow(dead_code)]
+pub fn list_reading_lists_documentation() {}
+
+/// List the caller's Reading Lists.
+#[utoipa::path(
     get,
     path = "/api/v2/reading-lists",
     tag = "reading-lists",

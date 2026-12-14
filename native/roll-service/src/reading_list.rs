@@ -139,6 +139,83 @@ pub struct ReadingListWrite {
     pub expected_updated_at: Option<String>,
 }
 
+/// Read one owned Reading List with its ordered entries.
+#[utoipa::path(
+    operation_id = "get_reading_list",
+    get,
+    path = "/api/v2/reading-lists/{list_id}",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    responses(
+        (status = 200, description = "Reading List with ordered entries", body = ReadingList),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+
+)]
+#[allow(dead_code)]
+pub fn get_reading_list_documentation() {}
+
+/// Create a Reading List for the caller.
+#[utoipa::path(
+    operation_id = "create_reading_list",
+    post,
+    path = "/api/v2/reading-lists",
+    tag = "reading-lists",
+    request_body = ReadingListWrite,
+    responses(
+        (status = 201, description = "Created Reading List", body = ReadingList),
+        (status = 400, description = "Invalid list metadata or membership"),
+        (status = 401, description = "Not authenticated"),
+        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+
+)]
+#[allow(dead_code)]
+pub fn create_reading_list_documentation() {}
+
+/// Delete an owned Reading List and its entries.
+#[utoipa::path(
+    operation_id = "delete_reading_list",
+    delete,
+    path = "/api/v2/reading-lists/{list_id}",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    responses(
+        (status = 204, description = "Reading List deleted; entries cascade"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+
+)]
+#[allow(dead_code)]
+pub fn delete_reading_list_documentation() {}
+
+/// Read an owned Reading List in reader order with availability.
+#[utoipa::path(
+    operation_id = "read_reading_list",
+    get,
+    path = "/api/v2/reading-lists/{list_id}/reader",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    responses(
+        (status = 200, description = "Reader with canonical availability", body = ReadingListReader),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+
+)]
+#[allow(dead_code)]
+pub fn read_reading_list_documentation() {}
+
 async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
@@ -601,6 +678,36 @@ fn strict_coverage_warnings(
     warnings
 }
 
+/// An authoritative Reading List must not be removed while an owned Plan
+/// still points to its immutable identity. A superseded link (raw path only,
+/// another authority stands) is deletable; a legacy orphan row still blocks.
+/// Reuse this preflight in graph repairs, not just the normal DELETE route.
+pub(crate) async fn ensure_list_unlinked(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    list_id: i32,
+) -> Result<(), ApiError> {
+    let raw_source_path = format!("custom-cbl:{list_id}");
+    let linked_plan = tx
+        .query_opt(
+            "SELECT p.id, p.name FROM reading_plan_sources s
+         JOIN continuity_plans p ON p.id=s.plan_id
+         WHERE p.user_id=$1 AND (s.custom_cbl_list_id=$2 OR (s.raw_source_path=$3 AND s.custom_cbl_list_id IS NULL AND NOT EXISTS (SELECT 1 FROM reading_plan_sources s2 WHERE s2.plan_id=s.plan_id AND s2.custom_cbl_list_id IS NOT NULL)))
+         ORDER BY p.id LIMIT 1",
+            &[&user_id, &list_id, &raw_source_path],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if let Some(row) = linked_plan {
+        let plan_id: i32 = row.get(0);
+        let plan_name: String = row.get(1);
+        return Err(ApiError::Conflict(format!(
+                "Reading List is authoritative for Reading Plan \"{plan_name}\" (#{plan_id}). Relink that plan before deleting the list; nothing was changed."
+            )));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReadingListPredecessorChange {
     pub issue_id: i32,
@@ -692,6 +799,31 @@ fn confirmed_changes_match(
     right.sort();
     left == right
 }
+
+/// Replace an owned Reading List's metadata and entries.
+///
+/// Replaces only this owner's list. Requires an exact structured acknowledgment
+/// when the persistent predecessor constraints change. A cycle/invalid-target
+/// error leaves all rows as they were because the transaction never commits.
+#[utoipa::path(
+    operation_id = "update_reading_list",
+    put,
+    path = "/api/v2/reading-lists/{list_id}",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    request_body = ReadingListWrite,
+    responses(
+        (status = 200, description = "Updated owner-scoped Reading List", body = ReadingList),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 409, description = "Predecessor changes must be acknowledged"),
+        (status = 422, description = "Invalid Issue or checkpoint")
+    ),
+    security(("HTTPBearer" = []))
+
+)]
+#[allow(dead_code)]
+pub fn update_reading_list_documentation() {}
 
 /// Replace an owned Reading List's metadata and entries.
 ///
@@ -977,6 +1109,7 @@ pub async fn delete_reading_list(
         .await
         .map_err(db::query_error)?;
     lock_reader(&tx, user.id()).await?;
+    ensure_list_unlinked(&tx, user.id(), list_id).await?;
     let deleted = tx
         .execute(
             "DELETE FROM custom_cbl_lists WHERE id=$1 AND user_id=$2",
