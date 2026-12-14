@@ -228,6 +228,20 @@ async fn search_retains_distinct_same_name_adaptations_across_pages() {
         page_one["definitions"][0]["description"],
         page_two["definitions"][0]["description"]
     );
+    assert_eq!(
+        page_one["definitions"][0]["source_path"],
+        Value::Null,
+        "an authored adaptation has no source provenance"
+    );
+    assert_eq!(
+        page_two["definitions"][0]["source_path"],
+        "Marvel/Shared Event.cbl",
+        "a source-backed adaptation carries its linked path"
+    );
+    assert_eq!(
+        page_two["definitions"][0]["source_repository"],
+        "JoshCLWren/CBL-ReadingLists"
+    );
 }
 
 #[tokio::test]
