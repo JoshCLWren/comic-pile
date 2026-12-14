@@ -265,6 +265,19 @@ def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:
     assert "OPENROUTER_JEV_API_KEY" in dispatch
 
 
+def test_dispatch_callers_pass_the_meta_lane_secret() -> None:
+    """The Meta Muse Ember lane only exists here once a caller passes its key.
+
+    The reusable dispatcher derives the lane from ``secrets.META_API_KEY``
+    (``FACTORY_HAS_META_API_KEY``) and defers every meta worker when it is
+    empty, so a stale caller silently disables the whole provider.
+    """
+    for name in ("fixed-model-factory-dispatch.yml", "free-model-factory-entry.yml"):
+        workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+        secrets = workflow["jobs"]["rotisserie"].get("secrets") or {}
+        assert secrets.get("META_API_KEY") == "${{ secrets.META_API_KEY }}", name
+
+
 def test_no_tracked_workflow_requests_coderabbit_reviews() -> None:
     """Tracked ComicPile workflows only: no local request, schedule or wait marker.
 
