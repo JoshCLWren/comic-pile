@@ -15,7 +15,9 @@ test('audit ingress preserves production method/path routing and native priority
   assert.match(nginx, /~\^\(\?:POST\|OPTIONS\):\(\?:\/api\/v2\/queue-exclusions\/restore\)\$ rust;/);
   assert(nginx.indexOf('auth/login') < nginx.indexOf('/restore'));
   assert.match(nginx, /proxy_pass \$audit_api_upstream;/);
-  assert.match(nginx, /add_header X-ComicPile-API-Runtime \$audit_api_runtime always;/);
+  // The Rust service stamps x-comicpile-api-runtime itself; the ingress must
+  // not duplicate it or browsers observe "rust, rust".
+  assert(!nginx.includes('add_header X-ComicPile-API-Runtime'));
   assert.match(nginx, /location = \/health/);
   assert.match(nginx, /root \/usr\/share\/nginx\/html;/);
 });
