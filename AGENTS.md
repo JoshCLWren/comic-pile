@@ -16,14 +16,6 @@ calls that no check can make.
   discoveries in the existing issue/PR handoff. A failing `main` check is not a
   new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
-- **Verify the console before trusting it.** The installed `baste` is a build of
-  the Rotisserie checkout at install time, not a live view. Before believing any
-  `baste` error, hang or rejected argument, check the build's provenance
-  (`baste --version`, and the install check in `baste doctor`); a build that
-  cannot say what it came from is stale. Refresh with
-  `git -C <rotisserie> checkout main && git -C <rotisserie> pull --ff-only` and
-  `uv tool install --reinstall --offline <rotisserie>`. A stale build is not
-  factory state. Leave that checkout clean on `main`; run lanes in worktrees.
 - Open PRs ready for review; draft only when the user asks.
 
 ## Read before you start
@@ -169,9 +161,9 @@ routine label corrections.
 
 Vercel routes every `/api` request to the one Rust function
 (`api/native_api.rs`) via the static catch-all in `vercel.json`; API version
-is not implementation language. The per-operation catalogue is derived in
-memory by `scripts/route_inventory.mjs` (`deriveInventory`) from
-`docs/api/route-fragments/*.json` plus
+is not implementation language. The per-operation catalogue (211 v2 + 8
+retained v1 operations at #6752) is derived in memory by
+`scripts/route_inventory.mjs` from `docs/api/route-fragments/*.json` plus
 `docs/api/route-catalogue-baseline.json`, and the live census
 (`scripts/generate_live_route_census.mjs --check`) derives owners/consumers
 from the real router. There is no generated inventory to refresh.

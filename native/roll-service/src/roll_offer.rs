@@ -212,10 +212,9 @@ fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Resul
 fn draw_offer(
     pool: &[crate::reading_constraints::EligibleFrontier],
     die: i32,
-    deep_cut: Option<roll_faces::ActionTarget>,
     rng: &mut impl roll_faces::FaceRng,
 ) -> Option<(crate::reading_constraints::EligibleFrontier, OfferSequence)> {
-    let plan = roll_faces::plan::plan_pool(pool, die, deep_cut);
+    let plan = roll_faces::plan::plan_pool(pool, die);
     let drawn = roll_faces::draw(&plan, rng)?;
     let selected = *pool.get(drawn.direct_face.checked_sub(1)?)?;
     Some((selected, OfferSequence::from_draw(&drawn)))
@@ -357,12 +356,10 @@ pub async fn offer(
         tx.rollback().await.map_err(db::query_error)?;
         return Err(empty_pool(!candidates.is_empty()));
     }
-    // The eligible read and this offer compose the same ordered plan, Deep Cut
-    // included: both rank the bounded pool with the same owner-scoped history
-    // statement (#6790). The draw is pure: an automatic Roll Again repeats on
-    // the frozen plan and never re-enters the snooze/die-step path above.
-    let deep_cut = roll_faces::deep_cut::resolve_in(tx.client(), user.id(), &pool, die).await?;
-    let (selected, sequence) = draw_offer(&pool, die, deep_cut, &mut SystemFaceRng)
+    // The eligible read and this offer compose the same ordered plan. The draw
+    // is pure: an automatic Roll Again repeats on the frozen plan and never
+    // re-enters the snooze/die-step path above.
+    let (selected, sequence) = draw_offer(&pool, die, &mut SystemFaceRng)
         .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
     // `result` keeps its existing meaning: the one-based direct comic face.
     let result = sequence.direct_face as i32;

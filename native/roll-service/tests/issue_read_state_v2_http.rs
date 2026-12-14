@@ -1,7 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Handler-level HTTP regressions for the native v2 issue read-state, position
-//! and reader-context resources (moved from the retired v1 action URLs). The
-//! reader-context payload regressions live in `reader_context_http.rs`.
+//! and reader-context resources (moved from the retired v1 action URLs).
 //!
 //! Exercises auth, ownership scoping, ordering and error mapping through the
 //! mounted router against the canonical disposable PostgreSQL schema. Requires
@@ -1146,6 +1145,241 @@ async fn validation_errors_use_the_production_detail_after_authentication() {
         );
     }
     assert_eq!(issue_state(&conn, a[0]).await, ("unread".into(), false));
+}
+
+#[tokio::test]
+async fn reader_context_reports_series_crossovers_local_chain_and_edges() {
+    let (state, token, csrf, user_id, _guard) = setup_user("irs-ctx").await;
+    let (_t2, _c2, user2) = register_extra_user(&state, "irs-ctx2").await;
+    let conn = state.pool.get().await.unwrap();
+    let (main, m) = series(
+        &conn,
+        user_id,
+        "Saga",
+        1,
+        "active",
+        &[
+            ("1", "read"),
+            ("2", "read"),
+            ("3", "unread"),
+            ("4", "unread"),
+            ("5", "unread"),
+            ("6", "unread"),
+        ],
+    )
+    .await;
+    let (side, s) = series(
+        &conn,
+        user_id,
+        "Side Story",
+        2,
+        "active",
+        &[("1", "read"), ("2", "unread")],
+    )
+    .await;
+    let (foreign, fo) = series(&conn, user2, "Foreign Saga", 1, "active", &[("1", "read")]).await;
+
+    // Confirmed ComicVine volume 4050 on the current issue; two read siblings share it.
+    for (issue_id, confirmed, metadata) in [
+        (
+            m[2],
+            "confirmed",
+            json!({"volume": {"id": "4050", "name": " Saga "}}),
+        ),
+        (m[0], "confirmed", json!({"volume_id": 4050})),
+        (s[0], "confirmed", json!({"volume": {"id": 4050}})),
+        (m[1], "candidate", json!({"volume": {"id": 4050}})),
+        (fo[0], "confirmed", json!({"volume": {"id": 4050}})),
+    ] {
+        let ext_id = format!("cv-{issue_id}");
+        let identity: i32 = conn
+            .query_one(
+                "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+                 VALUES ('comicvine', 'issue', $1, $2::text::json, NOW(), NOW()) RETURNING id",
+                &[&ext_id, &metadata.to_string()],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        conn.execute(
+            "INSERT INTO issue_external_identity_mappings
+                 (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
+             VALUES ($1, $2, $3, '{}'::json, NOW(), NOW())",
+            &[&issue_id, &identity, &confirmed],
+        )
+        .await
+        .unwrap();
+    }
+    // Latest rate event wins per issue; ties on timestamp resolve by id.
+    for (issue_id, thread_id, rating, minutes_ago) in [
+        (m[0], main, 2.0_f64, 30),
+        (m[0], main, 4.5, 20),
+        (s[0], side, 3.0, 10),
+        (m[1], main, 5.0, 5),
+        (m[3], main, 1.5, 1),
+        (fo[0], foreign, 1.0, 1),
+    ] {
+        let owner = if thread_id == foreign { user2 } else { user_id };
+        conn.execute(
+            "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, rating)
+             VALUES ('rate', NOW() - ($5::int * INTERVAL '1 minute'), $1, $2, $3, $4)",
+            &[&owner, &thread_id, &issue_id, &rating, &minutes_ago],
+        )
+        .await
+        .unwrap();
+    }
+    // Crossovers: exact members and a thread-level group.
+    let exact: i32 = conn
+        .query_one("INSERT INTO dependency_groups (user_id, name, created_at) VALUES ($1, 'Event A', NOW()) RETURNING id", &[&user_id])
+        .await
+        .unwrap()
+        .get(0);
+    for issue_id in [m[2], m[4], s[0]] {
+        conn.execute(
+            "INSERT INTO dependency_group_memberships (group_id, issue_id) VALUES ($1, $2)",
+            &[&exact, &issue_id],
+        )
+        .await
+        .unwrap();
+    }
+    let whole: i32 = conn
+        .query_one("INSERT INTO dependency_groups (user_id, name, created_at) VALUES ($1, 'Annual Run', NOW()) RETURNING id", &[&user_id])
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO dependency_group_memberships (group_id, thread_id) VALUES ($1, $2)",
+        &[&whole, &main],
+    )
+    .await
+    .unwrap();
+    // Edges: a dependency into the current issue, a continuity rule out of it.
+    let dep = dependency(&conn, s[0], m[2], Some("read first")).await;
+    let rule: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_rules (user_id, source_type, source_id, target_type, target_id, satisfaction_type, created_at, updated_at)
+             VALUES ($1, 'issue', $2, 'issue', $3, 'item_read', NOW(), NOW()) RETURNING id",
+            &[&user_id, &m[2], &s[1]],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    let (status, body) = send(
+        &state,
+        get(
+            &format!("/api/v2/issues/{}/reader-context", m[2]),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    // Series: m[0] (4.5 after correction), m[1] is only a candidate so excluded; s[0] 3.0.
+    assert_eq!(body["issue_id"], m[2]);
+    assert_eq!(
+        body["series"],
+        json!({
+            "identity_source": "comicvine",
+            "canonical_series_id": "4050",
+            "series_name": "Saga",
+            "average_rating": 3.75,
+            "ratings_count": 2,
+            "previous_issue": {"issue_id": m[1], "issue_number": "2", "rating": 5.0},
+            "recent_ratings": [
+                {"issue_id": s[0], "issue_number": "1", "rating": 3.0},
+                {"issue_id": m[0], "issue_number": "1", "rating": 4.5}
+            ],
+            "highest_rating": 4.5,
+            "lowest_rating": 3.0
+        })
+    );
+    assert_eq!(
+        body["crossovers"],
+        json!([
+            {
+                "id": whole, "name": "Annual Run", "applies_to_current_issue": true,
+                "membership_kind": "thread",
+                "next_member": {"issue_id": m[3], "issue_number": "4"},
+                "average_rating": null, "ratings_count": 0, "read_count": 0
+            },
+            {
+                "id": exact, "name": "Event A", "applies_to_current_issue": true,
+                "membership_kind": "issue",
+                "next_member": {"issue_id": m[4], "issue_number": "5"},
+                "average_rating": 3.0, "ratings_count": 1, "read_count": 1
+            }
+        ])
+    );
+    let local = body["local_chain"]["issues"].as_array().unwrap();
+    assert_eq!(
+        local
+            .iter()
+            .map(|i| i["issue_number"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec!["1", "2", "3", "4", "5"]
+    );
+    assert_eq!(
+        local
+            .iter()
+            .map(|i| i["relation"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec!["previous", "previous", "current", "next", "future"]
+    );
+    assert_eq!(local[3]["rating"], 1.5);
+    assert_eq!(
+        local[2]["crossover_memberships"],
+        json!([{"id": whole, "name": "Annual Run"}, {"id": exact, "name": "Event A"}])
+    );
+    assert_eq!(
+        local[3]["crossover_memberships"],
+        json!([{"id": whole, "name": "Annual Run"}])
+    );
+
+    let edges = body["local_chain"]["edges"].as_array().unwrap();
+    assert_eq!(edges.len(), 2);
+    // "continuity" sorts before "dependency".
+    assert_eq!(
+        edges[0],
+        json!({
+            "id": rule, "kind": "continuity",
+            "source_issue_id": m[2], "target_issue_id": s[1],
+            "source_thread_id": main, "target_thread_id": side,
+            "source_label": "Saga #3", "target_label": "Side Story #2",
+            "source_issue_number": "3", "target_issue_number": "2",
+            "source_thread_title": "Saga", "target_thread_title": "Side Story",
+            "source_status": "unread", "target_status": "unread",
+            "note": null,
+            "explanation": "Saga #3 must be read before Side Story #2"
+        })
+    );
+    assert_eq!(edges[1]["id"], dep);
+    assert_eq!(edges[1]["kind"], "dependency");
+    assert_eq!(edges[1]["note"], "read first");
+    assert_eq!(edges[1]["explanation"], "You must read Side Story #1 first");
+
+    // An issue with no confirmed identity reports `unavailable` and an empty series.
+    let (status, body) = send(
+        &state,
+        get(
+            &format!("/api/v2/issues/{}/reader-context", m[5]),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["series"],
+        json!({
+            "identity_source": "unavailable", "canonical_series_id": null, "series_name": null,
+            "average_rating": null, "ratings_count": 0,
+            "previous_issue": {"issue_id": m[4], "issue_number": "5", "rating": null},
+            "recent_ratings": [], "highest_rating": null, "lowest_rating": null
+        })
+    );
+    assert_eq!(body["crossovers"][0]["next_member"], Value::Null);
+    assert_eq!(body["local_chain"]["issues"].as_array().unwrap().len(), 3);
 }
 
 /// Number of sessions currently waiting on this reader's queue advisory lock.
