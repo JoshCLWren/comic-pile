@@ -23,7 +23,6 @@ import {
   ROLL_WORKSPACE_MAX_WIDTH,
   ROLL_WORKSPACE_TRACKS,
 } from '../pages/RollPage/workspaceLayout'
-import { pickRollMoreAction } from './rollMoreActionsTestUtils'
 
 vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
 vi.mock('../components/Tooltip', () => ({
@@ -240,14 +239,14 @@ describe('Roll rating header chrome (#2712)', () => {
     expect(within(menu).getByRole('menuitemradio', { name: 'd20' })).toBeInTheDocument()
   })
 
-  it('offers Reset Dice in More Roll actions, separate from the die-size selector (#6937/#6939)', async () => {
+  it('offers a visible Reset Dice entry separate from the die-size selector (#6937)', async () => {
     const onOpenDieModal = vi.fn()
     const user = userEvent.setup()
     renderHeader({ onOpenDieModal })
-    const trigger = screen.getByRole('button', { name: 'More Roll actions' })
-    expect(trigger).toBeVisible()
-    expect(trigger.closest('.md\\:hidden')).toBeNull()
-    await pickRollMoreAction(user, 'Reset Dice')
+    const reset = screen.getByRole('button', { name: 'Reset Dice' })
+    expect(reset).toBeVisible()
+    expect(reset.closest('.md\\:hidden')).toBeNull()
+    await user.click(reset)
     expect(onOpenDieModal).toHaveBeenCalledTimes(1)
   })
 
@@ -260,7 +259,7 @@ describe('Roll rating header chrome (#2712)', () => {
 
     // The die controls belong to the die view. The rating chrome is an addition
     // to that view, never a replacement for controls the die view still needs.
-    expect(screen.getByRole('button', { name: 'More Roll actions' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pick manually' })).toBeInTheDocument()
     expect(container.querySelector('[data-roll-die-selector="primary"]')).not.toBeNull()
     // The die is event-derived, so there is no Auto/Manual segment (#4353).
     expect(screen.queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()

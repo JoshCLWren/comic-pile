@@ -66,18 +66,19 @@ const thread: Thread = {
 }
 const callbacks = () => ({
   onThreadClick: vi.fn(), onUnsnooze: vi.fn(), onToggleSnoozed: vi.fn(),
+  onShuffle: vi.fn(),
 })
 
 describe('ThreadPool diagnostic removal (#4441)', () => {
   it('renders the empty state and retains available issue controls', async () => {
     const actions = callbacks()
     const { rerender } = render(
-      <MemoryRouter><ThreadPool pool={[]} isRatingView={false} selectedThreadId={null} snoozedThreads={[]} snoozedExpanded={false} unsnoozeIsPending={false} {...actions} /></MemoryRouter>,
+      <MemoryRouter><ThreadPool pool={[]} isRatingView={false} selectedThreadId={null} snoozedThreads={[]} snoozedExpanded={false} unsnoozeIsPending={false} shuffleIsPending={false} {...actions} /></MemoryRouter>,
     )
     expect(screen.getByText('Nothing to roll yet')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /add a series/i }))
     rerender(
-      <MemoryRouter><ThreadPool pool={[thread]} isRatingView={false} selectedThreadId={null} snoozedThreads={[]} snoozedExpanded={false} unsnoozeIsPending={false} {...actions} /></MemoryRouter>,
+      <MemoryRouter><ThreadPool pool={[thread]} isRatingView={false} selectedThreadId={null} snoozedThreads={[]} snoozedExpanded={false} unsnoozeIsPending={false} shuffleIsPending={false} {...actions} /></MemoryRouter>,
     )
     expect(screen.queryByText(/waiting for earlier issues/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
@@ -89,7 +90,7 @@ describe('ThreadPool diagnostic removal (#4441)', () => {
 
   it('keeps snooze controls visible with the retired skip section gone', async () => {
     const actions = callbacks()
-    render(<MemoryRouter><ThreadPool pool={[]} isRatingView={false} selectedThreadId={null} snoozedThreads={[{id:3,title:'Snoozed',}]} snoozedExpanded={true} unsnoozeIsPending={false} {...actions} /></MemoryRouter>)
+    render(<MemoryRouter><ThreadPool pool={[]} isRatingView={false} selectedThreadId={null} snoozedThreads={[{id:3,title:'Snoozed',}]} snoozedExpanded={true} unsnoozeIsPending={false} shuffleIsPending={false} {...actions} /></MemoryRouter>)
     expect(screen.getByText('Every series is snoozed')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Unsnooze this comic' }))
     expect(actions.onUnsnooze).toHaveBeenCalledWith(3)

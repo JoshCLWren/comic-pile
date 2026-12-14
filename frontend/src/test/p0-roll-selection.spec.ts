@@ -25,7 +25,6 @@ import {
   waitForRollPageReady,
 } from './helpers'
 import { openRollCandidates } from './rollCandidates'
-import { chooseRollMoreAction } from './rollMoreActions'
 
 test.describe('ROLL-001: Roll selection', () => {
   test('die is visible and clickable on the home page', async ({
@@ -218,9 +217,12 @@ test.describe('ROLL-001: Roll selection', () => {
       sessionPost: ledger.count('POST', '/api/v2/readingSessions'),
     }
 
-    // The whole-queue shuffle trigger is a More Roll actions menu item
-    // (#6939), so it can never be confused with the dialog's confirm button.
-    await chooseRollMoreAction(page, 'Shuffle queue')
+    // The pool header's whole-queue shuffle trigger, addressed by its unique
+    // description reference so the confirm button inside the dialog (same
+    // case-insensitive label) can never be picked up as the trigger.
+    await page
+      .locator('button[aria-describedby="shuffle-queue-description"]')
+      .click()
     const confirmDialog = page.getByTestId('shuffle-queue-dialog')
     await expect(confirmDialog).toBeVisible()
 

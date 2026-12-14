@@ -11,7 +11,6 @@
  */
 import { expect, test } from './fixtures'
 import { createThread, gotoRollPage } from './helpers'
-import { chooseRollMoreAction } from './rollMoreActions'
 
 test('manual picker keyboard scroll brings highlighted option into view with overflow', async ({
   authenticatedPage,
@@ -34,7 +33,7 @@ test('manual picker keyboard scroll brings highlighted option into view with ove
   // Open "Pick manually" before waiting for the combobox: the picker only
   // exists inside the dialog, so a logged-out visitor (LandingPage) or a
   // visitor who never opens the dialog would time out here.
-  await chooseRollMoreAction(page, 'Pick manually')
+  await page.getByRole('button', { name: 'Pick manually' }).click()
   const dialog = page.getByRole('dialog', { name: 'Pick manually' })
   await expect(dialog).toBeVisible()
 

@@ -70,7 +70,8 @@ describe('quiet secondary actions (#6043)', () => {
     expect(unselectedSort.className).toContain('action-quiet')
   })
 
-  it('keeps Shuffle queue out of the Roll pool row (#6939)', () => {
+  it('keeps the Roll pool shuffle quiet and callable', () => {
+    const onShuffle = vi.fn()
     render(
       <MemoryRouter>
         <ThreadPool
@@ -83,13 +84,18 @@ describe('quiet secondary actions (#6043)', () => {
           onThreadClick={vi.fn()}
           onUnsnooze={vi.fn()}
           onToggleSnoozed={vi.fn()}
+          onShuffle={onShuffle}
           unsnoozeIsPending={false}
+          shuffleIsPending={false}
         />
       </MemoryRouter>,
     )
 
-    // Shuffle queue now lives in the Roll header's More Roll actions menu.
-    expect(screen.queryByRole('button', { name: /shuffle queue/i })).not.toBeInTheDocument()
+    const shuffle = screen.getByRole('button', { name: /shuffle queue/i })
+    expect(shuffle.className).toContain('action-quiet')
+    expect(shuffle.className).not.toContain('theme-danger')
+    fireEvent.click(shuffle)
+    expect(onShuffle).toHaveBeenCalledTimes(1)
   })
 
   it('confirms a shuffle with comic emphasis instead of danger styling', () => {

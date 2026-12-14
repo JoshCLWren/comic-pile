@@ -26,7 +26,9 @@ const baseProps: PoolProps = {
   onThreadClick: vi.fn(),
   onUnsnooze: vi.fn(),
   onToggleSnoozed: vi.fn(),
+  onShuffle: vi.fn(),
   unsnoozeIsPending: false,
+  shuffleIsPending: false,
 }
 
 function expectQueue(state: unknown) {

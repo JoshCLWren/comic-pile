@@ -11,10 +11,9 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
-import { chooseRollMoreAction } from './rollMoreActions'
 
 async function openOverridePicker(page: Page, title: string): Promise<Locator> {
-  await chooseRollMoreAction(page, 'Pick manually')
+  await page.getByRole('button', { name: 'Pick manually' }).click()
   const dialog = page.getByRole('dialog', { name: 'Pick manually' })
   await expect(dialog).toBeVisible()
 

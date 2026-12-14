@@ -11,7 +11,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 import { RollHeader } from '../pages/RollPage/components/RollHeader'
-import { pickRollMoreAction } from './rollMoreActionsTestUtils'
 
 function headerProps(overrides: Partial<React.ComponentProps<typeof RollHeader>> = {}) {
   return {
@@ -259,9 +258,8 @@ describe('RollHeader compact die-size selector (#6937)', () => {
     const onOpenDieModal = vi.fn()
     renderHeader({ onOpenDieModal })
 
-    await pickRollMoreAction(user, 'Reset Dice')
+    await user.click(screen.getByRole('button', { name: 'Reset Dice' }))
     expect(onOpenDieModal).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('menu')).toBeNull()
-    expect(screen.queryByRole('menuitemradio', { name: 'd20' })).toBeNull()
   })
 })

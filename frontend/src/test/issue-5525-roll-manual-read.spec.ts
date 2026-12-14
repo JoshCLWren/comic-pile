@@ -6,7 +6,6 @@ import { test, expect } from './fixtures'
 import { createThread, gotoRollPage, rollPoolThreadByTitle } from './helpers'
 import { openRollCandidates } from './rollCandidates'
 import { RETIRED_PENDING_HANDOFF } from './pendingOffer'
-import { chooseRollMoreAction } from './rollMoreActions'
 
 test.describe('P0 #5525 Roll manual selection', () => {
   test('Read in the reader from a candidate opens an exact owned issue with no pending offer write', async ({
@@ -68,7 +67,7 @@ test.describe('P0 #5525 Roll manual selection', () => {
       }
     })
 
-    await chooseRollMoreAction(page, 'Pick manually')
+    await page.getByRole('button', { name: 'Pick manually', exact: true }).click()
     const picker = page.getByRole('dialog', { name: 'Pick manually' })
     await picker.getByRole('combobox', { name: 'Series' }).fill(title)
     await picker.getByRole('option', { name: new RegExp(title) }).click()

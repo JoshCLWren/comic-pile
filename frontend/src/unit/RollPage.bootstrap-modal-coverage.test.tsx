@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { writeRollSnoozes } from '../services/api-roll'
-import { pickRollMoreAction } from './rollMoreActionsTestUtils'
 
 // SAFETY: Hoisted bootstrap modal state holds nullable manualDie; null represents automatic die mode in the fixture.
 const state = vi.hoisted(() => ({ setDiePending: false, manualDie: null as number | null }))
@@ -117,7 +116,7 @@ describe('RollPage modal coverage', () => {
     // The renderer canvas is aria-hidden; the mocked settle callback is a
     // decorative test hook inside it, so address it by text, not by role.
     fireEvent.click(screen.getAllByText('complete dice')[0]!)
-    await pickRollMoreAction(user, 'Pick manually')
+    await user.click(screen.getByRole('button', { name: 'Pick manually' }))
 
     await waitFor(() => expect(spies.list).toHaveBeenCalled())
     const picker = screen.getByRole('combobox')
@@ -146,7 +145,7 @@ describe('RollPage modal coverage', () => {
       </ToastProvider>
     )
 
-    await pickRollMoreAction(user, 'Pick manually')
+    await user.click(screen.getByRole('button', { name: 'Pick manually' }))
     expect(screen.getByRole('button', { name: 'Open issue card' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'close modal' }))
     expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument()

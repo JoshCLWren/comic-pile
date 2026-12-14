@@ -492,8 +492,6 @@ export default function RollPage() {
         onSetDie={actions.handleSetDie}
         onOpenOverride={modals.openOverrideModal}
         onOpenDieModal={() => state.setIsDieModalOpen(true)}
-        onShuffle={actions.handleShufflePool}
-        shufflePending={shuffleQueueMutation.isPending}
         onBackToQueue={handleBackToQueue}
         dieState={scopedDieState ?? null}
       />
@@ -647,7 +645,10 @@ export default function RollPage() {
               onThreadClick={actions.handleThreadClick}
               onUnsnooze={snooze.handleUnsnooze}
               onToggleSnoozed={() => state.setSnoozedExpanded(!state.snoozedExpanded)}
+
+              onShuffle={actions.handleShufflePool}
               unsnoozeIsPending={false}
+              shuffleIsPending={shuffleQueueMutation.isPending}
               onResetDice={handleResetDice}
               resetDicePending={resetDiceMutation.isPending}
               resetDiceError={resetDiceError}

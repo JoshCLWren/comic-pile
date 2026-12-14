@@ -17,7 +17,9 @@ describe('ThreadPool bootstrap edge branches', () => {
         onThreadClick={onThreadClick}
         onUnsnooze={vi.fn()}
         onToggleSnoozed={vi.fn()}
+        onShuffle={vi.fn()}
         unsnoozeIsPending={false}
+        shuffleIsPending={false}
       /></MemoryRouter>,
     )
 

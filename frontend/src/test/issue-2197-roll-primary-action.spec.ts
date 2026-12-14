@@ -12,7 +12,6 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
-import { rollMoreActionsTrigger } from './rollMoreActions'
 
 async function computedBackground(page: Page, selector: string): Promise<string> {
   return page.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor)
@@ -40,10 +39,9 @@ test.describe('Roll primary-action hierarchy (#2197, #5981)', () => {
     await expect(page.getByRole('button', { name: /^begin$/i })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^roll again$/i })).toHaveCount(0)
 
-    // Pick manually now sits in the quiet More Roll actions menu (#6939).
-    const pick = rollMoreActionsTrigger(page)
+    const pick = page.getByRole('button', { name: 'Pick manually' })
     await expect(pick).toBeVisible()
-    const pickBg = await computedBackground(page, '[data-testid="roll-header-overflow"]')
+    const pickBg = await computedBackground(page, 'button:has-text("Pick manually")')
     const dieBg = await computedBackground(page, '#main-die-3d')
     expect(pickBg).not.toBe(dieBg)
 
