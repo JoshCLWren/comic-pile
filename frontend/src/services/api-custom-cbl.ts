@@ -3,6 +3,7 @@ export type ReadingListReader = components['schemas']['ReadingListReader']
 export type SharedDefinition = components['schemas']['GlobalCblDefinitionDetail']
 export type DefinitionWrite = components['schemas']['GlobalCblDefinitionWrite']
 export type DefinitionSummary = components['schemas']['GlobalCblDefinitionSummary']
+export type ReadingListSharedDefinition = components['schemas']['ReadingListSharedDefinition']
 /** One opaque-cursor catalog page of shared definitions, including its next-page token. */
 export type DefinitionSummaryPage = components['schemas']['GlobalCblDefinitionList']
 type Overlaps = components['schemas']['OverlapDecisionSetResponse']
@@ -16,7 +17,7 @@ import {
   type ReplacementUndoResponse as NativeReplacementUndoResponse,
 } from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import type { ContinuityPlan } from './api-continuity-plans'
+
 import { getApiErrorStatus } from '../utils/apiError'
 
 /** Strict lists gate every entry on all earlier entries; loose lists only gate explicit intents. */
@@ -124,11 +125,6 @@ export interface CustomCBLWrite {
   expected_updated_at?: string | null
 }
 
-export interface CustomCBLApplyResult extends ContinuityPlan {
-  added_issue_ids: number[]
-  skipped_existing_issue_ids: number[]
-}
-
 /**
  * Body for `POST /api/v2/reading-lists/{list_id}/replacements:preview`.
  *
@@ -209,6 +205,8 @@ export function createCustomCBLApi(client: HttpClient) {
       params: { page_size: 50, page_token: pageToken },
     }),
     definition: (id: number) => client.get<SharedDefinition>(`${definitions}/${id}`),
+    sharedDefinitionForList: (listId: number) =>
+      client.get<ReadingListSharedDefinition>(`/v2/reading-lists/${listId}/sharedDefinition`),
     editDefinition: (id: number, body: DefinitionWrite) =>
       client.patch<components['schemas']['GlobalCblDefinitionEdit']>(`${definitions}/${id}`, body),
     adopt: (id: number) => client.post<components['schemas']['GlobalCblAdoption']>(`${definitions}/${id}/adoptions`),
@@ -235,11 +233,6 @@ export function createCustomCBLApi(client: HttpClient) {
       client.get<CustomCBLIssueSearchResult[]>('/v2/reading-lists/issue-candidates', {
         params: { q: query, limit },
       }),
-    apply: (listId: number, planId: number, laneId?: string | null) =>
-      client.post<CustomCBLApplyResult>(
-        `/v2/reading-lists/${listId}/reading-plans/${planId}/applications`,
-        { lane_id: laneId ?? null },
-      ),
     exportXml: (listId: number) =>
       client.get<string>(`/v2/reading-lists/${listId}/export`, { responseType: 'text' }),
 

@@ -10,7 +10,10 @@ from __future__ import annotations
 import re
 import subprocess
 import tomllib
+from collections.abc import Sequence
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import yaml
 
@@ -263,6 +266,208 @@ def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:
     # Jev still ranks ordinary factory work; that dispatcher wiring stays intact.
     dispatch = (WORKFLOWS / "fixed-model-factory-dispatch.yml").read_text(encoding="utf-8")
     assert "OPENROUTER_JEV_API_KEY" in dispatch
+
+
+_EXPRESSION = re.compile(r"\$\{\{(?P<body>.*?)\}\}")
+_EXPRESSION_TOKEN = re.compile(
+    r"\s*(?:'(?P<string>[^']*)'|(?P<number>\d+)|(?P<name>[A-Za-z_][A-Za-z0-9_]*)|"
+    r"(?P<operator>&&|\|\||==|!|\(|\)|\[|\]|\.))"
+)
+
+
+def _workflow_run_context(
+    *,
+    name: str = "CI Summary",
+    conclusion: str = "success",
+    pr_number: int | None = 42,
+    head_sha: str = "head-sha",
+) -> dict[str, object]:
+    """The ``github.event.workflow_run`` fields the concurrency expressions read."""
+    run = SimpleNamespace(
+        name=name,
+        conclusion=conclusion,
+        head_sha=head_sha,
+        pull_requests=[SimpleNamespace(number=pr_number)],
+    )
+    return {"github": SimpleNamespace(event=SimpleNamespace(workflow_run=run))}
+
+
+def _tokenize(expression: str) -> list[tuple[str, object]]:
+    tokens: list[tuple[str, object]] = []
+    expression = expression.strip()
+    position = 0
+    while position < len(expression):
+        match = _EXPRESSION_TOKEN.match(expression, position)
+        assert match is not None, f"unsupported expression syntax at {expression[position:]!r}"
+        position = match.end()
+        kind = match.lastgroup
+        assert kind is not None
+        text = match.group(kind)
+        tokens.append((kind, int(text) if kind == "number" else text))
+    return tokens
+
+
+class _GithubExpression:
+    """Evaluate the small GitHub expression subset used by concurrency keys.
+
+    ``&&``/``||`` return operands (as on GitHub), which the group suffix relies
+    on: ``<predicate> && 'review-failure' || 'state'``.
+    """
+
+    def __init__(self, expression: str, context: dict[str, object]) -> None:
+        self.tokens = _tokenize(expression)
+        self.context = context
+        self.position = 0
+
+    def evaluate(self) -> object:
+        value = self._or()
+        assert self.position == len(self.tokens), f"trailing tokens: {self.tokens[self.position:]}"
+        return value
+
+    def _peek(self) -> tuple[str, object] | None:
+        if self.position < len(self.tokens):
+            return self.tokens[self.position]
+        return None
+
+    def _take(self, expected: str | None = None) -> tuple[str, object]:
+        token = self._peek()
+        assert token is not None, "unexpected end of expression"
+        if expected is not None:
+            assert token == ("operator", expected), f"expected {expected!r}, got {token!r}"
+        self.position += 1
+        return token
+
+    def _or(self) -> object:
+        value = self._and()
+        while self._peek() == ("operator", "||"):
+            self._take("||")
+            right = self._and()
+            value = value or right
+        return value
+
+    def _and(self) -> object:
+        value = self._not()
+        while self._peek() == ("operator", "&&"):
+            self._take("&&")
+            right = self._not()
+            value = right if value else value
+        return value
+
+    def _not(self) -> object:
+        if self._peek() == ("operator", "!"):
+            self._take("!")
+            return not self._not()
+        left = self._primary()
+        if self._peek() == ("operator", "=="):
+            self._take("==")
+            return left == self._primary()
+        return left
+
+    def _primary(self) -> object:
+        kind, value = self._take()
+        if kind in {"string", "number"}:
+            return value
+        if (kind, value) == ("operator", "("):
+            result = self._or()
+            self._take(")")
+            return result
+        assert kind == "name", f"unexpected token {(kind, value)!r}"
+        resolved: object = self.context[str(value)]
+        while True:
+            token = self._peek()
+            if token == ("operator", "."):
+                self._take(".")
+                _, attribute = self._take()
+                resolved = getattr(resolved, str(attribute))
+            elif token == ("operator", "["):
+                self._take("[")
+                _, index = self._take()
+                self._take("]")
+                assert isinstance(resolved, Sequence)
+                resolved = resolved[int(cast(int, index))]
+            else:
+                return resolved
+
+
+def _render_concurrency(template: object, context: dict[str, object]) -> object:
+    """Render a concurrency value for one event context, as GitHub would."""
+    assert isinstance(template, str), template
+    matches = list(_EXPRESSION.finditer(template))
+    assert matches, f"no expression in {template!r}"
+    if len(matches) == 1 and matches[0].group(0) == template:
+        return _GithubExpression(matches[0].group("body"), context).evaluate()
+    rendered = ""
+    last = 0
+    for match in matches:
+        rendered += template[last : match.start()]
+        rendered += str(_GithubExpression(match.group("body"), context).evaluate())
+        last = match.end()
+    return rendered + template[last:]
+
+
+def test_check_completion_wakeup_coalesces_superseded_runs() -> None:
+    """A check burst for one PR keeps one live and one pending projection run.
+
+    The projection reads current check/lease state, so an older completion for
+    the same PR is superseded by a newer one. Review-failure completions stay in
+    their own group and are not cancelled: they persist an exact-head cooldown
+    before waking. Other workflow_run consumers must not cancel side effects.
+
+    The concurrency expressions are evaluated for concrete events, so flipping
+    either the cancelling boolean or a group suffix fails here.
+    """
+    projection = yaml.safe_load((WORKFLOWS / "factory-check-projection.yml").read_text(encoding="utf-8"))
+    concurrency = projection["concurrency"]
+    assert concurrency["queue"] == "single"
+
+    # (workflow_run name, conclusion, PR, expected group, expected cancel).
+    # The durable exact-head cooldown is written only for a failed review run:
+    # those runs are never cancelled and never share a group with state runs.
+    cases = (
+        ("PR-Agent Advisory Review", "failure", 42, "factory-check-projection-42-review-failure", False),
+        ("Local Ollama Review", "failure", 7, "factory-check-projection-7-review-failure", False),
+        ("PR-Agent Advisory Review", "success", 42, "factory-check-projection-42-state", True),
+        ("CI Summary", "failure", 42, "factory-check-projection-42-state", True),
+        # Different PRs never share a group.
+        ("CI Summary", "success", 43, "factory-check-projection-43-state", True),
+        # A run with no PR stays in its own bucket.
+        ("CI Summary", "success", None, "factory-check-projection-no-pr-state", True),
+    )
+    for name, conclusion, pr_number, group, cancel in cases:
+        context = _workflow_run_context(name=name, conclusion=conclusion, pr_number=pr_number)
+        assert _render_concurrency(concurrency["group"], context) == group, (name, conclusion)
+        assert _render_concurrency(concurrency["cancel-in-progress"], context) is cancel, (
+            name,
+            conclusion,
+        )
+
+    health = yaml.safe_load((WORKFLOWS / "main-health-gate.yml").read_text(encoding="utf-8"))
+    assert health["concurrency"]["cancel-in-progress"] is True
+    for head_sha in ("aaa", "bbb"):
+        assert _render_concurrency(health["concurrency"]["group"], _workflow_run_context(head_sha=head_sha)) == f"main-health-gate-{head_sha}"
+
+    dependabot = yaml.safe_load((WORKFLOWS / "dependabot-auto-merge.yml").read_text(encoding="utf-8"))
+    dependabot_concurrency = dependabot["concurrency"]
+    assert dependabot_concurrency["queue"] == "single"
+    # It can merge and dispatch a deploy, so an in-flight run is never cancelled.
+    assert dependabot_concurrency["cancel-in-progress"] is False
+    for pr_number in (42, 43):
+        assert _render_concurrency(dependabot_concurrency["group"], _workflow_run_context(pr_number=pr_number)) == f"dependabot-auto-merge-{pr_number}"
+    fallback = _workflow_run_context(pr_number=None, head_sha="abc123")
+    assert _render_concurrency(dependabot_concurrency["group"], fallback) == "dependabot-auto-merge-abc123"
+
+
+def test_dispatch_callers_pass_the_meta_lane_secret() -> None:
+    """The Meta Muse Ember lane only exists here once a caller passes its key.
+
+    The reusable dispatcher derives the lane from ``secrets.META_API_KEY``
+    (``FACTORY_HAS_META_API_KEY``) and defers every meta worker when it is
+    empty, so a stale caller silently disables the whole provider.
+    """
+    for name in ("fixed-model-factory-dispatch.yml", "free-model-factory-entry.yml"):
+        workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+        secrets = workflow["jobs"]["rotisserie"].get("secrets") or {}
+        assert secrets.get("META_API_KEY") == "${{ secrets.META_API_KEY }}", name
 
 
 def test_no_tracked_workflow_requests_coderabbit_reviews() -> None:

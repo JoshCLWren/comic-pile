@@ -5,11 +5,11 @@
  * Regression context: on iPhone Safari the header row showed `d4 AUTO`
  * (accent text on a dark outlined control) next to a large solid-orange
  * `PICK MANUALLY` button whose fill read as the selected state even though
- * automatic mode was active. The fix introduces one convention:
- *   - the active roll-mode control gets the solid `--theme-primary-action`
- *     fill;
- *   - inactive/status mode controls stay neutral dark outlines with muted
- *     text;
+ * automatic mode was active. The convention is:
+ *   - no header control borrows the solid `--theme-primary-action` fill to
+ *     show state (#6937 retired the old solid phone die button);
+ *   - the die-size trigger and `Pick manually` stay neutral outlined
+ *     actions with muted text;
  *   - `Pick manually` is an outlined action (never a solid selected state).
  *
  * These browser checks assert the *rendered* fill, not class names, and only
@@ -27,7 +27,7 @@ async function headerControlSnapshot(page: Page): Promise<{
   solidCount: number
   solidLabel: string | null
   pickManually: { backgroundColor: string; hasDialog: boolean }
-  dieControl: { label: string; hasDialog: boolean; backgroundColor: string }
+  dieControl: { label: string; hasMenu: boolean; backgroundColor: string }
 }> {
   return page.evaluate(() => {
     const probe = document.createElement('div')
@@ -63,7 +63,7 @@ async function headerControlSnapshot(page: Page): Promise<{
       },
       dieControl: {
         label: dieControl?.getAttribute('aria-label') ?? '',
-        hasDialog: dieControl?.getAttribute('aria-haspopup') === 'dialog',
+        hasMenu: dieControl?.getAttribute('aria-haspopup') === 'menu',
         backgroundColor: dieControl ? getComputedStyle(dieControl).backgroundColor : '',
       },
     }
@@ -71,7 +71,7 @@ async function headerControlSnapshot(page: Page): Promise<{
 }
 
 test.describe('Roll-mode control state grammar at phone width (#2304)', () => {
-  test('exactly the active die control is solid-filled; Pick manually stays an outlined action', async ({
+  test('no header control is solid-filled for die state; Pick manually stays an outlined action', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -84,15 +84,16 @@ test.describe('Roll-mode control state grammar at phone width (#2304)', () => {
     const snapshot = await headerControlSnapshot(page)
 
     expect(snapshot.primaryActionRgb).not.toBe('')
-    // Exactly one visible header control uses the solid active fill.
-    expect(snapshot.solidCount, `expected one solid active control, got ${snapshot.solidCount}`).toBe(1)
-    // ... and it is the die control, not the manual-pick action.
-    expect(snapshot.dieControl.backgroundColor).toBe(snapshot.primaryActionRgb)
+    // #6937: showing the current die is not a selected mode, so no visible
+    // header control carries the solid active fill for it.
+    expect(snapshot.solidCount, `expected no solid active control, got ${snapshot.solidCount}`).toBe(0)
+    expect(snapshot.dieControl.backgroundColor).not.toBe(snapshot.primaryActionRgb)
     expect(snapshot.pickManually.backgroundColor).not.toBe(snapshot.primaryActionRgb)
 
-    // The solid die control is a dialog trigger named for the current die;
-    // there is no automatic/manual mode any more (#4353).
-    expect(snapshot.dieControl.hasDialog).toBe(true)
+    // The die control is one compact menu trigger named for the current
+    // die; there is no automatic/manual mode any more (#4353), and size
+    // selection no longer opens the Reset Dice dialog (#6937).
+    expect(snapshot.dieControl.hasMenu).toBe(true)
     expect(snapshot.dieControl.label).toMatch(/^Current die d\d+$/)
   })
 

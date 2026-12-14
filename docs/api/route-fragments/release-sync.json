@@ -1,0 +1,25 @@
+{
+  "family": "release-sync",
+  "owned_path_patterns": [
+    "^/api/v2/cron/release\\-sync$"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "native Rust",
+    "owning_issue": 5958,
+    "consumers": []
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/cron/release-sync",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cron/release\\-sync$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5958,
+      "consumers": []
+    }
+  ]
+}

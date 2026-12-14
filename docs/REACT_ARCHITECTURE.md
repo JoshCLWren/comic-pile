@@ -229,8 +229,7 @@ Selected current URL patterns (React Router preserves these; `App.tsx` is author
 | `/thread/:id` | ThreadDetailView | Single-thread detail and issues |
 | `/creators/:creatorKey` | CreatorDetailPage | Creator summaries and analytics |
 | `/history` | HistoryPage | Event log with undo |
-| `/crossovers`, `/crossovers/:group` | CrossoversPage / CrossoverDetailPage | Crossover groups |
-| `/continuity-plans*` | ContinuityPlannerPage / ContinuityPlansIndexPage | Reading-plan builder |
+| `/reading-lists`, `/reading-lists/:id` | ReadingListEditorPage | Canonical Reading List index, editor and reader; retired `/crossovers*` and `/continuity-plans*` URLs have no legacy replacement |
 | `/whats-new` | WhatsNewPage | Release feed |
 | `/glossary` | HelpPage | Glossary/help |
 | `/login`, `/register` | LoginPage / RegisterPage | Public auth pages |
@@ -306,7 +305,7 @@ actions) is documented in [`REACT_INTERACTION_POLICY.md`](REACT_INTERACTION_POLI
   → single retry, login redirect, and typed request helpers that unwrap
   `response.data`.
 - Per-domain service modules (`api-queue.ts`, `api-threads.ts`, `api-issues.ts`,
-  `api-continuity-plans.ts`, ...) own the endpoint calls and
+  `api-custom-cbl.ts`, ...) own the endpoint calls and
   response shapes for each screen family.
 - Transport types are generated from the backend OpenAPI schema into
   `frontend/src/generated/openapi.ts`; domain/view-model types live in
