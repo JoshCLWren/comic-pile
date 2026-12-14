@@ -12,83 +12,13 @@ use axum::{
     extract::{Path, State},
     Json,
 };
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// Maximum thread IDs accepted in one bulk queue exclusion/restore request.
 const MAX_BULK_THREAD_IDS: usize = 1000;
 
-/// Source container that produced a bulk queue exclusion.
-#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct QueueExclusionSource {
-    /// `reading_list`, `reading_plan`, or `crossover`.
-    pub kind: String,
-    pub id: i32,
-    pub name: String,
-}
-
-/// Bulk exclusion request for a set of series (threads).
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct BulkQueueExclusionRequest {
-    /// Owned thread IDs to remove from the active queue.
-    pub thread_ids: Vec<i32>,
-    /// Container the removal was initiated from.
-    ///
-    /// Omitted for a direct single-thread "Remove from Queue" action. The
-    /// exclusion is still durable and reader-owned, but no container
-    /// provenance group is invented for it (#5704).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<QueueExclusionSource>,
-}
-
-/// Persisted exclusion group returned after a bulk removal.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct QueueExclusionGroup {
-    pub id: i32,
-    pub source_kind: String,
-    pub source_id: i32,
-    pub source_name: String,
-    pub created_at: String,
-}
-
-/// Bulk exclusion response.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct BulkQueueExclusionResponse {
-    /// Created provenance group when at least one thread was excluded.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub group: Option<QueueExclusionGroup>,
-    pub excluded_thread_ids: Vec<i32>,
-}
-
-/// Bulk restore request for an explicit set of threads.
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct BulkQueueRestoreRequest {
-    pub thread_ids: Vec<i32>,
-}
-
-/// Bulk restore response.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct BulkQueueRestoreResponse {
-    pub restored_thread_ids: Vec<i32>,
-}
-
-/// Scoped excluded-status check for a set of threads.
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct ExcludedStatusCheckRequest {
-    pub thread_ids: Vec<i32>,
-}
-
-/// Scoped excluded-status check response.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ExcludedStatusCheckResponse {
-    /// Requested thread IDs currently excluded for the reader.
-    pub excluded_thread_ids: Vec<i32>,
-    /// Requested thread IDs currently active in the queue for the reader.
-    ///
-    /// Used by container bulk actions to exclude completed/inactive series from
-    /// removable selections without per-thread lookups.
-    pub active_thread_ids: Vec<i32>,
-}
+mod types;
+pub use types::*;
 
 fn bad_request(detail: &str) -> ApiError {
     ApiError::BadRequest(detail.to_string())
@@ -319,6 +249,22 @@ pub(crate) async fn restore_locked_excluded_ids(
 /// provenance group is created when anything was excluded. With `source`
 /// omitted, this is a direct per-thread removal: every id must be owned and
 /// valid before the write, and no provenance group is invented.
+#[utoipa::path(
+    post,
+    path = "/api/v2/queue-exclusions",
+    tag = "queue-exclusions",
+    request_body = BulkQueueExclusionRequest,
+    responses(
+        (status = 200, description = "Excluded thread ids and optional provenance group", body = BulkQueueExclusionResponse),
+        (status = 400, description = "Invalid input or non-active requested thread; malformed JSON is plain text", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Requested thread not found for this reader", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 422, description = "JSON body does not match the request schema (plain text)"),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn bulk_exclude(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -457,6 +403,21 @@ async fn restore_ids(
 }
 
 /// `POST /api/v2/queue-exclusions/restore` — restore an explicit set of threads.
+#[utoipa::path(
+    post,
+    path = "/api/v2/queue-exclusions/restore",
+    tag = "queue-exclusions",
+    request_body = BulkQueueRestoreRequest,
+    responses(
+        (status = 200, description = "Restored thread ids", body = BulkQueueRestoreResponse),
+        (status = 400, description = "Empty or oversized id list; malformed JSON is plain text", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 422, description = "JSON body does not match the request schema (plain text)"),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn bulk_restore(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -474,6 +435,21 @@ pub async fn bulk_restore(
 /// Returns which of the requested thread IDs are currently excluded for the
 /// reader. Read-only and owner-scoped; used by container bulk actions instead of
 /// scanning the excluded library.
+#[utoipa::path(
+    post,
+    path = "/api/v2/queue-exclusions/status:check",
+    tag = "queue-exclusions",
+    request_body = ExcludedStatusCheckRequest,
+    responses(
+        (status = 200, description = "Excluded and active ids among the requested owned threads", body = ExcludedStatusCheckResponse),
+        (status = 400, description = "Empty, oversized or non-positive id list; malformed JSON is plain text", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 422, description = "JSON body does not match the request schema (plain text)"),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn check_excluded_status(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -519,6 +495,19 @@ pub async fn check_excluded_status(
 /// Member selection and restore run in one locked transaction with the group
 /// constraint enforced on selection/write to avoid restoring threads re-excluded
 /// into a different group between selection and restore.
+#[utoipa::path(
+    post,
+    path = "/api/v2/queue-exclusion-groups/{group_id}/restore",
+    tag = "queue-exclusions",
+    params(("group_id" = i32, Path, description = "Owned queue exclusion group identifier")),
+    responses(
+        (status = 200, description = "Thread ids restored from the exclusion group", body = BulkQueueRestoreResponse),
+        (status = 400, description = "Non-positive group id; a malformed path id is plain text", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn restore_group(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -559,37 +548,14 @@ pub async fn restore_group(
     }))
 }
 
-/// Documentation-only operation for the canonical queue-exclusion Create path.
-///
-/// `source` is optional in the published request schema: omitting it selects
-/// the strict single-thread removal contract rather than a container bulk
-/// exclusion (#5704).
-#[utoipa::path(
-    post,
-    path = "/api/v2/queue-exclusions",
-    tag = "queue-exclusions",
-    operation_id = "bulk_exclude",
-    request_body = BulkQueueExclusionRequest,
-    responses(
-        (status = 200, description = "Excluded thread ids and optional provenance group", body = BulkQueueExclusionResponse),
-        (status = 400, description = "Invalid input or non-active requested thread"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Requested thread not found for this reader")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn bulk_exclude_documentation() {}
+/// The queue-exclusion operations, registered and documented from their handlers.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(bulk_exclude))
+        .routes(utoipa_axum::routes!(bulk_restore))
+        .routes(utoipa_axum::routes!(check_excluded_status))
+        .routes(utoipa_axum::routes!(restore_group))
+}
 
-/// Generated contract for the native queue-exclusion family.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(bulk_exclude_documentation),
-    components(schemas(
-        QueueExclusionSource,
-        BulkQueueExclusionRequest,
-        QueueExclusionGroup,
-        BulkQueueExclusionResponse
-    ))
-)]
-pub struct QueueExclusionsApi;
+#[cfg(test)]
+mod contract_tests;

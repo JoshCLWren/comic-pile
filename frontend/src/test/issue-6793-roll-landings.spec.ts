@@ -81,6 +81,8 @@ async function open(page: Page, initial: number, landings: number[], ranked = fa
         thread_id: 2, issue_id: 20, title: 'Stage Comic 2', issue_number: '1', result: 2,
         die_size: 20, issues_remaining: 2, queue_position: 2, offset: 0, snoozed_count: 0,
         face_landings: landings, resolving_face: ranked ? 20 : 2, direct_face: 2,
+        explanation: null, reading_progress: null, last_rolled_result: null,
+        next_issue_id: null, next_issue_number: null, snoozed_thread_id: null, total_issues: null,
       }
       return route.fulfill({ json })
     }
