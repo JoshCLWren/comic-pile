@@ -60,12 +60,6 @@ use utoipa::OpenApi;
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
         crate::reading_graph::repair_documentation,
-        crate::dependencies::create_dependency_documentation,
-        crate::dependencies::delete_dependency_documentation,
-        crate::dependencies::get_thread_dependencies_documentation,
-        crate::legacy_dependencies::blocked_documentation,
-        crate::legacy_dependencies::get_documentation,
-        crate::legacy_dependencies::update_documentation,
         crate::issue_mutation::create_issues_documentation,
         crate::issue_mutation::issue_order_documentation,
         crate::issue_mutation::preview_issue_create_documentation,
@@ -206,10 +200,6 @@ use utoipa::OpenApi;
         crate::frontier_audit::FrontierAuditFinding,
         crate::frontier_audit::AuditListMembership,
         crate::frontier_audit::AuditEvidenceEdge,
-        crate::dependencies::DependencyCreateRequest,
-        crate::dependencies::DependencyResponse,
-        crate::dependencies::ThreadDependenciesResponse,
-        crate::legacy_dependencies::DependencyNoteUpdate,
         crate::issue_mutation::CreateIssuesRequest,
         crate::issue_mutation::IssueMutationItem,
         crate::issue_mutation::IssueListResponse,
@@ -413,6 +403,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
