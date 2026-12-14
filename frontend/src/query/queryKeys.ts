@@ -18,7 +18,6 @@ import { preferencesKeys } from './preferencesKeys'
 import { releasesKeys } from './releasesKeys'
 import { releaseSubscriptionsKeys } from './releaseSubscriptionsKeys'
 import { searchKeys } from './searchKeys'
-import { issueDuplicateReconciliationKeys } from './issueDuplicateReconciliationKeys'
 import { demoKeys } from './demoKeys'
 import { readingOrdersKeys } from './readingOrdersKeys'
 import { readerContextKeys } from './readerContextKeys'
@@ -57,5 +56,4 @@ export const queryKeys = {
   releases: releasesKeys,
   releaseSubscriptions: releaseSubscriptionsKeys,
   search: searchKeys,
-  issueDuplicateReconciliation: issueDuplicateReconciliationKeys,
 } as const
