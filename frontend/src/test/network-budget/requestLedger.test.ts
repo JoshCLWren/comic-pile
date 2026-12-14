@@ -30,6 +30,8 @@ describe('network ledger primitives', () => {
       path: '/api/v1/thing',
       query: { z: ['2'], a: ['1'] },
       url: 'GET /api/v1/thing?a=1&z=2',
+      // `{"ok":true}` is 11 bytes of JSON on the wire.
+      responseBytes: 11,
     })
     expect(describeRequests(ledger.requests())).toEqual(['GET /api/v1/thing?a=1&z=2 x1'])
   })

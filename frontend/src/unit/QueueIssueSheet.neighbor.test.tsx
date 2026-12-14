@@ -59,9 +59,6 @@ function QueueRows({ removedIds }: { removedIds: number[] }) {
             index={index}
             isBlocked={false}
             blockingDependencies={[]}
-            crossoverGroups={[]}
-            crossoverGroupsLoading={false}
-            crossoverGroupsError={false}
             isDragOver={false}
             snoozeLabel=""
             snoozeDisabled={false}

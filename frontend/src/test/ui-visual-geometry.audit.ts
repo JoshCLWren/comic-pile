@@ -14,6 +14,7 @@ import {
   AUDIT_FIXED_USERNAME,
   stabilizeAuditApiPayload,
 } from './ui-audit/stabilize'
+import { chooseRollMoreAction } from './rollMoreActions'
 
 const OUTPUT_DIRECTORY = join(process.cwd(), 'test-results', 'ui-audit')
 const SCREENSHOT_DIRECTORY = join(OUTPUT_DIRECTORY, 'screenshots')
@@ -76,7 +77,7 @@ async function waitForApplicationState(page: Page, viewport: AuditViewport): Pro
 }
 
 async function openManualPicker(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Pick manually' }).click()
+  await chooseRollMoreAction(page, 'Pick manually')
   await expect(page.getByRole('dialog', { name: 'Pick manually' })).toBeVisible()
 }
 
@@ -143,24 +144,6 @@ const SCENARIOS: Scenario[] = [
     name: 'history',
     route: '/history',
     checkBlankRegions: true,
-  },
-  {
-    name: 'crossover-events',
-    route: '/continuity-plans/events',
-    checkBlankRegions: false,
-  },
-  {
-    name: 'continuity-plans',
-    route: '/continuity-plans',
-    checkBlankRegions: false,
-  },
-  {
-    name: 'continuity-planner',
-    route: '/continuity-plans/new',
-    checkBlankRegions: true,
-    prepare: async (page) => {
-      await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
-    },
   },
   {
     name: 'manual-picker-dialog',

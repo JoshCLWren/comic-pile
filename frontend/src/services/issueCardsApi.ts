@@ -11,8 +11,13 @@ export type IssueCard = components['schemas']['IssueCard'] & {
 }
 export type IssueReadRateResponse = components['schemas']['IssueReadRateResponse']
 
-/** Server-bound batch ceiling for one `POST /v2/issues/cards` call (#4443). */
-const MAX_CARD_ISSUES = 200
+/**
+ * Server-bound batch ceiling for one `POST /v2/issues/cards` call (#4443).
+ * Mirrors `MAX_CARD_ISSUES` in `issue_service.rs`, the one server owner of
+ * the bound; exported so frontend callers/tests share this single client
+ * owner instead of duplicating the literal.
+ */
+export const MAX_CARD_ISSUES = 200
 
 /**
  * Build a client-generated idempotency key for one direct issue intent.
