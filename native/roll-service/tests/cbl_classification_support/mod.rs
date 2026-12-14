@@ -102,7 +102,7 @@ pub async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, 
     .await
 }
 
-pub fn candidate<'a>(body: &'a Value, list_id: i64) -> &'a Value {
+pub fn candidate(body: &Value, list_id: i64) -> &Value {
     body["candidates"]
         .as_array()
         .unwrap()
