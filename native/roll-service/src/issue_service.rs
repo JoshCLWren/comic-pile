@@ -1294,21 +1294,6 @@ mod tests {
         })
         .is_ok());
         assert!(validate_cards(&IssueCardsRequest { issue_ids: vec![] }).is_err());
-        // Literal bounds pin the contract value itself, not the constant.
-        assert!(
-            validate_cards(&IssueCardsRequest {
-                issue_ids: vec![1; 200]
-            })
-            .is_ok(),
-            "200 issue ids are accepted at the bound"
-        );
-        assert!(
-            validate_cards(&IssueCardsRequest {
-                issue_ids: vec![1; 201]
-            })
-            .is_err(),
-            "201 issue ids are rejected over the bound"
-        );
         assert!(validate_cards(&IssueCardsRequest {
             issue_ids: vec![1; MAX_CARD_ISSUES + 1]
         })

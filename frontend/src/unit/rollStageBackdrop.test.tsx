@@ -2,10 +2,9 @@
  * Issue #6662 — static comic-print backdrop for the desktop idle Roll stage.
  *
  * The backdrop is presentation-only: it must be decorative, pointer-inert and
- * invisible to assistive tech, stay in place through a roll instead of blanking
- * the stage (#6936), and derive its treatment from the active Night Shift
- * semantic tokens (no images, animation, timers or forced palette). The die
- * button stays the only trigger.
+ * invisible to assistive tech, appear only while the stage is idle, and derive
+ * its treatment from the active Night Shift semantic tokens (no images,
+ * animation, timers or forced palette). The die button stays the only trigger.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -36,7 +35,7 @@ function renderStage(isRolling: boolean, onRoll?: () => void) {
 }
 
 describe('Roll stage backdrop (#6662)', () => {
-  it('renders a decorative, inert backdrop that survives a roll (#6936)', () => {
+  it('renders a decorative, inert backdrop only in the idle stage', () => {
     const onRoll = vi.fn()
     const { rerender } = renderStage(false, onRoll)
 
@@ -67,12 +66,7 @@ describe('Roll stage backdrop (#6662)', () => {
         onThreadClick={vi.fn()}
       />,
     )
-    // The same backdrop node stays painted while the die rolls: the stage
-    // must not blank out around the die (#6936).
-    const rollingBackdrop = screen.getByTestId('roll-stage-backdrop')
-    expect(rollingBackdrop).toBe(backdrop)
-    expect(rollingBackdrop).toHaveAttribute('aria-hidden', 'true')
-    expect(rollingBackdrop).toBeEmptyDOMElement()
+    expect(screen.queryByTestId('roll-stage-backdrop')).toBeNull()
   })
 
   it('keeps the backdrop a static, theme-derived CSS treatment below the controls', () => {

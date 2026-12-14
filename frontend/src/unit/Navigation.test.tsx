@@ -163,13 +163,12 @@ test.each([
   expect(mobileNav.querySelectorAll('.nav-item.active')).toHaveLength(1)
 })
 
-test('offers no retired Reading Plans entry in the More tray', async () => {
-  renderWithAuth()
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: /more pages/i }))
-  const moreNavigation = screen.getByRole('navigation', { name: /more pages/i })
-  expect(within(moreNavigation).queryByRole('link', { name: /Reading Plans/i })).toBeNull()
-  expect(within(moreNavigation).queryByRole('link', { name: /Reading Lists page/i })).toBeNull()
+test('marks More as active on continuity plans routes', async () => {
+  renderWithAuth('/continuity-plans')
+  const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i })
+  const moreButton = within(mobileNav).getByRole('button', { name: /more pages/i })
+  expect(moreButton).toHaveClass('active')
+  expect(mobileNav.querySelectorAll('.nav-item.active')).toHaveLength(1)
 })
 
 test('marks More as the only active destination on submenu routes', async () => {
@@ -342,6 +341,7 @@ test('puts every secondary destination directly in the desktop sidebar with no M
   const expected: Array<[RegExp, string]> = [
     [/duplicate reconciliation page/i, '/duplicate-reconciliation'],
     [/cbl sources page/i, '/cbl-sources'],
+    [/reading plans page/i, '/continuity-plans'],
     [/settings page/i, '/settings'],
     [/what's new page/i, '/whats-new'],
     [/glossary page/i, '/glossary'],
@@ -352,8 +352,6 @@ test('puts every secondary destination directly in the desktop sidebar with no M
   }
   expect(within(desktopNav).queryByRole('link', { name: /^more page$/i })).not.toBeInTheDocument()
   expect(within(desktopNav).queryByText(/^more$/i)).not.toBeInTheDocument()
-  // #3678 retired Reading Plans, so the sidebar offers no plan destination.
-  expect(within(desktopNav).queryByRole('link', { name: /reading plans page/i })).not.toBeInTheDocument()
 })
 
 test('marks the management destination itself active in the desktop sidebar (#6886)', async () => {

@@ -381,24 +381,23 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     })
   })
 
-  test('rolling keeps the wall painted while suspending rotation, and rating takes it out of sight', async ({ page }) => {
+  test('rolling and rating suspend the wall behind a real display:none', async ({ page }) => {
     await installCoverRoutes(page)
     await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
       showcase: makeRollShowcaseResponse(),
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
-    // Rendered-behavior assertion, not a class check: the wall must win the
-    // unlayered md+ grid rule while a roll is in flight.
+    // Rendered-behavior assertion, not a class check: the suspended wall must
+    // lose to the unlayered md+ grid rule, so read the computed display.
     const wallDisplay = () => wall.evaluate((element) => getComputedStyle(element).display)
     await expect.poll(wallDisplay).toBe('grid')
 
-    // Rolling suspends the slideshow but keeps the wall painted around the
-    // die: the stage must not blank out during a roll (#6936).
+    // Rolling hides the wall from layout, painting and pointer targeting
+    // while the controller stays mounted for the round trip.
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('#main-die-3d')).toHaveAttribute('aria-busy', 'true')
-    await expect.poll(wallDisplay).toBe('grid')
-    await expect(wall).toBeVisible()
+    await expect.poll(wallDisplay, { timeout: 2500 }).toBe('none')
+    await expect(wall).toHaveCount(1)
 
     // The rating workspace keeps the wall out of sight either way: unmounted
     // with the stage (the #6045 rating composition) or display:none.

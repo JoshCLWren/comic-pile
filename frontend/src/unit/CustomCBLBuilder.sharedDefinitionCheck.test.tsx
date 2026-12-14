@@ -25,7 +25,7 @@ function renderBuilder() {
   })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder /></MemoryRouter>
+      <MemoryRouter><CustomCBLBuilder planId={18} /></MemoryRouter>
     </QueryClientProvider>,
   )
 }

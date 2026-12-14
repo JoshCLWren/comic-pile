@@ -72,6 +72,7 @@ const WHATS_NEW_NAV_ITEM: NavItem = {
 const MANAGE_NAV_ITEMS: NavItem[] = [
   { path: '/duplicate-reconciliation', label: 'Duplicate reconciliation', icon: 'duplicate-reconciliation', ariaLabel: 'Duplicate reconciliation page' },
   { path: '/cbl-sources', label: 'CBL sources', icon: 'cbl-sources', ariaLabel: 'CBL sources page' },
+  { path: '/continuity-plans', label: 'Reading Plans', icon: 'lists', ariaLabel: 'Reading Plans page' },
 ]
 
 const ACCOUNT_NAV_ITEMS: NavItem[] = [

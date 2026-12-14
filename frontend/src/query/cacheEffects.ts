@@ -16,8 +16,8 @@ import { invalidateIssueCards } from './issueCardsCacheEffects'
  * 
  * ALL cache writes, invalidations, and optimistic updates must use these helpers
  * or the sibling domain effect files in this directory (`rollCacheEffects.ts`,
- * `tagCacheEffects.ts`, `coversCacheEffects.ts`,
- * `customCblCacheEffects.ts`, `tagsCacheEffects.ts`,
+ * `tagCacheEffects.ts`, `coversCacheEffects.ts`, `readingPlansCacheEffects.ts`,
+ * `customCblCacheEffects.ts`, `tagsCacheEffects.ts`, `crossoverCacheEffects.ts`,
  * `creatorsCacheEffects.ts`, `comicVineCacheEffects.ts`, `issueCardsCacheEffects.ts`, ...; #6897). Direct calls to `setQueryData`,
  * `invalidateQueries`, or `removeQueries` outside the query layer are
  * prohibited in production code.
@@ -37,8 +37,10 @@ export function clearSessionCache(client: QueryClient): void {
 
 // Re-export from domain-specific files
 export * from './coversCacheEffects'
+export * from './readingPlansCacheEffects'
 export * from './customCblCacheEffects'
 export * from './tagsCacheEffects'
+export * from './crossoverCacheEffects'
 export * from './creatorsCacheEffects'
 export * from './comicVineCacheEffects'
 export * from './issueCardsCacheEffects'
@@ -251,6 +253,7 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
     // Reader Stats is derived from the same completed reads as History.
     client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
     // Open issue cards/thread views must not keep stale read/rating state
     // after resume recovery across tabs (#5264).
@@ -329,9 +332,9 @@ export async function invalidatePotentialDuplicates(
  *
  * Queue rows and thread detail/summary are patched in place by the caller, so
  * this only reconciles surfaces that render thread metadata from other caches:
- * Roll pool, the current session, Reading List views, and shared issue-card
- * batches so list cards show renamed series titles. Queue order does not
- * change, so queue pages are not invalidated or reset here.
+ * Roll pool, the current session, reading plan/CBL views, and shared
+ * issue-card batches so plan cards show renamed series titles. Queue order does
+ * not change, so queue pages are not invalidated or reset here.
  */
 export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Promise<void> {
   await Promise.all([
@@ -342,6 +345,7 @@ export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Pr
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
     invalidateIssueCards(client),
+    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
     // The thread page's "Next issue" line renders the series title from the
     // reading-boundary and blocking projections (#5486).
@@ -382,6 +386,7 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
     client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
   ])
 }
@@ -439,7 +444,7 @@ export function applyIssueReadSnapshotToCache(
 
 /**
  * Refresh the retained data a DependencyBuilder change can affect: the thread
- * detail/summary, dependencies, reading orders, current
+ * detail/summary, dependency and crossover groups, reading orders, current
  * session, and queue pages. Replaces the previous one-off thread refetch in the
  * thread detail view.
  */
@@ -449,9 +454,11 @@ export async function invalidateAfterDependencyChange(
 ): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
+    client.invalidateQueries({ queryKey: queryKeys.crossover.all }),
     client.invalidateQueries({ queryKey: queryKeys.thread.detail(threadId), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.thread.summary(threadId), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.readingOrders.forThread(threadId) }),
+    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
     client.invalidateQueries({ queryKey: queryKeys.roll.all }),
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
@@ -471,6 +478,7 @@ export async function invalidateSessionRecoveryCache(
     client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
   ])
 }
 
@@ -580,6 +588,7 @@ export async function invalidateReadingEligibility(
     queryKeys.roll.lastRead(),
     queryKeys.dependencies.all,
     queryKeys.readerContext.all,
+    queryKeys.readingPlans.all,
     includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers(),
     queryKeys.session.all,
     queryKeys.activity.all,
@@ -615,6 +624,7 @@ export async function invalidateReadingEligibility(
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     // Reader context includes neighboring issues' statuses and rating counts.
     client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers() }),
     client.invalidateQueries({ queryKey: queryKeys.session.all }),
     // Reading/rating actions emit logical history entries surfaced by the
@@ -683,12 +693,13 @@ export async function applyIssueCardMutation(
   }
   await Promise.all([
     invalidateAfterReaderProgress(client),
-    // CBL adoption previews render the read label,
+    // Crossover detail rows and CBL adoption previews render the read label,
     // progress and Next Up from their own parent queries, which none of the
     // reader-progress prefixes above cover. Refresh them so a direct read on
     // one of the new #4445 controls cannot leave those rows stale (#4445).
     // Invalidating a preview refetches its server projection but leaves the
     // reader's local checklist decisions untouched (same content_hash).
+    client.invalidateQueries({ queryKey: queryKeys.crossover.all }),
     client.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() }),
     // Creator ratings, averages, comparison breakdowns and issue evidence are
     // derived from saved ratings; keep them coherent with the shared card.
