@@ -53,10 +53,6 @@ use utoipa::OpenApi;
         crate::roll_switch_prerequisite::switch_prerequisite_documentation,
         crate::roll_tag_filters::get_tag_filters_documentation,
         crate::roll_tag_filters::put_tag_filters_documentation,
-        crate::session_history::list_session_snapshots_documentation,
-        crate::session_details::get_session_details_documentation,
-        crate::session_list::list_reading_sessions_documentation,
-        crate::session_list::get_reading_session_documentation,
         crate::roll_resources::die_state_documentation,
         crate::roll_resources::eligible_issue_ids_documentation,
         crate::reading_boundary::reading_boundary_batch_documentation,
@@ -430,7 +426,6 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         )
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
-        .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
         // #5711: the six crossover-membership operations are v2-only because
         // the retired `/api/v1` aliases were unmounted from the live ingress.

@@ -415,11 +415,13 @@ async fn batch_get_reaches_real_thread_handler_without_relying_on_registration_s
 }
 
 #[tokio::test]
-async fn retired_session_init_does_not_mask_live_list_or_other_verbs() {
+async fn retired_session_and_bootstrap_paths_answer_404_not_405() {
+    // #5886 retired the GET list too, so every readingSessions read is a 404;
+    // unsafe verbs still meet the CSRF guard first.
     TEST_ROLL_STATE
         .scope(delegated_test_state(), async {
             for (method, uri, expected) in [
-                ("GET", "/api/v2/readingSessions", StatusCode::UNAUTHORIZED),
+                ("GET", "/api/v2/readingSessions", StatusCode::NOT_FOUND),
                 ("POST", "/api/v2/readingSessions", StatusCode::NOT_FOUND),
                 ("PATCH", "/api/v2/readingSessions", StatusCode::FORBIDDEN),
                 ("GET", "/api/v2/roll/bootstrap", StatusCode::NOT_FOUND),
