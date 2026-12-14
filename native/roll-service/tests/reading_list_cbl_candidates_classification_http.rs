@@ -213,6 +213,50 @@ async fn reordered_repeats_and_unresolved_identities_are_never_exact() {
     assert_eq!(incomplete["list_unresolved_occurrence_count"], 1);
     assert_ne!(incomplete["classification"], "exact");
 
+    // An unresolved source occurrence is also incomplete evidence, not a
+    // shorter exact sequence.
+    seed_owned_list(
+        &fixture.state,
+        fixture.user_id,
+        107,
+        "Source Gap",
+        &["4300-1".into()],
+        &mut identity_ids,
+        &mut next_identity,
+    )
+    .await;
+    seed_source_list(
+        &fixture.state,
+        508,
+        "Source Gap Source",
+        "rev-source-gap",
+        &["4300-1".into()],
+        &mut identity_ids,
+        &mut next_identity,
+    )
+    .await;
+    let conn = fixture.state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO cbl_source_entries \
+         (list_id, position, series_name, issue_number, external_issue_identity_id, created_at) \
+         VALUES (508, 1, 'Series', '1', NULL, NOW())",
+        &[],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    let (status, body) = get(
+        &fixture.state,
+        &fixture.token,
+        "/api/v2/reading-lists/107/cblCandidates",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let source_gap = candidate(&body, 508);
+    assert_eq!(source_gap["classification"], "incomplete", "{source_gap}");
+    assert_eq!(source_gap["source_unresolved_occurrence_count"], 1);
+    assert_ne!(source_gap["classification"], "exact");
+
     // A conflicting local identity is unresolved, never silently one of them.
     seed_owned_list(
         &fixture.state,
