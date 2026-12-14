@@ -58,8 +58,11 @@ and unclassified historical dependency rows are inert audit data and do not ente
 the canonical loader or validator.
 
 Collection exclusions resolve by owned Issue, Thread, canonical volume, or
-confirmed external volume mapping. An excluded prerequisite source fails closed.
-Inert `cbl-order:` rows are not execution inputs.
+confirmed external volume mapping. `POST /api/v2/queue-exclusions:stopReadingSeries`
+creates the durable exclusion for one exact series atomically: abandoned unread
+prerequisite nodes are bypassed by the canonical evaluator, retaining
+incoming-to-outgoing ordering and original stored provenance, with no fabricated
+reads. Inert `cbl-order:` rows are not execution inputs.
 
 ### Current cycle-response discrepancy
 
