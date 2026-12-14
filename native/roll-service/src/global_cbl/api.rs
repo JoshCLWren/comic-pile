@@ -115,7 +115,9 @@ pub struct GlobalCblDefinitionDetail {
     pub is_authority: bool,
     pub authority_custom_cbl_list_id: Option<i32>,
     pub source_cbl_source_list_id: Option<i32>,
+    /// Shared-catalog path of the linked source list, when source-backed.
     pub source_path: Option<String>,
+    /// Repository the linked source came from, when source-backed.
     pub source_repository: Option<String>,
     pub source_revision_sha: Option<String>,
     pub source_content_hash: Option<String>,
