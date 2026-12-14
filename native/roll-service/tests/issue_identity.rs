@@ -714,6 +714,40 @@ async fn crossover_snapshot(
     .collect()
 }
 
+/// Full content of the three legacy Plan tables, ordered so any insert,
+/// update, reassignment or delete shows up as a changed snapshot.
+async fn legacy_plan_snapshot(state: &Arc<AppState>) -> (String, String, String) {
+    let conn = state.pool.get().await.unwrap();
+    let plans: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+             FROM continuity_plans t",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let issues: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.plan_id, t.occurrence_id), '[]'::jsonb)::text
+             FROM reading_plan_issues t",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let sources: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+             FROM reading_plan_sources t",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    (plans, issues, sources)
+}
+
 async fn seed_crossover_sentinel(state: &Arc<AppState>, user_id: i32) {
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
