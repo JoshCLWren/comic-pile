@@ -26212,6 +26212,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CblAdoptionCommitResponseWire"
+                }
+              }
+            },
+            "description": "Existing Reading List updated with adopted CBL issues"
+          },
           "201": {
             "content": {
               "application/json": {
@@ -26220,10 +26230,10 @@
                 }
               }
             },
-            "description": "Reading Plan created with adopted CBL issues"
+            "description": "Reading List created with adopted CBL issues"
           },
           "409": {
-            "description": "Stale source fingerprint"
+            "description": "Stale source fingerprint or Reading List version"
           },
           "422": {
             "description": "Request failed validation"
