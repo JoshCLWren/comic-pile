@@ -132,10 +132,13 @@ export function useShowcaseSlideshow({
   const exhibition = paging?.exhibition
   const [previousExhibition, setPreviousExhibition] = useState(exhibition)
   if (exhibition !== previousExhibition) {
-    // A new exhibition starts from its first scene.
+    // A new exhibition (a new seed) starts from its first scene with its own
+    // empty-page budget, so an exhausted showcase is retryable again.
     setPreviousExhibition(exhibition)
     setIndex(0)
     setWaiting(null)
+    emptyPagesRef.current = 0
+    setStalled(false)
   }
 
   useEffect(() => {
@@ -188,9 +191,7 @@ export function useShowcaseSlideshow({
       } else if (paging.isSinglePage) {
         setIndex(0)
       } else {
-        // A new seed resets the index and starts its own empty-page budget.
-        // A failed restart must wait for another step.
-        emptyPagesRef.current = 0
+        // A new seed resets the index. A failed restart must wait for another step.
         waitingForRestartRef.current = true
         setWaiting(origin)
         paging.restart()
@@ -233,8 +234,6 @@ export function useShowcaseSlideshow({
     } else {
       setWaiting(null)
       if (!paging.isSinglePage) {
-        // The new exhibition starts its own empty-page budget.
-        emptyPagesRef.current = 0
         waitingFromCountRef.current = count
         waitingForRestartRef.current = true
         setWaiting('auto')
