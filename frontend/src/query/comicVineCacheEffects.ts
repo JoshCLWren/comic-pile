@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import type { Thread } from '../types'
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
-import { invalidateIssueCards } from './cacheEffects'
+import { invalidateIssueCards } from './issueCardsCacheEffects'
 
 /**
  * ComicVine cache effects (#6897). Moved out of the central
@@ -134,4 +134,49 @@ export function applyComicVineCorrectionOptimistically(
     // SAFETY: isObject(old) and the 'in' probe guarantee the spread source is an assignable object.
     return { ...(old as object), image_url: imageUrl } as never
   })
+}
+
+/**
+ * Drop the cached "is this ComicVine volume imported?" answer for one volume
+ * after an import (#3854).
+ *
+ * The add-series dialog reads that status to decide between "this will create a
+ * new series" and "already in your queue". The queue-movement refresh above
+ * deliberately touches only the retained Queue/Session resources, so a cached
+ * `imported: false` would otherwise survive a successful import and let a
+ * re-selection inside the query's `staleTime` window promise a brand-new series
+ * for a series the user just added. Marking the key stale forces the next
+ * confirm step to ask the server again.
+ */
+export async function invalidateComicVineImportStatus(
+  client: QueryClient,
+  volumeId: number,
+): Promise<void> {
+  await client.invalidateQueries({
+    queryKey: queryKeys.comicVine.importStatus(volumeId),
+    exact: true,
+  })
+}
+
+/**
+ * Refresh surfaces that show thread-level ComicVine mapping health after an
+ * issue mapping confirm, replace, sibling mapping, or removal (#5264).
+ *
+ * Queue rows display "mapped N of M" counts from thread list data, and the
+ * Roll manual picker reads mapping health from the scoped pool. Order does
+ * not change, so queue pages are invalidated (not reset) to keep cursors
+ * intact. Batched issue-card projections are refreshed so mapped badges and
+ * confirmed covers stay current on every appearance.
+ */
+export async function invalidateAfterIssueMappingChange(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+    }),
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.issueCardsAll(),
+    }),
+    invalidateIssueCards(client),
+  ])
 }

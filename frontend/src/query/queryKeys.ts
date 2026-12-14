@@ -20,6 +20,12 @@ import { preferencesKeys } from './preferencesKeys'
 import { releasesKeys } from './releasesKeys'
 import { searchKeys } from './searchKeys'
 import { issueDuplicateReconciliationKeys } from './issueDuplicateReconciliationKeys'
+import { demoKeys } from './demoKeys'
+import { readingOrdersKeys } from './readingOrdersKeys'
+import { readerContextKeys } from './readerContextKeys'
+import { issueCardsKeys } from './issueCardsKeys'
+import { undoKeys } from './undoKeys'
+import { continuityCorrectionKeys } from './continuityCorrectionKeys'
 
 export type { QueuePageKeyOptions, QueueSort } from './queueKeys'
 export type { CompletedPageKeyOptions } from './completedKeys'
@@ -34,36 +40,13 @@ export const queryKeys = {
   activity: activityKeys,
   readerStats: readerStatsKeys,
   roll: rollKeys,
-  demo: {
-    /**
-     * Guest demo (#2757) keys. The demo reads seeded product-owned sample data
-     * with no user identity, so the keys stay constant and are never
-     * invalidated by account-scoped mutations.
-     */
-    all: ['demo'] as const,
-    roll: () => ['demo', 'roll'] as const,
-  },
+  demo: demoKeys,
   thread: threadKeys,
   dependencies: dependencyKeys,
-  readingOrders: {
-    all: ['readingOrders'] as const,
-    forThread: (threadId: number) => ['readingOrders', 'thread', threadId] as const,
-  },
+  readingOrders: readingOrdersKeys,
   comicVine: comicVineKeys,
-  readerContext: {
-    all: ['readerContext'] as const,
-    detail: (issueId: number) => ['readerContext', issueId] as const,
-  },
-  /**
-   * Owner-scoped issue-card projections (#4443/#4444). The key carries the
-   * sorted, deduplicated visible issue ids so every mount point with the same
-   * visible set shares one bounded batch instead of one request per row.
-   */
-  issueCards: {
-    all: ['issueCards'] as const,
-    list: (issueIds: number[]) =>
-      ['issueCards', 'list', [...new Set(issueIds)].sort((a, b) => a - b)] as const,
-  },
+  readerContext: readerContextKeys,
+  issueCards: issueCardsKeys,
   covers: coversKeys,
   readingPlans: readingPlansKeys,
   cblSources: cblSourcesKeys,
@@ -72,15 +55,9 @@ export const queryKeys = {
   tags: tagsKeys,
   crossover: crossoverKeys,
   creator: creatorKeys,
-  undo: {
-    all: ['undo'] as const,
-    snapshots: (sessionId: number | string) =>
-      ['undo', 'snapshots', sessionId] as const,
-  },
+  undo: undoKeys,
   creators: creatorsKeys,
-  continuityCorrection: {
-    groups: () => ['continuityCorrection', 'groups'] as const,
-  },
+  continuityCorrection: continuityCorrectionKeys,
   preferences: preferencesKeys,
   releases: releasesKeys,
   search: searchKeys,

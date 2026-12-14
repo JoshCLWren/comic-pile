@@ -31,9 +31,14 @@ export const comicVineKeys = {
    * so an import must invalidate it whenever it changes that answer.
    */
   importStatus: (volumeId: number) => ['comicVine', 'importStatus', volumeId] as const,
-  /** ComicVine series search; `offset` stays in `pageParam` so pagination is stable. */
+  /**
+   * ComicVine series search; `offset` stays in `pageParam` so pagination is stable.
+   * The first segment is the historical lowercase `'comicvine'`, distinct from
+   * this group's `'comicVine'` prefix: a pure move must not change key identity
+   * (cache identity), or `comicVine.all` invalidation would widen to searches.
+   */
   search: (query: string, pageSize: number, issueId?: number) =>
-    ['comicVine', 'series', 'search', normalizedSearch(query), { pageSize, issueId: issueId ?? null }] as const,
+    ['comicvine', 'series', 'search', normalizedSearch(query), { pageSize, issueId: issueId ?? null }] as const,
   page: (query: string, offset: number, pageSize: number) =>
-    ['comicVine', 'series', 'search', normalizedSearch(query), { offset, pageSize }] as const,
+    ['comicvine', 'series', 'search', normalizedSearch(query), { offset, pageSize }] as const,
 }
