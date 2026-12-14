@@ -337,9 +337,42 @@ pub(crate) async fn validate_and_refresh_blocked(
         .collect();
     let validated = ValidatedReadingInputs::new(inputs.clone(), &names)
         .map_err(|error| crate::reading_graph::cycle_conflict(error, &inputs))?;
+    refresh_blocked_from(tx, user, &validated).await
+}
+
+/// Refresh blocked flags for operations that intentionally contain a corrupt
+/// graph: strict validation when the graph is valid, otherwise the canonical
+/// read-path containment (same evaluator; only cyclic components isolated).
+pub(crate) async fn refresh_blocked_containing_cycles(
+    tx: &deadpool_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+) -> Result<(), ApiError> {
+    let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
+    let names: BTreeMap<i32, String> = inputs
+        .lists
+        .iter()
+        .map(|list| (list.list_id, list.name.clone()))
+        .collect();
+    let validated = match ValidatedReadingInputs::new(inputs.clone(), &names) {
+        Ok(validated) => validated,
+        Err(crate::reading_constraints::ValidationError::Cycle { .. }) => {
+            ValidatedReadingInputs::contained(inputs, &names).map_err(|_| {
+                ApiError::Internal("Reading constraint containment failed".to_string())
+            })?
+        }
+        Err(error) => return Err(crate::reading_graph::cycle_conflict(error, &inputs)),
+    };
+    refresh_blocked_from(tx, user, &validated).await
+}
+
+async fn refresh_blocked_from(
+    tx: &deadpool_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+    validated: &ValidatedReadingInputs,
+) -> Result<(), ApiError> {
     let blockers = validated
         .frontier_blockers()
-        .map_err(|error| crate::reading_graph::cycle_conflict(error, &inputs))?;
+        .map_err(|error| crate::reading_graph::cycle_conflict(error, validated.inputs()))?;
     let blocked_thread_ids: Vec<i32> = blockers
         .iter()
         .filter(|frontier| !frontier.unsatisfied.is_empty())

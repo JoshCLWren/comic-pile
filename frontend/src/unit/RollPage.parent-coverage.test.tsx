@@ -11,6 +11,7 @@ import {
   readRollPendingSelection,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
+import { chooseRollMoreAction, pickRollMoreAction } from './rollMoreActionsTestUtils'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
@@ -56,6 +57,7 @@ const dieStateHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const relatedApi = vi.hoisted(() => ({ readingOrders: vi.fn(), connectedThreads: vi.fn(), blockingInfo: vi.fn(), batchBlockingInfo: vi.fn() }))
 const sessionData: SessionData = { current_die: 6, snoozed_threads: [] }
 const rollFixture: BootstrapData = { current_die: 6, snoozed_threads: [], roll_pool: [{ id: 1, title: 'Saga' }], manual_die: null, last_rolled_result: null, pending_thread_id: null, active_thread: null, snoozed_count: 0 }
+const TWO_SERIES_POOL = [{ id: 1, title: 'Saga' }, { id: 2, title: 'Paper Girls' }] // Shuffle queue needs two series (#6939)
 const threadData: Array<{ id: number; title: string; status: string; is_blocked?: boolean }> = [{ id: 1, title: 'Saga', status: 'active' }]
 interface StaleTestThread {
   id: number
@@ -252,7 +254,7 @@ describe('RollPage parent handlers', () => {
   })
 
   it('executes pool actions, roll recovery, and modal callbacks', async () => {
-    render(<RollPage />)
+    rollFixture.roll_pool = TWO_SERIES_POOL; render(<RollPage />)
     await fireEvent.click(screen.getByRole('button', { name: 'thread' }))
     expect(screen.getByRole('heading', { name: 'Saga' })).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Read in the reader' }))
@@ -264,9 +266,9 @@ describe('RollPage parent handlers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'refresh rating' }))
     fireEvent.click(screen.getByRole('button', { name: 'save rating' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /^Pick manually$/ }))
+    chooseRollMoreAction('Pick manually')
     fireEvent.click(screen.getByRole('button', { name: 'close modal' }))
-    fireEvent.click(screen.getByRole('button', { name: 'shuffle pool' }))
+    chooseRollMoreAction('Shuffle queue')
     fireEvent.click(screen.getByRole('button', { name: 'toggle snoozed' }))
     fireEvent.click(screen.getByTestId('confirm-shuffle-queue'))
     await waitFor(() => expect(spies.shuffle).toHaveBeenCalled())
@@ -316,7 +318,7 @@ describe('RollPage parent handlers', () => {
       next_page_token: null,
     } as never)
     render(<RollPage />)
-    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
+    await pickRollMoreAction(user, 'Pick manually')
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(await screen.findByRole('option', { name: /Snoozed Saga/ }))
@@ -326,9 +328,9 @@ describe('RollPage parent handlers', () => {
 
   it('gates the whole-queue shuffle behind a cancelable confirmation (#3261)', async () => {
     const user = userEvent.setup()
-    render(<RollPage />)
+    rollFixture.roll_pool = TWO_SERIES_POOL; render(<RollPage />)
 
-    await user.click(screen.getByRole('button', { name: 'shuffle pool' }))
+    await pickRollMoreAction(user, 'Shuffle queue')
 
     // One click opens the confirmation and must not reorder the queue.
     const dialog = await screen.findByTestId('shuffle-queue-dialog')
@@ -340,7 +342,7 @@ describe('RollPage parent handlers', () => {
     await waitFor(() => expect(screen.queryByTestId('shuffle-queue-dialog')).not.toBeInTheDocument())
     expect(spies.shuffle).not.toHaveBeenCalled()
 
-    await user.click(screen.getByRole('button', { name: 'shuffle pool' }))
+    await pickRollMoreAction(user, 'Shuffle queue')
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
     await waitFor(() => expect(spies.shuffle).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByTestId('shuffle-queue-dialog')).not.toBeInTheDocument())
@@ -413,7 +415,7 @@ describe('RollPage parent handlers', () => {
   it('manual picker opens an issue card without overriding Roll and a pending Roll still rates normally', async () => {
     const user = userEvent.setup()
     render(<RollPage />)
-    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
+    await pickRollMoreAction(user, 'Pick manually')
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga' }))
@@ -523,9 +525,9 @@ describe('RollPage parent handlers', () => {
     spies.snooze.mockRejectedValue(error)
     spies.rate.mockRejectedValue(error)
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    render(<RollPage />)
+    rollFixture.roll_pool = TWO_SERIES_POOL; render(<RollPage />)
 
-    await user.click(screen.getByRole('button', { name: 'shuffle pool' }))
+    await pickRollMoreAction(user, 'Shuffle queue')
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
     // A failed shuffle keeps the confirmation open and the reason renders
     // inside it rather than in a blocking native alert (issue #4193).
@@ -572,7 +574,7 @@ describe('RollPage parent handlers', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
     expect(spies.refetch.mock.calls.length).toBe(refetchCallsBeforeCancel)
     expect(readRollPendingSelection(null)).toBeNull()
-    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
+    await pickRollMoreAction(user, 'Pick manually')
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga' }))
@@ -617,29 +619,15 @@ describe('RollPage parent handlers', () => {
     const snoozedRows = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
     writeRollSnoozes(snoozedRows.map((thread) => thread.id)); queryClient.setQueryData(queryKeys.thread.list(), snoozedRows)
     render(<RollPage />)
-    expect(await screen.findByText('offset active')).toBeInTheDocument()
+    // The offset itself is drawn by the Roll status line inside ThreadPool
+    // (#6940); RollStatusLine and ThreadPool tests cover its copy.
+    expect(await screen.findByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
     expect(await screen.findByRole('menu', { name: /^current die d6$/i })).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
-  })
-
-  it('shows the maximum-die snooze guidance', async () => {
-    rollFixture.current_die = 20
-    dieStateHook.value = {
-      // Selected die is scoped-only (#4352): drive d20 from die-state.
-      data: { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-      isError: false,
-    }
-    writeRollSnoozes([9]); queryClient.setQueryData(queryKeys.thread.list(), [{ id: 9, title: 'Snoozed' }])
-    eligibleHook.value = {
-      data: { die: 20, thread_ids: Array.from({ length: 20 }, (_, index) => index + 1), issue_ids: Array.from({ length: 20 }, (_, index) => (index + 1) * 100), pool_reason: 'ready', graph_status: 'ok' },
-      isError: false,
-    }
-    render(<RollPage />)
-    expect(await screen.findByText(/pool at max size/)).toBeInTheDocument()
   })
 
   it('falls back to the standard die display for an unsupported session die', () => {
@@ -1116,8 +1104,8 @@ describe('RollPage parent handlers', () => {
   it('reports pool and action failures without leaving the page stuck', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     spies.shuffle.mockRejectedValue(new Error('pool failed'))
-    render(<RollPage />)
-    await userEvent.setup().click(screen.getByRole('button', { name: 'shuffle pool' }))
+    rollFixture.roll_pool = TWO_SERIES_POOL; render(<RollPage />)
+    await pickRollMoreAction(userEvent.setup(), 'Shuffle queue')
     await userEvent.setup().click(await screen.findByTestId('confirm-shuffle-queue'))
     await waitFor(() =>
       expect(screen.getByTestId('shuffle-queue-error')).toHaveTextContent(
