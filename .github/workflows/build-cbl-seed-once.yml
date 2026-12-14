@@ -1,0 +1,150 @@
+name: Build immutable CBL catalog migration (one-off)
+
+on:
+  push:
+    branches: [josh/cbl-catalog-seed-build]
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    if: github.repository == 'JoshCLWren/comic-pile' && github.ref == 'refs/heads/josh/cbl-catalog-seed-build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: catalog-test
+          POSTGRES_DB: catalog_upgrade
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MIGRATE_DATABASE_URL: postgresql://postgres:catalog-test@127.0.0.1:5432/catalog_upgrade
+      MIRROR_SHA: 310f3a19d8347fc29a936c38fb1531200b1554b4
+      MIGRATION: native/migrate/migrations/U1797209385__seed_cbl_catalog.sql
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 8ad5afd555dc82b7cb2ff97bef89492092aca841
+          persist-credentials: true
+      - uses: actions/checkout@v7
+        with:
+          repository: JoshCLWren/CBL-ReadingLists
+          ref: 310f3a19d8347fc29a936c38fb1531200b1554b4
+          path: cbl-mirror
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Set up and migrate disposable upgrade database
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain
+          cargo fmt --all
+          cargo run --locked --release -p comicpile-migrate -- up
+          psql "$MIGRATE_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE catalog_fresh'
+      - name: Seed the legacy source and reader state
+        run: |
+          set -euo pipefail
+          path='Archie Comics/Sonic the Hedgehog/Sonic the Hedgehog (Archie)(TKP Full).cbl'
+          subset="$RUNNER_TEMP/subset"
+          mkdir -p "$subset/$(dirname "$path")"
+          git -C cbl-mirror cat-file blob "$MIRROR_SHA:$path" > "$subset/$path"
+          CBL_INGEST_DATABASE_URL="$MIGRATE_DATABASE_URL" cargo run --locked --release \
+            -p comicpile-roll-service --bin cbl_ingest -- "$subset" --revision-sha legacyfixture \
+            --repository /mnt/bigdata/CBL-ReadingLists
+          psql "$MIGRATE_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.users(username) VALUES ('cbl_migration_fixture');
+          INSERT INTO public.custom_cbl_lists(user_id,name,created_at,updated_at)
+            SELECT id,'Reader-edited list',now(),now() FROM public.users WHERE username='cbl_migration_fixture';
+          INSERT INTO public.custom_cbl_source_links
+            (user_id,cbl_source_list_id,custom_cbl_list_id,source_revision_sha,source_content_hash,created_at,updated_at)
+            SELECT c.user_id,l.id,c.id,l.revision_sha,l.content_hash,now(),now()
+            FROM public.custom_cbl_lists c CROSS JOIN public.cbl_source_lists l WHERE c.name='Reader-edited list';
+          INSERT INTO public.threads(title,format,issues_remaining,queue_position,status,last_rating,user_id)
+            SELECT 'Reader-owned comic','Comic',0,1,'active',4.5,id FROM public.users WHERE username='cbl_migration_fixture';
+          INSERT INTO public.issues(thread_id,issue_number,status,read_at,created_at,position)
+            SELECT id,'1','read',now(),now(),1 FROM public.threads WHERE title='Reader-owned comic';
+          UPDATE public.external_identities SET metadata_json='{"catalog_fixture":true}'::json
+            WHERE id=(SELECT external_issue_identity_id FROM public.cbl_source_entries
+                      WHERE external_issue_identity_id IS NOT NULL ORDER BY id LIMIT 1);
+          SQL
+          cat > "$RUNNER_TEMP/preserved.sql" <<'SQL'
+          SELECT jsonb_build_object(
+            'source_id',(SELECT id FROM public.cbl_sources WHERE repository IN ('/mnt/bigdata/CBL-ReadingLists','JoshCLWren/CBL-ReadingLists')),
+            'linked_list',(SELECT l.id FROM public.cbl_source_lists l JOIN public.custom_cbl_source_links x ON x.cbl_source_list_id=l.id),
+            'linked_entries',(SELECT jsonb_agg(e.id ORDER BY e.position) FROM public.cbl_source_entries e JOIN public.custom_cbl_source_links x ON x.cbl_source_list_id=e.list_id),
+            'users',(SELECT jsonb_agg(to_jsonb(u) ORDER BY u.id) FROM public.users u),
+            'lists',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM public.custom_cbl_lists c),
+            'links',(SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM public.custom_cbl_source_links x),
+            'threads',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM public.threads t),
+            'issues',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM public.issues i),
+            'identity_metadata',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM public.external_identities e WHERE e.metadata_json->>'catalog_fixture'='true'));
+          SQL
+          psql "$MIGRATE_DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/preserved.sql" > "$RUNNER_TEMP/preserved-before.json"
+      - name: Generate actual pinned SQL migration
+        run: |
+          set -euo pipefail
+          test ! -e "$MIGRATION"
+          scripts/sync_cbl_catalog.sh --emit-migration cbl-mirror "$MIRROR_SHA" > "$MIGRATION"
+          test -s "$MIGRATION"
+          grep -F "Source: JoshCLWren/CBL-ReadingLists at $MIRROR_SHA" "$MIGRATION"
+          test "$(grep -c '^INSERT INTO pg_temp.cbl_seed_input VALUES' "$MIGRATION")" = 1714
+          wc -c "$MIGRATION"
+      - name: Apply actual migration via refinery to both existing and fresh databases
+        run: |
+          set -euo pipefail
+          touch native/migrate/src/lib.rs
+          cargo run --locked --release -p comicpile-migrate -- up
+          cargo run --locked --release -p comicpile-migrate -- plan
+          MIGRATE_DATABASE_URL=postgresql://postgres:catalog-test@127.0.0.1:5432/catalog_fresh \
+            cargo run --locked --release -p comicpile-migrate -- up
+          psql "$MIGRATE_DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/preserved.sql" > "$RUNNER_TEMP/preserved-after.json"
+          cmp "$RUNNER_TEMP/preserved-before.json" "$RUNNER_TEMP/preserved-after.json"
+          for db in catalog_upgrade catalog_fresh; do
+            url="postgresql://postgres:catalog-test@127.0.0.1:5432/$db"
+            psql "$url" -X -qAt -v ON_ERROR_STOP=1 -c "SELECT version FROM public.refinery_schema_history WHERE version=1797209385" | grep -x 1797209385
+            psql "$url" -X -qAt -v ON_ERROR_STOP=1 -c "SELECT jsonb_build_array(s.revision_sha,count(DISTINCT l.id),count(e.id)) FROM public.cbl_sources s JOIN public.cbl_source_lists l ON l.source_id=s.id LEFT JOIN public.cbl_source_entries e ON e.list_id=l.id WHERE l.active GROUP BY s.revision_sha" > "$RUNNER_TEMP/$db.json"
+          done
+          cmp "$RUNNER_TEMP/catalog_upgrade.json" "$RUNNER_TEMP/catalog_fresh.json"
+          cat "$RUNNER_TEMP/catalog_upgrade.json"
+      - name: Verify repeat script makes zero persistent catalog writes
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/catalog-versions.sql" <<'SQL'
+          SELECT jsonb_build_array(
+            (SELECT md5(string_agg(id::text || ':' || xmin::text, ',' ORDER BY id)) FROM public.cbl_sources),
+            (SELECT md5(string_agg(id::text || ':' || xmin::text, ',' ORDER BY id)) FROM public.cbl_source_lists),
+            (SELECT md5(string_agg(id::text || ':' || xmin::text, ',' ORDER BY id)) FROM public.cbl_source_entries),
+            (SELECT md5(string_agg(id::text || ':' || xmin::text, ',' ORDER BY id)) FROM public.external_identities));
+          SQL
+          psql "$MIGRATE_DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/catalog-versions.sql" > "$RUNNER_TEMP/before-replay.json"
+          scripts/sync_cbl_catalog.sh --apply cbl-mirror "$MIRROR_SHA"
+          psql "$MIGRATE_DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/catalog-versions.sql" > "$RUNNER_TEMP/after-replay.json"
+          cmp "$RUNNER_TEMP/before-replay.json" "$RUNNER_TEMP/after-replay.json"
+          psql "$MIGRATE_DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/preserved.sql" > "$RUNNER_TEMP/preserved-replay.json"
+          cmp "$RUNNER_TEMP/preserved-before.json" "$RUNNER_TEMP/preserved-replay.json"
+      - name: Commit generated migration to the draft implementation branch only
+        run: |
+          set -euo pipefail
+          git add "$MIGRATION" native/roll-service/src/bin/cbl_catalog_sql.rs
+          git diff --cached --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Seed full pinned CBL catalog through tested data migration'
+          git push origin HEAD:refs/heads/josh/cbl-catalog-production-refresh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pinned-cbl-migration
+          path: |
+            native/migrate/migrations/U1797209385__seed_cbl_catalog.sql
+            ${{ runner.temp }}/catalog_upgrade.json
+            ${{ runner.temp }}/catalog_fresh.json
+          if-no-files-found: warn
+          retention-days: 7
