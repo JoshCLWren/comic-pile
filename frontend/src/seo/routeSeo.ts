@@ -71,7 +71,6 @@ export const ROUTE_SEO_TABLE: readonly RouteSeoEntry[] = [
   { pattern: '/creators/:creatorKey', visibility: 'private', canonicalPath: null, title: `Creator — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/history', visibility: 'private', canonicalPath: null, title: `History — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/reader-stats', visibility: 'private', canonicalPath: null, title: `Reading Stats — ${APP_TITLE}`, description: 'Private reading streaks, calendar, totals and top series from your own completed reads.' },
-  { pattern: '/sessions/:id', visibility: 'private', canonicalPath: null, title: `Session — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/whats-new', visibility: 'private', canonicalPath: null, title: `What's new — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/glossary', visibility: 'private', canonicalPath: null, title: `Glossary — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/search', visibility: 'private', canonicalPath: null, title: `Search — ${APP_TITLE}`, description: 'Search your owned comics, series, Reading Lists and creators.' },

@@ -229,7 +229,6 @@ Selected current URL patterns (React Router preserves these; `App.tsx` is author
 | `/thread/:id` | ThreadDetailView | Single-thread detail and issues |
 | `/creators/:creatorKey` | CreatorDetailPage | Creator summaries and analytics |
 | `/history` | HistoryPage | Event log with undo |
-| `/sessions/:id` | SessionPage | Session details and snapshots |
 | `/reading-lists`, `/reading-lists/:id` | ReadingListEditorPage | Canonical Reading List index, editor and reader; retired `/crossovers*` and `/continuity-plans*` URLs have no legacy replacement |
 | `/whats-new` | WhatsNewPage | Release feed |
 | `/glossary` | HelpPage | Glossary/help |
@@ -290,15 +289,13 @@ actions) is documented in [`REACT_INTERACTION_POLICY.md`](REACT_INTERACTION_POLI
   Roll selection is browser-owned (#4350) — there is no server-side Roll
   bootstrap or session-initialization route (#4299; see
   [`RUST_ROLL_BOOTSTRAP_CONTRACT.md`](RUST_ROLL_BOOTSTRAP_CONTRACT.md)).
-- **Session data is server state**: reading-history lists/details/snapshots use
-  React Query through `useSessions`, `useSessionDetails`, and
-  `useSessionSnapshots`; Roll reads use the scoped die-state,
-  eligible-issue-ids and issue-cards resources with browser-owned pending
-  state. The old `SessionContext` global session mirror and the
-  Map-based `CacheContext` were deleted in #2573 — there is exactly one
-  server-state cache (TanStack Query). The session list/get/details/snapshots
-  methods in `frontend/src/services/api-sessions.ts` use the canonical v2
-  `readingSessions` resources. See the recorded
+- **Reading history is server state**: History reads chronological durable
+  events through `GET /api/v2/activity` via React Query; Roll reads use the
+  scoped die-state, eligible-issue-ids and issue-cards resources with
+  browser-owned pending state. The old `SessionContext` global session mirror
+  and the Map-based `CacheContext` were deleted in #2573 — there is exactly one
+  server-state cache (TanStack Query). The read-only session client, hooks and
+  session page were removed with their v2 routes in #5886. See the recorded
   reconciliation gap in [`API.md`](API.md#recorded-reconciliation-gaps).
 
 ## API Service Layer

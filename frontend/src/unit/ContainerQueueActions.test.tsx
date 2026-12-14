@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   bulkRestore: vi.fn(),
   checkThreadMemberships: vi.fn(),
   invalidateAfterQueueMutation: vi.fn(),
+  invalidateCrossoverGroupsForThreads: vi.fn(),
 }))
 
 vi.mock('../services/api-threads', () => ({
@@ -27,9 +28,10 @@ vi.mock('../services/api-custom-cbl', () => ({
   },
 }))
 
-
 vi.mock('../query/cacheEffects', () => ({
   invalidateAfterQueueMutation: (...args: unknown[]) => mocks.invalidateAfterQueueMutation(...args),
+  invalidateCrossoverGroupsForThreads: (...args: unknown[]) =>
+    mocks.invalidateCrossoverGroupsForThreads(...args),
 }))
 
 function renderActions(props?: Partial<Parameters<typeof ContainerQueueActions>[0]>) {

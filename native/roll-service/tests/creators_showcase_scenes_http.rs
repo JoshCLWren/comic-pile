@@ -3,8 +3,9 @@
 //! cover-URL dedupe within each ranked scene (never across creators, #6862)
 //! with the fallback still excluding scene-shown issues/covers, shared-credit
 //! issues appearing in both creators' scenes, the all-unrated library
-//! (mixed fallback with no rating fields), partial coverage, the
-//! five-rated-issue insufficient-sample response, and deterministic ties.
+//! (mixed fallback with no rating fields), partial coverage, small samples
+//! below the five-rated-issue threshold (null average after reliable
+//! creators, #6866), and deterministic ties.
 //! The shared session, request and row-seeding harness lives in
 //! `creators_showcase_support`. Requires `RUST_ROLL_TEST_DATABASE_URL` and
 //! hard-fails without it.
@@ -347,11 +348,11 @@ async fn showcase_reports_partial_coverage() {
 }
 
 #[tokio::test]
-async fn showcase_insufficient_sample_is_not_ranked_and_ties_break_by_key() {
+async fn showcase_small_samples_follow_reliable_creators_with_null_average() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-ties").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Insufficient sample: one rated issue each, below the canonical
+    // Small samples: one rated issue each, below the canonical
     // five-rated-issue reliability threshold.
     seed_rated_series(&conn, user_id, "Thin A", 100, "Thin Writer A", &[5.0]).await;
     seed_rated_series(&conn, user_id, "Thin B", 200, "Thin Writer B", &[5.0]).await;
@@ -363,15 +364,17 @@ async fn showcase_insufficient_sample_is_not_ranked_and_ties_break_by_key() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let scenes = body["scenes"].as_array().expect("scenes array");
 
-    // Only the two reliable creators are ranked; the average tie breaks
-    // deterministically by stable creator key (300 < 400).
+    // Reliable creators rank first, their tie broken by stable creator key
+    // (300 < 400); small samples exhibit after them (#6866), also by key.
+    let keys: Vec<&str> = scenes
+        .iter()
+        .map(|scene| scene["canonical_creator_key"].as_str().unwrap())
+        .collect();
     assert_eq!(
-        scenes.len(),
-        2,
-        "insufficient samples must not be ranked: {scenes:?}"
+        keys,
+        ["creator:300", "creator:400", "creator:100", "creator:200"],
+        "{scenes:?}"
     );
-    assert_eq!(scenes[0]["canonical_creator_key"], "creator:300");
-    assert_eq!(scenes[1]["canonical_creator_key"], "creator:400");
     assert_eq!(scenes[0]["average_rating"], 5.0);
     assert_eq!(scenes[0]["ratings_count"], 5);
     // Within a scene all ratings tie at 5.0, so issues order by issue id.
@@ -385,8 +388,15 @@ async fn showcase_insufficient_sample_is_not_ranked_and_ties_break_by_key() {
     sorted.sort_unstable();
     assert_eq!(ids, sorted, "rating ties break by issue id: {scenes:?}");
 
+    // A small sample never reads as a reliable score: null average, honest
+    // headline count, and its one issue still keeps its personal rating.
+    let thin = &scenes[2];
+    assert!(thin["average_rating"].is_null(), "{thin:?}");
+    assert_eq!(thin["ratings_count"], 1);
+    assert_eq!(thin["issues"][0]["effective_rating"], 5.0, "{thin:?}");
+
     // The summary contract still reports the raw average/count for the
-    // insufficient-sample creator...
+    // small-sample creator; the showcase does not change canonical analytics.
     let (status, summaries) = send(
         &state,
         get("/api/v2/creators/summaries?keys=creator:100", &token, &csrf),
@@ -397,20 +407,9 @@ async fn showcase_insufficient_sample_is_not_ranked_and_ties_break_by_key() {
     assert_eq!(summary["average_rating"], 5.0);
     assert_eq!(summary["ratings_count"], 1);
 
-    // ...while the showcase surfaces those issues only in the unranked mixed
-    // fallback, keeping their rating fields.
+    // Every rated issue now exhibits, so the fallback has nothing left.
     let fallback = body["fallback"]["issues"]
         .as_array()
         .expect("fallback issues array");
-    assert_eq!(
-        fallback.len(),
-        2,
-        "insufficient-sample issues land in the fallback: {fallback:?}"
-    );
-    for issue in fallback {
-        assert_eq!(
-            issue["effective_rating"], 5.0,
-            "rated fallback issues keep their rating: {issue:?}"
-        );
-    }
+    assert!(fallback.is_empty(), "{fallback:?}");
 }

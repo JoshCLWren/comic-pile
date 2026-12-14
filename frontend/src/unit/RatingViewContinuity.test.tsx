@@ -28,6 +28,12 @@ vi.mock('../services/api-tags', async (importOriginal) => {
         direct_tags: [],
         effective_tags: [],
       }),
+      effectiveForPlan: vi.fn().mockResolvedValue({
+        target_type: 'ContinuityPlan',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
     },
   }
 })
@@ -69,7 +75,6 @@ function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingView
     errorMessage: '',
     rateIsPending: false,
     snoozeIsPending: false,
-    dismissIsPending: false,
     onUpdateRating: vi.fn(),
     onSubmitRating: vi.fn(),
     onSnooze: vi.fn(),

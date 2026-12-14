@@ -12,9 +12,6 @@ import {
   invalidateAfterResumeRecovery,
   invalidateAfterThreadMetadataEdit,
   invalidateAfterUndo,
-  invalidateRollResourcesAfterSnooze,
-  applyCommittedRollDie,
-  markRollSilentRefresh,
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
@@ -22,6 +19,11 @@ import {
   clearComicVineIssueIntelligence,
   clearComicVineIssueIntelligenceMany,
 } from '../query/cacheEffects'
+import {
+  invalidateRollResourcesAfterSnooze,
+  applyCommittedRollDie,
+  markRollSilentRefresh,
+} from '../query/rollCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import type { RateResponsePayload, Thread } from '../types'
 import type { CustomCBL } from '../services/api-custom-cbl'
@@ -164,6 +166,45 @@ describe('canonical query keys', () => {
       'blocking',
       7,
     ])
+  })
+
+  // Regression (#6897 repair): a pure move of a key group into a sibling file
+  // must not change any key tuple value. In particular the ComicVine series
+  // search keeps its historical lowercase `'comicvine'` first segment, which
+  // is distinct from the `'comicVine'` prefix of `comicVine.all`; changing it
+  // would orphan cached searches and widen `comicVine.all` invalidation to
+  // them.
+  it('pins moved key groups to their pre-move tuple values (#6897)', () => {
+    expect(queryKeys.comicVine.all).toEqual(['comicVine'])
+    expect(queryKeys.comicVine.search('  Batman  ', 20)).toEqual([
+      'comicvine', 'series', 'search', 'Batman', { pageSize: 20, issueId: null },
+    ])
+    expect(queryKeys.comicVine.search('Batman', 20, 9)).toEqual([
+      'comicvine', 'series', 'search', 'Batman', { pageSize: 20, issueId: 9 },
+    ])
+    expect(queryKeys.comicVine.page('  Batman  ', 40, 20)).toEqual([
+      'comicvine', 'series', 'search', 'Batman', { offset: 40, pageSize: 20 },
+    ])
+    expect(queryKeys.comicVine.search('Batman', 20)[0]).not.toBe(queryKeys.comicVine.all[0])
+
+    expect(queryKeys.demo.all).toEqual(['demo'])
+    expect(queryKeys.demo.roll()).toEqual(['demo', 'roll'])
+
+    expect(queryKeys.readingOrders.all).toEqual(['readingOrders'])
+    expect(queryKeys.readingOrders.forThread(7)).toEqual(['readingOrders', 'thread', 7])
+
+    expect(queryKeys.readerContext.all).toEqual(['readerContext'])
+    expect(queryKeys.readerContext.detail(12)).toEqual(['readerContext', 12])
+
+    expect(queryKeys.issueCards.all).toEqual(['issueCards'])
+    expect(queryKeys.issueCards.list([9, 3, 9, 3])).toEqual(['issueCards', 'list', [3, 9]])
+
+    expect(queryKeys.undo.all).toEqual(['undo'])
+    expect(queryKeys.undo.snapshots(5)).toEqual(['undo', 'snapshots', 5])
+    expect(queryKeys.undo.snapshots('s5')).toEqual(['undo', 'snapshots', 's5'])
+
+    expect(queryKeys.releaseSubscriptions.sources(4)).toEqual(['releaseSubscriptions', 'sources', 4])
+    expect(queryKeys.releaseSubscriptions.syncStatus()).toEqual(['releaseSubscriptions', 'syncStatus'])
   })
 
 })

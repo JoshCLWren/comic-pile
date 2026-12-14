@@ -20,7 +20,10 @@ test('repository vercel.json keeps exactly one API catch-all and one Rust functi
   assert.equal(apiRoutes[0].src, '/api(?:/.*)?');
   assert.equal(apiRoutes[0].dest, '/api/native_api.rs');
   assert.equal(config.builds.filter(build => build.use === '@vercel/rust').length, 1);
-  assert.ok(operations.length >= 191, 'derived catalogue covers every surviving v2 operation plus retained v1');
+  // #5886 retired the five read-only session/snapshot reads and three stale
+  // kebab-case reading-session catalogue records, #4340 retired
+  // POST /api/v2/roll/dismiss-pending, and #3678 retired the 19 Reading Plan operations.
+  assert.ok(operations.length >= 189, 'derived catalogue covers every surviving v2 operation plus retained v1');
 });
 
 test('every removed explicit route surface still resolves through the catch-all', () => {
@@ -77,10 +80,11 @@ test('an explicit API rewrite, second Rust build, or method restriction fails cl
 
 test('derived catalogue preserves the pre-change operation counts and retired records', () => {
   const inventory = deriveInventory(ROOT);
-  // 212 on main (incl. PUT /api/v2/issues/{issue_id}/on-sale-date, #6656) minus the
-  // 19 Reading Plan operations retired by #3678 and minus GET /api/v2/roll/bootstrap
-  // and POST /api/v2/readingSessions retired by #4299.
-  assert.equal(inventory.operations.length, 191);
+  // +1: PUT /api/v2/issues/{issue_id}/on-sale-date (#6656); -2: GET /api/v2/roll/bootstrap
+  // and POST /api/v2/readingSessions retired (#4299); -1: POST /api/v2/roll/dismiss-pending (#4340);
+  // -8: the five read-only session/snapshot reads and three stale kebab-case
+  // reading-session records retired (#5886); -19: the Reading Plan operations retired (#3678).
+  assert.equal(inventory.operations.length, 182);
   assert.equal(inventory.v1_operations.length, 7); // -1: retired v1 project-preview baseline row removed (#3678)
   assert.equal(inventory.unversioned_operations.length, 0);
   assert.equal(inventory.retired_legacy_operations.length, 6);

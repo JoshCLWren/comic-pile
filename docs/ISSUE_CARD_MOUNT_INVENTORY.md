@@ -27,7 +27,6 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Roll decision/rating | `DecisionCard.tsx`, `ComicPillar.tsx` | Exact offered issue | `ComicIssueRatingSlider` / `ComicIssueIdentity` | Roll completion semantics preserved; no direct mutation of pending offer. |
 | Thread detail | `pages/ThreadDetailView.tsx` | Exact owned issues | `CompactIssueCardTrigger` | One batch for loaded pages. |
 | History | `pages/HistoryPage.tsx` | Exact owned issues when `issue_id` present | `CompactIssueCardTrigger` | Sessionless activity; items without canonical issue ID render no issue action. |
-| Session detail | `pages/SessionPage.tsx` | Legacy events | **Exception: text only** | Legacy events carry no trustworthy canonical issue ID; no fabricated cover. |
 | Crossovers list/detail | Retired with the Reading Plan product; canonical Reading Lists own crossover membership | N/A | N/A | No legacy crossover page or mounted projection remains. |
 | Continuity planner lanes | Retired with the Reading Plan product; continuity planning now lives in canonical Reading Lists | N/A | No mounted planner lane surface remains. |
 | Continuity plans index | Retired with the Reading Plan product | N/A | No mounted plan index remains. |
@@ -50,7 +49,6 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 
 | Surface | Reason |
 |---|---|
-| `pages/SessionPage.tsx` legacy events | No trustworthy canonical issue ID; showing guessed cover would be wrong. |
 | Canonical Reading List index/editor/reader | List records and ordered entries, not a separate comic/series surface; entries render through the shared issue card. |
 | `pages/CreatorsPage.tsx` | Creator people records, not comic/series rows. |
 | Native `<select>` option text in `DependencyBuilder` / `continuity/ComicSelectors` | Browser-native controls cannot render images. |

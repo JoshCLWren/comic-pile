@@ -186,14 +186,6 @@ export default function ActivityTimeline({
                     <div className="mt-1 text-xs font-medium text-[var(--theme-text-dim)]">
                       {item.type.replace(/_/g, ' ')}
                     </div>
-                    {item.session_id != null && (
-                      <Link
-                        to={`/sessions/${item.session_id}`}
-                        className="mt-2 inline-block text-xs font-medium text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--theme-text-primary)]"
-                      >
-                        Session
-                      </Link>
-                    )}
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-1.5">
