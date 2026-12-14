@@ -11,8 +11,8 @@ import type { Thread } from '../types'
 
 // The preview/focus caption tests below drive the idle die through this
 // double. They live here, with the file's existing LazyDice3D double,
-// because the caption suite is excluded from the no-module-mocking
-// exemption (#6833) while this file is not.
+// because the caption suite is outside the base-derived no-module-mocking
+// exemption (#6833) while this file is inside it.
 interface DicePreviewHolder {
   handler: ((face: number | null) => void) | null
   idlePaused: boolean
@@ -102,7 +102,7 @@ describe('RatingView', () => {
   function makeData(overrides: Partial<RatingViewData> = {}): RatingViewData {
     return {
       activeRatingThread: { id: 1, title: 'Saga', issues_remaining: 5, total_issues: 10, issue_number: '3', next_issue_number: '4', reading_progress: 'in_progress', queue_position: 0, issue_id: 100, next_issue_id: 101 },
-      currentDie: 6, rolledResult: 3, rating: 3.0, predictedDie: 8, errorMessage: '', rateIsPending: false, rerollIsPending: false, dismissIsPending: false, onUpdateRating: vi.fn(), onSubmitRating: vi.fn(), onReroll: vi.fn().mockResolvedValue(undefined), onCancel: vi.fn(), onRefreshThread: vi.fn(), readerContext: null, isReaderContextLoading: false, readerContextError: null, ratingViewTopRef: null, issuesRemaining: 5, readingContextRequested: false, readingBoundariesRequested: false, readingOrders: [], connectedThreads: [], onShowContext: vi.fn(), onShowBoundaries: vi.fn(), readingOrdersIsLoading: false, readingOrdersError: null, connectedThreadsIsLoading: false, connectedThreadsError: null, ...overrides,
+      currentDie: 6, rolledResult: 3, rating: 3.0, predictedDie: 8, errorMessage: '', rateIsPending: false, rerollIsPending: false, onUpdateRating: vi.fn(), onSubmitRating: vi.fn(), onReroll: vi.fn().mockResolvedValue(undefined), onCancel: vi.fn(), onRefreshThread: vi.fn(), readerContext: null, isReaderContextLoading: false, readerContextError: null, ratingViewTopRef: null, issuesRemaining: 5, readingContextRequested: false, readingBoundariesRequested: false, readingOrders: [], connectedThreads: [], onShowContext: vi.fn(), onShowBoundaries: vi.fn(), readingOrdersIsLoading: false, readingOrdersError: null, connectedThreadsIsLoading: false, connectedThreadsError: null, ...overrides,
     }
   }
 
@@ -183,7 +183,7 @@ describe('RatingView', () => {
 })
 
 // Moved from RollDiceButton.caption.test.tsx (#6792) so the LazyDice3D
-// prop-capture double stays in this exempt file; assertions unchanged.
+// prop-capture double stays in this base-exempt file; assertions unchanged.
 describe('Roll die caption preview and focus (#6792)', () => {
   it('updates the caption when the idle die previews an action, with no truncated action title', () => {
     const faceArt: DiceFaceArt[] = [

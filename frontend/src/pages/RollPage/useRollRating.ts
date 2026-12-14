@@ -392,7 +392,7 @@ export function useRollRating({
    * selection (#6493).
    *
    * The pending selection is browser-owned now, so clearing it is the whole
-   * dismissal: no `dismiss-pending` request and no Bootstrap refetch. The
+   * dismissal: no server request (#4340 retired the route). The
    * cleared store is what makes the exit stick — `useRollPendingSession`
    * rehydrates from the store, and an empty store never reopens the rating
    * view on the next render. This remains the single exit path for the

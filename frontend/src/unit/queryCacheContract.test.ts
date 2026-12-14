@@ -12,9 +12,6 @@ import {
   invalidateAfterResumeRecovery,
   invalidateAfterThreadMetadataEdit,
   invalidateAfterUndo,
-  invalidateRollResourcesAfterSnooze,
-  applyCommittedRollDie,
-  markRollSilentRefresh,
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
@@ -23,6 +20,11 @@ import {
   clearComicVineIssueIntelligence,
   clearComicVineIssueIntelligenceMany,
 } from '../query/cacheEffects'
+import {
+  invalidateRollResourcesAfterSnooze,
+  applyCommittedRollDie,
+  markRollSilentRefresh,
+} from '../query/rollCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import type { RateResponsePayload, Thread } from '../types'
 import type { CustomCBL } from '../services/api-custom-cbl'

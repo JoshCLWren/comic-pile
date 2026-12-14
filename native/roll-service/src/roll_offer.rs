@@ -2,9 +2,10 @@
 //!
 //! The logical die comes from the owner-scoped dice event history, never from
 //! the legacy session die. Selection is uniform among the highest-ranked `N`
-//! eligible Reading List frontiers, where `N` is that die. Pressing Roll while an
-//! offer is pending records one snooze event, steps the die up, excludes the
-//! previous offer, and immediately selects again.
+//! eligible Reading List frontiers, where `N` is that die. Roll Again names the
+//! pending offer it passes (`expected_pending_thread_id`); the server then
+//! records one snooze event, steps the die up, excludes that offer, and
+//! immediately selects again. A Roll without that name is a fresh roll.
 use crate::{
     auth::AuthenticatedUser,
     db,
@@ -39,7 +40,8 @@ pub struct RollOfferRequest {
     pub snoozed_thread_ids: Vec<i32>,
     /// Stable client key; retries return the original offer without re-rolling.
     pub idempotency_key: String,
-    /// A Queue action may only reroll the exact pending thread shown to the user.
+    /// Roll Again and Queue actions name the exact pending thread they pass;
+    /// only a named offer is snoozed. Omit it for a fresh Roll.
     #[serde(default)]
     pub expected_pending_thread_id: Option<i32>,
 }
@@ -210,9 +212,10 @@ fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Resul
 fn draw_offer(
     pool: &[crate::reading_constraints::EligibleFrontier],
     die: i32,
+    deep_cut: Option<roll_faces::ActionTarget>,
     rng: &mut impl roll_faces::FaceRng,
 ) -> Option<(crate::reading_constraints::EligibleFrontier, OfferSequence)> {
-    let plan = roll_faces::plan::plan_pool(pool, die);
+    let plan = roll_faces::plan::plan_pool(pool, die, deep_cut);
     let drawn = roll_faces::draw(&plan, rng)?;
     let selected = *pool.get(drawn.direct_face.checked_sub(1)?)?;
     Some((selected, OfferSequence::from_draw(&drawn)))
@@ -323,7 +326,11 @@ pub async fn offer(
 
     let mut die = dice_state::current_die(&tx, user).await?;
     let mut snoozed_thread_id = None;
-    if let Some(previous) = previous_offer {
+    // The browser owns the pending selection (#6541) and Cancel is a local
+    // clear (#4340), so the stored pointer can outlive a cancelled offer. Only
+    // a Roll Again that names the offer it is passing snoozes it and steps the
+    // die; a fresh Roll simply replaces a stale pointer.
+    if let Some(previous) = request.expected_pending_thread_id.and(previous_offer) {
         let snooze_key = format!("{}-snooze", request.idempotency_key);
         let mutation = dice_mutation::persist_in_transaction(
             &tx,
@@ -350,10 +357,12 @@ pub async fn offer(
         tx.rollback().await.map_err(db::query_error)?;
         return Err(empty_pool(!candidates.is_empty()));
     }
-    // The eligible read and this offer compose the same ordered plan. The draw
-    // is pure: an automatic Roll Again repeats on the frozen plan and never
-    // re-enters the snooze/die-step path above.
-    let (selected, sequence) = draw_offer(&pool, die, &mut SystemFaceRng)
+    // The eligible read and this offer compose the same ordered plan, Deep Cut
+    // included: both rank the bounded pool with the same owner-scoped history
+    // statement (#6790). The draw is pure: an automatic Roll Again repeats on
+    // the frozen plan and never re-enters the snooze/die-step path above.
+    let deep_cut = roll_faces::deep_cut::resolve_in(tx.client(), user.id(), &pool, die).await?;
+    let (selected, sequence) = draw_offer(&pool, die, deep_cut, &mut SystemFaceRng)
         .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
     // `result` keeps its existing meaning: the one-based direct comic face.
     let result = sequence.direct_face as i32;

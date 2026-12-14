@@ -23,8 +23,8 @@ test('root and frontend anti-slop scripts resolve to the same repo-wide scope', 
 
   assert.equal(
     rootScript.trim(),
-    'oxlint -c .oxlintrc.json',
-    'root lint:anti-slop must lint the whole repository via the shared config, not a narrowed path',
+    'node scripts/lint_anti_slop.mjs',
+    'root lint:anti-slop must run the diff-ratchet wrapper, which lints the whole repository via a generated config',
   );
   assert.equal(
     frontendScript.trim(),
@@ -38,6 +38,20 @@ test('shared anti-slop config excludes .github from the repo-wide gate', () => {
   assert.ok(
     Array.isArray(config.ignorePatterns) && config.ignorePatterns.includes('.github/**'),
     'repo-wide anti-slop gate must exclude .github/** in the shared config',
+  );
+});
+
+test('shared anti-slop config stores no module-mocking exemption list', () => {
+  const config = readJsonc('.oxlintrc.json');
+  assert.equal(
+    config.rules['anti-slop/no-module-mocking'],
+    'error',
+    'no-module-mocking must stay error repo-wide; the wrapper derives its legacy exemptions from the base tree',
+  );
+  assert.equal(
+    config.overrides,
+    undefined,
+    'no stored overrides/excludeFiles list: scripts/lint_anti_slop.mjs generates the base-derived override',
   );
 });
 

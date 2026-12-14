@@ -417,7 +417,7 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
 
     await act(async () => { await result.current.handleCancelRating() })
 
-    // No dismiss-pending call and no Bootstrap refetch: cancel is local only.
+    // No server request and no refetch: cancel is local only.
     expect(rateMutate).not.toHaveBeenCalled()
     expect(refetchRollPool).not.toHaveBeenCalled()
     expect(state.setIsRatingView).toHaveBeenCalledWith(false)

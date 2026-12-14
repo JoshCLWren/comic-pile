@@ -33,7 +33,6 @@ pub mod dependency_groups;
 pub mod dice_api;
 pub mod dice_mutation;
 pub mod dice_state;
-pub mod dismiss_pending;
 pub mod factory_github_artifact;
 pub mod factory_github_oauth;
 pub mod factory_github_runs;
@@ -471,7 +470,7 @@ impl std::fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct ErrorBody<'a> {
     detail: &'a str,
 }

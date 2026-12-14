@@ -131,11 +131,12 @@ async fn native_dispatch(request: Request) -> Response {
     // authorization headers, response JSON or other user data.
     let ingress_path = request.uri().path().to_owned();
     let started = std::time::Instant::now();
-    // #4299 retired these before pool startup and CSRF. GET list stays live.
+    // #4299/#4340 retired these before pool startup and CSRF. GET list stays live.
     let retired = matches!(
         (request.method(), ingress_path.as_str()),
         (&Method::GET | &Method::HEAD, "/api/v2/roll/bootstrap")
             | (&Method::POST, "/api/v2/readingSessions")
+            | (&Method::POST, "/api/v2/roll/dismiss-pending")
     );
     let mut result = if retired || !ingress_path.starts_with("/api/") {
         native_not_found().await
@@ -1088,7 +1089,6 @@ mod tests {
         // needed a second registration in the Vercel entry table or it fell
         // through to native_not_found. Since #6754 delegation covers them.
         for (method, uri) in [
-            ("POST", "/api/v2/roll/dismiss-pending"),
             ("POST", "/api/v2/roll/switch-prerequisite"),
             ("GET", "/api/v2/releases"),
         ] {
@@ -1941,10 +1941,11 @@ mod tests {
 
     #[tokio::test]
     async fn retired_roll_bootstrap_and_session_initialization_return_json_404() {
-        // #4299: the retired bootstrap and session-init POST answer a JSON 404, not 401.
+        // #4299/#4340: retired Roll routes answer a JSON 404, not 401.
         for (method, uri) in [
             ("GET", "/api/v2/roll/bootstrap?timezone=America%2FChicago"),
             ("POST", "/api/v2/readingSessions"),
+            ("POST", "/api/v2/roll/dismiss-pending"),
         ] {
             let mut router = app();
             let response = router

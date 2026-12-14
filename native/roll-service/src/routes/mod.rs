@@ -27,7 +27,6 @@ mod demo;
 mod dependencies;
 mod dependency_groups;
 mod dice_api;
-mod dismiss_pending;
 mod factory_github_oauth;
 mod factory_github_runs;
 mod global_cbl;
@@ -96,7 +95,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = dependencies::mount(router);
     let router = dependency_groups::mount(router);
     let router = dice_api::mount(router);
-    let router = dismiss_pending::mount(router);
     let router = factory_github_oauth::mount(router);
     let router = factory_github_runs::mount(router);
     let router = global_cbl::mount(router);

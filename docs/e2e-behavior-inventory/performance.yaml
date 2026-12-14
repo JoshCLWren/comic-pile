@@ -1,0 +1,34 @@
+# Canonical E2E behavior inventory: performance behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  # Shared cover request ownership (#6720).
+  - id: COVER-LAZY-001
+    area: performance
+    behavior: "Shared cover rendering owns its network requests: default lazy covers far outside the native preload distance are not requested before scroll and load exactly once after it, while eager and responsive images request only the URL the DOM selects and never a detached fallback preload"
+    priority: P1
+    status: covered
+    specs: ["issue-6720-lazy-cover-loading.spec.ts"]
+
+  # Integrated cover request budgets across real consumers (#6725).
+  - id: COVER-BUDGET-001
+    area: performance
+    behavior: "Across rendered Reading Lists, Library, History, ambient showcase and Queue surfaces, every cover consumer requests only its own provider variant for the exact owned issue: compact strips, rows and Reading List transit stops stay scale_small, standard series frames and per-entry standard direct-read cards stay scale_medium, distant offscreen rows stay unrequested, the Reading Lists index hydrates at most 30 exact preview ids with zero full-reader GETs, and no surface downloads an original, a rehosted proxy or an implicit provider refresh"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-cover-request-budget.spec.ts", "issue-6725-cover-consumer-variants.spec.ts"]
+
+  - id: COVER-WARM-001
+    area: performance
+    behavior: "Returning to an already painted exact cover variant remounts it without a spinner or opacity fade and without a second transferred request, a legitimately larger surface may request its own separate provider URL, a failed cover is never retained as stale art and retries the exact issue in a fresh document, and an explicit cover correction invalidates the old projection only after a truthful retry"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-warm-cover-navigation.spec.ts", "issue-6723-warm-cover-navigation.spec.ts"]
+
+  # Decorative cover galleries never compete with primary artwork (#6724).
+  - id: COVER-PRIORITY-001
+    area: performance
+    behavior: "The ambient creator mosaic requests only its current scene, every decorative cover stays lazy and low priority, rotation stays bounded, and primary Rate artwork keeps its eager browser-default priority without waiting behind decorative responses"
+    priority: P1
+    status: covered
+    specs: ["issue-6724-ambient-priority.spec.ts"]
