@@ -13,7 +13,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         .route(
             "/api/v2/threads/{thread_id}/issues",
-            post(issue_mutation::create_issues).get(issue_read::list_thread_issues),
+            post(issue_mutation::create_issues),
         )
         .route(
             "/api/v2/threads/{thread_id}/issues/preview",

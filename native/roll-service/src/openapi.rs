@@ -71,11 +71,6 @@ use utoipa::OpenApi;
         crate::issue_mutation::preview_issue_create_documentation,
         crate::issue_mutation::preview_issue_structure_documentation,
         crate::issue_on_sale_date::patch_on_sale_date_documentation,
-        crate::issue_read::get_issue_documentation,
-        crate::issue_read::get_issue_dependencies_documentation,
-        crate::issue_read::get_thread_issue_dependencies_documentation,
-        crate::issue_read::list_thread_issues_documentation,
-        crate::issue_read::list_thread_issues_v2_documentation,
         crate::thread_issues::creator_credits_documentation,
         crate::tags::list_tags_documentation,
         crate::tags::create_tag_documentation,
@@ -244,11 +239,6 @@ use utoipa::OpenApi;
         crate::reading_plan_reader::PlanReleaseSourceStatus,
         crate::reading_plan_reader::PlanReleaseCandidate,
         crate::reading_plan_reader::PlanReaderResponse,
-        crate::issue_read::IssueDependencyEdge,
-        crate::issue_read::IssueDependenciesResponse,
-        crate::issue_read::ThreadIssueDependenciesResponse,
-        crate::issue_read::ThreadIssueListResponse,
-        crate::issue_read::IssueDetailResponse,
         crate::issue_on_sale_date::IssueOnSaleDateRequest,
         crate::issue_on_sale_date::IssueOnSaleDateResponse,
         crate::thread_issues::CreatorCredit,
@@ -411,6 +401,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::issue_read::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())

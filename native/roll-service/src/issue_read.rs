@@ -47,11 +47,24 @@ pub struct IssueDetailResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue_number_alias: Option<String>,
     pub position: i32,
+    #[schema(value_type = IssueStatus)]
     pub status: String,
+    /// `null` until the issue is read.
+    #[schema(required = true)]
     pub read_at: Option<String>,
     pub created_at: String,
     /// Reader-entered on-sale day (`YYYY-MM-DD`); `null` when unknown (#6656).
+    #[schema(required = true)]
     pub on_sale_date: Option<String>,
+}
+
+/// Reading status an issue row carries; the issue writers only store these two.
+#[derive(utoipa::ToSchema)]
+#[schema(rename_all = "lowercase")]
+#[allow(dead_code)]
+pub enum IssueStatus {
+    Unread,
+    Read,
 }
 
 /// Wire parity with Python `IssueDependencyEdge` (`app/schemas/dependency.py`).
@@ -101,6 +114,21 @@ fn not_found(issue_id: i32) -> ApiError {
 }
 
 /// `GET /api/v2/issues/{issue_id}` — one owner-scoped issue row.
+#[utoipa::path(
+    get,
+    path = "/api/v2/issues/{issue_id}",
+    tag = "issues",
+    description = "Return one owner-scoped issue. Missing, merged or foreign issues return 404.",
+    params(("issue_id" = i32, Path, description = "Owned issue identifier")),
+    responses(
+        (status = 200, description = "Issue detail", body = IssueDetailResponse),
+        (status = 400, description = "Path id is not an integer (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Issue not found", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_issue(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -126,6 +154,21 @@ pub async fn get_issue(
 }
 
 /// `GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.
+#[utoipa::path(
+    get,
+    path = "/api/v2/issues/{issue_id}/dependencies",
+    tag = "issues",
+    description = "Return owner-scoped incoming and outgoing dependency edges for one issue. Edges whose other endpoint the reader does not own are omitted; two bounded edge queries, no per-row fan-out.",
+    params(("issue_id" = i32, Path, description = "Owned issue identifier")),
+    responses(
+        (status = 200, description = "Issue dependencies", body = IssueDependenciesResponse),
+        (status = 400, description = "Path id is not an integer (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Issue not found", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_issue_dependencies(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -175,6 +218,21 @@ pub async fn get_issue_dependencies(
 }
 
 /// `GET /api/v2/threads/{thread_id}/issueDependencies` — bounded issue-edge batch.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/issueDependencies",
+    tag = "dependencies",
+    description = "Return dependency edges for every issue in one owner-scoped thread. Issues are ordered by position and id, edges by dependency id, and foreign endpoints are omitted.",
+    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
+    responses(
+        (status = 200, description = "Thread issue dependencies", body = ThreadIssueDependenciesResponse),
+        (status = 400, description = "Path id is not an integer (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Thread not found", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_thread_issue_dependencies(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -288,6 +346,8 @@ pub struct ThreadIssueListResponse {
     pub issues: Vec<IssueDetailResponse>,
     pub total_count: i64,
     pub page_size: i64,
+    /// `position,id` cursor of the next page; `null` on the last page.
+    #[schema(required = true)]
     pub next_page_token: Option<String>,
 }
 
@@ -363,7 +423,29 @@ fn parse_thread_issue_query(
     Ok((status, page_size, page_token))
 }
 
-/// GET /api/v1/threads/{thread_id}/issues with Python pagination parity.
+/// `GET /api/v2/threads/{thread_id}/issues` — owner-scoped, paginated issues.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/issues",
+    tag = "issues",
+    operation_id = "list_thread_issues_v2",
+    description = "List one owned thread's issues in reading order, optionally filtered by status. Repeated or out-of-range query keys return 422.",
+    params(
+        ("thread_id" = i32, Path, description = "Owned thread identifier"),
+        ("status" = Option<IssueStatus>, Query, description = "Optional read or unread filter"),
+        ("page_size" = Option<i64>, Query, description = "1-100 issues (default 50)"),
+        ("page_token" = Option<String>, Query, description = "position,id continuation cursor")
+    ),
+    responses(
+        (status = 200, description = "Owner-scoped, paginated issues", body = ThreadIssueListResponse),
+        (status = 400, description = "Invalid page token", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Thread not found", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Validation failed", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_thread_issues(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -425,110 +507,19 @@ pub async fn list_thread_issues(
     }))
 }
 
-/// Same-path native OpenAPI for the browser's issue-list read.
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}/issues",
-    tag = "issues",
-    params(
-        ("thread_id" = i32, Path, description = "Owned thread ID"),
-        ("status" = Option<String>, Query, description = "Optional read or unread filter"),
-        ("page_size" = Option<i64>, Query, description = "1-100 issues (default 50)"),
-        ("page_token" = Option<String>, Query, description = "position,id continuation cursor")
-    ),
-    responses(
-        (status = 200, description = "Owner-scoped, paginated issues", body = ThreadIssueListResponse),
-        (status = 400, description = "Invalid page token"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_thread_issues_documentation() {}
+/// Register this module's reads from their handlers. The thread issue
+/// collection shares its path with `issue_mutation::create_issues`; axum
+/// merges the two method routers on that path.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_issue))
+        .routes(utoipa_axum::routes!(get_issue_dependencies))
+        .routes(utoipa_axum::routes!(get_thread_issue_dependencies))
+        .routes(utoipa_axum::routes!(list_thread_issues))
+}
 
-/// Documentation-only operation for the canonical v2 thread issue collection
-/// (#5706). The v2 path is mounted to the same owner-scoped, paginated handler
-/// as the retained v1 same-path read, so both URLs share one wire contract.
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/issues",
-    tag = "issues",
-    operation_id = "list_thread_issues_v2",
-    params(
-        ("thread_id" = i32, Path, description = "Owned thread ID"),
-        ("status" = Option<String>, Query, description = "Optional read or unread filter"),
-        ("page_size" = Option<i64>, Query, description = "1-100 issues (default 50)"),
-        ("page_token" = Option<String>, Query, description = "position,id continuation cursor")
-    ),
-    responses(
-        (status = 200, description = "Owner-scoped, paginated issues", body = ThreadIssueListResponse),
-        (status = 400, description = "Invalid page token"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_thread_issues_v2_documentation() {}
-
-/// Documentation-only operation for the mounted single-issue read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/issues/{issue_id}",
-    tag = "issues",
-    description = "Return one owner-scoped issue: {id, thread_id, issue_number, position, status, read_at, created_at}. Missing or foreign issues return 404 with the Python detail text.",
-    params(("issue_id" = i32, Path, description = "Owned Issue identifier")),
-    responses(
-        (status = 200, description = "Issue detail", body = IssueDetailResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Issue not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_issue_documentation() {}
-
-/// Documentation-only operation for the mounted issue-dependencies read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/issues/{issue_id}/dependencies",
-    tag = "issues",
-    description = "Return owner-scoped incoming and outgoing dependency edges for one issue: {issue_id, incoming, outgoing}, each edge carrying dependency_id, source_issue_id, source_issue_number, source_thread_id, source_thread_title. Bounded to two edge queries; no per-row fan-out.",
-    params(("issue_id" = i32, Path, description = "Owned Issue identifier")),
-    responses(
-        (status = 200, description = "Issue dependencies", body = IssueDependenciesResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Issue not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_issue_dependencies_documentation() {}
-
-/// Documentation-only operation for the mounted thread issue-dependencies batch read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/issueDependencies",
-    tag = "dependencies",
-    description = "Return dependency edges for every issue in one owner-scoped thread. Wire parity with Python: issues are ordered by position and id, incoming/outgoing edges are ordered by dependency id, and foreign endpoints are omitted.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 200, description = "Thread issue dependencies", body = ThreadIssueDependenciesResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_thread_issue_dependencies_documentation() {}
+#[cfg(test)]
+mod contract_tests;
 
 #[cfg(test)]
 mod tests {
