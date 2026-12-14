@@ -91,6 +91,37 @@ test('the route-family inventory covers every live router route deterministicall
   assert.equal(familyFor('roll_offer::offer').family, 'roll-and-reading-list-engine');
 });
 
+test('a nested domain contract_routes mount stays in the live inventory', async t => {
+  const {readInnerRouterSource} = await import('./route_sources.mjs');
+  const {parseRegisteredRoutes} = await import('./check_final_legacy_route_guard.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'db-resilience-nested-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const src = path.join(root, 'native', 'roll-service', 'src');
+  fs.mkdirSync(path.join(src, 'routes'), {recursive: true});
+  fs.mkdirSync(path.join(src, 'auth'), {recursive: true});
+  fs.writeFileSync(path.join(src, 'lib.rs'),
+    'pub fn router(state: S) -> Router {\n    routes::mount_all(Router::new())\n}\n');
+  fs.writeFileSync(path.join(src, 'routes', 'auth.rs'), [
+    'pub(crate) fn mount(router: R) -> R {',
+    '    router.merge(auth::handlers::contract_routes().split_for_parts().0)',
+    '}',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(src, 'auth', 'handlers.rs'), [
+    '#[utoipa::path(post, path = "/api/v2/auth/login")]',
+    'pub async fn login() {}',
+    '#[utoipa::path(get, path = "/api/v2/auth/me")]',
+    'pub async fn me() {}',
+    'pub(crate) fn contract_routes() -> OpenApiRouter<S> {',
+    '    OpenApiRouter::new().routes(utoipa_axum::routes!(login)).routes(utoipa_axum::routes!(me))',
+    '}',
+    '',
+  ].join('\n'));
+  const routes = parseRegisteredRoutes(readInnerRouterSource(root));
+  assert.deepEqual(routes.map(r => `${r.method} ${r.path}`).sort(),
+    ['GET /api/v2/auth/me', 'POST /api/v2/auth/login']);
+});
+
 test('the guard rejects an unparseable router for the route-family inventory', async () => {
   const {INVENTORY_LABEL} = await import('./generate_db_resilience_inventory.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'db-resilience-inventory-'));
