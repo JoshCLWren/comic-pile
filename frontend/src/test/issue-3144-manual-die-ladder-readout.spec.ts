@@ -2,7 +2,7 @@
  * Issue #3144 acceptance: the rating card must not advertise a die-ladder move
  * that manual die mode suppresses.
  *
- * Repro from the report: pin a manual die (the header ladder segment), roll,
+ * Repro from the report: pin a manual die (the header size selector), roll,
  * and rate. The card used to keep showing `d20 -> d12` even though the pinned
  * die never changes, so the readout promised a move the session suppresses.
  *
@@ -19,14 +19,17 @@ import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 }
 
 async function pinDieFromHeader(page: Page, die: number): Promise<void> {
-  await page.getByRole('button', { name: `d${die}`, exact: true }).click()
+  // #6937: the header size selector is one current-size menu trigger whose
+  // choices are menuitemradio entries.
+  await page.getByTestId('roll-die-size-trigger').click()
+  await page.getByRole('menuitemradio', { name: `d${die}`, exact: true }).click()
 
   // The die-command mutation refreshes the roll bootstrap, so the chosen die
-  // reads as the selected ladder segment without a full page reload. There is
+  // reads as the trigger's current size without a full page reload. There is
   // no Auto/Manual segment any more (#4353): the die is event-derived.
-  await expect(page.getByRole('button', { name: `d${die}`, exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
+  await expect(page.getByTestId('roll-die-size-trigger')).toHaveAttribute(
+    'aria-label',
+    `Current die d${die}`,
   )
 }
 
@@ -59,9 +62,9 @@ test.describe('Decision card die readout with a pinned die (#3144)', () => {
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await gotoRollPage(page)
     await waitForRollPageReady(page)
-    await expect(page.getByRole('button', { name: 'd20', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    await expect(page.getByTestId('roll-die-size-trigger')).toHaveAttribute(
+      'aria-label',
+      'Current die d20',
     )
 
     await openRatingView(page)
