@@ -7,11 +7,12 @@
  * checkbox. On a d4 with two comics the plan is two comic faces, one Deep
  * Cut and one Finish Him! (no Roll Again faces), so every physical landing
  * resolves and the Finish Him! face is one of four equally likely
- * landings. The spec rolls through the real die (and the rating view's
- * real Roll again control) until the offer's resolving face is the
- * Finish Him! face, then asserts the exact comic revealed in the rating
- * view. The attempt cap only bounds that geometric wait: at one-in-four
- * per roll, forty rolls fail to land with probability (3/4)^40.
+ * landings. The spec rolls through the real die, cancelling each
+ * non-Finish landing back to the idle die, until the offer's resolving
+ * face is the Finish Him! face, then asserts the exact comic revealed
+ * in the rating view. The attempt cap only bounds that geometric wait:
+ * at one-in-four per roll, forty rolls fail to land with
+ * probability (3/4)^40.
  *
  * Inventory: ROLL-022
  */
@@ -80,7 +81,12 @@ async function rollUntilFinishHim(
 
   let payload = await rollOnce(() => page.locator('#main-die-3d').click())
   for (let attempt = 1; attempt < MAX_ROLLS && payload.resolving_face !== finishFaceNumber; attempt += 1) {
-    payload = await rollOnce(() => page.getByTestId('reroll-offer').click())
+    // Cancel returns to the idle die with the same frozen pool; the
+    // rating view's Roll again instead draws a different comic, which
+    // would leave the Finish Him! face behind.
+    await page.getByTestId('cancel-roll').click()
+    await expect(page.locator('#main-die-3d')).toBeVisible({ timeout: 15000 })
+    payload = await rollOnce(() => page.locator('#main-die-3d').click())
   }
   return payload
 }
@@ -108,7 +114,9 @@ test('a marked finished run lands on Finish Him! and reveals its exact comic (#6
   const finishedMark = page.getByRole('checkbox', { name: 'This series has finished publishing' })
   await expect(finishedMark).toBeVisible()
   await expect(finishedMark).not.toBeChecked()
-  await finishedMark.check()
+  // The checkbox is controlled by the thread query, so it flips only once
+  // the PATCH response patches the detail cache; click, then poll for it.
+  await finishedMark.click()
   await expect(finishedMark).toBeChecked({ timeout: 15000 })
 
   const headers = await authHeaders(page)
@@ -122,8 +130,15 @@ test('a marked finished run lands on Finish Him! and reveals its exact comic (#6
   await gotoRollPage(page)
   await waitForRollPageReady(page)
   await dismissRollNudgeIfPresent(page)
-  await page.locator('#die-selector').getByRole('button', { name: 'd4', exact: true }).click()
-  await expect(page.locator('#header-die-label')).toHaveText('d4', { timeout: 15000 })
+  // #6937: the header size selector is one current-size menu trigger whose
+  // choices are menuitemradio entries.
+  await page.getByTestId('roll-die-size-trigger').click()
+  await page.getByRole('menuitemradio', { name: 'd4', exact: true }).click()
+  await expect(page.getByTestId('roll-die-size-trigger')).toHaveAttribute(
+    'aria-label',
+    'Current die d4',
+    { timeout: 15000 },
+  )
 
   const eligibleResponse = await page.request.get('/api/v2/roll/eligible-issue-ids', { headers })
   expect(eligibleResponse.ok(), await eligibleResponse.text()).toBeTruthy()
