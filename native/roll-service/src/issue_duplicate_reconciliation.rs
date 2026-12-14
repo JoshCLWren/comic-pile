@@ -1415,7 +1415,8 @@ pub async fn undo_reconciliation(
         .map_err(db_err)?
         .ok_or_else(|| not_found("Reconciliation not found"))?;
 
-    // #3230: reconciliation undo evidence is temporary (90 days, V25). An
+    // #3230: reconciliation undo evidence is temporary (90 days,
+    // U1797230178__event_keyed_undo_evidence). An
     // expired reconciliation stays applied and recorded; it just cannot be
     // reversed any more. Expired evidence answers exactly like a missing or
     // foreign reconciliation (404, same detail).

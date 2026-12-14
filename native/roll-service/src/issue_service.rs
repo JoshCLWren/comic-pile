@@ -661,7 +661,8 @@ async fn insert_rating_snapshot(
     // caller), never read from a session row.
     let session_state = json!({"current_die": snapshot.pre_die});
     // #3230: undo evidence is keyed by the rating event and its owner, never
-    // by a session. It expires 90 days after creation (V25); expiration is
+    // by a session. It expires 90 days after creation
+    // (U1797230178__event_keyed_undo_evidence); expiration is
     // evaluated by readers, with no archive or background job.
     tx.execute(
         "INSERT INTO snapshots
