@@ -60,7 +60,8 @@ pub async fn setup() -> Fixture {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    let key = jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes());
+    let key =
+        jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()).unwrap();
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": username, "jti": format!("jti-{suffix}"), "type": "access", "exp": now + 3600}),
@@ -82,7 +83,10 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
         .await
         .unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 pub async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
@@ -108,7 +112,9 @@ pub fn candidate<'a>(body: &'a Value, list_id: i64) -> &'a Value {
 }
 
 pub fn ids(prefix: &str, count: usize) -> Vec<String> {
-    (0..count).map(|index| format!("{prefix}-{index}")).collect()
+    (0..count)
+        .map(|index| format!("{prefix}-{index}"))
+        .collect()
 }
 
 fn sql_lit(value: &str) -> String {
