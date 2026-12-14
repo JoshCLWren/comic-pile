@@ -33401,7 +33401,8 @@
     },
     "/api/v2/users/me/preferences": {
       "get": {
-        "operationId": "get_user_preferences_documentation",
+        "description": "Night Shift is fixed. This returns only the authenticated user id and does\nnot consult the retired `user_preferences.theme` column.",
+        "operationId": "get_user_preferences",
         "responses": {
           "200": {
             "content": {
@@ -33414,10 +33415,17 @@
             "description": "The authenticated user's preferences"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
-            "description": "Database temporarily unavailable"
+            "description": "Database temporarily unavailable while authenticating"
           }
         },
         "security": [
@@ -33425,14 +33433,15 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for reading user preferences.",
+        "summary": "Read the authenticated user's preferences.",
         "tags": [
           "users"
         ],
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "operationId": "patch_user_preferences_documentation",
+        "description": "The request has no writable appearance fields. Legacy unknown fields are\nignored by Serde, and no preference row is read, seeded, or updated.",
+        "operationId": "patch_user_preferences",
         "requestBody": {
           "content": {
             "application/json": {
@@ -33454,14 +33463,27 @@
             },
             "description": "The authenticated user's preferences"
           },
+          "400": {
+            "description": "Request body is not valid JSON (plain-text Axum rejection)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Request is missing an application/json content type (plain-text Axum rejection)"
+          },
           "422": {
-            "description": "Invalid request body"
+            "description": "Request body does not decode as a preferences patch (plain-text Axum rejection)"
           },
           "503": {
-            "description": "Database temporarily unavailable"
+            "description": "Database temporarily unavailable while authenticating"
           }
         },
         "security": [
@@ -33469,7 +33491,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for updating user preferences.",
+        "summary": "Update the authenticated user's preferences.",
         "tags": [
           "users"
         ],

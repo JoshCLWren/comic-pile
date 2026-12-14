@@ -99,8 +99,6 @@ use utoipa::OpenApi;
         crate::reading_mode::set_reading_mode_documentation,
         crate::reading_mode::dismiss_reading_mode_suggestion_documentation,
         crate::reading_mode::suggest_reading_mode_documentation,
-        crate::preferences::get_user_preferences_documentation,
-        crate::preferences::patch_user_preferences_documentation,
         crate::reading_list_summary::list_reading_lists_documentation,
         crate::reading_list::get_reading_list_documentation,
         crate::reading_list::create_reading_list_documentation,
@@ -415,6 +413,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::preferences::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())

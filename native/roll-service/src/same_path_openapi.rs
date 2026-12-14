@@ -74,7 +74,6 @@ fn alias_item(
 pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
     let mut document = crate::openapi::canonical_openapi()
         .merge_from(SamePathApi::openapi())
-        .merge_from(crate::preferences::PreferencesApi::openapi())
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
