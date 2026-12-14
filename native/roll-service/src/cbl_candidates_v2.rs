@@ -222,8 +222,79 @@ pub async fn get_reading_list_cbl_candidates(
         });
     }
 
+    // Ordered occurrence sequence: canonical definition entries when adopted,
+    // otherwise the owned list entries. Every occurrence stays in the sequence.
+    let mut occurrences: Vec<Option<String>> = Vec::new();
+    let mut conflict_occurrences = 0i32;
+    if definition_id.is_some() {
+        for row in &definition_entries {
+            let issue_id: Option<i32> = row.get(0);
+            let canonical: Option<String> = row.get(1);
+            let (resolved, conflict) = if canonical.is_some() {
+                (canonical, false)
+            } else {
+                occurrence_identity(issue_id.and_then(|id| identities_by_issue.get(&id)))
+            };
+            if conflict {
+                conflict_occurrences += 1;
+            }
+            occurrences.push(resolved);
+        }
+    } else {
+        for row in &entry_rows {
+            let issue_id: i32 = row.get(1);
+            let (resolved, conflict) = occurrence_identity(identities_by_issue.get(&issue_id));
+            if conflict {
+                conflict_occurrences += 1;
+            }
+            occurrences.push(resolved);
+        }
+    }
+    for id in occurrences.iter().flatten() {
+        if seen_input_ids.insert(id.clone()) {
+            input_ids.push(id.clone());
+        }
+    }
+
+    // Existing source links carry the revision the list was adopted from, so a
+    // linked revision change is distinguishable from unlinked similarity.
+    let mut linked_source_revisions: std::collections::HashMap<i32, String> =
+        std::collections::HashMap::new();
+    let link_rows = conn
+        .query(
+            "SELECT cbl_source_list_id, source_revision_sha FROM custom_cbl_source_links \
+             WHERE custom_cbl_list_id = $1 AND user_id = $2",
+            &[&list_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    for row in link_rows {
+        linked_source_revisions.insert(row.get(0), row.get(1));
+    }
+    if let Some(definition_id) = definition_id {
+        let global_links = conn
+            .query(
+                "SELECT cbl_source_list_id, source_revision_sha \
+                 FROM global_cbl_definition_source_links WHERE definition_id = $1",
+                &[&definition_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        for row in global_links {
+            linked_source_revisions.entry(row.get(0)).or_insert(row.get(1));
+        }
+    }
+
+    let comparison_input = issue_identity::SourceComparisonInput {
+        distinct_ids: input_ids.clone(),
+        occurrences,
+        conflict_occurrences,
+        linked_source_revisions,
+    };
+
     // Compute ranked CBL source candidates using the shared comparison logic.
-    let comparison = issue_identity::compute_source_comparison(&conn, &input_ids, i64::MAX).await?;
+    let comparison =
+        issue_identity::compute_source_comparison(&conn, &comparison_input, i64::MAX).await?;
 
     // Paginate the ranked candidates.
     let all_candidates = comparison.candidates;
