@@ -207,6 +207,7 @@ async function mockReadingLists(page: Page) {
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) return json({ items: CARDS })
     if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
+    if (path.endsWith('/sharedDefinition')) return json({ definition: null })
     if (path.endsWith('/cblSources')) return json(CBL_BROWSE)
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
