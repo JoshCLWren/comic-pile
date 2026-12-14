@@ -413,7 +413,7 @@ it('#4657 keeps new recovery affordances out of the retiring Plan reader mount',
       },
     ],
   })
-  mount('/continuity-plans/18', false)
+  mount('/reading-lists/18', false)
 
   expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
