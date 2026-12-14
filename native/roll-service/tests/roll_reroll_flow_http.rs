@@ -248,8 +248,8 @@ impl Reader {
             .get(0)
     }
 
-    /// Newest restore point by owner + live delta identity (#3230; the writer stamps no session_id).
-    async fn newest_snapshot(&self) -> (i64, String) {
+    /// Newest restore point, read from the table now the snapshot listing is retired (#5886).
+    async fn newest_snapshot(&self, session_id: i32) -> (i64, String) {
         let row = self
             .state
             .pool
@@ -257,8 +257,8 @@ impl Reader {
             .await
             .unwrap()
             .query_one(
-                "SELECT id, COALESCE(description, '') FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND expires_at > NOW() ORDER BY created_at DESC, id DESC LIMIT 1",
-                &[&self.user_id],
+                "SELECT id, COALESCE(description, '') FROM snapshots WHERE session_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
+                &[&session_id],
             )
             .await
             .unwrap();
@@ -594,7 +594,7 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
     assert_eq!(reader.die().await, 12);
 
     let session_id = reader.session_id().await;
-    let (snapshot_id, description) = reader.newest_snapshot().await;
+    let (snapshot_id, description) = reader.newest_snapshot(session_id).await;
     assert_eq!(description, "After rating");
     let (status, undone) = reader
         .send(
@@ -679,7 +679,7 @@ async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
         .await;
     assert_eq!(status, StatusCode::OK, "rate: {rated}");
     let session_id = reader.session_id().await;
-    let (snapshot_id, _) = reader.newest_snapshot().await;
+    let (snapshot_id, _) = reader.newest_snapshot(session_id).await;
     let (status, undone) = reader
         .send(
             "POST",

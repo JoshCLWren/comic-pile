@@ -1,0 +1,201 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Regression for #6126: legacy plan with nodes_json but missing reading_plan_issues.
+
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{db, router, test_support, AppState};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+static NEXT_IP: AtomicU16 = AtomicU16::new(10);
+
+async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    let state = test_support::test_state(4)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let guard = test_support::reset_for_test(&state).await;
+    (state, guard)
+}
+
+async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value, Vec<String>) {
+    let response = router(state.clone()).oneshot(request).await.unwrap();
+    let status = response.status();
+    let cookies = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok().map(str::to_owned))
+        .collect::<Vec<_>>();
+    let body = to_bytes(response.into_body(), 65536).await.unwrap();
+    let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    (status, body, cookies)
+}
+
+fn cookie_value(cookies: &[String], name: &str) -> Option<String> {
+    cookies.iter().find_map(|cookie| {
+        cookie
+            .strip_prefix(&format!("{name}="))
+            .and_then(|rest| rest.split(';').next())
+            .map(str::to_owned)
+    })
+}
+
+async fn register_and_login(state: &Arc<AppState>, username: &str) -> (String, String) {
+    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
+    let (status, registered, cookies) = send(
+        state,
+        Request::builder()
+            .method("POST")
+            .uri("/api/v2/auth/register")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-forwarded-for", format!("198.51.100.{ip}"))
+            .body(Body::from(
+                json!({
+                    "username": username,
+                    "email": format!("{username}@example.com"),
+                    "password": "correct-horse-battery"
+                })
+                .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{registered}");
+    let csrf = cookie_value(&cookies, "csrf_token").expect("csrf cookie");
+    let token = registered["access_token"]
+        .as_str()
+        .expect("access token")
+        .to_string();
+    (token, csrf)
+}
+
+async fn authed_json(
+    state: &Arc<AppState>,
+    method: &str,
+    uri: &str,
+    token: &str,
+    csrf: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"));
+    if body.is_some() {
+        builder = builder.header(header::CONTENT_TYPE, "application/json");
+    }
+    let request = builder
+        .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+        .unwrap();
+    let (status, value, _) = send(state, request).await;
+    (status, value)
+}
+
+async fn user_id_for(state: &Arc<AppState>, username: &str) -> i32 {
+    let conn = db::checkout(state).await.expect("user lookup connection");
+    let row = conn
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .expect("registered user row");
+    row.get(0)
+}
+
+async fn create_plan(
+    state: &Arc<AppState>,
+    token: &str,
+    csrf: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    authed_json(
+        state,
+        "POST",
+        "/api/v2/continuity-plans/",
+        token,
+        csrf,
+        Some(body),
+    )
+    .await
+}
+
+/// Issue #6126: a legacy plan whose nodes_json has issues but whose normalized
+/// reading_plan_issues rows are missing must still project those issues in the
+/// reader instead of showing an empty plan. This covers pre-5523 adoptions and
+/// other interrupted rebuilds that left nodes_json as the only retained copy.
+#[tokio::test]
+async fn legacy_reader_projects_nodes_when_reading_plan_issues_missing_6126() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-6126-nodes-fallback").await;
+    let user_id = user_id_for(&state, "cp-6126-nodes-fallback").await;
+
+    let conn = db::checkout(&state).await.expect("seed db");
+    conn.batch_execute(&format!(
+        "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status)
+         VALUES (612601, {user_id}, 'Alpha Flight', 2, 1, 'active');
+         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+         VALUES (612611, 612601, '1', 'unread', NOW(), 1),
+                (612612, 612601, '2', 'unread', NOW(), 2);"
+    ))
+    .await
+    .expect("seed thread and issues");
+
+    let (status, created) = create_plan(
+        &state,
+        &token,
+        &csrf,
+        json!({
+            "name": "QA CBL fresh adoption",
+            "ordering_mode": "informational",
+            "lanes": [{"id": "default", "name": "Default", "order": 0}],
+            "nodes": [
+                {"id": "issue-612611", "node_type": "issue", "ref_id": 612611, "lane_id": "default", "position": 0, "label": "Alpha Flight #1"},
+                {"id": "issue-612612", "node_type": "issue", "ref_id": 612612, "lane_id": "default", "position": 1, "label": "Alpha Flight #2"}
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let plan_id = created["id"].as_i64().expect("plan id");
+
+    // Simulate pre-5523 broken state: nodes_json retained, but normalized rows lost.
+    let deleted = conn
+        .execute(
+            "DELETE FROM reading_plan_issues WHERE plan_id = $1",
+            &[&(plan_id as i32)],
+        )
+        .await
+        .expect("delete reading_plan_issues");
+    assert_eq!(deleted, 2, "test setup must remove normalized rows");
+    drop(conn);
+
+    let (status, reader) = authed_json(
+        &state,
+        "GET",
+        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
+        &token,
+        &csrf,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reader}");
+    assert_eq!(reader["reading_list_id"], json!(null), "{reader}");
+    assert_eq!(reader["progress"]["total_issues"], 2, "{reader}");
+    assert_eq!(reader["progress"]["read_issues"], 0, "{reader}");
+    assert_eq!(
+        reader["lanes"][0]["issues"][0]["issue_id"], 612611,
+        "{reader}"
+    );
+    assert_eq!(
+        reader["lanes"][0]["issues"][1]["issue_id"], 612612,
+        "{reader}"
+    );
+    assert_eq!(
+        reader["lanes"][0]["issues"][0]["issue_number"], "1",
+        "{reader}"
+    );
+}

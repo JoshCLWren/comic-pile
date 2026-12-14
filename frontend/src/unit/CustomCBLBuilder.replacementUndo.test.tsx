@@ -31,7 +31,7 @@ function renderEditor(client: QueryClient, initialListId = 9) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <CustomCBLBuilder initialListId={initialListId} />
+        <CustomCBLBuilder planId={18} initialListId={initialListId} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -130,7 +130,7 @@ describe('CustomCBLBuilder replacement undo', () => {
 
     serveSnapshot(9, false)
     fireEvent.click(screen.getByLabelText(/Strict/))
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
 
     await waitFor(() => expect(transport.calls('PUT /api/v2/reading-lists/9')).toHaveLength(1))
     await waitFor(() => expect(client.getQueryData(queryKeys.customCBLs.replacementUndo(9))).toBeNull())

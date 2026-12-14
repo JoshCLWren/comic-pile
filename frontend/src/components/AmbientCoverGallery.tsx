@@ -271,27 +271,7 @@ export function AmbientCoverGallery({
         .filter((scene) => scene.issues.length > 0),
     [scenes, sceneLimit, brokenIds],
   )
-  const sceneKeys = useMemo(() => visibleScenes.map((scene) => scene.key), [visibleScenes])
-  const paging = useMemo(
-    () =>
-      showcase !== undefined
-        ? undefined
-        : {
-            hasMore: query.hasMore,
-            isLoading: query.isLoading,
-            isSinglePage: query.isSinglePage,
-            exhibition: query.exhibition,
-            loadMore: query.loadMore,
-            restart: query.restart,
-          },
-    [showcase, query.hasMore, query.isLoading, query.isSinglePage, query.exhibition, query.loadMore, query.restart],
-  )
-  const slideshow = useShowcaseSlideshow({
-    count: visibleScenes.length,
-    suspended,
-    keys: sceneKeys,
-    paging,
-  })
+  const slideshow = useShowcaseSlideshow({ count: visibleScenes.length, suspended })
   const scene = visibleScenes[slideshow.index] ?? visibleScenes[0]
   const canNavigate = visibleScenes.length > 1
 
@@ -304,12 +284,6 @@ export function AmbientCoverGallery({
     })
   }
 
-  const retryShowcase = () => {
-    // A retry re-attempts the covers that failed and starts a fresh exhibition.
-    setBrokenIds(new Set())
-    slideshow.retry()
-  }
-
   if (!enabled) {
     // Keep the controller mounted (and an explicit pause alive) without
     // rendering covers, so a hidden or unmeasured surface does no image work.
@@ -317,30 +291,7 @@ export function AmbientCoverGallery({
   }
 
   if (!scene) {
-    // Every cover of the current page failed (or the page had nothing
-    // renderable). The slideshow pages past it; once it is bounded out, or a
-    // single-page exhibition has nothing left, offer a deliberate retry.
-    const terminal =
-      slideshow.stalled ||
-      (paging !== undefined && scenes.length > 0 && !paging.isLoading && paging.isSinglePage)
-    if (!terminal) return null
-    return (
-      <section
-        className={`surface-panel rounded-2xl p-4 ${className}`}
-        aria-label="Creator showcase"
-        data-testid="creator-showcase-stalled"
-      >
-        <p className="text-sm text-[var(--theme-text-muted)]">Showcase covers aren’t loading right now.</p>
-        <button
-          type="button"
-          onClick={retryShowcase}
-          data-testid="showcase-retry"
-          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] px-3 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-        >
-          Try again
-        </button>
-      </section>
-    )
+    return null
   }
 
   const announcement = scene.creatorKey

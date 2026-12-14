@@ -42,8 +42,8 @@ fn day(raw: &str) -> NaiveDate {
 fn snapshot_statement() -> String {
     format!(
         "WITH me AS (SELECT $1::int AS user_id),\n{},\n{}\nSELECT value::text FROM snapshot",
-        super::snapshot_ctes(),
-        super::snapshot_projection()
+        super::SNAPSHOT_CTES,
+        super::SNAPSHOT_PROJECTION
     )
 }
 
