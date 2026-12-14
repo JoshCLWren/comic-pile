@@ -24,9 +24,3 @@ behaviors:
     status: covered
     specs: ["issue-3709-bulk-tag-selection.spec.ts"]
 
-  - id: RECOVERY-003
-    area: thread
-    behavior: "Duplicate group resolution applies only the reviewed decision and returns the settled row to the originating Queue surface"
-    priority: P1
-    status: covered
-    specs: ["issue-4657-recovery-duplicate.spec.ts"]
