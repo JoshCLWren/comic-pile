@@ -114,8 +114,9 @@ jobs:
           python-version: '3.12'
       # #6751: the one committed API file is the snapshot
       # frontend/src/generated/openapi.json. This job is its exact-head drift
-      # guard: it regenerates the snapshot from Rust into a temporary directory
-      # and fails unless the committed file matches. Frontend jobs render the
+      # guard: it regenerates the snapshot from Rust exactly once, then every
+      # later step compares or reads those outputs, so the Rust examples build
+      # and run once per job instead of once per step. Frontend jobs render the
       # TypeScript types and client from the snapshot with Node only, so they
       # download no API files.
       - name: Install pinned Rust toolchain
@@ -125,29 +126,26 @@ jobs:
           workspaces: native/roll-service -> target
           shared-key: rust-api-contracts
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Generate the API snapshot candidate and Rust contracts once
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
+        run: node scripts/generate_api_artifacts.mjs --generate-candidate "$RUNNER_TEMP/openapi.candidate.json"
       - name: Exact-head API snapshot drift guard
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
-        run: node scripts/generate_api_artifacts.mjs --check-contract
+        run: node scripts/generate_api_artifacts.mjs --compare-candidate "$RUNNER_TEMP/openapi.candidate.json"
       - name: Drift guard rejects an intentionally stale snapshot
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
         run: |
           set -euo pipefail
-          snapshot=frontend/src/generated/openapi.json
-          cp "$snapshot" "$RUNNER_TEMP/openapi.json"
-          printf '\n' >> "$snapshot"
-          if node scripts/generate_api_artifacts.mjs --check-contract > "$RUNNER_TEMP/drift.log" 2>&1; then
+          candidate="$RUNNER_TEMP/openapi.candidate.json"
+          tampered="$RUNNER_TEMP/openapi.tampered.json"
+          cp "$candidate" "$tampered"
+          printf '\n' >> "$tampered"
+          if node scripts/generate_api_artifacts.mjs --compare-candidate "$tampered" > "$RUNNER_TEMP/drift.log" 2>&1; then
             echo "::error::the drift guard accepted a stale snapshot"
             exit 1
           fi
           grep -Fx 'pnpm run generate:api-contract' "$RUNNER_TEMP/drift.log"
-          cp "$RUNNER_TEMP/openapi.json" "$snapshot"
-          git diff --exit-code -- "$snapshot"
-      - name: Generate the Rust contracts the route checks read
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
-        run: node scripts/generate_api_artifacts.mjs --contracts
+          # The self-test tampers a copy only: the committed snapshot must stay untouched.
+          git diff --exit-code -- frontend/src/generated/openapi.json
 
       - name: Validate static Vercel routing contract
         env:
