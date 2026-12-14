@@ -153,6 +153,15 @@ async fn load_tag_conn(
 }
 
 // target validation
+fn validate_supported_target_type(target_type: &str) -> Result<(), ApiError> {
+    match target_type {
+        "Issue" | "Thread" | "ContinuityPlan" => Ok(()),
+        other => Err(bad_request(&format!(
+            "Unsupported target type '{other}'. Supported types: Issue, Thread, ContinuityPlan"
+        ))),
+    }
+}
+
 async fn validate_target_conn(
     conn: &deadpool_postgres::Object,
     user_id: i32,
@@ -589,7 +598,7 @@ pub async fn get_tag(
     request_body = CreateTagRequest,
     responses(
         (status = 200, description = "Created or redirected tag with near matches", body = CreateTagResponse),
-        (status = 400, description = "Rejected value, or a malformed path id or JSON body (plain text)", body = crate::ErrorBody<'static>),
+        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
         (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
         (status = 409, description = "Name or assignment already exists", body = crate::ErrorBody<'static>),
@@ -728,7 +737,7 @@ pub async fn create_tag(
     request_body = UpdateTagRequest,
     responses(
         (status = 200, description = "The updated tag", body = Tag),
-        (status = 400, description = "Rejected value, or a malformed path id or JSON body (plain text)", body = crate::ErrorBody<'static>),
+        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
         (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
         (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
@@ -978,7 +987,7 @@ pub async fn get_tag_usage(
     request_body = AssignTagRequest,
     responses(
         (status = 200, description = "The new assignment", body = TagAssignmentResponse),
-        (status = 400, description = "Rejected value, or a malformed path id or JSON body (plain text)", body = crate::ErrorBody<'static>),
+        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
         (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
         (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
@@ -1075,7 +1084,7 @@ pub async fn assign_tag(
         ("target_id" = i32, Path, description = "Target id")),
     responses(
         (status = 200, description = "The removed assignment", body = TagAssignmentResponse),
-        (status = 400, description = "Rejected value, or a malformed path id or JSON body (plain text)", body = crate::ErrorBody<'static>),
+        (status = 400, description = "Unsupported target type (application/json), or a malformed path id (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
         (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
         (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
@@ -1088,6 +1097,7 @@ pub async fn unassign_tag(
     user: AuthenticatedUser,
     Path((tag_id, target_type, target_id)): Path<(i32, String, i32)>,
 ) -> Result<Json<TagAssignmentResponse>, ApiError> {
+    validate_supported_target_type(&target_type)?;
     let req = AssignTagRequest {
         target_type,
         target_id,
@@ -1156,7 +1166,7 @@ pub async fn unassign_tag(
     request_body = BulkAssignRequest,
     responses(
         (status = 200, description = "Per-target outcome", body = BulkAssignResponse),
-        (status = 400, description = "Rejected value, or a malformed path id or JSON body (plain text)", body = crate::ErrorBody<'static>),
+        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
         (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
         (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
@@ -1272,7 +1282,7 @@ pub async fn bulk_assign_tag(
     request_body = BulkAssignRequest,
     responses(
         (status = 200, description = "Per-target outcome", body = BulkAssignResponse),
-        (status = 400, description = "Rejected value, or a malformed path id or JSON body (plain text)", body = crate::ErrorBody<'static>),
+        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
         (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
         (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
