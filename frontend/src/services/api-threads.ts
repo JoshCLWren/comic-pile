@@ -148,10 +148,10 @@ export function createThreadsApi(client: HttpClient) {
      * segment and the body carries only the bounded new-issue count (#5932).
      */
     reactivate: (data: ReactivateThreadPayload) =>
-      client.post<Thread, { issues_to_add: number }>(
-        `/v2/threads/${data.thread_id}:reactivate`,
-        { issues_to_add: data.issues_to_add },
-      ),
+      typedOperation(client, 'post', '/api/v2/threads/{thread_id}:reactivate', {
+        path: { thread_id: data.thread_id },
+        body: { issues_to_add: data.issues_to_add },
+      }),
     listStale: async (days = 30): Promise<ThreadListResponse> => {
       const response = await client.get<ThreadListResponse>('/v2/threads', {
         params: { collection: 'stale', days },

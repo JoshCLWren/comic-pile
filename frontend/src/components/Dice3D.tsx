@@ -23,8 +23,7 @@ import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
 import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
 import {
-  IDLE_X_RADIANS_PER_MS,
-  IDLE_Y_RADIANS_PER_MS,
+  getIdleTourRotation,
   SPIN_DURATION_MS,
   easeInOutCubic,
   getSettledFaceRotation,
@@ -692,6 +691,8 @@ export default function Dice3D({
   const onPreviewFaceRef = useRef(onPreviewFace)
   onPreviewFaceRef.current = onPreviewFace
   const tumbleElapsedRef = useRef(0)
+  // Pose and clock of the current idle tour; cleared whenever another phase moves the die (#6964).
+  const idleTourRef = useRef<{ base: FaceRotation; elapsed: number } | null>(null)
   const spinRef = useRef<ActiveSpin | null>(null)
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
@@ -1031,20 +1032,24 @@ export default function Dice3D({
       } else {
         setPhase('idle')
         idleElapsedRef.current += deltaMs
-        if (onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
+        // A fully populated Roll coin must keep flipping forward, not dwell then reverse.
+        const flipCoin = sides === 2 && showcaseOrderRef.current.length === 2
+        if (!flipCoin && onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
           const frame = getShowcaseFrame(idleElapsedRef.current, showcaseOrderRef.current, sides, numberNormalsRef.current, faceFramesRef.current)
           currentMesh.rotation.x = frame.rotation.x
           currentMesh.rotation.y = frame.rotation.y
           currentMesh.rotation.z = frame.rotation.z
-        } else if (sides === 2) {
-          // Keep the coin's face legible while rocking it to reveal the rim.
-          currentMesh.rotation.y = Math.sin(idleElapsedRef.current * 0.00025) * 0.34
-          currentMesh.rotation.z = Math.sin(idleElapsedRef.current * 0.00017) * 0.06
+          idleTourRef.current = null
         } else {
-          currentMesh.rotation.y += deltaMs * IDLE_Y_RADIANS_PER_MS
-          currentMesh.rotation.x = Math.sin(idleElapsedRef.current * IDLE_X_RADIANS_PER_MS) * 0.14
+          // Clock-driven tour from the pose idle started at: every face shows, d2 included (#6964).
+          const { x, y, z } = currentMesh.rotation
+          const tour = idleTourRef.current ?? (idleTourRef.current = { base: { x, y, z }, elapsed: 0 })
+          tour.elapsed += deltaMs
+          const pose = getIdleTourRotation(tour.elapsed, sides, tour.base)
+          currentMesh.rotation.set(pose.x, pose.y, pose.z)
         }
       }
+      if (phaseRef.current !== 'idle') idleTourRef.current = null
 
       if (onPreviewFaceRef.current && !isRollingRef.current && phaseRef.current !== 'spin') {
         const focused = getFocusedFace(showcaseOrderRef.current, sides, numberNormalsRef.current, currentMesh.rotation)
