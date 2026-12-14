@@ -41,7 +41,7 @@ describe('DependencyBuilder', () => {
     vi.spyOn(dependenciesApi, 'listBlockedThreadIds').mockResolvedValue([])
     // SAFETY: mock payload supplies only the fields this test asserts
     vi.spyOn(dependenciesApi, 'createDependency').mockResolvedValue({} as never)
-    vi.spyOn(dependenciesApi, 'deleteDependency').mockResolvedValue(undefined)
+    vi.spyOn(dependenciesApi, 'deleteDependency').mockResolvedValue({ message: 'Dependency deleted' })
     // SAFETY: mock payload supplies only the fields this test asserts
     vi.spyOn(dependenciesApi, 'updateDependency').mockResolvedValue({} as never)
     vi.spyOn(threadsApi, 'list').mockResolvedValue({ threads: [], next_page_token: null, active_count: 0 })
@@ -111,7 +111,7 @@ describe('DependencyBuilder', () => {
     api.dependenciesApi.listThreadDependencies.mockResolvedValue({ blocking: [withNote], blocked_by: [withNote] })
     api.dependenciesApi.listBlockedThreadIds.mockResolvedValue([1])
     api.threadsApi.list.mockResolvedValue({ threads: [thread, { ...thread, id: 2, title: 'Source' }], next_page_token: null, active_count: 0 })
-    api.dependenciesApi.deleteDependency.mockResolvedValue(undefined)
+    api.dependenciesApi.deleteDependency.mockResolvedValue({ message: 'Dependency deleted' })
     api.dependenciesApi.updateDependency.mockResolvedValue({ ...withNote, note: 'Updated' })
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
@@ -499,7 +499,7 @@ describe('DependencyBuilder', () => {
   it('commits a pending deletion successfully when the builder closes', async () => {
     const noted = { ...dependency, note: 'Commit on close' }
     api.dependenciesApi.listThreadDependencies.mockResolvedValue({ blocking: [noted], blocked_by: [] })
-    api.dependenciesApi.deleteDependency.mockResolvedValue(undefined)
+    api.dependenciesApi.deleteDependency.mockResolvedValue({ message: 'Dependency deleted' })
     const changed = vi.fn()
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
