@@ -43,7 +43,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use utoipa::ToSchema;
 
-pub mod sessionless;
+pub(crate) mod sessionless;
 
 /// Full session response matching Python SessionResponse.
 #[derive(Debug, Clone, Serialize, ToSchema)]
