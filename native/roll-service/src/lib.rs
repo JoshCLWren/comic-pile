@@ -19,7 +19,6 @@ pub mod comicvine_provider;
 pub mod comicvine_resolution;
 pub mod comicvine_v2;
 pub mod config;
-pub mod continuity_plans;
 pub mod continuity_rules;
 pub mod creators;
 pub mod creators_v2;

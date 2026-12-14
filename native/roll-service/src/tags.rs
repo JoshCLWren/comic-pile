@@ -1603,39 +1603,6 @@ pub async fn effective_for_thread(
     Ok(Json(resp))
 }
 
-/// Effective tags for a continuity-plan target. Unmounted since the
-/// Reading Plan retirement (#3678); retained with the other retired Plan
-/// handlers for #6509/#3679 cleanup.
-pub async fn effective_for_plan(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(plan_id): Path<i32>,
-) -> Result<Json<EffectiveTagsResponse>, ApiError> {
-    let conn = db::checkout(&state).await?;
-    let user_id = user.id();
-    let plan_row = conn
-        .query_opt(
-            "SELECT name FROM continuity_plans WHERE id=$1 AND user_id=$2",
-            &[&plan_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let plan_name: String = match plan_row {
-        Some(r) => r.get(0),
-        None => return Err(not_found(&format!("Reading Plan {plan_id} does not exist"))),
-    };
-
-    let targets = vec![("ContinuityPlan".to_string(), plan_id)];
-    let assignments = visible_assignments_conn(&conn, user_id, &targets).await?;
-
-    let mut rows: Vec<(Tag, String, i32, String)> = Vec::new();
-    for (tag, tt, tid) in assignments {
-        rows.push((tag, tt, tid, plan_name.clone()));
-    }
-    let resp = combine_assignments("ContinuityPlan", plan_id, rows);
-    Ok(Json(resp))
-}
-
 /// GET /api/v2/tags/effective/threads/{thread_id}/issues
 pub async fn thread_issues_effective(
     State(state): State<Arc<AppState>>,

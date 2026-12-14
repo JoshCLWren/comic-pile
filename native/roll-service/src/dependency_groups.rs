@@ -1597,22 +1597,6 @@ async fn set_group_order_tx(
     })
 }
 
-/// `GET /api/v2/reading-order-groups/{group_id}/reading-plans`
-pub async fn list_crossover_plans(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    group_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<Vec<DependencyGroupSummary>>, ApiError> {
-    let group_id = parse_path_i32(group_id)?;
-    let connection = db::checkout(&state).await?;
-    let group = owned_group(&**connection, group_id, user.id())
-        .await?
-        .ok_or_else(|| ApiError::NotFound(format!("Group {group_id} not found")))?;
-    let _ = group;
-    let plans = linked_plans(&connection, group_id, user.id()).await?;
-    Ok(Json(plans))
-}
-
 // ---------------------------------------------------------------------------
 // v2 collection CRUD (#5710).
 //
