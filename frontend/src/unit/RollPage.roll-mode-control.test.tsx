@@ -49,18 +49,18 @@ describe('roll-mode control group (issue #2304): visual state grammar', () => {
     expect(dieControl.className).toContain('border-[var(--theme-border)]')
     expect(dieControl.className).not.toContain(ACTIVE_FILL)
 
-    const pickManually = screen.getByRole('button', { name: /pick manually/i })
-    expect(pickManually.className).not.toContain(ACTIVE_FILL)
+    const moreActions = screen.getByRole('button', { name: 'More Roll actions' })
+    expect(moreActions.className).not.toContain(ACTIVE_FILL)
   })
 
-  it('renders Pick Manually as a non-solid outlined action, not a selected state', () => {
+  it('keeps Pick manually inside the quiet More Roll actions menu, never a selected state (#6939)', () => {
     renderHeader()
 
-    const pickManually = screen.getByRole('button', { name: /pick manually/i })
-    expect(pickManually).toHaveAttribute('aria-haspopup', 'dialog')
-    expect(pickManually.className).toContain('bg-[var(--theme-bg-panel)]')
-    expect(pickManually.className).toContain('border-[var(--theme-border)]')
-    expect(pickManually.className).not.toContain(ACTIVE_FILL)
+    expect(screen.queryByRole('button', { name: /pick manually/i })).not.toBeInTheDocument()
+    const moreActions = screen.getByRole('button', { name: 'More Roll actions' })
+    expect(moreActions).toHaveAttribute('aria-haspopup', 'menu')
+    expect(moreActions).toHaveAttribute('aria-expanded', 'false')
+    expect(moreActions.className).not.toContain(ACTIVE_FILL)
   })
 })
 

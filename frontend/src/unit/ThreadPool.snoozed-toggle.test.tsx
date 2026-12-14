@@ -33,9 +33,7 @@ function SnoozedToggleHarness() {
         onThreadClick={vi.fn()}
         onUnsnooze={vi.fn()}
         onToggleSnoozed={() => setSnoozedExpanded(!snoozedExpanded)}
-        onShuffle={vi.fn()}
         unsnoozeIsPending={false}
-        shuffleIsPending={false}
       />
     </MemoryRouter>
   )
