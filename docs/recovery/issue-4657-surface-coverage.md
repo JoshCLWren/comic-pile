@@ -37,7 +37,7 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 | --- | --- | --- | --- | --- | --- | --- |
 | Mapping action | - | - | M (series dialogs) | M (`ComicPillar`) | M (via cards) | M (shared) |
 | Number alias / exact match | - | - | - | M (`ReadingContextPillar`) | M (via cards) | M (shared) |
-| Duplicate resolution | Link | - | M (advisory) | - | - | - |
+| Duplicate resolution | - | - | M (advisory) | - | - | - |
 | Order-effect preview + undo | - | - | M | - | - | - |
 | Bulk read review / undo | Link | - | M | - | - | - |
 | Cycle repair card | M | - | M | M | M | - |
