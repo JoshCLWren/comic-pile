@@ -297,18 +297,15 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(screen.getByTestId('creator-showcase-issue-list')).not.toHaveTextContent('Animal Man')
   })
 
-  it('hides and suspends the wall through rolling and rating while keeping the die', () => {
+  it('keeps the wall visible but suspended through a roll (#6936)', () => {
     vi.useFakeTimers()
     const { rerender } = renderStage()
     const wall = () => screen.getByTestId('creator-showcase-wall')
     expect(wall()).not.toHaveClass('hidden')
     expect(showcaseQuery()?.isDisabled()).toBe(false)
 
-    // An explicit pause is honored while the wall is hidden and after return.
-    fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
-    act(() => { vi.advanceTimersByTime(26000) })
-    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
-
+    // Rolling never blanks the stage: the wall stays painted around the die
+    // while its rotation is suspended, so the scene cannot advance mid-roll.
     rerender(
       <MemoryRouter>
         <RollStage
@@ -321,10 +318,55 @@ describe('Roll idle creator showcase (#6515)', () => {
         />
       </MemoryRouter>,
     )
-    expect(wall()).toHaveClass('hidden')
+    expect(wall()).not.toHaveClass('hidden')
     expect(screen.getByTestId('measured-die')).toBeInTheDocument()
     act(() => { vi.advanceTimersByTime(26000) })
+    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Jeff Lemire' })).not.toBeInTheDocument()
 
+    // Back to idle, the suspended rotation resumes from the same scene.
+    rerender(
+      <MemoryRouter>
+        <RollStage
+          pool={pool}
+          cardByIssueId={new Map()}
+          dieSlot={<button type="button" data-testid="measured-die">die</button>}
+          selectedThreadId={null}
+          isRolling={false}
+          onThreadClick={vi.fn()}
+        />
+      </MemoryRouter>,
+    )
+    act(() => { vi.advanceTimersByTime(13000) })
+    expect(screen.getByRole('link', { name: 'Jeff Lemire' })).toBeInTheDocument()
+  })
+
+  it('keeps an explicit pause across a roll and hides the wall only in the rating workspace', () => {
+    vi.useFakeTimers()
+    const { rerender } = renderStage()
+    const wall = () => screen.getByTestId('creator-showcase-wall')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
+
+    // An explicit pause is honored while rolling, and the wall stays visible.
+    rerender(
+      <MemoryRouter>
+        <RollStage
+          pool={pool}
+          cardByIssueId={new Map()}
+          dieSlot={<button type="button" data-testid="measured-die">die</button>}
+          selectedThreadId={null}
+          isRolling
+          onThreadClick={vi.fn()}
+        />
+      </MemoryRouter>,
+    )
+    expect(wall()).not.toHaveClass('hidden')
+    act(() => { vi.advanceTimersByTime(26000) })
+    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
+
+    // The rating composition owns the workspace, so only it takes the wall
+    // out of sight.
     rerender(
       <MemoryRouter>
         <RollStage
@@ -340,6 +382,7 @@ describe('Roll idle creator showcase (#6515)', () => {
     )
     expect(wall()).toHaveClass('hidden')
 
+    // Returning to idle honors the explicit pause instead of auto-resuming.
     rerender(
       <MemoryRouter>
         <RollStage
