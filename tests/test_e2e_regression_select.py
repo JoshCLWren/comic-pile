@@ -27,6 +27,16 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SPEC_DIR = REPO_ROOT / "frontend" / "src" / "test"
 PRESPLIT_SNAPSHOT = REPO_ROOT / "tests" / "fixtures" / "e2e-behavior-inventory-presplit.json"
 
+# Behaviors retired together with the product surface they described. The
+# pre-split snapshot stays untouched, so retiring an entry is an explicit,
+# reviewable act: the ID must exist in the snapshot, must be gone from the
+# fragments, and every other row must still survive unchanged.
+RETIRED_BEHAVIORS = {
+    "CONT-001": "Reading Plan creation and parallel lanes removed with the legacy Reading Plan product (#3678)",
+    "CONT-003": "Continuity Planner tablet selection UI removed with the legacy Reading Plan product (#3678)",
+    "LIST-005": "Reading Plan authority relink UI removed; obsolete bridges are handled transactionally (#3678)",
+}
+
 
 def _entry(
     scenario_id: str,
@@ -256,16 +266,23 @@ def test_real_inventory_is_split_into_area_fragments() -> None:
 
 
 def test_real_inventory_matches_presplit_snapshot() -> None:
-    """Fragments reassemble to the exact pre-split inventory (#6892 acceptance).
+    """Fragments still contain every pre-split inventory entry (#6892 acceptance).
 
     The snapshot in ``tests/fixtures/e2e-behavior-inventory-presplit.json``
     was extracted mechanically from the pre-split single file at the PR
     merge-base (``git show <merge-base>:docs/e2e-behavior-inventory.yaml``):
     ``[id, area, priority, status, specs]`` for every entry plus the ``meta``
-    block. Comparison is order-insensitive (sorted tuples) because fragment
-    assembly order differs from the old single-file order, matching the
-    manual proof semantics. Deleting or editing a whole fragment therefore
-    fails here even if the remaining fragments still load.
+    block. Comparison is order-insensitive because fragment assembly order
+    differs from the old single-file order, matching the manual proof
+    semantics. Deleting or editing a whole fragment therefore fails here even
+    if the remaining fragments still load. Behaviors added after the split
+    (for example FEEDBACK-001 and AMBIENT-001) are legitimate inventory
+    growth, not drift, so the assertion is that every pre-split row survives
+    unchanged rather than that the inventory is still frozen at the split.
+    Retiring a behavior whose product surface was removed is the one other
+    legitimate change: it must be listed in ``RETIRED_BEHAVIORS`` with a
+    reason, must still exist in the snapshot, and must be gone from the
+    fragments, so a fragment cannot be deleted silently.
     ``meta.coverage_selection`` is the one documented wording difference
     (``listed here`` -> ``listed in these fragments``); it is excluded from
     the meta equality and pinned to the current wording instead.
@@ -285,7 +302,11 @@ def test_real_inventory_matches_presplit_snapshot() -> None:
     expected = sorted(
         (row[0], row[1], row[2], row[3], tuple(row[4])) for row in snapshot["behaviors"]
     )
-    assert actual == expected
+    expected_ids = {row[0] for row in expected}
+    assert set(RETIRED_BEHAVIORS) <= expected_ids
+    assert all(reason.strip() for reason in RETIRED_BEHAVIORS.values())
+    assert not set(RETIRED_BEHAVIORS) & {row[0] for row in actual}
+    assert {row for row in expected if row[0] not in RETIRED_BEHAVIORS}.issubset(actual)
     meta_document = yaml.safe_load(
         (DEFAULT_INVENTORY / "_meta.yaml").read_text(encoding="utf-8")
     )

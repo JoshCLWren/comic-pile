@@ -11,6 +11,18 @@ import { invalidateAfterReadingGraphRepair } from '../query/cacheEffects'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 
+/** Edges rendered per cycle below; cards are only fetched for rendered edges. */
+const MAX_RENDERED_CYCLE_EDGES = 8
+
+/**
+ * Total cycle edges scanned for card ids, matching the server's reported-edge
+ * budget (`MAX_REPORTED_EDGES` in `reading_graph.rs`). With the per-cycle
+ * render cap this bounds one recovery card batch to at most 80 distinct
+ * issues, so even an oversized graph payload cannot fan out into an
+ * oversized `issues/cards` request.
+ */
+const MAX_CYCLE_EDGES_SCANNED_FOR_CARDS = 40
+
 /**
  * Owner-scoped reading-graph recovery card.
  *
@@ -54,17 +66,22 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
     },
   })
 
-  // One bounded batch for every exact owned issue named by the reported
-  // edges; hooks stay above the early return for a stable hook order. A
-  // disabled caller never renders cached problem data from another screen, so
-  // Roll cannot show a stale cycle before its compact status arrives.
+  // One bounded batch for the exact owned issues named by the rendered
+  // reported edges (see the scan budgets above); hooks stay above the early
+  // return for a stable hook order. A disabled caller never renders cached
+  // problem data from another screen, so Roll cannot show a stale cycle
+  // before its compact status arrives.
   const current = enabled ? graph.data : undefined
   const cycleIssueIds = useMemo(
     () => {
       if (!current || current.status === 'ok') return []
       const ids = new Set<number>()
+      let scannedEdges = 0
       for (const cycle of current.cycles ?? []) {
-        for (const edge of cycle.edges) {
+        if (scannedEdges >= MAX_CYCLE_EDGES_SCANNED_FOR_CARDS) break
+        for (const edge of cycle.edges.slice(0, MAX_RENDERED_CYCLE_EDGES)) {
+          if (scannedEdges >= MAX_CYCLE_EDGES_SCANNED_FOR_CARDS) break
+          scannedEdges += 1
           ids.add(edge.source.issue_id)
           ids.add(edge.target.issue_id)
         }
@@ -128,7 +145,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
                   : 'A stored ordering cycle was found.'}
               </p>
               <ul className="mt-2 space-y-1">
-                {cycle.edges.slice(0, 8).map((edge, index) => (
+                {cycle.edges.slice(0, MAX_RENDERED_CYCLE_EDGES).map((edge, index) => (
                   <li
                     key={`${edge.source.issue_id}-${edge.target.issue_id}-${index}`}
                     className="text-xs text-[var(--theme-text-muted)]"

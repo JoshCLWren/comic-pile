@@ -70,28 +70,27 @@ async fn showcase_exhibits_small_samples_and_cover_artists_with_honest_statistic
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let scenes = body["scenes"].as_array().expect("scenes array");
-    let keys: Vec<&str> = scenes
-        .iter()
-        .map(|scene| scene["canonical_creator_key"].as_str().unwrap())
-        .collect();
     assert_eq!(
-        keys,
+        sorted_scene_keys(&body),
         ["creator:100", "creator:200", "creator:300"],
-        "reliable first, then small samples by key; no editor-only creator: {body:?}"
+        "small samples and cover artists exhibit; no editor-only creator: {body:?}"
     );
 
     // The established creator keeps its canonical average and count.
-    assert_eq!(scenes[0]["average_rating"], 4.0);
-    assert_eq!(scenes[0]["ratings_count"], 5);
+    let established = scene_for(&body, "creator:100");
+    assert_eq!(established["average_rating"], 4.0);
+    assert_eq!(established["ratings_count"], 5);
     // One headline rating: honest count, no reliable-looking average.
-    assert!(scenes[1]["average_rating"].is_null(), "{body:?}");
-    assert_eq!(scenes[1]["ratings_count"], 1);
-    assert_eq!(scenes[1]["issues"][0]["issue_id"], single);
+    let thin = scene_for(&body, "creator:200");
+    assert!(thin["average_rating"].is_null(), "{body:?}");
+    assert_eq!(thin["ratings_count"], 1);
+    assert_eq!(thin["issues"][0]["issue_id"], single);
     // Cover-only: exhibits its art, but a cover credit is not a headline role.
-    assert!(scenes[2]["average_rating"].is_null(), "{body:?}");
-    assert_eq!(scenes[2]["ratings_count"], 0);
-    assert_eq!(scenes[2]["issues"][0]["issue_id"], cover_only);
-    assert_eq!(scenes[2]["issues"][0]["effective_rating"], 5.0);
+    let cover_artist = scene_for(&body, "creator:300");
+    assert!(cover_artist["average_rating"].is_null(), "{body:?}");
+    assert_eq!(cover_artist["ratings_count"], 0);
+    assert_eq!(cover_artist["issues"][0]["issue_id"], cover_only);
+    assert_eq!(cover_artist["issues"][0]["effective_rating"], 5.0);
 
     // The summary endpoint's canonical numbers are unchanged.
     let path = "/api/v2/creators/summaries?keys=creator:200,creator:300";

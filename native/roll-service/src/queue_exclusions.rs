@@ -136,7 +136,7 @@ fn normalize_thread_ids(ids: Vec<i32>) -> Vec<i32> {
     ids
 }
 
-async fn renormalize_active_queue(
+pub(crate) async fn renormalize_active_queue(
     transaction: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
 ) -> Result<(), ApiError> {
@@ -219,7 +219,7 @@ async fn exclude_manual_locked(
 /// Recompute issue counters for the given excluded thread IDs and restore them
 /// to active/completed in one set-based write. Caller must hold the per-reader
 /// queue advisory lock and have locked the candidate rows.
-async fn restore_locked_excluded_ids(
+pub(crate) async fn restore_locked_excluded_ids(
     transaction: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
     excluded_ids: &[i32],
