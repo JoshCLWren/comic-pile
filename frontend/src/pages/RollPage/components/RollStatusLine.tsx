@@ -1,0 +1,79 @@
+import type { ReactNode } from 'react'
+import Tooltip from '../../../components/Tooltip'
+import type { RollPoolStatus } from '../useRollCommittedPool'
+
+interface RollStatusLineProps {
+  poolStatus: RollPoolStatus
+  /** Comics actually in play: mapped, eligible and not filtered out. */
+  inPlay: number
+  dieSize?: number
+  /** Snoozed series currently offsetting the pool; 0 hides the offset. */
+  snoozedOffset: number
+  /** The die is at the top of the ladder while series are snoozed. */
+  atMaxDie: boolean
+  /** The Filters trigger and its active-filter chips (#6938). */
+  filters?: ReactNode
+}
+
+/**
+ * The one idle Roll status region (#6940). It reports the comics actually in
+ * play, not the die size, so a d20 with fewer candidates (or with special
+ * faces, #6793) still says how many comics can come up. The snoozed offset and
+ * the max-size explanation appear only when they apply, and the Filters
+ * control sits on the same line so the die stage keeps the viewport.
+ *
+ * Presentation only: every count and condition is computed by the caller from
+ * the existing pool, snooze and die-state values.
+ */
+export function RollStatusLine({
+  poolStatus,
+  inPlay,
+  dieSize,
+  snoozedOffset,
+  atMaxDie,
+  filters,
+}: RollStatusLineProps) {
+  const unavailable = poolStatus === 'unavailable'
+  const fewerThanDie = poolStatus === 'ready' && dieSize != null && inPlay > 0 && inPlay < dieSize
+
+  return (
+    <div
+      data-testid="roll-status-line"
+      className="mb-2 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 md:mb-4"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--theme-comic-accent)]" />
+        <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
+          {unavailable ? 'Pool not current' : `${inPlay} in play`}
+        </p>
+      </div>
+      {!unavailable && snoozedOffset > 0 && (
+        <Tooltip content="Snoozed series are skipped, so the die reaches further down your queue.">
+          <span
+            data-testid="roll-status-snoozed-offset"
+            className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[11px] font-semibold text-[var(--theme-comic-accent)]"
+          >
+            +{snoozedOffset} snoozed offset
+          </span>
+        </Tooltip>
+      )}
+      {!unavailable && atMaxDie && dieSize != null && (
+        <details className="text-[11px] text-[var(--theme-text-muted)]" data-testid="roll-status-max-die">
+          <summary className="cursor-pointer">Max die</summary>
+          <p>The pool is at max size (d{dieSize}), so snoozing won&apos;t increase it further.</p>
+        </details>
+      )}
+      {fewerThanDie && (
+        <details className="text-[11px] text-[var(--theme-text-muted)]" data-smaller-than-die>
+          <summary className="cursor-pointer">
+            {inPlay} of {dieSize} faces in play
+          </summary>
+          <p>
+            Only {inPlay} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
+          </p>
+        </details>
+      )}
+      {filters}
+    </div>
+  )
+}

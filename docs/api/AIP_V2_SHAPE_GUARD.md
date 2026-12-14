@@ -9,8 +9,17 @@ Issue: #5720 (parent #4456, epic #4335). Design sources:
 `scripts/check_v2_aip_shapes.mjs` fails a pull request that introduces a new
 `/api/v2` operation which does not follow that contract. It does **not** rename,
 retire or otherwise change any live route. Existing debt is recorded, per
-operation, in [v2-aip-shapes-baseline.json](v2-aip-shapes-baseline.json) with the
-issue that owns its removal.
+operation, in the owning per-family route fragment's `aip_shapes_baseline`
+array (derived at check time) with the issue that owns its removal.
+
+Declare debt in the nearest owning family fragment: the fragment whose
+`owned_path_patterns` cover the path, or the matching sub-resource fragment when
+a family is split (for example `threads-issues.json`). An operation that is
+still a residual catalogue entry is declared by its nearest family fragment,
+not by the shared catalogue; [route-catalogue-baseline.json](route-catalogue-baseline.json)
+only declares debt for a family that has no fragment at all. The v1 disposition
+matrix follows the same rule under the `v1_dispositions` key, so unrelated
+families never edit one shared baseline file (#6893).
 
 ## Rules enforced
 
