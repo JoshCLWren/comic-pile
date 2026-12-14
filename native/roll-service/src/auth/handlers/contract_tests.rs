@@ -141,3 +141,26 @@ fn refresh_accepts_an_empty_body_and_recovery_takes_a_required_body() {
         );
     }
 }
+
+#[test]
+fn every_json_error_response_documents_the_detail_body() {
+    // Auth failures render `{"detail": ...}` (#6957 review); only axum's own
+    // body rejections (400 and 415) answer in plain text.
+    let document = document();
+    for (path, item) in document["paths"].as_object().expect("paths") {
+        for (method, operation) in item.as_object().expect("operations") {
+            for (status, response) in operation["responses"].as_object().expect("responses") {
+                let plain_text = response["description"]
+                    .as_str()
+                    .is_some_and(|text| text.ends_with("(plain text)"));
+                if status.starts_with('2') || plain_text {
+                    continue;
+                }
+                assert!(
+                    response["content"]["application/json"]["schema"].is_object(),
+                    "{method} {path} {status} documents its JSON error body"
+                );
+            }
+        }
+    }
+}

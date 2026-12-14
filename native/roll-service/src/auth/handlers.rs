@@ -484,7 +484,7 @@ pub async fn reset_password(
     responses(
         (status = 200, description = "Authenticated account profile", body = UserResponse),
         (status = 401, description = "Not authenticated or token invalid", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable")
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
     ),
     security(("HTTPBearer" = [])),
 )]
