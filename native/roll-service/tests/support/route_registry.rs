@@ -198,6 +198,21 @@ fn utoipa_routes(source: &str) -> BTreeMap<String, (String, String)> {
             .split(|c: char| !c.is_ascii_alphabetic())
             .next()
             .expect("utoipa method");
+        assert!(
+            matches!(
+                method,
+                "get"
+                    | "post"
+                    | "patch"
+                    | "put"
+                    | "delete"
+                    | "options"
+                    | "head"
+                    | "trace"
+                    | "connect"
+            ),
+            "unsupported utoipa method expression: {method}"
+        );
         let path_key = "path = \"";
         let path_start = content.find(path_key).expect("utoipa path") + path_key.len();
         let path_end = content[path_start..].find('"').expect("utoipa path end") + path_start;
