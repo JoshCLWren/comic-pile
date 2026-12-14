@@ -228,7 +228,7 @@ describe('IssueToggleList #4654 preview, alias and Undo branch coverage', () => 
       expect(screen.getByTestId('issue-action-error')).toHaveTextContent('undo failed')
     })
     expect(undoBar).toBeInTheDocument()
-    expect(mockedUndo).toHaveBeenCalledWith(7, 42)
+    expect(mockedUndo).toHaveBeenCalledWith(42)
   })
 
   it('explains a safe-default conflict even when the server sends no message', async () => {
