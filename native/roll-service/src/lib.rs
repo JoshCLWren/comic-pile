@@ -40,6 +40,7 @@ pub mod factory_github_runs;
 pub mod frontier_audit;
 pub mod global_cbl;
 pub mod http_cache;
+pub mod ingress;
 pub(crate) mod issue_cover;
 pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;
@@ -106,6 +107,8 @@ pub mod stop_reading_series;
 pub mod stop_reading_support;
 pub mod story_arc_groups;
 pub mod tags;
+/// Test scaffolding shared by unit and integration tests; nothing runs unless called.
+pub mod test_support;
 pub mod thread_eligibility;
 pub mod thread_issues;
 pub mod thread_lifecycle;
@@ -117,9 +120,6 @@ pub mod threads_maintenance;
 pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
-
-/// Test scaffolding shared by unit and integration tests; nothing runs unless called.
-pub mod test_support;
 use axum::{
     extract::{Request, State},
     http::StatusCode,
