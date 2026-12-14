@@ -9171,83 +9171,6 @@
         "title": "MigrateToIssuesSimpleRequest",
         "type": "object"
       },
-      "MinimalReleaseResponse": {
-        "description": "Minimal release data for reconciliation endpoints (no body).",
-        "properties": {
-          "category": {
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "merged_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "provenance_json": {},
-          "released_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "sort_order": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_merge_sha": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_pr_number": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "source_repository": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "visibility": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "source_repository",
-          "merged_at",
-          "released_at",
-          "category",
-          "title",
-          "summary",
-          "visibility",
-          "status",
-          "sort_order",
-          "provenance_json",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
       "NativeComicVineMappingHealth": {
         "description": "Compact confirmed ComicVine mapping health for one queue row.",
         "properties": {
@@ -14311,89 +14234,6 @@
         ],
         "type": "object"
       },
-      "ReleaseResponse": {
-        "description": "One complete release ledger record returned to trusted automation.",
-        "properties": {
-          "body": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "category": {
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "merged_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "provenance_json": {},
-          "released_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "sort_order": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_merge_sha": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_pr_number": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "source_repository": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "visibility": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "source_repository",
-          "merged_at",
-          "released_at",
-          "category",
-          "title",
-          "summary",
-          "visibility",
-          "status",
-          "sort_order",
-          "provenance_json",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
       "ReleaseSourceCreateRequest": {
         "properties": {
           "external_identity_id": {
@@ -14416,28 +14256,6 @@
         ],
         "type": "object"
       },
-      "ReleaseSourceResponse": {
-        "description": "Result of reconciling a GitHub source identity with the ledger.",
-        "properties": {
-          "exists": {
-            "type": "boolean"
-          },
-          "release": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MinimalReleaseResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "exists"
-        ],
-        "type": "object"
-      },
       "ReleaseSourceUpdateRequest": {
         "properties": {
           "enabled": {
@@ -14446,69 +14264,6 @@
         },
         "required": [
           "enabled"
-        ],
-        "type": "object"
-      },
-      "ReleaseUpsertRequest": {
-        "description": "Idempotent release publication payload from trusted automation.",
-        "properties": {
-          "body": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "category": {
-            "type": "string"
-          },
-          "merged_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "provenance_json": {},
-          "released_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "sort_order": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_merge_sha": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_pr_number": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "source_repository": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "visibility": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_repository",
-          "released_at",
-          "category",
-          "title",
-          "summary"
         ],
         "type": "object"
       },
@@ -20334,214 +20089,6 @@
         "tags": [
           "reading-order-groups"
         ]
-      }
-    },
-    "/api/v1/releases/": {
-      "put": {
-        "operationId": "releases_publish",
-        "parameters": [
-          {
-            "description": "Server-only release-writer credential",
-            "in": "header",
-            "name": "x-release-writer-token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReleaseUpsertRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid release writer credential"
-          },
-          "409": {
-            "description": "Source identities conflict"
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "503": {
-            "description": "Release writer authorization is not configured"
-          }
-        },
-        "summary": "Documentation-only operation for the mounted releases publish handler.",
-        "tags": [
-          "releases"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/releases/source": {
-      "get": {
-        "operationId": "releases_reconcile",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "source_repository",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "source_pr_number",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "source_merge_sha",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Server-only release-writer credential",
-            "in": "header",
-            "name": "x-release-writer-token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseSourceResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid release writer credential"
-          },
-          "409": {
-            "description": "Source identities identify different records"
-          },
-          "422": {
-            "description": "Missing source identity or invalid query"
-          },
-          "503": {
-            "description": "Release writer authorization is not configured"
-          }
-        },
-        "summary": "Documentation-only operation for the mounted releases source handler.",
-        "tags": [
-          "releases"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/releases/{release_id}": {
-      "get": {
-        "operationId": "releases_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "release_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicReleaseResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Release not found"
-          }
-        },
-        "summary": "Documentation-only operation for the mounted releases get handler.",
-        "tags": [
-          "releases"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/releases/{release_id}/retract": {
-      "post": {
-        "operationId": "releases_retract",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "release_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Server-only release-writer credential",
-            "in": "header",
-            "name": "x-release-writer-token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid release writer credential"
-          },
-          "404": {
-            "description": "Release not found"
-          },
-          "503": {
-            "description": "Release writer authorization is not configured"
-          }
-        },
-        "summary": "Documentation-only operation for the mounted releases retract handler.",
-        "tags": [
-          "releases"
-        ],
-        "x-comicpile-native-v2": true
       }
     },
     "/api/v1/threads/": {
@@ -28048,6 +27595,7 @@
     },
     "/api/v2/releases": {
       "get": {
+        "description": "Public list of published release notes, newest first. No reader credential is needed.",
         "operationId": "releases_list",
         "parameters": [
           {
@@ -28079,13 +27627,24 @@
                   "$ref": "#/components/schemas/ReleaseListResponse"
                 }
               }
-            }
+            },
+            "description": "Published releases"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid pagination"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted releases list handler.",
+        "summary": "`GET /api/v2/releases` — public, newest-first published release notes.",
         "tags": [
           "releases"
         ],
