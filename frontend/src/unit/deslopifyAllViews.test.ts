@@ -26,8 +26,6 @@ const SCAN_ROOTS = ['pages', 'components', 'contexts']
 
 /** Files being deslopified by sibling issue #6371 (open PR #6573). */
 const SIBLING_6371_FILES = new Set([
-  'pages/CrossoverDetailPage.tsx',
-  'pages/CrossoversPage.tsx',
   'pages/HistoryFilters.tsx',
   'pages/HistoryPage.tsx',
   'pages/ReaderStatsPage.tsx',
@@ -99,7 +97,6 @@ const RULES: ReadonlyArray<AuditRule> = [
     pattern: /font-mono/,
     allowlist: [
       { file: 'pages/CblBrowserPage.tsx', reason: 'issue-number column (numbers in a list)' },
-      { file: 'pages/CrossoverDetailPage.tsx', reason: 'step-number column (numbers in a list)' },
     ],
   },
   { label: 'pattern 10: placeholder image services', pattern: /placehold\.co|via\.placeholder/ },

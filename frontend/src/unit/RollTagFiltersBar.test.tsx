@@ -180,9 +180,7 @@ describe('RollTagFiltersBar (#6512)', () => {
         onThreadClick={() => {}}
         onUnsnooze={() => {}}
         onToggleSnoozed={() => {}}
-        onShuffle={() => {}}
         unsnoozeIsPending={false}
-        shuffleIsPending={false}
         tagFilters={<RollTagFiltersBar />}
         filteredOutAction={<RollTagFiltersClearButton />}
       />,

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { AxiosAdapter } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -78,7 +78,7 @@ function renderBuilder() {
   })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder planId={18} /></MemoryRouter>
+      <MemoryRouter><CustomCBLBuilder /></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -141,7 +141,7 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(within(dialog).getByText('Skip Ultimate Black Panther in Ultimate Universe?'))
@@ -175,12 +175,37 @@ describe('Reading List wait confirmation', () => {
     expect(confirmedWrite.entry_intents?.[ubpEntryIds(list)[0]!]).toEqual({ gate: 'none', skipped: true })
   })
 
+  it('routes a same-tick confirm through the shared save lock instead of racing a second write', async () => {
+    const changes = makeSeriesSkipChanges(list)
+    saveAnswers = [{ confirm: changes }, { saved: withSeriesSkipped(list) }]
+    renderBuilder()
+    await openEditorWithList(list)
+    skipWholeReportedSeries()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
+    const confirm = within(dialog).getByRole('button', { name: 'Confirm and save' })
+    // Two activations in one tick, before React can re-render the button as
+    // pending. The guard, not the rendered disabled state, must drop the second.
+    act(() => {
+      confirm.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      confirm.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Confirm waiting changes' })).not.toBeInTheDocument(),
+    )
+    // The initial save plus exactly one confirmed retry; a second confirmed PUT
+    // would mean the confirmation path bypassed the lock.
+    expect(saveBodies).toHaveLength(2)
+    expect(saveBodies[1]!.confirmed_predecessor_changes).toEqual(changes)
+  })
+
   it('leaves the draft and persisted list untouched when the confirmation is cancelled', async () => {
     saveAnswers = [{ confirm: makeSeriesSkipChanges(list) }]
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -196,7 +221,7 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     const unchanged = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(unchanged).not.toHaveTextContent('changes the wait mode')
     fireEvent.click(within(unchanged).getByRole('button', { name: 'Cancel' }))
@@ -205,7 +230,7 @@ describe('Reading List wait confirmation', () => {
     )
 
     fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(dialog).toHaveTextContent('This save also changes the wait mode.')
     await waitFor(() => expect(saveBodies).toHaveLength(2))
@@ -217,7 +242,7 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(within(dialog).getByText('Skip Ultimate Black Panther in Ultimate Universe?'))
@@ -241,7 +266,7 @@ describe('Reading List wait confirmation', () => {
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findByText('Custom CBL saved.')
 
     currentList = skipped
