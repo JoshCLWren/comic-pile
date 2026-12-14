@@ -1603,37 +1603,6 @@ pub async fn effective_for_thread(
     Ok(Json(resp))
 }
 
-/// GET /api/v2/tags/effective/plans/{plan_id}
-pub async fn effective_for_plan(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(plan_id): Path<i32>,
-) -> Result<Json<EffectiveTagsResponse>, ApiError> {
-    let conn = db::checkout(&state).await?;
-    let user_id = user.id();
-    let plan_row = conn
-        .query_opt(
-            "SELECT name FROM continuity_plans WHERE id=$1 AND user_id=$2",
-            &[&plan_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let plan_name: String = match plan_row {
-        Some(r) => r.get(0),
-        None => return Err(not_found(&format!("Reading Plan {plan_id} does not exist"))),
-    };
-
-    let targets = vec![("ContinuityPlan".to_string(), plan_id)];
-    let assignments = visible_assignments_conn(&conn, user_id, &targets).await?;
-
-    let mut rows: Vec<(Tag, String, i32, String)> = Vec::new();
-    for (tag, tt, tid) in assignments {
-        rows.push((tag, tt, tid, plan_name.clone()));
-    }
-    let resp = combine_assignments("ContinuityPlan", plan_id, rows);
-    Ok(Json(resp))
-}
-
 /// GET /api/v2/tags/effective/threads/{thread_id}/issues
 pub async fn thread_issues_effective(
     State(state): State<Arc<AppState>>,
@@ -1786,13 +1755,6 @@ pub fn create_tag_documentation() {}
     security(("HTTPBearer" = [])))]
 #[allow(dead_code)]
 pub fn effective_issue_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/tags/effective/plans/{plan_id}", tag = "tags",
-    params(("plan_id" = i32, Path, description = "Plan id")),
-    responses((status = 200, description = "ok", body = EffectiveTagsResponse)),
-    security(("HTTPBearer" = [])))]
-#[allow(dead_code)]
-pub fn effective_plan_documentation() {}
 
 #[utoipa::path(get, path = "/api/v2/tags/effective/threads/{thread_id}", tag = "tags",
     params(("thread_id" = i32, Path, description = "Thread id")),

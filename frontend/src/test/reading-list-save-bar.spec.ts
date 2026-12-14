@@ -1,0 +1,188 @@
+/**
+ * Reading List save bar browser contract (#6923).
+ *
+ * The bar is viewport-persistent by CSS, which jsdom cannot prove: this spec
+ * scrolls the real app scroller and asserts the bar's box stays inside the
+ * viewport while its Save/Discard actions stay operable across a list re-render
+ * and a page change. The API is fully mocked so the spec owns every response.
+ */
+import { expect, test, type Page } from '@playwright/test'
+
+const LIST_ID = 9
+const PAGE_SIZE = 30
+const ENTRY_COUNT = 35
+
+interface Entry {
+  id: number
+  position: number
+  issue_id: number
+  thread_id: number
+  series_name: string
+  issue_number: string
+  status: string
+  is_checkpoint: boolean
+  gate: string
+  skipped: boolean
+}
+
+function makeList() {
+  const entries: Entry[] = Array.from({ length: ENTRY_COUNT }, (_, index) => ({
+    id: 9000 + index,
+    position: index,
+    issue_id: 40000 + index,
+    thread_id: 500 + index,
+    series_name: `Series ${String(index + 1).padStart(2, '0')}`,
+    issue_number: '1',
+    status: 'unread',
+    is_checkpoint: false,
+    gate: 'none',
+    skipped: false,
+  }))
+  return {
+    id: LIST_ID,
+    user_id: 1,
+    name: 'Viewport List',
+    description: 'Thirty-five entries so the editor paginates',
+    mode: 'loose',
+    issue_count: entries.length,
+    created_at: '2026-09-14T03:00:00Z',
+    updated_at: '2026-09-14T03:00:00Z',
+    entries,
+  }
+}
+
+function summary(list: ReturnType<typeof makeList>) {
+  return {
+    id: list.id,
+    name: list.name,
+    description: list.description,
+    mode: list.mode,
+    issue_count: list.issue_count,
+    updated_at: list.updated_at,
+  }
+}
+
+function reader(list: ReturnType<typeof makeList>) {
+  return {
+    entries: list.entries.map((entry) => ({
+      ...entry,
+      availability: entry.skipped ? 'excluded' : 'available',
+      explanation: null,
+    })),
+  }
+}
+
+async function installMockApi(page: Page) {
+  const list = makeList()
+  const writes: Array<{ path: string; body: unknown }> = []
+  let failNextSave = false
+  const unmatched: string[] = []
+
+  await page.addInitScript(() => {
+    localStorage.setItem('auth_token', 'mock-access-token')
+    // The api client reads this global token slot, which the test sets directly.
+    Object.assign(window, { __COMIC_PILE_ACCESS_TOKEN: 'mock-access-token' })
+  })
+
+  await page.route('**/api/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    const method = request.method()
+    const key = `${method} ${path}`
+    if (method === 'PUT' && path === `/api/v2/reading-lists/${LIST_ID}`) {
+      const body: { name?: string } = request.postDataJSON()
+      writes.push({ path, body })
+      if (failNextSave) {
+        failNextSave = false
+        await route.fulfill({ status: 500, json: { detail: 'Save exploded' } })
+        return
+      }
+      const name = body.name ?? list.name
+      await route.fulfill({ json: { ...list, name, updated_at: '2026-09-14T05:00:00Z' } })
+      return
+    }
+    const answers = new Map<string, object>([
+      ['GET /api/v2/auth/me', { id: 1, username: 'reader', email: 'reader@example.test', is_admin: false }],
+      ['GET /api/v2/auth/csrf', { csrf_token: 'mock-csrf' }],
+      ['GET /api/v2/reading-lists', [summary(list)]],
+      [`GET /api/v2/reading-lists/${LIST_ID}`, list],
+      [`GET /api/v2/reading-lists/${LIST_ID}/reader`, reader(list)],
+      ['POST /api/v2/issues/cards', { items: [] }],
+      ['POST /api/v2/queue-exclusions/status:check', { excluded_thread_ids: [], active_thread_ids: [] }],
+    ])
+    const answer = answers.get(key)
+    if (answer !== undefined) {
+      await route.fulfill({ json: answer })
+      return
+    }
+    if (path.endsWith('/replacement-snapshots/latest')) {
+      await route.fulfill({ status: 404, json: { detail: 'No reversible replacement' } })
+      return
+    }
+    unmatched.push(key)
+    await route.fulfill({ json: {} })
+  })
+
+  return {
+    list,
+    writes,
+    unmatched,
+    failNextSave: () => { failNextSave = true },
+  }
+}
+
+test.describe('Reading List viewport save bar', () => {
+  test('stays in the viewport and operable while scrolling, re-rendering and changing pages', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 640 })
+    const api = await installMockApi(page)
+    await page.goto(`/reading-lists/${LIST_ID}`)
+
+    const bar = page.getByTestId('reading-list-save-bar')
+    await expect(bar).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save custom CBL' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
+    await expect(bar.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+
+    // Scroll the real app scroller to the bottom of a long editor.
+    await page.evaluate(() => {
+      const root = document.getElementById('root')
+      if (!root) throw new Error('app scroller missing')
+      root.scrollTop = root.scrollHeight
+    })
+    const viewport = page.viewportSize()!
+    const box = await bar.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.y).toBeGreaterThanOrEqual(0)
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height)
+
+    // A page change re-renders the entry list without unmounting the bar.
+    await page.getByRole('button', { name: 'Next 30' }).last().click()
+    await expect(page.getByText('Series 31 #1')).toBeVisible()
+    await expect(bar).toBeVisible()
+    const afterPageBox = await bar.boundingBox()
+    expect(afterPageBox!.y).toBeGreaterThanOrEqual(0)
+    expect(afterPageBox!.y + afterPageBox!.height).toBeLessThanOrEqual(viewport.height)
+
+    // Save from the bar, still without scrolling back.
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Renamed from the bar')
+    await bar.getByRole('button', { name: 'Save changes' }).click()
+    await expect(bar.getByText('Changes saved')).toBeVisible()
+    expect(api.writes).toHaveLength(1)
+
+    // Failure is announced from the bar and the draft stays editable.
+    api.failNextSave()
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Renamed again')
+    await bar.getByRole('button', { name: 'Save changes' }).click()
+    await expect(bar.getByText('Save failed')).toBeVisible()
+    await expect(bar.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeEnabled()
+
+    // Discard returns to the saved draft from the bar.
+    await bar.getByRole('button', { name: 'Discard changes' }).click()
+    await expect(bar.getByText('No unsaved changes')).toBeVisible()
+
+    // Every request this surface made was answered by the mock above.
+    expect(api.unmatched).toEqual([])
+  })
+})
