@@ -40,7 +40,6 @@ use utoipa::OpenApi;
         // handler below (#6756); the retained v1 aliases stay in the same-path
         // contract only.
         crate::issue_identity::cbl_adoption_commit_documentation,
-        crate::activity::list_activity_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
@@ -94,18 +93,7 @@ use utoipa::OpenApi;
         crate::comicvine_v2::refresh_metadata_documentation,
         crate::comicvine_v2::get_issue_identity_documentation,
         crate::comicvine_v2::list_corrections_documentation,
-        crate::creators_v2::list_documentation,
         crate::creators_v2::showcase::showcase_documentation,
-        crate::creators_v2::summaries_documentation,
-        crate::creators_v2::compare_documentation,
-        crate::creators_v2::discoveries_documentation,
-        crate::creators_v2::team_chemistry_documentation,
-        crate::creators_v2::detail_documentation,
-        crate::creators_v2::series_issues_documentation,
-        crate::creators_v2::metric_documentation,
-        crate::creators_v2::rating_distribution_documentation,
-        crate::creators_v2::role_documentation,
-        crate::creators_v2::series_documentation,
         // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
@@ -319,6 +307,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
         .merge_from(crate::library_search::contract_routes().into_openapi())
+        .merge_from(crate::creators_v2::contract_routes().into_openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         .merge_from(crate::custom_cbl::contract_routes().into_openapi())
         .merge_from(crate::cbl_candidates_v2::CblCandidatesApi::openapi())
@@ -344,9 +333,12 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #6288: shared global CBL definition discovery, adoption, and edits.
         .merge_from(crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi())
         // Handler-derived contracts merge last; their surfaces are disjoint from
-        // the per-domain documents above.
+        // the per-domain documents above. #6764: activity is disjoint from the
+        // other surfaces; registering it here keeps parallel domain additions
+        // from colliding in this chain.
         .merge_from(crate::preferences::contract_routes().into_openapi())
         .merge_from(crate::reading_mode::contract_routes().into_openapi())
+        .merge_from(crate::activity::contract_routes().into_openapi())
 }
 
 #[cfg(test)]
