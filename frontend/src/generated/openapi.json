@@ -369,7 +369,15 @@
         "required": [
           "event_id",
           "type",
-          "timestamp"
+          "timestamp",
+          "die_before",
+          "die_after",
+          "rating",
+          "issue_id",
+          "thread_id",
+          "thread_title",
+          "issue_number",
+          "session_id"
         ],
         "type": "object"
       },
@@ -409,7 +417,9 @@
         "required": [
           "activities",
           "events",
-          "items"
+          "items",
+          "next_page_token",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -21011,10 +21021,11 @@
     },
     "/api/v2/activity": {
       "get": {
-        "operationId": "list_activity_documentation",
+        "description": "Bounded, owner-scoped logical actions in causal order with stable cursor\npagination.",
+        "operationId": "list_activity",
         "parameters": [
           {
-            "description": "Maximum number of activity rows",
+            "description": "Maximum number of activity rows (1 to 100, default 50)",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -21024,7 +21035,7 @@
             }
           },
           {
-            "description": "Opaque continuation cursor",
+            "description": "Opaque continuation cursor from the previous page",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -21099,10 +21110,27 @@
             "description": "Owner-scoped activity history"
           },
           "400": {
-            "description": "Malformed page token or invalid activity filter"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Malformed page token, invalid activity filter or unknown time zone. A query string that does not deserialize is rejected as plain text."
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -21110,6 +21138,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the authenticated reader's activity stream.",
         "tags": [
           "activity"
         ],
