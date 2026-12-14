@@ -1738,6 +1738,61 @@ async fn adoption_after_list_deletion_creates_a_new_canonical_list() {
     assert_ne!(first_list_id, second_list_id);
 }
 
+/// An old source may still have a Plan and `reading_plan_sources` history but
+/// no canonical source link. A new Add must create canonical identity and
+/// leave every legacy row exactly as it was instead of reviving that Plan.
+#[tokio::test]
+async fn adoption_with_legacy_plan_but_no_source_link_does_not_touch_plan() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+    {
+        let conn = state.pool.get().await.unwrap();
+        conn.batch_execute(&format!(
+            r#"
+            INSERT INTO threads
+              (id, user_id, title, issues_remaining, queue_position, status,
+               total_issues, reading_progress, created_at)
+            VALUES (9600, {user_id}, 'Legacy thread', 1, 90, 'active', 1,
+                    'not_started', NOW());
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            VALUES (9601, 9600, '1', 'unread', NOW(), 0);
+            INSERT INTO continuity_plans
+              (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+            VALUES
+              (960, {user_id}, 'Mister Miracle 1989', 'informational', '[]'::json,
+               '[{{"id":"curated-original","node_type":"issue","ref_id":9601,"lane_id":"default","position":0,"label":"Curated original","source_cbl_placements":[{{"source_path":"{MIRROR_SOURCE_PATH}","position":0}}]}}]'::json,
+               NOW(), NOW());
+            INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
+            VALUES (960, 'custom-cbl:999999', NOW());
+            INSERT INTO reading_plan_issues
+              (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
+            VALUES (960, 'old-occurrence', 9601, 'default', 0, 'Old membership');
+            "#
+        ))
+        .await
+        .unwrap();
+    }
+    let before = legacy_plan_snapshot(&state).await;
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        adoption_body(&[0], &[1], "rev-1", "h-mm"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{status} {body}");
+    assert!(body["custom_cbl_list_id"].as_i64().unwrap() > 0, "{body}");
+    assert_eq!(
+        legacy_plan_snapshot(&state).await,
+        before,
+        "legacy Plan rows, nodes, membership and source bridges must stay untouched: {body}"
+    );
+}
+
 #[tokio::test]
 async fn adoption_commit_inactive_list_returns_422() {
     let (state, token, csrf, _guard) = setup().await;

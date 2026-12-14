@@ -733,7 +733,7 @@ async fn fetch_volume_issues(
     Ok(rows)
 }
 
-async fn extend_adopted_issues_to_following_plans(
+async fn extend_adopted_issues_to_subscribed_lists(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     thread_id: i32,
@@ -1320,7 +1320,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 if !adopted_for_extension.is_empty() {
                     // Extend every enabled sibling source in one bounded, set-based
                     // pass so roster size does not multiply source/list/graph queries.
-                    extend_adopted_issues_to_following_plans(
+                    extend_adopted_issues_to_subscribed_lists(
                         &tx,
                         user_id,
                         source.thread_id,
