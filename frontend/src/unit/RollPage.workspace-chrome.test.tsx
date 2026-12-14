@@ -12,7 +12,7 @@
  * unmount the die ladder or the manual-pick entry, which is what lets the die
  * view and its coverage stay intact.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -55,6 +55,14 @@ function renderHeader(overrides: Partial<React.ComponentProps<typeof RollHeader>
       <RollHeader {...headerProps(overrides)} />
     </MemoryRouter>,
   )
+}
+
+// #6937: the die ladder is one current-size menu trigger; choices are
+// menuitemradio entries whose checked state mirrors the old pressed segment.
+async function openDieMenu() {
+  const user = userEvent.setup()
+  await user.click(screen.getByTestId('roll-die-size-trigger'))
+  return screen.findByRole('menu', { name: /^current die d\d+$/i })
 }
 
 describe('Roll rating header chrome (#2712)', () => {
