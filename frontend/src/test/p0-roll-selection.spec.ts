@@ -25,6 +25,7 @@ import {
   waitForRollPageReady,
 } from './helpers'
 import { openRollCandidates } from './rollCandidates'
+import { chooseRollMoreAction } from './rollMoreActions'
 
 test.describe('ROLL-001: Roll selection', () => {
   test('die is visible and clickable on the home page', async ({
@@ -102,10 +103,12 @@ test.describe('ROLL-001: Roll selection', () => {
     const dieSelector = page.locator('#die-selector')
     await expect(dieSelector).toBeVisible()
 
-    const d20Button = page.getByRole('button', { name: 'd20', exact: true })
-    if (await d20Button.isVisible()) {
-      await d20Button.click()
-      await expect(page.locator('#header-die-label')).toHaveText('d20')
+    const dieTrigger = page.getByTestId('roll-die-size-trigger')
+    if (await dieTrigger.isVisible()) {
+      await dieTrigger.click()
+      await page.getByRole('menuitemradio', { name: 'd20', exact: true }).click()
+      await expect(dieTrigger).toHaveAttribute('aria-label', 'Current die d20')
+      await expect(dieTrigger).toContainText('d20')
     }
   })
 
@@ -215,12 +218,9 @@ test.describe('ROLL-001: Roll selection', () => {
       sessionPost: ledger.count('POST', '/api/v2/readingSessions'),
     }
 
-    // The pool header's whole-queue shuffle trigger, addressed by its unique
-    // description reference so the confirm button inside the dialog (same
-    // case-insensitive label) can never be picked up as the trigger.
-    await page
-      .locator('button[aria-describedby="shuffle-queue-description"]')
-      .click()
+    // The whole-queue shuffle trigger is a More Roll actions menu item
+    // (#6939), so it can never be confused with the dialog's confirm button.
+    await chooseRollMoreAction(page, 'Shuffle queue')
     const confirmDialog = page.getByTestId('shuffle-queue-dialog')
     await expect(confirmDialog).toBeVisible()
 

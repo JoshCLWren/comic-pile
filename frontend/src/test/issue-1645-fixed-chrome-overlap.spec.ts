@@ -3,7 +3,7 @@
  * supported desktop widths.
  *
  * Checks bounding-box intersection of navigation/header elements vs main
- * content on Roll, Queue, History, Crossovers, and Planner pages at
+ * content on Roll, Queue, History and Reading List pages at
  * 900x900, 1280x800, and 1920x1080 viewports (large-desktop regression
  * from 2026-08-23 dogfood: elementFromPoint at bottom must not resolve
  * to fixed nav).
@@ -21,8 +21,7 @@ const ROUTES = [
   { path: '/', label: 'Roll' },
   { path: '/queue', label: 'Queue' },
   { path: '/history', label: 'History' },
-  { path: '/continuity-plans/events', label: 'Crossover events' },
-  { path: '/continuity-plans', label: 'Reading plans' },
+  { path: '/reading-lists', label: 'Reading lists' },
 ] as const
 
 /**
@@ -214,12 +213,12 @@ test.describe('Fixed chrome overlap (#1645)', () => {
 
     const header = page.locator('[data-authenticated-shell] > main header')
     await expect(header).toBeVisible()
-    // The retired "Ladder" tooltip is now the "Die" glossary link beside the
-    // die-size group; both are live header chrome at tablet width.
-    const ladder = header.getByRole('link', { name: 'Die' })
-    const pickManually = header.getByRole('button', { name: 'Pick manually' })
-    await expect(ladder).toBeVisible()
-    await expect(header.getByRole('group', { name: 'Die sizes' })).toBeVisible()
+    // #6937: one compact die-size trigger is the live header chrome at
+    // tablet width — no seven-button group and no standalone die label.
+    const dieTrigger = header.getByTestId('roll-die-size-trigger')
+    const pickManually = header.getByTestId('roll-header-overflow')
+    await expect(dieTrigger).toBeVisible()
+    await expect(header.getByRole('group', { name: 'Die sizes' })).toHaveCount(0)
     await expect(pickManually).toBeVisible()
     await expect(header.locator('#die-selector')).toBeVisible()
 
@@ -235,11 +234,8 @@ test.describe('Fixed chrome overlap (#1645)', () => {
         const box = element.getBoundingClientRect()
         return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }
       }
-      const ladderElement = headerElement.querySelector<HTMLElement>(
-        'a[href="/glossary#die-size"]',
-      )
       const pickElement = headerElement.querySelector<HTMLElement>(
-        '[data-roll-primary-action="pick-manually"]',
+        '[data-testid="roll-header-overflow"]',
       )
       const dieSelector = headerElement.querySelector<HTMLElement>('#die-selector')
       const dieButtons = dieSelector
@@ -250,13 +246,12 @@ test.describe('Fixed chrome overlap (#1645)', () => {
             })
             .map(rect)
         : []
-      if (!ladderElement || !pickElement || dieButtons.length === 0) {
+      if (!pickElement || dieButtons.length === 0) {
         return null
       }
       return {
         main: rect(mainElement),
         header: rect(headerElement),
-        ladder: rect(ladderElement),
         pickManually: rect(pickElement),
         dieButtons,
         documentScrollWidth: document.documentElement.scrollWidth,
@@ -266,11 +261,10 @@ test.describe('Fixed chrome overlap (#1645)', () => {
     expect(geometry).not.toBeNull()
     expect(geometry!.documentScrollWidth).toBeLessThanOrEqual(820)
     const actions = [
-      geometry!.ladder,
       geometry!.pickManually,
       ...geometry!.dieButtons,
     ]
-    expect(actions.length).toBeGreaterThanOrEqual(8)
+    expect(actions.length).toBeGreaterThanOrEqual(2)
     for (const action of actions) {
       expect(action.left).toBeGreaterThanOrEqual(geometry!.main.left)
       expect(action.right).toBeLessThanOrEqual(geometry!.main.right)
@@ -315,17 +309,17 @@ test.describe('Fixed chrome overlap (#1645)', () => {
     ).toBe(false)
   })
 
-  test('Planner sticky save bar does not overlap bottom content at 900px', async ({
+  test('Reading List sticky save bar does not overlap bottom content at 900px', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
     await page.setViewportSize({ width: 900, height: 900 })
-    await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
+    await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
 
     const main = page.locator('[data-authenticated-shell] > main')
     await expect(main).toBeVisible()
 
-    // Navigate into a plan if possible, otherwise check the index page
+    // Check the Reading Lists editor, which replaced the retired Planner (#3678)
     const overlap = await page.evaluate(() => {
       const mainEl = document.querySelector<HTMLElement>(
         '[data-authenticated-shell] > main',
@@ -357,7 +351,7 @@ test.describe('Fixed chrome overlap (#1645)', () => {
 
     expect(
       overlap.hasOverlap,
-      `Planner: ${overlap.detail ?? 'no overlap'}`,
+      `Reading List: ${overlap.detail ?? 'no overlap'}`,
     ).toBe(false)
   })
 

@@ -10,6 +10,7 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, getAuthToken } from './helpers'
+import { chooseRollMoreAction } from './rollMoreActions'
 
 const STATS_PATH = '/api/v2/readerStats'
 
@@ -27,7 +28,7 @@ test.describe('Reader Stats (#5694)', () => {
     })
     await gotoRollPage(page)
 
-    await page.getByRole('button', { name: 'Pick manually', exact: true }).click()
+    await chooseRollMoreAction(page, 'Pick manually')
     const picker = page.getByRole('dialog', { name: 'Pick manually' })
     await picker.getByRole('combobox', { name: 'Series' }).fill(title)
     await picker.getByRole('option', { name: new RegExp(title) }).click()

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { writeRollSnoozes } from '../services/api-roll'
+import { pickRollMoreAction } from './rollMoreActionsTestUtils'
 
 // SAFETY: Hoisted bootstrap modal state holds nullable manualDie; null represents automatic die mode in the fixture.
 const state = vi.hoisted(() => ({ setDiePending: false, manualDie: null as number | null }))
@@ -116,7 +117,7 @@ describe('RollPage modal coverage', () => {
     // The renderer canvas is aria-hidden; the mocked settle callback is a
     // decorative test hook inside it, so address it by text, not by role.
     fireEvent.click(screen.getAllByText('complete dice')[0]!)
-    await user.click(screen.getByRole('button', { name: 'Pick manually' }))
+    await pickRollMoreAction(user, 'Pick manually')
 
     await waitFor(() => expect(spies.list).toHaveBeenCalled())
     const picker = screen.getByRole('combobox')
@@ -145,16 +146,16 @@ describe('RollPage modal coverage', () => {
       </ToastProvider>
     )
 
-    await user.click(screen.getByRole('button', { name: 'Pick manually' }))
+    await pickRollMoreAction(user, 'Pick manually')
     expect(screen.getByRole('button', { name: 'Open issue card' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'close modal' }))
     expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument()
 
+    // Die size is picked from the compact menu (#6937), not a dialog.
     await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
-    expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
-    const d8Buttons = screen.getAllByRole('button', { name: 'd8' })
-    await user.click(d8Buttons[d8Buttons.length - 1]!)
+    expect(screen.queryByRole('heading', { name: 'Select Die' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('menuitemradio', { name: 'd8' }))
     await waitFor(() => expect(spies.setDie).toHaveBeenCalledWith(8))
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Select Die' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   })
 })

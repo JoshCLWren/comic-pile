@@ -179,7 +179,7 @@ it('renders tooltip for offset indicator when snoozed threads exist', async () =
     expect(offsetActiveText).toHaveClass('border-[var(--theme-border)]')
   })
 
-it('renders tooltip for die indicator', async () => {
+it('renders die help as the compact size trigger description', async () => {
   render(
     <ToastProvider>
       <BugReportRestoreProvider>
@@ -188,14 +188,17 @@ it('renders tooltip for die indicator', async () => {
     </ToastProvider>
   )
 
- // The tiny header miniature die is retired (#6045); the compact die readout
- // keeps the same glossary tooltip affordance.
- const dieText = screen.getAllByText(/^d6$/).find((node) => node.classList.contains('cursor-help'))
- expect(dieText).toBeDefined()
- expect(dieText).toHaveClass('cursor-help')
- expect(dieText).toHaveClass('border-b')
- expect(dieText).toHaveClass('border-dashed')
- expect(dieText).toHaveClass('border-[var(--theme-border)]')
+ // The desktop ladder and its standalone die gloss are retired (#6937); the
+ // compact size trigger carries the same die explanation as its accessible
+ // description rather than as a visible cursor-help span.
+ const trigger = screen.getByTestId('roll-die-size-trigger')
+ expect(trigger).toHaveAccessibleName('Current die d6')
+ const describedBy = trigger.getAttribute('aria-describedby')
+ expect(describedBy).toBeTruthy()
+ const dieHelp = document.getElementById(describedBy!)
+ expect(dieHelp).toHaveTextContent('The die picks randomly from the series in play.')
+ expect(dieHelp).toHaveTextContent('d2→d4→d6→d8→d10→d12→d20')
+ expect(dieHelp).toHaveClass('sr-only')
 })
 
 it('does not render snoozed indicators when no snoozed threads', async () => {

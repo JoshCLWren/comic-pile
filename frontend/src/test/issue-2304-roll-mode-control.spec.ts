@@ -5,12 +5,12 @@
  * Regression context: on iPhone Safari the header row showed `d4 AUTO`
  * (accent text on a dark outlined control) next to a large solid-orange
  * `PICK MANUALLY` button whose fill read as the selected state even though
- * automatic mode was active. The fix introduces one convention:
- *   - the active roll-mode control gets the solid `--theme-primary-action`
- *     fill;
- *   - inactive/status mode controls stay neutral dark outlines with muted
- *     text;
- *   - `Pick manually` is an outlined action (never a solid selected state).
+ * automatic mode was active. The convention is:
+ *   - no header control borrows the solid `--theme-primary-action` fill to
+ *     show state (#6937 retired the old solid phone die button);
+ *   - the die-size trigger and More Roll actions stay neutral outlined
+ *     actions with muted text;
+ *   - `Pick manually` lives in More Roll actions (#6939), never a solid selected state.
  *
  * These browser checks assert the *rendered* fill, not class names, and only
  * consider visible controls at a phone viewport so a future class reshuffle
@@ -19,6 +19,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread } from './helpers'
+import { chooseRollMoreAction, rollMoreActionsTrigger } from './rollMoreActions'
 
 const PHONE_VIEWPORT = { width: 390, height: 844 }
 
@@ -26,8 +27,8 @@ async function headerControlSnapshot(page: Page): Promise<{
   primaryActionRgb: string
   solidCount: number
   solidLabel: string | null
-  pickManually: { backgroundColor: string; hasDialog: boolean }
-  dieControl: { label: string; hasDialog: boolean; backgroundColor: string }
+  moreActions: { backgroundColor: string; hasMenu: boolean }
+  dieControl: { label: string; hasMenu: boolean; backgroundColor: string }
 }> {
   return page.evaluate(() => {
     const probe = document.createElement('div')
@@ -47,7 +48,7 @@ async function headerControlSnapshot(page: Page): Promise<{
     )
 
     // SAFETY: the selector matches only the control the component rendered
-    const pickManually = document.querySelector('[data-roll-primary-action="pick-manually"]') as HTMLButtonElement | null
+    const moreActions = document.querySelector('[data-testid="roll-header-overflow"]') as HTMLButtonElement | null
     // SAFETY: the role=tab selector matches only the tab buttons this component renders
     const dieControl = Array.from(document.querySelectorAll('header button')).find(
       (button) => button.getAttribute('aria-label')?.startsWith('Current die d') ?? false,
@@ -57,13 +58,13 @@ async function headerControlSnapshot(page: Page): Promise<{
       primaryActionRgb,
       solidCount: solidButtons.length,
       solidLabel: solidButtons[0]?.textContent?.trim() ?? null,
-      pickManually: {
-        backgroundColor: pickManually ? getComputedStyle(pickManually).backgroundColor : '',
-        hasDialog: pickManually?.getAttribute('aria-haspopup') === 'dialog',
+      moreActions: {
+        backgroundColor: moreActions ? getComputedStyle(moreActions).backgroundColor : '',
+        hasMenu: moreActions?.getAttribute('aria-haspopup') === 'menu',
       },
       dieControl: {
         label: dieControl?.getAttribute('aria-label') ?? '',
-        hasDialog: dieControl?.getAttribute('aria-haspopup') === 'dialog',
+        hasMenu: dieControl?.getAttribute('aria-haspopup') === 'menu',
         backgroundColor: dieControl ? getComputedStyle(dieControl).backgroundColor : '',
       },
     }
@@ -71,7 +72,7 @@ async function headerControlSnapshot(page: Page): Promise<{
 }
 
 test.describe('Roll-mode control state grammar at phone width (#2304)', () => {
-  test('exactly the active die control is solid-filled; Pick manually stays an outlined action', async ({
+  test('no header control is solid-filled for die state; More Roll actions stays a quiet trigger', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -84,19 +85,20 @@ test.describe('Roll-mode control state grammar at phone width (#2304)', () => {
     const snapshot = await headerControlSnapshot(page)
 
     expect(snapshot.primaryActionRgb).not.toBe('')
-    // Exactly one visible header control uses the solid active fill.
-    expect(snapshot.solidCount, `expected one solid active control, got ${snapshot.solidCount}`).toBe(1)
-    // ... and it is the die control, not the manual-pick action.
-    expect(snapshot.dieControl.backgroundColor).toBe(snapshot.primaryActionRgb)
-    expect(snapshot.pickManually.backgroundColor).not.toBe(snapshot.primaryActionRgb)
+    // #6937: showing the current die is not a selected mode, so no visible
+    // header control carries the solid active fill for it.
+    expect(snapshot.solidCount, `expected no solid active control, got ${snapshot.solidCount}`).toBe(0)
+    expect(snapshot.dieControl.backgroundColor).not.toBe(snapshot.primaryActionRgb)
+    expect(snapshot.moreActions.backgroundColor).not.toBe(snapshot.primaryActionRgb)
 
-    // The solid die control is a dialog trigger named for the current die;
-    // there is no automatic/manual mode any more (#4353).
-    expect(snapshot.dieControl.hasDialog).toBe(true)
+    // The die control is one compact menu trigger named for the current
+    // die; there is no automatic/manual mode any more (#4353), and size
+    // selection no longer opens the Reset Dice dialog (#6937).
+    expect(snapshot.dieControl.hasMenu).toBe(true)
     expect(snapshot.dieControl.label).toMatch(/^Current die d\d+$/)
   })
 
-  test('Pick Manually opens the override dialog instead of being a selected mode', async ({
+  test('Pick manually opens the override dialog from More Roll actions instead of being a selected mode', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -104,12 +106,12 @@ test.describe('Roll-mode control state grammar at phone width (#2304)', () => {
 
     await page.setViewportSize(PHONE_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('[data-roll-primary-action="pick-manually"]')).toBeVisible()
+    await expect(rollMoreActionsTrigger(page)).toBeVisible()
 
     const snapshot = await headerControlSnapshot(page)
-    expect(snapshot.pickManually.hasDialog).toBe(true)
+    expect(snapshot.moreActions.hasMenu).toBe(true)
 
-    await page.locator('[data-roll-primary-action="pick-manually"]').click()
+    await chooseRollMoreAction(page, 'Pick manually')
     await expect(page.getByRole('dialog', { name: 'Pick manually' })).toBeVisible()
   })
 })

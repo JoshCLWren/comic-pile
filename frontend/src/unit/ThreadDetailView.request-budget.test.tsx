@@ -2,16 +2,14 @@
  * Request-budget regression for the Thread detail route (#4501).
  *
  * The page owns canonical reading boundaries, the thread detail, connected
- * threads, effective tags, and crossover groups. The crossover batch used to
- * wait for the thread-detail response even though the route already declares
- * the id; it now reads in parallel. The closed tag editor must not add the
- * usable-tag catalog request.
+ * threads and effective tags. The retired crossover membership request must
+ * never run. The closed tag editor must not add the usable-tag catalog request.
  *
  * The owner-scoped graph health read is shared with the other reading surfaces.
  * Two deployment shapes are asserted because the legacy blocking fallback only
  * runs when the canonical evaluator reports `unavailable`:
- * - canonical available: 7 reads before, 6 after (catalog removed)
- * - evaluator unavailable: 8 reads before, 7 after (catalog removed)
+ * - canonical available: five reads
+ * - evaluator unavailable: six reads
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
@@ -62,11 +60,6 @@ const THREADS = {
   },
 }
 
-const CROSSOVERS = {
-  42: [{ id: 420, name: 'Group 42' }],
-  43: [{ id: 430, name: 'Group 43' }],
-}
-
 type BoundaryState = 'available' | 'unavailable'
 
 type BlockingSummary = {
@@ -105,9 +98,7 @@ function makeHandler(state: BoundaryState): Responder {
       return { thread_id: id, connected_threads: [] }
     }
     if (call.url === '/v2/reading-order-groups:resolveMemberships') {
-      const groups: Record<string, { id: number; name: string }[]> = {}
-      for (const id of requestedThreadIds(call)) groups[id] = id === 42 ? CROSSOVERS[42] : id === 43 ? CROSSOVERS[43] : []
-      return groups
+      throw new Error('Retired crossover membership request')
     }
     if (call.url === '/v2/tags/effective/threads/42') {
       return { target_type: 'Thread', target_id: 42, direct_tags: [], effective_tags: [] }
@@ -183,7 +174,6 @@ describe('Thread detail request budget', () => {
 
     const { unmount } = render(renderThread())
 
-    await waitFor(() => expect(groupsCalls(calls)).toHaveLength(1))
     await waitFor(() =>
       expect(calls.some((call) => call.url === '/v2/threads:explainEligibility')).toBe(true),
     )
@@ -195,7 +185,6 @@ describe('Thread detail request budget', () => {
       'GET /v2/threads/42/connections': 1,
       'GET /v2/reading-graph': 1,
       'GET /v2/tags/effective/threads/42': 1,
-      'POST /v2/reading-order-groups:resolveMemberships': 1,
       'POST /v2/threads:explainEligibility': 1,
     })
     expect(calls.some((call) => call.url === '/v2/tags')).toBe(false)
@@ -208,13 +197,13 @@ describe('Thread detail request budget', () => {
     expect(calls).toHaveLength(callCount)
   })
 
-  it('canonical available: six reads, no legacy blocking probe', async () => {
+  it('canonical available: five reads, no legacy blocking probe', async () => {
     const { calls, client } = createRequestRecorder(makeHandler('available'))
     setDefaultHttpClient(client)
 
     render(renderThread())
 
-    await waitFor(() => expect(groupsCalls(calls)).toHaveLength(1))
+    await waitFor(() => expect(calls.some((call) => call.url === '/v2/threads/42/connections')).toBe(true))
     await new Promise((resolve) => setTimeout(resolve, 100))
 
     expect(requestCounts(calls)).toEqual({
@@ -223,7 +212,6 @@ describe('Thread detail request budget', () => {
       'GET /v2/threads/42/connections': 1,
       'GET /v2/reading-graph': 1,
       'GET /v2/tags/effective/threads/42': 1,
-      'POST /v2/reading-order-groups:resolveMemberships': 1,
     })
     expect(calls.some((call) => call.url === '/v2/tags')).toBe(false)
   })
@@ -281,7 +269,7 @@ describe('Thread detail request budget', () => {
     expect(issueReads()).toEqual(expectedIssueReads)
   })
 
-  it('reads crossover groups in parallel with the thread detail', async () => {
+  it('reads canonical boundaries in parallel without legacy groups', async () => {
     const threadResponse = deferred<typeof THREADS[42]>()
     const handler = makeHandler('available')
     const { calls, client } = createRequestRecorder((call) => {
@@ -292,35 +280,32 @@ describe('Thread detail request budget', () => {
 
     render(renderThread())
 
-    // The route id is authoritative: the batch must start while the thread
-    // detail is still unresolved.
-    await waitFor(() => expect(groupsCalls(calls)).toHaveLength(1))
+    await waitFor(() => expect(calls.some((call) => call.url === '/v2/reading-boundaries')).toBe(true))
     expect(calls.some((call) => call.url === '/v2/threads/42')).toBe(true)
+    expect(groupsCalls(calls)).toHaveLength(0)
 
     threadResponse.resolve(THREADS[42])
     await waitFor(() =>
       expect(calls.some((call) => call.url === '/v2/threads/42/connections')).toBe(true),
     )
-    expect(groupsCalls(calls)).toHaveLength(1)
+    expect(groupsCalls(calls)).toHaveLength(0)
   })
 
-  it('route change 42 to 43 batches only the new id and renders only its groups', async () => {
+  it('route changes preserve thread identity without requesting legacy groups', async () => {
     const { calls, client } = createRequestRecorder(makeHandler('available'))
     setDefaultHttpClient(client)
 
     render(renderThreadWithNavigation())
 
-    await waitFor(() => expect(screen.getByText('Group 42')).toBeInTheDocument())
-    expect(groupsCalls(calls)).toHaveLength(1)
-    expect(requestedThreadIds(groupsCalls(calls)[0])).toEqual([42])
+    await screen.findByRole('heading', { name: 'Saga' })
+    expect(groupsCalls(calls)).toHaveLength(0)
+    expect(screen.queryByText('Group 42')).not.toBeInTheDocument()
 
     screen.getByRole('button', { name: 'open 43' }).click()
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Monstress' })).toBeInTheDocument())
-    await waitFor(() => expect(groupsCalls(calls)).toHaveLength(2))
-
-    expect(groupsCalls(calls).map(requestedThreadIds)).toEqual([[42], [43]])
-    expect(screen.getByText('Group 43')).toBeInTheDocument()
+    expect(groupsCalls(calls)).toHaveLength(0)
+    expect(screen.queryByText('Group 43')).not.toBeInTheDocument()
     expect(screen.queryByText('Group 42')).not.toBeInTheDocument()
     expect(
       calls.filter((call) => call.url === '/v2/threads/42'),
@@ -330,11 +315,10 @@ describe('Thread detail request budget', () => {
     ).toHaveLength(1)
   })
 
-  it('unknown thread id batches once and never surfaces a crossover error', async () => {
+  it('unknown thread never requests retired crossover membership', async () => {
     const handler = makeHandler('unavailable')
     const { calls, client } = createRequestRecorder((call) => {
       if (call.url === '/v2/threads/999') return Promise.reject(new Error('404'))
-      if (call.url === '/v2/reading-order-groups:resolveMemberships') return Promise.reject(new Error('404'))
       return handler(call)
     })
     setDefaultHttpClient(client)
@@ -344,8 +328,7 @@ describe('Thread detail request budget', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Thread Details' })).toBeInTheDocument(),
     )
-    expect(groupsCalls(calls)).toHaveLength(1)
-    expect(requestedThreadIds(groupsCalls(calls)[0])).toEqual([999])
+    expect(groupsCalls(calls)).toHaveLength(0)
     expect(screen.queryByText('Unable to load crossover memberships.')).not.toBeInTheDocument()
   })
 })

@@ -212,6 +212,9 @@ export async function scrollAppUntil(
     if (next <= state.rootScrollTop + 1) {
       const sentinelCount = await page.getByTestId('queue-infinite-scroll-sentinel').count()
       if (sentinelCount === 0) {
+        let grew = false
+        for (let i = 0; i < 10 && !grew; i += 1) { await page.waitForTimeout(200); grew = (await readAppScrollState(page)).rootScrollHeight > state.rootScrollHeight }
+        if (grew) continue
         break
       }
       const previousHeight = state.rootScrollHeight
@@ -596,7 +599,7 @@ export const SELECTORS = {
 		dieSelector: '#die-selector',
 		mainDie: '#main-die-3d',
 		rollButton: 'button[aria-label="roll"]',
-		headerDieLabel: '#header-die-label',
+		dieSizeTrigger: '[data-testid="roll-die-size-trigger"]',
 	},
 	rate: {
 		ratingInput: '#rating-input',
