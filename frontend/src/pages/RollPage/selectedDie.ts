@@ -1,4 +1,4 @@
-import type { DieStateResponse } from '../../generated/nativeV2Client'
+import type { DieStateResponse } from '../../services/rollResourcesApi'
 
 /**
  * Selected die for #4352, derived during render (no effect/no state):
