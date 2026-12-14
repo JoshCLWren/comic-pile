@@ -90,20 +90,9 @@ export async function scrollAppUntil(
     if (next <= state.rootScrollTop + 1) {
       const sentinelCount = await page.getByTestId('queue-infinite-scroll-sentinel').count()
       if (sentinelCount === 0) {
-        // At the apparent bottom with every page loaded, the virtualizer may
-        // not have painted the final window yet: its total size can shrink as
-        // rows measure, clamping scrollTop while the mounted window still
-        // lags the offset. Re-scroll to the fresh bottom and poll the
-        // predicate briefly instead of giving up on the first check
-        // (issue-2571 page-5 timeout in CI).
-        for (let attempt = 0; attempt < 50; attempt += 1) {
-          if (await predicate()) {
-            return
-          }
-          const fresh = await readAppScrollState(page)
-          await scrollAppTo(page, Math.max(0, fresh.rootScrollHeight - fresh.rootClientHeight))
-          await page.waitForTimeout(100)
-        }
+        let grew = false
+        for (let i = 0; i < 10 && !grew; i += 1) { await page.waitForTimeout(200); grew = (await readAppScrollState(page)).rootScrollHeight > state.rootScrollHeight }
+        if (grew) continue
         break
       }
       const previousHeight = state.rootScrollHeight

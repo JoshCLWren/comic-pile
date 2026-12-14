@@ -279,7 +279,6 @@ describe('#4276 Roll and Queue request budget', () => {
     expectNoForbiddenRows(queueRows)
     // The batches ask only about the visible rows (the blocked row's one recovery
     // issue is the sole card asked for), far under the server 200-id ceilings.
-    // The exact rows above also pin the retired crossover request (#6958) absent.
     expectBody(queueRequests, 'POST /api/v2/reading-boundaries', { thread_ids: [44, 45] })
     expectBody(queueRequests, 'POST /api/v2/issues/cards', { issue_ids: [401] })
     expect(responseBytesByRow(queueRequests)).toEqual({
