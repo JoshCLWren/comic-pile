@@ -271,10 +271,7 @@ export default function Modal({
               : 'absolute inset-0 bg-[var(--theme-bg-page)]/60 surface-glass touch-none'
           }
           onClick={() => {
-            // A floating inspection panel's backdrop is inert (#6874): a stray
-            // click while reading the page behind it must not discard the draft.
-            // Escape and the Close button still close it.
-            if (!isFloating && !closeDisabled && isTopmostModal(modalIdRef.current!)) onClose()
+            if (!closeDisabled && isTopmostModal(modalIdRef.current!)) onClose()
           }}
           aria-hidden="true"
         ></div>

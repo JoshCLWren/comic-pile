@@ -1,7 +1,7 @@
 {
   "family": "queue-exclusions",
   "owned_path_patterns": [
-    "^/api/v2/queue-exclusions(?:[/:].*)?$",
+    "^/api/v2/queue-exclusions(?:/.*)?$",
     "^/api/v2/queue-exclusion-groups(?:/.*)?$"
   ],
   "defaults": {
@@ -33,20 +33,6 @@
       "path": "/api/v2/queue-exclusions/restore",
       "dest": "/api/native_api.rs",
       "src": "/api/v2/queue-exclusions/restore"
-    },
-    {
-      "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/queue-exclusions:stopReadingSeries",
-      "dest": "/api/native_api.rs",
-      "src": "/api/v2/queue-exclusions:stopReadingSeries"
-    },
-    {
-      "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/queue-exclusions:resumeReadingSeries",
-      "dest": "/api/native_api.rs",
-      "src": "/api/v2/queue-exclusions:resumeReadingSeries"
     },
     {
       "bucket": "operations",

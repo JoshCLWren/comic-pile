@@ -18,7 +18,7 @@
  * migrating an operation into a fragment never duplicates it. Routing is
  * not derived from this catalogue: `vercel.json` forwards every `/api`
  * request to the one native Rust function via a static catch-all, and the
- * Rust router (service ingress + inner router) decides what
+ * Rust router (`api/native_api.rs` ingress + inner router) decides what
  * is actually served. Guards (live route census, AIP shapes, v1 canonical
  * guidance, final legacy guard) read this derived view.
  */

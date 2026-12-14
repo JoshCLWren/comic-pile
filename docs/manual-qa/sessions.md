@@ -1,12 +1,10 @@
 # Reading sessions
 
-**Status: Session page retired ([#5886](https://github.com/JoshCLWren/comic-pile/issues/5886)).** The owner directive of 2026-11-27 removes sessions, including the v2 read-only session views: `/sessions/:id`, its History links and the `GET /api/v2/readingSessions` reads are gone. Recorded activity is checked on History (`GET /api/v2/activity`). The scenarios below are kept as history.
+**Entry:** `/sessions/:id` from History or other session navigation.
 
-**Entry (historical):** `/sessions/:id` from History or other session navigation.
+**Owner rulings:** the automatic current-session lifecycle and Restore Session Start are retired ([#4405](https://github.com/JoshCLWren/comic-pile/issues/4405), [#4343](https://github.com/JoshCLWren/comic-pile/issues/4343)); durable reading-history `ReadingSession` identities, details, snapshots, and undo remain. `POST /api/v2/readingSessions` initializes that durable history explicitly.
 
-**Owner rulings:** the automatic current-session lifecycle and Restore Session Start are retired ([#4405](https://github.com/JoshCLWren/comic-pile/issues/4405), [#4343](https://github.com/JoshCLWren/comic-pile/issues/4343)); durable reading-history `ReadingSession` identities remain server-side as storage, the read-only details/snapshots reads are retired (#5886), and the issue-create undo restore remains until #3230. There is no client session-initialization endpoint: `POST /api/v2/readingSessions` is simply unregistered and returns the Rust JSON 404 (#4299); a Roll write that needs a session initializes one server-side (#6497).
-
-**Amended 2026-11-18:** Roll is sessionless per [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405) (no six-hour timer, session row lifecycle or automatic session resets). At that date the detail page remained as an event-derived view of recorded activity (since removed by #5886, see the status note above); `GET /api/v1/sessions/current/` and Restore Session Start were retired by owner directive on #4343 / [#5442](https://github.com/JoshCLWren/comic-pile/pull/5442).
+**Amended 2026-11-18:** Roll is sessionless per [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405) (no six-hour timer, session row lifecycle or automatic session resets). The detail page remains as an event-derived view of recorded activity; `GET /api/v1/sessions/current/` and Restore Session Start were retired by owner directive on #4343 / [#5442](https://github.com/JoshCLWren/comic-pile/pull/5442).
 
 **Recorded implementation discrepancy:** current native code still creates six-hour server sessions and stores pending selection in PostgreSQL. That behavior does not satisfy the sessionless/browser-owned contract above and remains owning product work; do not rewrite the expected scenarios to match it.
 

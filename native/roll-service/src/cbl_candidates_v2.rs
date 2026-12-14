@@ -112,43 +112,9 @@ pub async fn get_reading_list_cbl_candidates(
         .await
         .map_err(db::query_error)?;
 
-    // The canonical definition sequence, when this list is an adoption of a
-    // shared CBL definition. Its entries carry canonical ComicVine identities
-    // even when the local participation has no confirmed mapping yet.
-    let definition_id: Option<i32> = conn
-        .query_opt(
-            "SELECT definition_id FROM global_cbl_definition_adoptions \
-             WHERE custom_cbl_list_id = $1 AND user_id = $2 ORDER BY id LIMIT 1",
-            &[&list_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    let definition_entries = if let Some(definition_id) = definition_id {
-        conn.query(
-            "SELECT e.issue_id, ei.external_id \
-             FROM global_cbl_definition_entries e \
-             LEFT JOIN external_identities ei ON ei.id = e.external_issue_identity_id \
-                AND ei.provider = 'comicvine' AND ei.entity_type = 'issue' \
-             WHERE e.definition_id = $1 ORDER BY e.position ASC, e.id ASC",
-            &[&definition_id],
-        )
-        .await
-        .map_err(db::query_error)?
-    } else {
-        Vec::new()
-    };
-
     let mut issue_ids: Vec<i32> = Vec::new();
-    let mut seen_issue_ids: std::collections::HashSet<i32> = std::collections::HashSet::new();
-    for issue_id in entry_rows
-        .iter()
-        .map(|row| row.get(1))
-        .chain(definition_entries.iter().filter_map(|row| row.get(0)))
-    {
-        if seen_issue_ids.insert(issue_id) {
-            issue_ids.push(issue_id);
-        }
+    for row in &entry_rows {
+        issue_ids.push(row.get(1));
     }
 
     // Load confirmed ComicVine identities for the list's issues (owned by the user).
@@ -222,81 +188,8 @@ pub async fn get_reading_list_cbl_candidates(
         });
     }
 
-    // Ordered occurrence sequence: canonical definition entries when adopted,
-    // otherwise the owned list entries. Every occurrence stays in the sequence.
-    let mut occurrences: Vec<Option<String>> = Vec::new();
-    let mut conflict_occurrences = 0i32;
-    if definition_id.is_some() && !definition_entries.is_empty() {
-        for row in &definition_entries {
-            let issue_id: Option<i32> = row.get(0);
-            let canonical: Option<String> = row.get(1);
-            let (resolved, conflict) = if canonical.is_some() {
-                (canonical, false)
-            } else {
-                occurrence_identity(issue_id.and_then(|id| identities_by_issue.get(&id)))
-            };
-            if conflict {
-                conflict_occurrences += 1;
-            }
-            occurrences.push(resolved);
-        }
-    } else {
-        for row in &entry_rows {
-            let issue_id: i32 = row.get(1);
-            let (resolved, conflict) = occurrence_identity(identities_by_issue.get(&issue_id));
-            if conflict {
-                conflict_occurrences += 1;
-            }
-            occurrences.push(resolved);
-        }
-    }
-    for id in occurrences.iter().flatten() {
-        if seen_input_ids.insert(id.clone()) {
-            input_ids.push(id.clone());
-        }
-    }
-
-    // Existing source links carry the revision the list was adopted from, so a
-    // linked revision change is distinguishable from unlinked similarity.
-    let mut linked_source_revisions: std::collections::HashMap<i32, String> =
-        std::collections::HashMap::new();
-    let link_rows = conn
-        .query(
-            "SELECT cbl_source_list_id, source_revision_sha FROM custom_cbl_source_links \
-             WHERE custom_cbl_list_id = $1 AND user_id = $2",
-            &[&list_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in link_rows {
-        linked_source_revisions.insert(row.get(0), row.get(1));
-    }
-    if let Some(definition_id) = definition_id {
-        let global_links = conn
-            .query(
-                "SELECT cbl_source_list_id, source_revision_sha \
-                 FROM global_cbl_definition_source_links WHERE definition_id = $1",
-                &[&definition_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        for row in global_links {
-            linked_source_revisions
-                .entry(row.get(0))
-                .or_insert(row.get(1));
-        }
-    }
-
-    let comparison_input = issue_identity::SourceComparisonInput {
-        distinct_ids: input_ids.clone(),
-        occurrences,
-        conflict_occurrences,
-        linked_source_revisions,
-    };
-
     // Compute ranked CBL source candidates using the shared comparison logic.
-    let comparison =
-        issue_identity::compute_source_comparison(&conn, &comparison_input, i64::MAX).await?;
+    let comparison = issue_identity::compute_source_comparison(&conn, &input_ids, i64::MAX).await?;
 
     // Paginate the ranked candidates.
     let all_candidates = comparison.candidates;
@@ -352,16 +245,6 @@ pub async fn get_reading_list_cbl_candidates(
         next_page_token,
         previous_page_token,
     }))
-}
-
-/// Resolve one occurrence's identity, reporting a conflicting mapping instead
-/// of silently choosing one of several confirmed ComicVine IDs.
-fn occurrence_identity(confirmed: Option<&Vec<String>>) -> (Option<String>, bool) {
-    match confirmed.map(Vec::as_slice) {
-        Some([only]) => (Some(only.clone()), false),
-        Some(many) if many.len() > 1 => (None, true),
-        _ => (None, false),
-    }
 }
 
 /// Parse and validate the `page_size` parameter.

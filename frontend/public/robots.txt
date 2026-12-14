@@ -31,6 +31,7 @@ Disallow: /threads/
 Disallow: /creators
 Disallow: /history
 Disallow: /reader-stats
+Disallow: /sessions/
 Disallow: /crossovers
 Disallow: /reading-lists
 Disallow: /continuity-plans

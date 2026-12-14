@@ -124,22 +124,3 @@ it('keeps Escape dismissal in the floating presentation', async () => {
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(onClose).toHaveBeenCalledTimes(1)
 })
-
-it('keeps the typed draft when the floating backdrop is clicked, and still closes on Escape', async () => {
-  const user = userEvent.setup()
-  const onClose = vi.fn()
-  render(<BugReportModal isOpen onClose={onClose} onSubmit={vi.fn()} diagnosticData={null} />)
-  await user.type(screen.getByLabelText('Title'), 'Still here')
-  await user.type(screen.getByLabelText('Description'), 'A stray inspection click must not lose this.')
-  const backdrop = document.querySelector('[data-overlay-root="true"] [aria-hidden="true"]')
-  if (!(backdrop instanceof HTMLElement)) throw new Error('Backdrop not found')
-  expect(backdrop.className).not.toContain('surface-glass')
-
-  await user.click(backdrop)
-  expect(onClose).not.toHaveBeenCalled()
-  expect(screen.getByLabelText('Title')).toHaveValue('Still here')
-  expect(screen.getByLabelText('Description')).toHaveValue('A stray inspection click must not lose this.')
-
-  await user.keyboard('{Escape}')
-  expect(onClose).toHaveBeenCalledTimes(1)
-})

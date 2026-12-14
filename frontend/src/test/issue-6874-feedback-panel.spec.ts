@@ -123,12 +123,6 @@ test('moves by pointer and keyboard without losing the draft, and stays inside t
   // The radio input is visually replaced by its label, so the reader clicks the label.
   await dialog.getByText('Feature request', { exact: true }).click()
 
-  // The backdrop only keeps the page inert: clicking the visible page behind
-  // the panel (#6874) must not discard the draft. Escape/Close still close it.
-  await page.mouse.click(REPORTED_DESKTOP.width / 4, REPORTED_DESKTOP.height / 2)
-  await expect(dialog.getByLabel('Title')).toHaveValue('Draft survives the move')
-  await expect(dialog.getByLabel('Description')).toHaveValue('Visible evidence underneath stays readable.')
-
   const before = await panelBox(dialog)
   const handle = dialog.getByTestId('feedback-panel-handle')
   const handleBox = await handle.boundingBox()
@@ -235,40 +229,6 @@ test('keeps a compact, scrollable panel on phones in both themes', async ({
     await cancel.click()
     await expect(dialog).toHaveCount(0)
   }
-})
-
-test('growing the description at the top edge keeps the header and Close button accessible', async ({
-  authenticatedWithThreadsPage,
-}) => {
-  const page = authenticatedWithThreadsPage
-  await page.setViewportSize(REPORTED_DESKTOP)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await page.locator('main').waitFor({ state: 'visible' })
-
-  const dialog = await openFeedback(page)
-  const description = dialog.getByLabel('Description')
-  await description.fill('Keep this text while resizing.')
-  const handle = dialog.getByTestId('feedback-panel-handle')
-  await handle.focus()
-  // Shift+ArrowUp moves 40px at a time on this panel; drive it to the top margin.
-  const steps = Math.ceil(REPORTED_DESKTOP.height / 40)
-  for (let step = 0; step < steps; step++) await page.keyboard.press('Shift+ArrowUp')
-  await expect.poll(async () => (await panelBox(dialog)).y).toBeCloseTo(8, 0)
-
-  // Grow the actual resize-y textarea, without resizing the browser window.
-  const field = await panelBox(description)
-  const x = field.x + field.width - 5
-  const y = field.y + field.height - 5
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  await page.mouse.move(x, y + 170, { steps: 10 })
-  await page.mouse.up()
-  await expect.poll(async () => (await panelBox(description)).height).toBeGreaterThan(field.height + 100)
-  await expect.poll(async () => (await panelBox(dialog)).y).toBeGreaterThanOrEqual(7)
-  await expectInsideViewport(dialog, REPORTED_DESKTOP)
-  await expect(dialog.getByRole('button', { name: 'Close modal' })).toBeInViewport({ ratio: 1 })
-  await expect(description).toHaveValue('Keep this text while resizing.')
 })
 
 test('shows the GitHub receipt and keeps a failed draft in the floating panel', async ({
