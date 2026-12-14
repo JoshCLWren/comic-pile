@@ -1936,6 +1936,41 @@ mod tests {
             .with_timezone(&Utc)
     }
 
+    /// Full content of the three legacy Plan tables, ordered so any insert,
+    /// update, reassignment or delete shows up as a changed snapshot.
+    async fn legacy_plan_snapshot(
+        connection: &deadpool_postgres::Client,
+    ) -> (String, String, String) {
+        let plans: String = connection
+            .query_one(
+                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+                 FROM continuity_plans t",
+                &[],
+            )
+            .await
+            .expect("continuity_plans snapshot")
+            .get(0);
+        let issues: String = connection
+            .query_one(
+                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.plan_id, t.occurrence_id), '[]'::jsonb)::text
+                 FROM reading_plan_issues t",
+                &[],
+            )
+            .await
+            .expect("reading_plan_issues snapshot")
+            .get(0);
+        let sources: String = connection
+            .query_one(
+                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+                 FROM reading_plan_sources t",
+                &[],
+            )
+            .await
+            .expect("reading_plan_sources snapshot")
+            .get(0);
+        (plans, issues, sources)
+    }
+
     async fn seed_list_sync_fixture(connection: &deadpool_postgres::Client, cycle: bool) {
         let first_position = if cycle { 2 } else { 1 };
         let first_gate = if cycle { "none" } else { "hold" };
@@ -1948,14 +1983,21 @@ mod tests {
                     total_issues, next_unread_issue_id, reading_progress)
                  VALUES ({LIST_SYNC_THREAD_ID}, {LIST_SYNC_USER_ID}, 'List sync',
                          0, 1, 'active', 1, NULL, 'completed');
-                 INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
+                 INSERT INTO issues (id, thread_id, issue_number, status, read_at, rating, created_at, position)
                  VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, {LIST_SYNC_THREAD_ID}, '1', 'read',
-                         '2024-01-01T00:00:00Z', NOW(), {first_position});
+                         '2024-01-01T00:00:00Z', 4.5, NOW(), {first_position});
                  INSERT INTO continuity_plans
                    (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
                  VALUES ({LIST_SYNC_PLAN_ID}, {LIST_SYNC_USER_ID}, 'Legacy plan', 'informational',
                          '[{{\"id\":\"legacy-sentinel\",\"node_type\":\"thread\",\"ref_id\":{LIST_SYNC_THREAD_ID},\"lane_id\":\"legacy\",\"position\":0}}]'::json,
                          '[]'::json, NOW(), NOW());
+                 INSERT INTO reading_plan_issues
+                   (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
+                 VALUES ({LIST_SYNC_PLAN_ID}, 'legacy-occurrence', {LIST_SYNC_FIRST_ISSUE_ID},
+                         'legacy', 0, 'Legacy membership');
+                 INSERT INTO reading_plan_sources
+                   (plan_id, raw_source_path, recorded_at)
+                 VALUES ({LIST_SYNC_PLAN_ID}, 'custom-cbl:387430', NOW());
                  INSERT INTO custom_cbl_lists
                    (id, user_id, name, description, mode, created_at, updated_at)
                  VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_USER_ID}, 'Authoritative list', NULL,
@@ -1977,7 +2019,7 @@ mod tests {
                  INSERT INTO reading_plan_release_sources
                    (id, plan_id, custom_cbl_list_id, thread_id, external_identity_id,
                     enabled, created_at, updated_at)
-                 VALUES ({LIST_SYNC_SOURCE_ID}, {LIST_SYNC_PLAN_ID}, {LIST_SYNC_LIST_ID},
+                 VALUES ({LIST_SYNC_SOURCE_ID}, NULL, {LIST_SYNC_LIST_ID},
                          {LIST_SYNC_THREAD_ID}, 387410, TRUE, NOW(), NOW());"
             ))
             .await
