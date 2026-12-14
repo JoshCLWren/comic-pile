@@ -7,16 +7,7 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/queue-entries/{thread_id}",
-            get(queue::get_queue_entry),
-        )
-        .route(
-            "/api/v2/queue-entries/{thread_id}",
-            patch(queue::update_queue_entry),
-        )
-        .route("/api/v2/queue-orders", post(queue::create_queue_order))
+    router.merge(queue::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
