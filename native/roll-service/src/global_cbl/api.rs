@@ -7,6 +7,7 @@ use crate::{
     auth::AuthenticatedUser,
     global_cbl::{
         adoption,
+        discovery,
         domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
         edit, reconciliation,
     },
@@ -18,12 +19,8 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-
-const MAX_PAGE_SIZE: i32 = 50;
-const DEFAULT_PAGE_SIZE: i32 = 20;
 
 fn deserialize_optional_string<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
 where
@@ -42,6 +39,9 @@ pub struct GlobalCblDefinitionListQuery {
     /// Opaque offset token returned as `next_page_token`.
     #[serde(default)]
     pub page_token: Option<String>,
+    /// Literal case-insensitive name search. Empty or omitted browses all.
+    #[serde(default)]
+    pub q: Option<String>,
 }
 
 /// One ordered canonical comic reference inside a shared definition.
@@ -85,6 +85,10 @@ pub struct GlobalCblDefinitionSummary {
     pub is_authority: bool,
     pub authority_custom_cbl_list_id: Option<i32>,
     pub source_cbl_source_list_id: Option<i32>,
+    /// Shared-catalog path of the linked source list, when source-backed.
+    pub source_path: Option<String>,
+    /// Repository the linked source came from, when source-backed.
+    pub source_repository: Option<String>,
     pub source_revision_sha: Option<String>,
     pub source_content_hash: Option<String>,
     /// Revision token to echo as `expected_revision` on edit.
@@ -112,6 +116,8 @@ pub struct GlobalCblDefinitionDetail {
     pub is_authority: bool,
     pub authority_custom_cbl_list_id: Option<i32>,
     pub source_cbl_source_list_id: Option<i32>,
+    pub source_path: Option<String>,
+    pub source_repository: Option<String>,
     pub source_revision_sha: Option<String>,
     pub source_content_hash: Option<String>,
     pub revision: String,
@@ -207,6 +213,8 @@ fn summary_dto(record: &DefinitionSummaryRecord, user_id: i32) -> GlobalCblDefin
         is_authority: record.authority_user_id == user_id,
         authority_custom_cbl_list_id: record.authority_custom_cbl_list_id,
         source_cbl_source_list_id: record.source_cbl_source_list_id,
+        source_path: record.source_path.clone(),
+        source_repository: record.source_repository.clone(),
         source_revision_sha: record.source_revision_sha.clone(),
         source_content_hash: record.source_content_hash.clone(),
         revision: record.revision.clone(),
