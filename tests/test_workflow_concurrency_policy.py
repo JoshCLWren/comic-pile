@@ -1,9 +1,10 @@
 """Concurrency policy for adopter and application workflows.
 
-Maintenance workflows (reconcilers, projections, wakes, PR test lanes) must
-coalesce superseded runs, while durable writers stay scoped per target and are
-never cancelled in progress. These assertions pin the policy so a later caller
-sync or workflow edit cannot silently restore redundant queuing.
+Maintenance workflows (reconcilers, projections, wakes, PR test lanes) need an
+explicit, bounded concurrency policy: idempotent read-only work collapses, while
+durable writers stay scoped per target and are never cancelled in progress.
+These assertions pin the policy so a later caller sync or workflow edit cannot
+silently restore redundant queuing or cancel a durable write.
 """
 
 from __future__ import annotations
