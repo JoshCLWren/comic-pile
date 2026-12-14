@@ -266,6 +266,30 @@
     },
     {
       "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/abandonment-previews",
+      "owning_issue": 6745,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments",
+      "owning_issue": 6745,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments",
+      "owning_issue": 6745,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+      "owning_issue": 6745,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
       "path": "/api/v2/reading-lists/{list_id}/adoption-commits",
       "owning_issue": 4844,
       "reason": "non-lowercamelcase-segment"
