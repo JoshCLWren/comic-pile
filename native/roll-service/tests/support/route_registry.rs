@@ -123,10 +123,7 @@ fn contract_routes(family_source: &str) -> RouteSet {
         for handler in contract_route_handlers(&source) {
             let (handler_module, fn_name) = match handler.rsplit_once("::") {
                 Some((module_path, name)) => (
-                    module_path
-                        .rsplit("::")
-                        .next()
-                        .expect("handler module"),
+                    module_path.rsplit("::").next().expect("handler module"),
                     name,
                 ),
                 None => (module, handler.as_str()),
@@ -219,7 +216,8 @@ fn utoipa_routes(source: &str) -> BTreeMap<String, (String, String)> {
 /// Method/path pairs retired at the ingress itself, parsed from the single
 /// `RETIRED_AT_INGRESS` list in `src/ingress.rs` (#4299, #4340).
 pub fn retired_at_ingress_routes() -> RouteSet {
-    let ingress = std::fs::read_to_string(source_root().join("ingress.rs")).expect("ingress source");
+    let ingress =
+        std::fs::read_to_string(source_root().join("ingress.rs")).expect("ingress source");
     let declaration = ingress
         .find("const RETIRED_AT_INGRESS")
         .expect("retired-at-ingress list");
