@@ -588,7 +588,7 @@ async fn adoption_commit_rejects_stale_fingerprint() {
 }
 
 #[tokio::test]
-async fn adoption_commit_creates_plan_with_valid_fingerprint() {
+async fn adoption_commit_creates_canonical_reading_list_with_valid_fingerprint() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
@@ -608,13 +608,15 @@ async fn adoption_commit_creates_plan_with_valid_fingerprint() {
         status == StatusCode::CREATED || status == StatusCode::OK,
         "{status} {body}"
     );
-    assert!(body["id"].as_i64().unwrap() > 0, "{body}");
-    assert!(body["lanes"].is_array(), "{body}");
-    assert!(body["nodes"].is_array(), "{body}");
+    assert!(body["custom_cbl_list_id"].as_i64().unwrap() > 0, "{body}");
+    assert!(body["list_version"].as_i64().unwrap() > 0, "{body}");
+    assert!(!body["name"].as_str().unwrap_or_default().is_empty(), "{body}");
     assert!(body["reused_positions"].is_array(), "{body}");
     assert!(body["created_positions"].is_array(), "{body}");
     assert!(body["excluded_positions"].is_array(), "{body}");
     assert!(body["unresolved_positions"].is_array(), "{body}");
+    assert!(body.get("id").is_none(), "no legacy Plan identity: {body}");
+    assert!(body.get("nodes").is_none(), "no legacy Plan nodes: {body}");
 }
 
 #[tokio::test]
@@ -638,21 +640,11 @@ async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let plan_id = body["id"].as_i64().unwrap() as i32;
     assert_eq!(body["created_positions"], json!([0]), "{body}");
     assert_eq!(body["excluded_positions"], json!([1]), "{body}");
 
     let conn = state.pool.get().await.unwrap();
-    let source_row = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap();
-    let list_id: i32 = source_row.get(0);
+    let list_id = body["custom_cbl_list_id"].as_i64().unwrap() as i32;
     assert!(list_id > 0, "canonical reading list must be created");
 
     let entries: Vec<(i32, i32)> = conn
