@@ -2251,7 +2251,7 @@ enum CommitErr {
     Stale(String),
     Adoption(String),
     /// The reader already owns this source (#6634). A second "add" must stop
-    /// instead of silently reusing the existing plan or handing it a new list.
+    /// instead of silently reusing or re-pointing the existing list.
     AlreadyAdopted(String),
     #[allow(dead_code)]
     NotFound(String),
@@ -2652,7 +2652,7 @@ async fn do_cbl_adoption_commit(
                 CommitErr::Unexpected(e.to_string())
             }
         })?;
-    let planned = calculate_adoption_plan_entries(&report_entries, &series_bool, &entry_bool); // series_overrides handled in merge below
+    let planned = calculate_adoption_plan_entries(&report_entries, &series_bool, &entry_bool); // series_overrides applied during materialization
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
@@ -4648,8 +4648,9 @@ pub fn find_cbl_sources_by_comicvine_issue_documentation() {}
     params(("list_id" = i32, Path, description = "CBL source list identifier")),
     request_body = CblAdoptionCommitRequest,
     responses(
-        (status = 201, description = "Reading Plan created with adopted CBL issues", body = CblAdoptionCommitResponseWire),
-        (status = 409, description = "Stale source fingerprint"),
+        (status = 200, description = "Existing Reading List updated with adopted CBL issues", body = CblAdoptionCommitResponseWire),
+        (status = 201, description = "Reading List created with adopted CBL issues", body = CblAdoptionCommitResponseWire),
+        (status = 409, description = "Stale source fingerprint or Reading List version"),
         (status = 422, description = "Request failed validation"),
         (status = 503, description = "Database temporarily unavailable"),
     ),
