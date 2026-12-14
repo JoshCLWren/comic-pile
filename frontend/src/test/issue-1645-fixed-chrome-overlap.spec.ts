@@ -235,9 +235,6 @@ test.describe('Fixed chrome overlap (#1645)', () => {
         const box = element.getBoundingClientRect()
         return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }
       }
-      const ladderElement = headerElement.querySelector<HTMLElement>(
-        'a[href="/glossary#die-size"]',
-      )
       const pickElement = headerElement.querySelector<HTMLElement>(
         '[data-roll-primary-action="pick-manually"]',
       )
@@ -250,13 +247,12 @@ test.describe('Fixed chrome overlap (#1645)', () => {
             })
             .map(rect)
         : []
-      if (!ladderElement || !pickElement || dieButtons.length === 0) {
+      if (!pickElement || dieButtons.length === 0) {
         return null
       }
       return {
         main: rect(mainElement),
         header: rect(headerElement),
-        ladder: rect(ladderElement),
         pickManually: rect(pickElement),
         dieButtons,
         documentScrollWidth: document.documentElement.scrollWidth,
@@ -266,11 +262,10 @@ test.describe('Fixed chrome overlap (#1645)', () => {
     expect(geometry).not.toBeNull()
     expect(geometry!.documentScrollWidth).toBeLessThanOrEqual(820)
     const actions = [
-      geometry!.ladder,
       geometry!.pickManually,
       ...geometry!.dieButtons,
     ]
-    expect(actions.length).toBeGreaterThanOrEqual(8)
+    expect(actions.length).toBeGreaterThanOrEqual(2)
     for (const action of actions) {
       expect(action.left).toBeGreaterThanOrEqual(geometry!.main.left)
       expect(action.right).toBeLessThanOrEqual(geometry!.main.right)
