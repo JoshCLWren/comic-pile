@@ -2276,22 +2276,6 @@ pub async fn cbl_adoption_commit(
     }
 }
 
-#[instrument(skip(state, auth, request))]
-pub async fn cbl_targeted_adoption_commit(
-    State(state): State<Arc<AppState>>,
-    auth: AuthenticatedUser,
-    Path((list_id, plan_id)): Path<(i32, i32)>,
-    Json(request): Json<CblAdoptionCommitRequest>,
-) -> Result<(StatusCode, Json<CblAdoptionCommitResponseWire>), (StatusCode, Json<JsonValue>)> {
-    if let Some(err) = validate_commit_request(&request) {
-        return Err(err);
-    }
-    match do_cbl_adoption_commit(&state, auth.id(), list_id, Some(plan_id), request).await {
-        Ok((_, resp)) => Ok((StatusCode::OK, Json(resp))),
-        Err(e) => Err(map_commit_error(e)),
-    }
-}
-
 enum CommitErr {
     Stale(String),
     Adoption(String),
@@ -5253,27 +5237,6 @@ pub fn find_cbl_sources_by_comicvine_issue_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn cbl_adoption_commit_documentation() {}
-
-/// Documentation-only operation for targeted adoption into an existing plan.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
-    tag = "issue-identity",
-    params(
-        ("list_id" = i32, Path, description = "CBL source list identifier"),
-        ("plan_id" = i32, Path, description = "Owned continuity plan identifier"),
-    ),
-    request_body = CblAdoptionCommitRequest,
-    responses(
-        (status = 200, description = "Reading Plan updated with adopted CBL issues", body = CblAdoptionCommitResponseWire),
-        (status = 409, description = "Stale source fingerprint"),
-        (status = 422, description = "Request failed validation or plan not found"),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn cbl_targeted_adoption_commit_documentation() {}
 
 /// Same-path native contract document for the issue-identity / CBL adoption family.
 #[derive(utoipa::OpenApi)]
