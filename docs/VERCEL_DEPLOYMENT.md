@@ -21,7 +21,7 @@ The workflow listens for a direct `main` push and also retains factory-completio
 
 Factory Ready Merge Drain and the fixed-model dispatcher's ready drain may merge only after the exact-head gates pass. Their shared dispatch helper calls `gh workflow run deploy-production.yml --ref main -f source=factory-merge` once after a run that actually merged a PR. Local/worker merges are also permitted by `docs/AUTONOMOUS_FACTORY_POLICY.md` only after the same gates.
 
-`Production Deploy Wakeup` observes completed Fixed Model Factory Entry runs and dispatches Deploy Production when `main` advanced while the worker ran. The current wakeup workflow calls `gh workflow run` directly without `source=factory-merge`; Deploy Production therefore treats it as a manual force redeploy. This is a known integration discrepancy: the wakeup path does not use the shared helper's factory-merge input. Do not change the workflow or schedule as part of documentation repair; record and repair it through the existing authorized factory/automation process.
+`Production Deploy Wakeup` observes completed Fixed Model Factory Entry runs and dispatches Deploy Production when `main` advanced while the worker ran. That HEAD comparison is trigger-dedup only: repo HEAD is never deployment evidence. Deployed-revision truth is owned by `deployed_revision_verdict` in `scripts/deployed_revision.py` (Vercel alias API = deployment truth, `/api/v2/health` build identity = content truth), consumed by both Deploy Production verification (`.github/scripts/verify_vercel_production.py`) and the release-recovery publication gate. The current wakeup workflow calls `gh workflow run` directly without `source=factory-merge`; Deploy Production therefore treats it as a manual force redeploy. This is a known integration discrepancy: the wakeup path does not use the shared helper's factory-merge input. Do not change the workflow or schedule as part of documentation repair; record and repair it through the existing authorized factory/automation process.
 
 Dispatched runs expose their source and reason in the Actions run name. A manual dispatch deliberately bypasses exact-SHA deduplication as the force-recovery path.
 
@@ -265,3 +265,6 @@ and the package, compiler version and source revision captured during the build.
 Deploy Production supplies the exact SHA to the build and checks that revision
 in the live response. The compatibility `rust` label alone is not deployment
 proof. These fields provide operational evidence, not cryptographic attestation.
+They are content truth (what the serving instance runs); deployment truth is
+the production alias via `deployed_revision_verdict`, which both deploy
+verification and release recovery consume.

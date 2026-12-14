@@ -6910,6 +6910,17 @@
         ],
         "type": "object"
       },
+      "ErrorBody": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "type": "object"
+      },
       "FacetGroup": {
         "description": "A single facet group. Groups are always present, even when empty.",
         "properties": {
@@ -19642,7 +19653,8 @@
         },
         "required": [
           "id",
-          "title"
+          "title",
+          "series_cover_image_url"
         ],
         "type": "object"
       },
@@ -32617,9 +32629,23 @@
             "description": "Owned thread summaries in requested-ID order"
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "thread_ids is empty or exceeds the 200-ID bound"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           }
         },
@@ -32628,7 +32654,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the batch summary custom method.",
+        "summary": "`POST /api/v2/threads:batchGet` — bounded exact-ID thread summaries.",
         "tags": [
           "threads"
         ],
