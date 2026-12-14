@@ -31653,9 +31653,14 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
           },
           "401": {
             "content": {
@@ -32147,9 +32152,14 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
           },
           "401": {
             "content": {
@@ -32255,9 +32265,14 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
           },
           "401": {
             "content": {
@@ -32363,9 +32378,14 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
           },
           "401": {
             "content": {
@@ -32480,9 +32500,14 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+            "description": "Unsupported target type (application/json), or a malformed path id (plain text)"
           },
           "401": {
             "content": {
@@ -32572,9 +32597,14 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Rejected value, or a malformed path id or JSON body (plain text)"
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
           },
           "401": {
             "content": {
