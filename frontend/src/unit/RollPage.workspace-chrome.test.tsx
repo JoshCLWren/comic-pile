@@ -37,9 +37,7 @@ vi.mock('../components/GlossaryLink', () => ({
 function headerProps(overrides: Partial<React.ComponentProps<typeof RollHeader>> = {}) {
   return {
     currentDie: 6,
-    dieSize: 6,
     displayDie: 6 as const,
-    snoozedThreads: [],
     pool: [],
     isRatingView: false,
     setDiePending: false,
