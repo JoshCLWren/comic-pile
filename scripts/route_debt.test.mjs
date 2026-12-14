@@ -52,7 +52,10 @@ function writeJson(file, value) {
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-test('derived AIP debt matches the pre-split standalone baseline exactly', () => {
+// The fixture excludes three stale entries for routes main has since
+// retired (88 vs the original baseline's 91), so this proves equivalence
+// for the still-live debt, not byte-exact equality with the original file.
+test('derived AIP debt matches the pre-split fixture for still-live entries', () => {
   const expected = readJson(aipPresplit);
   const derived = deriveAipBaseline(repoRoot);
   assert.deepEqual(sortedAip(derived.entries), sortedAip(expected.entries));
@@ -62,6 +65,47 @@ test('derived v1 dispositions match the pre-split standalone baseline exactly', 
   const expected = readJson(dispositionsPresplit);
   const derived = deriveDispositions(repoRoot);
   assert.deepEqual(sortedDispositions(derived), sortedDispositions(expected));
+});
+
+test('derived families are longest-prefix first so first-match dispositions match the pre-split baseline', () => {
+  const expected = readJson(dispositionsPresplit);
+  const derived = deriveDispositions(repoRoot);
+  const firstMatch = (families, routePath) =>
+    families.find(family => routePath.startsWith(family.prefix)) ?? null;
+  const dispositionOf = family => family && {
+    prefix: family.prefix,
+    owner_issue: family.owner_issue,
+    replacement: family.replacement,
+  };
+  // Order invariant: no umbrella prefix may precede a longer family nested
+  // under it, because the census resolves dispositions first-match.
+  derived.families.forEach((family, index) => {
+    for (const later of derived.families.slice(index + 1)) {
+      assert.ok(
+        !(later.prefix.startsWith(family.prefix) && later.prefix.length > family.prefix.length),
+        `${later.prefix} must precede its umbrella ${family.prefix}`,
+      );
+    }
+  });
+  // Every pre-split family prefix, taken as a route, must resolve to the
+  // same first-match disposition after the fold into fragments.
+  for (const family of expected.families) {
+    assert.deepEqual(
+      dispositionOf(firstMatch(derived.families, family.prefix)),
+      dispositionOf(firstMatch(expected.families, family.prefix)),
+      family.prefix,
+    );
+  }
+  // Concrete regression: the specific dependency-order-check family must
+  // not be shadowed by the /api/v1/threads umbrella.
+  assert.deepEqual(
+    dispositionOf(firstMatch(derived.families, '/api/v1/threads/{thread_id}/dependency-order-check')),
+    {
+      prefix: '/api/v1/threads/{thread_id}/dependency-order-check',
+      owner_issue: 5709,
+      replacement: 'GET /api/v2/dependencies/blocked',
+    },
+  );
 });
 
 test('standalone route debt baselines are eliminated', () => {

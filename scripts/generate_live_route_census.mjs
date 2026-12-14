@@ -473,17 +473,16 @@ function inventoryOperations(inventory) {
   return result;
 }
 
-function dispositionFor(dispositions, route) {
+export function dispositionFor(dispositions, route) {
   const overrides = isObject(dispositions.overrides) ? dispositions.overrides : {};
   const direct = overrides[`${route.method} ${route.path}`];
   if (isObject(direct)) return direct;
-  for (const family of Array.isArray(dispositions.families) ? dispositions.families : []) {
+  const families = Array.isArray(dispositions.families) ? dispositions.families : [];
+  return families.reduce((best, family) => {
     const prefix = stringField(family, 'prefix', null);
-    if (prefix === null) continue;
-    if (!route.path.startsWith(prefix)) continue;
-    return family;
-  }
-  return {};
+    return prefix !== null && route.path.startsWith(prefix)
+      && (best === null || prefix.length > String(best.prefix).length) ? family : best;
+  }, null) ?? {};
 }
 
 /**

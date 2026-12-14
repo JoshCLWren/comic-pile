@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 import {
   callerMatchesRoute,
+  dispositionFor,
   generate,
   normalizeCallerPath,
   parseRouterRoutes,
@@ -135,6 +136,29 @@ test('retired CBL compare and candidate discovery are tombstoned, not live', () 
       `${key} is owned by another family fragment, not issue-identity`,
     );
   }
+});
+
+test('dispositionFor picks the longest matching prefix regardless of family order', () => {
+  const umbrella = {
+    prefix: '/api/v1/threads',
+    owner_issue: 4832,
+    replacement: 'GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]',
+  };
+  const specific = {
+    prefix: '/api/v1/threads/{thread_id}/dependency-order-check',
+    owner_issue: 5709,
+    replacement: 'GET /api/v2/dependencies/blocked',
+  };
+  const route = {method: 'GET', path: '/api/v1/threads/{thread_id}/dependency-order-check'};
+  for (const families of [[umbrella, specific], [specific, umbrella]]) {
+    assert.deepEqual(dispositionFor({families, overrides: {}}, route), specific);
+  }
+  const census = generate(repoRoot).census;
+  const live = census.routes.find(item =>
+    item.method === 'GET' && item.path === '/api/v1/threads/{thread_id}/dependency-order-check');
+  assert.ok(live, 'dependency-order-check route must be in the live census');
+  assert.equal(live.owner_issue, 5709);
+  assert.equal(live.disposition, 'GET /api/v2/dependencies/blocked');
 });
 
 test('every current live v1 method has an owner and a disposition', () => {

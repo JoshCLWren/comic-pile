@@ -257,7 +257,11 @@ export function deriveDispositions(root = DEFAULT_ROOT) {
   if (existsSync(cataloguePath)) {
     mergeDispositions(result, readJson(cataloguePath), CATALOGUE_BASELINE_PATH);
   }
-  result.families.sort((left, right) => left.prefix.localeCompare(right.prefix));
+  // Families are consumed first-match, so longest (most specific) prefix
+  // first; lexicographic order would let an umbrella shadow a specific family.
+  result.families.sort((left, right) =>
+    right.prefix.length - left.prefix.length
+    || left.prefix.localeCompare(right.prefix));
   result.retired_cross_references.sort((left, right) =>
     `${left.path} ${left.method}`.localeCompare(`${right.path} ${right.method}`));
   result.overrides = Object.fromEntries(
