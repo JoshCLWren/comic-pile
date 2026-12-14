@@ -26,7 +26,6 @@
 pub mod adoption;
 pub mod api;
 pub mod api_docs;
-pub mod application;
 pub mod domain;
 pub mod edit;
 pub mod participation;

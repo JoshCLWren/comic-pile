@@ -175,3 +175,119 @@ async fn unversioned_migrations_apply_in_any_landing_order() {
     drop(client);
     db.drop_database().await;
 }
+
+/// The repository's real migrations, sorted the way the runner applies
+/// them, as `(version, filename stem, SQL)`.
+fn real_migrations() -> Vec<(i32, String, String)> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let mut migrations: Vec<(i32, String, String)> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|error| panic!("read migrations directory {}: {error}", dir.display()))
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "sql"))
+        .map(|path| {
+            let stem = path.file_stem().unwrap().to_str().unwrap().to_string();
+            let (prefix, _) = stem
+                .split_once("__")
+                .unwrap_or_else(|| panic!("invalid migration filename: {}", path.display()));
+            let version: i32 = prefix
+                .get(1..)
+                .unwrap_or_else(|| panic!("invalid migration prefix: {}", path.display()))
+                .parse()
+                .unwrap_or_else(|_| panic!("invalid migration version: {}", path.display()));
+            (version, stem, std::fs::read_to_string(&path).unwrap())
+        })
+        .collect();
+    migrations.sort_by_key(|(version, _, _)| *version);
+    migrations
+}
+
+/// The last numbered migration is the `V24` that predates the unversioned
+/// regime (`native/migrate/README.md`). Anything above it must be `U`, because
+/// a `V<n>` landing after an epoch-numbered migration is refused by refinery on
+/// every database that already applied the higher number.
+const LAST_NUMBERED_MIGRATION: i32 = 24;
+
+#[test]
+fn no_numbered_migration_is_added_after_the_unversioned_cutover() {
+    let migrations = real_migrations();
+    assert!(
+        migrations
+            .iter()
+            .any(|(version, _, _)| *version == LAST_NUMBERED_MIGRATION),
+        "V{LAST_NUMBERED_MIGRATION} is the historical numbered head"
+    );
+    for (version, name, _) in &migrations {
+        if name.starts_with('V') {
+            assert!(
+                *version <= LAST_NUMBERED_MIGRATION,
+                "{name} is a numbered migration above V{LAST_NUMBERED_MIGRATION}: refinery \
+                 refuses it on a database whose highest applied migration is an epoch value. \
+                 Rename it to U<epoch-seconds>__<slug>.sql"
+            );
+        } else {
+            assert!(
+                name.starts_with('U'),
+                "{name} must be a U<epoch-seconds> migration"
+            );
+            assert!(
+                *version > LAST_NUMBERED_MIGRATION,
+                "{name} must sort above the numbered history"
+            );
+        }
+    }
+}
+
+/// Incremental-upgrade pin: a database already at the current state (every
+/// other migration applied, including the large-numbered `U` ones) still
+/// applies the migration under test. Run for the first and the last migration
+/// above the numbered history, so both a numbered migration minted after the
+/// cutover (it becomes the first) and the newest migration are exercised
+/// exactly as production would fail them.
+#[tokio::test]
+async fn late_landing_migrations_apply_on_top_of_the_current_state() {
+    let versions: Vec<i32> = real_migrations()
+        .into_iter()
+        .map(|(version, _, _)| version)
+        .filter(|version| *version > LAST_NUMBERED_MIGRATION)
+        .collect();
+    let first = *versions.first().expect("an unversioned migration exists");
+    let last = *versions.last().unwrap();
+    assert_applies_after_current_state(first).await;
+    if last != first {
+        assert_applies_after_current_state(last).await;
+    }
+}
+
+async fn assert_applies_after_current_state(version: i32) {
+    use refinery::{Migration, Runner};
+
+    let migrations = real_migrations();
+    let prior: Vec<Migration> = migrations
+        .iter()
+        .filter(|(candidate, _, _)| *candidate != version)
+        .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
+        .collect();
+    let all: Vec<Migration> = migrations
+        .iter()
+        .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
+        .collect();
+
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    // The baseline migration resets `search_path`, so refinery's bookkeeping
+    // table must be schema-qualified exactly as the production runner does it.
+    let mut incremental = Runner::new(&prior);
+    incremental.set_migration_table_name("public.refinery_schema_history");
+    incremental.run_async(&mut client).await.unwrap();
+    let mut full = Runner::new(&all);
+    full.set_migration_table_name("public.refinery_schema_history");
+    let report = full.run_async(&mut client).await.unwrap();
+    assert_eq!(
+        report.applied_migrations().len(),
+        1,
+        "only migration {version} should be pending on the incremental path"
+    );
+    assert_eq!(report.applied_migrations()[0].version(), version);
+    drop(client);
+    db.drop_database().await;
+}

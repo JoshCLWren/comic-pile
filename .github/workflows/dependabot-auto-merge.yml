@@ -10,6 +10,14 @@ on:
 permissions:
   contents: read
 
+# This can merge and dispatch a production deploy, so never cancel an
+# in-flight run. `queue: single` still collapses duplicate pending
+# completions for the same PR into the newest one.
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha }}
+  queue: single
+  cancel-in-progress: false
+
 jobs:
   auto-merge:
     name: Merge Dependabot after exact-head CI

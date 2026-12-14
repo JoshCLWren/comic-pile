@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
 import type { ConnectedThreadInfo, ReaderContextResponse } from '../../../types'
 import type { RatingThread } from '../types'
-import ContinuityCorrectionDialog from '../../../components/ContinuityCorrectionDialog'
 import { ReadingOrderGroups } from './ReadingOrderGroups'
 import { ReadingRouteExplanation } from './ReadingRouteExplanation'
 import { ReadingPathPanel } from './ReadingPathPanel'
@@ -81,14 +80,12 @@ export function ReadingContextPillar({
   activeRatingThread,
   readingOrders,
   connectedThreads,
-  onRefreshThread,
   rolledResult,
   currentDie,
   readerContext,
   isReaderContextLoading,
   readerContextError,
 }: ReadingContextPillarProps) {
-  const [isContinuityDialogOpen, setIsContinuityDialogOpen] = useState(false)
   const [isRouteExplanationOpen, setIsRouteExplanationOpen] = useState(false)
   const [expandedIssueId, setExpandedIssueId] = useState<number | null>(null)
   const navigate = useNavigate()
@@ -130,9 +127,6 @@ export function ReadingContextPillar({
 
   const openCurrentThread = () => {
     if (activeRatingThread) navigate(`/thread/${activeRatingThread.id}`)
-  }
-  const openCrossover = (crossoverId: number) => {
-    navigate(`/crossovers/${crossoverId}`)
   }
   const openThread = (threadId: number) => navigate(`/thread/${threadId}`)
 
@@ -307,27 +301,6 @@ export function ReadingContextPillar({
                         Issue {issue.issue_number} · {issue.status === 'read' ? 'Already read' : 'Not read yet'}
                         {isPrevious && issue.rating !== null ? ` · Your rating: ${ratingToStars(issue.rating)}` : ''}
                       </p>
-                      {issue.crossover_memberships.length > 0 && (
-                        <div className="flex flex-wrap gap-1" aria-label={`Crossovers for issue ${issue.issue_number}`}>
-                          {issue.crossover_memberships.map((membership) => (
-                            <button
-                              key={membership.id}
-                              type="button"
-                              className="inline-flex min-h-6 items-center rounded-full px-2 font-bold transition focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-                              style={{
-                                ...readingContextType('chipLabel'),
-                                border: '1px solid color-mix(in srgb, var(--theme-continuity-accent) 40%, transparent)',
-                                backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 12%, transparent)',
-                                color: 'var(--theme-continuity-accent)',
-                              }}
-                              onClick={() => openCrossover(membership.id)}
-                              aria-label={`Open ${membership.name} crossover`}
-                            >
-                              {membership.name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
                       {isCurrent && activeRatingThread && (
                         <button
                           type="button"
@@ -512,31 +485,6 @@ export function ReadingContextPillar({
         </section>
       ) : null}
 
-      {connectedThreads.length > 0 && activeRatingThread ? (
-        <section aria-labelledby="correction-heading" className="space-y-2">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h3
-              id="correction-heading"
-              className="font-bold text-[var(--theme-text-primary)]"
-              style={readingContextType('sectionHeading')}
-            >
-              Continuity Correction
-            </h3>
-            <button
-              type="button"
-              onClick={() => setIsContinuityDialogOpen(true)}
-              className="min-h-11 rounded-lg px-3 font-black text-[var(--theme-text-primary)] transition hover:brightness-125"
-              style={{
-                ...readingContextType('actionLabel'),
-                border: '1px solid color-mix(in srgb, var(--theme-continuity-accent) 40%, transparent)',
-                backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 9%, transparent)',
-              }}
-            >
-              Correct continuity
-            </button>
-          </div>
-        </section>
-      ) : null}
 
       <ReadingRouteExplanation
         isOpen={isRouteExplanationOpen}
@@ -547,21 +495,6 @@ export function ReadingContextPillar({
         onClose={() => setIsRouteExplanationOpen(false)}
       />
 
-      {activeRatingThread ? (
-        <ContinuityCorrectionDialog
-          isOpen={isContinuityDialogOpen}
-          threadId={activeRatingThread.id}
-          issueId={issueId}
-          issueNumber={issueNumber}
-          threadTitle={activeRatingThread.title}
-          connectedThreads={connectedThreads}
-          onClose={() => setIsContinuityDialogOpen(false)}
-          onSuccess={() => {
-            setIsContinuityDialogOpen(false)
-            onRefreshThread()
-          }}
-        />
-      ) : null}
     </div>
   )
 }
