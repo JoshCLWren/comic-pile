@@ -92,16 +92,10 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
     // #4549: /api/v1/auth/* and /api/auth/* are retired at the router, the
     // Vercel ingress and here. Only /api/v2/auth/* is published to clients; do
     // not reintroduce alias paths into this generated contract.
-    for (source, alias) in [
-        (
-            "/api/v2/issues/{issue_id}/comicvine",
-            "/api/v1/issues/{issue_id}/comicvine",
-        ),
-        (
-            "/api/v2/issues/{issue_id}/dependencies",
-            "/api/v1/issues/{issue_id}/dependencies",
-        ),
-    ] {
+    for (source, alias) in [(
+        "/api/v2/issues/{issue_id}/dependencies",
+        "/api/v1/issues/{issue_id}/dependencies",
+    )] {
         if let Some(item) = document.paths.paths.get(source).cloned() {
             document
                 .paths
