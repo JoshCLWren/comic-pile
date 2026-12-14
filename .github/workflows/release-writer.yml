@@ -3,8 +3,10 @@ name: Release writer
 # Reactivated after the 2026-10-20 Fluid Compute incident.
 # One event = one merged PR. No Vercel API, schedule, or historical rescan.
 # pull_request_target runs only trusted main code, including for external contributors.
-# workflow_run recovers PRs merged by factory actors whose GITHUB_TOKEN merges
-# do not emit pull_request_target events (issue #5752).
+# workflow_run on Deploy Production recovers the oldest deployed source with
+# no ledger row (issue #5752). There is no per-PR dispatch fan-out on merge:
+# factory merges dispatching before deployment only burned model generations
+# whose persistence then failed the deployed-before-publish gate.
 on:
   pull_request_target:
     types: [closed]
@@ -32,8 +34,6 @@ on:
         default: ""
   workflow_run:
     workflows:
-      - Factory Ready Merge Drain
-      - Fixed Model Factory Dispatcher
       - Deploy Production
     types: [completed]
     branches: [main]
@@ -41,7 +41,7 @@ on:
 env:
   # Operator settings (rotisserie factory settings) reach every factory script.
   FACTORY_REPO_VARS: >-
-    {"FACTORY_SLOTS_PER_PROVIDER": "${{ vars.FACTORY_SLOTS_PER_PROVIDER }}", "FACTORY_PR_WIP_LIMIT": "${{ vars.FACTORY_PR_WIP_LIMIT }}", "FACTORY_REVIEW_BACKLOG_LIMIT": "${{ vars.FACTORY_REVIEW_BACKLOG_LIMIT }}", "FACTORY_OMNIROUTE_FREE_ENTRY_CAP": "${{ vars.FACTORY_OMNIROUTE_FREE_ENTRY_CAP }}", "FACTORY_NO_DIFF_RETRY_LIMIT": "${{ vars.FACTORY_NO_DIFF_RETRY_LIMIT }}", "FACTORY_NO_DIFF_RETRY_RESET_SECONDS": "${{ vars.FACTORY_NO_DIFF_RETRY_RESET_SECONDS }}", "FACTORY_REVIEW_FAILURE_COOLDOWN_SECONDS": "${{ vars.FACTORY_REVIEW_FAILURE_COOLDOWN_SECONDS }}", "FACTORY_FIXED_LEASE_TTL_SECONDS": "${{ vars.FACTORY_FIXED_LEASE_TTL_SECONDS }}", "FACTORY_LOCAL_LEASE_TTL_SECONDS": "${{ vars.FACTORY_LOCAL_LEASE_TTL_SECONDS }}", "FACTORY_PRIORITY_ORDER": "${{ vars.FACTORY_PRIORITY_ORDER }}"}
+    {"FACTORY_SLOTS_PER_PROVIDER": "${{ vars.FACTORY_SLOTS_PER_PROVIDER }}", "FACTORY_PR_WIP_LIMIT": "${{ vars.FACTORY_PR_WIP_LIMIT }}", "FACTORY_REVIEW_BACKLOG_LIMIT": "${{ vars.FACTORY_REVIEW_BACKLOG_LIMIT }}", "FACTORY_WIP_IMPLEMENT": "${{ vars.FACTORY_WIP_IMPLEMENT }}", "FACTORY_WIP_REVIEW": "${{ vars.FACTORY_WIP_REVIEW }}", "FACTORY_WIP_FINDINGS": "${{ vars.FACTORY_WIP_FINDINGS }}", "FACTORY_WIP_REPAIR": "${{ vars.FACTORY_WIP_REPAIR }}", "FACTORY_MODEL_CONCURRENCY": "${{ vars.FACTORY_MODEL_CONCURRENCY }}", "FACTORY_ENTRY_CAP": "${{ vars.FACTORY_ENTRY_CAP }}", "FACTORY_OMNIROUTE_FREE_ENTRY_CAP": "${{ vars.FACTORY_OMNIROUTE_FREE_ENTRY_CAP }}", "FACTORY_NO_DIFF_RETRY_LIMIT": "${{ vars.FACTORY_NO_DIFF_RETRY_LIMIT }}", "FACTORY_NO_DIFF_RETRY_RESET_SECONDS": "${{ vars.FACTORY_NO_DIFF_RETRY_RESET_SECONDS }}", "FACTORY_REVIEW_FAILURE_COOLDOWN_SECONDS": "${{ vars.FACTORY_REVIEW_FAILURE_COOLDOWN_SECONDS }}", "FACTORY_FIXED_LEASE_TTL_SECONDS": "${{ vars.FACTORY_FIXED_LEASE_TTL_SECONDS }}", "FACTORY_LOCAL_LEASE_TTL_SECONDS": "${{ vars.FACTORY_LOCAL_LEASE_TTL_SECONDS }}", "FACTORY_PRIORITY_ORDER": "${{ vars.FACTORY_PRIORITY_ORDER }}", "FACTORY_DISABLED_PROVIDERS": "${{ vars.FACTORY_DISABLED_PROVIDERS }}", "FACTORY_DISABLED_MODELS": "${{ vars.FACTORY_DISABLED_MODELS }}", "FACTORY_BOOSTED_MODELS": ${{ toJSON(vars.FACTORY_BOOSTED_MODELS) }}, "FACTORY_INCIDENTS": "${{ vars.FACTORY_INCIDENTS }}"}
 
 permissions:
   contents: read
@@ -50,50 +50,19 @@ permissions:
   actions: write
 
 concurrency:
-  group: release-writer-${{ github.event_name == 'workflow_run' && format('drain-{0}', github.event.workflow_run.id) || (inputs.recover == 'true' && 'manual-recover') || inputs.pr_number || github.run_id }}
+  group: release-writer-${{ github.event_name == 'workflow_run' && format('deploy-{0}', github.event.workflow_run.id) || (inputs.recover == 'true' && 'manual-recover') || inputs.pr_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
-  dispatch-missed:
-    # Factory merges use GITHUB_TOKEN so pull_request_target never fires.
-    # When merge-drain completes, dispatch exact-PR release-writer runs for
-    # recently merged PRs that may have been missed. Idempotent: persist
-    # revalidates and the Neon ledger dedupes by source identity.
-    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.name != 'Deploy Production' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Dispatch release-writer for recently merged PRs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          # Bounded lookback: only PRs merged in the last 30 minutes.
-          cutoff="$(date -u -d '30 minutes ago' +%Y-%m-%dT%H:%M:%SZ)"
-          mapfile -t prs < <(
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=20" \
-              --jq ".[] | select(.merged_at != null and .merged_at >= \"$cutoff\") | .number" \
-            | head -20
-          )
-          if (( ${#prs[@]} == 0 )); then
-            echo "No recently merged PRs found"
-            exit 0
-          fi
-          for pr in "${prs[@]}"; do
-            [[ "$pr" =~ ^[1-9][0-9]*$ ]] || continue
-            echo "Dispatching release-writer for PR #${pr}"
-            gh workflow run release-writer.yml \
-              --repo "$GITHUB_REPOSITORY" \
-              -f "pr_number=${pr}" || echo "::warning::Failed to dispatch release-writer for PR #${pr}"
-          done
-
   recover:
     # A missed event, a failed generation, or a failed persistence step can
     # strand a release permanently. After a successful production deployment,
     # or on an explicit manual recovery dispatch, select the oldest merged PR
     # that is actually in the deployed revision and has no ledger row, then
     # dispatch one exact-PR writer run. No schedule and no unbounded rescan.
+    # Deployed-revision truth comes from deployed_revision_verdict()
+    # (scripts/deployed_revision.py): alias API = deployment truth, health
+    # build identity = content truth, repo HEAD is never evidence.
     if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Deploy Production' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'workflow_dispatch' && inputs.recover == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -117,6 +86,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          # Alias-API evidence for deployed_revision_verdict (read-only).
+          # Org/project mirror deploy-production.yml's pinned env.
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_1na05XWOpOb6wB1CA4m3GPRT
+          VERCEL_PROJECT_ID: prj_TLT92644pRPZbZSMoXddCfQLZgK8
           LOOKBACK_HOURS: ${{ inputs.lookback_hours || '72' }}
           SINCE: ${{ inputs.since || '' }}
         run: |
@@ -196,6 +170,8 @@ jobs:
           SELECT_PR: ${{ steps.select.outputs.pr_number }}
           MERGE_SHA: ${{ steps.select.outputs.merge_sha }}
           DEPLOYED_REVISION: ${{ steps.select.outputs.deployed_revision }}
+          ALIAS_REVISION: ${{ steps.select.outputs.alias_revision }}
+          CONTENT_REVISION: ${{ steps.select.outputs.content_revision }}
           CANDIDATES: ${{ steps.select.outputs.candidates }}
           DEPLOYED_CANDIDATES: ${{ steps.select.outputs.deployed_candidates }}
           MISSING_COUNT: ${{ steps.select.outputs.missing_count }}
@@ -215,6 +191,8 @@ jobs:
             printf -- '- PR: %s\n' "${SELECT_PR:-not selected}"
             printf -- '- Merge SHA: %s\n' "${MERGE_SHA:-unknown}"
             printf -- '- Deployed revision: %s\n' "${DEPLOYED_REVISION:-unknown}"
+            printf -- '- Alias revision: %s\n' "${ALIAS_REVISION:-unknown}"
+            printf -- '- Content revision: %s\n' "${CONTENT_REVISION:-unknown}"
             printf -- '- Window anchor: %s\n' "${ANCHOR:-relative lookback}"
             printf -- '- Writer run id: %s\n' "${WRITER_RUN_ID:-none dispatched}"
             printf -- '- Ledger rows confirmed: %s\n' "${COVERED_COUNT:-unknown}"
@@ -370,6 +348,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
+          # Alias-API evidence for deployed_revision_verdict (read-only).
+          # Org/project mirror deploy-production.yml's pinned env.
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_1na05XWOpOb6wB1CA4m3GPRT
+          VERCEL_PROJECT_ID: prj_TLT92644pRPZbZSMoXddCfQLZgK8
         run: |
           set -Eeuo pipefail
           [[ "$INPUT_PR" =~ ^[1-9][0-9]*$ ]] || {
@@ -378,7 +361,9 @@ jobs:
           }
           # Generation can take long enough for a rollback or a failed deploy.
           # Re-prove deployment before any database credential is loaded so an
-          # undeployed change is never announced (issue #4810).
+          # undeployed change is never announced (issue #4810). This gate
+          # consumes deployed_revision_verdict(): alias = deployment truth,
+          # health identity = content truth, both must contain the merge.
           python scripts/release_recovery.py verify-deployed \
             --repository "$GITHUB_REPOSITORY" \
             --pr "$INPUT_PR"

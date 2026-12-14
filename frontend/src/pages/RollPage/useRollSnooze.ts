@@ -1,5 +1,5 @@
 import { queryClient } from '../../query/queryClient'
-import { applyRecoveredRollOffer } from '../../query/cacheEffects'
+import { applyRecoveredRollOffer } from '../../query/rollCacheEffects'
 import {
   isAmbiguousNetworkFailure,
   reconcileAmbiguousRollOffer,
@@ -87,12 +87,13 @@ export function useRollSnooze({
 
   /**
    * One Roll/Reroll action from the rating view: the Rust offer records the
-   * pending snooze and selects the next offer in a single command. The
-   * refreshed bootstrap rehydrates the next rating view.
+   * pending snooze and selects the next offer in a single command. Roll Again
+   * must name the offer it passes; an unnamed offer is a fresh Roll (#4340).
    */
   async function handleReroll() {
     if (!rerollMutation) return
-    const expectedPendingThreadId = state.activeRatingThread?.id ?? undefined
+    const expectedPendingThreadId =
+      state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId ?? undefined
     try {
       const response = await rerollMutation.mutate(expectedPendingThreadId)
       // Seed the next offer so a reload restores it (#6493); this replaces

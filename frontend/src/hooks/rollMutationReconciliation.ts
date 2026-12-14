@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { refetchRollScopedResources as refetchRollScopedResourcesEffect } from '../query/cacheEffects'
+import { refetchRollScopedResources as refetchRollScopedResourcesEffect } from '../query/rollCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import type { DieStateResponse, EligibleIssueIdsResponse, IssueCardsResponse } from '../services/rollResourcesApi'
 import { addRollSnooze } from '../services/api-roll'

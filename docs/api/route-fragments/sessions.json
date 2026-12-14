@@ -24,14 +24,6 @@
     },
     {
       "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/readingSessions",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/readingSessions$",
-      "consumers": []
-    },
-    {
-      "bucket": "operations",
       "method": "GET",
       "path": "/api/v2/readingSessions/{session_id}",
       "dest": "/api/native_api.rs",

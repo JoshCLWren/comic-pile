@@ -1,7 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import OverlayPortal from './OverlayPortal'
-import { useFloatingPanelPosition } from '../hooks/useFloatingPanelPosition'
+import { useFloatingPanelPosition } from './useFloatingPanelPosition'
+import { BREAKPOINTS, useMatchMedia } from '../utils/responsive'
 
 interface ModalProps {
   isOpen: boolean
@@ -17,9 +18,8 @@ interface ModalProps {
   /**
    * Dialog presentation. `drawer` keeps the phone bottom sheet below `md` and
    * docks the same panel to the right edge from `md` up (#6665). `floating`
-   * (#6874) is a compact, translucent panel over a light, inert backdrop: a
-   * short sheet below `md`, and from `md` up a corner panel the user can move by
-   * its header or with the arrow keys so the screen underneath stays visible.
+   * keeps the page visible behind a movable inspection panel on desktop while
+   * retaining the compact bottom sheet on phones (#6874).
    */
   presentation?: 'dialog' | 'drawer' | 'floating'
   /** Prevent Escape, backdrop and Close from dismissing an in-flight action. */
@@ -84,18 +84,35 @@ export default function Modal({
   const onCloseRef = useRef(onClose)
   const closeDisabledRef = useRef(closeDisabled)
   const titleId = useId()
+  const moveHintId = useId()
   const isDrawer = presentation === 'drawer'
   const isFloating = presentation === 'floating'
-  // Wait for the portal commit before subscribing to panel size changes.
-  const floating = useFloatingPanelPosition(modalRef, isOpen && isFloating && overlayElement !== null)
+  const isDesktop = useMatchMedia(`(min-width: ${BREAKPOINTS.md}px)`)
+  const {
+    position: floatingPosition,
+    hasMoved: hasMovedPanel,
+    isDragging: isDraggingPanel,
+    handleDragStart,
+    handleDragMove,
+    handleDragEnd,
+    handleHandleKeyDown,
+    reset: resetFloatingPosition,
+  } = useFloatingPanelPosition({
+    isOpen,
+    enabled: isFloating && isDesktop,
+    panelRef: modalRef,
+    overlayElement,
+  })
   // A drawer keeps the phone bottom sheet and docks the same panel to the
   // right edge from `md` up. The two presentations own disjoint md+ classes so
   // no later utility silently overrides the other's height, radius or width.
-  const panelClassName = isFloating
-    ? 'relative w-full max-h-[min(70dvh,36rem)] md:max-w-sm md:max-h-[calc(100dvh-3rem)] surface-floating flex flex-col overflow-hidden rounded-t-2xl md:rounded-xl animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]'
-    : isDrawer
+  // The floating feedback presentation is a compact inspection surface: it is
+  // translucent on purpose and never grows to a full-height sheet on phones.
+  const panelClassName = isDrawer
     ? 'relative w-full h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] md:h-full md:max-h-none md:max-w-md surface-modal flex flex-col overflow-hidden rounded-t-2xl md:rounded-none md:rounded-l-2xl animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]'
-    : `relative w-full ${size === 'large' ? 'max-w-4xl' : 'max-w-lg'} h-[calc(100dvh-1rem)] md:h-auto surface-modal ${size === 'large' ? 'max-h-[calc(100dvh-1rem)] md:max-h-[90vh]' : 'max-h-[calc(100dvh-1rem)] md:max-h-[85vh]'} flex flex-col overflow-hidden rounded-t-2xl md:rounded-lg animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]`
+    : isFloating
+      ? `relative w-full max-w-lg md:max-w-xl max-h-[min(88dvh,46rem)] md:max-h-[min(85vh,44rem)] surface-floating flex flex-col overflow-hidden rounded-t-2xl md:rounded-xl animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)] md:absolute ${isDraggingPanel ? 'select-none' : ''}`
+      : `relative w-full ${size === 'large' ? 'max-w-4xl' : 'max-w-lg'} h-[calc(100dvh-1rem)] md:h-auto surface-modal ${size === 'large' ? 'max-h-[calc(100dvh-1rem)] md:max-h-[90vh]' : 'max-h-[calc(100dvh-1rem)] md:max-h-[85vh]'} flex flex-col overflow-hidden rounded-t-2xl md:rounded-lg animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)]`
 
   const modalIdRef = useRef<number | null>(null)
   if (modalIdRef.current === null) {
@@ -238,15 +255,25 @@ export default function Modal({
     <OverlayPortal layer="dialog">
       <div
         ref={setOverlayElement}
-        className={`fixed inset-0 flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${isFloating ? 'md:items-end md:justify-end md:p-6' : isDrawer ? 'md:items-stretch md:justify-end md:p-0' : 'md:items-center'} ${overlayClassName || ''}`}
+        className={`fixed inset-0 flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${
+          isDrawer
+            ? 'md:items-stretch md:justify-end md:p-0'
+            : isFloating
+              ? 'md:items-start md:justify-center md:p-6'
+              : 'md:items-center'
+        } ${overlayClassName || ''}`}
         style={{ zIndex: 60 }}
       >
-        {/* A floating panel's backdrop only keeps the page inert: it stays nearly
-            clear so the reporter can read the screen, and a stray click on it
-            does not throw the draft away (#6874). */}
         <div
-          className={isFloating ? 'absolute inset-0 bg-[var(--theme-bg-page)]/10 touch-none' : 'absolute inset-0 bg-[var(--theme-bg-page)]/60 surface-glass touch-none'}
+          className={
+            isFloating
+              ? 'absolute inset-0 bg-[var(--theme-bg-page)]/20 touch-none'
+              : 'absolute inset-0 bg-[var(--theme-bg-page)]/60 surface-glass touch-none'
+          }
           onClick={() => {
+            // A floating inspection panel's backdrop is inert (#6874): a stray
+            // click while reading the page behind it must not discard the draft.
+            // Escape and the Close button still close it.
             if (!isFloating && !closeDisabled && isTopmostModal(modalIdRef.current!)) onClose()
           }}
           aria-hidden="true"
@@ -257,34 +284,62 @@ export default function Modal({
           data-testid={testId}
           tabIndex={-1}
           className={panelClassName}
+          style={
+            isFloating && isDesktop && floatingPosition
+              ? { left: floatingPosition.left, top: floatingPosition.top }
+              : undefined
+          }
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          style={floating.style}
         >
           <div className="flex justify-center pt-2 pb-1 md:hidden shrink-0">
             <div className="w-10 h-1 bg-[var(--theme-border)] rounded-full" />
           </div>
           {/* Desktop keeps symmetric vertical padding so the close control never sits
               flush against the dialog's top edge (issue #3922). */}
-          <div
-            {...(floating.isMovable ? floating.handleProps : {})}
-            data-testid={floating.isMovable ? 'modal-drag-handle' : undefined}
-            className={`flex items-start justify-between gap-2 md:gap-4 px-4 md:px-6 pt-2 pb-3 md:py-4 shrink-0 ${floating.isMovable ? `select-none touch-none ${floating.isDragging ? 'cursor-grabbing' : 'cursor-grab'}` : ''}`}
-          >
-            {floating.isMovable && (
-              <FloatingMoveControl onKeyDown={floating.onMoveKeyDown} />
+          <div className="flex items-start justify-between gap-2 md:gap-4 px-4 md:px-6 pt-2 pb-3 md:py-4 shrink-0">
+            {isFloating && (
+              <div className="hidden md:flex items-center gap-1">
+                <button
+                  type="button"
+                  className={`inline-flex h-8 w-8 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] active:cursor-grabbing ${isDraggingPanel ? 'cursor-grabbing bg-[var(--theme-bg-hover)]' : ''}`}
+                  aria-label="Move feedback panel"
+                  aria-describedby={moveHintId}
+                  title="Drag to move. Arrow keys reposition; Home resets."
+                  data-testid="feedback-panel-handle"
+                  onPointerDown={handleDragStart}
+                  onPointerMove={handleDragMove}
+                  onPointerUp={handleDragEnd}
+                  onPointerCancel={handleDragEnd}
+                  onKeyDown={handleHandleKeyDown}
+                >
+                  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="h-4 w-4">
+                    <circle cx="6" cy="4" r="1.2" />
+                    <circle cx="10" cy="4" r="1.2" />
+                    <circle cx="6" cy="8" r="1.2" />
+                    <circle cx="10" cy="8" r="1.2" />
+                    <circle cx="6" cy="12" r="1.2" />
+                    <circle cx="10" cy="12" r="1.2" />
+                  </svg>
+                </button>
+                {hasMovedPanel && (
+                  <button
+                    type="button"
+                    onClick={resetFloatingPosition}
+                    className="inline-flex h-8 items-center rounded-lg px-2 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                    aria-label="Reset feedback panel position"
+                  >
+                    Reset
+                  </button>
+                )}
+                <span id={moveHintId} className="sr-only">
+                  Drag the move handle to reposition the panel. With the handle focused, use the
+                  arrow keys to move it and Home to reset it.
+                </span>
+              </div>
             )}
             <h2 id={titleId} className="min-w-0 flex-1 text-base md:text-xl font-black tracking-tight text-[var(--theme-text-primary)]">{title}</h2>
-            {floating.isMoved && (
-              <button
-                type="button"
-                onClick={floating.reset}
-                className="action-quiet shrink-0 rounded-lg px-2 py-1 text-xs font-semibold"
-              >
-                Reset position
-              </button>
-            )}
             <button
               ref={closeButtonRef}
               type="button"
@@ -302,30 +357,5 @@ export default function Modal({
         </div>
       </div>
     </OverlayPortal>
-  )
-}
-
-/**
- * Keyboard route for moving a floating panel: a focusable grip that takes the
- * arrow keys (Shift for bigger steps) and Home to put the panel back.
- */
-function FloatingMoveControl({ onKeyDown }: { onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void }) {
-  const hintId = useId()
-  return (
-    <>
-      <button
-        type="button"
-        onKeyDown={onKeyDown}
-        data-drag-grip=""
-        aria-label="Move panel"
-        aria-describedby={hintId}
-        className="shrink-0 rounded px-1 text-lg leading-none text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-      >
-        <span aria-hidden="true">⠿</span>
-      </button>
-      <span id={hintId} className="sr-only">
-        Drag the header, or use the arrow keys, to move this panel. Hold Shift for bigger steps. Press Home to put it back.
-      </span>
-    </>
   )
 }

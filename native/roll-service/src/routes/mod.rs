@@ -9,7 +9,6 @@ use crate::*;
 
 mod activity;
 mod auth;
-mod bootstrap;
 mod bug_reports;
 mod catalog_commit;
 mod catalog_series_mapping_preview;
@@ -26,7 +25,6 @@ mod demo;
 mod dependencies;
 mod dependency_groups;
 mod dice_api;
-mod dismiss_pending;
 mod factory_github_oauth;
 mod factory_github_runs;
 mod global_cbl;
@@ -79,7 +77,6 @@ mod undo_snapshots;
 pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     let router = activity::mount(router);
     let router = auth::mount(router);
-    let router = bootstrap::mount(router);
     let router = bug_reports::mount(router);
     let router = catalog_commit::mount(router);
     let router = catalog_series_mapping_preview::mount(router);
@@ -96,7 +93,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = dependencies::mount(router);
     let router = dependency_groups::mount(router);
     let router = dice_api::mount(router);
-    let router = dismiss_pending::mount(router);
     let router = factory_github_oauth::mount(router);
     let router = factory_github_runs::mount(router);
     let router = global_cbl::mount(router);
@@ -154,7 +150,6 @@ where
 {
     let router = activity::ingress(router, native_dispatch.clone());
     let router = auth::ingress(router, native_dispatch.clone());
-    let router = bootstrap::ingress(router, native_dispatch.clone());
     let router = bug_reports::ingress(router, native_dispatch.clone());
     let router = catalog_commit::ingress(router, native_dispatch.clone());
     let router = catalog_series_mapping_preview::ingress(router, native_dispatch.clone());
@@ -169,7 +164,6 @@ where
     let router = dependencies::ingress(router, native_dispatch.clone());
     let router = dependency_groups::ingress(router, native_dispatch.clone());
     let router = dice_api::ingress(router, native_dispatch.clone());
-    let router = dismiss_pending::ingress(router, native_dispatch.clone());
     let router = factory_github_oauth::ingress(router, native_dispatch.clone());
     let router = factory_github_runs::ingress(router, native_dispatch.clone());
     let router = global_cbl::ingress(router, native_dispatch.clone());

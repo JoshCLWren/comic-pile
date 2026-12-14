@@ -4,6 +4,7 @@ import type { ConnectedThreadInfo, ReaderContextResponse } from '../../../types'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
 import { rollUtilityActionClass } from '../actionClasses'
 import { SeriesPanel } from './SeriesPanel'
+import { ReadRatedDates } from './ReadRatedDates'
 import { CrossoverAnalytics } from './CrossoverAnalytics'
 import type { RatingThread } from '../types'
 import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../../services/api-reading-boundaries'
@@ -257,6 +258,7 @@ function ReadingContextContent({
                 <span className="min-w-0 break-words text-[var(--theme-text-muted)]">
                   {relationCopy(issue.relation, seriesName)}
                 </span>
+                <ReadRatedDates readAt={issue.read_at} ratedAt={issue.rated_at} />
               </li>
             ))}
           </ul>

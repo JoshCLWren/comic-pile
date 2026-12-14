@@ -93,7 +93,7 @@ export default function BugReportModal({
         title="Feedback Sent"
         onClose={onClose}
         presentation="floating"
-      overlayClassName="bug-report-modal__overlay"
+        overlayClassName="bug-report-modal__overlay"
         data-testid="bug-report-modal"
       >
         <div className="space-y-4" data-testid="bug-report-success">

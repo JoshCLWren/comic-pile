@@ -288,16 +288,18 @@ actions) is documented in [`REACT_INTERACTION_POLICY.md`](REACT_INTERACTION_POLI
 - **Client-side (non-server) state** stays in dedicated providers:
   `ToastProvider`, `NavCollapseProvider`, `BugReportRestoreProvider`, and
   `PositionMenuProvider`. Transient dice animation is local; the current pending
-  Roll selection comes from the server bootstrap, which is a recorded #4405
-  compatibility discrepancy rather than the sessionless/browser-owned target.
+  Roll selection is browser-owned (#4350) — there is no server-side Roll
+  bootstrap or session-initialization route (#4299; see
+  [`RUST_ROLL_BOOTSTRAP_CONTRACT.md`](RUST_ROLL_BOOTSTRAP_CONTRACT.md)).
 - **Session data is server state**: reading-history lists/details/snapshots use
   React Query through `useSessions`, `useSessionDetails`, and
-  `useSessionSnapshots`; the current Roll session/pending projection comes from
-  the roll bootstrap. The old `SessionContext` global session mirror and the
+  `useSessionSnapshots`; Roll reads use the scoped die-state,
+  eligible-issue-ids and issue-cards resources with browser-owned pending
+  state. The old `SessionContext` global session mirror and the
   Map-based `CacheContext` were deleted in #2573 — there is exactly one
-  server-state cache (TanStack Query). The session list/get methods in
-  `frontend/src/services/api-sessions.ts` still target retired v1 paths; the
-  details/snapshots methods use current v2 resources. See the recorded
+  server-state cache (TanStack Query). The session list/get/details/snapshots
+  methods in `frontend/src/services/api-sessions.ts` use the canonical v2
+  `readingSessions` resources. See the recorded
   reconciliation gap in [`API.md`](API.md#recorded-reconciliation-gaps).
 
 ## API Service Layer

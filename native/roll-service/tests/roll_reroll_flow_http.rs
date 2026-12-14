@@ -19,6 +19,7 @@ static NEXT_KEY: AtomicUsize = AtomicUsize::new(1);
 
 struct Reader {
     state: Arc<AppState>,
+    user_id: i32,
     token: String,
     csrf: String,
     _guard: tokio::sync::MutexGuard<'static, ()>,
@@ -116,6 +117,7 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<i32>) {
     (
         Reader {
             state,
+            user_id,
             token,
             csrf,
             _guard: guard,
@@ -170,35 +172,32 @@ impl Reader {
         )
     }
 
+    /// Roll Again names the pending offer; a fresh Roll names none (#4340).
     async fn offer(&self, snoozes: &[i32]) -> Value {
-        let (status, body) = self
-            .send(
-                "POST",
-                "/api/v2/roll/offer",
-                Some(json!({
-                    "timezone": "America/Chicago",
-                    "snoozed_thread_ids": snoozes,
-                    "idempotency_key": key("roll-offer-"),
-                })),
-                snoozes,
-            )
-            .await;
+        let (status, body) = self.offer_with_key(snoozes, &key("roll-offer-")).await;
         assert_eq!(status, StatusCode::OK, "offer: {body}");
         body
     }
 
     async fn offer_with_key(&self, snoozes: &[i32], idempotency_key: &str) -> (StatusCode, Value) {
-        self.send(
-            "POST",
-            "/api/v2/roll/offer",
-            Some(json!({
-                "timezone": "America/Chicago",
-                "snoozed_thread_ids": snoozes,
-                "idempotency_key": idempotency_key,
-            })),
-            snoozes,
-        )
-        .await
+        let expected = self.pending().await;
+        self.roll(snoozes, idempotency_key, expected).await
+    }
+
+    async fn fresh_offer(&self, snoozes: &[i32]) -> Value {
+        let (status, body) = self.roll(snoozes, &key("roll-offer-"), None).await;
+        assert_eq!(status, StatusCode::OK, "fresh offer: {body}");
+        body
+    }
+
+    async fn roll(&self, snoozes: &[i32], idem: &str, named: Option<i32>) -> (StatusCode, Value) {
+        let mut body = json!({"timezone": "America/Chicago", "snoozed_thread_ids": snoozes});
+        body["idempotency_key"] = json!(idem);
+        if let Some(pending) = named {
+            body["expected_pending_thread_id"] = json!(pending);
+        }
+        self.send("POST", "/api/v2/roll/offer", Some(body), snoozes)
+            .await
     }
 
     async fn unsnooze(&self, thread_id: i32) -> Value {
@@ -214,10 +213,39 @@ impl Reader {
         body
     }
 
+    /// The server-owned pending pointer, read from the reader's newest session.
+    /// The retired Roll bootstrap used to project it; #4350 moved the page to
+    /// browser-owned selection and #5886 retires the column itself.
     async fn pending(&self) -> Option<i32> {
-        self.bootstrap(&[]).await["pending_thread_id"]
-            .as_i64()
-            .map(|id| id as i32)
+        self.state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_opt(
+                "SELECT pending_thread_id FROM sessions
+                 WHERE user_id = $1 ORDER BY id DESC LIMIT 1",
+                &[&self.user_id],
+            )
+            .await
+            .unwrap()
+            .and_then(|row| row.get::<_, Option<i32>>(0))
+    }
+
+    /// The reader's newest reading session, which a Roll write initializes.
+    async fn session_id(&self) -> i32 {
+        self.state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one(
+                "SELECT id FROM sessions WHERE user_id = $1 ORDER BY id DESC LIMIT 1",
+                &[&self.user_id],
+            )
+            .await
+            .unwrap()
+            .get(0)
     }
 
     async fn snooze_events(&self) -> i64 {
@@ -275,29 +303,6 @@ impl Reader {
             .await;
         assert!(status.is_success(), "reset: {status} {body}");
     }
-
-    async fn bootstrap(&self, snoozes: &[i32]) -> Value {
-        // The page resolves the reading session on a write route first.
-        let (status, body) = self
-            .send(
-                "POST",
-                "/api/v2/readingSessions",
-                Some(json!({"timezone": "America/Chicago"})),
-                &[],
-            )
-            .await;
-        assert!(status.is_success(), "readingSessions: {status} {body}");
-        let (status, body) = self
-            .send(
-                "GET",
-                "/api/v2/roll/bootstrap?timezone=America/Chicago",
-                None,
-                snoozes,
-            )
-            .await;
-        assert_eq!(status, StatusCode::OK, "bootstrap: {body}");
-        body
-    }
 }
 
 fn ints(body: &Value, field: &str) -> Vec<i32> {
@@ -319,15 +324,6 @@ fn window(threads: &[i32], die: usize, snoozed: &[i32]) -> Vec<i32> {
         .collect()
 }
 
-fn rollable_threads(bootstrap: &Value) -> Vec<i32> {
-    bootstrap["rollable"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|face| face["thread"]["id"].as_i64().unwrap() as i32)
-        .collect()
-}
-
 async fn manual_pick(reader: &Reader, thread_id: i32) {
     let (status, body) = reader
         .send(
@@ -346,7 +342,6 @@ async fn manual_pick(reader: &Reader, thread_id: i32) {
 #[tokio::test]
 async fn deterministic_snooze_example_replenishes_and_rating_steps_down() {
     let (reader, threads) = reader_with_series(45).await;
-    reader.bootstrap(&[]).await;
     reader.manual(20).await;
 
     let a = threads[0];
@@ -405,7 +400,6 @@ async fn deterministic_snooze_example_replenishes_and_rating_steps_down() {
 #[tokio::test]
 async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     let (reader, threads) = reader_with_series(24).await;
-    reader.bootstrap(&[]).await;
     assert_eq!(reader.die().await, 6);
     let initial = reader.eligible(&[]).await;
     assert_eq!(initial["die"], 6);
@@ -444,24 +438,9 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     assert_eq!(d8["die"], 8);
     assert_eq!(ints(&d8, "thread_ids"), window(&threads, 8, &snoozed));
     assert_eq!(ints(&d8, "thread_ids").len(), 8);
-    let boot = reader.bootstrap(&snoozed).await;
-    assert_eq!(
-        rollable_threads(&boot),
-        window(&threads, 8, &snoozed),
-        "bootstrap and eligible agree"
-    );
-    assert_eq!(boot["pending_thread_id"], b);
+    assert_eq!(reader.pending().await, Some(b));
 
-    // Dismiss the pending winner before testing fresh offers at each die.
-    let (status, dismissed) = reader
-        .send("POST", "/api/v2/roll/dismiss-pending", None, &[])
-        .await;
-    assert!(
-        status.is_success(),
-        "dismiss before manual dice: {status} {dismissed}"
-    );
-    assert_eq!(reader.pending().await, None);
-
+    // Each fresh offer replaces the pending winner (Cancel is browser-only, #4340).
     // Every manual die keeps the snooze and replenishes from the queue.
     for (die, expected) in [(2, 2), (4, 4), (6, 6), (8, 8), (10, 10), (12, 12), (20, 20)] {
         reader.manual(die).await;
@@ -475,20 +454,14 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
             !ids.contains(&a),
             "d{die} must not restore the snoozed series"
         );
-        let boot = reader.bootstrap(&snoozed).await;
-        assert_eq!(rollable_threads(&boot), ids, "d{die} bootstrap agrees");
 
         // The actual offer must draw from the same ordered identities, not
         // merely report a matching resource projection.
-        let offer = reader.offer(&snoozed).await;
+        let offer = reader.fresh_offer(&snoozed).await;
         assert_eq!(offer["die_size"], die, "d{die} offer die");
         let winner = offer["thread_id"].as_i64().unwrap() as i32;
         assert!(ids.contains(&winner), "d{die} offer winner {winner}");
-        let (status, dismissed) = reader
-            .send("POST", "/api/v2/roll/dismiss-pending", None, &[])
-            .await;
-        assert!(status.is_success(), "d{die} dismiss: {status} {dismissed}");
-        assert_eq!(reader.pending().await, None);
+        assert_eq!(reader.pending().await, Some(winner), "d{die} pending");
     }
     // Rank 21 fills the vacant face at d20.
     assert!(ints(&reader.eligible(&snoozed).await, "thread_ids").contains(&threads[20]));
@@ -496,7 +469,7 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     // Manual selection is not a pin: consecutive rerolls advance one step each,
     // keep every earlier snooze and saturate at d20.
     reader.manual(10).await;
-    let pending = reader.offer(&snoozed).await;
+    let pending = reader.fresh_offer(&snoozed).await;
     assert_eq!(pending["die_size"], 10);
     assert!(pending["snoozed_thread_id"].is_null());
     for expected_die in [12, 20, 20] {
@@ -513,10 +486,6 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
         let eligible = reader.eligible(&snoozed).await;
         let expected = window(&threads, expected_die as usize, &snoozed);
         assert!(expected.contains(&winner));
-        assert_eq!(
-            rollable_threads(&reader.bootstrap(&snoozed).await),
-            expected
-        );
         assert_eq!(expected.len(), expected_die as usize);
         assert_eq!(
             ints(&eligible, "thread_ids"),
@@ -545,7 +514,6 @@ async fn multiple_snoozes_and_blocked_ranks_do_not_consume_faces() {
         .unwrap();
     drop(client);
 
-    reader.bootstrap(&[]).await;
     let snoozed = [threads[0], threads[1], threads[24]];
     let expected: Vec<i32> = threads
         .iter()
@@ -558,7 +526,6 @@ async fn multiple_snoozes_and_blocked_ranks_do_not_consume_faces() {
         let eligible = reader.eligible(&snoozed).await;
         assert_eq!(eligible["die"], die);
         assert_eq!(ints(&eligible, "thread_ids"), ids);
-        assert_eq!(rollable_threads(&reader.bootstrap(&snoozed).await), ids);
     }
     // Pick a known eligible rank outside the prospective d2 window through
     // the real manual-selection path. A random offer here could land inside
@@ -593,7 +560,6 @@ async fn multiple_snoozes_and_blocked_ranks_do_not_consume_faces() {
 #[tokio::test]
 async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_nothing() {
     let (reader, threads) = reader_with_series(12).await;
-    reader.bootstrap(&[]).await;
     reader.manual(10).await;
     let offer = reader.offer(&[]).await;
     let rolled = offer["thread_id"].as_i64().unwrap() as i32;
@@ -610,7 +576,7 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
     assert_eq!(rated["die_after"], 12);
     assert_eq!(reader.die().await, 12);
 
-    let session_id = reader.bootstrap(&[]).await["session_id"].as_i64().unwrap();
+    let session_id = reader.session_id().await;
     let (status, snaps) = reader
         .send(
             "GET",
@@ -656,19 +622,14 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
         status, "active",
         "undoing the completing rating reactivates the series"
     );
-    let boot = reader.bootstrap(&[]).await;
-    assert_eq!(rollable_threads(&boot), ids);
     assert_eq!(
-        boot["snoozed_threads"],
-        json!([]),
+        reader.snooze_events().await,
+        0,
         "undo never snoozes the series"
     );
-    assert!(
-        boot["last_read"].is_null(),
-        "the undone rating is not the last read"
-    );
-    assert!(
-        boot["pending_thread_id"].is_null(),
+    assert_eq!(
+        reader.pending().await,
+        None,
         "undo does not resurrect the offer"
     );
 
@@ -685,9 +646,11 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
 #[tokio::test]
 async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
     let (reader, _threads) = reader_with_series(12).await;
-    reader.bootstrap(&[]).await;
-    // A legacy writer left a manual die on the session; native dice are event-derived.
-    reader
+    reader.manual(10).await;
+    let offer = reader.offer(&[]).await;
+    // A legacy writer left a manual die on the session the offer initialized;
+    // native dice are event-derived.
+    let updated = reader
         .state
         .pool
         .get()
@@ -696,8 +659,7 @@ async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
         .execute("UPDATE sessions SET manual_die = 12", &[])
         .await
         .unwrap();
-    reader.manual(10).await;
-    let offer = reader.offer(&[]).await;
+    assert_eq!(updated, 1, "the Roll offer initialized one session");
     let issue_id = offer["issue_id"].as_i64().unwrap();
     let (status, rated) = reader
         .send(
@@ -708,7 +670,7 @@ async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "rate: {rated}");
-    let session_id = reader.bootstrap(&[]).await["session_id"].as_i64().unwrap();
+    let session_id = reader.session_id().await;
     let (_, snaps) = reader
         .send(
             "GET",
@@ -746,7 +708,6 @@ async fn roll_then_roll_again(reader: &Reader) -> (i32, i32) {
 #[tokio::test]
 async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
     let (reader, threads) = reader_with_series(12).await;
-    reader.bootstrap(&[]).await;
 
     // Unsnooze right after Roll Again undoes it: pending and die come back.
     let (a, _b) = roll_then_roll_again(&reader).await;
@@ -775,7 +736,7 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
             .find(|id| **id != pending && **id != passed)
             .unwrap()
     };
-    let supersede: [&str; 3] = ["manual die", "setCurrentIssue", "dismiss"];
+    let supersede: [&str; 2] = ["manual die", "setCurrentIssue"];
     for decision in supersede {
         reader.reset_dice().await;
         let (passed, pending) = roll_then_roll_again(&reader).await;
@@ -786,7 +747,7 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
                 reader.manual(12).await;
                 Some(pending)
             }
-            "setCurrentIssue" => {
+            _ => {
                 let (status, body) = reader
                     .send(
                         "POST",
@@ -797,13 +758,6 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
                     .await;
                 assert_eq!(status, StatusCode::OK, "setCurrentIssue: {body}");
                 Some(picked)
-            }
-            _ => {
-                let (status, body) = reader
-                    .send("POST", "/api/v2/roll/dismiss-pending", None, &[])
-                    .await;
-                assert!(status.is_success(), "dismiss: {status} {body}");
-                None
             }
         };
         let die_after_decision = reader.die().await;
@@ -827,9 +781,31 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
 }
 
 #[tokio::test]
+async fn a_fresh_roll_after_cancel_neither_snoozes_nor_steps_the_die() {
+    // #4340: Cancel clears only the browser's selection, so the stored pointer
+    // still names the cancelled offer; an unnamed Roll is fresh, not Roll Again.
+    let (reader, _threads) = reader_with_series(12).await;
+    let cancelled = reader.offer(&[]).await;
+    let cancelled_id = cancelled["thread_id"].as_i64().unwrap() as i32;
+    assert_eq!(reader.pending().await, Some(cancelled_id));
+
+    let fresh = reader.fresh_offer(&[]).await;
+    assert!(fresh["snoozed_thread_id"].is_null(), "{fresh}");
+    assert_eq!(fresh["die_size"], 6, "the die does not step");
+    assert_eq!(reader.die().await, 6);
+    assert_eq!(reader.snooze_events().await, 0, "no snooze is recorded");
+    let winner = fresh["thread_id"].as_i64().unwrap() as i32;
+    assert_eq!(reader.pending().await, Some(winner), "new offer pending");
+
+    // A Roll Again that names a thread other than the stored offer conflicts.
+    let wrong = Some(cancelled_id + 100_000);
+    let (status, body) = reader.roll(&[], &key("roll-offer-"), wrong).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+}
+
+#[tokio::test]
 async fn a_replayed_roll_again_records_one_snooze_and_steps_the_die_once() {
     let (reader, _threads) = reader_with_series(12).await;
-    reader.bootstrap(&[]).await;
     let (status, first) = reader.offer_with_key(&[], &key("roll-offer-")).await;
     assert_eq!(status, StatusCode::OK, "{first}");
     let again = key("roll-offer-");
@@ -848,7 +824,6 @@ async fn a_replayed_roll_again_records_one_snooze_and_steps_the_die_once() {
 #[tokio::test]
 async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
     let (reader, threads) = reader_with_series(7).await;
-    reader.bootstrap(&[]).await;
     reader.manual(2).await;
     // Roll, then pass on each until every remaining series has been tried.
     let first = reader.offer(&[]).await;
@@ -889,7 +864,6 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
 #[tokio::test]
 async fn genuine_scarcity_shows_n_minus_one_one_and_zero_without_phantom_faces() {
     let (reader, threads) = reader_with_series(22).await;
-    reader.bootstrap(&[]).await;
     reader.manual(20).await;
 
     // N-1 eligible non-snoozed series for a d20: 3 snoozes over 22 leaves 19.

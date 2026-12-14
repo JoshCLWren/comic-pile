@@ -81,16 +81,6 @@ test.describe.serial('#6643 Queue phone sheet run', () => {
     const { access_token: token } = (await loggedIn.json()) as { access_token: string }
     const headers = await apiHeaders(request, token)
 
-    // A sessionless reader legitimately gets 404 from the read-only bootstrap
-    // projection, but the browser logs that response as a console error. This
-    // fixture starts the real reading session so the run exercises the settled
-    // Queue surface without expected-failure allowances.
-    const session = await request.post('/api/v2/readingSessions', {
-      headers,
-      data: { timezone: 'America/Chicago' },
-    })
-    expect(session.ok(), await session.text()).toBeTruthy()
-
     // Filler rows keep the target rows below the fold so "nonzero scroll" is a
     // real browser position, not a synthetic one.
     for (let index = 0; index < 4; index += 1) {

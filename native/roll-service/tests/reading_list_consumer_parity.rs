@@ -482,7 +482,7 @@ async fn consumer_reads_never_mutate_queue_position_read_state_or_ratings() {
     drop(conn);
 
     for path in [
-        "/api/v2/roll/bootstrap".to_string(),
+        "/api/v2/roll/die-state".to_string(),
         "/api/v2/roll/eligible-issue-ids".to_string(),
         "/api/v2/reading-graph".to_string(),
         format!("/api/v2/reading-lists/{list_id}"),
