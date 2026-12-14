@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { invalidateAfterRollDieModeUpdate } from '../query/rollCacheEffects'
+import { invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 
 const queryClient = new QueryClient()

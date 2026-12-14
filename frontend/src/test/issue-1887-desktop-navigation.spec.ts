@@ -32,12 +32,7 @@ const DESTINATIONS = [
   'Search page',
   'Settings page',
   "What's new page",
-  // #6886: the More entry is gone; its destinations sit in the sidebar.
-  'Duplicate reconciliation page',
-  'CBL sources page',
-  'Reading Plans page',
-  'Glossary page',
-  'Public demo page',
+  'More page',
 ]
 
 async function openAuthenticatedDesktop(page: Page): Promise<void> {

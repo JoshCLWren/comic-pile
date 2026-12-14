@@ -131,7 +131,7 @@ pub(crate) fn db_budget(state: &AppState) -> Duration {
 /// retryable `database_unavailable` with `Retry-After: 30`. Pool
 /// wait/create/recycle and probe timeouts that still have budget left remain
 /// transient unavailability (#6039).
-pub(crate) fn request_deadline_error() -> ApiError {
+fn request_deadline_error() -> ApiError {
     match crate::request_deadline() {
         Some(deadline) if deadline <= Instant::now() => ApiError::RequestTimeout,
         _ => ApiError::database_unavailable(),

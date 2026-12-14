@@ -293,4 +293,5 @@ it('a failed reader-context request stays out of the shared rating error channel
   expect(result.current.errorMessage).toBe('')
   expect(setErrorMessage).not.toHaveBeenCalled()
   expect(result.current.rateIsPending).toBe(false)
+  expect(result.current.dismissIsPending).toBe(false)
 })

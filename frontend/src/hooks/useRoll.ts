@@ -5,7 +5,7 @@ import {
   applyCommittedRollDie,
   invalidateAfterRollDieModeUpdate,
   markRollSilentRefresh,
-} from '../query/rollCacheEffects'
+} from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { isAmbiguousNetworkFailure } from './ambiguousNetworkFailure'
 import type { RollResponse } from '../types'
@@ -56,6 +56,19 @@ export function useRoll(api?: RollApi) {
       // pre-roll die until the next navigation.
       await invalidateAfterRollDieModeUpdate(queryClient)
     },
+  })
+
+  return {
+    mutate: mutation.mutateAsync,
+    isPending: mutation.isPending,
+    isError: mutation.isError,
+  }
+}
+
+export function useDismissPending(api?: RollApi) {
+  const rollApiInstance = getRollApi(api)
+  const mutation = useMutation({
+    mutationFn: () => rollApiInstance.dismissPending(),
   })
 
   return {

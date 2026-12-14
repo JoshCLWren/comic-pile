@@ -4,6 +4,7 @@
     "^/api/v1/roll/events/[^/]+/recommendation-explanation$",
     "^/api/roll/events/[^/]+/recommendation-explanation$",
     "^/api/v2/roll/unsnooze$",
+    "^/api/v2/roll/dismiss-pending$",
     "^/api/v2/roll/switch-prerequisite$",
     "^/api/v2/roll/tagFilters$",
     "^/api/v2/roll/die-state$",
@@ -24,6 +25,16 @@
       "path": "/api/v2/roll/unsnooze",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/roll/unsnooze$",
+      "consumers": [
+        "frontend/src/services/api-roll.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/roll/dismiss-pending",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/roll/dismiss\\-pending$",
       "consumers": [
         "frontend/src/services/api-roll.ts"
       ]

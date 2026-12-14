@@ -99,6 +99,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
         predictedDie: currentDie,
         errorMessage: actions.isError ? getApiErrorDetail(actions.error) : '',
         rateIsPending: actions.isPending,
+        dismissIsPending: false,
         onUpdateRating: (value) => setRating(Number(value)),
         onSubmitRating: () => { void save() },
         onCancel: () => { if (!saving.current) onClose() },

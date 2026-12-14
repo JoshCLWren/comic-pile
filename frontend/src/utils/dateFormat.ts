@@ -65,14 +65,3 @@ export function formatDateTimeWithSeconds(value: DateInput): string {
     second: '2-digit',
   })}`
 }
-
-/**
- * Formats a date as a local calendar date with its year, e.g. "Dec 8, 2026".
- * Returns an empty string for missing or unparseable input.
- */
-export function formatCalendarDate(value: DateInput): string {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}

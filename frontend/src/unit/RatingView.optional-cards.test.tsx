@@ -30,6 +30,7 @@ function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingView
     errorMessage: '',
     rateIsPending: false,
     rerollIsPending: false,
+    dismissIsPending: false,
     onUpdateRating: vi.fn(),
     onSubmitRating: vi.fn(),
     onReroll: vi.fn().mockResolvedValue(undefined),

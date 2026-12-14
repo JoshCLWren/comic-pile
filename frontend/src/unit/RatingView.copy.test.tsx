@@ -54,6 +54,7 @@ function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingView
     errorMessage: '',
     rateIsPending: false,
     snoozeIsPending: false,
+    dismissIsPending: false,
     onUpdateRating: callbacks.onUpdateRating,
     onSubmitRating: callbacks.onSubmitRating,
     onSnooze: callbacks.onSnooze,

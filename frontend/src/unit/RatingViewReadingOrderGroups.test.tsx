@@ -53,6 +53,7 @@ function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingView
     errorMessage: '',
     rateIsPending: false,
     snoozeIsPending: false,
+    dismissIsPending: false,
     onUpdateRating: vi.fn(),
     onSubmitRating: vi.fn(),
     onSnooze: vi.fn(),
