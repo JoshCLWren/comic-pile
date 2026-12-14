@@ -150,6 +150,7 @@ async function mockReadingListApis(page: Page): Promise<ReadingListApiLog> {
       log.listGets += 1
       return json(LISTS.map((list) => ({ ...list, description: null, updated_at: '2026-12-12T00:00:00Z' })))
     }
+    if (path.endsWith('/sharedDefinition')) return json({ definition: null })
     if (path.endsWith('/globalCblDefinitions')) {
       return json({ definitions: [], next_page_token: null })
     }

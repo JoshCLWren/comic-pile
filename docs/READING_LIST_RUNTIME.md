@@ -9,8 +9,8 @@ is no Python Reading List or custom-CBL runtime.
 - `native/roll-service/src/reading_list.rs` owns list read/create/update/delete and
   the `GET /api/v2/reading-lists/{list_id}/reader` projection.
 - `native/roll-service/src/custom_cbl.rs` owns the remaining authoring operations
-  on `/api/v2/reading-lists`: issue search, export, Reading Plan applications,
-  overlap decisions, and adoption commits.
+  on `/api/v2/reading-lists`: issue search, export, overlap decisions, and
+  adoption commits.
 - `native/roll-service/src/reading_constraints.rs` validates the complete graph.
 - `native/roll-service/src/reading_eligibility.rs` derives availability from that
   validated snapshot.
@@ -133,12 +133,6 @@ legacy-compatible unavailable projection described above.
 are retired. Their historical associations remain in storage but are not exposed
 by a current HTTP operation or loaded by the canonical UI.
 
-The transitional Reading Plan reader uses the same eligibility authority for the
-Issues a plan represents while retaining historical membership until that surface
-is separately retired. A linked Reading List remains the authority for effective
-availability; the plan's saved `ordering_mode` is display intent, not an
-eligibility override.
-
 ## Recorded authoring contract discrepancy
 
 Core Reading List POST/PUT currently map a reader-authored cycle to HTTP `409`
@@ -202,8 +196,7 @@ Database-backed Rust tests cover the runtime and fail with setup instructions wh
   entries, and blocker explanations.
 - `native/roll-service/tests/reading_boundary_concurrency.rs` covers boundary
   capability and the setting-off path.
-- `native/roll-service/tests/continuity_plans_v1_http.rs` and
-  `native/roll-service/tests/thread_issues_v1_http.rs` cover plan and manual-pick
+- `native/roll-service/tests/thread_issues_v1_http.rs` covers manual-pick
   behavior.
 - Unit tests in `native/roll-service/src/roll_pool.rs`,
   `native/roll-service/src/queue.rs`, and
