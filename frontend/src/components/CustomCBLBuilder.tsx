@@ -26,6 +26,7 @@ import { ReadingListDeleteAuthorityLink } from './ReadingListDeleteAuthorityLink
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import ReadingListPositionSummary from './ReadingListPositionSummary'
+import ReadingListSaveBar from './ReadingListSaveBar'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
@@ -428,6 +429,8 @@ export default function CustomCBLBuilder({
       !sameEntries(entries, persisted.entries)
     )
   }, [description, entries, mode, name, persisted])
+  const saveDraft = () => saveMutation.mutate({ confirmed: null, undo: persisted })
+  const discardDraft = () => { saveMutation.reset(); setMessage(null); setLoadedListId(null) }
   const entryNames = useMemo(() => {
     const names = new Map<number, string>()
     for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
@@ -1279,13 +1282,18 @@ export default function CustomCBLBuilder({
               </div>
               {semanticPreview && semanticPreview.totalChanged > 0 && <CustomCBLChangePreview preview={semanticPreview} />}
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => saveMutation.mutate({ confirmed: null, undo: persisted })} disabled={!dirty || !name.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save custom CBL'}</button>
-                <button type="button" onClick={() => { saveMutation.reset(); setMessage(null); setLoadedListId(null); }} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
+                <button type="button" onClick={saveDraft} disabled={!dirty || !name.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save custom CBL'}</button>
+                <button type="button" onClick={discardDraft} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
                 {planId && (<button type="button" onClick={() => applyMutation.mutate()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-continuity-accent)] disabled:opacity-50">{applyMutation.isPending ? 'Applying…' : 'Apply to this Reading Plan'}</button>)}
                 <button type="button" onClick={() => void exportList()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Export .cbl</button>
                 <button type="button" onClick={() => { deleteMutation.reset(); deleteReturnFocusRef.current = null; setConfirmDeleteOpen(true) }} disabled={disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-danger)] px-4 text-sm font-bold text-[var(--theme-danger)] disabled:opacity-50">Delete</button>
               </div>
               {dirty && <p className="text-xs text-[var(--theme-warning)]">Save this custom CBL before applying or exporting it.</p>}
+              <ReadingListSaveBar
+                dirty={dirty} name={name} saving={saveMutation.isPending}
+                saveFailed={saveMutation.isError} saved={saveMutation.isSuccess}
+                disabled={disabled || isPending} onSave={saveDraft} onDiscard={discardDraft}
+              />
             </div>
           )}
 
