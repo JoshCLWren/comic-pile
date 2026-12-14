@@ -53,8 +53,10 @@ function writeJson(file, value) {
 }
 
 // The fixture excludes three stale entries for routes main has since
-// retired (88 vs the original baseline's 91), so this proves equivalence
-// for the still-live debt, not byte-exact equality with the original file.
+// retired (92 vs the original baseline's 91 after the four abandonment
+// operations landed on main and recorded their shape debt), so this
+// proves equivalence for the still-live debt, not byte-exact equality
+// with the original file.
 test('derived AIP debt matches the pre-split fixture for still-live entries', () => {
   const expected = readJson(aipPresplit);
   const derived = deriveAipBaseline(repoRoot);
