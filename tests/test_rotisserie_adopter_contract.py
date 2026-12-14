@@ -259,15 +259,30 @@ def _overlay_owns(path: str) -> bool:
     return path in OVERLAY_OWNED_PATHS or path.startswith(OVERLAY_OWNED_TREES)
 
 
+def _adopter_owned_in_factory_dir(path: str) -> bool:
+    """Return whether ``path`` is exactly an allowlisted adopter file.
+
+    File entries match the whole path, never a string prefix, so a sibling such
+    as ``dispatch-production-deploy.sh.factory`` cannot ride along on the
+    allowed name. Directory entries end in ``/`` and own everything beneath
+    them, which keeps the match on a path-segment boundary.
+    """
+    for allowed in ADOPTER_OWNED_IN_FACTORY_DIRS:
+        if allowed.endswith("/"):
+            if path.startswith(allowed):
+                return True
+        elif path == allowed:
+            return True
+    return False
+
+
 def _revendored(tracked: list[str]) -> list[str]:
     """Return tracked paths that duplicate code the overlay installs."""
     violations = []
     for path in tracked:
         if _overlay_owns(path):
             violations.append(path)
-        elif path.startswith(FACTORY_DIRS) and not path.startswith(
-            ADOPTER_OWNED_IN_FACTORY_DIRS
-        ):
+        elif path.startswith(FACTORY_DIRS) and not _adopter_owned_in_factory_dir(path):
             # The overlay owns these directories outright; only adopter files belong.
             violations.append(path)
         elif path.startswith(FACTORY_MIXED_DIRS) and (
@@ -287,6 +302,47 @@ def test_factory_code_is_not_tracked_here() -> None:
     files may sit under the overlay's directories.
     """
     assert _revendored(_tracked()) == []
+
+
+def test_factory_dir_allowlist_matches_whole_paths_not_prefixes() -> None:
+    """A sibling sharing an allowed name's prefix is still re-vendored factory code.
+
+    The allowlist names a few adopter files inside overlay-owned directories.
+    Matching it with a bare string prefix would let
+    ``dispatch-production-deploy.sh.factory`` or
+    ``dispatch-production-deployX.sh`` through the guard, which is exactly the
+    re-vendoring the guard exists to stop.
+    """
+    allowed_files = [path for path in ADOPTER_OWNED_IN_FACTORY_DIRS if not path.endswith("/")]
+    assert allowed_files
+    for allowed in allowed_files:
+        stem, dot, extension = allowed.rpartition(".")
+        assert dot, allowed
+        for sibling in (allowed + ".factory", f"{stem}X{dot}{extension}"):
+            assert _revendored([sibling]) == [sibling], sibling
+        assert _revendored([allowed]) == [], allowed
+    allowed_dirs = [path for path in ADOPTER_OWNED_IN_FACTORY_DIRS if path.endswith("/")]
+    assert allowed_dirs
+    for allowed in allowed_dirs:
+        assert _revendored([allowed + "action.yml"]) == [], allowed
+        # A sibling directory that merely shares the name is not inside it.
+        assert _revendored([allowed.rstrip("/") + "-rogue/action.yml"]) != [], allowed
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/scripts/factory-rogue.sh",
+        ".github/actions/rogue-action/action.yml",
+        "scripts/factory-rogue.py",
+        "scripts/factory-status.py",
+        "docs/FACTORY_STATE_STORE.md",
+        ".agents/skills/local-factory-loop/SKILL.md",
+    ],
+)
+def test_known_factory_paths_are_rejected(path: str) -> None:
+    """Real factory code added anywhere in the product repo still fails the guard."""
+    assert _revendored([path]) == [path]
 
 
 def test_factory_boundary_matches_the_overlay_manifest_when_available() -> None:
