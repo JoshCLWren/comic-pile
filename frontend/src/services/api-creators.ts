@@ -1,8 +1,8 @@
 import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
 import type {
   CreatorsListResponse as NativeCreatorsListResponse,
-  CreatorsDetailResponse as NativeCreatorDetailResponse,
-  CreatorsSeriesIssuesResponse as NativeCreatorSeriesIssuesResponse,
+  DetailResponse as NativeCreatorDetailResponse,
+  SeriesIssuesResponse as NativeCreatorSeriesIssuesResponse,
 } from '../generated/nativeV2Client'
 
 const RECOVERY_CONFIG = { skipAuthRedirect: true }

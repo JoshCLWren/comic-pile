@@ -23296,7 +23296,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List the creators in the reader's library.",
         "tags": [
           "creators"
         ],
@@ -23305,7 +23304,7 @@
     },
     "/api/v2/creators/compare": {
       "get": {
-        "operationId": "creators_compare",
+        "operationId": "compare_documentation",
         "parameters": [
           {
             "in": "query",
@@ -23339,7 +23338,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Compare the requested creators side by side.",
         "tags": [
           "creators"
         ],
@@ -23348,7 +23346,7 @@
     },
     "/api/v2/creators/discoveries": {
       "get": {
-        "operationId": "creators_discoveries",
+        "operationId": "discoveries_documentation",
         "responses": {
           "200": {
             "content": {
@@ -23369,7 +23367,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List creator discoveries from the reader's library.",
         "tags": [
           "creators"
         ],
@@ -23435,7 +23432,7 @@
     },
     "/api/v2/creators/summaries": {
       "get": {
-        "operationId": "creators_summaries",
+        "operationId": "summaries_documentation",
         "parameters": [
           {
             "in": "query",
@@ -23469,7 +23466,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Summarize the requested creators.",
         "tags": [
           "creators"
         ],
@@ -23478,7 +23474,7 @@
     },
     "/api/v2/creators/team-chemistry": {
       "get": {
-        "operationId": "creators_team_chemistry",
+        "operationId": "team_chemistry_documentation",
         "responses": {
           "200": {
             "content": {
@@ -23499,7 +23495,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List creator pairings and how the reader rated them.",
         "tags": [
           "creators"
         ],
@@ -23508,7 +23503,7 @@
     },
     "/api/v2/creators/{creator_key}": {
       "get": {
-        "operationId": "creators_detail",
+        "operationId": "detail_documentation",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23564,7 +23559,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Read one creator's detail page.",
         "tags": [
           "creators"
         ],
@@ -23573,7 +23567,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value}": {
       "get": {
-        "operationId": "creators_rating_distribution_drilldown",
+        "operationId": "rating_distribution_documentation",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23638,7 +23632,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Drill into one bucket of a creator's rating distribution.",
         "tags": [
           "creators"
         ],
@@ -23647,7 +23640,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/role-stats/{role}": {
       "get": {
-        "operationId": "creators_role_drilldown",
+        "operationId": "role_documentation",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23712,7 +23705,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Drill into one of a creator's roles.",
         "tags": [
           "creators"
         ],
@@ -23721,7 +23713,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/series-stats/{series_key}": {
       "get": {
-        "operationId": "creators_series_drilldown",
+        "operationId": "series_documentation",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23786,7 +23778,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Drill into one series in a creator's series stats.",
         "tags": [
           "creators"
         ],
@@ -23795,7 +23786,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/{metric_type}": {
       "get": {
-        "operationId": "creators_metric_drilldown",
+        "operationId": "metric_documentation",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23884,7 +23875,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Drill into one creator metric.",
         "tags": [
           "creators"
         ],
@@ -23893,7 +23883,7 @@
     },
     "/api/v2/creators/{creator_key}/series/{series_key}/issues": {
       "get": {
-        "operationId": "creators_series_issues",
+        "operationId": "series_issues_documentation",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23958,7 +23948,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List a creator's issues in one series.",
         "tags": [
           "creators"
         ],
@@ -31652,50 +31641,6 @@
         "summary": "Documentation-only operation for the canonical v2 batch eligibility explanation.",
         "tags": [
           "dependencies"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/undo/snapshots/{snapshot_id}/restore": {
-      "post": {
-        "operationId": "undo_snapshot_documentation",
-        "parameters": [
-          {
-            "description": "Owner-scoped undo snapshot",
-            "in": "path",
-            "name": "snapshot_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Correction applied"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Snapshot not found"
-          },
-          "409": {
-            "description": "Only the latest rating can be undone"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for the sessionless undo restore.",
-        "tags": [
-          "undo"
         ],
         "x-comicpile-native-v2": true
       }
