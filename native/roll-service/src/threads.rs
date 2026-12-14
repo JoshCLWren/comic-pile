@@ -53,7 +53,10 @@ pub mod thread_upcoming;
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 const DEFAULT_PAGE_SIZE: i64 = 50;
-const MAX_PAGE_SIZE: i64 = 200;
+/// Authoritative active-queue page-size ceiling. The handler, its error
+/// text and the DB-backed HTTP bound test all derive from this one
+/// constant, so a change here cannot silently drift from its pin.
+pub const MAX_PAGE_SIZE: i64 = 200;
 
 /// Re-derive stored tracking counters from visible (non-merged) issue rows.
 ///
@@ -411,6 +414,18 @@ fn decode_cursor(
     })
 }
 
+/// Resolve one Queue page size: the 50-row default, bounded to 1–200 rows
+/// before any SQL runs, so a request can never ask for an unbounded page.
+fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
+    let page_size = page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
+        return Err(unprocessable(&format!(
+            "page_size must be between 1 and {MAX_PAGE_SIZE}"
+        )));
+    }
+    Ok(page_size)
+}
+
 /// Read one page of the authenticated reader's threads.
 ///
 /// The default collection is the active queue. `collection=completed|excluded|stale`
@@ -471,10 +486,7 @@ pub async fn list_threads(
         sort_raw
     };
 
-    let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
-        return Err(unprocessable("page_size must be between 1 and 200"));
-    }
+    let page_size = validated_page_size(query.page_size)?;
     let raw_search = query.search.as_deref();
     if raw_search.is_some_and(str::is_empty) {
         return Err(unprocessable("search must be at least 1 character"));
@@ -1544,6 +1556,18 @@ mod tests {
             value.get("format").is_none(),
             "retired format field must not be serialized"
         );
+    }
+
+    #[test]
+    fn page_size_defaults_to_50_and_rejects_outside_1_to_200() {
+        assert_eq!(validated_page_size(None).expect("default page"), 50);
+        assert_eq!(validated_page_size(Some(1)).expect("at lower bound"), 1);
+        assert_eq!(validated_page_size(Some(200)).expect("at upper bound"), 200);
+        for invalid in [0, -1, 201, i64::MAX] {
+            let error =
+                validated_page_size(Some(invalid)).expect_err("out-of-range page size is rejected");
+            assert_eq!(error.detail(), "page_size must be between 1 and 200");
+        }
     }
 
     #[test]
