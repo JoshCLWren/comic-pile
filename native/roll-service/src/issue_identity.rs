@@ -3799,37 +3799,6 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
     Ok(OwnedIssueFallbackIndex { rows: out })
 }
 
-/// Return Plans whose former authoritative Reading List no longer exists.
-/// This is the same ownership and provenance boundary as the Plan reader: a
-/// live owned List keeps the Plan usable, while retained `custom-cbl:` history
-/// with no live List requires explicit recovery.
-async fn orphaned_plan_ids_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-) -> Result<std::collections::HashSet<i32>, ApiError> {
-    let rows = tx
-        .run_query(
-            "SELECT p.id FROM continuity_plans p
-             WHERE p.user_id=$1
-               AND EXISTS (
-                   SELECT 1 FROM reading_plan_sources s
-                   WHERE s.plan_id=p.id
-                     AND (s.raw_source_path LIKE 'custom-cbl:%'
-                          OR s.custom_cbl_list_id IS NOT NULL)
-               )
-               AND NOT EXISTS (
-                   SELECT 1 FROM reading_plan_sources s
-                   JOIN custom_cbl_lists l
-                     ON l.id=s.custom_cbl_list_id AND l.user_id=$1
-                   WHERE s.plan_id=p.id
-               )",
-            &[&user_id],
-        )
-        .await
-        .map_err(|e| tx_db_error(e, ""))?;
-    Ok(rows.into_iter().map(|row| row.get(0)).collect())
-}
-
 /// Whether this reader already has a live Reading List adopted from `list_id`.
 ///
 /// The durable source link (#4022) is the adoption identity. A link whose
@@ -3854,89 +3823,37 @@ async fn source_already_adopted_tx(
     Ok(row.is_some())
 }
 
-async fn find_existing_adopted_plan_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    source_path: &str,
-    orphaned_plan_ids: &std::collections::HashSet<i32>,
-) -> Result<Option<i32>, ApiError> {
-    let rows = tx
-        .run_query(
-            "SELECT id, nodes_json::text FROM continuity_plans WHERE user_id=$1",
-            &[&user_id],
-        )
-        .await
-        .map_err(|e| tx_db_error(e, ""))?;
-    for row in rows {
-        let pid: i32 = row.get(0);
-        if orphaned_plan_ids.contains(&pid) {
-            continue;
-        }
-        let nodes_text: String = row.get(1);
-        if let Ok(nodes) = serde_json::from_str::<Vec<JsonValue>>(&nodes_text) {
-            for node in nodes {
-                if let Some(arr) = node.get("source_cbl_placements").and_then(|v| v.as_array()) {
-                    if arr
-                        .iter()
-                        .any(|p| p.get("source_path").and_then(|v| v.as_str()) == Some(source_path))
-                    {
-                        return Ok(Some(pid));
-                    }
-                }
-            }
-        }
-    }
-    Ok(None)
-}
-
-struct MergeAdoptionCtx<'a> {
+struct AdoptionMaterializeCtx<'a> {
     user_id: i32,
     planned: &'a [serde_json::Map<String, JsonValue>],
-    source_path: &'a str,
     series_overrides: &'a std::collections::HashMap<String, bool>,
-    preserve_existing_order: bool,
-    target_lane_id: &'a str,
 }
 
-async fn merge_adoption_nodes_tx(
+struct MaterializedAdoption {
+    reused_positions: Vec<i32>,
+    created_positions: Vec<i32>,
+    excluded_positions: Vec<i32>,
+    unresolved_positions: Vec<i32>,
+    adopted_issue_ids: Vec<i32>,
+}
+
+/// Materialize the planned entries into owned issues/threads and return the
+/// committed issue order plus position outcomes. Canonical Reading List
+/// membership is the only authority: no continuity_plans row or nodes_json
+/// document participates in adoption.
+async fn materialize_adoption_entries_tx(
     tx: &mut tokio_postgres::Transaction<'_>,
-    nodes_json: &mut JsonValue,
-    ctx: &MergeAdoptionCtx<'_>,
-) -> Result<(Vec<i32>, Vec<i32>, Vec<i32>, Vec<i32>, Vec<i32>), CommitErr> {
+    ctx: &AdoptionMaterializeCtx<'_>,
+) -> Result<MaterializedAdoption, CommitErr> {
     let user_id = ctx.user_id;
     let planned = ctx.planned;
-    let source_path = ctx.source_path;
     let series_overrides = ctx.series_overrides;
-    let preserve_existing_order = ctx.preserve_existing_order;
-    let target_lane_id = ctx.target_lane_id;
-    let nodes_arr = nodes_json
-        .as_array_mut()
-        .ok_or_else(|| CommitErr::Unexpected("invalid nodes_json".to_string()))?;
     let mut reused_positions = Vec::new();
     let mut created_positions = Vec::new();
     let mut excluded_positions = Vec::new();
     let mut unresolved_positions = Vec::new();
-    let mut adopted_order: Vec<String> = Vec::new();
     let mut affected_threads: std::collections::HashSet<i32> = std::collections::HashSet::new();
     let mut adopted_issue_ids: Vec<i32> = Vec::new();
-
-    // Index existing issue nodes by ref_id
-    let mut issue_node_index: std::collections::HashMap<i32, usize> =
-        std::collections::HashMap::new();
-    for (i, n) in nodes_arr.iter().enumerate() {
-        if n.get("node_type").and_then(|v| v.as_str()) == Some("issue") {
-            if let Some(rid) = n.get("ref_id").and_then(|v| v.as_i64()) {
-                issue_node_index.entry(rid as i32).or_insert(i);
-            }
-        }
-    }
-
-    let mut next_pos: i32 = nodes_arr
-        .iter()
-        .filter_map(|n| n.get("position").and_then(|v| v.as_i64()).map(|x| x as i32))
-        .max()
-        .map(|m| m + 1)
-        .unwrap_or(0);
 
     for entry in planned {
         let pos = entry
@@ -4012,6 +3929,8 @@ async fn merge_adoption_nodes_tx(
             if let Some(tid) = materialized_thread_id {
                 affected_threads.insert(tid);
             }
+        } else {
+            reused_positions.push(pos);
         }
         // A confirmed-series fallback resolves the owned issue through its
         // thread's series mapping, not through an exact issue mapping. Confirm
@@ -4037,99 +3956,7 @@ async fn merge_adoption_nodes_tx(
                     })?;
             }
         }
-        let series_name = entry
-            .get("series_name")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let raw_issue_number = entry
-            .get("issue_number")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let label = format!(
-            "{} #{}",
-            series_name,
-            crate::issue_number_display::normalize_issue_number_display(
-                raw_issue_number,
-                series_name,
-            )
-        );
-        let placement = serde_json::json!({"source_path": source_path, "position": pos});
-        if let Some(&idx) = issue_node_index.get(&issue_id) {
-            let node = &mut nodes_arr[idx];
-            ensure_node_provenance(node, source_path, &placement, &label);
-            adopted_order.push(
-                node.get("id")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-            );
-            adopted_issue_ids.push(issue_id);
-            if !created_now {
-                reused_positions.push(pos);
-            }
-        } else {
-            let cse_id = entry
-                .get("cbl_entry_id")
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0);
-            let node_id = format!("cbl-{cse_id}");
-            let node = serde_json::json!({
-                "id": node_id,
-                "node_type": "issue",
-                "ref_id": issue_id,
-                "lane_id": target_lane_id,
-                "position": next_pos,
-                "is_checkpoint": false,
-                "convergence_gate": [],
-                "label": label,
-                "source_paths": [source_path],
-                "source_cbl_placements": [placement]
-            });
-            next_pos += 1;
-            nodes_arr.push(node);
-            issue_node_index.insert(issue_id, nodes_arr.len() - 1);
-            adopted_order.push(format!("cbl-{cse_id}"));
-            adopted_issue_ids.push(issue_id);
-            if !created_now {
-                reused_positions.push(pos);
-            }
-        }
-    }
-
-    if !preserve_existing_order {
-        // reorder adopted nodes to front in source order, then keep rest
-        let mut by_id: std::collections::HashMap<String, JsonValue> =
-            std::collections::HashMap::new();
-        for n in nodes_arr.drain(..) {
-            if let Some(id) = n.get("id").and_then(|v| v.as_str()) {
-                by_id.insert(id.to_string(), n);
-            }
-        }
-        let mut reordered = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for id in &adopted_order {
-            if seen.insert(id.clone()) {
-                if let Some(n) = by_id.remove(id) {
-                    reordered.push(n);
-                }
-            }
-        }
-        for (_, n) in by_id {
-            reordered.push(n);
-        }
-        // renumber per lane
-        let mut lane_pos: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
-        for n in &mut reordered {
-            let lane = n
-                .get("lane_id")
-                .and_then(|v| v.as_str())
-                .unwrap_or("default")
-                .to_string();
-            let p = lane_pos.entry(lane).or_insert(0);
-            n["position"] = JsonValue::Number((*p).into());
-            *p += 1;
-        }
-        *nodes_arr = reordered;
+        adopted_issue_ids.push(issue_id);
     }
 
     for thread_id in &affected_threads {
@@ -4141,66 +3968,13 @@ async fn merge_adoption_nodes_tx(
             })?;
     }
 
-    Ok((
+    Ok(MaterializedAdoption {
         reused_positions,
         created_positions,
         excluded_positions,
         unresolved_positions,
         adopted_issue_ids,
-    ))
-}
-
-fn ensure_node_provenance(
-    node: &mut JsonValue,
-    source_path: &str,
-    placement: &JsonValue,
-    label: &str,
-) {
-    let placements = node
-        .get_mut("source_cbl_placements")
-        .and_then(|v| v.as_array_mut());
-    let mut has = false;
-    if let Some(arr) = placements.as_ref() {
-        has = arr
-            .iter()
-            .any(|p| p.get("source_path").and_then(|v| v.as_str()) == Some(source_path));
-    }
-    if !has {
-        if !node
-            .get("source_cbl_placements")
-            .map(|v| v.is_array())
-            .unwrap_or(false)
-        {
-            node["source_cbl_placements"] = JsonValue::Array(vec![]);
-        }
-        if let Some(arr) = node
-            .get_mut("source_cbl_placements")
-            .and_then(|v| v.as_array_mut())
-        {
-            arr.push(placement.clone());
-        }
-    }
-    let mut paths: Vec<String> = node
-        .get("source_paths")
-        .and_then(|v| v.as_array())
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(|s| s.to_string()))
-                .collect()
-        })
-        .unwrap_or_default();
-    if !paths.iter().any(|p| p == source_path) {
-        paths.push(source_path.to_string());
-    }
-    node["source_paths"] = JsonValue::Array(paths.into_iter().map(JsonValue::String).collect());
-    let has_label = node
-        .get("label")
-        .and_then(|v| v.as_str())
-        .map(|s| !s.trim().is_empty())
-        .unwrap_or(false);
-    if !has_label {
-        node["label"] = JsonValue::String(label.to_string());
-    }
+    })
 }
 
 enum MaterializeOutcome {
