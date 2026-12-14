@@ -315,6 +315,10 @@ async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
             "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
         ),
         ("POST", "/api/v2/reading-lists/26/adoption-commits"),
+        (
+            "POST",
+            "/api/v2/reading-lists/26/reading-plans/7/adoption-commits",
+        ),
         // #5712: the canonical shared-catalog reads must reach the Rust
         // handlers instead of the native JSON 404 fallback at this ingress.
         ("GET", "/api/v2/cblSources?filter=all&page_size=1"),

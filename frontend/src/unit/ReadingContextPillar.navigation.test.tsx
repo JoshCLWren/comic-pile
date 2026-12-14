@@ -252,7 +252,7 @@ describe('ReadingContextPillar navigation (issue #1877)', () => {
     expect(boundaries.getByText('Saga #3 must be read before Saga #5')).toBeVisible()
   })
 
-  it('does not surface obsolete memberships in expanded issue detail', async () => {
+  it('links membership chips in expanded issue detail to their specific crossovers', async () => {
     renderPillar(
       buildContext({
         local_chain: {
@@ -276,10 +276,11 @@ describe('ReadingContextPillar navigation (issue #1877)', () => {
     const expandButton = await screen.findByRole('button', { name: /Show context for Ultimate Black Panther issue 5/ })
     await userEvent.setup().click(expandButton)
 
-    expect(within(localSeriesRegion()).queryByRole('button', {
+    const chip = await within(localSeriesRegion()).findByRole('button', {
       name: 'Open Animal Man crossover',
-    })).not.toBeInTheDocument()
-    expect(router.navigations).toEqual(['/'])
+    })
+    await userEvent.setup().click(chip)
+    expect(router.navigations).toEqual(['/', '/crossovers/9'])
   })
 
   it('labels incoming dependency edges "Blocked by:" without counts', async () => {
