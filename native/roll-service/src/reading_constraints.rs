@@ -30,6 +30,8 @@ pub struct Issue {
     pub issue_id: i32,
     pub thread_id: i32,
     pub position: i32,
+    #[serde(default)]
+    pub status: String,
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Entry {
@@ -159,12 +161,8 @@ fn invalid(message: impl Into<String>) -> ValidationError {
     }
 }
 
-/// Reader-authored and unknown-historical prerequisites carry execution authority.
-///
-/// Converted rows stay in the database as audit data, but they must never enter
-/// the canonical evaluator or its cycle validator. Unknown historical
-/// prerequisites (origin NULL in storage, represented as "unknown") stay enforced
-/// without fabricated reader origins.
+/// Reader-authored and unknown-historical prerequisites carry execution authority. Converted rows stay in the database as audit data, but they must never enter the canonical evaluator or its cycle validator.
+/// Unknown historical prerequisites (origin NULL in storage, represented as "unknown") stay enforced without fabricated reader origins.
 fn authoritative_prerequisites(snapshot: &Snapshot) -> impl Iterator<Item = &Prerequisite> + '_ {
     snapshot
         .prerequisites
@@ -196,6 +194,7 @@ impl Snapshot {
                     issue_id: i.id,
                     thread_id: i.thread_id,
                     position: i.position,
+                    status: i.status.clone(),
                 })
                 .collect(),
             lists: inputs
@@ -320,13 +319,7 @@ impl Snapshot {
                 "Snapshot is missing referenced issues: {missing:?}"
             )));
         }
-        if authoritative_prerequisites(self)
-            .any(|p| self.excluded_issue_ids.contains(&p.source_issue_id))
-        {
-            return Err(invalid(
-                "Collection exclusion strands an explicit prerequisite",
-            ));
-        }
+        // Excluded prerequisite sources no longer strand the snapshot: #6744 bypasses abandoned unread nodes in `constraint_edges`.
         Ok(())
     }
 }
@@ -1268,11 +1261,13 @@ mod tests {
                     issue_id: 10,
                     thread_id: 1,
                     position: 1,
+                    status: "unread".into(),
                 },
                 Issue {
                     issue_id: 11,
                     thread_id: 1,
                     position: 2,
+                    status: "unread".into(),
                 },
             ],
             lists: vec![],
@@ -1328,11 +1323,13 @@ mod tests {
                     issue_id: 10,
                     thread_id: 1,
                     position: 1,
+                    status: "unread".into(),
                 },
                 Issue {
                     issue_id: 11,
                     thread_id: 1,
                     position: 2,
+                    status: "unread".into(),
                 },
             ],
             lists: vec![],

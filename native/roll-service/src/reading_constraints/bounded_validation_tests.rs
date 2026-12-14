@@ -138,6 +138,7 @@ fn canonical_validator_rejects_issue_sets_over_the_graph_budget() {
                 issue_id: id,
                 thread_id: 1,
                 position: id,
+                status: "unread".into(),
             })
             .collect(),
         lists: vec![],
@@ -169,11 +170,13 @@ fn containment_topological_order_exhausts_its_own_budget_independently_of_scc() 
                 issue_id: 10,
                 thread_id: 1,
                 position: 1,
+                status: "unread".into(),
             },
             Issue {
                 issue_id: 11,
                 thread_id: 1,
                 position: 2,
+                status: "unread".into(),
             },
         ],
         lists: vec![] as Vec<List>,

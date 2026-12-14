@@ -11,6 +11,7 @@ use super::{
     MAX_GRAPH_ISSUES, MAX_SNAPSHOT_ENTRIES, MAX_SNAPSHOT_LISTS, MAX_SNAPSHOT_OVERLAPS,
     MAX_SNAPSHOT_PREREQUISITES, MAX_SNAPSHOT_THREADS,
 };
+use crate::excluded_bypass::bypass_excluded_edges;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Upstream materialization failure: the graph exceeded its checked work
@@ -279,6 +280,15 @@ pub(super) fn constraint_edges_bounded(
             },
             budget,
         )?;
+    }
+    // Contract collection-excluded unread nodes exactly as the unbounded
+    // builder did (#6744), but over the already budget-bounded edge set, and
+    // re-check the grown result against the same edge cap so the bypass
+    // cannot hand the canonical validator more edges than it may materialize.
+    let edges = bypass_excluded_edges(edges, &snapshot.issues, &snapshot.excluded_issue_ids);
+    if edges.len() > MAX_GRAPH_EDGES {
+        budget.truncated = true;
+        return Err(budget_error(budget));
     }
     Ok(edges)
 }
