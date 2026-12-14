@@ -142,12 +142,7 @@ async fn adoption_fingerprints(conn: &tokio_postgres::Client, user_id: i32) -> (
     (lists, plans, links)
 }
 
-#[tokio::test]
-async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634() {
-    let (state, _db) = database().await;
-    let (token, csrf) = register_and_login(&state, "cp-6634-already-owner").await;
-    let user_id = user_id_for(&state, "cp-6634-already-owner").await;
-    let conn = db::checkout(&state).await.expect("seed db");
+async fn seed_6634_source(conn: &tokio_postgres::Client, user_id: i32) {
     conn.batch_execute(&format!(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
@@ -171,6 +166,15 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     ))
     .await
     .expect("seed");
+}
+
+#[tokio::test]
+async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-6634-already-owner").await;
+    let user_id = user_id_for(&state, "cp-6634-already-owner").await;
+    let conn = db::checkout(&state).await.expect("seed db");
+    seed_6634_source(&conn, user_id).await;
 
     let first_body = json!({
         "entry_decisions": {},
@@ -272,5 +276,57 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     assert_ne!(
         other["custom_cbl_list_id"].as_i64().unwrap() as i32,
         list_id
+    );
+}
+
+/// Two plain Adds for the same reader + source race through the reader lock:
+/// exactly one creates the list, the other is the #6634 conflict, and no
+/// legacy Plan row appears on either path.
+#[tokio::test]
+async fn concurrent_plain_adds_of_the_same_source_allow_exactly_one_writer_6634() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-6634-concurrent").await;
+    let user_id = user_id_for(&state, "cp-6634-concurrent").await;
+    let conn = db::checkout(&state).await.expect("seed db");
+    seed_6634_source(&conn, user_id).await;
+    drop(conn);
+
+    let body = |key: &str| {
+        json!({
+            "entry_decisions": {},
+            "series_decisions": [],
+            "series_overrides": [{"cbl_position": 0, "decision": "include"}],
+            "content_hash": "h-6634",
+            "revision_sha": "rev-6634",
+            "idempotency_key": key,
+        })
+    };
+    let url = "/api/v2/reading-lists/663401/adoption-commits";
+    let first = authed_json(&state, "POST", url, &token, &csrf, Some(body("race-a")));
+    let second = authed_json(&state, "POST", url, &token, &csrf, Some(body("race-b")));
+    let (first, second) = tokio::join!(first, second);
+    let statuses = [first.0, second.0];
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|status| **status == StatusCode::CREATED)
+            .count(),
+        1,
+        "exactly one concurrent Add may create the list: {first:?} {second:?}"
+    );
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|status| **status == StatusCode::CONFLICT)
+            .count(),
+        1,
+        "the other concurrent Add must be refused: {first:?} {second:?}"
+    );
+
+    let conn = db::checkout(&state).await.expect("verify db");
+    assert_eq!(
+        adoption_fingerprints(&conn, user_id).await,
+        (1, 0, 1),
+        "one canonical list, one source link and no legacy Plan row"
     );
 }
