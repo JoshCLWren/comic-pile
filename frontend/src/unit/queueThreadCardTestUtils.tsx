@@ -33,10 +33,6 @@ export function renderCard(
     isBlocked: false,
     // SAFETY: this fixture declares no blocking dependencies
     blockingDependencies: [] as BlockingDependency[],
-    // SAFETY: empty literal satisfies the DependencyGroupSummary subset this card renders.
-    crossoverGroups: [] as { id: number; name: string }[],
-    crossoverGroupsLoading: false,
-    crossoverGroupsError: false,
     isDragOver: false,
     snoozeLabel: '',
     snoozeDisabled: false,

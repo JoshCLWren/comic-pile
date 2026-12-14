@@ -2,11 +2,11 @@
 //!
 //! The `/api/v1/continuity-rules` routes were retired without replacement by
 //! #5958: they are not mounted, and they are no longer published in the
-//! OpenAPI contract (#6762). The graph lock and cycle check here still serve
-//! continuity plans. Deleting the remaining unmounted CRUD handlers belongs to
-//! the Reading Plan retirement (#3677). A rule write never compiles or retires
-//! the canonical `dependencies` edges Roll enforces: readers own those through
-//! the canonical dependencies API (#3677, #6508).
+//! OpenAPI contract (#6762). The graph lock and cycle check here only
+//! serialize and validate the remaining unmounted CRUD handlers; deleting this
+//! dead module belongs to the Reading Plan retirement (#3677). A rule write
+//! never compiles or retires the canonical `dependencies` edges Roll enforces:
+//! readers own those through the canonical dependencies API (#3677, #6508).
 
 use crate::{
     auth::AuthenticatedUser, db, issue_service::refresh_blocked_threads, ApiError, AppState,

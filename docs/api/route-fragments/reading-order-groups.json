@@ -74,15 +74,6 @@
     },
     {
       "bucket": "operations",
-      "method": "GET",
-      "path": "/api/v2/reading-order-groups/{group_id}/reading-plans",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/reading\\-order\\-groups/[^/]+/reading\\-plans$",
-      "runtime": "native-rust",
-      "status": "target"
-    },
-    {
-      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/reading-order-groups/{group_id}/members",
       "dest": "/api/native_api.rs",

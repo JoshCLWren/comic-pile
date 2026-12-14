@@ -1,10 +1,12 @@
 //! Native session bootstrap. No public route is mounted until full endpoint parity.
-//! All writes share Python's per-user advisory transaction lock and commit atomically
-//! with the full-library undo checkpoint. Pure resolution never changes durable state.
+//! All writes share Python's per-user advisory transaction lock. Pure
+//! resolution never changes durable state. Initialization writes no
+//! session_start snapshot (#3230): undo evidence is per-action, event-keyed
+//! and expires after 90 days; see `issue_service`/`undo_apply`.
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use deadpool_postgres::Object;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::{
     path::{Component, Path},
     time::{SystemTime, UNIX_EPOCH},
@@ -637,10 +639,11 @@ async fn initialize_once(
             .await
             .map_err(session_error)?,
         )?;
-        if created {
-            checkpoint(&tx, user, &session, now).await?;
-        }
-        // Python captures the browser timezone after the session-start checkpoint.
+        // #3230: initialization no longer writes a full-library
+        // session_start snapshot. Undo evidence is per-action and
+        // event-keyed (issue_service / issue_mutation writers); a new
+        // session row carries no restore-to-start checkpoint.
+        // Python captured the browser timezone during initialization.
         if let Some(zone) = timezone
             .filter(|_| session.timezone.is_none())
             .and_then(browser_timezone)
@@ -708,141 +711,6 @@ async fn pending_validity(
         .await
         .map_err(session_error)?;
     Ok((row.get(0), row.get(1)))
-}
-
-// PostgreSQL JSON timestamps omit trailing zeroes; checkpoints use Python isoformat.
-
-// PostgreSQL JSON timestamps omit trailing zeroes; checkpoints use Python isoformat.
-fn python_timestamp(value: &mut Value) {
-    if let Some(s) = value.as_str() {
-        if let Some((head, offset)) = s.rsplit_once('+') {
-            let normalized = if let Some((seconds, fraction)) = head.split_once('.') {
-                format!("{seconds}.{fraction:0<6}+{offset}")
-            } else {
-                format!("{head}+{offset}")
-            };
-            *value = Value::String(normalized);
-        }
-    }
-}
-async fn checkpoint(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-    session: &ReadingSession,
-    now: f64,
-) -> Result<(), ApiError> {
-    let rows = tx
-        .query(
-            "SELECT row_to_json(t)::text FROM threads t WHERE user_id=$1 ORDER BY id FOR UPDATE",
-            &[&user.id()],
-        )
-        .await
-        .map_err(session_error)?;
-    let issues = tx.query("SELECT row_to_json(i)::text FROM issues i JOIN threads t ON t.id=i.thread_id WHERE t.user_id=$1 ORDER BY i.position, i.id", &[&user.id()])
-        .await.map_err(session_error)?;
-    let mut by_thread = std::collections::HashMap::<i64, Vec<Value>>::new();
-    for row in issues {
-        let mut i: Value = serde_json::from_str(row.get(0)).map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            corrupt()
-        })?;
-        python_timestamp(&mut i["read_at"]);
-        by_thread
-            .entry(i["thread_id"].as_i64().ok_or_else(corrupt)?)
-            .or_default()
-            .push(json!({
-            "id": i["id"], "number": i["issue_number"], "status": i["status"],
-            "read_at": i["read_at"], "position": i["position"] }));
-    }
-    let mut threads = serde_json::Map::new();
-    for row in rows {
-        let mut t: Value = serde_json::from_str(row.get(0)).map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            corrupt()
-        })?;
-        for key in ["last_activity_at", "created_at"] {
-            python_timestamp(&mut t[key]);
-        }
-        let tracking = !t["total_issues"].is_null();
-        let mut capture = serde_json::Map::new();
-        for key in [
-            "title",
-            "issues_remaining",
-            "last_rating",
-            "last_activity_at",
-            "queue_position",
-            "queue_position_is_manual",
-            "status",
-            "notes",
-            "is_test",
-            "is_blocked",
-            "created_at",
-            "user_id",
-        ] {
-            capture.insert(key.into(), t[key].clone());
-        }
-        capture.insert("uses_issue_tracking".into(), json!(tracking));
-        capture.insert(
-            "issue_states".into(),
-            if tracking {
-                json!(by_thread
-                    .remove(&t["id"].as_i64().ok_or_else(corrupt)?)
-                    .unwrap_or_default())
-            } else {
-                Value::Null
-            },
-        );
-        for key in ["total_issues", "next_unread_issue_id", "reading_progress"] {
-            capture.insert(
-                key.into(),
-                if tracking {
-                    t[key].clone()
-                } else {
-                    Value::Null
-                },
-            );
-        }
-        threads.insert(t["id"].to_string(), Value::Object(capture));
-    }
-    let mut session_state = serde_json::to_value(session).map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
-        corrupt()
-    })?;
-    let keys = [
-        "start_die",
-        "manual_die",
-        "snoozed_thread_ids",
-        "active_bandwidth",
-        "predicted_bandwidth",
-        "bandwidth_confidence",
-        "bandwidth_source",
-        "bandwidth_version",
-        "active_intent",
-        "predicted_intent",
-        "intent_confidence",
-        "intent_source",
-        "intent_version",
-    ];
-    session_state
-        .as_object_mut()
-        .ok_or_else(corrupt)?
-        .retain(|key, _| keys.contains(&key.as_str()));
-    session_state["current_die"] = json!(session.start_die);
-    let threads = Value::Object(threads).to_string();
-    let session_state = session_state.to_string();
-    tx.execute("INSERT INTO snapshots (session_id,event_id,thread_states,session_state,created_at,description,snapshot_kind,schema_version)
-      VALUES ($1,NULL,$2::text::json,$3::text::json,to_timestamp($4),'Session start','session_start',NULL)",
-      &[&session.id,&threads,&session_state,&now]).await.map_err(session_error)?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -1021,6 +889,48 @@ mod tests {
         );
 
         tx.rollback().await.unwrap();
+    }
+
+    /// #3230 review: session initialization writes no undo evidence. The
+    /// retired writer stamped a full-library `session_start` checkpoint on
+    /// every init; per-action writers own undo evidence now, so init must
+    /// leave the snapshots table untouched for the user.
+    #[tokio::test]
+    async fn initialize_writes_no_undo_snapshot() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _db = crate::test_support::reset_for_test(&state).await;
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("fixture connection");
+        connection
+            .batch_execute("INSERT INTO users (id, username) VALUES (1, 'init-reader');")
+            .await
+            .unwrap();
+        drop(connection);
+
+        let user = AuthenticatedUser::for_test(1);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        initialize_at(&state, user, None, SessionPolicy::default(), now)
+            .await
+            .expect("initialize succeeds");
+
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("assertion connection");
+        let snapshots: i64 = connection
+            .query_one("SELECT count(*) FROM snapshots WHERE user_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            snapshots, 0,
+            "init creates no session_start/full undo evidence"
+        );
     }
 
     fn deadlock() -> ApiError {
