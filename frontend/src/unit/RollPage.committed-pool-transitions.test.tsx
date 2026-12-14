@@ -168,9 +168,7 @@ function Board({ server }: { server: ReturnType<typeof fakeServer> }) {
         onThreadClick={vi.fn()}
         onUnsnooze={vi.fn()}
         onToggleSnoozed={vi.fn()}
-        onShuffle={vi.fn()}
         unsnoozeIsPending={false}
-        shuffleIsPending={false}
         issueCards={cards.data ?? null}
         poolStatus={committed.status}
         onRetryPool={() => void invalidateAfterRollDieModeUpdate(queryClient)}
