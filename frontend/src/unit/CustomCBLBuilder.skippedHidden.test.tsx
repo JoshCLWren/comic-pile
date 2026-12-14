@@ -79,7 +79,7 @@ const ultimateList = { ...existingList, name: 'Ultimate Universe', issue_count: 
 
 function renderBuilder() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: false } } })
-  render(<QueryClientProvider client={client}><MemoryRouter><CustomCBLBuilder planId={18} /></MemoryRouter></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><MemoryRouter><CustomCBLBuilder /></MemoryRouter></QueryClientProvider>)
 }
 
 async function openUltimate() {

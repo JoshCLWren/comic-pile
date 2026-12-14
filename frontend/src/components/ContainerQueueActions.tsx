@@ -3,16 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Modal from './Modal'
 import { threadsApi } from '../services/api-threads'
 import { customCBLApi } from '../services/api-custom-cbl'
-import { useCrossoverGroups } from '../hooks/useCrossoverGroups'
-import {
-  invalidateAfterQueueMutation,
-  invalidateCrossoverGroupsForThreads,
-  invalidateReadingPlanReader,
-} from '../query/cacheEffects'
+import { invalidateAfterQueueMutation } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { getApiErrorDetail } from '../utils/apiError' 
 
-type SourceKind = 'reading_list' | 'reading_plan' | 'crossover'
+type SourceKind = 'reading_list'
 
 interface MemberThread {
   id: number
@@ -94,7 +89,7 @@ export default function ContainerQueueActions({
   )
 
   // Batched, scoped overlap checks: only run while the remove dialog is open.
-  const excludeListId = sourceKind === 'reading_list' ? sourceId : undefined
+  const excludeListId = sourceId
   const otherListsQuery = useQuery({
     queryKey: queryKeys.customCBLs.threadMemberships(memberIds, excludeListId),
     queryFn: async () => {
@@ -122,39 +117,13 @@ export default function ContainerQueueActions({
     retryDelay: 0,
   })
 
-  const {
-    groupsByThreadId,
-    isPending: otherCrossoversPending,
-    error: otherCrossoversError,
-  } = useCrossoverGroups(removeOpen ? memberIds : [])
-
-  const otherCrossoversSet = useMemo(() => {
-    const inOtherCrossover = new Set<number>()
-    for (const [threadId, groups] of Object.entries(groupsByThreadId)) {
-      const threadNum = Number(threadId)
-      if (groups.some((group) => !(sourceKind === 'crossover' && group.id === sourceId))) {
-        inOtherCrossover.add(threadNum)
-      }
-    }
-    return inOtherCrossover
-  }, [groupsByThreadId, sourceKind, sourceId])
-
-  const inAnotherActiveList = useMemo(() => {
-    const set = new Set<number>()
-    for (const id of otherListsQuery.data ?? []) set.add(id)
-    for (const id of otherCrossoversSet) set.add(id)
-    return set
-  }, [otherListsQuery.data, otherCrossoversSet])
-
-  const overlapChecksPending = otherListsQuery.isPending || otherCrossoversPending
-  const overlapChecksError = otherListsQuery.isError || otherCrossoversError != null
+  const inAnotherActiveList = otherListsQuery.data ?? new Set<number>()
+  const overlapChecksPending = otherListsQuery.isPending
+  const overlapChecksError = otherListsQuery.isError
   const overlapChecksErrored = removeOpen && memberIds.length > 0 && !overlapChecksPending && overlapChecksError
 
   const invalidateContainerQueries = async () => {
     await invalidateAfterQueueMutation(queryClient)
-    if (sourceKind === 'reading_plan') {
-      await invalidateReadingPlanReader(queryClient, sourceId)
-    }
   }
 
   const removeMutation = useMutation({
@@ -226,7 +195,6 @@ export default function ContainerQueueActions({
 
   const retryOverlapChecks = () => {
     void otherListsQuery.refetch()
-    void invalidateCrossoverGroupsForThreads(queryClient, memberIds)
   }
 
   const memberStatusPending = memberStatusQuery.isPending

@@ -16,7 +16,7 @@ import {
   type ReplacementUndoResponse as NativeReplacementUndoResponse,
 } from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import type { ContinuityPlan } from './api-continuity-plans'
+
 import { getApiErrorStatus } from '../utils/apiError'
 
 /** Strict lists gate every entry on all earlier entries; loose lists only gate explicit intents. */
@@ -122,11 +122,6 @@ export interface CustomCBLWrite {
   checkpoint_targets?: Record<number, number[]>
   confirmed_predecessor_changes?: ReadingListPredecessorChange[]
   expected_updated_at?: string | null
-}
-
-export interface CustomCBLApplyResult extends ContinuityPlan {
-  added_issue_ids: number[]
-  skipped_existing_issue_ids: number[]
 }
 
 /**
@@ -235,11 +230,6 @@ export function createCustomCBLApi(client: HttpClient) {
       client.get<CustomCBLIssueSearchResult[]>('/v2/reading-lists/issue-candidates', {
         params: { q: query, limit },
       }),
-    apply: (listId: number, planId: number, laneId?: string | null) =>
-      client.post<CustomCBLApplyResult>(
-        `/v2/reading-lists/${listId}/reading-plans/${planId}/applications`,
-        { lane_id: laneId ?? null },
-      ),
     exportXml: (listId: number) =>
       client.get<string>(`/v2/reading-lists/${listId}/export`, { responseType: 'text' }),
 

@@ -1603,7 +1603,9 @@ pub async fn effective_for_thread(
     Ok(Json(resp))
 }
 
-/// GET /api/v2/tags/effective/plans/{plan_id}
+/// Effective tags for a continuity-plan target. Unmounted since the
+/// Reading Plan retirement (#3678); retained with the other retired Plan
+/// handlers for #6509/#3679 cleanup.
 pub async fn effective_for_plan(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1786,13 +1788,6 @@ pub fn create_tag_documentation() {}
     security(("HTTPBearer" = [])))]
 #[allow(dead_code)]
 pub fn effective_issue_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/tags/effective/plans/{plan_id}", tag = "tags",
-    params(("plan_id" = i32, Path, description = "Plan id")),
-    responses((status = 200, description = "ok", body = EffectiveTagsResponse)),
-    security(("HTTPBearer" = [])))]
-#[allow(dead_code)]
-pub fn effective_plan_documentation() {}
 
 #[utoipa::path(get, path = "/api/v2/tags/effective/threads/{thread_id}", tag = "tags",
     params(("thread_id" = i32, Path, description = "Thread id")),

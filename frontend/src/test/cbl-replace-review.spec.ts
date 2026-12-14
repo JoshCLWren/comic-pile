@@ -4,11 +4,10 @@ import type { Page } from '@playwright/test'
 import { createThread } from './helpers'
 import {
   allowNoReplacementSnapshotYet,
-  applyReadingList,
+
   authHeaders,
   confirmComicVineIssue,
   createReadingList,
-  createReadingPlan,
   getFirstIssueId,
   getIssueReadState,
   getLastRating,
@@ -16,6 +15,7 @@ import {
   getReadingList,
   getActivityHistory,
   isThreadBlocked,
+  openReadingListEditor,
   saveOverlapDecision,
   seedThreadSeriesVolume,
 } from './cbl-replace-review.fixtures'
@@ -58,9 +58,8 @@ test.describe('CBL replacement review', () => {
     const removedIssueId = await getFirstIssueId(page, removed.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
 
-    await createReadingPlan(page, `Replace Review Plan ${suffix}`)
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('New custom CBL name').fill(`Replace Review List ${suffix}`)
     await page.getByRole('button', { name: 'Create' }).click()
 
@@ -133,7 +132,6 @@ test.describe('CBL replacement review', () => {
     const secondIssueId = await getFirstIssueId(page, second.id)
     const replacementIssueId = await getFirstIssueId(page, replacement.id)
 
-    const planId = await createReadingPlan(page, `Same Name Plan ${suffix}`)
     const sharedName = `Same Name List ${suffix}`
     const firstListId = await createReadingList(
       page,
@@ -153,8 +151,9 @@ test.describe('CBL replacement review', () => {
     // ComicVine id; the real v2 replacement preview resolves them.
     await confirmComicVineIssue(page, replacementIssueId, 99600201)
 
+    // Open the editor after the API writes so its list picker includes them.
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     const select = page.getByLabel('Custom CBL', { exact: true })
     await expect(select).toBeVisible()
     await select.selectOption(String(firstListId))
@@ -174,7 +173,6 @@ test.describe('CBL replacement review', () => {
     expect(replacedFirst.entries.map((entry) => entry.issue_id)).toEqual([replacementIssueId])
     expect(untouchedSecond.entries.map((entry) => entry.issue_id)).toEqual([secondIssueId])
     expect(untouchedSecond.name).toBe(sharedName)
-    expect(planId).toBeGreaterThan(0)
 
     // Reopening the review targets the same owned list and shows the membership
     // that was actually saved. Canceling must not write again.
@@ -211,7 +209,6 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
 
-    await createReadingPlan(page, `Stale Plan ${suffix}`)
     const listId = await createReadingList(
       page,
       `Stale List ${suffix}`,
@@ -223,8 +220,9 @@ test.describe('CBL replacement review', () => {
     // ComicVine id; the real v2 replacement preview resolves them.
     await confirmComicVineIssue(page, firstIssueId, 99600301)
 
+    // Open the editor after the API writes so its list picker includes them.
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
@@ -306,7 +304,6 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
-    await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
       page,
       `Rated List ${suffix}`,
@@ -319,8 +316,9 @@ test.describe('CBL replacement review', () => {
     // ComicVine id; the real v2 replacement preview resolves them.
     await confirmComicVineIssue(page, ratedIssueId, 99600401)
 
+    // Open the editor after the API writes so its list picker includes them.
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
@@ -380,7 +378,6 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
 
-    const planId = await createReadingPlan(page, `Overlap Plan ${suffix}`)
     const listId = await createReadingList(
       page,
       `Overlap List ${suffix}`,
@@ -397,12 +394,9 @@ test.describe('CBL replacement review', () => {
     seedThreadSeriesVolume(first.id, '996005020')
     seedThreadSeriesVolume(second.id, '996005010')
 
-    // Strict order alone blocks the second entry...
-    await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(true)
 
-    // ...until the saved overlap choice "second before first" is stored and
-    // the list is applied again: the same choice Roll must honor.
+    // Store the saved overlap choice "second before first" before replacing.
     const saved = await saveOverlapDecision(
       page,
       listId,
@@ -415,11 +409,10 @@ test.describe('CBL replacement review', () => {
         waiting_volume_id: 'comicvine:996005020',
       }),
     )
-    await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(false)
-
+    // Open the editor after the API writes so its list picker includes them.
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     const previewResponse = page.waitForResponse(
@@ -448,9 +441,6 @@ test.describe('CBL replacement review', () => {
     // choice verbatim through the replacement.
     expect((await getOverlapDecisions(page, listId)).decisions).toEqual(saved.decisions)
 
-    await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
-    await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
-
     expect(await isThreadBlocked(page, first.id)).toBe(true)
     expect(await isThreadBlocked(page, second.id)).toBe(false)
 
@@ -463,9 +453,7 @@ test.describe('CBL replacement review', () => {
     expect(restored.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, secondIssueId])
 
     // Undo also restores the saved overlap choice with the list (as a fresh
-    // row carrying the same volumes), and applying the restored order makes
-    // Roll free the second entry again — the same saved choice drives Roll
-    // before, during, and after the replacement.
+    // row carrying the same volumes).
     const restoredDecisions = (await getOverlapDecisions(page, listId)).decisions
     expect(
       restoredDecisions.map(({ continuing_volume_id, waiting_volume_id }) => ({
@@ -478,7 +466,6 @@ test.describe('CBL replacement review', () => {
         waiting_volume_id,
       })),
     )
-    await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(false)
     expect(await isThreadBlocked(page, first.id)).toBe(false)
   })

@@ -25,7 +25,6 @@ const GROUPS: MoreGroup[] = [
     items: [
       { to: '/duplicate-reconciliation', label: 'Duplicate reconciliation', description: 'Review and resolve possible duplicates.' },
       { to: '/cbl-sources', label: 'CBL sources', description: 'Browse and adopt community reading orders.' },
-      { to: '/continuity-plans', label: 'Reading Plans', description: 'Open reading plans and recover ambiguous plan authorities.' },
     ],
   },
   {

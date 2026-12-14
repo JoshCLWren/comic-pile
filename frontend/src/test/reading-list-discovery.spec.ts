@@ -129,8 +129,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     await createThread(page, { title, issues_remaining: 1, total_issues: 1 })
   }
 
-  await page.goto('/continuity-plans')
-  await page.getByRole('button', { name: 'Reading Lists', exact: true }).click()
+  await page.goto('/reading-lists')
   await expect(page).toHaveURL(/\/reading-lists$/)
   await page.getByLabel('New custom CBL name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
@@ -167,8 +166,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
   await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
 
   await page.goto('/queue')
-  await page.goto('/continuity-plans')
-  await page.getByRole('button', { name: 'Reading Lists', exact: true }).click()
+  await page.goto('/reading-lists')
   await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstId))
   await expect(page).toHaveURL(new RegExp(`/reading-lists/${firstId}$`))
   await expect(ordered.getByTestId('reading-list-entry').nth(0)).toContainText(series[0])
@@ -185,8 +183,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     const freshPage = await fresh.newPage()
     await freshPage.goto('/login')
     await loginUser(freshPage, reader)
-    await freshPage.goto('/continuity-plans')
-    await freshPage.getByRole('button', { name: 'Reading Lists', exact: true }).click()
+    await freshPage.goto('/reading-lists')
     await freshPage.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstId))
     await expect(freshPage.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
     await expect(freshPage.getByRole('radio', { name: /^Loose/ })).toBeChecked()

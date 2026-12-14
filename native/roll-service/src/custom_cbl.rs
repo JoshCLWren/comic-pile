@@ -2389,29 +2389,6 @@ pub fn save_overlap_decision_documentation() {}
 #[allow(dead_code)]
 pub fn delete_overlap_decision_documentation() {}
 
-/// Documentation-only operation for Reading Plan application.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications",
-    tag = "reading-lists",
-    params(
-        ("list_id" = i32, Path, description = "Owned custom CBL identifier"),
-        ("plan_id" = i32, Path, description = "Continuity plan identifier")
-    ),
-    request_body = CustomCBLApplyRequest,
-    responses(
-        (status = 200, description = "Reading Plan updated with the custom CBL merged into one lane", body = CustomCBLApplyResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 409, description = "Stale plan version token"),
-        (status = 422, description = "Empty list, unknown lane, or cycle conflict"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn apply_custom_cbl_documentation() {}
-
 /// Same-path native contract document for the custom CBL endpoints.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -2426,7 +2403,6 @@ pub fn apply_custom_cbl_documentation() {}
         get_overlap_decisions_documentation,
         save_overlap_decision_documentation,
         delete_overlap_decision_documentation,
-        apply_custom_cbl_documentation,
     ),
     components(schemas(
         CustomCBLEntryIntent,
@@ -2436,8 +2412,6 @@ pub fn apply_custom_cbl_documentation() {}
         CustomCBLPredecessorChange,
         CustomCBLIssueSearchResult,
         CustomCBLWrite,
-        CustomCBLApplyRequest,
-        CustomCBLApplyResponse,
         OverlapDecisionItem,
         OverlapVolumeCandidate,
         OverlapDecisionSetResponse,
