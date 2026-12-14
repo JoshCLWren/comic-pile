@@ -192,22 +192,6 @@ export async function readQueueViewport(page: Page): Promise<QueueViewportSnapsh
 }
 
 /**
- * The virtualizer measures rows after a scroll lands, so the scroll height can
- * still grow once the last page is in. Give the final rows a few frames to
- * measure; report false when the height grew, so the caller keeps scrolling.
- */
-async function settledAtBottom(page: Page, observedHeight: number): Promise<boolean> {
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    await page.waitForTimeout(200)
-    const { rootScrollHeight } = await readAppScrollState(page)
-    if (rootScrollHeight > observedHeight) {
-      return false
-    }
-  }
-  return true
-}
-
-/**
  * Scroll `#root` until `predicate` is true or the scroller cannot move further.
  * Uses the real sentinel/virtualizer path — never a fake load-more click.
  */
@@ -228,10 +212,10 @@ export async function scrollAppUntil(
     if (next <= state.rootScrollTop + 1) {
       const sentinelCount = await page.getByTestId('queue-infinite-scroll-sentinel').count()
       if (sentinelCount === 0) {
-        if (await settledAtBottom(page, state.rootScrollHeight)) {
-          break
-        }
-        continue
+        let grew = false
+        for (let i = 0; i < 10 && !grew; i += 1) { await page.waitForTimeout(200); grew = (await readAppScrollState(page)).rootScrollHeight > state.rootScrollHeight }
+        if (grew) continue
+        break
       }
       const previousHeight = state.rootScrollHeight
               await page.waitForFunction((prev) => {
