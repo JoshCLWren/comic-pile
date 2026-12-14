@@ -77,11 +77,6 @@ use utoipa::OpenApi;
         crate::reading_list::delete_reading_list_documentation,
         crate::reading_list::update_reading_list_documentation,
         crate::reading_list::read_reading_list_documentation,
-        crate::continuity_rules::list_documentation,
-        crate::continuity_rules::create_documentation,
-        crate::continuity_rules::get_documentation,
-        crate::continuity_rules::update_documentation,
-        crate::continuity_rules::delete_documentation,
         // All five same-path releases operations are documented in this
         // browser-facing native contract: the two public reads plus the
         // writer-authorized source/publish/retract operations, which carry
@@ -173,9 +168,6 @@ use utoipa::OpenApi;
         crate::thread_issues::CreatorCredit,
         crate::thread_issues::IssueCreatorsEntry,
         crate::thread_issues::ThreadCreatorCreditsResponse,
-        crate::continuity_rules::ContinuityRuleRequest,
-        crate::continuity_rules::ContinuityRuleResponse,
-        crate::continuity_rules::ConvergenceTarget,
         // #5715: preview DTOs are shared with the retained v1 alias, while the
         // thread reading-order collection keeps its frozen wire shape.
         crate::thread_ordering::ThreadReadingOrdersResponse,
