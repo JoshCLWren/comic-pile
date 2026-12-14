@@ -16,9 +16,7 @@ const baseProps = {
   onThreadClick: vi.fn(),
   onUnsnooze: vi.fn(),
   onToggleSnoozed: vi.fn(),
-  onShuffle: vi.fn(),
   unsnoozeIsPending: false,
-  shuffleIsPending: false,
 }
 
 describe('ThreadPool eligible mappings', () => {
@@ -66,9 +64,6 @@ describe('ThreadPool eligible mappings', () => {
     })
     expect(face).toBeVisible()
     expect(face).toHaveAccessibleName(/issue 12/i)
-    expect(screen.getByRole('button', { name: 'Shuffle queue' })).toHaveAccessibleDescription(
-      /complete active queue/i,
-    )
 
     expect(screen.getByRole('button', { name: /Die face 1: Amazing Adventures/i })).toHaveAccessibleName(
       /Amazing Adventures, issue 12/i,

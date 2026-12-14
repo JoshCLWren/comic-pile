@@ -69,9 +69,7 @@ function pool(node: React.ReactNode) {
         onThreadClick={vi.fn()}
         onUnsnooze={vi.fn()}
         onToggleSnoozed={vi.fn()}
-        onShuffle={vi.fn()}
         unsnoozeIsPending={false}
-        shuffleIsPending={false}
         blockedRecovery={node}
       />
     </MemoryRouter>,
