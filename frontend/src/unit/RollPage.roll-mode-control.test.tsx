@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -28,13 +29,25 @@ function renderHeader(currentDie = 6) {
   )
 }
 
+async function openDieMenu() {
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: /^current die d\d+$/i }))
+  return screen.findByRole('menu', { name: /^current die d\d+$/i })
+}
+
 describe('roll-mode control group (issue #2304): visual state grammar', () => {
-  it('marks exactly one roll-mode control with the solid active treatment on the mobile row', () => {
+  // #6937 supersedes the old phone-only solid die button: the one die-size
+  // trigger is a quiet outlined menu trigger at every width, so no header
+  // control carries the solid active fill merely for showing the die.
+  it('renders the die as one quiet outlined trigger, never the solid active fill', () => {
     renderHeader(4)
 
     const dieControl = screen.getByRole('button', { name: /^current die d4$/i })
-    expect(dieControl.className).toContain(ACTIVE_FILL)
-    expect(dieControl.className).toContain('text-[var(--theme-primary-action-text)]')
+    expect(dieControl).toHaveAttribute('aria-haspopup', 'menu')
+    expect(dieControl).toHaveTextContent('d4')
+    expect(dieControl.className).toContain('bg-[var(--theme-bg-panel)]')
+    expect(dieControl.className).toContain('border-[var(--theme-border)]')
+    expect(dieControl.className).not.toContain(ACTIVE_FILL)
 
     const pickManually = screen.getByRole('button', { name: /pick manually/i })
     expect(pickManually.className).not.toContain(ACTIVE_FILL)
@@ -52,15 +65,19 @@ describe('roll-mode control group (issue #2304): visual state grammar', () => {
 })
 
 describe('roll-mode control group (issue #2304): accessible active-mode state', () => {
-  it('presses only the current die segment and renders no Auto segment (#4353)', () => {
+  it('checks only the current die in the size menu and renders no Auto segment (#4353)', async () => {
     renderHeader(4)
 
     expect(screen.queryByRole('button', { name: 'Auto' })).toBeNull()
-    const activeDie = screen.getByRole('button', { name: 'd4' })
-    expect(activeDie).toHaveAttribute('aria-pressed', 'true')
+    const menu = await openDieMenu()
+    expect(within(menu).getByRole('menuitemradio', { name: 'd4' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.queryByRole('button', { name: 'Auto' })).toBeNull()
   })
 
-  it('presses the event-derived die after a manual choice, with no sticky mode (#4279)', () => {
+  it('checks the event-derived die after a manual choice, with no sticky mode (#4279)', async () => {
     render(
       <MemoryRouter>
         <RollHeader {...headerBaseProps} currentDie={8} />
@@ -68,16 +85,22 @@ describe('roll-mode control group (issue #2304): accessible active-mode state', 
     )
 
     expect(screen.queryByRole('button', { name: 'Auto' })).toBeNull()
-    const pinned = screen.getByRole('button', { name: 'd8' })
-    expect(pinned).toHaveAttribute('aria-pressed', 'true')
+    const menu = await openDieMenu()
+    expect(within(menu).getByRole('menuitemradio', { name: 'd8' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
 
     for (const die of DICE_LADDER) {
       if (die === 8) continue
-      expect(screen.getByRole('button', { name: `d${die}` })).toHaveAttribute('aria-pressed', 'false')
+      expect(within(menu).getByRole('menuitemradio', { name: `d${die}` })).toHaveAttribute(
+        'aria-checked',
+        'false',
+      )
     }
   })
 
-  it('names the mobile die control for the current die without a mode suffix', () => {
+  it('names the die-size trigger for the current die without a mode suffix', () => {
     renderHeader(4)
     expect(screen.getByRole('button', { name: 'Current die d4' })).toBeInTheDocument()
   })
