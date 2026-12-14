@@ -436,10 +436,10 @@ export default function CustomCBLBuilder({
       !sameEntries(entries, persisted.entries)
     )
   }, [description, entries, mode, name, persisted])
-  const saveDraft = () => {
+  const saveDraft = (confirmed: ReadingListPredecessorChange[] | null) => {
     if (saveLockRef.current || saveMutation.isPending) return
     saveLockRef.current = true
-    saveMutation.mutate({ confirmed: null, undo: persisted })
+    saveMutation.mutate({ confirmed, undo: persisted })
   }
   const discardDraft = () => { saveMutation.reset(); setMessage(null); setLoadedListId(null) }
   const entryNames = useMemo(() => {
@@ -1301,7 +1301,7 @@ export default function CustomCBLBuilder({
               <ReadingListSaveBar
                 dirty={dirty} name={name} saving={saveMutation.isPending}
                 saveFailed={saveMutation.isError} saved={saveMutation.isSuccess}
-                disabled={disabled || isPending} onSave={saveDraft} onDiscard={discardDraft}
+                disabled={disabled || isPending} onSave={() => saveDraft(null)} onDiscard={discardDraft}
               />
             </div>
           )}
@@ -1364,7 +1364,7 @@ export default function CustomCBLBuilder({
         savePending={saveMutation.isPending}
         undoPending={undoReplacementMutation.isPending}
         onCancelSave={() => saveMutation.reset()}
-        onConfirmSave={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted })}
+        onConfirmSave={() => saveDraft(saveErrorDetail?.predecessorChanges ?? null)}
         onCancelUndo={() => setUndoConfirmation(null)}
         onConfirmUndo={confirmUndoReplacement}
       />
