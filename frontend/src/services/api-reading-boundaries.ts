@@ -1,5 +1,6 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { components } from '../generated/openapi'
+import { typedOperation } from './typedOperation'
 
 /** Canonical v2 is Rust-owned and contains no retired historical associations. */
 export type ReadingBoundaryExplanation = components['schemas']['ReadingBoundaryExplanationV2']
@@ -14,9 +15,9 @@ export function createReadingBoundariesApi(client: HttpClient) {
     async batch(threadIds: number[]): Promise<Batch> {
       const pages: Promise<Batch>[] = []
       for (let offset = 0; offset < threadIds.length; offset += 200) {
-        pages.push(client.post<Batch, { thread_ids: number[] }>(
-          '/v2/reading-boundaries', { thread_ids: threadIds.slice(offset, offset + 200) },
-        ))
+        pages.push(typedOperation(client, 'post', '/api/v2/reading-boundaries', {
+          body: { thread_ids: threadIds.slice(offset, offset + 200) },
+        }))
       }
       const responses = await Promise.all(pages)
       // A rollout can change the authority between concurrent page requests.
