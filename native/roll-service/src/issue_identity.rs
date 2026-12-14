@@ -2202,20 +2202,6 @@ pub struct CblAdoptionCommitRequest {
     pub overlap_decisions: Option<JsonValue>,
 }
 
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ContinuityPlanResponseWire {
-    pub id: i32,
-    pub user_id: i32,
-    pub name: String,
-    pub ordering_mode: String,
-    #[schema(value_type = Object)]
-    pub lanes: JsonValue,
-    #[schema(value_type = Object)]
-    pub nodes: JsonValue,
-    pub created_at: String,
-    pub updated_at: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CblAdoptionCommitResponseWire {
     pub id: i32,
@@ -5320,7 +5306,6 @@ pub fn cbl_targeted_adoption_commit_documentation() {}
         CommitSeriesDecision,
         CommitEntryOverride,
         CblAdoptionCommitRequest,
-        ContinuityPlanResponseWire,
         CblAdoptionCommitResponseWire,
     )),
     modifiers(&IssueIdentitySecurityAddon)

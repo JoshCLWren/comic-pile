@@ -211,33 +211,11 @@ use utoipa::OpenApi;
         crate::continuity_rules::ContinuityRuleRequest,
         crate::continuity_rules::ContinuityRuleResponse,
         crate::continuity_rules::ConvergenceTarget,
-        crate::continuity_plans::ContinuityPlanLane,
-        crate::continuity_plans::ContinuityPlanNode,
-        crate::continuity_plans::ContinuityPlanWrite,
-        crate::continuity_plans::ContinuityPlanResponse,
-        crate::continuity_plans::ContinuityPlanListItem,
-        crate::continuity_plans::ReadingOrderProjectionRequest,
-        crate::continuity_plans::ReadingOrderProjectionEntry,
-        crate::continuity_plans::ReadingOrderProjectionConflict,
-        crate::continuity_plans::ReadingOrderProjectionPreview,
-        crate::continuity_plans::ReadingOrderProjectionResult,
-        crate::continuity_plans::ReadingOrderAdoptRequest,
         // #5715: preview DTOs are shared with the retained v1 alias, while the
         // thread reading-order collection keeps its frozen wire shape.
         crate::thread_ordering::ThreadReadingOrdersResponse,
         crate::thread_ordering::ReadingOrderResponse,
         crate::thread_ordering::ReadingOrderItemResponse,
-        crate::continuity_plans::ReleaseSourceCreate,
-        crate::continuity_plans::ReleaseSourceUpdate,
-        crate::continuity_plans::ReleaseSourceResponse,
-        crate::continuity_plans::ReadingPlanReleaseSourceStatus,
-        crate::continuity_plans::ReadingPlanMemberIssue,
-        crate::continuity_plans::ReadingPlanSourceSnapshot,
-        crate::continuity_plans::ReadingPlanSourcePlacementView,
-        crate::continuity_plans::ReadingPlanProgress,
-        crate::continuity_plans::ReadingPlanMembershipResponse,
-        crate::continuity_plans::ReadingPlanDependencyLink,
-        crate::continuity_plans::ReadingPlanDependencyLinkRequest,
         crate::catalog_commit::CommitRequest,
         crate::catalog_commit::CommitResponse,
         crate::catalog_commit::CommitSeriesMapping,
@@ -252,7 +230,6 @@ use utoipa::OpenApi;
         crate::issue_identity::CommitSeriesDecision,
         crate::issue_identity::CommitEntryOverride,
         crate::issue_identity::CblAdoptionCommitRequest,
-        crate::issue_identity::ContinuityPlanResponseWire,
         crate::issue_identity::CblAdoptionCommitResponseWire,
         crate::releases::PublicReleaseResponse,
         crate::releases::ReleaseListResponse,
@@ -567,6 +544,34 @@ mod tests {
             assert!(
                 document["paths"].get(path).is_none(),
                 "retired Reading Plan path still published: {path}"
+            );
+        }
+        for schema in [
+            "ContinuityPlanLane",
+            "ContinuityPlanNode",
+            "ContinuityPlanWrite",
+            "ContinuityPlanResponse",
+            "ContinuityPlanListItem",
+            "ReadingOrderProjectionRequest",
+            "ReadingOrderProjectionEntry",
+            "ReadingOrderProjectionConflict",
+            "ReadingOrderProjectionPreview",
+            "ReadingOrderProjectionResult",
+            "ReadingOrderAdoptRequest",
+            "ReleaseSourceCreate",
+            "ReleaseSourceUpdate",
+            "ReadingPlanReleaseSourceStatus",
+            "ReadingPlanMemberIssue",
+            "ReadingPlanSourceSnapshot",
+            "ReadingPlanSourcePlacementView",
+            "ReadingPlanProgress",
+            "ReadingPlanMembershipResponse",
+            "ReadingPlanDependencyLink",
+            "ReadingPlanDependencyLinkRequest",
+        ] {
+            assert!(
+                document["components"]["schemas"].get(schema).is_none(),
+                "retired Reading Plan schema still published: {schema}"
             );
         }
         for path in [

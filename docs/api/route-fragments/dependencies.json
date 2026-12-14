@@ -2,7 +2,6 @@
   "family": "dependencies",
   "owned_path_patterns": [
     "^/api/v2/dependencies(?:/.*)?$",
-    "^/api/v2/continuity-plans/[^/]+/dependencies/[^/]+$",
     "^/api/v1/issues/[0-9]+/dependencies$",
     "^/api/v2/threads/[0-9]+/dependencies$",
     "^/api/v2/threads/[0-9]+/issueDependencies$"
