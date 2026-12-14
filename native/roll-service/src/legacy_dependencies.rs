@@ -70,6 +70,18 @@ async fn fetch_dependency(
 }
 
 /// `GET /api/v2/dependencies/blocked`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/dependencies/blocked",
+    operation_id = "list_blocked_legacy_dependencies",
+    tag = "dependencies",
+    responses(
+        (status = 200, description = "Ids of the reader's blocked threads", body = [i32]),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn blocked(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -97,6 +109,21 @@ pub async fn blocked(
 }
 
 /// `GET /api/v2/dependencies/{dependency_id}`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/dependencies/{dependency_id}",
+    operation_id = "get_legacy_dependency",
+    tag = "dependencies",
+    params(("dependency_id" = i32, Path, description = "Dependency id")),
+    responses(
+        (status = 200, description = "Dependency", body = DependencyResponse),
+        (status = 400, description = "Path id is not an integer (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Dependency not found", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -109,6 +136,24 @@ pub async fn get(
 }
 
 /// `PATCH /api/v2/dependencies/{dependency_id}`.
+#[utoipa::path(
+    patch,
+    path = "/api/v2/dependencies/{dependency_id}",
+    operation_id = "update_legacy_dependency",
+    tag = "dependencies",
+    request_body = DependencyNoteUpdate,
+    params(("dependency_id" = i32, Path, description = "Dependency id")),
+    responses(
+        (status = 200, description = "Dependency", body = DependencyResponse),
+        (status = 400, description = "Path id is not an integer or malformed JSON (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Dependency not found", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 422, description = "Note longer than 255 characters, or a mistyped field (plain text)", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn update(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -146,39 +191,6 @@ pub async fn update(
         .map(Json)
         .ok_or_else(|| not_found(dependency_id))
 }
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/dependencies/blocked",
-    operation_id = "list_blocked_legacy_dependencies",
-    tag = "dependencies",
-    responses((status = 200, description = "Blocked thread ids", body = [i32]), (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = []))
-)]
-pub fn blocked_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/dependencies/{dependency_id}",
-    operation_id = "get_legacy_dependency",
-    tag = "dependencies",
-    params(("dependency_id" = i32, Path, description = "Dependency id")),
-    responses((status = 200, description = "Dependency", body = DependencyResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Dependency not found")),
-    security(("HTTPBearer" = []))
-)]
-pub fn get_documentation() {}
-
-#[utoipa::path(
-    patch,
-    path = "/api/v2/dependencies/{dependency_id}",
-    operation_id = "update_legacy_dependency",
-    tag = "dependencies",
-    request_body = DependencyNoteUpdate,
-    params(("dependency_id" = i32, Path, description = "Dependency id")),
-    responses((status = 200, description = "Dependency", body = DependencyResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Dependency not found"), (status = 422, description = "Note must be at most 255 characters or validation failed")),
-    security(("HTTPBearer" = []))
-)]
-pub fn update_documentation() {}
 
 #[cfg(test)]
 mod tests {
@@ -274,7 +286,7 @@ mod tests {
             crate::dependencies::delete_dependency(State(state.clone()), owner, Path(edge))
                 .await
                 .expect("owner deletes edge");
-        assert_eq!(deleted["message"], "Dependency deleted");
+        assert_eq!(deleted.message, "Dependency deleted");
         let connection = state.pool.get().await.expect("read deleted edge");
         let count: i64 = connection
             .query_one("SELECT count(*) FROM dependencies WHERE id=$1", &[&edge])
