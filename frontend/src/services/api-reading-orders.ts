@@ -1,4 +1,5 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 import type { ContinuityPlan } from './api-continuity-plans'
 
 export interface ReadingOrderItem {
@@ -16,10 +17,6 @@ export interface ReadingOrder {
   total_items: number
   completed_items: number
   items: ReadingOrderItem[]
-}
-
-export interface ThreadReadingOrdersResponse {
-  reading_orders: ReadingOrder[]
 }
 
 export interface ReadingOrderSummary {
@@ -121,9 +118,10 @@ export function createReadingOrdersApi(client: HttpClient) {
       )
     },
     /** Canonical AIP-122 collection spelling of the owner-scoped read (#5715). */
-    getForThread: async (threadId: number): Promise<ThreadReadingOrdersResponse> => {
-      return client.get<ThreadReadingOrdersResponse>(`/v2/threads/${threadId}/readingOrders`)
-    },
+    getForThread: (threadId: number) =>
+      typedOperation(client, 'get', '/api/v2/threads/{thread_id}/readingOrders', {
+        path: { thread_id: threadId },
+      }),
     adoptReadingOrder: async (params: {
       readingOrderId: number
       planName?: string

@@ -37,11 +37,10 @@ use utoipa::OpenApi;
         // #5716: stateless AIP-136 preview, deliberately separate from the
         // durable commit operation registered above.
         crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
-        // #5715: canonical AIP-136 projection preview and AIP-122 thread
-        // reading-order collection. The retained v1 aliases stay in the
-        // same-path contract only and must not be published here.
+        // #5715: canonical AIP-136 projection preview. The thread reading-order
+        // collection is registered from its handler below (#6756); the retained
+        // v1 aliases stay in the same-path contract only.
         crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
-        crate::thread_ordering::thread_reading_orders_v2_documentation,
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
@@ -400,6 +399,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi())
         // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
+        .merge_from(crate::threads_v2::contract_routes().into_openapi())
+        .merge_from(crate::thread_ordering::contract_routes().into_openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
