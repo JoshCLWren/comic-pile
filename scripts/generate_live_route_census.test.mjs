@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 import {
   callerMatchesRoute,
+  dispositionFor,
   generate,
   normalizeCallerPath,
   parseRouterRoutes,
@@ -16,6 +17,7 @@ import {
   RETIRED_CBL_ROUTE_V2_REPLACEMENTS,
   scanCallers,
 } from './generate_live_route_census.mjs';
+import {deriveDispositions} from './route_debt.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'scripts', 'generate_live_route_census.mjs');
@@ -93,9 +95,7 @@ test('the retirement allowlist is derived in memory and never written', t => {
 
 test('retired CBL compare and candidate discovery are tombstoned, not live', () => {
   const census = generate(repoRoot).census;
-  const dispositions = JSON.parse(
-    readFileSync(path.join(repoRoot, 'docs/api/v1-route-dispositions.json'), 'utf8'),
-  );
+  const dispositions = deriveDispositions(repoRoot);
   for (const key of RETIRED_CBL_ROUTE_KEYS) {
     // The disposition override now describes a 404 tombstone owned by #6502,
     // and the retirement itself is recorded in retired_cross_references.
@@ -136,6 +136,29 @@ test('retired CBL compare and candidate discovery are tombstoned, not live', () 
       `${key} is owned by another family fragment, not issue-identity`,
     );
   }
+});
+
+test('dispositionFor picks the longest matching prefix regardless of family order', () => {
+  const umbrella = {
+    prefix: '/api/v1/threads',
+    owner_issue: 4832,
+    replacement: 'GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]',
+  };
+  const specific = {
+    prefix: '/api/v1/threads/{thread_id}/dependency-order-check',
+    owner_issue: 5709,
+    replacement: 'GET /api/v2/dependencies/blocked',
+  };
+  const route = {method: 'GET', path: '/api/v1/threads/{thread_id}/dependency-order-check'};
+  for (const families of [[umbrella, specific], [specific, umbrella]]) {
+    assert.deepEqual(dispositionFor({families, overrides: {}}, route), specific);
+  }
+  const census = generate(repoRoot).census;
+  const live = census.routes.find(item =>
+    item.method === 'GET' && item.path === '/api/v1/threads/{thread_id}/dependency-order-check');
+  assert.ok(live, 'dependency-order-check route must be in the live census');
+  assert.equal(live.owner_issue, 5709);
+  assert.equal(live.disposition, 'GET /api/v2/dependencies/blocked');
 });
 
 test('every current live v1 method has an owner and a disposition', () => {
@@ -187,10 +210,10 @@ test('CI gate rejects unresolved ingress and stale baseline debt', t => {
   t.after(() => rmSync(tmp, {recursive: true, force: true}));
   stage(tmp);
   writeFileSync(path.join(tmp, 'vercel.json'), '{"routes":[]}\n');
-  const dispositionsPath = path.join(tmp, 'docs/api/v1-route-dispositions.json');
-  const dispositions = JSON.parse(readFileSync(dispositionsPath, 'utf8'));
-  dispositions.known_unowned_baseline = ['GET /api/v1/retired'];
-  writeFileSync(dispositionsPath, `${JSON.stringify(dispositions, null, 2)}\n`);
+  const dispositionsPath = path.join(tmp, 'docs/api/route-fragments/threads.json');
+  const fragment = JSON.parse(readFileSync(dispositionsPath, 'utf8'));
+  fragment.v1_dispositions.known_unowned_baseline = ['GET /api/v1/retired'];
+  writeFileSync(dispositionsPath, `${JSON.stringify(fragment, null, 2)}\n`);
   const failures = generate(tmp).failures;
   assert.ok(failures.some(failure => failure.includes('no production ingress')), JSON.stringify(failures));
   assert.ok(failures.some(failure => failure.includes('known baseline debt')), JSON.stringify(failures));
@@ -209,16 +232,16 @@ test('declared stale callers owned by an open migration are not new v1 drift', t
   const drift = generate(tmp).failures.filter(failure => failure.includes('migrateToIssues'));
   assert.ok(drift.length > 0, 'an undeclared stale caller must still fail the drift gate');
 
-  const dispositionsPath = path.join(tmp, 'docs/api/v1-route-dispositions.json');
-  const dispositions = JSON.parse(readFileSync(dispositionsPath, 'utf8'));
-  dispositions.known_stale_callers = [
+  const dispositionsPath = path.join(tmp, 'docs/api/route-fragments/threads.json');
+  const fragment = JSON.parse(readFileSync(dispositionsPath, 'utf8'));
+  fragment.v1_dispositions.known_stale_callers = [
     {
       method: 'POST',
       path: '/api/v1/threads/{param}:migrateToIssues',
       owner_issue: 5707,
     },
   ];
-  writeFileSync(dispositionsPath, `${JSON.stringify(dispositions, null, 2)}\n`);
+  writeFileSync(dispositionsPath, `${JSON.stringify(fragment, null, 2)}\n`);
   const after = generate(tmp).failures.filter(failure => failure.includes('migrateToIssues'));
   assert.deepEqual(after, [], 'the declared stale caller must be exempt from drift');
 });
