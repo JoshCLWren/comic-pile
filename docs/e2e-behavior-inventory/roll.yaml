@@ -103,11 +103,11 @@ behaviors:
 
   - id: ROLL-014
     area: roll
-    behavior: "The Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it stays through a roll instead of blanking the stage, leaves with the stage when the result view takes over, and the die remains the only roll trigger"
+    behavior: "The desktop idle Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it hides at narrow widths, while rolling, and in the result view, and the die remains the only roll trigger"
     priority: P1
     status: covered
     specs: ["issue-6662-roll-stage-backdrop.spec.ts"]
-    mobile: "The phone treatment is a quieter pool of light and print dots; it stays decorative and inert at narrow widths."
+    mobile: "The backdrop is hidden below the md breakpoint and narrow layouts keep their existing stage."
 
   - id: ROLL-016
     area: roll

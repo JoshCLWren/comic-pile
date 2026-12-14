@@ -44,6 +44,7 @@ vi.mock('../services/api-tags', async (importOriginal) => {
     },
   }
 })
+vi.mock('../components/ContinuityCorrectionDialog', () => ({ default: () => null }))
 vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
   ReadingOrderGroups: () => null,
 }))

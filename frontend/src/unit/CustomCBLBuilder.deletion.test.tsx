@@ -101,7 +101,7 @@ describe('canonical Custom CBL deletion accessibility', () => {
     expect(screen.getByRole('heading', { name: 'Custom CBLs' })).toHaveFocus()
   })
 
-  it('reports a delete authority conflict without linking the retired Plan relink route', async () => {
+  it('turns a delete authority conflict into a reachable relink link', async () => {
     transport.handlers['GET /api/v2/reading-lists'] = () => ({ data: [listSummary(existingList)] })
     transport.handlers['DELETE /api/v2/reading-lists/9'] = () => ({
       status: 409,
@@ -120,7 +120,8 @@ describe('canonical Custom CBL deletion accessibility', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom CBL' }))
     await waitFor(() => expect(deletes()).toHaveLength(1))
 
-    expect(await within(dialog).findByText(/authoritative for Reading Plan/)).toBeInTheDocument()
-    expect(within(dialog).queryByRole('link', { name: /Reading Plan/ })).toBeNull()
+    const link = await within(dialog).findByRole('link', { name: 'Open Reading Plan #10000019' })
+    expect(link).toHaveAttribute('href', '/continuity-plans/10000019?relink=1')
+    expect(within(dialog).getByText(/authoritative for Reading Plan/)).toBeInTheDocument()
   })
 })

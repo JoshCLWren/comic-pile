@@ -18,7 +18,7 @@ function renderBuilder() {
   })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder /></MemoryRouter>
+      <MemoryRouter><CustomCBLBuilder planId={18} /></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -119,7 +119,7 @@ describe('saved-list editor series skip controls', () => {
 
     // Skip the volume again and save: the existing per-issue intents carry it.
     fireEvent.click(starmanSeries)
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => {
       expect(transport.calls('PUT /api/v2/reading-lists/9').map(request => jsonBody(request))).toEqual([{
         name: 'Starman into JSA',

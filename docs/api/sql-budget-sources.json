@@ -119,6 +119,48 @@
     },
     {
       "method": "GET",
+      "path": "/api/v2/continuity-plans/{plan_id}/reader",
+      "sql_budget": {
+        "application_statements": 8,
+        "transaction_control_statements": 2,
+        "total_statements": 10,
+        "basis": "auth 1 + plan/sources/release reads 4 + authoritative list read 2 + one-statement Option E snapshot 1 (+2 tx control); set-based, independent of library size, no per-row N+1",
+        "grows_with_data": false,
+        "max_statements": 10,
+        "proof_reference": "native/roll-service/src/reading_plan_reader.rs",
+        "measurement_status": "pending-fixture"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/continuity-plans/{plan_id}/recovery",
+      "sql_budget": {
+        "application_statements": 5,
+        "transaction_control_statements": 0,
+        "total_statements": 5,
+        "basis": "auth extractor 1 + plan lookup 1 + linked sources 1 + saved issues 1 + candidate lists 1; set-based",
+        "grows_with_data": false,
+        "max_statements": 5,
+        "proof_reference": "native/roll-service/src/reading_plan_recovery.rs",
+        "measurement_status": "pending-fixture"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/continuity-plans/{plan_id}/recovery",
+      "sql_budget": {
+        "application_statements": 6,
+        "transaction_control_statements": 2,
+        "total_statements": 8,
+        "basis": "auth extractor 1 + advisory lock 1 + plan lookup 1 + list lookup 1 + source rows 1 + conditional update/insert 1 (+2 tx control); set-based",
+        "grows_with_data": false,
+        "max_statements": 8,
+        "proof_reference": "native/roll-service/src/reading_plan_recovery.rs",
+        "measurement_status": "pending-fixture"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/api/v2/demo-roll",
       "sql_budget": {
         "application_statements": 0,
