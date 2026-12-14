@@ -11,7 +11,7 @@ import { queueApi } from '../services/api-queue'
 import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
 
-vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn() } }))
+vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn(), sharedDefinitionForList: vi.fn().mockResolvedValue({ definition: null }) } }))
 vi.mock('../services/api-issues', () => ({ issuesApi: { markRead: vi.fn(), markUnread: vi.fn() } }))
 vi.mock('../services/api-tags', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/api-tags')>()

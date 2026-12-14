@@ -85,6 +85,7 @@ vi.mock('../services/api-reading-graph', () => ({
 vi.mock('../services/api-custom-cbl', () => ({
   customCBLApi: {
     get: vi.fn(),
+    sharedDefinitionForList: vi.fn().mockResolvedValue({ definition: null }),
   },
 }))
 

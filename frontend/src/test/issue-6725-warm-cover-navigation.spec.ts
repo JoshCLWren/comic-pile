@@ -199,6 +199,7 @@ async function mockWarmApis(page: Page): Promise<WarmApiState> {
       return json({ sessions: [], next_page_token: null })
     }
     if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
+    if (path.endsWith('/shared-definition')) return json({ definition: null })
     if (path.endsWith('/reading-graph')) {
       return json({
         status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [],

@@ -356,8 +356,7 @@ pub async fn get_reading_list_shared_definition(
     user: AuthenticatedUser,
     Path(list_id): Path<i32>,
 ) -> Result<Json<ReadingListSharedDefinition>, ApiError> {
-    let summary =
-        domain::load_summary_by_participation(&state, user.id(), list_id).await?;
+    let summary = domain::load_summary_by_participation(&state, user.id(), list_id).await?;
     let Some(summary) = summary else {
         return Err(ApiError::NotFound("Reading List not found".to_string()));
     };

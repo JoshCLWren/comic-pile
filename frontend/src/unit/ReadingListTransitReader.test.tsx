@@ -8,7 +8,7 @@ import { customCBLApi, type ReadingListReader as ReaderView } from '../services/
 import { tagsApi } from '../services/api-tags'
 import { issueCardsApi } from '../services/issueCardsApi'
 
-vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn() } }))
+vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn(), sharedDefinitionForList: vi.fn().mockResolvedValue({ definition: null }) } }))
 vi.mock('../services/api-issues', () => ({ issuesApi: { markRead: vi.fn(), markUnread: vi.fn() } }))
 vi.mock('../services/api-tags', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/api-tags')>()

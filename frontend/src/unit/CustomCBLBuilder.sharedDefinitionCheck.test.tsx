@@ -65,15 +65,17 @@ afterEach(() => {
 })
 
 describe('CustomCBLBuilder shared-definition check', () => {
-  it('reads no catalog page until the reader asks, then says when the scan finds nothing', async () => {
+  it('reads no catalog page until the reader asks, then states explicit absence', async () => {
     renderBuilder()
     await openOwnedList()
 
     expect(await screen.findByRole('button', { name: 'Check for a shared definition' })).toBeInTheDocument()
     expect(definitionReads()).toHaveLength(0)
+    expect(catalogReads()).toHaveLength(0)
     fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
     await waitFor(() => expect(definitionReads().length).toBeGreaterThan(0))
-    expect(await screen.findByText(/No shared definition matched this list/)).toBeInTheDocument()
+    expect(await screen.findByText(/not linked to a shared definition/)).toBeInTheDocument()
+    expect(catalogReads()).toHaveLength(0)
   })
 
   it('hides the shared-definition check while the personal editor holds unsaved edits', async () => {
