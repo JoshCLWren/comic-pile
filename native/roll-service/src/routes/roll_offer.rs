@@ -7,9 +7,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/roll/offer", post(roll_offer::offer))
-        .route("/api/v2/roll/unsnooze", post(roll_offer::unsnooze))
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(roll_offer::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
