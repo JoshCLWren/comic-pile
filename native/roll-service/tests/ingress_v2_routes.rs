@@ -293,7 +293,6 @@ async fn v2_reading_order_group_ingress_reaches_rust_and_old_v1_is_404() {
     for (method, uri) in [
         ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
         ("GET", "/api/v2/threads/42/reading-order-group-memberships"),
-        ("GET", "/api/v2/reading-order-groups/7/reading-plans"),
         ("POST", "/api/v2/reading-order-groups/7/members"),
         ("POST", "/api/v2/reading-order-groups/7/issue-ranges"),
         ("DELETE", "/api/v2/reading-order-groups/7/members/10"),
@@ -324,6 +323,9 @@ async fn v2_reading_order_group_ingress_reaches_rust_and_old_v1_is_404() {
         ("POST", "/api/v1/threads/groups:batch"),
         ("GET", "/api/v1/reading-order-groups/threads/42/groups"),
         ("GET", "/api/v1/reading-order-groups/7/plans"),
+        // #3678 retired the Reading Plan product; its v2 group-to-plan
+        // listing has no ingress and must terminate at native_not_found.
+        ("GET", "/api/v2/reading-order-groups/7/reading-plans"),
         ("POST", "/api/v1/reading-order-groups/7/members"),
         ("POST", "/api/v1/reading-order-groups/7/issue-ranges"),
         ("DELETE", "/api/v1/reading-order-groups/7/members/10"),
