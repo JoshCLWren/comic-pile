@@ -439,6 +439,8 @@ export default function CustomCBLBuilder({
   const saveDraft = (confirmed: ReadingListPredecessorChange[] | null) => {
     if (saveLockRef.current || saveMutation.isPending) return
     saveLockRef.current = true
+    // The reader moved on to Save: a page change's pending focus must not pull focus off the save bar (#6925).
+    pendingNavigationFocusRef.current = null
     saveMutation.mutate({ confirmed, undo: persisted })
   }
   const discardDraft = () => { saveMutation.reset(); setMessage(null); setLoadedListId(null) }
