@@ -8,6 +8,7 @@ block the overlay or become the executing copy. Split from
 
 from __future__ import annotations
 
+import os
 import posixpath
 import re
 import subprocess
@@ -206,20 +207,80 @@ def test_known_factory_paths_are_rejected(path: str) -> None:
     assert _revendored([path]) == [path]
 
 
-def test_factory_boundary_matches_the_overlay_manifest_when_available() -> None:
-    """This module's named paths track Rotisserie's real overlay manifest.
+def _overlay_manifest_path() -> Path:
+    return Path(os.environ.get("ROTISSERIE_MANIFEST_PATH", str(OVERLAY_MANIFEST)))
 
-    The manifest only exists in a workspace where the factory runtime is overlaid,
-    so this is a drift check for local and factory runs; CI asserts the boundary
-    above from the same names.
+
+def _load_overlay_manifest() -> set[str]:
+    """Return manifest entries, or fail/skip loudly when unavailable.
+
+    CI checks out JoshCLWren/rotisserie so this drift guard runs on every PR.
+    A missing manifest in CI is a job bug, not a pass. Local workspaces without
+    the overlay skip with an explicit reason.
     """
-    if not OVERLAY_MANIFEST.is_file():
-        pytest.skip("no Rotisserie overlay checkout in this workspace")
-    claimed = {
-        line for line in OVERLAY_MANIFEST.read_text(encoding="utf-8").splitlines() if line.strip()
+    manifest = _overlay_manifest_path()
+    if not manifest.is_file():
+        if os.environ.get("CI"):
+            pytest.fail(
+                "Rotisserie overlay manifest is missing in CI; the factory-actionlint "
+                "job must check out JoshCLWren/rotisserie so this drift guard runs "
+                f"(looked for {manifest})"
+            )
+        pytest.skip(
+            "no Rotisserie overlay manifest in this workspace; CI provides it via the "
+            "factory-actionlint Rotisserie checkout"
+        )
+    return {
+        line
+        for line in manifest.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
     }
-    claimed = {line for line in claimed if not line.startswith("#")}
+
+
+def test_factory_boundary_matches_the_overlay_manifest_when_available() -> None:
+    """This module's named paths track Rotisserie's real overlay manifest."""
+    claimed = _load_overlay_manifest()
     # Inside the overlay-owned directories the prefix rule is already complete.
     claimed = {line for line in claimed if not line.startswith(FACTORY_DIRS)}
     assert {path for path in claimed if not path.endswith("/")} <= OVERLAY_OWNED_PATHS
     assert {path for path in claimed if path.endswith("/")} <= set(OVERLAY_OWNED_TREES)
+
+
+def _workflow_script_refs() -> dict[str, list[str]]:
+    """Map workflow file -> .github/scripts/... refs it contains."""
+    refs: dict[str, list[str]] = {}
+    pattern = re.compile(r"\.github/scripts/[A-Za-z0-9_./-]+")
+    for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        found = sorted(set(pattern.findall(workflow.read_text(encoding="utf-8"))))
+        if found:
+            refs[str(workflow.relative_to(ROOT))] = found
+    return refs
+
+
+def test_workflow_script_refs_resolve_via_overlay_manifest_or_allowlist() -> None:
+    """Workflow script refs must resolve to overlay-owned or allowlisted adopter files.
+
+    An untracked installed-overlay script that a workflow references but the
+    overlay manifest does not provide (and that is not an allowlisted adopter
+    file) is invisible drift: the ref is unresolved at runtime.
+    """
+    manifest = _load_overlay_manifest()
+    tracked = set(_tracked())
+    refs = _workflow_script_refs()
+    assert refs, "expected workflow .github/scripts refs to validate"
+    unresolved: list[str] = []
+    for workflow, paths in refs.items():
+        for path in paths:
+            folded = _folded(path)
+            allowed_adopter = _adopter_owned_in_factory_dir(folded)
+            in_manifest = path in manifest
+            tracked_file = path in tracked
+            if allowed_adopter:
+                # Adopter-owned allowlisted files must actually be tracked.
+                if not tracked_file:
+                    unresolved.append(f"{workflow}: {path} (allowlisted but not tracked)")
+                continue
+            if in_manifest:
+                continue
+            unresolved.append(f"{workflow}: {path} (not in overlay manifest and not allowlisted)")
+    assert unresolved == []
