@@ -141,10 +141,11 @@ pub struct ReadingListWrite {
 
 // `openapi.rs` still lists the historical documentation names; aliasing them to the
 // handler-generated path items keeps the published contract sourced from the handlers.
-pub use self::__path_get_reading_list as __path_get_reading_list_documentation;
 pub use self::__path_create_reading_list as __path_create_reading_list_documentation;
 pub use self::__path_delete_reading_list as __path_delete_reading_list_documentation;
+pub use self::__path_get_reading_list as __path_get_reading_list_documentation;
 pub use self::__path_read_reading_list as __path_read_reading_list_documentation;
+pub use self::__path_update_reading_list as __path_update_reading_list_documentation;
 async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
@@ -728,8 +729,6 @@ fn confirmed_changes_match(
     right.sort();
     left == right
 }
-
-pub use self::__path_update_reading_list as __path_update_reading_list_documentation;
 
 /// Replace an owned Reading List's metadata and entries.
 ///
