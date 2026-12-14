@@ -6895,6 +6895,20 @@
               "null"
             ]
           },
+          "source_path": {
+            "description": "Shared-catalog path of the linked source list, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_repository": {
+            "description": "Repository the linked source came from, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "source_revision_sha": {
             "type": [
               "string",
@@ -7037,6 +7051,13 @@
               "string",
               "null"
             ]
+          },
+          "q": {
+            "description": "Literal case-insensitive name search. Empty or omitted browses all.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -7124,6 +7145,20 @@
             ]
           },
           "source_content_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_path": {
+            "description": "Shared-catalog path of the linked source list, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_repository": {
+            "description": "Repository the linked source came from, when source-backed.",
             "type": [
               "string",
               "null"
@@ -23970,7 +24005,7 @@
     },
     "/api/v2/globalCblDefinitions": {
       "get": {
-        "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated.",
+        "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
         "operationId": "list_global_cbl_definitions_docs",
         "parameters": [
           {
@@ -23991,6 +24026,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Literal case-insensitive name search. Empty or omitted browses all.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -24005,7 +24049,7 @@
             "description": "Shared definitions"
           },
           "400": {
-            "description": "Invalid pagination"
+            "description": "Invalid pagination, search, or page token for this query"
           },
           "401": {
             "description": "Not authenticated"
