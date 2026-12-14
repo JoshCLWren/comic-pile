@@ -75,8 +75,8 @@ where
         )
 }
 
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    // Handler-derived contract (#6756): the handlers own their documentation,
-    // so this family registers the same contract it mounts.
-    crate::thread_lifecycle::contract_routes().into_openapi()
-}
+// No `openapi` registration here: merge order is part of the contract
+// (#5932) — the typed v2 `ThreadResponse` from `threads_v2` must land
+// before this module's raw-`Value` emission of the same schema name, so
+// `routes::threads::openapi` merges `thread_lifecycle::contract_routes`
+// at that position instead of this family registering independently.

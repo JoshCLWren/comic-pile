@@ -55,6 +55,9 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     doc = doc.merge_from(crate::threads_v2::contract_routes().into_openapi());
     doc = doc.merge_from(crate::threads::ThreadsApi::openapi());
     doc = doc.merge_from(crate::threads::contract_routes().into_openapi());
+    // #5932: lifecycle merges after the typed v2 schemas above (survivor
+    // central-list order); see routes/thread_lifecycle.rs.
+    doc = doc.merge_from(crate::thread_lifecycle::contract_routes().into_openapi());
     doc = doc.merge_from(crate::thread_summaries::contract_routes().into_openapi());
     doc
 }
