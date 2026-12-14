@@ -216,10 +216,14 @@ describe('#4276 Roll and Queue request budget', () => {
     })
     await app.settle()
     const rateRows = app.rows(app.ledger.since(rate))
-    expect(rateRows.filter((row) => row.startsWith('PATCH '))).toEqual(['PATCH /api/v2/issues/401 x1'])
-    expect(rateRows.filter((row) => row.startsWith('GET /api/v2/roll/eligible-issue-ids'))).toHaveLength(1)
-    expect(rateRows.some((row) => row.startsWith('GET /api/v2/auth/csrf'))).toBe(false)
-    expect(rateRows.some((row) => row.startsWith('GET /api/v2/reading-graph'))).toBe(false)
+    expect(rateRows).toEqual([
+      'GET /api/v2/roll/eligible-issue-ids?snoozed=44 x1',
+      'GET /api/v2/roll/tagFilters x1',
+      'GET /api/v2/tags?search=physical x1',
+      'PATCH /api/v2/issues/401 x1',
+      'POST /api/v2/threads:batchGet x1',
+    ])
+    expect(rateRows.some((row) => row.startsWith('GET /api/v2/threads'))).toBe(false)
     expectNoForbiddenRows(rateRows)
 
     const roll = app.ledger.mark()
