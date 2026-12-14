@@ -210,6 +210,40 @@ describe('authoritative Roll spin target (#6046)', () => {
     expect(sequence?.steps.map((step) => step.face)).toEqual([5, 2])
   })
 
+  it('requires every supplied identifier to match exactly, never a mismatched pair (#6793)', () => {
+    const snapshot = snapshotRollFaces(actionPool(), 6)
+    // Same thread, different issue: face 3 is thread 9002 / issue 1002, but the
+    // rated landing is thread 9002 / issue 1001. OR-matching accepted face 3,
+    // displaying one comic while rating another.
+    expect(resolveRollLandingSequence(snapshot, {
+      thread_id: 9002,
+      issue_id: 1001,
+      result: 3,
+      face_landings: [5],
+      resolving_face: 3,
+      direct_face: 3,
+    })).toBeNull()
+    // Same issue, different thread: face 2 is thread 9001 / issue 1001, but the
+    // rated landing is thread 9002 / issue 1001.
+    expect(resolveRollLandingSequence(snapshot, {
+      thread_id: 9002,
+      issue_id: 1001,
+      result: 2,
+      face_landings: [5],
+      resolving_face: 2,
+      direct_face: 2,
+    })).toBeNull()
+    // The exact supplied pair still resolves to its face.
+    expect(resolveRollLandingSequence(snapshot, {
+      thread_id: 9002,
+      issue_id: 1002,
+      result: 3,
+      face_landings: [5],
+      resolving_face: 3,
+      direct_face: 3,
+    })?.resolvingFace).toBe(3)
+  })
+
   it('bounds animated landings and rejects an out-of-range direct face (#6793)', () => {
     const snapshot = snapshotRollFaces(actionPool(), 6)
     const bounded = resolveRollLandingSequence(snapshot, {

@@ -123,15 +123,39 @@ function faceResolvesTo(face: ResolvedDiceFaceArt): RollFaceIdentity {
   return { issueId: face.issueId ?? null, threadId: face.threadId ?? null }
 }
 
+/**
+ * Exact identity match (#6793): every supplied identifier must match the face.
+ * Matching only the thread (same series, different issue) or only the issue
+ * must never accept a face whose comic differs from the rated landing.
+ */
 function faceMatchesIdentity(
   face: ResolvedDiceFaceArt,
   threadId: number | null | undefined,
   issueId: number | null | undefined,
 ): boolean {
   const resolves = faceResolvesTo(face)
-  if (isPositiveInteger(threadId) && resolves.threadId === threadId) return true
-  if (isIssueId(issueId) && resolves.issueId === issueId) return true
-  return false
+  const hasThread = isPositiveInteger(threadId)
+  const hasIssue = isIssueId(issueId)
+  if (!hasThread && !hasIssue) return false
+  if (hasThread && resolves.threadId !== threadId) return false
+  if (hasIssue && resolves.issueId !== issueId) return false
+  return true
+}
+
+/**
+ * True when both identifiers are supplied and the face matches exactly one of
+ * them: the face is demonstrably a different comic than the rated landing
+ * (same thread/different issue or vice versa), so the numeric-result fallback
+ * must not settle on it either.
+ */
+function facePartiallyMatchesIdentity(
+  face: ResolvedDiceFaceArt,
+  threadId: number | null | undefined,
+  issueId: number | null | undefined,
+): boolean {
+  if (!isPositiveInteger(threadId) || !isIssueId(issueId)) return false
+  const resolves = faceResolvesTo(face)
+  return (resolves.threadId === threadId) !== (resolves.issueId === issueId)
 }
 
 function stepFromFace(
@@ -183,7 +207,12 @@ export function resolveRollLandingSequence(
       ) ?? null
   }
   if (resolving == null && isPositiveInteger(response.result)) {
-    resolving = usableFace(snapshot, response.result)
+    const resultFace = usableFace(snapshot, response.result)
+    // Fail safe: a result face that matches only one supplied identifier is a
+    // different comic than the rated landing; never settle (and rate) on it.
+    if (resultFace && !facePartiallyMatchesIdentity(resultFace, response.thread_id, response.issue_id)) {
+      resolving = resultFace
+    }
   }
   if (resolving == null) return null
 
