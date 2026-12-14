@@ -226,7 +226,7 @@ pub async fn get_reading_list_cbl_candidates(
     // otherwise the owned list entries. Every occurrence stays in the sequence.
     let mut occurrences: Vec<Option<String>> = Vec::new();
     let mut conflict_occurrences = 0i32;
-    if definition_id.is_some() {
+    if definition_id.is_some() && !definition_entries.is_empty() {
         for row in &definition_entries {
             let issue_id: Option<i32> = row.get(0);
             let canonical: Option<String> = row.get(1);

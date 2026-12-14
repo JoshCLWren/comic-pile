@@ -845,14 +845,15 @@ pub(crate) async fn compute_source_comparison(
         let source_rows = pool
             .run_query(
                 r#"
-            SELECT cse.list_id, cse.position, ei.external_id
+            SELECT cse.list_id,
+                   array_agg(ei.external_id ORDER BY cse.position ASC, cse.id ASC)
             FROM cbl_source_entries cse
             LEFT JOIN external_identities ei
                    ON ei.id = cse.external_issue_identity_id
                   AND ei.provider = 'comicvine'
                   AND ei.entity_type = 'issue'
             WHERE cse.list_id = ANY($1::int[])
-            ORDER BY cse.list_id ASC, cse.position ASC, cse.id ASC
+            GROUP BY cse.list_id
             "#,
                 &[&list_ids],
             )
@@ -865,7 +866,8 @@ pub(crate) async fn compute_source_comparison(
                 ApiError::Internal("CBL compare failed".to_string())
             })?;
         for row in source_rows {
-            rows_by_list.entry(row.get(0)).or_default().push(row.get(2));
+            let occurrences: Vec<Option<String>> = row.get(1);
+            rows_by_list.insert(row.get(0), occurrences);
         }
     }
     let input_id_set: HashSet<&str> = input_ids_vec.iter().map(String::as_str).collect();
