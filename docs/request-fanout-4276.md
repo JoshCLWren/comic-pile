@@ -67,16 +67,13 @@ previewing that repair is exactly one
   issue only, body `{"issue_ids":[401]}`)
 - `POST /api/v2/reading-boundaries x1` (917 bytes; body names the two visible
   thread ids)
-- `POST /api/v2/reading-order-groups:resolveMemberships x1` (52 bytes; same
-  two ids)
 
-Total measured response size for the Queue window: **3801 bytes**. The
+Total measured response size for the Queue window: **3749 bytes**. The
 rendered rows keep server cursor order (`Saga` at #1 before `Paper Girls` at
 #2), show the `2 of 2 series` count, Saga's cover and series metadata, its
 maintenance toggle (`Show 1 matching comic`, expanding in place with no new
 request), Paper Girls' blocked boundary with the `Edit blocked prerequisite`
-recovery link and its `1 of 3 mapped` Map-series repair entry, and Saga's
-crossover membership. Finished series load `1 finished series loaded, more
+recovery link and its `1 of 3 mapped` Map-series repair entry. Finished series load `1 finished series loaded, more
 available`; expanding and loading more sends exactly one continuation
 (`page_token=completed-cursor-1`, 404 bytes) that appends the second finished
 row after the first and then stops. Removed series render their group,
@@ -124,9 +121,6 @@ outside them before any SQL. Each bound is pinned at its literal limit
   `native/roll-service/tests/thread_summaries_batch_get_http.rs`).
 - `POST /api/v2/reading-boundaries` accepts 1–200 thread ids
   (`native/roll-service/src/reading_boundary.rs`).
-- `POST /api/v2/reading-order-groups:resolveMemberships` accepts at most 200
-  thread ids (201 is rejected with 422 in
-  `native/roll-service/tests/threads_lifecycle_http.rs`).
 - Roll snooze hints (`snoozed` query, offer body) accept at most 200 ids
   (`parse_snoozed` in `native/roll-service/src/roll_resources.rs`).
 - `GET /api/v2/reading-graph` reports at most 8 cycles, 40 cycle edges, 16

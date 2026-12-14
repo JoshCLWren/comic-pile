@@ -12,10 +12,11 @@
  *   - the derived catalogue (route fragments plus the residual baseline in
  *     `docs/api/route-catalogue-baseline.json`) for curated consumers;
  *   - a source scan of first-party browser, CLI and test code for live calls;
- *   - `docs/api/v1-route-dispositions.json` for the curated owner/disposition
- *     matrix (the published ownership decision for each legacy route); and
- *   - `docs/api/v2-aip-shapes-baseline.json` for nonconforming v2 routes that
- *     already have a retirement owner.
+ *   - the owning route fragments' `v1_dispositions` for the curated
+ *     owner/disposition matrix (the published ownership decision for each
+ *     legacy route); and
+ *   - the owning route fragments' `aip_shapes_baseline` for nonconforming v2
+ *     routes that already have a retirement owner.
  *
  * Generated/type-only trees (`frontend/src/generated`, `frontend/src/types`,
  * `__fixtures__`, snapshots, `.d.ts`) are never treated as live callers. Rust
@@ -36,17 +37,16 @@
  */
 import {readInnerRouterSource} from './route_sources.mjs';
 import {deriveInventory} from './route_inventory.mjs';
+import {deriveAipBaseline, deriveDispositions} from './route_debt.mjs';
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
-
 export const ROUTER_PATH = 'native/roll-service/src/lib.rs';
-export const DISPOSITIONS_PATH = 'docs/api/v1-route-dispositions.json';
+export const DISPOSITIONS_SOURCE = 'docs/api/route-fragments/*.json';
 export const INVENTORY_PATH = 'docs/api/route-catalogue-baseline.json';
-export const AIP_BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
+export const AIP_BASELINE_SOURCE = 'docs/api/route-fragments/*.json';
 export const VERCEL_PATH = 'vercel.json';
 
 /**
@@ -473,17 +473,16 @@ function inventoryOperations(inventory) {
   return result;
 }
 
-function dispositionFor(dispositions, route) {
+export function dispositionFor(dispositions, route) {
   const overrides = isObject(dispositions.overrides) ? dispositions.overrides : {};
   const direct = overrides[`${route.method} ${route.path}`];
   if (isObject(direct)) return direct;
-  for (const family of Array.isArray(dispositions.families) ? dispositions.families : []) {
+  const families = Array.isArray(dispositions.families) ? dispositions.families : [];
+  return families.reduce((best, family) => {
     const prefix = stringField(family, 'prefix', null);
-    if (prefix === null) continue;
-    if (!route.path.startsWith(prefix)) continue;
-    return family;
-  }
-  return {};
+    return prefix !== null && route.path.startsWith(prefix)
+      && (best === null || prefix.length > String(best.prefix).length) ? family : best;
+  }, null) ?? {};
 }
 
 /**
@@ -586,8 +585,8 @@ export function buildCensus(inputs) {
       router: ROUTER_PATH,
       ingress: VERCEL_PATH,
       consumers: [INVENTORY_PATH, 'frontend/src', 'scripts/ops', 'native/roll-service/parity'],
-      dispositions: DISPOSITIONS_PATH,
-      aip_baseline: AIP_BASELINE_PATH,
+      dispositions: DISPOSITIONS_SOURCE,
+      aip_baseline: AIP_BASELINE_SOURCE,
     },
     summary,
     routes: censusRoutes,
@@ -744,8 +743,8 @@ export function generate(root = DEFAULT_ROOT) {
   const routerText = readInnerRouterSource(root, ROUTER_PATH);
   // Derived in memory from fragments plus the residual baseline (#6752).
   const inventory = deriveInventory(root);
-  const dispositions = readJson(path.join(root, DISPOSITIONS_PATH));
-  const aipBaseline = readJson(path.join(root, AIP_BASELINE_PATH));
+  const dispositions = deriveDispositions(root);
+  const aipBaseline = deriveAipBaseline(root);
   const vercel = readJson(path.join(root, VERCEL_PATH));
   const callers = scanCallers(root);
   const census = buildCensus({routerText, inventory, dispositions, aipBaseline, vercel, callers});

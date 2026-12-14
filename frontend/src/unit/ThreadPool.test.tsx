@@ -30,9 +30,7 @@ const baseProps: ThreadPoolProps = {
   onThreadClick: () => {},
   onUnsnooze: () => {},
   onToggleSnoozed: () => {},
-  onShuffle: () => {},
   unsnoozeIsPending: false,
-  shuffleIsPending: false,
 }
 
 function renderPool(overrides: Partial<ThreadPoolProps> = {}) {
@@ -87,12 +85,10 @@ describe('ThreadPool Component', () => {
     expect(screen.getAllByRole('button', { name: /die face/i }).length).toBeGreaterThan(0)
   })
 
-  it('keeps the whole-queue shuffle confirmation reachable without danger styling (#3261/#6045)', () => {
+  it('leaves Shuffle queue to the More Roll actions menu, not the pool card (#6939)', () => {
     renderPool()
 
-    const shuffle = screen.getByRole('button', { name: /shuffle queue/i })
-    expect(shuffle.className).not.toContain('var(--theme-danger)')
-    expect(shuffle).toHaveAccessibleDescription(/randomizes the complete active queue/i)
+    expect(screen.queryByRole('button', { name: /shuffle queue/i })).not.toBeInTheDocument()
   })
 
   it('never displays retired blocked, stale or out-of-pool diagnostic panels', () => {
