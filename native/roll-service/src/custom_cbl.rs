@@ -1011,7 +1011,23 @@ fn guard_version(current: &str, expected: Option<&str>) -> Result<(), ApiError> 
 // Handlers
 // ========================================================================
 
-/// `GET /api/v2/reading-lists/issue-candidates`
+/// Search the reader's owned issues to add to a custom Reading List.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/issue-candidates",
+    tag = "reading-lists",
+    params(
+        ("q" = Option<String>, Query, description = "Case-insensitive title or issue-number filter, max 200 characters"),
+        ("limit" = Option<i32>, Query, description = "Maximum results, 1-100 (default 30)")
+    ),
+    responses(
+        (status = 200, description = "Matching owned issues", body = Vec<CustomCBLIssueSearchResult>),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Query failed validation", body = ValidationErrorResponse),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn search_custom_cbl_issues(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1253,7 +1269,20 @@ async fn load_entries_conn(
         .collect())
 }
 
-/// `GET /api/v2/reading-lists/{list_id}/export`
+/// Export an owned custom Reading List as a portable .cbl XML document.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/export",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned custom CBL identifier")),
+    responses(
+        (status = 200, description = "Portable .cbl XML document", content((String = "application/xml"))),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn export_custom_cbl(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1963,7 +1992,20 @@ pub async fn apply_custom_cbl(
     }))
 }
 
-/// `GET /api/v2/reading-lists/{list_id}/overlap-decisions`
+/// Read the saved overlap decisions for a Reading List with their version token.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/overlap-decisions",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned custom CBL identifier")),
+    responses(
+        (status = 200, description = "Saved overlap decisions and version token", body = OverlapDecisionSetResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_overlap_decisions(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2002,7 +2044,23 @@ pub async fn get_overlap_decisions(
     }))
 }
 
-/// `PUT /api/v2/reading-lists/{list_id}/overlap-decisions`
+/// Save one overlap decision against the version token the client last read.
+#[utoipa::path(
+    put,
+    path = "/api/v2/reading-lists/{list_id}/overlap-decisions",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned custom CBL identifier")),
+    request_body = OverlapDecisionWrite,
+    responses(
+        (status = 200, description = "Updated overlap decisions and version token", body = OverlapDecisionSetResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 409, description = "Stale version token"),
+        (status = 422, description = "Unusable or cyclic choice"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn save_overlap_decision(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2190,7 +2248,26 @@ pub async fn save_overlap_decision(
     }))
 }
 
-/// `DELETE /api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}`
+/// Remove one overlap decision against the version token the client last read.
+#[utoipa::path(
+    delete,
+    path = "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
+    tag = "reading-lists",
+    params(
+        ("list_id" = i32, Path, description = "Owned custom CBL identifier"),
+        ("decision_id" = i32, Path, description = "Overlap decision identifier"),
+        ("expected_updated_at" = Option<String>, Query, description = "Decision version token the client last read")
+    ),
+    responses(
+        (status = 200, description = "Updated overlap decisions and version token", body = OverlapDecisionSetResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 409, description = "Stale version token"),
+        (status = 422, description = "Cycle conflict"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn delete_overlap_decision(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2288,106 +2365,10 @@ pub struct DeleteOverlapParams {
 }
 
 // ========================================================================
-// Documentation-only OpenAPI operations for the same-path native contract.
-// These describe the live handlers above; they are not mounted anywhere.
+// Documentation-only OpenAPI operation for the Reading Plan application, which
+// the Reading Plan retirement removes; every other custom-CBL operation is
+// published from its handler by `contract_routes` (#6760).
 // ========================================================================
-
-/// Documentation-only operation for custom CBL issue search.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/issue-candidates",
-    tag = "reading-lists",
-    params(
-        ("q" = Option<String>, Query, description = "Case-insensitive title or issue-number filter, max 200 characters"),
-        ("limit" = Option<i32>, Query, description = "Maximum results, 1-100 (default 30)")
-    ),
-    responses(
-        (status = 200, description = "Matching owned issues", body = Vec<CustomCBLIssueSearchResult>),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Query failed validation", body = ValidationErrorResponse),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn search_custom_cbl_issues_documentation() {}
-
-/// Documentation-only operation for custom CBL export.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/{list_id}/export",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned custom CBL identifier")),
-    responses(
-        (status = 200, description = "Portable .cbl XML document", content((String = "application/xml"))),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn export_custom_cbl_documentation() {}
-
-/// Documentation-only operation for overlap decisions read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/{list_id}/overlap-decisions",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned custom CBL identifier")),
-    responses(
-        (status = 200, description = "Saved overlap decisions and version token", body = OverlapDecisionSetResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_overlap_decisions_documentation() {}
-
-/// Documentation-only operation for overlap decision save.
-#[utoipa::path(
-    put,
-    path = "/api/v2/reading-lists/{list_id}/overlap-decisions",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned custom CBL identifier")),
-    request_body = OverlapDecisionWrite,
-    responses(
-        (status = 200, description = "Updated overlap decisions and version token", body = OverlapDecisionSetResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 409, description = "Stale version token"),
-        (status = 422, description = "Unusable or cyclic choice"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn save_overlap_decision_documentation() {}
-
-/// Documentation-only operation for overlap decision removal.
-#[utoipa::path(
-    delete,
-    path = "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
-    tag = "reading-lists",
-    params(
-        ("list_id" = i32, Path, description = "Owned custom CBL identifier"),
-        ("decision_id" = i32, Path, description = "Overlap decision identifier"),
-        ("expected_updated_at" = Option<String>, Query, description = "Decision version token the client last read")
-    ),
-    responses(
-        (status = 200, description = "Updated overlap decisions and version token", body = OverlapDecisionSetResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 409, description = "Stale version token"),
-        (status = 422, description = "Cycle conflict"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn delete_overlap_decision_documentation() {}
 
 /// Documentation-only operation for Reading Plan application.
 #[utoipa::path(
@@ -2420,14 +2401,7 @@ pub fn apply_custom_cbl_documentation() {}
         version = "1.0.0",
         description = "Generated contract for operations served by the native Rust router at the original custom-CBL URLs."
     ),
-    paths(
-        search_custom_cbl_issues_documentation,
-        export_custom_cbl_documentation,
-        get_overlap_decisions_documentation,
-        save_overlap_decision_documentation,
-        delete_overlap_decision_documentation,
-        apply_custom_cbl_documentation,
-    ),
+    paths(apply_custom_cbl_documentation),
     components(schemas(
         CustomCBLEntryIntent,
         CustomCBLEntryResponse,
@@ -2451,6 +2425,20 @@ pub fn apply_custom_cbl_documentation() {}
 )]
 pub(crate) struct CustomCblApi;
 
+/// Mounts the five surviving custom-CBL operations from their annotated
+/// handlers, so the served route and the published contract are one
+/// declaration (#6760).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(search_custom_cbl_issues))
+        .routes(utoipa_axum::routes!(export_custom_cbl))
+        .routes(utoipa_axum::routes!(
+            get_overlap_decisions,
+            save_overlap_decision
+        ))
+        .routes(utoipa_axum::routes!(delete_overlap_decision))
+}
+
 struct CustomCblSecurityAddon;
 
 impl utoipa::Modify for CustomCblSecurityAddon {
@@ -2471,6 +2459,38 @@ impl utoipa::Modify for CustomCblSecurityAddon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn surviving_operations_are_registered_from_their_handlers() {
+        let doc = serde_json::to_value(contract_routes().into_openapi()).expect("contract json");
+        let mut found = Vec::new();
+        for (path, item) in doc["paths"].as_object().expect("paths") {
+            for (method, op) in item.as_object().expect("path item") {
+                assert_eq!(
+                    op["security"],
+                    json!([{"HTTPBearer": []}]),
+                    "{method} {path}"
+                );
+                found.push(format!(
+                    "{} {path} {}",
+                    method.to_uppercase(),
+                    op["operationId"]
+                ));
+            }
+        }
+        found.sort();
+        let lists = "/api/v2/reading-lists";
+        assert_eq!(
+            found,
+            [
+                format!("DELETE {lists}/{{list_id}}/overlap-decisions/{{decision_id}} \"delete_overlap_decision\""),
+                format!("GET {lists}/issue-candidates \"search_custom_cbl_issues\""),
+                format!("GET {lists}/{{list_id}}/export \"export_custom_cbl\""),
+                format!("GET {lists}/{{list_id}}/overlap-decisions \"get_overlap_decisions\""),
+                format!("PUT {lists}/{{list_id}}/overlap-decisions \"save_overlap_decision\""),
+            ]
+        );
+    }
 
     #[test]
     fn normalized_volume_key_accepts_comicvine_ids() {
