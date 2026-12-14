@@ -9,6 +9,9 @@
 //! This module centralises both the extraction and the post-adoption hydration
 //! so a cover resolved once is visible everywhere immediately.
 
+/// Bounded reader-owned cover pool for the ambient gallery (#6863).
+pub(crate) mod ambient_pool;
+
 use crate::{
     auth::AuthenticatedUser,
     comicvine_limits::ComicVineLimits,

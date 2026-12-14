@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { DieStateResponse } from '../generated/nativeV2Client'
+import type { DieStateResponse } from '../services/rollResourcesApi'
 import { DICE_LADDER } from '../components/diceLadder'
 import { queryKeys } from './queryKeys'
 
