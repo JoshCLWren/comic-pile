@@ -160,14 +160,9 @@ where
         )
         .route("/api/metrics", get(ingress_metrics))
         // #5958: the v1 mapping preview/commit and plan-projection aliases are
-        // retired; only the AIP-136 v2 custom methods remain mounted.
-        // #5715: the Vercel entry has its own route table. Without a matching
-        // catch-all the canonical custom method falls through to
-        // ingress_not_found; axum requires a capture to own its whole segment.
-        .route(
-            "/api/v2/continuityPlans/{*custom_method}",
-            post(dispatch.clone()),
-        )
+        // retired; only the AIP-136 v2 custom methods remain mounted. The
+        // retired continuityPlans custom-method surface (#3678) has no
+        // ingress route: the fallback below pins it to the JSON 404.
         .route("/api/v2/demo-roll", get(ingress_demo))
         // #5958: retired method pins matching the inner router. They overlap
         // the still-owned v1 thread paths, so an explicit ingress_not_found is
