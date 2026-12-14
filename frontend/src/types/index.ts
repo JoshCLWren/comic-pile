@@ -22,20 +22,11 @@ export interface BulkQueueExclusionRequest {
   }
 }
 
-export interface BulkQueueExclusionResponse {
-  group: {
-    id: number
-    source_kind: 'reading_list' | 'reading_plan' | 'crossover'
-    source_id: number
-    source_name: string
-    created_at: string
-  } | null
-  excluded_thread_ids: number[]
-}
+/** Bulk exclusion result, as published by the handler-registered contract (#6756). */
+export type BulkQueueExclusionResponse = components['schemas']['BulkQueueExclusionResponse']
 
-export interface BulkQueueRestoreResponse {
-  restored_thread_ids: number[]
-}
+/** Bulk restore result, as published by the handler-registered contract (#6756). */
+export type BulkQueueRestoreResponse = components['schemas']['BulkQueueRestoreResponse']
 
 /**
  * Represents a comic thread/series
@@ -43,6 +34,9 @@ export interface BulkQueueRestoreResponse {
 // The backend column remains inert until #6087 retires it; hide the generated
 // field at the frontend boundary so no consumer can reintroduce it.
 export type Thread = Omit<components['schemas']['ThreadResponse'], 'format'>
+
+/** Thread returned by `POST /api/v2/threads/{thread_id}:reactivate` (#6756). */
+export type ReactivatedThread = components['schemas']['NativeThreadResponse']
 
 /**
  * `GET /api/v2/threads/{id}` adds the owner's finished-publishing mark (#6795).
@@ -291,7 +285,6 @@ export interface SnoozeSessionResponse {
 
 export type ReadingBandwidth = 'light' | 'balanced' | 'deep'
 export type ReadingIntent = 'balanced' | 'momentum' | 'familiar' | 'explore' | 'random'
-export type ReadingModeSource = 'quiz' | 'manual'
 
 export type BandwidthSource = 'manual' | 'inferred' | 'snooze' | 'quiz' | null
 export type IntentSource = 'manual' | 'inferred' | 'snooze' | 'quiz' | null
@@ -317,12 +310,8 @@ export interface SessionMode {
   session_mode_correction_guidance: SessionModeCorrectionGuidance | null
 }
 
-export interface ReadingModeState {
-  bandwidth: ReadingBandwidth | null
-  intent: ReadingIntent | null
-  source: ReadingModeSource | null
-  suggested: boolean
-}
+/** Wire state of the reading-mode operations, from the handler contract (#6764). */
+export type ReadingModeState = components['schemas']['ReadingModeResponse']
 
 export interface QuizAnswerOption {
   id: string
@@ -928,108 +917,3 @@ export interface CreatorSeriesDrilldown extends CreatorMetricDrilldown {
   series_average_rating: number | null
 }
 
-// Issue duplicate reconciliation (#4653)
-export interface DuplicateRatingEvent {
-  event_id: number
-  rating: number
-  timestamp: string
-}
-
-export interface DuplicateReadEvent {
-  event_id: number
-  timestamp: string
-  issue_number: string | null
-  is_synthetic: boolean
-}
-
-export interface DuplicateListMembership {
-  list_id: number
-  list_name: string
-  position: number
-  entry_id: number
-}
-
-export interface DuplicateIssueEvidence {
-  issue_id: number
-  thread_id: number
-  thread_title: string
-  issue_number: string
-  status: string
-  read_at: string | null
-  created_at: string
-  merged_into_issue_id: number | null
-  comicvine_issue_id: string | null
-  comicvine_volume_id: number | null
-  comicvine_issue_number: string | null
-  comicvine_story_number: string | null
-  rating_events: DuplicateRatingEvent[]
-  read_events: DuplicateReadEvent[]
-  list_memberships: DuplicateListMembership[]
-  is_synthetic_placeholder_read: boolean
-}
-
-export interface DuplicateCandidateGroup {
-  group_key: string
-  confidence: string
-  reason: string
-  evidence: DuplicateIssueEvidence[]
-  suggested_canonical_issue_id: number | null
-  suggested_duplicate_issue_ids: number[]
-}
-
-export interface DuplicateDetectionResponse {
-  groups: DuplicateCandidateGroup[]
-}
-
-export interface ReconcilePreviewAction {
-  kind: string
-  description: string
-  safe: boolean
-  requires_decision: boolean
-  decision_key: string | null
-}
-
-export interface ReconcilePreviewRequest {
-  canonical_issue_id: number
-  duplicate_issue_ids: number[]
-  decisions?: Record<string, string>
-}
-
-export interface ReconcilePreviewResponse {
-  canonical_issue_id: number
-  duplicate_issue_ids: number[]
-  canonical: DuplicateIssueEvidence
-  duplicates: DuplicateIssueEvidence[]
-  actions: ReconcilePreviewAction[]
-  warnings: string[]
-  can_apply: boolean
-  preview_token: string
-}
-
-export interface ReconcileApplyRequest {
-  canonical_issue_id: number
-  duplicate_issue_ids: number[]
-  decisions?: Record<string, string>
-  preview_token: string
-}
-
-export interface ReconcileApplyResponse {
-  canonical_issue_id: number
-  merged_issue_ids: number[]
-  moved_event_ids: number[]
-  moved_mapping_ids: number[]
-  moved_list_entry_ids: number[]
-  suppressed_duplicate_issue_ids: number[]
-  undo_snapshot_id: number | null
-  warnings: string[]
-}
-
-export interface ReconcileUndoRequest {
-  reconciliation_id: number
-}
-
-export interface ReconcileUndoResponse {
-  reconciliation_id: number
-  undone: boolean
-  warnings: string[]
-}

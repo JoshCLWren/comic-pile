@@ -40,7 +40,6 @@ export const routeModules = {
   register: () => import('../pages/RegisterPage'),
   forgotPassword: () => import('../pages/ForgotPasswordPage'),
   resetPassword: () => import('../pages/ResetPasswordPage'),
-  duplicateReconciliation: () => import('../pages/DuplicateReconciliationPage'),
   landing: () => import('../pages/LandingPage'),
   demoRoll: () => import('../pages/DemoRollPage'),
   notFound: () => import('../pages/NotFoundPage'),

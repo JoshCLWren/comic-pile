@@ -52,10 +52,36 @@ pub struct ReactivateThreadRequest {
     pub issues_to_add: i32,
 }
 
-/// Dispatch `POST /api/v2/threads/{thread_id}:{action}` operations.
+/// Reactivate a completed thread with new unread issues.
 ///
-/// Unknown actions (and a bare `POST /api/v2/threads/{id}`) are a JSON 404,
-/// exactly like any other unrouted path.
+/// Serves `POST /api/v2/threads/{thread_id}:{action}` and dispatches on the
+/// suffix; `:reactivate` is the only action. Unknown actions (and a bare
+/// `POST /api/v2/threads/{id}`) are a JSON 404, exactly like any other
+/// unrouted path.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads/{thread_id}:reactivate",
+    tag = "threads",
+    operation_id = "reactivate_thread_v2",
+    request_body = ReactivateThreadRequest,
+    responses(
+        // Reference the canonical typed `ThreadResponse` from the thread issue
+        // family. The lifecycle DTO derives the same component name from a raw
+        // `serde_json::Value`, which would emit `{}` for
+        // `manual_creator_credits` and erase the frozen array-of-objects wire
+        // type from the generated client (#5932 critical contract detail).
+        (status = 200, description = "Completed thread reactivated with the requested unread issues", body = crate::thread_issues::ThreadResponse),
+        (status = 400, description = "Thread is not completed, or the path is malformed", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Thread not found for this reader, or an unknown custom method", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Validation failed", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>),
+    ),
+    params(
+        ("thread_id" = i32, Path, description = "Identifier of the completed thread to reactivate"),
+    ),
+    security(("HTTPBearer" = [])),
+)]
 pub async fn post_thread_v2_action(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -79,6 +105,24 @@ pub async fn post_thread_v2_action(
 /// Canonical AIP-122 spelling of the related-thread read. It delegates to the
 /// shared owner-scoped derivation, so the response keeps the frozen
 /// relationship direction, dependency id, issue number and circularity.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/connections",
+    tag = "dependencies",
+    operation_id = "list_thread_connections",
+    description = "List the authenticated reader's related threads derived from reader-authored issue dependencies, with relationship type, dependency id, issue number and circularity. A foreign or unknown thread is a 404.",
+    responses(
+        (status = 200, description = "Related threads connected through dependencies", body = ThreadConnectedResponse),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Thread not found", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Thread id is not an integer", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>),
+    ),
+    params(
+        ("thread_id" = i32, Path, description = "Identifier of the owned thread whose connections to list"),
+    ),
+    security(("HTTPBearer" = [])),
+)]
 pub async fn get_thread_connections_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -128,50 +172,13 @@ async fn reactivate_thread(
     thread_lifecycle::respond_thread(state, user, id, StatusCode::OK).await
 }
 
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads/{thread_id}:reactivate",
-    tag = "threads",
-    operation_id = "reactivate_thread_v2",
-    request_body = ReactivateThreadRequest,
-    responses(
-        // Reference the canonical typed `ThreadResponse` from the thread issue
-        // family. The lifecycle DTO derives the same component name from a raw
-        // `serde_json::Value`, which would emit `{}` for
-        // `manual_creator_credits` and erase the frozen array-of-objects wire
-        // type from the generated client (#5932 critical contract detail).
-        (status = 200, description = "Completed thread reactivated with the requested unread issues", body = crate::thread_issues::ThreadResponse),
-        (status = 400, description = "Thread is not completed"),
-        (status = 404, description = "Thread not found for this reader"),
-        (status = 422, description = "Validation failed"),
-    ),
-    params(
-        ("thread_id" = i32, Path, description = "Identifier of the completed thread to reactivate"),
-    ),
-)]
-pub fn reactivate_thread_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/connections",
-    tag = "dependencies",
-    operation_id = "list_thread_connections",
-    description = "List the authenticated reader's related threads derived from reader-authored issue dependencies, with relationship type, dependency id, issue number and circularity. A foreign or unknown thread is a 404.",
-    responses(
-        (status = 200, description = "Related threads connected through dependencies", body = ThreadConnectedResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    params(
-        ("thread_id" = i32, Path, description = "Identifier of the owned thread whose connections to list"),
-    ),
-    security(("HTTPBearer" = [])),
-)]
-pub fn thread_connections_documentation() {}
-
-/// Domain OpenAPI surface for canonical v2 Thread operations.
+/// Domain OpenAPI surface for the `:reactivate` custom method.
+///
+/// The operation is documented on `post_thread_v2_action`, the handler that
+/// serves it. Axum cannot route a capture followed by a literal `:` suffix in
+/// one segment, so the handler stays mounted on `/api/v2/threads/{thread_id}`
+/// (shared with PATCH) and dispatches on the suffix; that is why this path is
+/// registered here rather than through `contract_routes()`.
 ///
 /// `canonical_openapi` merges this document before `ThreadsApi` so the typed
 /// `ThreadResponse` it references is the first registration of that component
@@ -185,7 +192,7 @@ pub fn thread_connections_documentation() {}
         version = "2.0.0",
         description = "Generated contract for canonical v2 Thread operations, including AIP-136 custom methods and the related-thread collection read."
     ),
-    paths(reactivate_thread_documentation, thread_connections_documentation),
+    paths(post_thread_v2_action),
     components(schemas(
         ReactivateThreadRequest,
         ThreadConnectedResponse,
@@ -210,6 +217,12 @@ impl utoipa::Modify for ThreadsV2SecurityAddon {
             );
         }
     }
+}
+
+/// The related-thread read, registered and documented from its handler (#6756).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_thread_connections_v2))
 }
 
 /// Emit the v2 Thread custom-method domain contract.
@@ -332,6 +345,44 @@ mod tests {
                 info[field].is_object(),
                 "ConnectedThreadInfo must expose {field} on the wire"
             );
+        }
+    }
+
+    /// #6756: both v2 thread reads are registered from their handlers, and
+    /// every error they answer names the JSON error body.
+    #[test]
+    fn thread_reads_are_registered_from_their_handlers() {
+        for (document, path, operation_id) in [
+            (
+                contract_routes().into_openapi(),
+                "/api/v2/threads/{thread_id}/connections",
+                "list_thread_connections",
+            ),
+            (
+                crate::thread_ordering::contract_routes().into_openapi(),
+                "/api/v2/threads/{thread_id}/readingOrders",
+                "list_thread_reading_orders",
+            ),
+        ] {
+            let document = serde_json::to_value(document).expect("contract");
+            let paths = document["paths"].as_object().expect("paths");
+            assert_eq!(paths.len(), 1, "{path}: only the declared read");
+            let operation = &document["paths"][path]["get"];
+            assert_eq!(operation["operationId"], operation_id);
+            assert_eq!(
+                operation["security"][0]["HTTPBearer"],
+                serde_json::json!([])
+            );
+            for (status, response) in operation["responses"].as_object().expect("responses") {
+                if status.starts_with('2') {
+                    continue;
+                }
+                assert_eq!(
+                    response["content"]["application/json"]["schema"]["$ref"],
+                    "#/components/schemas/ErrorBody",
+                    "{path} {status}"
+                );
+            }
         }
     }
 }

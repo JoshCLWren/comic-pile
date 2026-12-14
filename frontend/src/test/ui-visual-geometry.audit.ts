@@ -14,6 +14,7 @@ import {
   AUDIT_FIXED_USERNAME,
   stabilizeAuditApiPayload,
 } from './ui-audit/stabilize'
+import { chooseRollMoreAction } from './rollMoreActions'
 
 const OUTPUT_DIRECTORY = join(process.cwd(), 'test-results', 'ui-audit')
 const SCREENSHOT_DIRECTORY = join(OUTPUT_DIRECTORY, 'screenshots')
@@ -76,7 +77,7 @@ async function waitForApplicationState(page: Page, viewport: AuditViewport): Pro
 }
 
 async function openManualPicker(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Pick manually' }).click()
+  await chooseRollMoreAction(page, 'Pick manually')
   await expect(page.getByRole('dialog', { name: 'Pick manually' })).toBeVisible()
 }
 

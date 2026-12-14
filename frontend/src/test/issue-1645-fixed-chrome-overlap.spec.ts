@@ -216,7 +216,7 @@ test.describe('Fixed chrome overlap (#1645)', () => {
     // #6937: one compact die-size trigger is the live header chrome at
     // tablet width — no seven-button group and no standalone die label.
     const dieTrigger = header.getByTestId('roll-die-size-trigger')
-    const pickManually = header.getByRole('button', { name: 'Pick manually' })
+    const pickManually = header.getByTestId('roll-header-overflow')
     await expect(dieTrigger).toBeVisible()
     await expect(header.getByRole('group', { name: 'Die sizes' })).toHaveCount(0)
     await expect(pickManually).toBeVisible()
@@ -235,7 +235,7 @@ test.describe('Fixed chrome overlap (#1645)', () => {
         return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }
       }
       const pickElement = headerElement.querySelector<HTMLElement>(
-        '[data-roll-primary-action="pick-manually"]',
+        '[data-testid="roll-header-overflow"]',
       )
       const dieSelector = headerElement.querySelector<HTMLElement>('#die-selector')
       const dieButtons = dieSelector

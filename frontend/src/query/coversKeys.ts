@@ -2,5 +2,6 @@
 
 export const coversKeys = {
   all: ['covers'] as const,
+  ambient: (ownerId: number) => ['covers', 'ambient', ownerId] as const,
   issue: (issueId: number) => ['covers', 'issue', issueId] as const,
 }

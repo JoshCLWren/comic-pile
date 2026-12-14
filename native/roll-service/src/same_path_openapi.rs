@@ -9,10 +9,6 @@ use utoipa::OpenApi;
 // taste discovery read/dismiss contract retired with the dead Roll taste
 // surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
-    crate::reading_mode::get_reading_mode_documentation,
-    crate::reading_mode::set_reading_mode_documentation,
-    crate::reading_mode::dismiss_reading_mode_suggestion_documentation,
-    crate::reading_mode::suggest_reading_mode_documentation,
     crate::tags::list_tags_documentation,
     crate::tags::create_tag_documentation,
     crate::tags::effective_issue_documentation,
@@ -31,7 +27,6 @@ use utoipa::OpenApi;
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,
-    crate::issue_duplicate_reconciliation::documentation,
 ))]
 struct SamePathApi;
 
@@ -69,7 +64,6 @@ fn alias_item(
 pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
     let mut document = crate::openapi::canonical_openapi()
         .merge_from(SamePathApi::openapi())
-        .merge_from(crate::preferences::PreferencesApi::openapi())
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
@@ -82,10 +76,7 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         // blocking and connected aliases once their v2 replacements landed.
         .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
         .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
-        .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi())
-        .merge_from(
-            crate::issue_duplicate_reconciliation::IssueDuplicateReconciliationApi::openapi(),
-        );
+        .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi());
 
     // #4549: /api/v1/auth/* and /api/auth/* are retired at the router, the
     // Vercel ingress and here. Only /api/v2/auth/* is published to clients; do
