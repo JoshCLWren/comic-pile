@@ -20979,7 +20979,7 @@
     },
     "/api/v1/issue-identity/cbl-sources": {
       "get": {
-        "operationId": "discover_cbl_source_lists_documentation",
+        "operationId": "discover_cbl_source_lists",
         "parameters": [
           {
             "description": "Case-insensitive list-name filter, max 200 characters",
@@ -21031,7 +21031,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for CBL source discovery.",
+        "summary": "List active CBL source lists, optionally filtered by name.",
         "tags": [
           "issue-identity"
         ]
@@ -21141,7 +21141,7 @@
     },
     "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}": {
       "get": {
-        "operationId": "find_cbl_sources_by_comicvine_issue_documentation",
+        "operationId": "find_cbl_sources_by_comicvine_issue",
         "parameters": [
           {
             "description": "Comic Vine issue identifier, max 100 characters",
@@ -21203,7 +21203,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Comic Vine occurrence lookup.",
+        "summary": "Find shared-catalog CBL occurrences of one Comic Vine issue.",
         "tags": [
           "issue-identity"
         ]
@@ -21280,7 +21280,7 @@
     },
     "/api/v1/issue-identity/cbl-sources/{list_id}": {
       "get": {
-        "operationId": "get_cbl_source_list_documentation",
+        "operationId": "get_cbl_source_list",
         "parameters": [
           {
             "description": "CBL source list identifier",
@@ -21346,7 +21346,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for one CBL source list.",
+        "summary": "Read one CBL source list with a bounded page of its entries.",
         "tags": [
           "issue-identity"
         ]

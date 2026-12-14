@@ -8,19 +8,9 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
-        // Issue Identity / CBL Adoption family (#4843).
-        .route(
-            "/api/v1/issue-identity/cbl-sources",
-            get(issue_identity::discover_cbl_source_lists),
-        )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/{list_id}",
-            get(issue_identity::get_cbl_source_list),
-        )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
-            get(issue_identity::find_cbl_sources_by_comicvine_issue),
-        )
+        // Issue Identity / CBL Adoption family (#4843): the three CBL source
+        // reads mount from their annotated handlers (#6761).
+        .merge(issue_identity::contract_routes().split_for_parts().0)
         // #6502: the v1 CBL source comparison POST and the v1 reading-list
         // candidate read were retired here; they remain only as explicit 404
         // tombstones in `retired_aliases`. The canonical operations are
