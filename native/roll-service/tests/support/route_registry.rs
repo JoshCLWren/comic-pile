@@ -120,9 +120,21 @@ fn contract_routes(family_source: &str) -> RouteSet {
         let file = module_file(module);
         let source =
             std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        let documented = utoipa_routes(&source);
         for handler in contract_route_handlers(&source) {
-            let (_, fn_name) = handler.rsplit_once("::").unwrap_or(("", handler.as_str()));
+            let (handler_module, fn_name) = match handler.rsplit_once("::") {
+                Some((module_path, name)) => (
+                    module_path
+                        .rsplit("::")
+                        .next()
+                        .expect("handler module"),
+                    name,
+                ),
+                None => (module, handler.as_str()),
+            };
+            let handler_file = module_file(handler_module);
+            let handler_source = std::fs::read_to_string(&handler_file)
+                .unwrap_or_else(|e| panic!("{}: {e}", handler_file.display()));
+            let documented = utoipa_routes(&handler_source);
             let route = documented
                 .get(fn_name)
                 .unwrap_or_else(|| panic!("no #[utoipa::path] for routes! handler {handler}"));
