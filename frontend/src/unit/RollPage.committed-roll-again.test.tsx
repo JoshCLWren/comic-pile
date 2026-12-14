@@ -349,7 +349,8 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
 
     // Both reads fail after a die command: the pool is withheld, not stale.
     server.state.failEligible = true
-    fireEvent.click(screen.getByRole('button', { name: 'd10' }))
+    fireEvent.click(screen.getByRole('button', { name: /^current die d8$/i }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'd10' }))
     await waitFor(() => expect(screen.getByTestId('roll-pool-unavailable')).toBeInTheDocument())
     expect(faces()).toEqual([])
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()

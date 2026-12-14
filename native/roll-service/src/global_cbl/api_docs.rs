@@ -5,7 +5,7 @@ use crate::global_cbl::api::{
     GlobalCblDefinitionEntry, GlobalCblDefinitionList, GlobalCblDefinitionListQuery,
     GlobalCblDefinitionSummary, GlobalCblDefinitionWrite, GlobalCblEntryWrite,
     GlobalCblParticipationApplyRequest, GlobalCblParticipationApplyResponse,
-    GlobalCblUnresolvedReference,
+    GlobalCblUnresolvedReference, ReadingListSharedDefinition,
 };
 
 /// Canonical v2 domain contract for global CBL definition operations.
@@ -14,6 +14,7 @@ use crate::global_cbl::api::{
     paths(
         list_global_cbl_definitions_docs,
         get_global_cbl_definition_docs,
+        get_reading_list_shared_definition_docs,
         edit_global_cbl_definition_docs,
         adopt_global_cbl_definition_docs,
         remove_global_cbl_adoption_docs,
@@ -32,6 +33,7 @@ use crate::global_cbl::api::{
         GlobalCblDefinitionEdit,
         GlobalCblParticipationApplyRequest,
         GlobalCblParticipationApplyResponse,
+        ReadingListSharedDefinition,
     )),
     modifiers(&GlobalCblSecurityAddon)
 )]
@@ -86,6 +88,23 @@ pub fn list_global_cbl_definitions_docs() {}
 )]
 #[allow(dead_code)]
 pub fn get_global_cbl_definition_docs() {}
+
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/sharedDefinition",
+    tag = "reading-lists",
+    description = "Resolve the shared definition linked to one owned Reading List participation by exact list id. Returns an explicit null definition for an owned list with no adoption; another reader's list returns 404.",
+    params(("list_id" = i32, Path, description = "Owned Reading List (participation) identifier")),
+    responses(
+        (status = 200, description = "Linked shared definition summary, or explicit null when unlinked", body = ReadingListSharedDefinition),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found for this reader"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn get_reading_list_shared_definition_docs() {}
 
 #[utoipa::path(
     patch,
