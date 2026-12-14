@@ -1,3 +1,6 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import '../services/api'
+import ConnectedAmbientCoverCanvas from '../components/ConnectedAmbientCoverCanvas'
 import { useState } from 'react'
 import AmbientCoverCanvas from '../components/AmbientCoverCanvas'
 
@@ -17,11 +20,17 @@ const COVERS = Array.from({ length: COVER_COUNT }, (_, index) => ({
 
 export default function AmbientCanvasFixture() {
   const [clicks, setClicks] = useState(0)
+  const [cache] = useState(() => new QueryClient())
+  const connected = new URLSearchParams(window.location.search).has('connected')
   const empty = new URLSearchParams(window.location.search).get('empty') === '1'
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[var(--theme-bg-page)]">
-      <AmbientCoverCanvas covers={empty ? [] : COVERS} />
+      {connected ? (
+        <QueryClientProvider client={cache}>
+          <ConnectedAmbientCoverCanvas ownerId={1} />
+        </QueryClientProvider>
+      ) : <AmbientCoverCanvas covers={empty ? [] : COVERS} />}
       <div className="pointer-events-none relative flex h-full w-full items-center justify-center p-6">
         <section className="surface-panel pointer-events-auto max-w-sm rounded-2xl px-6 py-5 text-center">
           <h1 className="text-lg font-bold text-[var(--theme-text-primary)]">Ambient cover canvas</h1>
