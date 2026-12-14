@@ -80,7 +80,10 @@ A list-local skip is metadata only; the Issue remains available to other lists,
 its Thread, and Roll. A collection exclusion removes an Issue from every List and
 from Roll eligibility and survives Thread removal. Exclusion writes validate the
 resulting complete authoritative graph under the reader lock and roll back a write
-that would strand a prerequisite.
+whose projected graph is invalid (for example a cycle). An abandoned unread
+prerequisite node behind a collection exclusion is bypassed rather than left to
+strand its target: incoming-to-outgoing ordering and stored provenance are retained
+in the projection (#6744).
 
 ## Reader writes and undo
 
