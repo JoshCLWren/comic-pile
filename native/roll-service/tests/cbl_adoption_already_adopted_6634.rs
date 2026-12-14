@@ -337,6 +337,11 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
         other["custom_cbl_list_id"].as_i64().unwrap() as i32,
         list_id
     );
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        legacy_seeded,
+        "another reader's adoption must not touch this reader's legacy Plan storage"
+    );
 }
 
 /// Two plain Adds for the same reader + source race through the reader lock:
@@ -349,6 +354,7 @@ async fn concurrent_plain_adds_of_the_same_source_allow_exactly_one_writer_6634(
     let user_id = user_id_for(&state, "cp-6634-concurrent").await;
     let conn = db::checkout(&state).await.expect("seed db");
     seed_6634_source(&conn, user_id).await;
+    let legacy_before = legacy_snapshot(&conn).await;
     drop(conn);
 
     let body = |key: &str| {
@@ -386,7 +392,12 @@ async fn concurrent_plain_adds_of_the_same_source_allow_exactly_one_writer_6634(
     let conn = db::checkout(&state).await.expect("verify db");
     assert_eq!(
         adoption_fingerprints(&conn, user_id).await,
-        (1, 0, 1),
-        "one canonical list, one source link and no legacy Plan row"
+        (1, 1, 1),
+        "one canonical list and source link; only the seeded sentinel Plan"
+    );
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        legacy_before,
+        "concurrent Adds must not touch legacy Plan storage"
     );
 }
