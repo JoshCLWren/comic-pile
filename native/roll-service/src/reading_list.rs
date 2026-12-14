@@ -139,83 +139,12 @@ pub struct ReadingListWrite {
     pub expected_updated_at: Option<String>,
 }
 
-/// Read one owned Reading List with its ordered entries.
-#[utoipa::path(
-    operation_id = "get_reading_list",
-    get,
-    path = "/api/v2/reading-lists/{list_id}",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    responses(
-        (status = 200, description = "Reading List with ordered entries", body = ReadingList),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-
-)]
-#[allow(dead_code)]
-pub fn get_reading_list_documentation() {}
-
-/// Create a Reading List for the caller.
-#[utoipa::path(
-    operation_id = "create_reading_list",
-    post,
-    path = "/api/v2/reading-lists",
-    tag = "reading-lists",
-    request_body = ReadingListWrite,
-    responses(
-        (status = 201, description = "Created Reading List", body = ReadingList),
-        (status = 400, description = "Invalid list metadata or membership"),
-        (status = 401, description = "Not authenticated"),
-        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-
-)]
-#[allow(dead_code)]
-pub fn create_reading_list_documentation() {}
-
-/// Delete an owned Reading List and its entries.
-#[utoipa::path(
-    operation_id = "delete_reading_list",
-    delete,
-    path = "/api/v2/reading-lists/{list_id}",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    responses(
-        (status = 204, description = "Reading List deleted; entries cascade"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-
-)]
-#[allow(dead_code)]
-pub fn delete_reading_list_documentation() {}
-
-/// Read an owned Reading List in reader order with availability.
-#[utoipa::path(
-    operation_id = "read_reading_list",
-    get,
-    path = "/api/v2/reading-lists/{list_id}/reader",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    responses(
-        (status = 200, description = "Reader with canonical availability", body = ReadingListReader),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-
-)]
-#[allow(dead_code)]
-pub fn read_reading_list_documentation() {}
-
+// `openapi.rs` still lists the historical documentation names; aliasing them to the
+// handler-generated path items keeps the published contract sourced from the handlers.
+pub use self::__path_get_reading_list as __path_get_reading_list_documentation;
+pub use self::__path_create_reading_list as __path_create_reading_list_documentation;
+pub use self::__path_delete_reading_list as __path_delete_reading_list_documentation;
+pub use self::__path_read_reading_list as __path_read_reading_list_documentation;
 async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
@@ -800,30 +729,7 @@ fn confirmed_changes_match(
     left == right
 }
 
-/// Replace an owned Reading List's metadata and entries.
-///
-/// Replaces only this owner's list. Requires an exact structured acknowledgment
-/// when the persistent predecessor constraints change. A cycle/invalid-target
-/// error leaves all rows as they were because the transaction never commits.
-#[utoipa::path(
-    operation_id = "update_reading_list",
-    put,
-    path = "/api/v2/reading-lists/{list_id}",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    request_body = ReadingListWrite,
-    responses(
-        (status = 200, description = "Updated owner-scoped Reading List", body = ReadingList),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 409, description = "Predecessor changes must be acknowledged"),
-        (status = 422, description = "Invalid Issue or checkpoint")
-    ),
-    security(("HTTPBearer" = []))
-
-)]
-#[allow(dead_code)]
-pub fn update_reading_list_documentation() {}
+pub use self::__path_update_reading_list as __path_update_reading_list_documentation;
 
 /// Replace an owned Reading List's metadata and entries.
 ///

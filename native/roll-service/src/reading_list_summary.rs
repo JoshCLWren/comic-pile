@@ -28,24 +28,9 @@ pub struct ReadingListSummary {
     pub preview_issue_ids: Vec<i32>,
 }
 
-/// List the caller's Reading Lists.
-#[utoipa::path(
-    operation_id = "list_reading_lists",
-    get,
-    path = "/api/v2/reading-lists",
-    tag = "reading-lists",
-    description = "Owner-scoped compact Reading List rows ordered by name.",
-    responses(
-        (status = 200, description = "Owned Reading Lists", body = Vec<ReadingListSummary>),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-
-)]
-#[allow(dead_code)]
-pub fn list_reading_lists_documentation() {}
-
+// `openapi.rs` still lists the historical documentation name; aliasing it to the
+// handler-generated path item keeps the published contract sourced from the handler.
+pub use self::__path_list_reading_lists as __path_list_reading_lists_documentation;
 /// List the caller's Reading Lists.
 #[utoipa::path(
     get,
