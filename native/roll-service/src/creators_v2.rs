@@ -3998,6 +3998,29 @@ fn drilldown_page(page: Option<i64>, page_size: Option<i64>) -> Result<(i64, i64
     Ok((page, page_size))
 }
 
+/// The creators operations, registered from their handlers (#6763).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(list_creators))
+        .routes(utoipa_axum::routes!(get_summaries))
+        .routes(utoipa_axum::routes!(get_comparison))
+        .routes(utoipa_axum::routes!(get_discoveries))
+        .routes(utoipa_axum::routes!(get_team_chemistry))
+        .routes(utoipa_axum::routes!(get_detail))
+        .routes(utoipa_axum::routes!(get_series_issues))
+        .routes(utoipa_axum::routes!(get_metric_drilldown))
+        .routes(utoipa_axum::routes!(get_rating_distribution_drilldown))
+        .routes(utoipa_axum::routes!(get_role_drilldown))
+        .routes(utoipa_axum::routes!(get_series_drilldown))
+}
+
+/// List the creators in the reader's library.
+#[utoipa::path(get, path = "/api/v2/creators", tag = "creators", operation_id = "creators_list",
+    params(CreatorListQuery),
+    responses((status = 200, description = "Creator list", body = CreatorListResponse),
+        (status = 422, description = "Invalid filters"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn list_creators(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4030,6 +4053,13 @@ pub async fn list_creators(
     )))
 }
 
+/// Summarize the requested creators.
+#[utoipa::path(get, path = "/api/v2/creators/summaries", tag = "creators", operation_id = "creators_summaries",
+    params(CreatorKeysQuery),
+    responses((status = 200, description = "Creator summaries", body = CreatorSummariesResponse),
+        (status = 400, description = "Invalid creator keys"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_summaries(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4048,6 +4078,17 @@ pub async fn get_summaries(
     Ok(Json(build_summaries(&library, &keys)))
 }
 
+/// Read one creator's detail page.
+#[utoipa::path(get, path = "/api/v2/creators/{creator_key}", tag = "creators", operation_id = "creators_detail",
+    params(
+        ("creator_key" = String, Path, description = "Canonical creator key"),
+        CreatorPageQuery
+    ),
+    responses((status = 200, description = "Creator detail", body = CreatorDetailResponse),
+        (status = 400, description = "Invalid key"),
+        (status = 404, description = "Creator not found"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_detail(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4079,6 +4120,18 @@ pub async fn get_detail(
     )))
 }
 
+/// List a creator's issues in one series.
+#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/series/{series_key}/issues", tag = "creators", operation_id = "creators_series_issues",
+    params(
+        ("creator_key" = String, Path, description = "Canonical creator key"),
+        ("series_key" = String, Path, description = "Series key"),
+        CreatorSeriesIssuesQuery
+    ),
+    responses((status = 200, description = "Creator series issues", body = CreatorSeriesIssueListResponse),
+        (status = 400, description = "Invalid keys"),
+        (status = 404, description = "Series not found"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_series_issues(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4111,6 +4164,13 @@ pub async fn get_series_issues(
     Ok(Json(response))
 }
 
+/// Compare the requested creators side by side.
+#[utoipa::path(get, path = "/api/v2/creators/compare", tag = "creators", operation_id = "creators_compare",
+    params(CreatorKeysQuery),
+    responses((status = 200, description = "Creator comparison", body = CreatorComparisonResponse),
+        (status = 400, description = "Invalid creator keys"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_comparison(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4129,6 +4189,11 @@ pub async fn get_comparison(
     Ok(Json(build_comparison(&library, &keys)))
 }
 
+/// List creator discoveries from the reader's library.
+#[utoipa::path(get, path = "/api/v2/creators/discoveries", tag = "creators", operation_id = "creators_discoveries",
+    responses((status = 200, description = "Creator discoveries", body = CreatorDiscoveryResponse),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_discoveries(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4138,6 +4203,11 @@ pub async fn get_discoveries(
     Ok(Json(build_discoveries(&library)))
 }
 
+/// List creator pairings and how the reader rated them.
+#[utoipa::path(get, path = "/api/v2/creators/team-chemistry", tag = "creators", operation_id = "creators_team_chemistry",
+    responses((status = 200, description = "Creator team chemistry", body = CreatorTeamChemistryResponse),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_team_chemistry(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4147,6 +4217,18 @@ pub async fn get_team_chemistry(
     Ok(Json(build_team_chemistry(&library)))
 }
 
+/// Drill into one creator metric.
+#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/metrics/{metric_type}", tag = "creators", operation_id = "creators_metric_drilldown",
+    params(
+        ("creator_key" = String, Path, description = "Canonical creator key"),
+        ("metric_type" = String, Path, description = "Metric type"),
+        CreatorMetricQuery
+    ),
+    responses((status = 200, description = "Creator metric drilldown", body = CreatorMetricDrilldown),
+        (status = 400, description = "Invalid metric"),
+        (status = 404, description = "Metric not available"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_metric_drilldown(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4182,6 +4264,18 @@ pub async fn get_metric_drilldown(
     Ok(Json(result))
 }
 
+/// Drill into one bucket of a creator's rating distribution.
+#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value}", tag = "creators", operation_id = "creators_rating_distribution_drilldown",
+    params(
+        ("creator_key" = String, Path, description = "Canonical creator key"),
+        ("rating_value" = String, Path, description = "Rating value"),
+        CreatorMetricPageQuery
+    ),
+    responses((status = 200, description = "Rating distribution drilldown", body = CreatorMetricDrilldown),
+        (status = 400, description = "Invalid value"),
+        (status = 404, description = "Not available"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_rating_distribution_drilldown(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4226,6 +4320,18 @@ pub async fn get_rating_distribution_drilldown(
     Ok(Json(result))
 }
 
+/// Drill into one of a creator's roles.
+#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/metrics/role-stats/{role}", tag = "creators", operation_id = "creators_role_drilldown",
+    params(
+        ("creator_key" = String, Path, description = "Canonical creator key"),
+        ("role" = String, Path, description = "Creator role"),
+        CreatorMetricPageQuery
+    ),
+    responses((status = 200, description = "Role drilldown", body = CreatorMetricDrilldown),
+        (status = 400, description = "Invalid role"),
+        (status = 404, description = "Not available"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_role_drilldown(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4270,6 +4376,18 @@ pub async fn get_role_drilldown(
     Ok(Json(result))
 }
 
+/// Drill into one series in a creator's series stats.
+#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/metrics/series-stats/{series_key}", tag = "creators", operation_id = "creators_series_drilldown",
+    params(
+        ("creator_key" = String, Path, description = "Canonical creator key"),
+        ("series_key" = String, Path, description = "Series key"),
+        CreatorMetricPageQuery
+    ),
+    responses((status = 200, description = "Series drilldown", body = CreatorMetricDrilldown),
+        (status = 400, description = "Invalid series"),
+        (status = 404, description = "Not available"),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
 pub async fn get_series_drilldown(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -4313,124 +4431,6 @@ pub async fn get_series_drilldown(
     })?;
     Ok(Json(result))
 }
-
-// ---------------------------------------------------------------------------
-// OpenAPI documentation-only operations (registered in openapi.rs)
-// ---------------------------------------------------------------------------
-
-#[utoipa::path(get, path = "/api/v2/creators", tag = "creators",
-    operation_id = "creators_list",
-    params(CreatorListQuery),
-    responses((status = 200, description = "Creator list", body = CreatorListResponse),
-        (status = 422, description = "Invalid filters"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn list_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/summaries", tag = "creators",
-    params(CreatorKeysQuery),
-    responses((status = 200, description = "Creator summaries", body = CreatorSummariesResponse),
-        (status = 400, description = "Invalid creator keys"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn summaries_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/compare", tag = "creators",
-    params(CreatorKeysQuery),
-    responses((status = 200, description = "Creator comparison", body = CreatorComparisonResponse),
-        (status = 400, description = "Invalid creator keys"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn compare_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/discoveries", tag = "creators",
-    responses((status = 200, description = "Creator discoveries", body = CreatorDiscoveryResponse),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn discoveries_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/team-chemistry", tag = "creators",
-    responses((status = 200, description = "Creator team chemistry", body = CreatorTeamChemistryResponse),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn team_chemistry_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/{creator_key}", tag = "creators",
-    params(
-        ("creator_key" = String, Path, description = "Canonical creator key"),
-        CreatorPageQuery
-    ),
-    responses((status = 200, description = "Creator detail", body = CreatorDetailResponse),
-        (status = 400, description = "Invalid key"),
-        (status = 404, description = "Creator not found"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn detail_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/series/{series_key}/issues", tag = "creators",
-    params(
-        ("creator_key" = String, Path, description = "Canonical creator key"),
-        ("series_key" = String, Path, description = "Series key"),
-        CreatorSeriesIssuesQuery
-    ),
-    responses((status = 200, description = "Creator series issues", body = CreatorSeriesIssueListResponse),
-        (status = 400, description = "Invalid keys"),
-        (status = 404, description = "Series not found"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn series_issues_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/metrics/{metric_type}", tag = "creators",
-    params(
-        ("creator_key" = String, Path, description = "Canonical creator key"),
-        ("metric_type" = String, Path, description = "Metric type"),
-        CreatorMetricQuery
-    ),
-    responses((status = 200, description = "Creator metric drilldown", body = CreatorMetricDrilldown),
-        (status = 400, description = "Invalid metric"),
-        (status = 404, description = "Metric not available"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn metric_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value}", tag = "creators",
-    params(
-        ("creator_key" = String, Path, description = "Canonical creator key"),
-        ("rating_value" = String, Path, description = "Rating value"),
-        CreatorMetricPageQuery
-    ),
-    responses((status = 200, description = "Rating distribution drilldown", body = CreatorMetricDrilldown),
-        (status = 400, description = "Invalid value"),
-        (status = 404, description = "Not available"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn rating_distribution_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/metrics/role-stats/{role}", tag = "creators",
-    params(
-        ("creator_key" = String, Path, description = "Canonical creator key"),
-        ("role" = String, Path, description = "Creator role"),
-        CreatorMetricPageQuery
-    ),
-    responses((status = 200, description = "Role drilldown", body = CreatorMetricDrilldown),
-        (status = 400, description = "Invalid role"),
-        (status = 404, description = "Not available"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn role_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/creators/{creator_key}/metrics/series-stats/{series_key}", tag = "creators",
-    params(
-        ("creator_key" = String, Path, description = "Canonical creator key"),
-        ("series_key" = String, Path, description = "Series key"),
-        CreatorMetricPageQuery
-    ),
-    responses((status = 200, description = "Series drilldown", body = CreatorMetricDrilldown),
-        (status = 400, description = "Invalid series"),
-        (status = 404, description = "Not available"),
-        (status = 401, description = "Not authenticated")),
-    security(("HTTPBearer" = [])))]
-pub fn series_documentation() {}
 
 // ---------------------------------------------------------------------------
 // Focused unit tests for the pure, wire-shaping analytics
@@ -5009,5 +5009,36 @@ mod tests {
         let mut library = fixture_library();
         library.credits.clear();
         library
+    }
+
+    #[test]
+    fn creators_operations_are_registered_from_their_handlers() {
+        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
+        let mut ids = Vec::new();
+        for (path, item) in doc["paths"].as_object().unwrap() {
+            assert!(path.starts_with("/api/v2/creators"), "{path}");
+            for operation in item.as_object().unwrap().values() {
+                assert_eq!(operation["tags"][0], "creators", "{path}");
+                assert!(operation["security"][0].get("HTTPBearer").is_some());
+                ids.push(operation["operationId"].as_str().unwrap().to_string());
+            }
+        }
+        ids.sort();
+        assert_eq!(
+            ids,
+            [
+                "creators_compare",
+                "creators_detail",
+                "creators_discoveries",
+                "creators_list",
+                "creators_metric_drilldown",
+                "creators_rating_distribution_drilldown",
+                "creators_role_drilldown",
+                "creators_series_drilldown",
+                "creators_series_issues",
+                "creators_summaries",
+                "creators_team_chemistry",
+            ]
+        );
     }
 }
