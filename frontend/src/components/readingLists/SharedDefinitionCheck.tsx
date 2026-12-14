@@ -5,9 +5,10 @@ import { action, type useSharedListLookup } from './sharedDefinitionQueries'
  *
  * An owned list only joins a shared definition when the reader asks for that
  * view (or already loaded the catalog this session), so a cold editor load
- * issues no catalog request (#4503 route request budgets). The states are
- * explicit: checking, no match inside the scanned window, or nothing left to
- * say because the shared editor already replaced this affordance.
+ * issues no lookup request (#4503 route request budgets). The states are
+ * explicit: checking, an exact-ID answer that this list is unlinked, or
+ * nothing left to say because the shared editor already replaced this
+ * affordance.
  */
 export function SharedDefinitionCheck({ lookup, disabled }: {
   lookup: ReturnType<typeof useSharedListLookup>
@@ -22,7 +23,7 @@ export function SharedDefinitionCheck({ lookup, disabled }: {
     return <button className={action} type="button" onClick={request} disabled={disabled}>Check for a shared definition</button>
   }
   if (shared.exhausted) {
-    return <p className="text-xs text-[var(--theme-text-muted)]">No shared definition matched this list in the most recently loaded shared lists.</p>
+    return <p className="text-xs text-[var(--theme-text-muted)]">This list is not linked to a shared definition.</p>
   }
   return null
 }

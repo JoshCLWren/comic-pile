@@ -108,6 +108,10 @@ async function mockApis(page: Page) {
         })),
       )
     }
+    if (path.endsWith('/sharedDefinition')) {
+      // Exact-ID lookup (#6943): these owned lists have no shared definition.
+      return json({ definition: null })
+    }
     if (path.endsWith('/globalCblDefinitions')) {
       // The reader scans the shared-definition catalog for adoption; an
       // empty page keeps it from treating these owned lists as adoptions.
