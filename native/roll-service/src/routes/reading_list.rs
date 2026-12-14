@@ -39,7 +39,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(reading_list::read_reading_list),
         )
         .route(
-            "/api/v2/reading-lists/{list_id}/shared-definition",
+            "/api/v2/reading-lists/{list_id}/sharedDefinition",
             get(crate::global_cbl::api::get_reading_list_shared_definition),
         )
 }
@@ -73,7 +73,7 @@ where
             get(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/reading-lists/{list_id}/shared-definition",
+            "/api/v2/reading-lists/{list_id}/sharedDefinition",
             get(native_dispatch),
         )
 }
@@ -96,7 +96,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri("/api/v2/reading-lists/7/shared-definition")
+                    .uri("/api/v2/reading-lists/7/sharedDefinition")
                     .body(Body::empty())
                     .unwrap(),
             )

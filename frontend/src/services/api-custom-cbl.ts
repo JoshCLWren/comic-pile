@@ -211,7 +211,7 @@ export function createCustomCBLApi(client: HttpClient) {
     }),
     definition: (id: number) => client.get<SharedDefinition>(`${definitions}/${id}`),
     sharedDefinitionForList: (listId: number) =>
-      client.get<ReadingListSharedDefinition>(`/v2/reading-lists/${listId}/shared-definition`),
+      client.get<ReadingListSharedDefinition>(`/v2/reading-lists/${listId}/sharedDefinition`),
     editDefinition: (id: number, body: DefinitionWrite) =>
       client.patch<components['schemas']['GlobalCblDefinitionEdit']>(`${definitions}/${id}`, body),
     adopt: (id: number) => client.post<components['schemas']['GlobalCblAdoption']>(`${definitions}/${id}/adoptions`),

@@ -37,7 +37,7 @@ async function openOwnedList() {
 
 /** Exact-ID shared-definition lookups the reader triggered, at the transport. */
 function definitionReads() {
-  return transport.calls('GET /api/v2/reading-lists/9/shared-definition')
+  return transport.calls('GET /api/v2/reading-lists/9/sharedDefinition')
 }
 
 /** Catalog page reads, which the lookup must never issue (#6943). */
@@ -52,7 +52,7 @@ beforeEach(() => {
     'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
     // The builder reads the saved reader projection for position/eligibility (#6737).
     'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
-    'GET /api/v2/reading-lists/9/shared-definition': () => ({ data: { definition: null } }),
+    'GET /api/v2/reading-lists/9/sharedDefinition': () => ({ data: { definition: null } }),
     'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
   })
 })

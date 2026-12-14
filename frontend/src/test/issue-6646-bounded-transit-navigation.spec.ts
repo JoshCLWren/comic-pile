@@ -108,7 +108,7 @@ async function mockApis(page: Page) {
         })),
       )
     }
-    if (path.endsWith('/shared-definition')) {
+    if (path.endsWith('/sharedDefinition')) {
       // Exact-ID lookup (#6943): these owned lists have no shared definition.
       return json({ definition: null })
     }

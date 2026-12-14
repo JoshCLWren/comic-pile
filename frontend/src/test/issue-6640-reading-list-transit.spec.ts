@@ -199,7 +199,7 @@ async function mockApis(page: Page) {
     }
     if (path.endsWith('/auth/csrf')) return json({ csrf_token: 'fixture-csrf' })
     if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
-    if (path.endsWith('/shared-definition')) return json({ definition: null })
+    if (path.endsWith('/sharedDefinition')) return json({ definition: null })
     if (path.endsWith('/auth/refresh')) {
       return json({ access_token: 'issue-6640-fixture-token', refresh_token: 'fixture-refresh' })
     }
@@ -237,7 +237,7 @@ async function mockApis(page: Page) {
       ])
     }
     // Exact-ID lookup (#6943): these owned lists have no shared definition.
-    if (path.endsWith('/shared-definition')) return json({ definition: null })
+    if (path.endsWith('/sharedDefinition')) return json({ definition: null })
     if (path.endsWith('/reading-graph')) {
       return json({
         status: 'ok',

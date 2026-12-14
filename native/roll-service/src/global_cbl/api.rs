@@ -350,7 +350,7 @@ pub async fn list_global_cbl_definitions(
     }))
 }
 
-/// `GET /api/v2/reading-lists/{list_id}/shared-definition`
+/// `GET /api/v2/reading-lists/{list_id}/sharedDefinition`
 pub async fn get_reading_list_shared_definition(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,

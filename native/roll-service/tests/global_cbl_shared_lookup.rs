@@ -68,7 +68,7 @@ async fn shared_definition_lookup_by_participation_id_beyond_catalog_pages() {
     let (status, body) = authed(
         &state,
         "GET",
-        "/api/v2/reading-lists/9501/shared-definition",
+        "/api/v2/reading-lists/9501/sharedDefinition",
         &authority,
         None,
     )
@@ -82,7 +82,7 @@ async fn shared_definition_lookup_by_participation_id_beyond_catalog_pages() {
     let (status, body) = authed(
         &state,
         "GET",
-        &format!("/api/v2/reading-lists/{b_list_id}/shared-definition"),
+        &format!("/api/v2/reading-lists/{b_list_id}/sharedDefinition"),
         &reader_b,
         None,
     )
@@ -97,7 +97,7 @@ async fn shared_definition_lookup_by_participation_id_beyond_catalog_pages() {
         let (status, body) = authed(
             &state,
             "GET",
-            &format!("/api/v2/reading-lists/{list_id}/shared-definition"),
+            &format!("/api/v2/reading-lists/{list_id}/sharedDefinition"),
             reader,
             None,
         )
@@ -107,7 +107,7 @@ async fn shared_definition_lookup_by_participation_id_beyond_catalog_pages() {
     let (status, _) = authed(
         &state,
         "GET",
-        "/api/v2/reading-lists/999999/shared-definition",
+        "/api/v2/reading-lists/999999/sharedDefinition",
         &reader_b,
         None,
     )
@@ -119,7 +119,7 @@ async fn shared_definition_lookup_by_participation_id_beyond_catalog_pages() {
         &state,
         Request::builder()
             .method("GET")
-            .uri("/api/v2/reading-lists/9501/shared-definition")
+            .uri("/api/v2/reading-lists/9501/sharedDefinition")
             .body(Body::empty())
             .unwrap(),
     )
@@ -138,7 +138,7 @@ async fn shared_definition_lookup_by_participation_id_beyond_catalog_pages() {
     let (status, body) = authed(
         &state,
         "GET",
-        "/api/v2/reading-lists/9801/shared-definition",
+        "/api/v2/reading-lists/9801/sharedDefinition",
         &reader_b,
         None,
     )

@@ -91,7 +91,7 @@ pub fn get_global_cbl_definition_docs() {}
 
 #[utoipa::path(
     get,
-    path = "/api/v2/reading-lists/{list_id}/shared-definition",
+    path = "/api/v2/reading-lists/{list_id}/sharedDefinition",
     tag = "reading-lists",
     description = "Resolve the shared definition linked to one owned Reading List participation by exact list id. Returns an explicit null definition for an owned list with no adoption; another reader's list returns 404.",
     params(("list_id" = i32, Path, description = "Owned Reading List (participation) identifier")),
