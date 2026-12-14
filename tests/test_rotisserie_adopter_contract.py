@@ -7,9 +7,11 @@ installed factory workflows, and the adopter configuration.
 
 from __future__ import annotations
 
+import posixpath
 import re
 import subprocess
 import tomllib
+import unicodedata
 from pathlib import Path
 from typing import Final
 
@@ -255,19 +257,33 @@ def _tracked(paths: list[str] | None = None) -> list[str]:
     ).stdout.splitlines()
 
 
+def _folded(path: str) -> str:
+    """Comparison form: dot segments resolved, NFC, case-folded.
+
+    This is what a case-insensitive, normalization-insensitive volume (APFS by
+    default) resolves, applied on every host so the verdict never depends on the
+    local filesystem. Windows-only equivalences (backslash separators, trailing
+    dots or spaces) and percent escapes are not folded: the factory runs on
+    Linux and macOS, and nothing here decodes escapes.
+    """
+    folded = unicodedata.normalize("NFC", posixpath.normpath(path)).casefold()
+    return folded + "/" if path.endswith("/") else folded
+
+
+def _under(path: str, prefixes: tuple[str, ...]) -> bool:
+    return any(path.startswith(_folded(prefix)) for prefix in prefixes)
+
+
 def _overlay_owns(path: str) -> bool:
-    return path in OVERLAY_OWNED_PATHS or path.startswith(OVERLAY_OWNED_TREES)
+    return path in {_folded(entry) for entry in OVERLAY_OWNED_PATHS} or _under(
+        path, OVERLAY_OWNED_TREES
+    )
 
 
 def _adopter_owned_in_factory_dir(path: str) -> bool:
-    """Return whether ``path`` is exactly an allowlisted adopter file.
-
-    File entries match the whole path, never a string prefix, so a sibling such
-    as ``dispatch-production-deploy.sh.factory`` cannot ride along on the
-    allowed name. Directory entries end in ``/`` and own everything beneath
-    them, which keeps the match on a path-segment boundary.
-    """
+    """Whether ``path`` is an allowlisted adopter file or inside an allowlisted dir."""
     for allowed in ADOPTER_OWNED_IN_FACTORY_DIRS:
+        allowed = _folded(allowed)
         if allowed.endswith("/"):
             if path.startswith(allowed):
                 return True
@@ -279,40 +295,35 @@ def _adopter_owned_in_factory_dir(path: str) -> bool:
 def _revendored(tracked: list[str]) -> list[str]:
     """Return tracked paths that duplicate code the overlay installs."""
     violations = []
-    for path in tracked:
+    for original in tracked:
+        path = _folded(original)
         if _overlay_owns(path):
-            violations.append(path)
-        elif path.startswith(FACTORY_DIRS) and not _adopter_owned_in_factory_dir(path):
+            violations.append(original)
+        elif _under(path, FACTORY_DIRS) and not _adopter_owned_in_factory_dir(path):
             # The overlay owns these directories outright; only adopter files belong.
-            violations.append(path)
-        elif path.startswith(FACTORY_MIXED_DIRS) and (
-            path.startswith(FACTORY_SKILL_PREFIXES)
-            or (FACTORY_NAME.search(path) and path not in ADOPTER_OWNED_FACTORY_NAMES)
+            violations.append(original)
+        elif _under(path, FACTORY_MIXED_DIRS) and (
+            _under(path, FACTORY_SKILL_PREFIXES)
+            or (
+                FACTORY_NAME.search(path)
+                and path not in {_folded(name) for name in ADOPTER_OWNED_FACTORY_NAMES}
+            )
         ):
-            violations.append(path)
+            violations.append(original)
     return violations
 
 
 def test_factory_code_is_not_tracked_here() -> None:
     """Factory code belongs to Rotisserie; a tracked copy blocks the overlay.
 
-    ``overlay.sh`` refuses to copy over a path the adopter tracks, so a committed
-    factory script or document is not a harmless leftover: it either aborts the
-    factory run or, before that, serves as the executing copy. Only adopter-owned
-    files may sit under the overlay's directories.
+    ``overlay.sh`` refuses to copy over a tracked path, so a committed factory
+    script either aborts the factory run or serves as the executing copy.
     """
     assert _revendored(_tracked()) == []
 
 
 def test_factory_dir_allowlist_matches_whole_paths_not_prefixes() -> None:
-    """A sibling sharing an allowed name's prefix is still re-vendored factory code.
-
-    The allowlist names a few adopter files inside overlay-owned directories.
-    Matching it with a bare string prefix would let
-    ``dispatch-production-deploy.sh.factory`` or
-    ``dispatch-production-deployX.sh`` through the guard, which is exactly the
-    re-vendoring the guard exists to stop.
-    """
+    """Only the exact adopter files and directory contents are exempt, in any case."""
     allowed_files = [path for path in ADOPTER_OWNED_IN_FACTORY_DIRS if not path.endswith("/")]
     assert allowed_files
     for allowed in allowed_files:
@@ -320,13 +331,14 @@ def test_factory_dir_allowlist_matches_whole_paths_not_prefixes() -> None:
         assert dot, allowed
         for sibling in (allowed + ".factory", f"{stem}X{dot}{extension}"):
             assert _revendored([sibling]) == [sibling], sibling
+            assert _revendored([sibling.upper()]) == [sibling.upper()], sibling
         assert _revendored([allowed]) == [], allowed
-    allowed_dirs = [path for path in ADOPTER_OWNED_IN_FACTORY_DIRS if path.endswith("/")]
-    assert allowed_dirs
-    for allowed in allowed_dirs:
+        assert _revendored([allowed.upper()]) == [], allowed
+    for allowed in [path for path in ADOPTER_OWNED_IN_FACTORY_DIRS if path.endswith("/")]:
         assert _revendored([allowed + "action.yml"]) == [], allowed
-        # A sibling directory that merely shares the name is not inside it.
-        assert _revendored([allowed.rstrip("/") + "-rogue/action.yml"]) != [], allowed
+        # A sibling directory that merely shares the name is not inside it, in any case.
+        rogue = allowed.rstrip("/") + "-rogue/action.yml"
+        assert _revendored([rogue, rogue.upper()]) == [rogue, rogue.upper()]
 
 
 @pytest.mark.parametrize(
@@ -338,10 +350,12 @@ def test_factory_dir_allowlist_matches_whole_paths_not_prefixes() -> None:
         "scripts/factory-status.py",
         "docs/FACTORY_STATE_STORE.md",
         ".agents/skills/local-factory-loop/SKILL.md",
+        ".GITHUB/SCRIPTS/factory-rogue.sh",
+        ".github/actions/fork-ci-toolchain/../factory-rogue/action.yml",
     ],
 )
 def test_known_factory_paths_are_rejected(path: str) -> None:
-    """Real factory code added anywhere in the product repo still fails the guard."""
+    """Real factory code, a case variant, or a path escaping an allowed dir still fails."""
     assert _revendored([path]) == [path]
 
 
