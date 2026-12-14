@@ -1,9 +1,6 @@
 import api from './api'
-import type {
-  QuizQuestion,
-  ReadingModeSource,
-  ReadingModeState,
-} from '../types'
+import { typedOperation } from './typedOperation'
+import type { QuizQuestion, ReadingModeState } from '../types'
 
 export const QUIZ_QUESTIONS: QuizQuestion[] = [
   {
@@ -31,36 +28,29 @@ export function getQuizQuestions(): QuizQuestion[] {
   return QUIZ_QUESTIONS
 }
 
+const path = '/api/v2/reading-mode'
+
 export async function getReadingMode(): Promise<ReadingModeState> {
-  return api.get<ReadingModeState>('/v2/reading-mode')
+  return typedOperation(api, 'get', path, {})
 }
 
 export async function setReadingModeFromQuiz(
   answers: Record<string, string>,
 ): Promise<ReadingModeState> {
-  return api.put<ReadingModeState>('/v2/reading-mode', {
-    answers,
-    // SAFETY: the quiz flow always records the source as 'quiz' in the payload contract.
-    source: 'quiz' as ReadingModeSource,
-  })
+  return typedOperation(api, 'put', path, { body: { answers, source: 'quiz' } })
 }
 
 export async function setReadingModeManual(
   bandwidth: string,
   intent: string,
 ): Promise<ReadingModeState> {
-  return api.put<ReadingModeState>('/v2/reading-mode', {
-    bandwidth,
-    intent,
-    // SAFETY: the manual flow always records the source as 'manual' in the payload contract.
-    source: 'manual' as ReadingModeSource,
-  })
+  return typedOperation(api, 'put', path, { body: { bandwidth, intent, source: 'manual' } })
 }
 
 export async function dismissReadingModeSuggestion(): Promise<ReadingModeState> {
-  return api.post<ReadingModeState>('/v2/reading-mode/suggestion-dismissals')
+  return typedOperation(api, 'post', '/api/v2/reading-mode/suggestion-dismissals', {})
 }
 
 export async function suggestReadingMode(): Promise<ReadingModeState> {
-  return api.post<ReadingModeState>('/v2/reading-mode/suggestions')
+  return typedOperation(api, 'post', '/api/v2/reading-mode/suggestions', {})
 }

@@ -287,7 +287,6 @@ export interface SnoozeSessionResponse {
 
 export type ReadingBandwidth = 'light' | 'balanced' | 'deep'
 export type ReadingIntent = 'balanced' | 'momentum' | 'familiar' | 'explore' | 'random'
-export type ReadingModeSource = 'quiz' | 'manual'
 
 export type BandwidthSource = 'manual' | 'inferred' | 'snooze' | 'quiz' | null
 export type IntentSource = 'manual' | 'inferred' | 'snooze' | 'quiz' | null
@@ -313,12 +312,8 @@ export interface SessionMode {
   session_mode_correction_guidance: SessionModeCorrectionGuidance | null
 }
 
-export interface ReadingModeState {
-  bandwidth: ReadingBandwidth | null
-  intent: ReadingIntent | null
-  source: ReadingModeSource | null
-  suggested: boolean
-}
+/** Wire state of the reading-mode operations, from the handler contract (#6764). */
+export type ReadingModeState = components['schemas']['ReadingModeResponse']
 
 export interface QuizAnswerOption {
   id: string
