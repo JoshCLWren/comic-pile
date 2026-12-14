@@ -102,7 +102,7 @@ async fn ingress_not_found() -> Response {
     response
 }
 
-/// Operations retired at the ingress itself (#4299, #4340). They answer the
+/// Operations retired at the ingress itself (#4299, #4340, #5886). They answer the
 /// JSON 404 without resolving state, which the inner router alone cannot do
 /// for an exact method; every other path, including the tombstones in
 /// `routes/retired_aliases.rs`, is delegated untouched. This list is the
@@ -112,6 +112,16 @@ const RETIRED_AT_INGRESS: &[(&str, &str)] = &[
     ("GET", "/api/v2/roll/bootstrap"),
     ("HEAD", "/api/v2/roll/bootstrap"),
     ("POST", "/api/v2/readingSessions"),
+    ("GET", "/api/v2/readingSessions"),
+    ("HEAD", "/api/v2/readingSessions"),
+    ("GET", "/api/v2/readingSessions/{session_id}"),
+    ("HEAD", "/api/v2/readingSessions/{session_id}"),
+    ("GET", "/api/v2/readingSessions/{session_id}/details"),
+    ("HEAD", "/api/v2/readingSessions/{session_id}/details"),
+    ("GET", "/api/v2/readingSessions/{session_id}/snapshots"),
+    ("HEAD", "/api/v2/readingSessions/{session_id}/snapshots"),
+    ("GET", "/api/v2/undo/{session_id}/snapshots"),
+    ("HEAD", "/api/v2/undo/{session_id}/snapshots"),
     ("POST", "/api/v2/roll/dismiss-pending"),
 ];
 
@@ -120,7 +130,18 @@ fn retired_at_ingress(method: &Method, path: &str) -> bool {
     RETIRED_AT_INGRESS
         .iter()
         .any(|(retired_method, retired_path)| {
-            method.as_str() == *retired_method && path == *retired_path
+            if method.as_str() != *retired_method {
+                return false;
+            }
+            // Match one nonempty segment, never a subtree: snapshot
+            // restoration remains a live authenticated write.
+            match retired_path.split_once("{session_id}") {
+                None => path == *retired_path,
+                Some((prefix, suffix)) => path
+                    .strip_prefix(prefix)
+                    .and_then(|tail| tail.strip_suffix(suffix))
+                    .is_some_and(|id| !id.is_empty() && !id.contains('/')),
+            }
         })
 }
 

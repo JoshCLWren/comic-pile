@@ -338,3 +338,53 @@ async fn ingress_health_and_unknown_paths_are_never_cached() {
         assert!(!response.headers().contains_key(header::ETAG));
     }
 }
+
+#[tokio::test]
+async fn retired_session_reads_stay_not_found_without_dispatch_state() {
+    // Match the Vercel shim's configuration failure rather than providing
+    // dummy AppState, which would hide an unintended dispatch.
+    let mut app =
+        comicpile_roll_service::ingress::ingress_app_with_dispatch(test_build_info(), || async {
+            StatusCode::SERVICE_UNAVAILABLE
+        });
+    for uri in [
+        "/api/v2/readingSessions?page_size=2",
+        "/api/v2/readingSessions/7",
+        "/api/v2/readingSessions/7/details",
+        "/api/v2/readingSessions/7/snapshots",
+        "/api/v2/undo/7/snapshots",
+    ] {
+        for method in ["GET", "HEAD"] {
+            let response = app
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+            if method == "GET" {
+                assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+                let body = to_bytes(response.into_body(), 1024).await.unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&body).unwrap(),
+                    serde_json::json!({"detail": "Not Found"})
+                );
+            }
+        }
+    }
+    let restore = app
+        .call(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/undo/7/snapshots/3/restore")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(restore.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
