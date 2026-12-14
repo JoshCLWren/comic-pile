@@ -91,12 +91,6 @@ use utoipa::OpenApi;
         crate::reading_mode::suggest_reading_mode_documentation,
         crate::preferences::get_user_preferences_documentation,
         crate::preferences::patch_user_preferences_documentation,
-        crate::reading_list_summary::list_reading_lists_documentation,
-        crate::reading_list::get_reading_list_documentation,
-        crate::reading_list::create_reading_list_documentation,
-        crate::reading_list::delete_reading_list_documentation,
-        crate::reading_list::update_reading_list_documentation,
-        crate::reading_list::read_reading_list_documentation,
         crate::reading_plan_recovery::preview_documentation,
         crate::reading_plan_recovery::relink_documentation,
         crate::reading_plan_reader::read_documentation,
@@ -395,6 +389,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::reading_list::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
