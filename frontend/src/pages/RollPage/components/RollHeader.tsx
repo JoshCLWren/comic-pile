@@ -8,7 +8,7 @@ import {
   ROLL_WORKSPACE_MAX_WIDTH,
   ROLL_WORKSPACE_TRACKS,
 } from '../workspaceLayout'
-import type { DieStateResponse } from '../../../generated/nativeV2Client'
+import type { DieStateResponse } from '../../../services/rollResourcesApi'
 
 /**
  * Presentation shared by both renderings of the one Back to queue action

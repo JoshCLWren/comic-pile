@@ -66,7 +66,10 @@ test.describe('Roll tag filters', () => {
     }
     await closeRollCandidates(page)
 
-    const filters = page.getByTestId('roll-tag-filters')
+    // #6938: tag editing lives behind the one Filters control.
+    const bar = page.getByTestId('roll-tag-filters')
+    await bar.getByRole('button', { name: 'Filters', exact: true }).click()
+    const filters = page.getByRole('dialog', { name: 'Roll filters' })
     await expect(filters).toContainText('No tag filters')
     await filters.getByRole('button', { name: 'Filter by tag' }).click()
     await filters
@@ -84,6 +87,9 @@ test.describe('Roll tag filters', () => {
     const active = filters.getByRole('list', { name: 'Active Roll tag filters' })
     await expect(active).toContainText('Excluding')
     await expect(active).toContainText(tagName)
+    await page.keyboard.press('Escape')
+    await expect(filters).toBeHidden()
+    await expect(bar.getByRole('list', { name: 'Active Roll filters' })).toContainText(tagName)
     await openRollCandidates(page)
     await expect(rollPoolThreadByTitle(page, excluded)).toHaveCount(0)
     await expect(rollPoolThreadByTitle(page, keptA)).toBeVisible()
@@ -118,14 +124,18 @@ test.describe('Roll tag filters', () => {
 
     await gotoRollPage(page)
     await waitForRollPageReady(page)
-    const filters = page.getByTestId('roll-tag-filters')
-    await expect(filters.getByRole('list', { name: 'Active Roll tag filters' })).toContainText(tagName)
+    const bar = page.getByTestId('roll-tag-filters')
+    await expect(bar.getByRole('list', { name: 'Active Roll filters' })).toContainText(tagName)
     await openRollCandidates(page)
     await expect(rollPoolThreadByTitle(page, excluded)).toHaveCount(0)
     await closeRollCandidates(page)
 
+    await bar.getByRole('button', { name: 'Filters, 1 active' }).click()
+    const filters = page.getByRole('dialog', { name: 'Roll filters' })
     await filters.getByRole('button', { name: 'Clear tag filters' }).click()
     await expect(filters).toContainText('No tag filters')
+    await page.keyboard.press('Escape')
+    await expect(filters).toBeHidden()
     await openRollCandidates(page)
     await expect(rollPoolThreadByTitle(page, excluded)).toBeVisible()
     await expect(rollPoolThreadByTitle(page, kept)).toBeVisible()
