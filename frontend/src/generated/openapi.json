@@ -6979,7 +6979,7 @@
             "type": "array"
           },
           "query": {
-            "description": "Echo of the applied suggestion filter, trimmed.",
+            "description": "Echo of the applied suggestion filter, trimmed; `null` without one.",
             "type": [
               "string",
               "null"
@@ -6987,7 +6987,8 @@
           }
         },
         "required": [
-          "groups"
+          "groups",
+          "query"
         ],
         "type": "object"
       },
@@ -9252,6 +9253,7 @@
             "type": "array"
           },
           "next_page_token": {
+            "description": "`null` on the last page.",
             "type": [
               "string",
               "null"
@@ -9264,6 +9266,7 @@
         },
         "required": [
           "items",
+          "next_page_token",
           "scope"
         ],
         "type": "object"
@@ -27863,11 +27866,11 @@
     },
     "/api/v2/library/facets": {
       "get": {
-        "description": "Owner-scoped ComicVine metadata facets plus the viewer's editable tags, kept in separate groups.",
-        "operationId": "library_facets_documentation",
+        "description": "Owner-scoped ComicVine metadata facets plus the viewer's editable tags, kept in separate groups. Read-only: browsing never changes Roll eligibility.",
+        "operationId": "facets",
         "parameters": [
           {
-            "description": "Case-insensitive literal suggestion filter over facet and tag names",
+            "description": "Case-insensitive literal suggestion filter over facet/tag names.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -27876,7 +27879,7 @@
             }
           },
           {
-            "description": "Maximum values per group (1-50)",
+            "description": "Maximum values per group, clamped to `1..=50`.",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -27898,9 +27901,23 @@
             "description": "Owner-scoped metadata facet and tag vocabulary"
           },
           "400": {
-            "description": "Invalid facet filter"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid facet filter; a malformed query string is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -27912,6 +27929,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/library/facets` — owner-scoped metadata and tag vocabulary.",
         "tags": [
           "library"
         ],
@@ -27920,11 +27938,11 @@
     },
     "/api/v2/library/issueMatches": {
       "get": {
-        "description": "Bounded, owner-scoped library or Queue search by title, effective tags and ComicVine metadata facets.",
-        "operationId": "library_search_documentation",
+        "description": "Bounded, owner-scoped library or Queue search by title, effective tags and ComicVine metadata facets. Values in one group are OR-ed; different groups are AND-ed.",
+        "operationId": "search",
         "parameters": [
           {
-            "description": "Literal case-insensitive series title or issue number search",
+            "description": "Case-insensitive literal substring over series title and issue number.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -27933,7 +27951,7 @@
             }
           },
           {
-            "description": "library (all owned issues) or queue (active queued series)",
+            "description": "`library` (every owned issue) or `queue` (active, queued series only).",
             "in": "query",
             "name": "scope",
             "required": false,
@@ -27942,7 +27960,7 @@
             }
           },
           {
-            "description": "Comma-separated effective tag ids; values in this group are OR-ed",
+            "description": "Effective tag ids as a comma-separated list; values in this group are OR-ed.",
             "in": "query",
             "name": "tag",
             "required": false,
@@ -27951,7 +27969,7 @@
             }
           },
           {
-            "description": "Comma-separated ComicVine character identity ids",
+            "description": "Comma-separated ComicVine character identity ids.",
             "in": "query",
             "name": "character",
             "required": false,
@@ -27960,7 +27978,7 @@
             }
           },
           {
-            "description": "Comma-separated ComicVine team identity ids",
+            "description": "Comma-separated ComicVine team identity ids.",
             "in": "query",
             "name": "team",
             "required": false,
@@ -27969,7 +27987,7 @@
             }
           },
           {
-            "description": "Comma-separated ComicVine creator identity ids",
+            "description": "Comma-separated ComicVine creator identity ids.",
             "in": "query",
             "name": "creator",
             "required": false,
@@ -27978,7 +27996,7 @@
             }
           },
           {
-            "description": "Comma-separated ComicVine story arc identity ids",
+            "description": "Comma-separated ComicVine story arc identity ids.",
             "in": "query",
             "name": "story_arc",
             "required": false,
@@ -27987,7 +28005,7 @@
             }
           },
           {
-            "description": "Maximum rows per page (1-100)",
+            "description": "Maximum rows per page, clamped to `1..=100`.",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -27997,7 +28015,7 @@
             }
           },
           {
-            "description": "Opaque continuation token",
+            "description": "Opaque keyset continuation token.",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -28018,9 +28036,23 @@
             "description": "Bounded owner-scoped library page"
           },
           "400": {
-            "description": "Invalid filter or page token"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid filter or page token; a malformed query string is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -28032,6 +28064,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/library/issueMatches` — bounded, owner-scoped library/Queue search.",
         "tags": [
           "library"
         ],
