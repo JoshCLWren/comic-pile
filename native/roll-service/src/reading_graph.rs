@@ -18,16 +18,21 @@ use crate::{
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
 mod status;
 pub use status::ReadingGraphStatus;
 
-const MAX_REPORTED_CYCLES: usize = 8;
-const MAX_REPORTED_EDGES: usize = 40;
-const MAX_REPAIR_OPTIONS: usize = 16;
+// The one canonical set of recovery/reporting budgets lives in
+// `reading_constraints::recovery_bounds` and is re-exported here; this
+// module must not redeclare literals that could drift from the analyzer
+// that stores the bounded collections this projection reports.
+use crate::reading_constraints::{
+    MAX_REPAIR_OPTIONS, MAX_REPORTED_CYCLES, MAX_REPORTED_EDGES, MAX_REPORTED_IDS,
+    MAX_SNAPSHOT_ISSUES, MAX_SNAPSHOT_LISTS, MAX_SNAPSHOT_THREADS,
+};
 
 /// One issue endpoint as a reader sees it, never a bare database identifier.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -313,19 +318,41 @@ pub(crate) fn custom_cbl_cycle_conflict(
     }
 }
 
+/// Bounded issue/title lookups for projection: materialize only the
+/// issue/thread ids the capped graph report references (callers derive
+/// those sets from the already-capped problem collections), scanning at
+/// most the canonical snapshot issue/thread budgets. Issues whose thread
+/// has no owned title row are dropped, exactly as the unbounded version.
 fn issue_lookup(
     inputs: &OptionInputs,
+    needed_issue_ids: &HashSet<i32>,
+    needed_thread_ids: &HashSet<i32>,
 ) -> (BTreeMap<i32, ReadingGraphIssue>, BTreeMap<i32, String>) {
-    let titles: BTreeMap<i32, String> = inputs
-        .core
-        .threads
-        .iter()
-        .map(|thread| (thread.id, thread.title.clone()))
-        .collect();
-    let issues = inputs
-        .core
-        .issues
-        .iter()
+    let mut examined = 0usize;
+    let mut candidates: Vec<&crate::reading_inputs::ReadingIssue> = Vec::new();
+    let mut thread_ids: HashSet<i32> = needed_thread_ids.clone();
+    for issue in &inputs.core.issues {
+        if examined >= MAX_SNAPSHOT_ISSUES {
+            break;
+        }
+        examined = examined.saturating_add(1);
+        if needed_issue_ids.contains(&issue.id) {
+            thread_ids.insert(issue.thread_id);
+            candidates.push(issue);
+        }
+    }
+    let mut titles: BTreeMap<i32, String> = BTreeMap::new();
+    for thread in &inputs.core.threads {
+        if examined >= MAX_SNAPSHOT_ISSUES.saturating_add(MAX_SNAPSHOT_THREADS) {
+            break;
+        }
+        examined = examined.saturating_add(1);
+        if thread_ids.contains(&thread.id) {
+            titles.insert(thread.id, thread.title.clone());
+        }
+    }
+    let issues = candidates
+        .into_iter()
         .filter_map(|issue| {
             Some((
                 issue.id,
@@ -341,21 +368,32 @@ fn issue_lookup(
     (issues, titles)
 }
 
-fn list_lookup(inputs: &OptionInputs) -> BTreeMap<i32, ReadingGraphList> {
-    inputs
-        .lists
-        .iter()
-        .map(|list| {
-            (
+/// Bounded list lookup for projection: only the affected list ids the
+/// capped report references materialize, scanning at most the canonical
+/// snapshot-lists budget.
+fn list_lookup(
+    inputs: &OptionInputs,
+    needed_list_ids: &HashSet<i32>,
+) -> BTreeMap<i32, ReadingGraphList> {
+    let mut examined = 0usize;
+    let mut lists = BTreeMap::new();
+    for list in &inputs.lists {
+        if examined >= MAX_SNAPSHOT_LISTS {
+            break;
+        }
+        examined = examined.saturating_add(1);
+        if needed_list_ids.contains(&list.list_id) {
+            lists.insert(
                 list.list_id,
                 ReadingGraphList {
                     list_id: list.list_id,
                     name: list.name.clone(),
                     mode: list.mode.clone(),
                 },
-            )
-        })
-        .collect()
+            );
+        }
+    }
+    lists
 }
 
 fn origin_kind(origin: &str, has_prerequisite: bool) -> &'static str {
@@ -451,21 +489,52 @@ fn push_repairs(
 pub(crate) fn project(
     inputs: &OptionInputs,
     validated: &crate::reading_constraints::ValidatedReadingInputs,
-    legacy: Option<&[option_inputs::LegacyDependencyRow]>,
+    legacy: Option<&option_inputs::LegacyDependencyEvidence>,
 ) -> ReadingGraphResponse {
-    let (issues, titles) = issue_lookup(inputs);
-    let lists = list_lookup(inputs);
+    // Derive the lookup id sets from the already-capped problem
+    // collections before materializing any map (bounded lookups above):
+    // at most the reported-edge endpoints and affected ids per collection.
+    let (mut needed_issues, mut needed_lists, mut needed_threads) =
+        (HashSet::new(), HashSet::new(), HashSet::new());
+    if let Some(problem) = validated.graph_problem() {
+        for edge in problem.affected_edges.iter().take(MAX_REPORTED_EDGES) {
+            needed_issues.insert(edge.source_issue_id);
+            needed_issues.insert(edge.target_issue_id);
+            if let Some(list_id) = edge.list_id {
+                needed_lists.insert(list_id);
+            }
+        }
+        for cycle in problem.cycles.iter().take(MAX_REPORTED_CYCLES) {
+            for edge in cycle.edges.iter().take(MAX_REPORTED_EDGES) {
+                needed_issues.insert(edge.source_issue_id);
+                needed_issues.insert(edge.target_issue_id);
+                if let Some(list_id) = edge.list_id {
+                    needed_lists.insert(list_id);
+                }
+            }
+        }
+        needed_lists.extend(problem.affected_list_ids.iter().take(MAX_REPORTED_IDS));
+        needed_threads.extend(problem.affected_thread_ids.iter().take(MAX_REPORTED_IDS));
+    }
+    let (issues, titles) = issue_lookup(inputs, &needed_issues, &needed_threads);
+    let lists = list_lookup(inputs, &needed_lists);
     let mut repairs: Vec<ReadingGraphRepairOption> = vec![];
     let mut repair_keys: BTreeSet<String> = BTreeSet::new();
     let mut cycles = vec![];
     let mut edge_count = 0usize;
     if let Some(problem) = validated.graph_problem() {
-        for edge in &problem.affected_edges {
+        // Bound the scan before iterating: at most the reported-edge budget
+        // of stored affected edges is ever examined for repairs, and the
+        // scan stops as soon as the repair cap is filled.
+        for edge in problem.affected_edges.iter().take(MAX_REPORTED_EDGES) {
+            if repairs.len() >= MAX_REPAIR_OPTIONS {
+                break;
+            }
             push_repairs(edge, &issues, &lists, &mut repairs, &mut repair_keys);
         }
         for cycle in problem.cycles.iter().take(MAX_REPORTED_CYCLES) {
             let mut edges = vec![];
-            for edge in &cycle.edges {
+            for edge in cycle.edges.iter().take(MAX_REPORTED_EDGES) {
                 let (Some(source), Some(target)) = (
                     issues.get(&edge.source_issue_id),
                     issues.get(&edge.target_issue_id),
@@ -502,16 +571,19 @@ pub(crate) fn project(
         }
     }
     repairs.truncate(MAX_REPAIR_OPTIONS);
+    // Take before mapping/collecting so traversal and allocation of every
+    // reported collection stop at its cap instead of after processing the
+    // whole stored graph problem.
     let affected_lists = validated
         .graph_problem()
         .into_iter()
-        .flat_map(|problem| problem.affected_list_ids.iter())
+        .flat_map(|problem| problem.affected_list_ids.iter().take(MAX_REPORTED_IDS))
         .filter_map(|list_id| lists.get(list_id).cloned())
         .collect();
     let affected_threads = validated
         .graph_problem()
         .into_iter()
-        .flat_map(|problem| problem.affected_thread_ids.iter())
+        .flat_map(|problem| problem.affected_thread_ids.iter().take(MAX_REPORTED_IDS))
         .filter_map(|thread_id| {
             titles.get(thread_id).map(|title| ReadingGraphThread {
                 thread_id: *thread_id,
@@ -521,7 +593,14 @@ pub(crate) fn project(
         .collect();
     let cyclic_issue_ids = validated
         .graph_problem()
-        .map(|problem| problem.cyclic_issue_ids.iter().copied().collect())
+        .map(|problem| {
+            problem
+                .cyclic_issue_ids
+                .iter()
+                .take(MAX_REPORTED_IDS)
+                .copied()
+                .collect()
+        })
         .unwrap_or_default();
     ReadingGraphResponse {
         status: ReadingGraphStatus::of(inputs, Some(validated)),
@@ -648,7 +727,7 @@ pub async fn reading_graph(
     let response = project(
         validated.inputs(),
         &validated,
-        Some(&diagnostics.legacy_dependencies),
+        Some(&diagnostics.legacy_evidence),
     );
     if response.status != ReadingGraphStatus::Ok {
         tracing::warn!(
@@ -935,5 +1014,7 @@ pub fn reading_graph_documentation() {}
 #[allow(dead_code)]
 pub fn repair_documentation() {}
 
+#[cfg(test)]
+mod cap_tests;
 #[cfg(test)]
 mod tests;
