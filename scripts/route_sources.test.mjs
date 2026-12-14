@@ -152,6 +152,9 @@ function stageBuildCrate(t, files) {
     readFileSync(REAL_ROUTES_MOD_RS, 'utf8'),
   );
   writeFileSync(path.join(root, 'src', 'lib.rs'), [
+    // A dropped seam call leaves a family fn or callback macro unused, so
+    // compilation through the real mod.rs becomes the behavioural assertion.
+    '#![deny(dead_code, unused_macros)]',
     'pub mod routes;',
     '',
     'pub use std::sync::Arc;',
@@ -173,9 +176,8 @@ function stageBuildCrate(t, files) {
     '}',
     '',
   ].join('\n'));
-  for (const [name, source] of Object.entries(files)) {
+  for (const [name, source] of Object.entries(files))
     writeFileSync(path.join(root, 'src', 'routes', name), source);
-  }
   return root;
 }
 
@@ -203,11 +205,9 @@ function compileAxumStub(t) {
     '',
   ].join('\n'));
   const rlib = path.join(dir, 'libaxum.rlib');
-  const res = spawnSync(
-    'rustc',
+  const res = spawnSync('rustc',
     ['--edition', '2021', '--crate-type', 'rlib', '--crate-name', 'axum', stub, '-o', rlib],
-    {encoding: 'utf8'},
-  );
+    {encoding: 'utf8'});
   assert.equal(res.status, 0, `compiling the axum stub failed:\n${res.stderr}`);
   return rlib;
 }
@@ -226,11 +226,8 @@ function compileScratchCrate(root, axumRlib) {
     ],
     {encoding: 'utf8', env: {...process.env, ROUTES_GENERATED_SRC: generated}},
   );
-  assert.equal(
-    res.status, 0,
-    'scratch crate failed to compile the generated registration through ' +
-      `the real routes/mod.rs include path:\n${res.stderr}`,
-  );
+  assert.equal(res.status, 0, 'scratch crate failed to compile the generated registration ' +
+    `through the real routes/mod.rs include path:\n${res.stderr}`);
 }
 
 function runBuildRs(bin, root) {
@@ -250,8 +247,7 @@ function runBuildRs(bin, root) {
   return {status: res.status, stderr: res.stderr ?? '', generated};
 }
 
-const families = (generated, name) =>
-  new RegExp(`macro_rules! ${name} \\{[\\s\\S]*?\\n    \\};`).exec(generated)?.[0] ?? '';
+const families = (generated, name) => new RegExp(`macro_rules! ${name} \\{[\\s\\S]*?\\n    \\};`).exec(generated)?.[0] ?? '';
 
 test('build.rs registers a new family file without editing routes/mod.rs and drops it when removed', t => {
   const bin = compileBuildRs(t);
@@ -280,6 +276,9 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   run = runBuildRs(bin, root);
   assert.equal(run.status, 0, `build.rs failed after removal:\n${run.stderr}`);
   assert.doesNotMatch(run.generated, /gadgets/);
+  // The surviving family is still registered, not just the removed one gone.
+  for (const macro of ['for_each_mounted_route_family', 'for_each_ingress_route_family'])
+    assert.match(families(run.generated, macro), /\$callback!\(widgets, "widgets\.rs"/);
   // And the shrunk registration still compiles (no stale gadgets module).
   compileScratchCrate(root, axumRlib);
 });
