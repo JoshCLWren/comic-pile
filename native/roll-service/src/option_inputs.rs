@@ -119,8 +119,6 @@ fn volume_key(provider: &str, external_id: &str) -> Option<String> {
     (provider == "comicvine").then(|| format!("comicvine:{value}"))
 }
 
-pub(crate) use crate::reading_snapshot_sql::SNAPSHOT_CTES;
-
 /// The owner-scoped snapshot statement for an already authenticated owner.
 ///
 /// The verified owner id is bound as `$1`, so this loader never issues an
@@ -129,8 +127,9 @@ fn preauthenticated_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         let projection = crate::reading_snapshot_sql::snapshot_projection();
+        let snapshot_ctes = crate::reading_snapshot_sql::snapshot_ctes();
         format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{projection}\nSELECT value::text FROM snapshot"
+            "WITH me AS (SELECT $1::int AS user_id),\n{snapshot_ctes},\n{projection}\nSELECT value::text FROM snapshot"
         )
     })
 }
@@ -141,12 +140,14 @@ fn preauthenticated_statement() -> &'static str {
 fn frontier_diagnostics_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
-        // Capped in SQL before materialization; `count(*)` reports the
-        // true total so truncation is named, not guessed after the fact.
+        // The CTE stops at cap + 1, so both the JSON fetch and the count are
+        // bounded probes; cap + 1 is enough to name truncation.
         let legacy_cap = crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
+        let legacy_probe = legacy_cap.saturating_add(1);
         let projection = crate::reading_snapshot_sql::snapshot_projection();
+        let snapshot_ctes = crate::reading_snapshot_sql::snapshot_ctes();
         format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{projection},\nlegacy_dependency_rows AS (SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin, d.classification, d.provenance, d.note, (si.id IS NOT NULL) AS source_owned FROM dependencies d JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread' LEFT JOIN owned_issues si ON si.id = d.source_issue_id WHERE (d.origin = 'converted' OR (d.origin IS NULL AND d.note IS NOT NULL AND (d.note LIKE 'cbl-order:%' OR d.note LIKE 'canonical:rule:%'))) AND (si.id IS NULL OR si.status <> 'read')) SELECT snapshot.value::text, COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM (SELECT * FROM legacy_dependency_rows ORDER BY id LIMIT {legacy_cap}) x), '[]'::jsonb)::text, (SELECT count(*) FROM legacy_dependency_rows) FROM snapshot"
+            "WITH me AS (SELECT $1::int AS user_id),\n{snapshot_ctes},\n{projection},\nlegacy_dependency_rows AS MATERIALIZED (SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin, d.classification, d.provenance, d.note, (si.id IS NOT NULL) AS source_owned FROM dependencies d JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread' LEFT JOIN owned_issues si ON si.id = d.source_issue_id WHERE (d.origin = 'converted' OR (d.origin IS NULL AND d.note IS NOT NULL AND (d.note LIKE 'cbl-order:%' OR d.note LIKE 'canonical:rule:%'))) AND (si.id IS NULL OR si.status <> 'read') LIMIT {legacy_probe}) SELECT snapshot.value::text, COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM (SELECT * FROM legacy_dependency_rows ORDER BY id LIMIT {legacy_cap}) x), '[]'::jsonb)::text, (SELECT count(*) FROM legacy_dependency_rows) FROM snapshot"
         )
     })
 }
@@ -352,7 +353,10 @@ async fn load_frontier_diagnostics_transaction(
         tracing::error!(%error, "Invalid legacy dependency diagnostics response");
         ApiError::Internal("Invalid reading snapshot".to_string())
     })?;
-    let total_rows = row.try_get::<_, i64>(2).map_err(db::query_error)?.max(0) as usize;
+    // Bounded probe (cap + 1): a negative or out-of-range count is a
+    // malformed projection, not "nothing omitted", so fail closed.
+    let total_rows = usize::try_from(row.try_get::<_, i64>(2).map_err(db::query_error)?)
+        .map_err(|_| ApiError::Internal("Invalid legacy dependency count".to_string()))?;
     // SQL `LIMIT` bounds upstream; this backstop is reported, never silent.
     let mut truncated = total_rows > legacy_dependencies.len();
     truncated |= legacy_dependencies.len() > crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
@@ -780,6 +784,9 @@ pub(crate) async fn load_inputs_in_transaction(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod snapshot_cap;
+
     fn decision(continuing: &str, waiting: &str) -> OverlapDecision {
         OverlapDecision {
             continuing_volume_id: continuing.into(),
@@ -965,19 +972,6 @@ mod tests {
         let inputs = assemble_snapshot(snapshot).ok().unwrap();
         assert!(inputs.require_resolved().is_ok());
         assert!(inputs.core.issues.is_empty());
-    }
-
-    #[test]
-    fn frontier_diagnostics_statement_reports_both_columns() {
-        let sql = frontier_diagnostics_statement();
-        assert!(sql.contains("legacy_dependency_rows"));
-        // #5993: unknown-historical prerequisites are enforced, so frontier
-        // diagnostics report only converted rows as inert evidence.
-        assert!(sql.contains("d.origin = 'converted'"));
-        assert!(sql.contains("jsonb_agg"));
-        // Literal SQL cap (40 findings x 40 evidence) plus DB-side total.
-        assert!(sql.contains("LIMIT 1600"), "statement cap changed: {sql}");
-        assert!(sql.contains("count(*) FROM legacy_dependency_rows"));
     }
 
     #[test]

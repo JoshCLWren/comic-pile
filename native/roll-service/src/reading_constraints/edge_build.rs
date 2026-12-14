@@ -282,15 +282,17 @@ pub(super) fn constraint_edges_bounded(
         )?;
     }
     // Contract collection-excluded unread nodes exactly as the unbounded
-    // builder did (#6744), but over the already budget-bounded edge set, and
-    // re-check the grown result against the same edge cap so the bypass
-    // cannot hand the canonical validator more edges than it may materialize.
-    let edges = bypass_excluded_edges(edges, &snapshot.issues, &snapshot.excluded_issue_ids);
-    if edges.len() > MAX_GRAPH_EDGES {
-        budget.truncated = true;
-        return Err(budget_error(budget));
-    }
-    Ok(edges)
+    // builder did (#6744), but over the already budget-bounded edge set and
+    // under the same budget: every expansion/insertion is charged before it
+    // runs, so the bypass cross product cannot be used to exceed the cap. A
+    // budget error here means the contraction was not completed.
+    bypass_excluded_edges(
+        edges,
+        &snapshot.issues,
+        &snapshot.excluded_issue_ids,
+        budget,
+    )
+    .map_err(EdgeBuildError::Budget)
 }
 
 /// Length-only pre-check on the caller's inputs (checked arithmetic over

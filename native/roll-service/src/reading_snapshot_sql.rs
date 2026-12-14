@@ -34,18 +34,26 @@ pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT COALESCE(
 // Collect independent, owner-scoped datasets without multiplying list entries by
 // issues or prerequisites: one PostgreSQL statement, not nine round trips, with
 // eligibility still exclusively in the Rust Reading List evaluator.
-// BOUNDED: every JSONB aggregation below is fed by a `LIMIT` subquery at the
-// canonical snapshot caps (see `snapshot_projection`), and the projection
-// carries DB-side `count(*)` totals so the loader rejects over-budget
-// snapshots instead of ever materializing the full graph unboundedly.
+// BOUNDED: every aggregated source CTE below is itself gated by a `LIMIT` at
+// the canonical snapshot cap + 1 (see `snapshot_ctes`), so materialization and the
+// DB-side `count(*)` totals in `snapshot_projection` are bounded probes; the
+// loader rejects an over-budget snapshot instead of ever materializing the
+// full graph unboundedly.
 // The statement is split into its CTE body and JSON projection so the same
 // constraints can use different owner-id sources: every owned row filters by the
 // single `me` CTE the caller declares (verified owner id, or folded authentication
 // for the single-statement resource loader).
-pub(crate) const SNAPSHOT_CTES: &str = r#"owned_threads AS MATERIALIZED (
+pub(crate) fn snapshot_ctes() -> String {
+    // Each capped CTE keeps an arbitrary cap + 1 rows: the cap exists to stop
+    // the scan early, and an over-cap snapshot is rejected from its count, so
+    // the retained subset is never evaluated. The projection below still
+    // orders the (then complete) output.
+    format!(
+        r#"owned_threads AS MATERIALIZED (
     SELECT id, status, title, next_unread_issue_id, is_blocked,
            queue_position, catalog_series_id
     FROM threads WHERE user_id = (SELECT user_id FROM me)
+    LIMIT {threads_probe}
 ),
 owned_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
@@ -64,6 +72,7 @@ owned_issues AS MATERIALIZED (
             LIMIT 1) AS provider_on_sale_date
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
+    LIMIT {issues_probe}
 ),
 -- #6292: authored fields come from the shared definition. The owned row is
 -- only this reader's participation projection, and a never-adopted legacy
@@ -75,11 +84,13 @@ owned_lists AS (
            ON a.custom_cbl_list_id = l.id AND a.user_id = (SELECT user_id FROM me)
     LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
     WHERE l.user_id = (SELECT user_id FROM me)
+    LIMIT {lists_probe}
 ),
 owned_entries AS (
     SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
     FROM custom_cbl_entries e
     JOIN owned_lists l ON l.id = e.list_id
+    LIMIT {entries_probe}
 ),
 enforced_prerequisites AS (
     SELECT d.id, d.source_issue_id, d.target_issue_id,
@@ -92,6 +103,7 @@ enforced_prerequisites AS (
                         AND d.note NOT LIKE 'canonical:rule:%'))))
       AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
         OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
+    LIMIT {prerequisites_probe}
 ),
 volume_evidence AS (
     SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
@@ -108,6 +120,7 @@ volume_evidence AS (
     FROM owned_threads t
     JOIN catalog_series s ON s.id = t.catalog_series_id
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
+    LIMIT {evidence_probe}
 ),
 overlap_rows AS (
     SELECT d.id, d.list_id, c.provider AS continuing_provider,
@@ -118,10 +131,12 @@ overlap_rows AS (
     JOIN external_identities w ON w.id = d.waiting_external_identity_id
     JOIN owned_lists l ON l.id = d.list_id
     WHERE d.user_id = (SELECT user_id FROM me)
+    LIMIT {overlaps_probe}
 ),
 exclusion_rows AS (
     SELECT issue_id, thread_id, provider, external_volume_id
     FROM collection_exclusions WHERE user_id = (SELECT user_id FROM me)
+    LIMIT {exclusions_probe}
 ),
 issue_volume_rows AS (
     -- One confirmed-mapping scan yields both the series identity and the
@@ -154,6 +169,7 @@ issue_volume_rows AS (
     JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
     JOIN catalog_series s ON s.id = ci.catalog_series_id
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
+    LIMIT {issue_volumes_probe}
 ),
 roll_tag_filter_row AS (
     SELECT include_mode, include_tag_ids, exclude_tag_ids
@@ -202,6 +218,7 @@ roll_filter_issue_tag_hits AS (
     JOIN owned_issues oi ON oi.id = e.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
     WHERE ta.target_type = 'ContinuityPlan'
+    LIMIT {tag_hits_probe}
 ),
 -- Deterministic release-day clock: date-only comparison in the documented
 -- release timezone. America/Chicago is the existing default (owner example),
@@ -210,7 +227,23 @@ roll_filter_issue_tag_hits AS (
 release_context AS (
     SELECT to_char((now() AT TIME ZONE 'America/Chicago')::date, 'YYYY-MM-DD') AS as_of_date,
            'America/Chicago'::text AS timezone
-)"#;
+)"#,
+        // One row past each cap: the CTE input itself is gated, so the
+        // materialized owner graph and the counts over it are bounded by the
+        // probe, never by the reader's full library. A count of cap + 1 is
+        // enough for the loader to reject as over budget.
+        threads_probe = MAX_SNAPSHOT_THREADS.saturating_add(1),
+        issues_probe = MAX_SNAPSHOT_ISSUES.saturating_add(1),
+        lists_probe = MAX_SNAPSHOT_LISTS.saturating_add(1),
+        entries_probe = MAX_SNAPSHOT_ENTRIES.saturating_add(1),
+        prerequisites_probe = MAX_SNAPSHOT_PREREQUISITES.saturating_add(1),
+        evidence_probe = MAX_SNAPSHOT_EVIDENCE.saturating_add(1),
+        overlaps_probe = MAX_SNAPSHOT_OVERLAPS.saturating_add(1),
+        exclusions_probe = MAX_SNAPSHOT_EXCLUSIONS.saturating_add(1),
+        issue_volumes_probe = MAX_SNAPSHOT_ISSUE_VOLUMES.saturating_add(1),
+        tag_hits_probe = MAX_SNAPSHOT_TAG_HITS.saturating_add(1),
+    )
+}
 
 /// DB-side per-collection totals carried inside the snapshot JSON. The
 /// loader compares them (checked arithmetic) against the same canonical
@@ -308,7 +341,7 @@ pub(crate) fn snapshot_budget_api_error(check: SnapshotCountCheck) -> crate::Api
     }
 }
 
-/// The snapshot JSON projection over [`SNAPSHOT_CTES`].
+/// The snapshot JSON projection over [`snapshot_ctes`].
 ///
 /// The projection is a CTE rather than the statement's final `SELECT` so one
 /// caller can embed the snapshot inside a larger single-statement response

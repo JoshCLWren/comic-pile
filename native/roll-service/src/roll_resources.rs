@@ -235,7 +235,7 @@ fn eligible_statement() -> &'static str {
     SQL.get_or_init(|| {
         format!(
             "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n{LATEST_DIE_CTE}\n{ELIGIBLE_SELECT}",
-            SNAPSHOT_CTES = option_inputs::SNAPSHOT_CTES,
+            SNAPSHOT_CTES = crate::reading_snapshot_sql::snapshot_ctes(),
             SNAPSHOT_PROJECTION = crate::reading_snapshot_sql::snapshot_projection(),
         )
     })

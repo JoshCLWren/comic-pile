@@ -125,6 +125,109 @@ fn contained_validation_degrades_on_issue_count_before_the_snapshot_clone() {
     assert!(validated.eligible_frontiers().unwrap().is_empty());
 }
 
+/// A snapshot well inside every snapshot cap whose edge set is small but
+/// whose excluded-node contraction is a wide entry x chain cross product:
+/// `width` remaining issues enter one excluded chain `chain` long.
+fn bypass_expansion_inputs(with_exclusions: bool) -> OptionInputs {
+    const CHAIN: i32 = 64;
+    const WIDTH: i32 = 4096;
+    let issue = |id: i32| ReadingIssue {
+        id,
+        // The chain lives in its own thread so series-order edges never
+        // close a cycle with the prerequisite tail -> 2 edge.
+        thread_id: if id >= 10 { 9 } else { 8 },
+        position: id,
+        status: "unread".into(),
+        issue_number: format!("{id}"),
+        on_sale_date: None,
+    };
+    let mut issues = vec![issue(1), issue(2)];
+    let mut prerequisites = vec![];
+    let mut prerequisite_id = 1;
+    let mut push = |source: i32, target: i32, prerequisites: &mut Vec<OptionPrerequisite>| {
+        prerequisites.push(OptionPrerequisite {
+            prerequisite_id,
+            source_issue_id: source,
+            target_issue_id: target,
+            origin: "reader".into(),
+            provenance: vec![],
+        });
+        prerequisite_id += 1;
+    };
+    for step in 0..CHAIN {
+        let from = 10 + step;
+        issues.push(issue(from));
+        push(from, from + 1, &mut prerequisites);
+    }
+    let tail = 10 + CHAIN;
+    issues.push(issue(tail));
+    for _ in 0..WIDTH {
+        push(1, 10, &mut prerequisites);
+    }
+    push(tail, 2, &mut prerequisites);
+    OptionInputs {
+        core: CoreReadingInputs {
+            threads: vec![
+                ReadingThread {
+                    id: 8,
+                    status: "active".into(),
+                    title: "Series".into(),
+                },
+                ReadingThread {
+                    id: 9,
+                    status: "active".into(),
+                    title: "Excluded chain".into(),
+                },
+            ],
+            issues,
+            stored: vec![],
+        },
+        thread_volumes: BTreeMap::new(),
+        lists: vec![],
+        prerequisites,
+        excluded_issue_ids: if with_exclusions {
+            (10..tail + 1).collect()
+        } else {
+            BTreeSet::new()
+        },
+        unresolved: vec![],
+        roll_tag_filter: None,
+        roll_filter_issue_tag_hits: BTreeMap::new(),
+        as_of_date: None,
+    }
+}
+
+#[test]
+fn excluded_bypass_expansion_is_charged_before_it_runs() {
+    // Without exclusions the same snapshot is trivially accepted, so a
+    // failure below can only come from the contraction, not the edge count.
+    let accepted = ValidatedReadingInputs::new(bypass_expansion_inputs(false), &BTreeMap::new())
+        .expect("acyclic within budget without exclusions");
+    assert_eq!(accepted.topological_order().len(), 67);
+
+    // With exclusions the bypass cross product (4096 x 65) exceeds the graph
+    // budget. Strict validation must reject at the cap, not after finishing.
+    let error = ValidatedReadingInputs::new(bypass_expansion_inputs(true), &BTreeMap::new())
+        .err()
+        .expect("expected rejection");
+    assert!(
+        matches!(&error, ValidationError::InvalidSnapshot { message }
+            if message == GRAPH_BUDGET_EXCEEDED_MESSAGE),
+        "{error:?}"
+    );
+
+    // Containment degrades, and the reported counter is pinned at the cap:
+    // removing the per-expansion charge would finish the whole cross product
+    // and leave the counter far above (or the call successful).
+    let validated =
+        ValidatedReadingInputs::contained(bypass_expansion_inputs(true), &BTreeMap::new())
+            .expect("contained");
+    let problem = validated.graph_problem().expect("degraded problem");
+    assert!(problem.analysis_truncated);
+    assert_eq!(problem.analysis_edges_followed, MAX_GRAPH_EDGES);
+    assert!(validated.topological_order().is_empty());
+}
+
 #[test]
 fn canonical_validator_rejects_issue_sets_over_the_graph_budget() {
     let snapshot = Snapshot {
