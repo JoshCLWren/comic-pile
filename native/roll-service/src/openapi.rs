@@ -44,16 +44,6 @@ use utoipa::OpenApi;
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
         crate::reader_stats::reader_stats_documentation,
-        crate::dice_api::manual_die_documentation,
-        crate::roll_offer::offer_documentation,
-        crate::roll_offer::unsnooze_documentation,
-        crate::roll_reset::reset_documentation,
-        crate::roll_switch_prerequisite::switch_prerequisite_documentation,
-        crate::roll_tag_filters::get_tag_filters_documentation,
-        crate::roll_tag_filters::put_tag_filters_documentation,
-        crate::roll_resources::die_state_documentation,
-        crate::roll_resources::eligible_issue_ids_documentation,
-        crate::reading_boundary::reading_boundary_batch_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
@@ -139,21 +129,8 @@ use utoipa::OpenApi;
         crate::auth::dto::ResetPasswordRequest,
         crate::auth::dto::PasswordResetResponse,
         crate::auth::dto::CsrfResponse,
-        crate::dice_api::ManualDieRequest,
-        crate::dice_api::DiceCommandReceipt,
-        crate::roll_offer::RollOfferRequest,
-        crate::roll_offer::RollOfferResponse,
-        crate::roll_offer::UnsnoozeRequest,
-        crate::roll_offer::UnsnoozeResponse,
-        crate::roll_reset::ResetDiceRequest,
-        crate::roll_reset::ResetDiceResponse,
-        crate::roll_resources::RollDieStateResponse,
-        crate::roll_resources::RollLastRoll,
-        crate::roll_resources::RollEligibleIssueIdsResponse,
-        crate::reading_boundary::ReadingBoundaryBatchRequest,
         crate::demo::DemoRoll,
         crate::metrics::StartupMetricsResponse,
-        crate::reading_boundary::ReadingBoundaryBatchResponseV2,
         crate::reading_graph::ReadingGraphIssue,
         crate::reading_graph::ReadingGraphEdge,
         crate::reading_graph::ReadingGraphCycle,
@@ -326,6 +303,13 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::dice_api::contract_routes().into_openapi())
+        .merge_from(crate::roll_offer::contract_routes().into_openapi())
+        .merge_from(crate::roll_reset::contract_routes().into_openapi())
+        .merge_from(crate::roll_switch_prerequisite::contract_routes().into_openapi())
+        .merge_from(crate::roll_tag_filters::contract_routes().into_openapi())
+        .merge_from(crate::roll_resources::contract_routes().into_openapi())
+        .merge_from(crate::reading_boundary::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
