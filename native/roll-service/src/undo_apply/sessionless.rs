@@ -289,6 +289,7 @@ pub fn undo_snapshot_documentation() {}
 mod tests {
     use super::*;
     use crate::test_support;
+    use utoipa::OpenApi;
 
     #[test]
     fn sessionless_undo_is_in_the_canonical_openapi() {
