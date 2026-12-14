@@ -55,18 +55,17 @@ fn stale_recovery_detail_keeps_the_python_shape() {
 /// Seed the canonical schema and return a client plus the reset guard.
 async fn seeded(
     statements: &str,
-) -> (tokio_postgres::Client, tokio::sync::MutexGuard<'static, ()>) {
-    let url = crate::test_support::database_url().await;
+) -> (
+    deadpool_postgres::Object,
+    tokio::sync::MutexGuard<'static, ()>,
+) {
     let state = crate::test_support::test_state(2)
         .await
         .expect("disposable PostgreSQL required");
     let guard = crate::test_support::reset_for_test(&state).await;
-    let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+    let client = crate::db::checkout(&state)
         .await
-        .expect("disposable Postgres");
-    tokio::spawn(async move {
-        let _ = connection.await;
-    });
+        .expect("disposable Postgres connection");
     client
         .batch_execute(statements)
         .await
