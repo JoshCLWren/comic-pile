@@ -31,14 +31,16 @@ SET expires_at = created_at + interval '90 days'
 WHERE snapshot_kind = 'delta'
   AND schema_version = 2;
 
--- Every other row (session-start, legacy-full, unknown, unclassified, or a
--- v2-shaped payload without the explicit delta identity) is no longer a
--- restore point. Expiring it at creation is non-destructive: the row remains
--- until #5886 drops the column, but no reader may apply it any more.
+-- Every other row (session-start, legacy-full, unknown, unclassified, a
+-- v2-shaped payload without the explicit delta identity, or a delta row
+-- naming no event to correct) is no longer a restore point. Expiring it at
+-- creation is non-destructive: the row remains until #5886 drops the column,
+-- but no reader may apply it any more.
 UPDATE public.snapshots
 SET expires_at = created_at
 WHERE snapshot_kind IS DISTINCT FROM 'delta'
-   OR schema_version IS DISTINCT FROM 2;
+   OR schema_version IS DISTINCT FROM 2
+   OR event_id IS NULL;
 
 -- Evidence is no longer owned by a session lifecycle: the column becomes
 -- nullable legacy linkage and deleting a session can no longer cascade-delete

@@ -132,15 +132,18 @@ pub struct SessionIntentState {
 }
 
 const SESSION_OWNERSHIP_SQL: &str = "SELECT id, to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), to_char(ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), start_die, manual_die, user_id, pending_thread_id, timezone, reading_bandwidth, reading_intent, reading_mode_source, reading_mode_suggested, predicted_bandwidth, active_bandwidth, bandwidth_confidence, bandwidth_source, bandwidth_version, predicted_intent, active_intent, intent_confidence, intent_source, intent_version, snoozed_thread_ids, pending_issue_id, to_char(pending_thread_updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), skipped_thread_ids FROM sessions WHERE id = $1 AND user_id = $2";
-// Live delta identity (#3230): classification metadata stamped by a
-// per-action writer (`snapshot_kind = 'delta'`, `schema_version = 2`) plus a
-// stamped, unexpired `expires_at`. A NULL expiry never matches `> NOW()`, so
-// unmigrated rows fail closed. A payload claiming `_version = 2` alone is
-// NOT identity — full/legacy shapes must stay unreachable (see
-// `live_delta_payload` for the payload-shape half of the gate).
-const SNAPSHOT_SQL: &str = "SELECT id, event_id, thread_states, session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND expires_at > NOW()";
-const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND expires_at > NOW() ORDER BY created_at DESC, id DESC LIMIT 1";
-const SNAPSHOT_COUNT_SQL: &str = "SELECT count(*)::int FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND expires_at > NOW()";
+// Live delta identity (#3230): writer-stamped classification
+// (`snapshot_kind = 'delta'`, `schema_version = 2`), the corrected event
+// (`event_id` NOT NULL; dangling references fail the binding join below),
+// and an unexpired `expires_at` (NULL never matches `> NOW()`). A payload
+// claiming `_version = 2` alone is not identity (see `live_delta_payload`).
+const SNAPSHOT_SQL: &str = "SELECT id, event_id, thread_states, session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
+const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW() ORDER BY created_at DESC, id DESC LIMIT 1";
+const SNAPSHOT_COUNT_SQL: &str = "SELECT count(*)::int FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
+// Referenced-event binding: the event must exist, belong to the owner, and
+// carry no contradictory session link. New writers are sessionless (NULL
+// linkage binds via the owner); any stamped session must be the requested one.
+const EVENT_BINDING_SQL: &str = "SELECT 1 FROM snapshots s JOIN events e ON e.id = s.event_id WHERE s.id = $1 AND s.user_id = $2 AND e.user_id = $2 AND (s.session_id IS NULL OR s.session_id = $3) AND (e.session_id IS NULL OR e.session_id = $3)";
 const LADDER_SQL: &str = "SELECT die_after FROM events WHERE session_id = $1 AND type IN ('rate','snooze','undo') AND die_after IS NOT NULL ORDER BY timestamp ASC, id ASC";
 const CURRENT_DIE_SQL: &str = "SELECT die_after, context::text FROM events WHERE session_id = $1 AND type IN ('rate','snooze','undo') AND die_after IS NOT NULL ORDER BY timestamp DESC, id DESC LIMIT 1";
 const LATEST_ACTION_SQL: &str = "SELECT type, selected_thread_id, result FROM events WHERE session_id = $1 AND type IN ('roll','rate','snooze','rolled_but_skipped') ORDER BY timestamp DESC, id DESC LIMIT 1";
@@ -1084,6 +1087,19 @@ pub async fn undo_to_snapshot(
             if !live_delta_payload(&snapshot_thread_states) {
                 return Err(snapshot_not_found());
             }
+            // Event-identity half of the gate, before any projection or
+            // invalidation: missing/foreign/cross-session events answer as a
+            // missing snapshot and mutate nothing.
+            let Some(snapshot_event_id) = snapshot_event_id else {
+                return Err(snapshot_not_found());
+            };
+            let bound_event = tx
+                .query_opt(EVENT_BINDING_SQL, &[&snapshot_id, &user.id(), &session_id])
+                .await
+                .map_err(db::tx_error)?;
+            if bound_event.is_none() {
+                return Err(snapshot_not_found());
+            }
             let latest_delta_row = tx
                 .query_opt(LATEST_DELTA_SQL, &[&user.id()])
                 .await
@@ -1136,17 +1152,16 @@ pub async fn undo_to_snapshot(
                 session_id,
                 user.id(),
                 snapshot_id,
-                snapshot_event_id,
+                Some(snapshot_event_id),
                 &snapshot_session_state,
             )
             .await?;
 
             // Retire the effective rating atomically with restoring progress,
             // recording History and consuming the snapshot. Only live deltas
-            // reach this point (gate above), so consumption is unconditional.
-            if let Some(event_id) = snapshot_event_id {
-                invalidate_rating_events(&tx, user.id(), event_id, snapshot_id).await?;
-            }
+            // with a bound event reach this point (gate above), so the
+            // invalidation and consumption are unconditional.
+            invalidate_rating_events(&tx, user.id(), snapshot_event_id, snapshot_id).await?;
             delete_delta_snapshot(&tx, snapshot_id).await?;
 
             Ok(session)
@@ -1704,7 +1719,8 @@ mod tests {
                 "INSERT INTO users (id, username) VALUES (9101, 'undo-json-test');
                  INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked) VALUES (9201, 9101, 'Snoozed Comic', 3, NULL, NULL, 1, 'active', false);
                  INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, pending_thread_id, reading_mode_suggested, snoozed_thread_ids) VALUES (9301, 9101, NOW(), NULL, 6, NULL, NULL, false, '[9201]'::json);
-                 INSERT INTO snapshots (id, session_id, user_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version) VALUES (9401, 9301, 9101, '{\"_version\": 2}'::json, '{}'::json, NOW(), NOW() + interval '90 days', 'Pre-undo', 'delta', 2);",
+                 INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, die, die_after) VALUES (9601, 9101, 9301, 'rate', NOW(), 9201, 6, 8);
+                 INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version) VALUES (9401, 9301, 9101, 9601, '{\"_version\": 2}'::json, '{}'::json, NOW(), NOW() + interval '90 days', 'Pre-undo', 'delta', 2);",
             )
             .await
             .expect("seed canonical JSON-snooze undo fixture");
@@ -2033,6 +2049,89 @@ mod tests {
                 status, "read",
                 "rejected identity reverts nothing: {classification}"
             );
+        }
+    }
+
+    /// #3230 review P1 (event-identity): classification alone is not live
+    /// identity — the event must exist, belong to the owner, and carry no
+    /// contradictory session link. Each bypass: 404, no mutation, row retained.
+    #[tokio::test]
+    async fn delta_without_bound_event_identity_is_rejected() {
+        let (state, _user, _guard) = rating_undo_fixture().await;
+        let connection = db::checkout(&state).await.expect("fixture connection");
+        connection
+            .batch_execute(
+                "INSERT INTO users (id, username) VALUES (9102, 'undo-foreign-event');
+                 INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, pending_thread_id, reading_mode_suggested, snoozed_thread_ids) VALUES (9302, 9101, NOW(), NULL, 12, NULL, NULL, false, '[]'::json);
+                 INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after) VALUES (9602, 9102, NULL, 'rate', NOW(), NULL, NULL, NULL, 3.0, 12, 20);",
+            )
+            .await
+            .expect("seed foreign event and second session");
+        drop(connection);
+
+        for (label, mutate, restore) in [
+            (
+                "missing event_id",
+                "UPDATE snapshots SET event_id = NULL WHERE id = 9401",
+                "UPDATE snapshots SET event_id = 9601 WHERE id = 9401",
+            ),
+            (
+                "event owned by another user",
+                "UPDATE snapshots SET event_id = 9602 WHERE id = 9401",
+                "UPDATE snapshots SET event_id = 9601 WHERE id = 9401",
+            ),
+            (
+                "event from another session",
+                "UPDATE events SET session_id = 9302 WHERE id = 9601",
+                "UPDATE events SET session_id = 9301 WHERE id = 9601",
+            ),
+            (
+                "snapshot stamped with another session",
+                "UPDATE snapshots SET session_id = 9302 WHERE id = 9401",
+                "UPDATE snapshots SET session_id = 9301 WHERE id = 9401",
+            ),
+        ] {
+            let connection = db::checkout(&state).await.expect("fixture connection");
+            connection.execute(mutate, &[]).await.expect(label);
+            drop(connection);
+
+            let error = undo_to_snapshot(
+                Path((9301, 9401)),
+                AuthenticatedUser::for_test(9101),
+                State(state.clone()),
+            )
+            .await
+            .expect_err("unbound delta identity must not apply");
+            assert_eq!(error.status(), StatusCode::NOT_FOUND, "{label}");
+            assert_eq!(error.detail(), "Snapshot not found", "{label}");
+
+            let connection = db::checkout(&state).await.expect("post-undo connection");
+            let status: String = connection
+                .query_one("SELECT status FROM issues WHERE id = 9501", &[])
+                .await
+                .expect("issue row")
+                .get(0);
+            assert_eq!(status, "read", "rejected identity reverts nothing: {label}");
+            let undo_events: i64 = connection
+                .query_one(
+                    "SELECT count(*) FROM events WHERE type = 'undo' AND user_id = 9101",
+                    &[],
+                )
+                .await
+                .expect("undo events")
+                .get(0);
+            assert_eq!(
+                undo_events, 0,
+                "rejected identity records no undo event: {label}"
+            );
+            let stored: i64 = connection
+                .query_one("SELECT count(*) FROM snapshots WHERE id = 9401", &[])
+                .await
+                .expect("snapshot count")
+                .get(0);
+            assert_eq!(stored, 1, "rejection is non-destructive: {label}");
+            connection.execute(restore, &[]).await.expect(label);
+            drop(connection);
         }
     }
 
