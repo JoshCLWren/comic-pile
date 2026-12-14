@@ -62,6 +62,8 @@
     {"method":"POST","path":"/api/v2/queue-exclusions","owning_issue":5435,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/queue-exclusions/restore","owning_issue":5435,"reason":"action-shaped-subpath,non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/queue-exclusions/status:check","owning_issue":5435,"reason":"non-lowercamelcase-segment"},
+    {"method":"POST","path":"/api/v2/queue-exclusions:resumeReadingSeries","owning_issue":6744,"reason":"action-shaped-subpath,non-lowercamelcase-segment"},
+    {"method":"POST","path":"/api/v2/queue-exclusions:stopReadingSeries","owning_issue":6744,"reason":"action-shaped-subpath,non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/queue-orders","owning_issue":4335,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/reading-boundaries","owning_issue":4335,"reason":"non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/reading-graph","owning_issue":4684,"reason":"non-lowercamelcase-segment"},

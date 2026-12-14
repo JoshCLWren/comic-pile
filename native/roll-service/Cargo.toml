@@ -4,11 +4,14 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
 publish = false
+build = "build.rs"
 
 [dependencies]
 bytes = "1"
 form_urlencoded = "1"
 http-body-util = "0.1"
+http-body = "1"
+vercel_runtime = { version = "2.4", features = ["axum"] }
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 tokio-native-tls = "0.3"

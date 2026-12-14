@@ -33,8 +33,8 @@ test.describe('Auth Outage Recovery', () => {
   /**
    * Mock every non-auth request the authenticated shell fires on `/` and
    * `/queue`: Queue reads (active/completed/excluded), the scoped Roll reads
-   * (die-state, eligible ids, issue cards), prefs, reading mode, identity
-   * inbox and the reading graph.
+   * (die-state, eligible ids, tag filters, issue cards), prefs, reading mode,
+   * identity inbox and the reading graph.
    *
    * Any request left unmocked reaches the real backend with the fake token,
    * answers 401, and triggers a token refresh — which both breaks the
@@ -63,6 +63,16 @@ test.describe('Auth Outage Recovery', () => {
       last_roll: null,
     })
     mockApi.get('/api/v2/roll/eligible-issue-ids').as('eligibleIssueIds').replyAlways(200, { die: 6, thread_ids: [], issue_ids: [] })
+    mockApi.get('/api/v2/roll/tagFilters').as('tagFilters').replyAlways(200, {
+      active: false,
+      include_tags: [],
+      exclude_tags: [],
+      include_mode: 'any',
+    })
+    // The Roll tag-filter bar searches the tag catalog on mount; left
+    // unmocked it reaches the real backend with the fake token (401 -> a
+    // refresh POST), the same failure mode as tagFilters above.
+    mockApi.get('/api/v2/tags').as('tags').replyAlways(200, { tags: [] })
     mockApi.post('/api/v2/issues/cards').as('issueCards').replyAlways(200, { cards: [] })
     mockApi.get('/api/v2/users/me/preferences').as('preferences').replyAlways(200, { theme: 'classic', user_id: 1 })
     mockApi.get('/api/v2/reading-mode').as('readingMode').replyAlways(200, {
