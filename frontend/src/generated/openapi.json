@@ -7186,19 +7186,10 @@
             },
             "type": "object"
           },
-          "inert_evidence_omitted": {
-            "description": "Stored inert rows beyond the examined budget\n(`total - inert_evidence_rows`, saturating).",
-            "minimum": 0,
-            "type": "integer"
-          },
           "inert_evidence_rows": {
-            "description": "Inert dependency rows examined (owned unread target, incomplete source).\nBounded at [`MAX_LEGACY_EVIDENCE_ROWS`]; see `inert_evidence_omitted`.",
+            "description": "Inert dependency rows examined (owned unread target, incomplete source).",
             "minimum": 0,
             "type": "integer"
-          },
-          "inert_evidence_truncated": {
-            "description": "True when the stored evidence set exceeded the examined budget and\nrows were omitted from this report.",
-            "type": "boolean"
           },
           "note": {
             "description": "Report-only disclaimer; the audit is never an execution input.",
@@ -7229,8 +7220,6 @@
           "findings_omitted",
           "actionable_reader_prerequisites",
           "inert_evidence_rows",
-          "inert_evidence_truncated",
-          "inert_evidence_omitted",
           "inert_evidence_counts",
           "note"
         ],

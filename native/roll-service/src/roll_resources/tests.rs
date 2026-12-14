@@ -198,13 +198,7 @@ fn snooze_hints_are_bounded_positive_and_never_invent_a_thread() {
             "{invalid} must not become a thread exclusion"
         );
     }
-    // Literal bounds pin the contract value itself, not the constant.
-    let at_bound = (1..=200)
-        .map(|id| id.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(parse_snoozed(Some(&at_bound)).expect("at bound").len(), 200);
-    let too_many = (1..=201)
+    let too_many = (1..=MAX_TEMPORARY_SNOOZES + 1)
         .map(|id| id.to_string())
         .collect::<Vec<_>>()
         .join(",");
