@@ -9,8 +9,8 @@ is no Python Reading List or custom-CBL runtime.
 - `native/roll-service/src/reading_list.rs` owns list read/create/update/delete and
   the `GET /api/v2/reading-lists/{list_id}/reader` projection.
 - `native/roll-service/src/custom_cbl.rs` owns the remaining authoring operations
-  on `/api/v2/reading-lists`: issue search, export, Reading Plan applications,
-  overlap decisions, and adoption commits.
+  on `/api/v2/reading-lists`: issue search, export, overlap decisions, and
+  adoption commits.
 - `native/roll-service/src/reading_constraints.rs` validates the complete graph.
 - `native/roll-service/src/reading_eligibility.rs` derives availability from that
   validated snapshot.
@@ -80,7 +80,10 @@ A list-local skip is metadata only; the Issue remains available to other lists,
 its Thread, and Roll. A collection exclusion removes an Issue from every List and
 from Roll eligibility and survives Thread removal. Exclusion writes validate the
 resulting complete authoritative graph under the reader lock and roll back a write
-that would strand a prerequisite.
+whose projected graph is invalid (for example a cycle). An abandoned unread
+prerequisite node behind a collection exclusion is bypassed rather than left to
+strand its target: incoming-to-outgoing ordering and stored provenance are retained
+in the projection (#6744).
 
 ## Reader writes and undo
 
@@ -129,12 +132,6 @@ legacy-compatible unavailable projection described above.
 `GET /api/v2/reading-boundaries/{thread_id}` and the v1 reading-boundary operations
 are retired. Their historical associations remain in storage but are not exposed
 by a current HTTP operation or loaded by the canonical UI.
-
-The transitional Reading Plan reader uses the same eligibility authority for the
-Issues a plan represents while retaining historical membership until that surface
-is separately retired. A linked Reading List remains the authority for effective
-availability; the plan's saved `ordering_mode` is display intent, not an
-eligibility override.
 
 ## Recorded authoring contract discrepancy
 
@@ -199,8 +196,7 @@ Database-backed Rust tests cover the runtime and fail with setup instructions wh
   entries, and blocker explanations.
 - `native/roll-service/tests/reading_boundary_concurrency.rs` covers boundary
   capability and the setting-off path.
-- `native/roll-service/tests/continuity_plans_v1_http.rs` and
-  `native/roll-service/tests/thread_issues_v1_http.rs` cover plan and manual-pick
+- `native/roll-service/tests/thread_issues_v1_http.rs` covers manual-pick
   behavior.
 - Unit tests in `native/roll-service/src/roll_pool.rs`,
   `native/roll-service/src/queue.rs`, and

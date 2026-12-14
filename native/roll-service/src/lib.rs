@@ -19,8 +19,6 @@ pub mod comicvine_provider;
 pub mod comicvine_resolution;
 pub mod comicvine_v2;
 pub mod config;
-pub mod continuity_plans;
-pub mod continuity_plans_project_preview;
 pub mod continuity_rules;
 pub mod creators;
 pub mod creators_v2;
@@ -33,6 +31,7 @@ pub mod dependency_groups;
 pub mod dice_api;
 pub mod dice_mutation;
 pub mod dice_state;
+pub mod excluded_bypass;
 pub mod factory_github_artifact;
 pub mod factory_github_oauth;
 pub mod factory_github_runs;
@@ -47,6 +46,7 @@ pub mod issue_identity;
 pub mod issue_identity_adoption_preview;
 pub mod issue_identity_cbl_reading_graph_preview;
 pub mod issue_mutation;
+pub mod issue_number_display;
 pub mod issue_on_sale_date;
 pub mod issue_read;
 pub mod issue_read_state;
@@ -77,15 +77,13 @@ pub mod reading_list_replacement_snapshot;
 pub mod reading_list_summary;
 pub mod reading_mode;
 pub mod reading_orders;
-pub mod reading_plan_reader;
-pub mod reading_plan_recovery;
-pub(crate) mod reading_plan_repair;
 pub mod reading_plan_sync;
 pub(crate) mod reading_preview_eval;
 pub mod reading_session;
 pub mod reading_session_write;
 pub(crate) mod reading_snapshot_sql;
 pub mod recommendation_explanation;
+pub mod release_subscriptions;
 pub mod releases;
 mod request_timeout;
 pub mod roll_exclusions;
@@ -102,6 +100,8 @@ pub mod roll_v1_openapi;
 pub mod routes;
 pub mod same_path_openapi;
 mod session_bandwidth;
+pub mod stop_reading_series;
+pub mod stop_reading_support;
 pub mod story_arc_groups;
 pub mod tags;
 /// Test scaffolding shared by unit and integration tests; nothing runs unless called.
@@ -143,11 +143,9 @@ pub struct AppState {
     pub request_timeout: Duration,
     pub access_token_expire_minutes: i64,
     pub refresh_token_expire_days: i64,
-    /// Deployment environment; used for environment-aware error sanitization
-    /// (e.g. validation details are omitted in production).
+    /// Deployment environment; used for environment-aware error sanitization (e.g. validation details are omitted in production).
     pub environment: config::Environment,
-    /// Validate a checked-out socket with a read-only probe before a handler can
-    /// use it, replacing one that cannot carry a statement (#4732).
+    /// Validate a checked-out socket with a read-only probe before a handler can use it, replacing one that cannot carry a statement (#4732).
     ///
     /// Production always enables this. The regression suite disables it to prove
     /// the first-statement failure it prevents; no environment variable can.
@@ -189,8 +187,7 @@ impl AppState {
         Self::build(config, RecyclingMethod::Fast, outbound)
     }
 
-    /// Construct with an explicit pool recycling method and outbound
-    /// transport; test-only combination.
+    /// Construct with an explicit pool recycling method and outbound transport; test-only combination.
     pub fn with_recycling_and_outbound(
         config: Config,
         recycling_method: RecyclingMethod,
