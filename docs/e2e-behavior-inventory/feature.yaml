@@ -59,7 +59,7 @@ behaviors:
 
   - id: CREATOR-004
     area: feature
-    behavior: "The creator showcase wall composes two tight 2×2 banks around the idle desktop Roll die without overlapping the die, caption or candidates control, keeps control bounds stable across a scene swap, suspends behind a real display:none through rolling and rating, and mounts no wall or showcase art on phones or when the measured stage has no spare space"
+    behavior: "The creator showcase wall composes two tight 2×2 banks around the desktop Roll die without overlapping the die, caption or candidates control, keeps control bounds stable across a scene swap, stays painted with its rotation suspended through a roll instead of blanking the stage, goes out of sight in the rating workspace, and mounts no wall or showcase art on phones or when the measured stage has no spare space"
     priority: P1
     status: covered
     specs: ["issue-6267-cover-showcase.spec.ts"]
