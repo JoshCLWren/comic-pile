@@ -459,12 +459,6 @@ pub async fn remove_global_cbl_adoption(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// Re-export types from application module
-pub use crate::global_cbl::application::{
-    apply_global_cbl_participation, GlobalCblParticipationApplyRequest,
-    GlobalCblParticipationApplyResponse,
-};
-
 /// `GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation`
 pub async fn get_global_cbl_definition_reconciliation(
     State(state): State<Arc<AppState>>,
