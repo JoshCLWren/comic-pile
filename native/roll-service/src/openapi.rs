@@ -70,6 +70,10 @@ use utoipa::OpenApi;
         crate::reading_list::delete_reading_list_documentation,
         crate::reading_list::update_reading_list_documentation,
         crate::reading_list::read_reading_list_documentation,
+        crate::reading_abandonment::preview_reading_list_abandonment_documentation,
+        crate::reading_abandonment::commit_reading_list_abandonment_documentation,
+        crate::reading_abandonment::list_reading_list_abandonments_documentation,
+        crate::reading_abandonment::restore_reading_list_abandonment_documentation,
         // All five same-path releases operations are documented in this
         // browser-facing native contract: the two public reads plus the
         // writer-authorized source/publish/retract operations, which carry
@@ -151,6 +155,13 @@ use utoipa::OpenApi;
         crate::reading_list::ReadingListReader,
         crate::reading_list::ReadingListWrite,
         crate::reading_list::ReadingListPredecessorChange,
+        crate::reading_abandonment::AbandonmentRequest,
+        crate::reading_abandonment::SharedCommitment,
+        crate::reading_abandonment::AffectedList,
+        crate::reading_abandonment::AbandonmentSeriesPreview,
+        crate::reading_abandonment::AbandonmentPreview,
+        crate::reading_abandonment::AbandonmentOperation,
+        crate::reading_abandonment::AbandonmentOperationList,
         crate::issue_read::IssueDependencyEdge,
         crate::issue_read::IssueDependenciesResponse,
         crate::issue_read::ThreadIssueDependenciesResponse,
