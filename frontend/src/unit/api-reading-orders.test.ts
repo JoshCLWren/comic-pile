@@ -17,7 +17,7 @@ it('uses the shared API client so expired tokens can be refreshed and retried', 
 
   await expect(readingOrdersApi.getForThread(42)).resolves.toEqual({ reading_orders: [] })
 
-  expect(client.get).toHaveBeenCalledWith('/v2/threads/42/readingOrders')
+  expect(client.get).toHaveBeenCalledWith('/v2/threads/42/readingOrders', {})
 })
 
 it('propagates errors from the shared API client', async () => {

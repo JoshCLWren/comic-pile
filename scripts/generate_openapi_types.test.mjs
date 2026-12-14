@@ -147,6 +147,41 @@ test('renaming a child schema updates and renames its parent', () => {
   );
 });
 
+test('reactivate 200 keeps the typed ThreadResponse schema through the collision rename', needsContracts, () => {
+  // The python-legacy contract owns the ThreadResponse name, so the merger
+  // renames the native schema to NativeThreadResponse (#6756 review). The
+  // rename must preserve the typed rust schema (array-of-objects
+  // manual_creator_credits), never the lifecycle raw-Value emission.
+  const client = clientOpenapiSchema();
+  const v2 = parseJsonPreservingFloats(
+    fs.readFileSync(path.join(root, 'native/contracts/v2-runtime.openapi.json'), 'utf8'),
+  );
+  const reactivate = client.paths['/api/v2/threads/{thread_id}:reactivate'].post;
+  assert.equal(reactivate.operationId, 'reactivate_thread_v2');
+  assert.equal(
+    reactivate.responses['200'].content['application/json'].schema.$ref,
+    '#/components/schemas/NativeThreadResponse',
+  );
+  assert.deepEqual(
+    client.components.schemas.NativeThreadResponse,
+    v2.components.schemas.ThreadResponse,
+  );
+  assert.deepEqual(
+    client.components.schemas.NativeThreadResponse.properties.manual_creator_credits,
+    {type: 'array', items: {type: 'object'}},
+  );
+  for (const [p, schema] of [
+    ['/api/v2/threads/{thread_id}/connections', 'ThreadConnectedResponse'],
+    ['/api/v2/threads/{thread_id}/readingOrders', 'ThreadReadingOrdersResponse'],
+  ]) {
+    const op = client.paths[p].get;
+    assert.equal(
+      op.responses['200'].content['application/json'].schema.$ref,
+      `#/components/schemas/${schema}`,
+    );
+  }
+});
+
 test('decimals inside JSON strings are not treated as float literals', () => {
   const doc = parseJsonPreservingFloats('{"d": "Examples: 1.5, 2.5, and 3.5", "x": 2.0}');
   assert.equal(doc.d, 'Examples: 1.5, 2.5, and 3.5');

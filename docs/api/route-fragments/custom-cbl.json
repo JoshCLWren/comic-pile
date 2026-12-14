@@ -173,6 +173,209 @@
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 6500
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/abandonment-previews",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/abandonment-previews$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6745
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/abandonments$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6745
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/abandonments$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6745
+    },
+    {
+      "bucket": "operations",
+      "method": "DELETE",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/abandonments/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6745
     }
-  ]
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-boundaries",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-graph",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-graph/repairs",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v2/reading-lists/{list_id}",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v2/reading-lists/{list_id}",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment,put-mutation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/abandonment-previews",
+      "owning_issue": 6745,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments",
+      "owning_issue": 6745,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments",
+      "owning_issue": 6745,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+      "owning_issue": 6745,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/adoption-commits",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/cblCandidates",
+      "owning_issue": 6500,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/export",
+      "owning_issue": 4844,
+      "reason": "action-shaped-subpath,non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/overlap-decisions",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v2/reading-lists/{list_id}/overlap-decisions",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment,put-mutation"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/reader",
+      "owning_issue": 4684,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/sharedDefinition",
+      "owning_issue": 6943,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/issue-candidates",
+      "owning_issue": 4844,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-lists/memberships:check",
+      "owning_issue": 5435,
+      "reason": "non-lowercamelcase-segment"
+    }
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/issue-identity/reading-lists",
+        "owner_issue": 4844,
+        "replacement": "GET /api/v2/reading-lists/{list_id}/export",
+        "rollout_status": "slice-open"
+      }
+    ],
+    "overrides": {
+      "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
+        "owner_issue": 6502,
+        "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+        "rollout_status": "pinned-404",
+        "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
+      }
+    },
+    "retired_cross_references": [
+      {
+        "issue": 5713,
+        "method": "GET",
+        "path": "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+        "status": "not-live",
+        "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+        "notes": "#6502: retired the v1 reading-list candidate read after the frontend moved to the v2 AIP-132 collection (#6500, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
+        "retired_by_issue": 6502
+      }
+    ]
+  }
 }

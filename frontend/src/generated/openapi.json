@@ -1,6 +1,304 @@
 {
   "components": {
     "schemas": {
+      "AbandonmentOperation": {
+        "properties": {
+          "anchor_issue_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "excluded_issue_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "idempotent": {
+            "description": "True when a retry found the durable result instead of writing again.",
+            "type": "boolean"
+          },
+          "list_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "queue_exclusion_group_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "restored_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_hash": {
+            "type": "string"
+          },
+          "skipped_entry_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "list_id",
+          "mode",
+          "status",
+          "scope_hash",
+          "created_at",
+          "idempotent",
+          "excluded_thread_ids",
+          "excluded_issue_ids",
+          "skipped_entry_ids"
+        ],
+        "type": "object"
+      },
+      "AbandonmentOperationList": {
+        "properties": {
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/AbandonmentOperation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "operations"
+        ],
+        "type": "object"
+      },
+      "AbandonmentPreview": {
+        "properties": {
+          "affected_personal_lists": {
+            "items": {
+              "$ref": "#/components/schemas/AffectedList"
+            },
+            "type": "array"
+          },
+          "affected_series_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "anchor_issue_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "issue_scoped_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "protected_issue_count": {
+            "description": "Shared unread issues intentionally kept readable for another commitment.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "protected_series_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reachable_issue_count": {
+            "description": "Downstream obligations reachable through dependency edges that are\nprotected rather than abandoned because they belong to another series.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "reachable_issue_ids": {
+            "description": "Exact downstream issues reachable through dependency edges but protected\nbecause they belong to another series or commitment.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "scope_hash": {
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/AbandonmentSeriesPreview"
+            },
+            "type": "array"
+          },
+          "shared_commitments": {
+            "items": {
+              "$ref": "#/components/schemas/SharedCommitment"
+            },
+            "type": "array"
+          },
+          "unread_issue_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "whole_series_count": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "list_id",
+          "list_name",
+          "mode",
+          "scope_hash",
+          "affected_series_count",
+          "unread_issue_count",
+          "whole_series_count",
+          "issue_scoped_count",
+          "protected_series_count",
+          "protected_issue_count",
+          "reachable_issue_count",
+          "reachable_issue_ids",
+          "affected_personal_lists",
+          "shared_commitments",
+          "series"
+        ],
+        "type": "object"
+      },
+      "AbandonmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_issue_id": {
+            "description": "Required for `branch`: the active list entry where abandonment starts.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expected_scope_hash": {
+            "description": "Optional optimistic token from the preview response.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "`whole_list` or `branch`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "AbandonmentSeriesPreview": {
+        "properties": {
+          "excluded_issue_ids": {
+            "description": "Issues that receive a durable collection exclusion.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "issue_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "list_entry_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "off_list_issue_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "protected_issue_ids": {
+            "description": "Shared issues kept readable for another commitment.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "description": "`series` (whole-series exclusion) or `issue` (protected/shared series).",
+            "type": "string"
+          },
+          "series_title": {
+            "type": "string"
+          },
+          "shared_commitments": {
+            "items": {
+              "$ref": "#/components/schemas/SharedCommitment"
+            },
+            "type": "array"
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unread_issue_count": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id",
+          "series_title",
+          "scope",
+          "unread_issue_count",
+          "off_list_issue_count",
+          "issue_ids",
+          "excluded_issue_ids",
+          "protected_issue_ids",
+          "list_entry_ids",
+          "shared_commitments",
+          "protected"
+        ],
+        "type": "object"
+      },
       "ActivityItem": {
         "properties": {
           "die_after": {
@@ -132,6 +430,31 @@
           "issue_unread"
         ],
         "type": "string"
+      },
+      "AffectedList": {
+        "properties": {
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "is_source": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "shared_issue_count": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "is_source",
+          "shared_issue_count"
+        ],
+        "type": "object"
       },
       "AssignTagRequest": {
         "properties": {
@@ -2767,154 +3090,6 @@
           "connection_type",
           "dependency_id",
           "is_circular"
-        ],
-        "type": "object"
-      },
-      "ContinuityRuleRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "checkpoint_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "convergence_targets": {
-            "items": {
-              "$ref": "#/components/schemas/ConvergenceTarget"
-            },
-            "type": "array"
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "satisfaction_type": {
-            "type": "string"
-          },
-          "selected_member_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "target_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_type",
-          "source_id",
-          "target_type",
-          "target_id",
-          "satisfaction_type"
-        ],
-        "type": "object"
-      },
-      "ContinuityRuleResponse": {
-        "properties": {
-          "checkpoint_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "convergence_targets": {
-            "items": {
-              "$ref": "#/components/schemas/ConvergenceTarget"
-            },
-            "type": "array"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "satisfaction_type": {
-            "type": "string"
-          },
-          "selected_member_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "target_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_type": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "user_id",
-          "source_type",
-          "source_id",
-          "target_type",
-          "target_id",
-          "satisfaction_type",
-          "convergence_targets",
-          "selected_member_issue_ids",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "ConvergenceTarget": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "id"
         ],
         "type": "object"
       },
@@ -7043,6 +7218,20 @@
               "null"
             ]
           },
+          "source_path": {
+            "description": "Shared-catalog path of the linked source list, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_repository": {
+            "description": "Repository the linked source came from, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "source_revision_sha": {
             "type": [
               "string",
@@ -7185,6 +7374,13 @@
               "string",
               "null"
             ]
+          },
+          "q": {
+            "description": "Literal case-insensitive name search. Empty or omitted browses all.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -7272,6 +7468,20 @@
             ]
           },
           "source_content_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_path": {
+            "description": "Shared-catalog path of the linked source list, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_repository": {
+            "description": "Repository the linked source came from, when source-backed.",
             "type": [
               "string",
               "null"
@@ -13735,6 +13945,7 @@
             "type": "boolean"
           },
           "issue_number": {
+            "description": "Always present on the wire; `null` when the item has no issue number.",
             "type": [
               "string",
               "null"
@@ -13756,6 +13967,7 @@
           "thread_id",
           "thread_title",
           "position",
+          "issue_number",
           "is_read"
         ],
         "type": "object"
@@ -13876,6 +14088,7 @@
             "type": "integer"
           },
           "description": {
+            "description": "Always present on the wire; `null` when the order has no description.",
             "type": [
               "string",
               "null"
@@ -13902,6 +14115,7 @@
         "required": [
           "id",
           "name",
+          "description",
           "total_items",
           "completed_items",
           "items"
@@ -16280,6 +16494,31 @@
           "queue_position"
         ],
         "title": "SetCurrentIssueResponse",
+        "type": "object"
+      },
+      "SharedCommitment": {
+        "properties": {
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "issue_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "issue_count"
+        ],
         "type": "object"
       },
       "SourceSyncFailure": {
@@ -19054,173 +19293,6 @@
         "summary": "OpenAPI documentation for the migrated same-path operation.",
         "tags": [
           "comicvine-resolution"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/continuity-rules/": {
-      "get": {
-        "operationId": "continuity_rules_list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ContinuityRuleResponse"
-                  },
-                  "type": "array"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "post": {
-        "operationId": "continuity_rules_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContinuityRuleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/continuity-rules/{rule_id}": {
-      "delete": {
-        "operationId": "continuity_rules_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {}
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "get": {
-        "operationId": "continuity_rules_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "put": {
-        "operationId": "continuity_rules_update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContinuityRuleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
         ],
         "x-comicpile-native-v2": true
       }
@@ -24285,7 +24357,7 @@
     },
     "/api/v2/globalCblDefinitions": {
       "get": {
-        "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated.",
+        "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
         "operationId": "list_global_cbl_definitions_docs",
         "parameters": [
           {
@@ -24306,6 +24378,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Literal case-insensitive name search. Empty or omitted browses all.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -24320,7 +24401,7 @@
             "description": "Shared definitions"
           },
           "400": {
-            "description": "Invalid pagination"
+            "description": "Invalid pagination, search, or page token for this query"
           },
           "401": {
             "description": "Not authenticated"
@@ -25183,7 +25264,7 @@
     "/api/v2/issues/{issue_id}/onSaleDate": {
       "patch": {
         "description": "Set, correct or clear (null) the reader-entered on-sale date of one owned canonical Issue. Date-only, independent of ComicVine; changes nothing else on the Issue.",
-        "operationId": "patch_on_sale_date_documentation",
+        "operationId": "patch_on_sale_date",
         "parameters": [
           {
             "description": "Owned canonical Issue identifier",
@@ -25235,7 +25316,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted on-sale date resource.",
+        "summary": "Set, correct or clear the on-sale date of one owned Issue.",
         "tags": [
           "issues"
         ],
@@ -26307,10 +26388,11 @@
     },
     "/api/v2/readerStats": {
       "get": {
-        "operationId": "reader_stats_documentation",
+        "description": "Bounded, owner-scoped reading statistics for one reader-local date range. Read-only.",
+        "operationId": "reader_stats",
         "parameters": [
           {
-            "description": "Inclusive reader-local start date (YYYY-MM-DD)",
+            "description": "Inclusive reader-local start date (`YYYY-MM-DD`).",
             "in": "query",
             "name": "from",
             "required": false,
@@ -26319,7 +26401,7 @@
             }
           },
           {
-            "description": "Inclusive reader-local end date (YYYY-MM-DD)",
+            "description": "Inclusive reader-local end date (`YYYY-MM-DD`).",
             "in": "query",
             "name": "to",
             "required": false,
@@ -26328,7 +26410,7 @@
             }
           },
           {
-            "description": "Days ending today when no range is supplied",
+            "description": "Number of days ending today when no explicit range is supplied.",
             "in": "query",
             "name": "days",
             "required": false,
@@ -26338,7 +26420,7 @@
             }
           },
           {
-            "description": "IANA time zone for all day boundaries",
+            "description": "IANA time zone used for every day boundary. Defaults to `UTC`.",
             "in": "query",
             "name": "timezone",
             "required": false,
@@ -26359,10 +26441,27 @@
             "description": "Owner-scoped reader statistics"
           },
           "400": {
-            "description": "Invalid date range, days or time zone"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Malformed query string, or an invalid date range, days or time zone"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -26370,6 +26469,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/readerStats` — bounded, owner-scoped reader reflections.",
         "tags": [
           "reader-stats"
         ],
@@ -26844,6 +26944,223 @@
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/reading-lists/{list_id}/abandonment-previews": {
+      "post": {
+        "operationId": "reading_list_abandonment_preview",
+        "parameters": [
+          {
+            "description": "Owned Reading List identifier",
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbandonmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbandonmentPreview"
+                }
+              }
+            },
+            "description": "Exact abandonment scope"
+          },
+          "400": {
+            "description": "Invalid mode or anchor"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Reading List not found for this reader"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the abandonment preview.",
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/abandonments": {
+      "get": {
+        "operationId": "reading_list_abandonments_list",
+        "parameters": [
+          {
+            "description": "Owned Reading List identifier",
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbandonmentOperationList"
+                }
+              }
+            },
+            "description": "Abandonments newest first"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Reading List not found for this reader"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for listing abandonments of one list.",
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      },
+      "post": {
+        "operationId": "reading_list_abandonment_commit",
+        "parameters": [
+          {
+            "description": "Owned Reading List identifier",
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbandonmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbandonmentOperation"
+                }
+              }
+            },
+            "description": "Durable abandonment operation"
+          },
+          "400": {
+            "description": "Invalid mode or anchor"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Reading List not found for this reader"
+          },
+          "409": {
+            "description": "Stale preview"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for committing an abandonment.",
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}": {
+      "delete": {
+        "operationId": "reading_list_abandonment_restore",
+        "parameters": [
+          {
+            "description": "Owned Reading List identifier",
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Owned abandonment operation identifier",
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbandonmentOperation"
+                }
+              }
+            },
+            "description": "Restored operation (idempotent on retry)"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Abandonment not found for this reader"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for restoring one abandonment.",
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/reading-lists/{list_id}/adoption-commits": {
       "post": {
         "operationId": "cbl_adoption_commit_documentation",
@@ -26904,7 +27221,8 @@
     },
     "/api/v2/reading-lists/{list_id}/cblCandidates": {
       "get": {
-        "operationId": "get_reading_list_cbl_candidates_documentation",
+        "description": "AIP-132 bounded, paginated collection; reuses the v1 comparison logic from\n`issue_identity`.",
+        "operationId": "get_reading_list_cbl_candidates",
         "parameters": [
           {
             "description": "Owned Reading List identifier",
@@ -26964,7 +27282,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Reading List CBL source candidates.",
+        "summary": "List ranked CBL source candidates for an owned Reading List.",
         "tags": [
           "reading-lists"
         ],
@@ -29320,7 +29638,8 @@
     },
     "/api/v2/series-mapping-commits": {
       "post": {
-        "operationId": "commit_documentation",
+        "description": "A repeated idempotency key replays the stored result.",
+        "operationId": "commit_series_mapping",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29357,7 +29676,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "OpenAPI path documentation for the series-mapping commit endpoint.",
+        "summary": "Commit an approved series-mapping preview.",
         "tags": [
           "catalog"
         ],
@@ -30334,15 +30653,43 @@
             "description": "Related threads connected through dependencies"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
-            "description": "Request validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread id is not an integer"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -30351,6 +30698,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Serve `GET /api/v2/threads/{thread_id}/connections` (#5977).",
         "tags": [
           "dependencies"
         ],
@@ -30550,7 +30898,7 @@
     "/api/v2/threads/{thread_id}/issue-order": {
       "put": {
         "description": "Replace the complete issue order atomically. The projected Reading List graph is validated before commit, so a manual reorder cannot introduce a strict-list/series-order cycle.",
-        "operationId": "issue_order_documentation",
+        "operationId": "issue_order",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30598,7 +30946,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-order resource.",
+        "summary": "Replace the full issue order of an owned thread.",
         "tags": [
           "issues"
         ],
@@ -30737,7 +31085,7 @@
       },
       "post": {
         "description": "Create issue labels atomically. Natural numeric placement never re-sorts previously persisted issues; a non-monotonic series appends without changing existing relative order. The complete reading graph is validated before commit.",
-        "operationId": "create_issues_documentation",
+        "operationId": "create_issues",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30795,7 +31143,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-create resource.",
+        "summary": "Add new issues to an owned thread in one atomic edit.",
         "tags": [
           "issues"
         ],
@@ -30805,7 +31153,7 @@
     "/api/v2/threads/{thread_id}/issues/preview": {
       "post": {
         "description": "Preview an issue-create edit before commit. Returns the safe default outcome and, when relevant, a numeric-resort outcome with exact before/after order and graph validation.",
-        "operationId": "preview_issue_create_documentation",
+        "operationId": "preview_issue_create",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30857,7 +31205,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-create preview resource.",
+        "summary": "Preview an issue-create edit before it is committed.",
         "tags": [
           "issues"
         ],
@@ -30867,7 +31215,7 @@
     "/api/v2/threads/{thread_id}/issues/structure-preview": {
       "post": {
         "description": "Preview a delete or reorder edit before commit. Returns exact before/after issues, list memberships, read/rating/identity state, affected Queue/Roll frontier, duplicate risk and projected graph conflicts.",
-        "operationId": "preview_issue_structure_documentation",
+        "operationId": "preview_issue_structure",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30919,7 +31267,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the delete/reorder structure preview.",
+        "summary": "Preview a delete or reorder edit before it is committed.",
         "tags": [
           "issues"
         ],
@@ -31008,12 +31356,33 @@
             "description": "Owned reading orders containing the thread"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "422": {
-            "description": "Request validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread id is not an integer"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31022,6 +31391,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Serve `GET /api/v2/threads/{thread_id}/readingOrders`.",
         "tags": [
           "reading-orders"
         ],
@@ -31030,6 +31400,7 @@
     },
     "/api/v2/threads/{thread_id}:reactivate": {
       "post": {
+        "description": "Serves `POST /api/v2/threads/{thread_id}:{action}` and dispatches on the\nsuffix; `:reactivate` is the only action. Unknown actions (and a bare\n`POST /api/v2/threads/{id}`) are a JSON 404, exactly like any other\nunrouted path.",
         "operationId": "reactivate_thread_v2",
         "parameters": [
           {
@@ -31065,15 +31436,62 @@
             "description": "Completed thread reactivated with the requested unread issues"
           },
           "400": {
-            "description": "Thread is not completed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread is not completed, or the path is malformed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
           },
           "404": {
-            "description": "Thread not found for this reader"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread not found for this reader, or an unknown custom method"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reactivate a completed thread with new unread issues.",
         "tags": [
           "threads"
         ],
