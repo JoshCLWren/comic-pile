@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# Pure reporting: a newer completion for the same head supersedes an older
+# one, while distinct heads stay independent so no main failure is hidden.
+concurrency:
+  group: main-health-gate-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: true
+
 jobs:
   report:
     if: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
