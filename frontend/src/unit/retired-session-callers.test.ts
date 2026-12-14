@@ -95,10 +95,11 @@ describe('retired session/undo callers (#4839)', () => {
     expect(barrelSource).not.toMatch(/useSession|useSnapshots|useUndo/)
   })
 
-  it('keeps only the issue-create undo restore on its canonical v2 path', () => {
+  it('keeps only the issue-create undo restore on its sessionless v2 path', () => {
     const undoSource = readFileSync(resolve(srcRoot, 'services/api-undo.ts'), 'utf-8')
 
-    expect(undoSource).toContain('/v2/undo/${sessionId}/snapshots/${snapshotId}/restore')
+    expect(undoSource).toContain('/v2/undo/snapshots/${snapshotId}/restore')
+    expect(undoSource).not.toContain('/v2/undo/${sessionId}')
     expect(undoSource).not.toMatch(/client\.get\b/)
   })
 
