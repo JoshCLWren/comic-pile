@@ -1610,6 +1610,10 @@
       },
       "CblSourceComparisonMatch": {
         "properties": {
+          "classification": {
+            "description": "Exact/adaptation/incomplete classification of the ordered occurrence\nsequences (not just distinct-ID coverage).",
+            "type": "string"
+          },
           "declared_issue_count": {
             "format": "int32",
             "type": [
@@ -1637,12 +1641,28 @@
             "format": "int32",
             "type": "integer"
           },
+          "list_conflict_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
           "list_id": {
             "format": "int32",
             "type": "integer"
           },
           "list_name": {
             "type": "string"
+          },
+          "list_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_only_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_unresolved_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           },
           "matched_input_count": {
             "format": "int32",
@@ -1664,6 +1684,10 @@
             },
             "type": "array"
           },
+          "occurrence_status": {
+            "description": "Occurrence order relationship: `exact`, `reordered`, `partial`,\n`disjoint`, or `incomplete`.",
+            "type": "string"
+          },
           "order_disagreement_count": {
             "format": "int32",
             "type": "integer"
@@ -1674,6 +1698,19 @@
           },
           "order_status": {
             "type": "string"
+          },
+          "ordered_common_occurrence_count": {
+            "description": "Length of the longest common ordered occurrence subsequence.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeated_list_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeated_source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           },
           "revision_sha": {
             "type": "string"
@@ -1686,7 +1723,19 @@
             "format": "int32",
             "type": "integer"
           },
+          "source_link_status": {
+            "description": "Relationship to the owned list's stored source link:\n`linked_current_revision`, `linked_revision_changed`, or `unlinked`.",
+            "type": "string"
+          },
+          "source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
           "source_only_issue_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_only_occurrence_count": {
             "format": "int32",
             "type": "integer"
           },
@@ -1698,6 +1747,10 @@
           },
           "source_repository": {
             "type": "string"
+          },
+          "source_unresolved_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
@@ -1719,6 +1772,19 @@
           "order_status",
           "order_pair_count",
           "order_disagreement_count",
+          "classification",
+          "occurrence_status",
+          "list_occurrence_count",
+          "source_occurrence_count",
+          "ordered_common_occurrence_count",
+          "list_only_occurrence_count",
+          "source_only_occurrence_count",
+          "repeated_list_occurrence_count",
+          "repeated_source_occurrence_count",
+          "list_unresolved_occurrence_count",
+          "list_conflict_occurrence_count",
+          "source_unresolved_occurrence_count",
+          "source_link_status",
           "matched_input_ids",
           "missing_input_ids",
           "score"
@@ -14439,6 +14505,22 @@
           "checkpoint_target_issue_ids",
           "availability"
         ],
+        "type": "object"
+      },
+      "ReadingListSharedDefinition": {
+        "description": "Exact-ID resolution of the shared definition linked to one owned Reading\nList participation (#6943). `definition` is null when the owned list has\nno adoption row; a list owned by another reader is a 404, never this body.",
+        "properties": {
+          "definition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GlobalCblDefinitionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "ReadingListSummary": {
@@ -29979,6 +30061,54 @@
           }
         ],
         "summary": "`POST /api/v2/reading-lists/{list_id}/replacements:undo`",
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/sharedDefinition": {
+      "get": {
+        "description": "Resolve the shared definition linked to one owned Reading List participation by exact list id. Returns an explicit null definition for an owned list with no adoption; another reader's list returns 404.",
+        "operationId": "get_reading_list_shared_definition_docs",
+        "parameters": [
+          {
+            "description": "Owned Reading List (participation) identifier",
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingListSharedDefinition"
+                }
+              }
+            },
+            "description": "Linked shared definition summary, or explicit null when unlinked"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Reading List not found for this reader"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "tags": [
           "reading-lists"
         ],
