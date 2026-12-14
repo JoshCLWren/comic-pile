@@ -1,8 +1,8 @@
 //! Seeding fixture for the durable reader-history protection suite (#6743).
 //!
 //! Included only by `reader_history_protection.rs`; kept out of the shared
-//! `reader_history` support module so the duplicate-reconciliation suite
-//! does not compile unused helpers.
+//! `reader_history` support module so other suites do not compile unused
+//! helpers.
 
 pub struct SeededSeries {
     pub thread_id: i32,

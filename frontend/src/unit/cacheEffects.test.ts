@@ -3,7 +3,6 @@ import { QueryClient } from '@tanstack/react-query'
 import { applyIssueCardMutation, invalidateAfterReadingGraphRepair, invalidateComicVineHydrationProjections } from '../query/cacheEffects'
 import {
   invalidateAfterBulkReadCommit,
-  invalidateAfterDuplicateReconciliation,
   invalidateAfterMappingRecovery,
   invalidateAfterRecoveryUndo,
 } from '../query/recoveryCacheEffects'
@@ -81,22 +80,6 @@ describe('recovery cache effects (#6159)', () => {
         expect.objectContaining({ queryKey: key }),
       )
     }
-  })
-
-  it('reconciles detection, graph and read state after duplicate reconciliation', async () => {
-    const { client, invalidateQueries, resetQueries } = spiedClient()
-
-    await invalidateAfterDuplicateReconciliation(client)
-
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.issueDuplicateReconciliation.all,
-    })
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingGraph.all })
-    // The merged issues move read events and list entries, so the shared
-    // reversal pass (not only the detection list) reconciles every reader.
-    expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
   })
 
   it('reconciles a committed bulk read through the canonical edit pass', async () => {
