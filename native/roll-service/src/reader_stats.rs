@@ -47,7 +47,7 @@
 
 use crate::{auth::AuthenticatedUser, db, reading_session::browser_timezone, ApiError, AppState};
 use axum::{
-    extract::{Query, State},
+    extract::{rejection::QueryRejection, Query, State},
     Json,
 };
 use chrono::{Duration, NaiveDate, Utc};
@@ -490,17 +490,19 @@ fn current_streak(days: &[NaiveDate], today: NaiveDate) -> i32 {
     params(ReaderStatsQuery),
     responses(
         (status = 200, description = "Owner-scoped reader statistics", body = ReaderStatsResponse),
-        (status = 400, description = "Invalid date range, days or time zone; a malformed query string is plain text", body = crate::ErrorBody<'static>),
+        (status = 400, description = "Malformed query string, or an invalid date range, days or time zone", body = crate::ErrorBody<'static>),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable")
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
     ),
     security(("HTTPBearer" = []))
 )]
 pub async fn reader_stats(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
-    Query(query): Query<ReaderStatsQuery>,
+    query: Result<Query<ReaderStatsQuery>, QueryRejection>,
 ) -> Result<Json<ReaderStatsResponse>, ApiError> {
+    // Keep every 400 in the documented JSON envelope, not axum's plain text.
+    let Query(query) = query.map_err(|_| bad_request("Invalid query string"))?;
     let days = validate_days(query.days)?;
     let timezone = validate_timezone(query.timezone.as_deref())?;
     let (from, to) = resolve_range(&query)?;
