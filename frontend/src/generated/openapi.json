@@ -1933,6 +1933,10 @@
       },
       "CblSourceComparisonMatch": {
         "properties": {
+          "classification": {
+            "description": "Exact/adaptation/incomplete classification of the ordered occurrence\nsequences (not just distinct-ID coverage).",
+            "type": "string"
+          },
           "declared_issue_count": {
             "format": "int32",
             "type": [
@@ -1960,12 +1964,28 @@
             "format": "int32",
             "type": "integer"
           },
+          "list_conflict_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
           "list_id": {
             "format": "int32",
             "type": "integer"
           },
           "list_name": {
             "type": "string"
+          },
+          "list_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_only_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_unresolved_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           },
           "matched_input_count": {
             "format": "int32",
@@ -1987,6 +2007,10 @@
             },
             "type": "array"
           },
+          "occurrence_status": {
+            "description": "Occurrence order relationship: `exact`, `reordered`, `partial`,\n`disjoint`, or `incomplete`.",
+            "type": "string"
+          },
           "order_disagreement_count": {
             "format": "int32",
             "type": "integer"
@@ -1997,6 +2021,19 @@
           },
           "order_status": {
             "type": "string"
+          },
+          "ordered_common_occurrence_count": {
+            "description": "Length of the longest common ordered occurrence subsequence.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeated_list_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeated_source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           },
           "revision_sha": {
             "type": "string"
@@ -2009,7 +2046,19 @@
             "format": "int32",
             "type": "integer"
           },
+          "source_link_status": {
+            "description": "Relationship to the owned list's stored source link:\n`linked_current_revision`, `linked_revision_changed`, or `unlinked`.",
+            "type": "string"
+          },
+          "source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
           "source_only_issue_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_only_occurrence_count": {
             "format": "int32",
             "type": "integer"
           },
@@ -2021,6 +2070,10 @@
           },
           "source_repository": {
             "type": "string"
+          },
+          "source_unresolved_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
@@ -2042,6 +2095,19 @@
           "order_status",
           "order_pair_count",
           "order_disagreement_count",
+          "classification",
+          "occurrence_status",
+          "list_occurrence_count",
+          "source_occurrence_count",
+          "ordered_common_occurrence_count",
+          "list_only_occurrence_count",
+          "source_only_occurrence_count",
+          "repeated_list_occurrence_count",
+          "repeated_source_occurrence_count",
+          "list_unresolved_occurrence_count",
+          "list_conflict_occurrence_count",
+          "source_unresolved_occurrence_count",
+          "source_link_status",
           "matched_input_ids",
           "missing_input_ids",
           "score"
@@ -5230,16 +5296,30 @@
           "fallback": {
             "$ref": "#/components/schemas/CreatorShowcaseFallback"
           },
+          "next_page_token": {
+            "description": "Cursor for the next page; `null` once every eligible creator was reached.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "scenes": {
             "items": {
               "$ref": "#/components/schemas/CreatorShowcaseScene"
             },
             "type": "array"
+          },
+          "seed": {
+            "description": "The seed this page's order came from.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "scenes",
-          "fallback"
+          "fallback",
+          "seed"
         ],
         "type": "object"
       },
@@ -6150,6 +6230,18 @@
           "source_id",
           "target_type",
           "target_id"
+        ],
+        "type": "object"
+      },
+      "DependencyDeletedResponse": {
+        "description": "Wire parity with Python `ThreadDependenciesResponse`\n(`app/schemas/dependency.py`): the `blocking` list holds edges where this\nthread's issues block others, `blocked_by` holds edges where this thread's\nissues are blocked. Each entry is the enriched `DependencyResponse`.\nAcknowledgement returned by a dependency delete.",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ],
         "type": "object"
       },
@@ -19359,7 +19451,6 @@
         "type": "object"
       },
       "ThreadDependenciesResponse": {
-        "description": "Wire parity with Python `ThreadDependenciesResponse`\n(`app/schemas/dependency.py`): the `blocking` list holds edges where this\nthread's issues block others, `blocked_by` holds edges where this thread's\nissues are blocked. Each entry is the enriched `DependencyResponse`.",
         "properties": {
           "blocked_by": {
             "items": {
@@ -26340,6 +26431,28 @@
     "/api/v2/creators/showcase": {
       "get": {
         "operationId": "creators_showcase",
+        "parameters": [
+          {
+            "description": "Shuffle seed; the server picks one when neither this nor a token is sent.",
+            "in": "query",
+            "name": "seed",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous response's `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -26351,8 +26464,14 @@
             },
             "description": "Creator showcase"
           },
+          "400": {
+            "description": "Invalid page_token, or a seed that does not match it"
+          },
           "401": {
             "description": "Not authenticated"
+          },
+          "422": {
+            "description": "Validation failed"
           }
         },
         "security": [
@@ -26941,7 +27060,7 @@
     "/api/v2/dependencies/": {
       "post": {
         "description": "Create one owner-scoped issue-level reader dependency after combined reading-graph preflight. The complete projected Reading List graph is validated inside the write transaction before commit; a cyclic edge is rejected with the named series/issues and nothing is changed.",
-        "operationId": "create_dependency_documentation",
+        "operationId": "create_dependency",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26964,16 +27083,57 @@
             "description": "Created dependency"
           },
           "400": {
-            "description": "Invalid or duplicate dependency"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid, self or duplicate dependency; malformed JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Issue not found"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Reading constraint cycle: nothing was changed"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown or mistyped field (plain text), or an invalid reading snapshot"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -26984,7 +27144,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted dependency create.",
+        "summary": "`POST /api/v2/dependencies/`",
         "tags": [
           "dependencies"
         ],
@@ -27007,10 +27167,20 @@
                 }
               }
             },
-            "description": "Blocked thread ids"
+            "description": "Ids of the reader's blocked threads"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -27018,6 +27188,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/dependencies/blocked`.",
         "tags": [
           "dependencies"
         ],
@@ -27027,7 +27198,7 @@
     "/api/v2/dependencies/{dependency_id}": {
       "delete": {
         "description": "Delete one owner-scoped dependency and refresh denormalized blocked flags. Issues, read state, ratings and history are preserved.",
-        "operationId": "delete_dependency_documentation",
+        "operationId": "delete_dependency",
         "parameters": [
           {
             "description": "Dependency id",
@@ -27042,12 +27213,36 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyDeletedResponse"
+                }
+              }
+            },
             "description": "Deleted"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Dependency not found"
           },
           "503": {
@@ -27059,7 +27254,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted dependency delete.",
+        "summary": "`DELETE /api/v2/dependencies/{dependency_id}`",
         "tags": [
           "dependencies"
         ],
@@ -27090,11 +27285,31 @@
             },
             "description": "Dependency"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Dependency not found"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -27102,6 +27317,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/dependencies/{dependency_id}`.",
         "tags": [
           "dependencies"
         ],
@@ -27142,14 +27358,44 @@
             },
             "description": "Dependency"
           },
+          "400": {
+            "description": "Path id is not an integer or malformed JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Dependency not found"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Note must be at most 255 characters or validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Note longer than 255 characters, or a mistyped field (plain text)"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -27157,6 +27403,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`PATCH /api/v2/dependencies/{dependency_id}`.",
         "tags": [
           "dependencies"
         ],
@@ -32888,8 +33135,8 @@
     },
     "/api/v2/threads/{thread_id}/dependencies": {
       "get": {
-        "description": "List owner-scoped dependency edges where one thread blocks others and where it is blocked. Wire parity with the retired Python read: {blocking, blocked_by} of enriched DependencyResponse entries ordered by dependency id.",
-        "operationId": "get_thread_dependencies_documentation",
+        "description": "List owner-scoped dependency edges where one thread blocks others and where it is blocked: {blocking, blocked_by} of enriched DependencyResponse entries ordered by dependency id.",
+        "operationId": "get_thread_dependencies",
         "parameters": [
           {
             "description": "Owned thread identifier",
@@ -32913,10 +33160,27 @@
             },
             "description": "Thread dependencies"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "503": {
@@ -32928,7 +33192,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted thread-dependencies read.",
+        "summary": "`GET /api/v2/threads/{thread_id}/dependencies`",
         "tags": [
           "dependencies"
         ],
