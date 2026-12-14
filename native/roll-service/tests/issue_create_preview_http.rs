@@ -626,7 +626,10 @@ async fn committed_create_writes_undo_snapshot_that_restores_ids_order_and_histo
     assert_eq!(created.status(), StatusCode::CREATED);
     let bytes = to_bytes(created.into_body(), 64 * 1024).await.unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(body["undo_session_id"], session_id);
+    assert!(
+        body["undo_session_id"].is_null(),
+        "the writer names no session"
+    );
     let snapshot_id = body["undo_snapshot_id"].as_i64().unwrap();
 
     let snapshot = state

@@ -520,6 +520,12 @@
       "reason": "action-shaped-subpath"
     },
     {
+      "method": "POST",
+      "path": "/api/v2/undo/snapshots/{snapshot_id}/restore",
+      "owning_issue": 3230,
+      "reason": "action-shaped-subpath"
+    },
+    {
       "method": "GET",
       "path": "/api/v2/reading-lists/{list_id}/cblCandidates",
       "owning_issue": 6500,
