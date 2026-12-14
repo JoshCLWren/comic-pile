@@ -15,6 +15,7 @@ import {
   openRollPage,
   selectDie,
 } from './rollStageFixtures'
+import { chooseRollMoreAction, rollMoreActionsTrigger } from './rollMoreActions'
 
 async function expectNoPageOverflow(page: import('@playwright/test').Page) {
   const overflow = await page.evaluate(() => {
@@ -43,8 +44,9 @@ for (const viewport of [
       await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Candidates (${state.faces})`)
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await expect(page.locator('#main-die-3d')).toHaveCount(1)
-      await expect(page.getByRole('button', { name: /shuffle queue/i })).toBeVisible()
-      await expect(page.getByRole('button', { name: /pick manually/i })).toBeVisible()
+      // #6939: the idle secondary actions share one More Roll actions menu.
+      await expect(rollMoreActionsTrigger(page)).toBeVisible()
+      await expect(page.getByRole('button', { name: /shuffle queue|pick manually/i })).toHaveCount(0)
 
       // Selecting a face opens the shared action surface, never an inline board.
       await openRollCandidates(page)
@@ -157,22 +159,22 @@ test('compact controls stay reachable and roll activation still works (A7)', asy
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (8)')
 
   // Shuffle opens its whole-queue confirmation; Escape restores the stage.
-  await page.locator('button[aria-describedby="shuffle-queue-description"]').click()
+  await chooseRollMoreAction(page, 'Shuffle queue')
   const shuffleDialog = page.getByTestId('shuffle-queue-dialog')
   await expect(shuffleDialog).toBeVisible()
   await expect(shuffleDialog.getByTestId('confirm-shuffle-queue')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(shuffleDialog).toBeHidden()
 
-  // Reset opens the scoped die selector (desktop keeps the direct button).
-  await page.getByRole('button', { name: 'Reset Dice', exact: true }).click()
+  // Reset opens the scoped die selector from More Roll actions (#6939).
+  await chooseRollMoreAction(page, 'Reset Dice')
   const dieDialog = page.getByRole('dialog', { name: 'Select Die' })
   await expect(dieDialog).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dieDialog).toBeHidden()
 
   // Pick manually opens the approved Modal-based picker.
-  await page.getByRole('button', { name: 'Pick manually' }).click()
+  await chooseRollMoreAction(page, 'Pick manually')
   const pickDialog = page.getByRole('dialog', { name: 'Pick manually' })
   await expect(pickDialog).toBeVisible()
   await page.keyboard.press('Escape')
