@@ -35,20 +35,17 @@ def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
-def test_status_pages_bounds_pending_refreshes_without_cancelling_deploys() -> None:
-    """Status refreshes collapse, but an in-flight Pages deployment is kept."""
+def test_status_pages_retains_queued_deploys_without_cancelling() -> None:
+    """A queued push refresh keeps its Pages deployment; running deploys stay."""
     concurrency = _workflow("factory-status-pages.yml")["concurrency"]
-    assert concurrency["queue"] == "single"
+    assert concurrency["queue"] == "max"
     assert concurrency["cancel-in-progress"] is False
 
 
-def test_reconciler_cancels_sweeps_but_keeps_durable_routing_runs() -> None:
-    """The idempotent sweep supersedes; Greptile routing ingests a cooldown."""
+def test_reconciler_never_cancels_durable_issue_writes() -> None:
+    """Label writes and Greptile cooldown ingests are durable, so runs never cancel."""
     concurrency = _workflow("factory-issue-pr-state-reconciler.yml")["concurrency"]
-    cancel = concurrency["cancel-in-progress"]
-    assert isinstance(cancel, str) and cancel.startswith("${{ !(")
-    assert "pull_request_review" in cancel
-    assert "issue_comment" in cancel
+    assert concurrency["cancel-in-progress"] is False
 
 
 def test_release_writer_scopes_durable_publication_to_the_exact_pr() -> None:

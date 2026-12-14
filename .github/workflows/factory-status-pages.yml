@@ -19,11 +19,9 @@ permissions:
   id-token: write
 concurrency:
   group: factory-status-pages-${{ github.event_name == 'push' && 'push' || 'refresh' }}
-  # One live refresh plus at most one pending refresh. Every refresh renders
-  # current state, so the newest pending run strictly supersedes older pending
-  # ones; a running Pages deployment is never cancelled. The push group stays
-  # separate and deploys the newest shell.
-  queue: single
+  # Retain queued runs: without this, a newer push replaces a queued push run
+  # and drops its Pages deployment.
+  queue: max
   cancel-in-progress: false
 jobs:
   rotisserie:
