@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import api from '../services/api'
+import { authApi } from '../services/api-auth'
 import { useAuth } from '../contexts/AuthContext'
 import {
   APPEARANCE_STORAGE_KEY,
@@ -120,7 +120,7 @@ export default function SettingsPage() {
 
   const handleLogout = async () => {
     try {
-      await api.post('/v2/auth/logout', null, { skipAuthRedirect: true })
+      await authApi.logout()
     } catch (err: unknown) {
       console.error('Logout API failed:', err)
     }

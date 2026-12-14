@@ -5,14 +5,14 @@
 //! documentation-only operation is generated from the same Rust request and
 //! response types the mounted handlers use, and the aggregate merges the
 //! existing per-domain [`utoipa::OpenApi`] documents (`QueueApi`, `ThreadsApi`,
-//! `IssueApi`) with the v2 auth, dice, offer, reset
+//! `IssueApi`) with the v2 dice, offer, reset
 //! and reading-boundary declarations.
 //!
 //! The artifact `native/contracts/v2-runtime.openapi.json` is generated from this module and is not committed (see `native/contracts/README.md`); `scripts/export_openapi_schema.mjs` merges this runtime contract into the single generated frontend client.
 
 use utoipa::OpenApi;
 
-/// The native `/api/v2` operations that are declared in the auth,
+/// The native `/api/v2` operations that are declared in the
 /// dice, offer, reset and reading-boundary modules.
 ///
 /// `QueueApi`, `ThreadsApi` and `IssueApi` already publish the
@@ -25,14 +25,6 @@ use utoipa::OpenApi;
         description = "Generated contract for operations served by the native Rust router."
     ),
     paths(
-        crate::auth::dto::register_documentation,
-        crate::auth::dto::login_documentation,
-        crate::auth::dto::refresh_documentation,
-        crate::auth::dto::logout_documentation,
-        crate::auth::dto::csrf_documentation,
-        crate::auth::dto::me_documentation,
-        crate::auth::dto::forgot_password_documentation,
-        crate::auth::dto::reset_password_documentation,
         crate::catalog_commit::commit_documentation,
         // #5716: stateless AIP-136 preview, deliberately separate from the
         // durable commit operation registered above.
@@ -169,15 +161,6 @@ use utoipa::OpenApi;
     ),
     components(schemas(
         crate::activity::ActivityTypeFilter,
-        crate::auth::dto::RegisterRequest,
-        crate::auth::dto::LoginRequest,
-        crate::auth::dto::RefreshTokenRequest,
-        crate::auth::dto::TokenResponse,
-        crate::auth::dto::UserResponse,
-        crate::auth::dto::ForgotPasswordRequest,
-        crate::auth::dto::ResetPasswordRequest,
-        crate::auth::dto::PasswordResetResponse,
-        crate::auth::dto::CsrfResponse,
         crate::dice_api::ManualDieRequest,
         crate::dice_api::DiceCommandReceipt,
         crate::roll_offer::RollOfferRequest,
@@ -411,6 +394,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::auth::handlers::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())

@@ -28,6 +28,8 @@ type TransportInput = {
   query?: object
   header?: Record<string, string>
   body?: unknown
+  /** Transport-only options such as `skipAuthRedirect`; never part of the wire contract. */
+  config?: ApiRequestConfig
 }
 
 /** OpenAPI uses full paths. The registered Axios client supplies the /api base and all interceptors. */
@@ -42,13 +44,13 @@ export function typedOperation<M extends Method, P extends PathFor<M>>(
     if (value === undefined) throw new TypeError(`Missing path parameter: ${key}`)
     return encodeURIComponent(String(value))
   })
-  const config: ApiRequestConfig = {}
+  const config: ApiRequestConfig = { ...input.config }
   if (input.query) config.params = input.query
   if (input.header) config.headers = input.header
   const verb: Method = method
   if (verb === 'get') return client.get(url, config)
   if (verb === 'delete') return client.delete(url, { ...config, data: input.body })
-  return input.query || input.header
+  return input.query || input.header || input.config
     ? client[verb](url, input.body, config)
     : client[verb](url, input.body)
 }

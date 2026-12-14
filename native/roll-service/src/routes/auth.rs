@@ -7,21 +7,7 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/auth/register", post(auth::handlers::register))
-        .route("/api/v2/auth/login", post(auth::handlers::login))
-        .route("/api/v2/auth/refresh", post(auth::handlers::refresh))
-        .route("/api/v2/auth/logout", post(auth::handlers::logout))
-        .route("/api/v2/auth/csrf", get(auth::handlers::csrf))
-        .route("/api/v2/auth/me", get(auth::handlers::me))
-        .route(
-            "/api/v2/auth/forgot-password",
-            post(auth::handlers::forgot_password),
-        )
-        .route(
-            "/api/v2/auth/reset-password",
-            post(auth::handlers::reset_password),
-        )
+    router.merge(auth::handlers::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router

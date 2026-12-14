@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsPage from '../pages/SettingsPage'
 import { APPEARANCE_STORAGE_KEY, initializeAppearance } from '../appearance'
+import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
 
 const mockLogout = vi.fn()
 const mockNavigate = vi.fn()
@@ -29,7 +30,6 @@ vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
   return { ...actual, useNavigate: () => mockNavigate }
 })
-vi.mock('../services/api', () => ({ default: { post: (...args: unknown[]) => mockPost(...args) } }))
 
 describe('SettingsPage', () => {
   beforeEach(() => {
@@ -37,6 +37,15 @@ describe('SettingsPage', () => {
     mockNavigate.mockReset()
     mockPost.mockReset()
     mockPost.mockResolvedValue({})
+    const unexpected = () => Promise.reject(new Error('unexpected request'))
+    const transport: HttpClient = {
+      get: unexpected,
+      delete: unexpected,
+      post: (...args: unknown[]) => mockPost(...args),
+      put: unexpected,
+      patch: unexpected,
+    }
+    setDefaultHttpClient(transport)
     authUser.current = { username: 'reader', email: 'reader@example.com' }
     localStorage.clear()
     document.documentElement.removeAttribute('data-appearance-preference')
@@ -200,7 +209,7 @@ describe('SettingsPage', () => {
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
-    expect(mockPost).toHaveBeenCalledWith('/v2/auth/logout', null, { skipAuthRedirect: true })
+    expect(mockPost).toHaveBeenCalledWith('/v2/auth/logout', undefined, { skipAuthRedirect: true })
     expect(mockLogout).toHaveBeenCalled()
     expect(mockNavigate).toHaveBeenCalledWith('/login')
   })
