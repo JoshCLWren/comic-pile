@@ -10,6 +10,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { installFixtures, providerCoverUrl, VIEWPORTS, type FixtureOptions } from './rollTransitionFixtures'
+import { chooseRollMoreAction } from './rollMoreActions'
 
 function rounded(rect: { x: number; y: number; width: number; height: number } | null) {
   if (rect == null) return null
@@ -345,9 +346,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     })
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('button', { name: 'Pick manually', exact: true }).first()).toBeVisible()
-
-    await page.getByRole('button', { name: 'Pick manually', exact: true }).first().click()
+    await chooseRollMoreAction(page, 'Pick manually')
     const picker = page.getByRole('dialog', { name: 'Pick manually' })
     await picker.getByRole('combobox', { name: 'Series' }).fill('Manual Only Comic')
     await picker.getByRole('option', { name: /Manual Only Comic/ }).click()
