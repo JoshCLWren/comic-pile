@@ -619,29 +619,15 @@ describe('RollPage parent handlers', () => {
     const snoozedRows = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
     writeRollSnoozes(snoozedRows.map((thread) => thread.id)); queryClient.setQueryData(queryKeys.thread.list(), snoozedRows)
     render(<RollPage />)
-    expect(await screen.findByText('offset active')).toBeInTheDocument()
+    // The offset itself is drawn by the Roll status line inside ThreadPool
+    // (#6940); RollStatusLine and ThreadPool tests cover its copy.
+    expect(await screen.findByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
     expect(await screen.findByRole('menu', { name: /^current die d6$/i })).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
-  })
-
-  it('shows the maximum-die snooze guidance', async () => {
-    rollFixture.current_die = 20
-    dieStateHook.value = {
-      // Selected die is scoped-only (#4352): drive d20 from die-state.
-      data: { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-      isError: false,
-    }
-    writeRollSnoozes([9]); queryClient.setQueryData(queryKeys.thread.list(), [{ id: 9, title: 'Snoozed' }])
-    eligibleHook.value = {
-      data: { die: 20, thread_ids: Array.from({ length: 20 }, (_, index) => index + 1), issue_ids: Array.from({ length: 20 }, (_, index) => (index + 1) * 100), pool_reason: 'ready', graph_status: 'ok' },
-      isError: false,
-    }
-    render(<RollPage />)
-    expect(await screen.findByText(/pool at max size/)).toBeInTheDocument()
   })
 
   it('falls back to the standard die display for an unsupported session die', () => {

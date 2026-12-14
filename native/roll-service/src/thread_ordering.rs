@@ -152,6 +152,8 @@ pub struct ReadingOrderItemResponse {
     pub thread_id: i32,
     pub thread_title: String,
     pub position: i32,
+    /// Always present on the wire; `null` when the item has no issue number.
+    #[schema(required = true)]
     pub issue_number: Option<String>,
     pub is_read: bool,
 }
@@ -161,6 +163,8 @@ pub struct ReadingOrderItemResponse {
 pub struct ReadingOrderResponse {
     pub id: i32,
     pub name: String,
+    /// Always present on the wire; `null` when the order has no description.
+    #[schema(required = true)]
     pub description: Option<String>,
     pub total_items: i64,
     pub completed_items: i64,
@@ -946,14 +950,6 @@ pub async fn get_thread_reading_orders(
 /// Canonical AIP-122 spelling of the retained v1 alias above. It delegates to
 /// the same owner-scoped read, so an unknown or foreign thread still yields an
 /// empty collection instead of revealing that another reader owns a thread.
-pub async fn get_thread_reading_orders_v2(
-    state: State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    thread_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<ThreadReadingOrdersResponse>, ApiError> {
-    get_thread_reading_orders(state, user, thread_id).await
-}
-
 #[utoipa::path(
     get,
     path = "/api/v2/threads/{thread_id}/readingOrders",
@@ -963,14 +959,26 @@ pub async fn get_thread_reading_orders_v2(
     params(("thread_id" = i32, Path, description = "Thread identifier")),
     responses(
         (status = 200, description = "Owned reading orders containing the thread", body = ThreadReadingOrdersResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Thread id is not an integer", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
     ),
     security(("HTTPBearer" = []))
 )]
-#[allow(dead_code)]
-pub fn thread_reading_orders_v2_documentation() {}
+pub async fn get_thread_reading_orders_v2(
+    state: State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    thread_id: Result<Path<String>, PathRejection>,
+) -> Result<Json<ThreadReadingOrdersResponse>, ApiError> {
+    get_thread_reading_orders(state, user, thread_id).await
+}
+
+/// The canonical v2 thread reading-order read, registered and documented from
+/// its handler (#6756). The retained v1 aliases stay in the same-path contract.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_thread_reading_orders_v2))
+}
 
 // ---------------------------------------------------------------------------
 // OpenAPI documentation
