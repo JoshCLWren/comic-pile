@@ -170,6 +170,16 @@ pub enum TagScope {
     Private,
 }
 
+/// Reject a target kind outside the documented `TagTargetType` set.
+pub(crate) fn validate_supported_target_type(target_type: &str) -> Result<(), crate::ApiError> {
+    match target_type {
+        "Issue" | "Thread" | "ContinuityPlan" => Ok(()),
+        other => Err(super::bad_request(&format!(
+            "Unsupported target type '{other}'. Supported types: Issue, Thread, ContinuityPlan"
+        ))),
+    }
+}
+
 /// Kinds of record a tag can be assigned to.
 ///
 /// Documentation-only: the handlers reject any other request value with 400.

@@ -153,15 +153,6 @@ async fn load_tag_conn(
 }
 
 // target validation
-fn validate_supported_target_type(target_type: &str) -> Result<(), ApiError> {
-    match target_type {
-        "Issue" | "Thread" | "ContinuityPlan" => Ok(()),
-        other => Err(bad_request(&format!(
-            "Unsupported target type '{other}'. Supported types: Issue, Thread, ContinuityPlan"
-        ))),
-    }
-}
-
 async fn validate_target_conn(
     conn: &deadpool_postgres::Object,
     user_id: i32,
