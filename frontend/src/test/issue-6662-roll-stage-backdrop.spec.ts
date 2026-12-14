@@ -2,9 +2,10 @@
  * Issue #6662 — static comic-print backdrop on the desktop idle Roll stage.
  *
  * Bounded fixtures only (rollStageFixtures): the same seeded d20 idle stage is
- * screenshot-checked at 1440 and 1920, quieter on phones, absent while
- * rolling and in the result (Rate) view, and inert to pointers so the die
- * stays the only roll trigger. No owner data is read or written.
+ * screenshot-checked at 1440 and 1920, quieter on phones, kept through a roll
+ * (#6936) while the result (Rate) view owns the workspace, and inert to
+ * pointers so the die stays the only roll trigger. No owner data is read or
+ * written.
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
@@ -144,7 +145,8 @@ test('phone idle backdrop is decorative and leaves the die and stage in place', 
 
   await die.click()
   await expect(die).toHaveAttribute('aria-busy', 'true')
-  await expect(backdrop).toHaveCount(0)
+  // A roll suspends the wall but never blanks the stage around the die (#6936).
+  await expect(backdrop).toBeVisible()
 })
 
 test('backdrop is present under reduced motion (static treatment)', async ({ page }) => {
@@ -156,19 +158,22 @@ test('backdrop is present under reduced motion (static treatment)', async ({ pag
   expect(state.animationName).toBe('none')
 })
 
-test('clicking the die rolls through the backdrop and the result drops the idle stage', async ({ page }) => {
+test('clicking the die rolls over the kept backdrop and the rating result drops the stage', async ({ page }) => {
   const selectedDie = { value: 20 }
   await openRollPage(page, { width: 1440, height: 900 }, selectedDie)
-  await expect(page.getByTestId('roll-stage-backdrop')).toBeVisible()
+  const backdrop = page.getByTestId('roll-stage-backdrop')
+  await expect(backdrop).toBeVisible()
 
   // The backdrop is pointer-inert: Playwright's click targets the die itself.
   await page.locator('#main-die-3d').click()
   await expect(page.locator('#main-die-3d')).toHaveAttribute('aria-busy', 'true', { timeout: 5000 })
-  await expect(page.getByTestId('roll-stage-backdrop')).toHaveCount(0)
+  // The stage does not blank out while the die rolls (#6936).
+  await expect(backdrop).toBeVisible()
 
   await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
     timeout: 15000,
   })
   await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
-  await expect(page.getByTestId('roll-stage-backdrop')).toHaveCount(0)
+  // The rating composition owns the workspace, so the stage is gone by then.
+  await expect(backdrop).toHaveCount(0)
 })
