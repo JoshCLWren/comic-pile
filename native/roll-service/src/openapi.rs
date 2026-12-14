@@ -436,6 +436,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
         // #6288: shared global CBL definition discovery, adoption, and edits.
         .merge_from(crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi())
+        // #6764: activity is disjoint from the other surfaces; registering it
+        // last keeps parallel domain additions from colliding in this chain.
         .merge_from(crate::activity::contract_routes().into_openapi())
 }
 
