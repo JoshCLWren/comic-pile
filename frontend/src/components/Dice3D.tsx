@@ -1032,7 +1032,9 @@ export default function Dice3D({
       } else {
         setPhase('idle')
         idleElapsedRef.current += deltaMs
-        if (onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
+        // A fully populated Roll coin must keep flipping forward, not dwell then reverse.
+        const flipCoin = sides === 2 && showcaseOrderRef.current.length === 2
+        if (!flipCoin && onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
           const frame = getShowcaseFrame(idleElapsedRef.current, showcaseOrderRef.current, sides, numberNormalsRef.current, faceFramesRef.current)
           currentMesh.rotation.x = frame.rotation.x
           currentMesh.rotation.y = frame.rotation.y
