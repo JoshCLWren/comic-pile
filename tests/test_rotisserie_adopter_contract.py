@@ -11,13 +11,95 @@ import re
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import Final
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 RUNTIME_STEP = "rotisserie-factory-runtime"
 REUSABLE = re.compile(r"^JoshCLWren/rotisserie/\.github/workflows/(?P<name>[a-z0-9-]+\.yml)@main$")
+
+# Callers Rotisserie's installer has retired (factory/install/install.py RETIRED).
+# The installer deletes them from adopters, and a caller whose reusable workflow is
+# gone fails on dispatch, so a surviving copy is stale scaffolding.
+RETIRED_CALLERS: Final = frozenset({"free-model-factory-run.yml", "factory-completion-drain.yml"})
+
+# Directories Rotisserie's overlay owns outright (factory/install/overlay-paths.txt).
+# Adopters commit exactly these files there; everything else is factory code that
+# belongs to Rotisserie's main branch and arrives through the run-time overlay.
+ADOPTER_OWNED_IN_FACTORY_DIRS: Final = (
+    ".github/scripts/dispatch-production-deploy.sh",
+    ".github/scripts/verify_vercel_production.py",
+    ".github/actions/fork-ci-toolchain/",
+)
+
+# Paths the overlay installs outside those directories. They live in directories the
+# adopter mostly owns (scripts/, docs/) or beside adopter state, so they are named
+# rather than swallowed by a directory rule. A tracked copy is re-vendoring.
+OVERLAY_OWNED_PATHS: Final = frozenset(
+    {
+        # Factory adopter state schema.
+        ".github/factory-state.sqlite.sql",
+        # Agent instructions the factory runs from the adopter checkout.
+        ".opencode/agents/pr-reviewer.md",
+        ".opencode/agents/release-writer.md",
+        # Entry points the factory and operator console run from the adopter checkout.
+        "scripts/factory-status.py",
+        "scripts/factory_eligibility.py",
+        "scripts/local-factory-acp-review.mjs",
+        "scripts/next_task.py",
+        "scripts/opencode-factory-heartbeat.sh",
+        "scripts/opencode-factory-overnight.sh",
+        "scripts/opencode-factory.sh",
+        "scripts/opencode-model-catalog.sh",
+        "scripts/opencode-model-manifest.sh",
+        "scripts/opencode-model-scout.sh",
+        "scripts/opencode-permission-setup.sh",
+        "scripts/release_neon_publish.py",
+        "scripts/release_reconcile.py",
+        "scripts/release_writer.py",
+        "scripts/select_fcm_nvidia_model.py",
+        "scripts/sync_public_factory_snapshot.py",
+        # Factory reference documentation the overlay keeps beside the runtime.
+        "docs/FACTORY_API_BUDGET_PUBLISHING.md",
+        "docs/FACTORY_CANONICAL_MODEL_IDS.md",
+        "docs/FACTORY_CHECKPOINTS.md",
+        "docs/FACTORY_QUEUE_ELIGIBILITY.md",
+        "docs/FACTORY_RESOURCE_MEASUREMENTS.md",
+        "docs/FACTORY_STATE_STORE.md",
+        "docs/LOCAL_FACTORY_REVIEW.md",
+        "docs/ROTISSERIE_ADOPTER.md",
+        "docs/WORKER_APP_PROVISIONING.md",
+    }
+)
+# Overlay directories installed beside adopter-owned ones; matched by prefix.
+OVERLAY_OWNED_TREES: Final = (
+    ".agents/skills/crouton-factory-codex/",
+    ".agents/skills/local-factory-next-task/",
+    ".agents/skills/local-factory-session/",
+    ".agents/skills/model-recommendation/",
+)
+FACTORY_DIRS: Final = (".github/scripts/", ".github/actions/")
+# Directories the adopter mostly owns, where a factory-named file is still factory code.
+FACTORY_MIXED_DIRS: Final = ("scripts/", "tests/", ".agents/skills/")
+FACTORY_NAME: Final = re.compile(r"(^|/)(test_)?factory[_-]")
+FACTORY_SKILL_PREFIXES: Final = (
+    ".agents/skills/local-factory-",
+    ".agents/skills/crouton-factory-",
+)
+# Adopter tooling that legitimately carries a factory name.
+ADOPTER_OWNED_FACTORY_NAMES: Final = frozenset(
+    {
+        "scripts/factory-run",  # thin wrapper over the Rotisserie console
+        "scripts/factory_ci_scope.py",  # trusted-base CI fast-path classifier
+        "scripts/test_factory_ci_scope.py",
+    }
+)
+OVERLAY_MANIFEST: Final = (
+    ROOT / ".rotisserie" / "runtime" / "factory" / "install" / "overlay-paths.txt"
+)
 
 
 def _installed_workflows() -> list[Path]:
@@ -150,26 +232,80 @@ def test_factory_workflows_are_thin_callers_of_rotisserie_main() -> None:
         assert called is not None and called["name"] == path.name, path.name
         assert job.get("secrets") != "inherit", path.name
         assert "permissions" in workflow, path.name
-    assert not (WORKFLOWS / "free-model-factory-run.yml").exists()
+
+
+def test_retired_factory_callers_stay_deleted() -> None:
+    """Retired callers point at reusable workflows Rotisserie deleted.
+
+    ``factory/install/install.py`` keeps a ``RETIRED`` set and unlinks those
+    callers, so a surviving copy means this repository still ships a dispatch
+    entry whose ``uses:`` target no longer exists.
+    """
+    assert [
+        name for name in RETIRED_CALLERS if (WORKFLOWS / name).exists()
+    ] == []
+
+
+def _tracked(paths: list[str] | None = None) -> list[str]:
+    command = ["git", "ls-files"]
+    if paths:
+        command.extend(paths)
+    return subprocess.run(
+        command, cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout.splitlines()
+
+
+def _overlay_owns(path: str) -> bool:
+    return path in OVERLAY_OWNED_PATHS or path.startswith(OVERLAY_OWNED_TREES)
+
+
+def _revendored(tracked: list[str]) -> list[str]:
+    """Return tracked paths that duplicate code the overlay installs."""
+    violations = []
+    for path in tracked:
+        if _overlay_owns(path):
+            violations.append(path)
+        elif path.startswith(FACTORY_DIRS) and not path.startswith(
+            ADOPTER_OWNED_IN_FACTORY_DIRS
+        ):
+            # The overlay owns these directories outright; only adopter files belong.
+            violations.append(path)
+        elif path.startswith(FACTORY_MIXED_DIRS) and (
+            path.startswith(FACTORY_SKILL_PREFIXES)
+            or (FACTORY_NAME.search(path) and path not in ADOPTER_OWNED_FACTORY_NAMES)
+        ):
+            violations.append(path)
+    return violations
 
 
 def test_factory_code_is_not_tracked_here() -> None:
-    """Factory scripts and tests belong to Rotisserie; a tracked copy blocks the overlay."""
-    tracked = subprocess.run(
-        ["git", "ls-files", ".github/scripts", "tests", "scripts", ".agents/skills"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.splitlines()
-    factory = [
-        path
-        for path in tracked
-        if path not in {"scripts/factory_ci_scope.py", "scripts/test_factory_ci_scope.py", "scripts/factory-run"}
-        and re.search(r"(^|/)(test_)?factory[_-]", path)
-        or path.startswith((".agents/skills/local-factory-", ".agents/skills/crouton-factory-"))
-    ]
-    assert factory == []
+    """Factory code belongs to Rotisserie; a tracked copy blocks the overlay.
+
+    ``overlay.sh`` refuses to copy over a path the adopter tracks, so a committed
+    factory script or document is not a harmless leftover: it either aborts the
+    factory run or, before that, serves as the executing copy. Only adopter-owned
+    files may sit under the overlay's directories.
+    """
+    assert _revendored(_tracked()) == []
+
+
+def test_factory_boundary_matches_the_overlay_manifest_when_available() -> None:
+    """This module's named paths track Rotisserie's real overlay manifest.
+
+    The manifest only exists in a workspace where the factory runtime is overlaid,
+    so this is a drift check for local and factory runs; CI asserts the boundary
+    above from the same names.
+    """
+    if not OVERLAY_MANIFEST.is_file():
+        pytest.skip("no Rotisserie overlay checkout in this workspace")
+    claimed = {
+        line for line in OVERLAY_MANIFEST.read_text(encoding="utf-8").splitlines() if line.strip()
+    }
+    claimed = {line for line in claimed if not line.startswith("#")}
+    # Inside the overlay-owned directories the prefix rule is already complete.
+    claimed = {line for line in claimed if not line.startswith(FACTORY_DIRS)}
+    assert {path for path in claimed if not path.endswith("/")} <= OVERLAY_OWNED_PATHS
+    assert {path for path in claimed if path.endswith("/")} <= set(OVERLAY_OWNED_TREES)
 
 
 def _migration_gate_reasons(proposed: list[str], base_names: list[str]) -> list[str]:
