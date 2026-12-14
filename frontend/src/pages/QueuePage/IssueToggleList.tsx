@@ -386,10 +386,9 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
         }
         if (mutation.onSaleDate) options.on_sale_date = mutation.onSaleDate
         const response = await issuesService.create(threadId, mutation.issueRange, options)
-        if (response.undo_session_id != null && response.undo_snapshot_id != null) {
+        if (response.undo_snapshot_id != null) {
           recordUndoAction({
             kind: 'snapshot',
-            sessionId: response.undo_session_id,
             snapshotId: response.undo_snapshot_id,
           })
         }
@@ -828,7 +827,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       // create's snapshot is restored (#5852).
       for (const action of undoActionsRef.current) {
         if (action.kind === 'snapshot') {
-          await undoService.undo(action.sessionId, action.snapshotId)
+          await undoService.undo(action.snapshotId)
         } else {
           await issuesService.reorder(threadId, action.issueIds)
         }
