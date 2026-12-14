@@ -24,6 +24,7 @@ export function parseArgs(argv) {
     workers: process.env.REGRESSION_WORKERS ?? null,
     skipBuild: process.env.E2E_REGRESSION_SKIP_BUILD === '1',
     list: false,
+    selectOnly: false,
     help: false,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -46,6 +47,11 @@ export function parseArgs(argv) {
       options.skipBuild = true
     } else if (arg === '--list') {
       options.list = true
+    } else if (arg === '--select-only') {
+      // Resolve and write the selection artifact, then stop. Lets lane
+      // contract tests drive this runner's exact selection path (the same
+      // one run_ui_audit.sh uses for the PR lane) without a browser stack.
+      options.selectOnly = true
     } else if (arg === '--help' || arg === '-h') {
       options.help = true
     } else {
@@ -68,6 +74,7 @@ function usage() {
     '  --workers <n>           Playwright worker count',
     '  --list                  Resolve selection and list tests without running them',
     '  --skip-build            Reuse existing static/react build output',
+    '  --select-only           Resolve the selection artifact and stop (no build/run)',
     '  -h, --help              Show this help',
   ].join('\n')
 }
@@ -109,6 +116,11 @@ export function main(argv) {
     ],
     { PYTHONPATH: repositoryRoot },
   )
+
+  if (options.selectOnly) {
+    console.log(`Selection written to ${defaultOutput}`)
+    return 0
+  }
 
   const configPath = path.join(frontendRoot, 'playwright.regression.config.ts')
   const env = {

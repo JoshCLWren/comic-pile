@@ -1,9 +1,7 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 import type {
-  Dependency,
   DependencyCreatePayload,
-  ThreadDependenciesResponse,
   ThreadIssueDependenciesResponse,
   ConnectedDependenciesResponse,
   BlockingInfoResponse,
@@ -35,9 +33,9 @@ export function createIssueDependenciesApi(client: HttpClient) {
  */
 export function createDependenciesApi(client: HttpClient) {
   return {
-    listBlockedThreadIds: () => client.get<number[]>('/v2/dependencies/blocked'),
+    listBlockedThreadIds: () => typedOperation(client, 'get', '/api/v2/dependencies/blocked', {}),
     listThreadDependencies: (threadId: number) =>
-      client.get<ThreadDependenciesResponse>(`/v2/threads/${threadId}/dependencies`),
+      typedOperation(client, 'get', '/api/v2/threads/{thread_id}/dependencies', { path: { thread_id: threadId } }),
     getIssueDependencies: (issueId: number) =>
       typedOperation(client, 'get', '/api/v2/issues/{issue_id}/dependencies', {
         path: { issue_id: issueId },
@@ -49,15 +47,16 @@ export function createDependenciesApi(client: HttpClient) {
     getConnectedThreads: (threadId: number) =>
       client.get<ConnectedDependenciesResponse>(`/v2/threads/${threadId}/connections`),
     createDependency: ({ sourceType = 'thread', sourceId, targetType = 'thread', targetId }: DependencyCreatePayload) =>
-      client.post<Dependency, { source_type: 'thread' | 'issue'; source_id: number; target_type: 'thread' | 'issue'; target_id: number }>('/v2/dependencies/', {
-        source_type: sourceType,
-        source_id: sourceId,
-        target_type: targetType,
-        target_id: targetId,
+      typedOperation(client, 'post', '/api/v2/dependencies/', {
+        body: { source_type: sourceType, source_id: sourceId, target_type: targetType, target_id: targetId },
       }),
-    deleteDependency: (dependencyId: number) => client.delete<void>(`/v2/dependencies/${dependencyId}`),
+    deleteDependency: (dependencyId: number) =>
+      typedOperation(client, 'delete', '/api/v2/dependencies/{dependency_id}', { path: { dependency_id: dependencyId } }),
     updateDependency: (dependencyId: number, note: string | null) =>
-      client.patch<Dependency, { note: string | null }>(`/v2/dependencies/${dependencyId}`, { note }),
+      typedOperation(client, 'patch', '/api/v2/dependencies/{dependency_id}', {
+        path: { dependency_id: dependencyId },
+        body: { note },
+      }),
   }
 }
 
