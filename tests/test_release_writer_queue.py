@@ -2,7 +2,11 @@
 
 Covers Greptile PR #3993 findings:
 1. Factory releases never start - factory merges with GITHUB_TOKEN do not emit
-   pull_request_target, so release-writer must be triggered explicitly.
+   pull_request_target, so release-writer must be triggered explicitly. The
+   per-PR dispatch fan-out on merge-drain/dispatcher completion was later
+   deleted: it dispatched generations before deployment landed and they
+   failed the deployed-before-publish gate. Deploy-driven recovery (the
+   oldest missing deployed source) is the sole workflow_run path.
 2. Pending releases get dropped - a shared concurrency group with one pending
    slot drops queued PRs when more merges arrive.
 """
@@ -32,33 +36,35 @@ def test_release_writer_uses_per_pr_concurrency_group() -> None:
     assert group != "release-writer"
 
 
-def test_release_writer_triggers_on_merge_drain_completion() -> None:
-    """Finding 1: factory merge-drain completions must trigger release recovery."""
+def test_release_writer_does_not_trigger_on_merge_drain_or_dispatcher() -> None:
+    """Merge/dispatcher completions must not wake the writer (fan-out deleted).
+
+    Dispatching one exact-PR generation per merged PR before deployment
+    burned premium model runs whose persistence then failed the
+    deployed-before-publish gate. Only Deploy Production completion drives
+    recovery, which selects the oldest missing deployed source.
+    """
     workflow = _release_writer()
     triggers = workflow.get(True) or workflow.get("on") or {}
     workflow_run = triggers.get("workflow_run") or {}
     workflows = workflow_run.get("workflows") or []
-    assert "Factory Ready Merge Drain" in workflows
-    assert "Fixed Model Factory Dispatcher" in workflows
+    assert "Factory Ready Merge Drain" not in workflows
+    assert "Fixed Model Factory Dispatcher" not in workflows
+    assert workflows == ["Deploy Production"]
     types = workflow_run.get("types") or []
     assert "completed" in types
 
 
-def test_release_writer_dispatches_missed_prs_after_merge_drain() -> None:
-    """Finding 1: workflow_run path dispatches exact PR numbers, not a broad scan."""
+def test_release_writer_has_no_dispatch_missed_fanout() -> None:
+    """No job may fan out exact-PR dispatches for recently merged PRs."""
     workflow = _release_writer()
     jobs = workflow["jobs"]
-    dispatch_job = jobs.get("dispatch-missed")
-    assert dispatch_job is not None, "dispatch-missed job required for factory merge recovery"
-    condition = str(dispatch_job.get("if", ""))
-    assert "workflow_run" in condition
-    steps = dispatch_job.get("steps") or []
-    run_scripts = "\n".join(str(step.get("run", "")) for step in steps)
-    assert "gh workflow run release-writer.yml" in run_scripts
-    assert "pr_number" in run_scripts
-    # Bounded lookback, not historical reconciliation.
-    assert "30 minutes ago" in run_scripts or "minutes ago" in run_scripts
-    assert "--limit" in run_scripts or "head -20" in run_scripts
+    assert "dispatch-missed" not in jobs
+    for job in jobs.values():
+        run_scripts = "\n".join(
+            str(step.get("run", "")) for step in job.get("steps") or []
+        )
+        assert "30 minutes ago" not in run_scripts
 
 
 def test_generate_and_persist_only_handle_exact_pr_events() -> None:
@@ -119,12 +125,13 @@ def test_recovery_job_selects_oldest_missing_deployed_source() -> None:
     assert "release_reconcile.py" not in run_scripts
 
 
-def test_dispatch_missed_ignores_deploy_completion() -> None:
-    """The fast factory path and deployment recovery must not double-dispatch."""
+def test_only_recover_job_responds_to_workflow_run() -> None:
+    """Deploy-driven recovery is the sole workflow_run path; no double-dispatch."""
     workflow = _release_writer()
-    dispatch_condition = str(workflow["jobs"]["dispatch-missed"].get("if", ""))
-    assert "Deploy Production" in dispatch_condition
-    assert "!=" in dispatch_condition
+    for name, job in workflow["jobs"].items():
+        condition = str(job.get("if", ""))
+        if "workflow_run" in condition:
+            assert name == "recover"
 
 
 def test_persist_reproves_deployment_before_loading_credentials() -> None:

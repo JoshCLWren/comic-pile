@@ -229,11 +229,6 @@ export interface RatePayload {
   source: 'direct' | 'roll_offer';
 }
 
-export interface UndoPayload {
-  sessionId: number;
-  snapshotId: number;
-}
-
 export interface ReactivateThreadPayload {
   thread_id: number;
   issues_to_add: number;
@@ -333,43 +328,8 @@ export interface QuizQuestion {
   answers: QuizAnswerOption[]
 }
 
-export interface SessionEvent {
-  id: number;
-  timestamp: string;
-  type: string;
-  thread_title?: string | null;
-  thread_deleted?: boolean | null;
-  issue_number?: string | null;
-  rating?: number | null;
-  result?: number | null;
-  die?: number | null;
-  queue_move?: string | null;
-}
-
-export interface SessionSnapshot {
-  id: number;
-  session_id?: number;
-  description?: string | null;
-  created_at: string;
-  event_id?: number | null;
-}
-
-export type SessionSnapshotsResponse = components['schemas']['SessionSnapshotsResponse'];
-
-export interface SessionDetails {
-  session_id: number;
-  started_at: string;
-  ended_at: string | null;
-  start_die: number;
-  current_die: number;
-  ladder_path: string;
-  narrative_summary: Record<string, string[]>;
-  events: SessionEvent[];
-}
-
-// The session index and current-session wire types were retired with the
-// legacy session surface (#4839, #4343); supported reads use the
-// resource-shaped v2 details/snapshot contracts above.
+// The session index, current-session, details and snapshot wire types were
+// retired with the legacy session surface (#4839, #4343, #5886).
 
 export type BlockingDependency = components['schemas']['BlockingDependency']
 
@@ -609,6 +569,10 @@ export interface ReaderContextPreviousIssue {
   issue_id: number
   issue_number: string
   rating: number | null
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
 }
 
 /**
@@ -618,6 +582,10 @@ export interface ReaderContextRecentRating {
   issue_id: number
   issue_number: string
   rating: number
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
 }
 
 /**
@@ -657,6 +625,10 @@ export interface ReaderContextLocalIssue {
   status: string
   relation: 'previous' | 'current' | 'next' | 'future'
   rating: number | null
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
   crossover_memberships: ReaderContextCrossoverMembership[]  // exact crossover memberships for this issue
 }
 

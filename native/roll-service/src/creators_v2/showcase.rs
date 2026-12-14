@@ -7,8 +7,10 @@
 //! issue/cover distinctness applies only within a single scene (#6862). A
 //! ranked scene shows only issues with a usable stored cover: missing and
 //! repeated art is skipped and later issues fill the slot, and a creator with
-//! no usable art gives its place to the next eligible creator (#6864). The
-//! fallback still draws from issues and covers not shown in any ranked scene.
+//! no usable art gives its place to the next eligible creator (#6864). Any
+//! creator credited as a headline creator or cover artist on a rated issue
+//! may exhibit, and a sample below the reliability threshold shows a null
+//! average after the reliable creators (#6866). The fallback still draws from issues and covers not shown in any ranked scene.
 //! Reuses the canonical creator aggregations in `creators_v2.rs` (headline-role
 //! population, latest effective personal ratings, stable creator keys, the
 //! five-rated-issue reliability threshold, coverage semantics). Never computes
@@ -174,13 +176,22 @@ fn scene_issues(
     issues
 }
 
-/// Build the ranked creator pools from the library, mirroring the summary
-/// endpoint's headline-rated average so averages and counts agree. Only
-/// creators meeting the canonical five-rated-issue reliability threshold
-/// (`creators_v2::MIN_RATED_FOR_RELIABLE`) are ranked: a smaller sample is
-/// insufficient (the compare endpoint flags it `insufficient_data` while the
-/// summary contract still reports the raw average/count), so its issues
-/// surface unranked in the mixed fallback instead of a ranked scene.
+/// Credit roles that make a rated issue part of a creator's exhibition: the
+/// canonical headline roles plus cover artists (#6866). Only the headline
+/// roles count toward the creator's average and rating count.
+fn exhibits_issue(role: &str) -> bool {
+    role == "cover" || super::HEADLINE_ROLES.contains(&role)
+}
+
+/// Build the creator pools from the library (#6866). Any creator credited,
+/// as a headline creator or cover artist, on at least one rated issue may
+/// exhibit; the cover backfill then skips creators with no usable art.
+/// Statistics stay canonical: `ratings_count` is the summary endpoint's
+/// headline-rated count, and `average_rating` is its headline average only
+/// once that count meets the five-rated-issue reliability threshold
+/// (`creators_v2::MIN_RATED_FOR_RELIABLE`). A smaller sample, including a
+/// cover-only creator with no headline ratings, shows a null average, so a
+/// thin sample never reads as a reliable score.
 fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
     let mut pools: Vec<CreatorPool> = Vec::new();
     for creator_id in super::all_creator_ids(library) {
@@ -188,10 +199,8 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
             continue;
         };
         let ratings = super::creator_headline_ratings(library, creator_id, &attr.issue_ids);
-        if ratings.len() < super::MIN_RATED_FOR_RELIABLE {
-            continue;
-        }
-        let average = Some(super::round2(super::mean(&ratings)));
+        let average = (ratings.len() >= super::MIN_RATED_FOR_RELIABLE)
+            .then(|| super::round2(super::mean(&ratings)));
         let mut rated_ids: Vec<i64> = attr
             .issue_ids
             .iter()
@@ -200,13 +209,13 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
                 library.ratings.contains_key(id)
                     && library.credits.get(id).into_iter().flatten().any(|credit| {
                         credit.external_id == creator_id
-                            && credit
-                                .roles
-                                .iter()
-                                .any(|role| super::HEADLINE_ROLES.contains(&role.as_str()))
+                            && credit.roles.iter().any(|role| exhibits_issue(role))
                     })
             })
             .collect();
+        if rated_ids.is_empty() {
+            continue;
+        }
         rated_ids.sort_by(|a, b| {
             library
                 .ratings
@@ -224,7 +233,8 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
             rated_issue_ids: rated_ids,
         });
     }
-    // Rank by average rating desc, deterministic ties by creator key.
+    // Rank by average rating desc, deterministic ties by creator key; a null
+    // (small-sample) average ranks after every reliable creator.
     pools.sort_by(|a, b| {
         b.average_rating
             .partial_cmp(&a.average_rating)
