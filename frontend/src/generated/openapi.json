@@ -704,6 +704,38 @@
         ],
         "type": "object"
       },
+      "BulkQueueRestoreRequest": {
+        "description": "Bulk restore request for an explicit set of threads.",
+        "properties": {
+          "thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_ids"
+        ],
+        "type": "object"
+      },
+      "BulkQueueRestoreResponse": {
+        "description": "Bulk restore response.",
+        "properties": {
+          "restored_thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "restored_thread_ids"
+        ],
+        "type": "object"
+      },
       "CBLBreadcrumb": {
         "properties": {
           "name": {
@@ -2858,154 +2890,6 @@
         ],
         "type": "object"
       },
-      "ContinuityRuleRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "checkpoint_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "convergence_targets": {
-            "items": {
-              "$ref": "#/components/schemas/ConvergenceTarget"
-            },
-            "type": "array"
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "satisfaction_type": {
-            "type": "string"
-          },
-          "selected_member_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "target_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_type",
-          "source_id",
-          "target_type",
-          "target_id",
-          "satisfaction_type"
-        ],
-        "type": "object"
-      },
-      "ContinuityRuleResponse": {
-        "properties": {
-          "checkpoint_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "convergence_targets": {
-            "items": {
-              "$ref": "#/components/schemas/ConvergenceTarget"
-            },
-            "type": "array"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "satisfaction_type": {
-            "type": "string"
-          },
-          "selected_member_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "target_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_type": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "user_id",
-          "source_type",
-          "source_id",
-          "target_type",
-          "target_id",
-          "satisfaction_type",
-          "convergence_targets",
-          "selected_member_issue_ids",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "ConvergenceTarget": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "id"
-        ],
-        "type": "object"
-      },
       "CoverOutcome": {
         "description": "Per-row cover outcome returned beside the durable commit receipt.",
         "properties": {
@@ -3050,6 +2934,49 @@
           "unresolved"
         ],
         "type": "string"
+      },
+      "CoverPoolResponse": {
+        "description": "Response for `GET /api/v2/ambientCovers`.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CoverRef"
+            },
+            "type": "array"
+          },
+          "next_page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CoverRef": {
+        "description": "One compact cover reference: a distinct owned issue and its normalized URL.",
+        "properties": {
+          "image_url": {
+            "description": "Stored provider cover URL, normalized by the shared cover projection.",
+            "type": "string"
+          },
+          "issue_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "issue_number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "issue_number",
+          "image_url"
+        ],
+        "type": "object"
       },
       "CreateIssuesRequest": {
         "additionalProperties": false,
@@ -6670,6 +6597,48 @@
         ],
         "type": "object"
       },
+      "ExcludedStatusCheckRequest": {
+        "description": "Scoped excluded-status check for a set of threads.",
+        "properties": {
+          "thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_ids"
+        ],
+        "type": "object"
+      },
+      "ExcludedStatusCheckResponse": {
+        "description": "Scoped excluded-status check response.",
+        "properties": {
+          "active_thread_ids": {
+            "description": "Requested thread IDs currently active in the queue for the reader.\n\nUsed by container bulk actions to exclude completed/inactive series from\nremovable selections without per-thread lookups.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_thread_ids": {
+            "description": "Requested thread IDs currently excluded for the reader.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "excluded_thread_ids",
+          "active_thread_ids"
+        ],
+        "type": "object"
+      },
       "FacetGroup": {
         "description": "A single facet group. Groups are always present, even when empty.",
         "properties": {
@@ -6728,7 +6697,7 @@
             "type": "array"
           },
           "query": {
-            "description": "Echo of the applied suggestion filter, trimmed.",
+            "description": "Echo of the applied suggestion filter, trimmed; `null` without one.",
             "type": [
               "string",
               "null"
@@ -6736,7 +6705,8 @@
           }
         },
         "required": [
-          "groups"
+          "groups",
+          "query"
         ],
         "type": "object"
       },
@@ -8942,6 +8912,7 @@
             "type": "array"
           },
           "next_page_token": {
+            "description": "`null` on the last page.",
             "type": [
               "string",
               "null"
@@ -8954,6 +8925,7 @@
         },
         "required": [
           "items",
+          "next_page_token",
           "scope"
         ],
         "type": "object"
@@ -13685,6 +13657,9 @@
           }
         },
         "required": [
+          "bandwidth",
+          "intent",
+          "source",
           "suggested"
         ],
         "type": "object"
@@ -15318,7 +15293,16 @@
           "resolving_face",
           "direct_face",
           "offset",
-          "snoozed_count"
+          "snoozed_count",
+          "issue_id",
+          "issue_number",
+          "next_issue_id",
+          "next_issue_number",
+          "total_issues",
+          "reading_progress",
+          "explanation",
+          "last_rolled_result",
+          "snoozed_thread_id"
         ],
         "type": "object"
       },
@@ -18714,6 +18698,15 @@
           "die_size",
           "result",
           "offset",
+          "issue_id",
+          "issue_number",
+          "next_issue_id",
+          "next_issue_number",
+          "total_issues",
+          "reading_progress",
+          "explanation",
+          "last_rolled_result",
+          "unsnoozed_thread_id",
           "restored"
         ],
         "type": "object"
@@ -19033,173 +19026,6 @@
         "summary": "OpenAPI documentation for the migrated same-path operation.",
         "tags": [
           "comicvine-resolution"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/continuity-rules/": {
-      "get": {
-        "operationId": "continuity_rules_list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ContinuityRuleResponse"
-                  },
-                  "type": "array"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "post": {
-        "operationId": "continuity_rules_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContinuityRuleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/continuity-rules/{rule_id}": {
-      "delete": {
-        "operationId": "continuity_rules_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {}
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "get": {
-        "operationId": "continuity_rules_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "put": {
-        "operationId": "continuity_rules_update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContinuityRuleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
         ],
         "x-comicpile-native-v2": true
       }
@@ -21483,6 +21309,74 @@
         ],
         "tags": [
           "activity"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/ambientCovers": {
+      "get": {
+        "description": "Bounded, reader-owned cover reference pool: one compact stored cover reference per issue the viewer has read or rated, with distinct IDs and URLs.",
+        "operationId": "cover_pool_documentation",
+        "parameters": [
+          {
+            "description": "Maximum references per page (1-64)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stable shuffle seed. Defaults to 0; must match the cursor when supplied.",
+            "in": "query",
+            "name": "seed",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque continuation cursor from an earlier page",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverPoolResponse"
+                }
+              }
+            },
+            "description": "Bounded page of owner-scoped cover references"
+          },
+          "400": {
+            "description": "Invalid page token"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "ambient"
         ],
         "x-comicpile-native-v2": true
       }
@@ -25145,7 +25039,7 @@
     "/api/v2/issues/{issue_id}/onSaleDate": {
       "patch": {
         "description": "Set, correct or clear (null) the reader-entered on-sale date of one owned canonical Issue. Date-only, independent of ComicVine; changes nothing else on the Issue.",
-        "operationId": "patch_on_sale_date_documentation",
+        "operationId": "patch_on_sale_date",
         "parameters": [
           {
             "description": "Owned canonical Issue identifier",
@@ -25197,7 +25091,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted on-sale date resource.",
+        "summary": "Set, correct or clear the on-sale date of one owned Issue.",
         "tags": [
           "issues"
         ],
@@ -25403,11 +25297,11 @@
     },
     "/api/v2/library/facets": {
       "get": {
-        "description": "Owner-scoped ComicVine metadata facets plus the viewer's editable tags, kept in separate groups.",
-        "operationId": "library_facets_documentation",
+        "description": "Owner-scoped ComicVine metadata facets plus the viewer's editable tags, kept in separate groups. Read-only: browsing never changes Roll eligibility.",
+        "operationId": "facets",
         "parameters": [
           {
-            "description": "Case-insensitive literal suggestion filter over facet and tag names",
+            "description": "Case-insensitive literal suggestion filter over facet/tag names.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -25416,7 +25310,7 @@
             }
           },
           {
-            "description": "Maximum values per group (1-50)",
+            "description": "Maximum values per group, clamped to `1..=50`.",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -25438,9 +25332,23 @@
             "description": "Owner-scoped metadata facet and tag vocabulary"
           },
           "400": {
-            "description": "Invalid facet filter"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid facet filter; a malformed query string is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -25452,6 +25360,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/library/facets` — owner-scoped metadata and tag vocabulary.",
         "tags": [
           "library"
         ],
@@ -25460,11 +25369,11 @@
     },
     "/api/v2/library/issueMatches": {
       "get": {
-        "description": "Bounded, owner-scoped library or Queue search by title, effective tags and ComicVine metadata facets.",
-        "operationId": "library_search_documentation",
+        "description": "Bounded, owner-scoped library or Queue search by title, effective tags and ComicVine metadata facets. Values in one group are OR-ed; different groups are AND-ed.",
+        "operationId": "search",
         "parameters": [
           {
-            "description": "Literal case-insensitive series title or issue number search",
+            "description": "Case-insensitive literal substring over series title and issue number.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -25473,7 +25382,7 @@
             }
           },
           {
-            "description": "library (all owned issues) or queue (active queued series)",
+            "description": "`library` (every owned issue) or `queue` (active, queued series only).",
             "in": "query",
             "name": "scope",
             "required": false,
@@ -25482,7 +25391,7 @@
             }
           },
           {
-            "description": "Comma-separated effective tag ids; values in this group are OR-ed",
+            "description": "Effective tag ids as a comma-separated list; values in this group are OR-ed.",
             "in": "query",
             "name": "tag",
             "required": false,
@@ -25491,7 +25400,7 @@
             }
           },
           {
-            "description": "Comma-separated ComicVine character identity ids",
+            "description": "Comma-separated ComicVine character identity ids.",
             "in": "query",
             "name": "character",
             "required": false,
@@ -25500,7 +25409,7 @@
             }
           },
           {
-            "description": "Comma-separated ComicVine team identity ids",
+            "description": "Comma-separated ComicVine team identity ids.",
             "in": "query",
             "name": "team",
             "required": false,
@@ -25509,7 +25418,7 @@
             }
           },
           {
-            "description": "Comma-separated ComicVine creator identity ids",
+            "description": "Comma-separated ComicVine creator identity ids.",
             "in": "query",
             "name": "creator",
             "required": false,
@@ -25518,7 +25427,7 @@
             }
           },
           {
-            "description": "Comma-separated ComicVine story arc identity ids",
+            "description": "Comma-separated ComicVine story arc identity ids.",
             "in": "query",
             "name": "story_arc",
             "required": false,
@@ -25527,7 +25436,7 @@
             }
           },
           {
-            "description": "Maximum rows per page (1-100)",
+            "description": "Maximum rows per page, clamped to `1..=100`.",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -25537,7 +25446,7 @@
             }
           },
           {
-            "description": "Opaque continuation token",
+            "description": "Opaque keyset continuation token.",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -25558,9 +25467,23 @@
             "description": "Bounded owner-scoped library page"
           },
           "400": {
-            "description": "Invalid filter or page token"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid filter or page token; a malformed query string is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -25572,6 +25495,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/library/issueMatches` — bounded, owner-scoped library/Queue search.",
         "tags": [
           "library"
         ],
@@ -25580,7 +25504,7 @@
     },
     "/api/v2/queue-entries/{thread_id}": {
       "get": {
-        "operationId": "get_queue_entry_documentation",
+        "operationId": "get_queue_entry",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -25604,11 +25528,38 @@
             },
             "description": "Queue entry"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Queue entry not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -25616,14 +25567,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Read one owned queue entry.",
         "tags": [
           "queue-entries"
         ],
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "operationId": "update_queue_entry_documentation",
+        "operationId": "update_queue_entry",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -25658,13 +25609,50 @@
             "description": "Updated queue entry"
           },
           "400": {
-            "description": "Invalid target position"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid target position; a malformed path id or JSON body is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Queue entry not found"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -25672,16 +25660,86 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Move one owned queue entry to the requested reader-visible ordinal.",
         "tags": [
           "queue-entries"
         ],
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/queue-exclusion-groups/{group_id}/restore": {
+      "post": {
+        "description": "Member selection and restore run in one locked transaction with the group\nconstraint enforced on selection/write to avoid restoring threads re-excluded\ninto a different group between selection and restore.",
+        "operationId": "restore_group",
+        "parameters": [
+          {
+            "description": "Owned queue exclusion group identifier",
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkQueueRestoreResponse"
+                }
+              }
+            },
+            "description": "Thread ids restored from the exclusion group"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Non-positive group id; a malformed path id is plain text"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "`POST /api/v2/queue-exclusion-groups/{group_id}/restore` — restore a whole group.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/queue-exclusions": {
       "post": {
-        "description": "`source` is optional in the published request schema: omitting it selects\nthe strict single-thread removal contract rather than a container bulk\nexclusion (#5704).",
+        "description": "With a `source`, this is a container bulk action: missing, foreign,\nalready-excluded and non-active ids remain tolerated stale selections and a\nprovenance group is created when anything was excluded. With `source`\nomitted, this is a direct per-thread removal: every id must be owned and\nvalid before the write, and no provenance group is invented.",
         "operationId": "bulk_exclude",
         "requestBody": {
           "content": {
@@ -25705,13 +25763,50 @@
             "description": "Excluded thread ids and optional provenance group"
           },
           "400": {
-            "description": "Invalid input or non-active requested thread"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid input or non-active requested thread; malformed JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Requested thread not found for this reader"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -25719,7 +25814,154 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical queue-exclusion Create path.",
+        "summary": "Exclude active threads from the queue in one set-based write.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/queue-exclusions/restore": {
+      "post": {
+        "operationId": "bulk_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkQueueRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkQueueRestoreResponse"
+                }
+              }
+            },
+            "description": "Restored thread ids"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Empty or oversized id list; malformed JSON is plain text"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "`POST /api/v2/queue-exclusions/restore` — restore an explicit set of threads.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/queue-exclusions/status:check": {
+      "post": {
+        "description": "Returns which of the requested thread IDs are currently excluded for the\nreader. Read-only and owner-scoped; used by container bulk actions instead of\nscanning the excluded library.",
+        "operationId": "check_excluded_status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExcludedStatusCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcludedStatusCheckResponse"
+                }
+              }
+            },
+            "description": "Excluded and active ids among the requested owned threads"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Empty, oversized or non-positive id list; malformed JSON is plain text"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "`POST /api/v2/queue-exclusions/status:check` — scoped excluded-status lookup.",
         "tags": [
           "queue-exclusions"
         ],
@@ -25838,7 +26080,7 @@
     },
     "/api/v2/queue-orders": {
       "post": {
-        "operationId": "create_queue_order_documentation",
+        "operationId": "create_queue_order",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25871,10 +26113,40 @@
             "description": "Queue-order revision created"
           },
           "400": {
-            "description": "Invalid idempotency key"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid idempotency key; malformed JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -25882,7 +26154,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Create one durable queue-order revision by shuffling the reader's queue.",
         "tags": [
           "queue-orders"
         ],
@@ -25962,7 +26234,7 @@
     },
     "/api/v2/reading-boundaries": {
       "post": {
-        "operationId": "reading_boundary_batch_documentation",
+        "operationId": "reading_boundary_batch",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25984,16 +26256,50 @@
             },
             "description": "Explanation projection for the requested owned threads"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "A requested thread is not owned by the reader"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Batch must contain between 1 and 200 thread ids"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Batch must contain between 1 and 200 thread ids, or the JSON body does not match the request schema (plain text)"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -26002,7 +26308,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 reading-boundaries batch.",
         "tags": [
           "reading-boundaries"
         ],
@@ -26455,7 +26760,8 @@
     },
     "/api/v2/reading-lists/{list_id}/cblCandidates": {
       "get": {
-        "operationId": "get_reading_list_cbl_candidates_documentation",
+        "description": "AIP-132 bounded, paginated collection; reuses the v1 comparison logic from\n`issue_identity`.",
+        "operationId": "get_reading_list_cbl_candidates",
         "parameters": [
           {
             "description": "Owned Reading List identifier",
@@ -26515,7 +26821,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Reading List CBL source candidates.",
+        "summary": "List ranked CBL source candidates for an owned Reading List.",
         "tags": [
           "reading-lists"
         ],
@@ -27071,7 +27377,7 @@
     },
     "/api/v2/reading-mode": {
       "get": {
-        "operationId": "get_reading_mode_documentation",
+        "operationId": "get_reading_mode",
         "responses": {
           "200": {
             "content": {
@@ -27084,6 +27390,13 @@
             "description": "Current reading-mode state"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -27095,13 +27408,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Return the active session's current reading mode (read + get-or-create).",
         "tags": [
           "reading-mode"
         ],
         "x-comicpile-native-v2": true
       },
       "put": {
-        "operationId": "set_reading_mode_documentation",
+        "operationId": "set_reading_mode",
         "requestBody": {
           "content": {
             "application/json": {
@@ -27123,11 +27437,31 @@
             },
             "description": "Newly stored reading-mode state"
           },
+          "400": {
+            "description": "Request body is not valid JSON (plain-text Axum rejection)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Request is missing an application/json content type (plain-text Axum rejection)"
+          },
           "422": {
-            "description": "Invalid source, quiz resolution, or mode values"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid source, quiz resolution, or mode values; a body without `source` is a plain-text Axum rejection"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -27138,6 +27472,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Set the active session reading mode (quiz answers or manual pair).",
         "tags": [
           "reading-mode"
         ],
@@ -27146,7 +27481,7 @@
     },
     "/api/v2/reading-mode/suggestion-dismissals": {
       "post": {
-        "operationId": "dismiss_reading_mode_suggestion_documentation",
+        "operationId": "dismiss_reading_mode_suggestion",
         "responses": {
           "200": {
             "content": {
@@ -27159,6 +27494,13 @@
             "description": "Unchanged reading-mode state with suggestion cleared"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -27170,6 +27512,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Dismiss the suggestion without changing the current mode.",
         "tags": [
           "reading-mode"
         ],
@@ -27178,7 +27521,7 @@
     },
     "/api/v2/reading-mode/suggestions": {
       "post": {
-        "operationId": "suggest_reading_mode_documentation",
+        "operationId": "suggest_reading_mode",
         "responses": {
           "200": {
             "content": {
@@ -27191,6 +27534,13 @@
             "description": "Reading-mode state with suggestion enabled"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
@@ -27202,6 +27552,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Mark the active session as a candidate for the reading-mode quiz.",
         "tags": [
           "reading-mode"
         ],
@@ -28094,7 +28445,7 @@
     },
     "/api/v2/roll/dice-command": {
       "post": {
-        "operationId": "manual_die_documentation",
+        "operationId": "manual_die",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28116,13 +28467,40 @@
             },
             "description": "Manual die command receipt"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Invalid die or idempotency key"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid die or idempotency key, or the JSON body does not match the request schema (plain text)"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28131,7 +28509,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 manual-die command.",
         "tags": [
           "roll"
         ],
@@ -28141,7 +28518,7 @@
     "/api/v2/roll/die-state": {
       "get": {
         "description": "The published response is the actual handler DTO, so the current logical die, approved d2-d20 ladder, default die and last roll stay in the live contract.",
-        "operationId": "die_state_documentation",
+        "operationId": "die_state",
         "responses": {
           "200": {
             "content": {
@@ -28154,12 +28531,33 @@
             "description": "Current logical die, approved ladder and last roll"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid native Roll projection"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28168,7 +28566,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll die-state read.",
+        "summary": "Read the reader's current logical die, the ladder and the last roll.",
         "tags": [
           "roll"
         ],
@@ -28178,10 +28576,10 @@
     "/api/v2/roll/eligible-issue-ids": {
       "get": {
         "description": "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does.",
-        "operationId": "eligible_issue_ids_documentation",
+        "operationId": "eligible_issue_ids",
         "parameters": [
           {
-            "description": "Comma-separated browser-owned temporary snoozed thread identifiers",
+            "description": "Browser-owned temporary snoozed thread identifiers, comma separated.",
             "in": "query",
             "name": "snoozed",
             "required": false,
@@ -28201,16 +28599,47 @@
             },
             "description": "Ordered eligible issue identifiers for the current die"
           },
+          "400": {
+            "description": "Query string cannot be parsed (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid temporary snooze identifiers"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid native Roll projection"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28219,7 +28648,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 eligible-identifier read.",
+        "summary": "Read the ordered eligible issue identifiers for the current die.",
         "tags": [
           "roll"
         ],
@@ -28228,7 +28657,7 @@
     },
     "/api/v2/roll/offer": {
       "post": {
-        "operationId": "offer_documentation",
+        "operationId": "offer",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28251,21 +28680,66 @@
             "description": "Recorded Roll offer for the active session"
           },
           "400": {
-            "description": "No eligible thread remains for this roll"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No eligible thread remains for this roll; a body that is not valid JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Reading session changed during the offer"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Invalid idempotency key or too many temporary snoozes"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid idempotency key or too many temporary snoozes, or the JSON body does not match the request schema (plain text)"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Roll offer projection unavailable"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28274,7 +28748,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll offer command.",
         "tags": [
           "roll"
         ],
@@ -28283,7 +28756,7 @@
     },
     "/api/v2/roll/reset": {
       "post": {
-        "operationId": "reset_documentation",
+        "operationId": "reset",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28305,16 +28778,50 @@
             },
             "description": "Reset die command receipt"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Reading session changed during the reset"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Invalid idempotency key"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid idempotency key, or the JSON body does not match the request schema (plain text)"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28323,7 +28830,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll reset command.",
         "tags": [
           "roll"
         ],
@@ -28332,7 +28838,7 @@
     },
     "/api/v2/roll/switch-prerequisite": {
       "post": {
-        "operationId": "switch_prerequisite_documentation",
+        "operationId": "switch_prerequisite",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28354,17 +28860,71 @@
             },
             "description": "Durable active target after accepting the prerequisite"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Selected issue was not found for this reader"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "No pending roll, or the guidance is stale"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Unsupported continuity-node type"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unsupported continuity-node type, or the JSON body does not match the request schema (plain text)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid reading constraints"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -28372,7 +28932,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 prerequisite switch.",
+        "summary": "Accept one current blocked-roll prerequisite and move the session pointer.",
         "tags": [
           "roll"
         ],
@@ -28382,7 +28942,7 @@
     "/api/v2/roll/tagFilters": {
       "get": {
         "description": "The reader's persistent Roll include/exclude tag constraint. An absent setting is neutral.",
-        "operationId": "get_tag_filters_documentation",
+        "operationId": "get_tag_filters",
         "responses": {
           "200": {
             "content": {
@@ -28395,12 +28955,33 @@
             "description": "Current persistent Roll tag constraint"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid native Roll projection"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28409,7 +28990,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll tag-filter read.",
+        "summary": "GET /api/v2/roll/tagFilters",
         "tags": [
           "roll"
         ],
@@ -28417,7 +28998,7 @@
       },
       "put": {
         "description": "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
-        "operationId": "put_tag_filters_documentation",
+        "operationId": "put_tag_filters",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28439,16 +29020,50 @@
             },
             "description": "Saved persistent Roll tag constraint"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Invalid bound, mode, duplicate or unavailable tag"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid bound, mode, duplicate or unavailable tag, or the JSON body does not match the request schema (plain text)"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid native Roll projection"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28457,7 +29072,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll tag-filter write.",
+        "summary": "PUT /api/v2/roll/tagFilters",
         "tags": [
           "roll"
         ],
@@ -28466,7 +29081,7 @@
     },
     "/api/v2/roll/unsnooze": {
       "post": {
-        "operationId": "unsnooze_documentation",
+        "operationId": "unsnooze",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28488,19 +29103,63 @@
             },
             "description": "Restored the previously snoozed roll"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Reading session changed"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "The JSON body does not match the request schema (plain text)"
+          },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Unsnooze projection unavailable"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28509,7 +29168,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll unsnooze command.",
+        "summary": "Remove a temporary snooze. When it is the latest snooze and no later die\naction exists, also restore it as the pending roll and revert the die.",
         "tags": [
           "roll"
         ],
@@ -28518,7 +29177,8 @@
     },
     "/api/v2/series-mapping-commits": {
       "post": {
-        "operationId": "commit_documentation",
+        "description": "A repeated idempotency key replays the stored result.",
+        "operationId": "commit_series_mapping",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28555,7 +29215,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "OpenAPI path documentation for the series-mapping commit endpoint.",
+        "summary": "Commit an approved series-mapping preview.",
         "tags": [
           "catalog"
         ],
@@ -29748,7 +30408,7 @@
     "/api/v2/threads/{thread_id}/issue-order": {
       "put": {
         "description": "Replace the complete issue order atomically. The projected Reading List graph is validated before commit, so a manual reorder cannot introduce a strict-list/series-order cycle.",
-        "operationId": "issue_order_documentation",
+        "operationId": "issue_order",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -29796,7 +30456,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-order resource.",
+        "summary": "Replace the full issue order of an owned thread.",
         "tags": [
           "issues"
         ],
@@ -29935,7 +30595,7 @@
       },
       "post": {
         "description": "Create issue labels atomically. Natural numeric placement never re-sorts previously persisted issues; a non-monotonic series appends without changing existing relative order. The complete reading graph is validated before commit.",
-        "operationId": "create_issues_documentation",
+        "operationId": "create_issues",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -29993,7 +30653,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-create resource.",
+        "summary": "Add new issues to an owned thread in one atomic edit.",
         "tags": [
           "issues"
         ],
@@ -30003,7 +30663,7 @@
     "/api/v2/threads/{thread_id}/issues/preview": {
       "post": {
         "description": "Preview an issue-create edit before commit. Returns the safe default outcome and, when relevant, a numeric-resort outcome with exact before/after order and graph validation.",
-        "operationId": "preview_issue_create_documentation",
+        "operationId": "preview_issue_create",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30055,7 +30715,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-create preview resource.",
+        "summary": "Preview an issue-create edit before it is committed.",
         "tags": [
           "issues"
         ],
@@ -30065,7 +30725,7 @@
     "/api/v2/threads/{thread_id}/issues/structure-preview": {
       "post": {
         "description": "Preview a delete or reorder edit before commit. Returns exact before/after issues, list memberships, read/rating/identity state, affected Queue/Roll frontier, duplicate risk and projected graph conflicts.",
-        "operationId": "preview_issue_structure_documentation",
+        "operationId": "preview_issue_structure",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30117,7 +30777,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the delete/reorder structure preview.",
+        "summary": "Preview a delete or reorder edit before it is committed.",
         "tags": [
           "issues"
         ],
@@ -30488,7 +31148,8 @@
     },
     "/api/v2/users/me/preferences": {
       "get": {
-        "operationId": "get_user_preferences_documentation",
+        "description": "Night Shift is fixed. This returns only the authenticated user id and does\nnot consult the retired `user_preferences.theme` column.",
+        "operationId": "get_user_preferences",
         "responses": {
           "200": {
             "content": {
@@ -30501,10 +31162,17 @@
             "description": "The authenticated user's preferences"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
-            "description": "Database temporarily unavailable"
+            "description": "Database temporarily unavailable while authenticating"
           }
         },
         "security": [
@@ -30512,14 +31180,15 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for reading user preferences.",
+        "summary": "Read the authenticated user's preferences.",
         "tags": [
           "users"
         ],
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "operationId": "patch_user_preferences_documentation",
+        "description": "The request has no writable appearance fields. Legacy unknown fields are\nignored by Serde, and no preference row is read, seeded, or updated.",
+        "operationId": "patch_user_preferences",
         "requestBody": {
           "content": {
             "application/json": {
@@ -30541,14 +31210,27 @@
             },
             "description": "The authenticated user's preferences"
           },
+          "400": {
+            "description": "Request body is not valid JSON (plain-text Axum rejection)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Request is missing an application/json content type (plain-text Axum rejection)"
+          },
           "422": {
-            "description": "Invalid request body"
+            "description": "Request body does not decode as a preferences patch (plain-text Axum rejection)"
           },
           "503": {
-            "description": "Database temporarily unavailable"
+            "description": "Database temporarily unavailable while authenticating"
           }
         },
         "security": [
@@ -30556,7 +31238,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for updating user preferences.",
+        "summary": "Update the authenticated user's preferences.",
         "tags": [
           "users"
         ],
