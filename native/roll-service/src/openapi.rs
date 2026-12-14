@@ -42,7 +42,6 @@ use utoipa::OpenApi;
         crate::thread_ordering::thread_reading_orders_v2_documentation,
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
-        crate::reader_stats::reader_stats_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
@@ -290,6 +289,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::reader_stats::contract_routes().into_openapi())
         .merge_from(crate::dice_api::contract_routes().into_openapi())
         .merge_from(crate::roll_offer::contract_routes().into_openapi())
         .merge_from(crate::roll_reset::contract_routes().into_openapi())

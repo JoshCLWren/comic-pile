@@ -8,7 +8,11 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // Each operation is registered from its documented handler (#6758).
-    router.merge(roll_switch_prerequisite::contract_routes().split_for_parts().0)
+    router.merge(
+        roll_switch_prerequisite::contract_routes()
+            .split_for_parts()
+            .0,
+    )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
