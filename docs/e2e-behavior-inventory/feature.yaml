@@ -112,7 +112,7 @@ behaviors:
   # Movable feedback inspection panel (#6874).
   - id: FEEDBACK-001
     area: feature
-    behavior: "The feedback panel keeps the page it describes identifiable behind a lightly translucent backdrop, moves by pointer and keyboard within the viewport without losing the draft, report type or diagnostics, keeps Escape and receipt/error behavior, and stays compact and scrollable without horizontal overflow on phones"
+    behavior: "The feedback panel keeps the page it describes identifiable behind a lightly translucent backdrop that does not dismiss on click, moves by pointer and keyboard within the viewport without losing the draft, report type or diagnostics, stays clamped when its content grows at the top edge, keeps Escape and receipt/error behavior, and stays compact and scrollable without horizontal overflow on phones"
     priority: P1
     status: covered
     specs: ["issue-6874-feedback-panel.spec.ts"]
