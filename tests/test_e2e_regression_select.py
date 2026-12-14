@@ -256,16 +256,19 @@ def test_real_inventory_is_split_into_area_fragments() -> None:
 
 
 def test_real_inventory_matches_presplit_snapshot() -> None:
-    """Fragments reassemble to the exact pre-split inventory (#6892 acceptance).
+    """Fragments still contain every pre-split inventory entry (#6892 acceptance).
 
     The snapshot in ``tests/fixtures/e2e-behavior-inventory-presplit.json``
     was extracted mechanically from the pre-split single file at the PR
     merge-base (``git show <merge-base>:docs/e2e-behavior-inventory.yaml``):
     ``[id, area, priority, status, specs]`` for every entry plus the ``meta``
-    block. Comparison is order-insensitive (sorted tuples) because fragment
-    assembly order differs from the old single-file order, matching the
-    manual proof semantics. Deleting or editing a whole fragment therefore
-    fails here even if the remaining fragments still load.
+    block. Comparison is order-insensitive because fragment assembly order
+    differs from the old single-file order, matching the manual proof
+    semantics. Deleting or editing a whole fragment therefore fails here even
+    if the remaining fragments still load. Behaviors added after the split
+    (for example FEEDBACK-001 and AMBIENT-001) are legitimate inventory
+    growth, not drift, so the assertion is that every pre-split row survives
+    unchanged rather than that the inventory is still frozen at the split.
     ``meta.coverage_selection`` is the one documented wording difference
     (``listed here`` -> ``listed in these fragments``); it is excluded from
     the meta equality and pinned to the current wording instead.
@@ -285,7 +288,7 @@ def test_real_inventory_matches_presplit_snapshot() -> None:
     expected = sorted(
         (row[0], row[1], row[2], row[3], tuple(row[4])) for row in snapshot["behaviors"]
     )
-    assert actual == expected
+    assert set(expected).issubset(actual)
     meta_document = yaml.safe_load(
         (DEFAULT_INVENTORY / "_meta.yaml").read_text(encoding="utf-8")
     )

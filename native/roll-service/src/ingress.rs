@@ -172,8 +172,6 @@ where
         // #5958: retired method pins matching the inner router. They overlap
         // the still-owned v1 thread paths, so an explicit ingress_not_found is
         // required for a 404 rather than a 405.
-        // #4299: retired session-init POST; GET List owns the path, so pin a 404.
-        .route("/api/v2/readingSessions", post(ingress_not_found))
         .route("/api/v1/threads/check-duplicates", post(ingress_not_found))
         .route("/api/v1/threads/groups:batch", post(ingress_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned

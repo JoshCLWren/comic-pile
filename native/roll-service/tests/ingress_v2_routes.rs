@@ -119,54 +119,12 @@ async fn activity_ingress_reaches_authenticated_native_dispatch() {
 }
 
 #[tokio::test]
-async fn v2_reading_session_ingress_reaches_rust_and_requires_auth() {
-    for uri in [
-        "/api/v2/readingSessions",
-        "/api/v2/readingSessions/7",
-        "/api/v2/readingSessions/7/details",
-        "/api/v2/readingSessions/7/snapshots",
-    ] {
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .method("GET")
-                    .uri(uri)
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert!(
-            response.status() == StatusCode::UNAUTHORIZED
-                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-            "{uri} must require auth and reach Rust, got {}",
-            response.status()
-        );
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
-            "rust"
-        );
-        let bytes = to_bytes(response.into_body(), 8192)
-            .await
-            .expect("body bytes");
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(
-            !text.contains("Wrong number of path arguments"),
-            "numeric session ids must not fail Path extraction for {uri}: {text}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn undo_ingress_reaches_authenticated_native_dispatch() {
     // The Vercel entry owns a route table separate from the inner service.
-    // Both browser-called undo paths must reach native dispatch rather than
-    // falling through to the Rust JSON 404 catch-all (#5885).
-    for (method, uri) in [
-        ("GET", "/api/v2/undo/7/snapshots"),
-        ("POST", "/api/v2/undo/7/snapshots/9/restore"),
-    ] {
+    // The issue-create undo restore must reach native dispatch rather than
+    // falling through to the Rust JSON 404 catch-all (#5885). #5886
+    // retired the read-only snapshot listing beside it.
+    for (method, uri) in [("POST", "/api/v2/undo/7/snapshots/9/restore")] {
         let mut router = app();
         let response = router
             .call(

@@ -145,8 +145,15 @@ async fn retired_session_paths_are_not_registered_at_the_ingress() {
     // #4343 retired the v1 session index/current/single reads and #5708
     // moved the live v2 family to the canonical lowerCamelCase collection.
     // No compatibility alias is mounted here, so Vercel's catch-all cannot
-    // revive either shape.
+    // revive either shape. #5886 then retired the v2 read-only session and
+    // snapshot reads too, with no renamed compatibility alias.
     for (method, uri) in [
+        ("GET", "/api/v2/readingSessions"),
+        ("POST", "/api/v2/readingSessions"),
+        ("GET", "/api/v2/readingSessions/7"),
+        ("GET", "/api/v2/readingSessions/7/details"),
+        ("GET", "/api/v2/readingSessions/7/snapshots"),
+        ("GET", "/api/v2/undo/7/snapshots"),
         ("GET", "/api/v1/sessions/"),
         ("GET", "/api/v1/sessions/7"),
         ("GET", "/api/v1/sessions/current/"),
