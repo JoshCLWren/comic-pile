@@ -2052,6 +2052,7 @@ mod tests {
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, false).await;
+        let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2107,19 +2108,15 @@ mod tests {
             .get(0);
         assert_eq!(entries[2].get::<_, i32>(0), third_issue_id);
 
-        let nodes_json: Value = connection
-            .query_one(
-                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
-                &[&LIST_SYNC_PLAN_ID],
-            )
-            .await
-            .expect("legacy plan JSON")
-            .get(0);
-        assert_eq!(nodes_json[0]["id"], "legacy-sentinel");
-        assert_eq!(nodes_json.as_array().expect("plan nodes").len(), 1);
+        assert_eq!(
+            legacy_plan_snapshot(&connection).await,
+            legacy_before,
+            "release sync must not create, update or reassign legacy Plan storage"
+        );
         let preserved_read: bool = connection
             .query_one(
                 "SELECT status = 'read' AND read_at = '2024-01-01T00:00:00Z' \
+                        AND rating = 4.5 \
                  FROM issues WHERE id = $1",
                 &[&LIST_SYNC_FIRST_ISSUE_ID],
             )
@@ -2128,8 +2125,37 @@ mod tests {
             .get(0);
         assert!(
             preserved_read,
-            "sync must not change existing read progress"
+            "sync must not change existing read progress or rating"
         );
+        let issue_order: Vec<String> = connection
+            .query(
+                "SELECT issue_number FROM issues WHERE thread_id = $1 ORDER BY position, id",
+                &[&LIST_SYNC_THREAD_ID],
+            )
+            .await
+            .expect("thread issue order")
+            .into_iter()
+            .map(|row| row.get(0))
+            .collect();
+        assert_eq!(
+            issue_order,
+            vec!["1", "2", "3"],
+            "released issues must stay in natural issue order"
+        );
+        let source_row = connection
+            .query_one(
+                "SELECT custom_cbl_list_id, last_synced_at IS NOT NULL \
+                 FROM reading_plan_release_sources WHERE id = $1",
+                &[&LIST_SYNC_SOURCE_ID],
+            )
+            .await
+            .expect("release source provenance");
+        assert_eq!(
+            source_row.get::<_, i32>(0),
+            LIST_SYNC_LIST_ID,
+            "the subscription keeps its canonical list provenance"
+        );
+        assert!(source_row.get::<_, bool>(1));
         drop(connection);
 
         let mut retry_rosters = list_sync_rosters();
@@ -2186,14 +2212,7 @@ mod tests {
             )
             .await
             .expect("detach legacy source");
-        let before: Value = connection
-            .query_one(
-                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
-                &[&LIST_SYNC_PLAN_ID],
-            )
-            .await
-            .expect("legacy plan JSON")
-            .get(0);
+        let before = legacy_plan_snapshot(&connection).await;
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2211,15 +2230,11 @@ mod tests {
         let connection = crate::db::checkout(&state)
             .await
             .expect("verify connection");
-        let after: Value = connection
-            .query_one(
-                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
-                &[&LIST_SYNC_PLAN_ID],
-            )
-            .await
-            .expect("legacy plan JSON")
-            .get(0);
-        assert_eq!(before, after);
+        assert_eq!(
+            legacy_plan_snapshot(&connection).await,
+            before,
+            "an ignored source must not touch legacy Plan storage"
+        );
         let issue_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM issues WHERE thread_id = $1",
@@ -2354,6 +2369,7 @@ mod tests {
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, true).await;
+        let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2382,16 +2398,11 @@ mod tests {
         assert_eq!(entries.len(), 1, "the cyclic append must roll back");
         assert_eq!(entries[0].get::<_, i32>(0), LIST_SYNC_FIRST_ISSUE_ID);
         assert_eq!(entries[0].get::<_, i32>(1), 7);
-        let nodes_json: Value = connection
-            .query_one(
-                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
-                &[&LIST_SYNC_PLAN_ID],
-            )
-            .await
-            .expect("legacy plan JSON")
-            .get(0);
-        assert_eq!(nodes_json[0]["id"], "legacy-sentinel");
-        assert_eq!(nodes_json.as_array().expect("plan nodes").len(), 1);
+        assert_eq!(
+            legacy_plan_snapshot(&connection).await,
+            legacy_before,
+            "a rolled-back sync must not touch legacy Plan storage"
+        );
         let unsynced: bool = connection
             .query_one(
                 "SELECT last_synced_at IS NULL FROM reading_plan_release_sources WHERE id = $1",
