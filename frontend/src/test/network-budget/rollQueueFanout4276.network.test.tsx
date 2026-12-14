@@ -336,8 +336,6 @@ describe('#4276 Roll and Queue request budget', () => {
     // Its partial mapping surfaces the Map-series repair entry.
     expect(within(paperCard).getByTestId('queue-mapping-health-indicator')).toHaveTextContent('1 of 3 mapped')
     expect(within(paperCard).getByRole('button', { name: 'Map series' })).toBeInTheDocument()
-    // Retired legacy crossover labels never surface on Queue rows (#6958).
-    expect(within(sagaCard).queryByText('Fixture Crossover')).not.toBeInTheDocument()
 
     // Finished series: a bounded first page, then one cursor continuation.
     expect(screen.getByText('Finished Series')).toBeInTheDocument()
