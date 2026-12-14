@@ -14,7 +14,7 @@ All paths are relative to `frontend/src/`.
 | Shared issue-card mapping action (Map / Change) | `components/ComicIssueMappingAction.tsx`, mounted by `components/ComicIssueCard.tsx` |
 | Compare issue numbers (existing aliases are read-only; no manual alias editor, #6738) | `components/ComicIssueMappingAction.tsx`, `components/IssueCorrectionDialog.tsx` |
 | Sibling series mapping offer | `components/SiblingSeriesMappingOffer.tsx` (via `components/ComicVineSearchDialog.tsx`), `components/QueueMapSeriesDialog.tsx`, `components/QueueBulkMapSeriesDialog.tsx` |
-| Duplicate reconciliation with preview and undo | `pages/DuplicateReconciliationPage.tsx` (route `/duplicate-reconciliation`), `pages/QueuePage/PotentialDuplicateAdvisory.tsx` |
+| Possible existing series advisory on create/edit | `pages/QueuePage/PotentialDuplicateAdvisory.tsx` |
 | Series-edit order-effect preview with undo | `pages/QueuePage/IssueStructurePreviewModal.tsx`, `pages/QueuePage/useIssueStructurePreview.ts` |
 | Reviewable, reversible bulk read and complete | `pages/QueuePage/QueueBulkReadOperations.tsx`, `hooks/useBulkReadOperations.ts` |
 | Dependency-cycle isolation with in-app repair | `components/ReadingGraphProblemCard.tsx` (preview first, then confirm) |
@@ -25,7 +25,7 @@ All paths are relative to `frontend/src/`.
 | Completed/removed series with Review reads and Restore unread | `pages/QueuePage/QueueList.tsx` |
 
 `readingRecoveryLinks` is the single classifier from a blocker reason to a recovery kind
-(`review-reading-order`, `map-exact-issue`, `fix-number-alias`, `resolve-duplicate`,
+(`review-reading-order`, `map-exact-issue`, `fix-number-alias`,
 `undo-bulk-action`, `edit-blocked-prerequisite`). Unknown reasons produce no link.
 
 ## Surface matrix
@@ -37,7 +37,7 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 | --- | --- | --- | --- | --- | --- | --- |
 | Mapping action | - | - | M (series dialogs) | M (`ComicPillar`) | M (via cards) | M (shared) |
 | Number alias / exact match | - | - | - | M (`ReadingContextPillar`) | M (via cards) | M (shared) |
-| Duplicate resolution | Link | - | M (advisory) | - | - | - |
+| Duplicate resolution | - | - | M (advisory) | - | - | - |
 | Order-effect preview + undo | - | - | M | - | - | - |
 | Bulk read review / undo | Link | - | M | - | - | - |
 | Cycle repair card | M | - | M | M | M | - |
@@ -72,7 +72,7 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 - Copy:
   - Blocked row: boundary summary with "Edit …" editor links; fallback "Read Series A #N first." or "Waiting for reading requirements", then "Show all reading requirements" and "Manage prerequisites".
   - Boundary load failure (`QueueBoundaryNotice.tsx`): "Reading boundaries could not be loaded. Rows fall back to their recorded prerequisites." with "Retry reading boundaries".
-- Gap B: blocked rows link only to the prerequisite editor. They do not offer the named recovery links (map exact issue, compare issue numbers, resolve duplicate, undo last bulk action) that the Reading List reader shows for the same blocker. Closed by #6158.
+- Gap B: blocked rows link only to the prerequisite editor. They do not offer the named recovery links (map exact issue, compare issue numbers, undo last bulk action) that the Reading List reader shows for the same blocker. Closed by #6158.
 
 ### Roll
 
@@ -113,7 +113,7 @@ sibling child targets them.
 | Gap | Surface | Blocker not explained | Closed by |
 | --- | --- | --- | --- |
 | A | Reading List editor | Authored order disagrees with numbering | #6157 |
-| B | Queue, Thread detail | Mapping, alias, duplicate, bulk-undo blockers show no named recovery link | #6158 |
+| B | Queue, Thread detail | Mapping, alias and bulk-undo blockers show no named recovery link | #6158 |
 | C | Roll (`all_blocked`) | First readable comic and its blocker are not named | #6156 |
 | D | All surfaces | Consistency after cancel, failure, retry, reload, other tab (unverified) | #6159 |
 | E | Browser journeys | Remaining recovery flows lack end-to-end coverage | #6160 |
