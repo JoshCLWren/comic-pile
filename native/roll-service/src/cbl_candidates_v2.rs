@@ -112,9 +112,43 @@ pub async fn get_reading_list_cbl_candidates(
         .await
         .map_err(db::query_error)?;
 
+    // The canonical definition sequence, when this list is an adoption of a
+    // shared CBL definition. Its entries carry canonical ComicVine identities
+    // even when the local participation has no confirmed mapping yet.
+    let definition_id: Option<i32> = conn
+        .query_opt(
+            "SELECT definition_id FROM global_cbl_definition_adoptions \
+             WHERE custom_cbl_list_id = $1 AND user_id = $2 ORDER BY id LIMIT 1",
+            &[&list_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?
+        .map(|row| row.get(0));
+    let definition_entries = if let Some(definition_id) = definition_id {
+        conn.query(
+            "SELECT e.issue_id, ei.external_id \
+             FROM global_cbl_definition_entries e \
+             LEFT JOIN external_identities ei ON ei.id = e.external_issue_identity_id \
+                AND ei.provider = 'comicvine' AND ei.entity_type = 'issue' \
+             WHERE e.definition_id = $1 ORDER BY e.position ASC, e.id ASC",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?
+    } else {
+        Vec::new()
+    };
+
     let mut issue_ids: Vec<i32> = Vec::new();
-    for row in &entry_rows {
-        issue_ids.push(row.get(1));
+    let mut seen_issue_ids: std::collections::HashSet<i32> = std::collections::HashSet::new();
+    for issue_id in entry_rows
+        .iter()
+        .map(|row| row.get(1))
+        .chain(definition_entries.iter().filter_map(|row| row.get(0)))
+    {
+        if seen_issue_ids.insert(issue_id) {
+            issue_ids.push(issue_id);
+        }
     }
 
     // Load confirmed ComicVine identities for the list's issues (owned by the user).

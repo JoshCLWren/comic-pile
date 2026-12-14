@@ -841,21 +841,24 @@ pub(crate) async fn compute_source_comparison(
         })?;
 
     let list_ids: Vec<i32> = coverage_rows.iter().map(|r| r.get(0)).collect();
-    let mut rows_by_list: HashMap<i32, Vec<(i32, String)>> = HashMap::new();
+    // One bounded set-based read of every source occurrence, in order. A null
+    // identity stays in the sequence as an unresolved occurrence instead of
+    // disappearing, so an incomplete source can never look exact.
+    let mut rows_by_list: HashMap<i32, Vec<Option<String>>> = HashMap::new();
     if !list_ids.is_empty() {
-        let matched_rows = pool
+        let source_rows = pool
             .run_query(
                 r#"
             SELECT cse.list_id, cse.position, ei.external_id
             FROM cbl_source_entries cse
-            JOIN external_identities ei ON ei.id = cse.external_issue_identity_id
-            WHERE ei.provider = 'comicvine'
-              AND ei.entity_type = 'issue'
-              AND cse.list_id = ANY($1::int[])
-              AND ei.external_id = ANY($2::text[])
+            LEFT JOIN external_identities ei
+                   ON ei.id = cse.external_issue_identity_id
+                  AND ei.provider = 'comicvine'
+                  AND ei.entity_type = 'issue'
+            WHERE cse.list_id = ANY($1::int[])
             ORDER BY cse.list_id ASC, cse.position ASC, cse.id ASC
             "#,
-                &[&list_ids, &input_ids_vec],
+                &[&list_ids],
             )
             .await
             .map_err(|error| {
@@ -865,13 +868,14 @@ pub(crate) async fn compute_source_comparison(
                 );
                 ApiError::Internal("CBL compare failed".to_string())
             })?;
-        for row in matched_rows {
+        for row in source_rows {
             rows_by_list
                 .entry(row.get(0))
                 .or_default()
-                .push((row.get(1), row.get(2)));
+                .push(row.get(2));
         }
     }
+    let input_id_set: HashSet<&str> = input_ids_vec.iter().map(String::as_str).collect();
 
     let input_total = input_ids_vec.len() as i32;
     let input_position: HashMap<&str, usize> = input_ids_vec
@@ -891,10 +895,16 @@ pub(crate) async fn compute_source_comparison(
         let entries_total: i32 = row.get(6);
         let distinct_source_issues: i32 = row.get(7);
 
-        let matched = rows_by_list.get(&list_id).cloned().unwrap_or_default();
+        let source_occurrences = rows_by_list.get(&list_id).cloned().unwrap_or_default();
+        let matched: Vec<String> = source_occurrences
+            .iter()
+            .flatten()
+            .filter(|id| input_id_set.contains(id.as_str()))
+            .cloned()
+            .collect();
         let mut matched_seen: HashSet<String> = HashSet::new();
         let mut matched_distinct: Vec<String> = Vec::new();
-        for (_, id) in &matched {
+        for id in &matched {
             if matched_seen.insert(id.clone()) {
                 matched_distinct.push(id.clone());
             }
@@ -950,6 +960,12 @@ pub(crate) async fn compute_source_comparison(
         } else {
             "same_order"
         };
+        let occurrences = compare_occurrences(&input.occurrences, &source_occurrences);
+        let source_link_status = match input.linked_source_revisions.get(&list_id) {
+            Some(linked) if linked == &revision_sha => "linked_current_revision",
+            Some(_) => "linked_revision_changed",
+            None => "unlinked",
+        };
 
         comparisons.push(CblSourceComparisonMatch {
             list_id,
@@ -971,6 +987,19 @@ pub(crate) async fn compute_source_comparison(
             order_status: order_status.to_string(),
             order_pair_count: pair_count,
             order_disagreement_count: disagreement_count,
+            classification: occurrences.classification.to_string(),
+            occurrence_status: occurrences.occurrence_status.to_string(),
+            list_occurrence_count: input.occurrences.len() as i32,
+            source_occurrence_count: source_occurrences.len() as i32,
+            ordered_common_occurrence_count: occurrences.common,
+            list_only_occurrence_count: occurrences.list_only,
+            source_only_occurrence_count: occurrences.source_only,
+            repeated_list_occurrence_count: occurrences.repeated_list,
+            repeated_source_occurrence_count: occurrences.repeated_source,
+            list_unresolved_occurrence_count: occurrences.unresolved_list,
+            list_conflict_occurrence_count: input.conflict_occurrences,
+            source_unresolved_occurrence_count: occurrences.unresolved_source,
+            source_link_status: source_link_status.to_string(),
             matched_input_ids,
             missing_input_ids,
             score,
