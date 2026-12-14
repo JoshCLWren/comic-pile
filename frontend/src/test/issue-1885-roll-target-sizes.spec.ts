@@ -104,32 +104,21 @@ test.describe('Roll pointer target sizes (#1885)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('#die-selector')).toBeVisible()
 
-    // #6937: exactly one compact current-size trigger replaces the old
-    // seven-button ladder, and it keeps the enlarged ~44px target.
     const dieBoxes = await measureVisibleBoxes(page, '#die-selector button')
-    expect(dieBoxes).toHaveLength(1)
+    expect(dieBoxes).toHaveLength(7)
     expectMinimumTargets(dieBoxes, PRIMARY_TARGET_MIN_HEIGHT)
 
-    // The opened menu's size choices are full 44px targets too.
-    await page.getByTestId('roll-die-size-trigger').click()
-    await expect(page.getByRole('menuitemradio', { name: 'd20', exact: true })).toBeVisible()
-    const menuBoxes = await measureVisibleBoxes(page, '[role="menu"] button')
-    expect(menuBoxes).toHaveLength(7)
-    expectMinimumTargets(menuBoxes, PRIMARY_TARGET_MIN_HEIGHT)
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('menuitemradio', { name: 'd20', exact: true })).toBeHidden()
-
-    // Keyboard operation: tabbing reaches the size trigger, ArrowDown opens
-    // the menu on the checked size, End lands on d20, and Enter selects it.
-    let reachedTrigger = false
+    // Keyboard operation is unchanged: tabbing reaches the ladder and Enter
+    // still selects a die.
+    const dieButton = page.getByRole('button', { name: 'd20', exact: true })
+    await expect(dieButton).toBeVisible()
+    let focusedLabel = ''
     for (let i = 0; i < 40; i += 1) {
-      reachedTrigger = await page.evaluate(
-        () => document.activeElement?.getAttribute('data-testid') === 'roll-die-size-trigger',
-      )
-      if (reachedTrigger) break
+      focusedLabel = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+      if (focusedLabel === 'd20') break
       await page.keyboard.press('Tab')
     }
-    expect(reachedTrigger).toBe(true)
+    expect(focusedLabel).toBe('d20')
 
     const focusIndicator = await page.evaluate(() => {
       // SAFETY: the tab under test holds focus, so activeElement is the element being measured
@@ -146,13 +135,8 @@ test.describe('Roll pointer target sizes (#1885)', () => {
       && focusIndicator.boxShadow === 'none'
     expect(focusIsSuppressed, 'keyboard focus indicator must stay visible').toBe(false)
 
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('End')
     await page.keyboard.press('Enter')
-    await expect(page.getByTestId('roll-die-size-trigger')).toHaveAttribute(
-      'aria-label',
-      'Current die d20',
-    )
+    await expect(page.locator('#header-die-label')).toHaveText('d20')
 
     // The enlarged ladder must not push the desktop header into horizontal
     // overflow (#1650 viewport-fit contract).

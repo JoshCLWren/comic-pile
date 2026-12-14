@@ -9,10 +9,10 @@
  * These assertions encode rendered structure, not class aesthetics: which
  * element owns the accent rule, and which controls exist in each mode. The
  * non-rating cases matter as much as the rating ones — the rating view must not
- * unmount the die-size selector or the manual-pick entry, which is what lets the die
+ * unmount the die ladder or the manual-pick entry, which is what lets the die
  * view and its coverage stay intact.
  */
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -55,14 +55,6 @@ function renderHeader(overrides: Partial<React.ComponentProps<typeof RollHeader>
       <RollHeader {...headerProps(overrides)} />
     </MemoryRouter>,
   )
-}
-
-// #6937: the die ladder is one current-size menu trigger; choices are
-// menuitemradio entries whose checked state mirrors the old pressed segment.
-async function openDieMenu() {
-  const user = userEvent.setup()
-  await user.click(screen.getByTestId('roll-die-size-trigger'))
-  return screen.findByRole('menu', { name: /^current die d\d+$/i })
 }
 
 describe('Roll rating header chrome (#2712)', () => {
@@ -146,7 +138,7 @@ describe('Roll rating header chrome (#2712)', () => {
 
   // #4352: die selection is render-derived (`resolveRollSelectedDie`), not
   // effect-synced. The header receives the derived die as `currentDie`.
-  it('uses the scoped die (#4352)', async () => {
+  it('uses the scoped die (#4352)', () => {
     const selectedDie = resolveRollSelectedDie(
       { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null },
     )
@@ -155,24 +147,22 @@ describe('Roll rating header chrome (#2712)', () => {
       currentDie: selectedDie,
       dieState: { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null },
     })
-    expect(screen.getByRole('button', { name: 'Current die d20' })).toBeInTheDocument()
-    const menu = await openDieMenu()
-    expect(within(menu).getByRole('menuitemradio', { name: 'd20' })).toHaveAttribute('aria-checked', 'true')
-    expect(within(menu).getByRole('menuitemradio', { name: 'd6' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('button', { name: 'd20' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('defaults to d6 while scoped state is unsettled (#4352 contract-after)', () => {
     const selectedDie = resolveRollSelectedDie(undefined)
     expect(selectedDie).toBe(6)
     renderHeader({ currentDie: selectedDie, dieState: null })
-    expect(screen.getByRole('button', { name: 'Current die d6' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('defaults to d6 when scoped state is null (#4352 contract-after)', () => {
     const selectedDie = resolveRollSelectedDie(null)
     expect(selectedDie).toBe(6)
     renderHeader({ currentDie: selectedDie, dieState: null })
-    expect(screen.getByRole('button', { name: 'Current die d6' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('defaults to d6 when scoped state is absent (#4352 contract-after)', () => {
@@ -186,10 +176,10 @@ describe('Roll rating header chrome (#2712)', () => {
     const selectedDie = resolveRollSelectedDie(undefined)
     expect(selectedDie).toBe(6)
     renderHeader({ currentDie: selectedDie, dieState: null })
-    expect(screen.getByRole('button', { name: 'Current die d6' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('shows the new die after die-state invalidation without a bootstrap refetch (#4352)', async () => {
+  it('shows the new die after die-state invalidation without a bootstrap refetch (#4352)', () => {
     // `useSetDie` invalidates the scoped die-state query; the header must
     // track the refetched `dieState` while `bootstrap` stays byte-identical.
     const before = resolveRollSelectedDie(
@@ -199,7 +189,7 @@ describe('Roll rating header chrome (#2712)', () => {
       currentDie: before,
       dieState: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
     })
-    expect(screen.getByRole('button', { name: 'Current die d6' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'true')
 
     const after = resolveRollSelectedDie(
       { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
@@ -215,31 +205,26 @@ describe('Roll rating header chrome (#2712)', () => {
         />
       </MemoryRouter>,
     )
-    expect(screen.getByRole('button', { name: 'Current die d20' })).toBeInTheDocument()
-    const menu = await openDieMenu()
-    expect(within(menu).getByRole('menuitemradio', { name: 'd20' })).toHaveAttribute('aria-checked', 'true')
-    expect(within(menu).getByRole('menuitemradio', { name: 'd6' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('button', { name: 'd20' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('drives the size menu from the scoped ladder when present (#4719)', async () => {
+  it('drives the ladder buttons from the scoped ladder when present (#4719)', () => {
     renderHeader({ dieState: { die: 8, ladder: [4, 8], default_die: 6, last_roll: null } })
-    expect(screen.getByRole('button', { name: 'Current die d8' })).toBeInTheDocument()
-    const menu = await openDieMenu()
-    expect(within(menu).getByRole('menuitemradio', { name: 'd8' })).toHaveAttribute('aria-checked', 'true')
-    expect(within(menu).getByRole('menuitemradio', { name: 'd4' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('button', { name: 'd8' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'd4' })).toHaveAttribute('aria-pressed', 'false')
     // The static ladder no longer supplies the header when scoped data settles.
-    expect(within(menu).queryByRole('menuitemradio', { name: 'd6' })).not.toBeInTheDocument()
-    expect(within(menu).queryByRole('menuitemradio', { name: 'd20' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'd6' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'd20' })).not.toBeInTheDocument()
   })
 
-  it('falls back to the static ladder when the scoped ladder is empty (#4719)', async () => {
+  it('falls back to the static ladder when the scoped ladder is empty (#4719)', () => {
     renderHeader({ dieState: { die: 6, ladder: [], default_die: 6, last_roll: null } })
-    expect(screen.getByRole('button', { name: 'Current die d6' })).toBeInTheDocument()
-    const menu = await openDieMenu()
-    expect(within(menu).getByRole('menuitemradio', { name: 'd20' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'd20' })).toBeInTheDocument()
   })
 
-  it('offers a visible Reset Dice entry separate from the die-size selector (#6937)', async () => {
+  it('offers a visible Reset Dice entry without the mobile-only die selector', async () => {
     const onOpenDieModal = vi.fn()
     const user = userEvent.setup()
     renderHeader({ onOpenDieModal })

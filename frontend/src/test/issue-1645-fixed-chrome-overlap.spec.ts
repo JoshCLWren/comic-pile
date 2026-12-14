@@ -214,12 +214,12 @@ test.describe('Fixed chrome overlap (#1645)', () => {
 
     const header = page.locator('[data-authenticated-shell] > main header')
     await expect(header).toBeVisible()
-    // #6937: one compact die-size trigger is the live header chrome at
-    // tablet width — no seven-button group and no standalone die label.
-    const dieTrigger = header.getByTestId('roll-die-size-trigger')
+    // The retired "Ladder" tooltip is now the "Die" glossary link beside the
+    // die-size group; both are live header chrome at tablet width.
+    const ladder = header.getByRole('link', { name: 'Die' })
     const pickManually = header.getByRole('button', { name: 'Pick manually' })
-    await expect(dieTrigger).toBeVisible()
-    await expect(header.getByRole('group', { name: 'Die sizes' })).toHaveCount(0)
+    await expect(ladder).toBeVisible()
+    await expect(header.getByRole('group', { name: 'Die sizes' })).toBeVisible()
     await expect(pickManually).toBeVisible()
     await expect(header.locator('#die-selector')).toBeVisible()
 
@@ -235,6 +235,9 @@ test.describe('Fixed chrome overlap (#1645)', () => {
         const box = element.getBoundingClientRect()
         return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }
       }
+      const ladderElement = headerElement.querySelector<HTMLElement>(
+        'a[href="/glossary#die-size"]',
+      )
       const pickElement = headerElement.querySelector<HTMLElement>(
         '[data-roll-primary-action="pick-manually"]',
       )
@@ -247,12 +250,13 @@ test.describe('Fixed chrome overlap (#1645)', () => {
             })
             .map(rect)
         : []
-      if (!pickElement || dieButtons.length === 0) {
+      if (!ladderElement || !pickElement || dieButtons.length === 0) {
         return null
       }
       return {
         main: rect(mainElement),
         header: rect(headerElement),
+        ladder: rect(ladderElement),
         pickManually: rect(pickElement),
         dieButtons,
         documentScrollWidth: document.documentElement.scrollWidth,
@@ -262,10 +266,11 @@ test.describe('Fixed chrome overlap (#1645)', () => {
     expect(geometry).not.toBeNull()
     expect(geometry!.documentScrollWidth).toBeLessThanOrEqual(820)
     const actions = [
+      geometry!.ladder,
       geometry!.pickManually,
       ...geometry!.dieButtons,
     ]
-    expect(actions.length).toBeGreaterThanOrEqual(2)
+    expect(actions.length).toBeGreaterThanOrEqual(8)
     for (const action of actions) {
       expect(action.left).toBeGreaterThanOrEqual(geometry!.main.left)
       expect(action.right).toBeLessThanOrEqual(geometry!.main.right)

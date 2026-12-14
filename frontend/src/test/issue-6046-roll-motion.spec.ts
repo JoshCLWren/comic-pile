@@ -316,12 +316,9 @@ test('warm denomination switch carries the pose, re-maps faces and settles on th
   await expectIdleMotion(page)
   await recordSequence(page)
 
-  await page.getByTestId('roll-die-size-trigger').click()
-  await page.getByRole('menuitemradio', { name: 'd20', exact: true }).click()
-  await expect(page.getByTestId('roll-die-size-trigger')).toHaveAttribute(
-    'aria-label',
-    'Current die d20',
-  )
+  const d20Button = page.locator('#die-selector').getByRole('button', { name: 'd20', exact: true })
+  await d20Button.click()
+  await expect(d20Button).toHaveAttribute('aria-pressed', 'true')
   await expect(dieRoot).toBeVisible()
   expect(await rotation(page)).not.toBe('0.0000,0.0000,0.0000')
 

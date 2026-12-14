@@ -79,11 +79,10 @@ describe('shared participation', () => {
   function setup(definition = shared, browser = false) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [definition] })
-    const sharedForList = vi.spyOn(customCBLApi, 'sharedDefinitionForList').mockResolvedValue({ definition })
     vi.spyOn(customCBLApi, 'definition').mockResolvedValue(definition)
     vi.spyOn(customCBLApi, 'overlaps').mockResolvedValue({ list_id: 7, updated_at: 'personal', decisions: [], candidate_volumes: [] })
     render(<QueryClientProvider client={client}><MemoryRouter>{browser ? <SharedDefinitions /> : <Editor />}</MemoryRouter></QueryClientProvider>)
-    return { client, definitions, sharedForList }
+    return { client, definitions }
   }
 
   it('reads the shared catalog only after the reader reveals it', async () => {
@@ -132,7 +131,7 @@ describe('shared participation', () => {
     ] }
     const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status: 409 } })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, refetchInterval: false } } })
-    vi.spyOn(customCBLApi, 'sharedDefinitionForList').mockResolvedValue({ definition: shared })
+    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
     const getDefinition = vi.spyOn(customCBLApi, 'definition')
     // Mock call history is not reset between tests, so key off a per-test
     // counter: first detail fetch in this test is the loaded `shared`
@@ -167,51 +166,26 @@ describe('shared participation', () => {
   it('reads no catalog page for the shared view until the reader asks', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
-    const sharedForList = vi.spyOn(customCBLApi, 'sharedDefinitionForList').mockResolvedValue({ definition: shared })
     vi.spyOn(customCBLApi, 'definition').mockResolvedValue(shared)
     render(<QueryClientProvider client={client}><MemoryRouter><EditorLookup /></MemoryRouter></QueryClientProvider>)
 
     expect(screen.getByRole('button', { name: 'Check for a shared definition' })).toBeInTheDocument()
     expect(definitions).not.toHaveBeenCalled()
-    expect(sharedForList).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
     expect(await screen.findByText('Shared editor')).toBeInTheDocument()
-    await waitFor(() => expect(sharedForList).toHaveBeenCalledWith(7))
-    expect(definitions).not.toHaveBeenCalled()
+    await waitFor(() => expect(definitions).toHaveBeenCalled())
   })
 
   it('resolves an adoption from an already-read catalog without a reader action', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } })
     client.setQueryData(queryKeys.customCBLs.definitions, { pages: [{ definitions: [shared], next_page_token: null }], pageParams: [null] })
     const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
-    const sharedForList = vi.spyOn(customCBLApi, 'sharedDefinitionForList').mockResolvedValue({ definition: shared })
     vi.spyOn(customCBLApi, 'definition').mockResolvedValue(shared)
     render(<QueryClientProvider client={client}><MemoryRouter><EditorLookup /></MemoryRouter></QueryClientProvider>)
 
     // The reader arrived from discovery, so the shared view opens without a
-    // second click and without a cold-load catalog request: one bounded
-    // exact-ID lookup replaces any catalog paging.
+    // second click and without a cold-load catalog request.
     expect(await screen.findByText('Shared editor')).toBeInTheDocument()
     expect(definitions).not.toHaveBeenCalled()
-    await waitFor(() => expect(sharedForList).toHaveBeenCalledTimes(1))
-  })
-
-  it('resolves a deep-linked list by exact ID without loading catalog pages', async () => {
-    const { definitions, sharedForList } = setup()
-    expect(await screen.findByRole('list', { name: 'Shared order' })).toBeInTheDocument()
-    expect(definitions).not.toHaveBeenCalled()
-    expect(sharedForList).toHaveBeenCalledTimes(1)
-    expect(sharedForList).toHaveBeenCalledWith(7)
-  })
-
-  it('states explicit absence for an unlinked legacy list instead of a shared identity', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    vi.spyOn(customCBLApi, 'sharedDefinitionForList').mockResolvedValue({ definition: null })
-    const definition = vi.spyOn(customCBLApi, 'definition').mockResolvedValue(shared)
-    render(<QueryClientProvider client={client}><MemoryRouter><EditorLookup /></MemoryRouter></QueryClientProvider>)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
-    expect(await screen.findByText('This list is not linked to a shared definition.')).toBeInTheDocument()
-    expect(definition).not.toHaveBeenCalled()
   })
 })
