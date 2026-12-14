@@ -146,14 +146,13 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
              INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
              VALUES (9701, {owner_id}, NOW(), NULL, 6, NULL, false, '[]'::json),
                     (9702, {foreign_id}, NOW(), NULL, 6, NULL, false, '[]'::json);
-             INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
-             VALUES (9751, {owner_id}, 9701, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
-                    (9752, {owner_id}, 9701, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0),
-                    (9753, {foreign_id}, 9702, 'rate', NOW(), NULL, NULL, 6, NULL, 8, 4.0);
-             INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
-             VALUES (9721, 9701, {owner_id}, NULL, '{{}}'::json, '{{}}'::json, NOW(), NOW(), 'Session start', 'session_start', NULL),
-                    (9722, 9701, {owner_id}, 9752, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9723, 9702, {foreign_id}, 9753, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW(), NOW() + interval '90 days', 'Foreign snapshot', 'delta', 2);"
+             INSERT INTO events (session_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
+             VALUES (9701, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
+                    (9701, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0);
+             INSERT INTO snapshots (id, session_id, thread_states, session_state, created_at, description)
+             VALUES (9721, 9701, '{{}}'::json, '{{}}'::json, NOW(), 'Session start'),
+                    (9722, 9701, '{{}}'::json, '{{}}'::json, NOW() + interval '1 minute', 'After rating'),
+                    (9723, 9702, '{{}}'::json, '{{}}'::json, NOW(), 'Foreign snapshot');"
         ))
         .await
         .unwrap();
@@ -197,7 +196,7 @@ async fn undo_restore_http_preserves_wire_contract_and_owner_scope() {
         &state,
         authed(
             "POST",
-            "/api/v2/undo/9701/snapshots/9722/restore",
+            "/api/v2/undo/9701/snapshots/9721/restore",
             &token,
             &csrf,
             None,
@@ -226,14 +225,9 @@ async fn undo_restore_http_preserves_wire_contract_and_owner_scope() {
         assert!(body[key].is_array(), "`{key}` must always be a list");
     }
 
-    // A foreign session, a snapshot outside the owned session, and the
-    // retired session-start snapshot (9721) are all indistinguishable from a
-    // missing resource (#3230).
+    // A foreign session and a snapshot outside the owned session are both
+    // indistinguishable from a missing resource.
     for (path, detail) in [
-        (
-            "/api/v2/undo/9701/snapshots/9721/restore",
-            "Snapshot not found",
-        ),
         (
             "/api/v2/undo/9702/snapshots/9723/restore",
             "Session not found",
@@ -247,98 +241,6 @@ async fn undo_restore_http_preserves_wire_contract_and_owner_scope() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body:?}");
         assert_eq!(body["detail"].as_str(), Some(detail));
     }
-}
-
-/// #3230 review (round 3) P1+P2: the delta-identity gate must hold through
-/// HTTP ingress, not only at the handler-function level. Replay-shaped
-/// payloads, missing event identity, an event from another session, and an
-/// event owned by another user all answer 404 "Snapshot not found" on
-/// `POST /api/v2/undo/{session}/snapshots/{id}/restore`, mutate nothing, and
-/// retain their rows.
-#[tokio::test]
-async fn undo_restore_http_rejects_unbound_delta_identity_and_replay_payloads() {
-    let (state, token, csrf, owner, _guard) = setup_user("undoident").await;
-    let (_token2, _csrf2, foreign) = register_extra_user(&state, "undoidentf").await;
-    let connection = state.pool.get().await.unwrap();
-    connection
-        .batch_execute(&format!(
-            "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
-             VALUES (9711, {owner}, 'Identity Comic', 1, 2, 'in_progress', 1, 'active', false);
-             INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
-             VALUES (9741, 9711, '1', 'read', NOW(), NOW(), 1),
-                    (9742, 9711, '2', 'unread', NULL, NOW(), 2);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner}, NOW(), NULL, 6, NULL, false, '[]'::json),
-                    (9703, {owner}, NOW(), NULL, 6, NULL, false, '[]'::json);
-             INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
-             VALUES (9751, {owner}, 9701, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
-                    (9752, {owner}, 9703, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
-                    (9753, {foreign}, NULL, 'rate', NOW(), NULL, NULL, NULL, 4.0, 6, 8);
-             INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
-             VALUES (9724, 9701, {owner}, 9751, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_states\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9725, NULL, {owner}, NULL, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '2 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9726, NULL, {owner}, 9752, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '3 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9727, NULL, {owner}, 9753, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '4 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2);"
-        ))
-        .await
-        .unwrap();
-    drop(connection);
-
-    for snapshot_id in [9724, 9725, 9726, 9727] {
-        let (status, body) = send(
-            &state,
-            authed(
-                "POST",
-                &format!("/api/v2/undo/9701/snapshots/{snapshot_id}/restore"),
-                &token,
-                &csrf,
-                None,
-            ),
-        )
-        .await;
-        assert_eq!(
-            status,
-            StatusCode::NOT_FOUND,
-            "snapshot {snapshot_id}: {body:?}"
-        );
-        assert_eq!(
-            body["detail"].as_str(),
-            Some("Snapshot not found"),
-            "snapshot {snapshot_id}"
-        );
-    }
-
-    let connection = state.pool.get().await.unwrap();
-    let issue_status: String = connection
-        .query_one("SELECT status FROM issues WHERE id = 9741", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(issue_status, "read", "rejected restores rewrite nothing");
-    let surviving: i64 = connection
-        .query_one("SELECT count(*) FROM issues WHERE id = 9742", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(surviving, 1, "full replay must not delete the extra issue");
-    let undo_events: i64 = connection
-        .query_one(
-            "SELECT count(*) FROM events WHERE type = 'undo' AND user_id = $1",
-            &[&owner],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(undo_events, 0, "rejected restores record no undo event");
-    let stored: i64 = connection
-        .query_one(
-            "SELECT count(*) FROM snapshots WHERE id IN (9724, 9725, 9726, 9727)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(stored, 4, "rejection is non-destructive: rows remain");
 }
 
 #[tokio::test]

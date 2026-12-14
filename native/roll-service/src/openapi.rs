@@ -126,6 +126,11 @@ use utoipa::OpenApi;
         // writer-authorized source/publish/retract operations, which carry
         // an x-release-writer-token header and keep the wire contract the
         // Python handler previously served.
+        crate::releases::list_documentation,
+        crate::releases::get_documentation,
+        crate::releases::reconcile_documentation,
+        crate::releases::publish_documentation,
+        crate::releases::retract_documentation,
         crate::comicvine_resolution::series_import_status_documentation,
         crate::comicvine_v2::search_series_documentation,
         crate::comicvine_v2::resolve_input_documentation,
@@ -289,6 +294,8 @@ use utoipa::OpenApi;
         crate::issue_identity::CblAdoptionCommitRequest,
         crate::issue_identity::ContinuityPlanResponseWire,
         crate::issue_identity::CblAdoptionCommitResponseWire,
+        crate::releases::PublicReleaseResponse,
+        crate::releases::ReleaseListResponse,
         crate::comicvine_resolution::SeriesImportStatusResponse,
         crate::comicvine_v2::ComicVineSeriesResult,
         crate::comicvine_v2::ComicVineSeriesSearchResponse,
@@ -396,7 +403,6 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
-        .merge_from(crate::releases::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
