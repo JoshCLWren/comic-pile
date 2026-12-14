@@ -144,7 +144,7 @@ SELECT d.id, d.definition_key, d.name, d.description, d.mode,
        d.source_cbl_source_list_id, d.source_revision_sha, d.source_content_hash,
        d.updated_at::text, d.created_at::text,
        (SELECT count(*)::int FROM global_cbl_definition_entries e WHERE e.definition_id = d.id),
-       (SELECT count(*)::int FROM global_cbl_definition_adoptions a WHERE a.definition_id = d.id),
+       (SELECT count(DISTINCT a.user_id)::int FROM global_cbl_definition_adoptions a WHERE a.definition_id = d.id),
        my.id, my.custom_cbl_list_id,
        (SELECT count(*)::int FROM custom_cbl_entries ce WHERE ce.list_id = my.custom_cbl_list_id),
        (SELECT count(*)::int FROM global_cbl_definition_unresolved_references ur
