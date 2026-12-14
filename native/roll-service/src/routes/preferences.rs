@@ -7,15 +7,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/users/me/preferences",
-            get(preferences::get_user_preferences),
-        )
-        .route(
-            "/api/v2/users/me/preferences",
-            patch(preferences::patch_user_preferences),
-        )
+    // #6764: handler-coupled registration shared with the canonical contract.
+    router.merge(preferences::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -31,13 +24,8 @@ where
         )
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(paths(
-    crate::preferences::get_user_preferences_documentation,
-    crate::preferences::patch_user_preferences_documentation,
-))]
-struct PreferencesDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <PreferencesDoc as utoipa::OpenApi>::openapi()
+    // Handler-derived contract (#6935): the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::preferences::contract_routes().into_openapi()
 }
