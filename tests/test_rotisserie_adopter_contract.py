@@ -100,14 +100,14 @@ def test_main_health_reporting_does_not_create_tickets() -> None:
     assert "Auto-close main-breakage" not in gate
 
 
-def test_pr_ci_cancels_superseded_heads_without_canceling_main() -> None:
-    """PR CI cancels stale heads while main-branch CI stays non-canceling."""
+def test_pr_and_main_ci_cancel_superseded_heads_per_ref() -> None:
+    """PR CI cancels stale heads, main cancels an older main run, other refs keep runs."""
     ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert (
         "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
         in ci
     )
-    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in ci
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}" in ci
 
 
 def test_ci_summary_keeps_workflow_and_shell_gates_without_factory_tests() -> None:
