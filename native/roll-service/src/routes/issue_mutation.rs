@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // #6742: destructive issue delete is retired (it erased the issue with its
@@ -65,4 +66,31 @@ where
             "/api/v2/threads/{thread_id}/issue-order",
             put(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::issue_mutation::create_issues_documentation,
+        crate::issue_mutation::issue_order_documentation,
+        crate::issue_mutation::preview_issue_create_documentation,
+        crate::issue_mutation::preview_issue_structure_documentation,
+    ),
+    components(schemas(
+        crate::issue_mutation::CreateIssuesRequest,
+        crate::issue_mutation::IssueMutationItem,
+        crate::issue_mutation::IssueListResponse,
+        crate::issue_mutation::IssueOrderRequest,
+        crate::issue_mutation::PreviewIssuesRequest,
+        crate::issue_mutation::PreviewIssueItem,
+        crate::issue_mutation::IssueEditPreviewOutcome,
+        crate::issue_mutation::IssueEditPreviewResponse,
+        crate::issue_mutation::IssueEditAliasOffer,
+        crate::issue_mutation::IssuePlacementStrategy,
+    ))
+)]
+struct IssueMutationDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <IssueMutationDoc as utoipa::OpenApi>::openapi()
 }

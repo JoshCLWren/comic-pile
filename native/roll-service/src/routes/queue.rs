@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -34,4 +35,9 @@ where
             patch(native_dispatch.clone()),
         )
         .route("/api/v2/queue-orders", post(native_dispatch.clone()))
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let doc = crate::queue::QueueApi::openapi();
+    doc
 }

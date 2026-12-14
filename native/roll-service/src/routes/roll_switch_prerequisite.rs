@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -28,4 +29,12 @@ where
             "/api/v2/roll/switch-prerequisite",
             post(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(crate::roll_switch_prerequisite::switch_prerequisite_documentation,))]
+struct RollSwitchPrerequisiteDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <RollSwitchPrerequisiteDoc as utoipa::OpenApi>::openapi()
 }

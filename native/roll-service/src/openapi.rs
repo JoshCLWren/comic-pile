@@ -1,22 +1,16 @@
 //! Canonical OpenAPI contract for every native operation that is routed in
 //! production under `/api/v2`.
 //!
-//! This module does not re-declare handlers or payloads by hand. Each
-//! documentation-only operation is generated from the same Rust request and
-//! response types the mounted handlers use, and the aggregate merges the
-//! existing per-domain [`utoipa::OpenApi`] documents (`QueueApi`, `ThreadsApi`,
-//! `IssueApi`) with the v2 auth, dice, offer, reset
-//! and reading-boundary declarations.
+//! This module owns only the contract metadata and merge root. Each route
+//! family (and the domain modules it owns) self-registers its operations and
+//! schemas via `routes::openapi_all()` (derived from `src/routes/` by
+//! `build.rs`), so adding or changing an API slice touches only that slice's
+//! own file — no central path/schema/merge list.
 //!
 //! The artifact `native/contracts/v2-runtime.openapi.json` is generated from this module and is not committed (see `native/contracts/README.md`); `scripts/export_openapi_schema.mjs` merges this runtime contract into the single generated frontend client.
 
 use utoipa::OpenApi;
 
-/// The native `/api/v2` operations that are declared in the auth,
-/// dice, offer, reset and reading-boundary modules.
-///
-/// `QueueApi`, `ThreadsApi` and `IssueApi` already publish the
-/// remaining deployed operations and are merged in [`canonical_openapi`].
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(
@@ -24,351 +18,9 @@ use utoipa::OpenApi;
         version = "2.0.0",
         description = "Generated contract for operations served by the native Rust router."
     ),
-    paths(
-        crate::auth::dto::register_documentation,
-        crate::auth::dto::login_documentation,
-        crate::auth::dto::refresh_documentation,
-        crate::auth::dto::logout_documentation,
-        crate::auth::dto::csrf_documentation,
-        crate::auth::dto::me_documentation,
-        crate::auth::dto::forgot_password_documentation,
-        crate::auth::dto::reset_password_documentation,
-        crate::catalog_commit::commit_documentation,
-        // #5716: stateless AIP-136 preview, deliberately separate from the
-        // durable commit operation registered above.
-        crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
-        // #5715: canonical AIP-136 projection preview and AIP-122 thread
-        // reading-order collection. The retained v1 aliases stay in the
-        // same-path contract only and must not be published here.
-        crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
-        crate::thread_ordering::thread_reading_orders_v2_documentation,
-        crate::issue_identity::cbl_adoption_commit_documentation,
-        crate::issue_identity::cbl_targeted_adoption_commit_documentation,
-        crate::activity::list_activity_documentation,
-        crate::reader_stats::reader_stats_documentation,
-        crate::dice_api::manual_die_documentation,
-        crate::roll_offer::offer_documentation,
-        crate::roll_offer::unsnooze_documentation,
-        crate::roll_reset::reset_documentation,
-        crate::roll_switch_prerequisite::switch_prerequisite_documentation,
-        crate::roll_tag_filters::get_tag_filters_documentation,
-        crate::roll_tag_filters::put_tag_filters_documentation,
-        crate::roll_resources::die_state_documentation,
-        crate::roll_resources::eligible_issue_ids_documentation,
-        crate::reading_boundary::reading_boundary_batch_documentation,
-        crate::demo::read_demo_roll_documentation,
-        crate::metrics::get_metrics_documentation,
-        crate::reading_graph::reading_graph_documentation,
-        crate::reading_graph::repair_documentation,
-        crate::issue_mutation::create_issues_documentation,
-        crate::issue_mutation::issue_order_documentation,
-        crate::issue_mutation::preview_issue_create_documentation,
-        crate::issue_mutation::preview_issue_structure_documentation,
-        crate::issue_on_sale_date::patch_on_sale_date_documentation,
-        crate::issue_read::get_issue_documentation,
-        crate::issue_read::get_issue_dependencies_documentation,
-        crate::issue_read::get_thread_issue_dependencies_documentation,
-        crate::issue_read::list_thread_issues_documentation,
-        crate::issue_read::list_thread_issues_v2_documentation,
-        crate::thread_issues::creator_credits_documentation,
-        crate::tags::list_tags_documentation,
-        crate::tags::create_tag_documentation,
-        crate::tags::effective_issue_documentation,
-        crate::tags::effective_plan_documentation,
-        crate::tags::effective_thread_documentation,
-        crate::tags::effective_thread_issues_documentation,
-        crate::tags::get_tag_documentation,
-        crate::tags::update_tag_documentation,
-        crate::tags::delete_tag_documentation,
-        crate::tags::assign_tag_documentation,
-        crate::tags::bulk_assign_tag_documentation,
-        crate::tags::bulk_unassign_tag_documentation,
-        crate::tags::unassign_tag_documentation,
-        crate::tags::usage_tag_documentation,
-        crate::reading_mode::get_reading_mode_documentation,
-        crate::reading_mode::set_reading_mode_documentation,
-        crate::reading_mode::dismiss_reading_mode_suggestion_documentation,
-        crate::reading_mode::suggest_reading_mode_documentation,
-        crate::preferences::get_user_preferences_documentation,
-        crate::preferences::patch_user_preferences_documentation,
-        crate::reading_list_summary::list_reading_lists_documentation,
-        crate::reading_list::get_reading_list_documentation,
-        crate::reading_list::create_reading_list_documentation,
-        crate::reading_list::delete_reading_list_documentation,
-        crate::reading_list::update_reading_list_documentation,
-        crate::reading_list::read_reading_list_documentation,
-        crate::reading_plan_recovery::preview_documentation,
-        crate::reading_plan_recovery::relink_documentation,
-        crate::reading_plan_reader::read_documentation,
-        crate::continuity_rules::list_documentation,
-        crate::continuity_rules::create_documentation,
-        crate::continuity_rules::get_documentation,
-        crate::continuity_rules::update_documentation,
-        crate::continuity_rules::delete_documentation,
-        // Same-path v1 continuity-plans operations cut over to native Rust.
-        crate::continuity_plans::list_documentation,
-        crate::continuity_plans::create_documentation,
-        crate::continuity_plans::get_documentation,
-        crate::continuity_plans::update_documentation,
-        crate::continuity_plans::delete_documentation,
-        crate::continuity_plans::adopt_reading_order_documentation,
-        crate::continuity_plans::membership_documentation,
-        crate::continuity_plans::link_dependency_documentation,
-        crate::continuity_plans::unlink_dependency_documentation,
-        crate::continuity_plans::project_reading_order_documentation,
-        crate::continuity_plans::release_source_create_documentation,
-        crate::continuity_plans::release_source_list_documentation,
-        crate::continuity_plans::release_source_list_reader_documentation,
-        crate::continuity_plans::release_source_update_documentation,
-        crate::continuity_plans::release_source_delete_documentation,
-        // All five same-path releases operations are documented in this
-        // browser-facing native contract: the two public reads plus the
-        // writer-authorized source/publish/retract operations, which carry
-        // an x-release-writer-token header and keep the wire contract the
-        // Python handler previously served.
-        crate::releases::list_documentation,
-        crate::releases::get_documentation,
-        crate::releases::reconcile_documentation,
-        crate::releases::publish_documentation,
-        crate::releases::retract_documentation,
-        crate::comicvine_resolution::series_import_status_documentation,
-        crate::comicvine_v2::search_series_documentation,
-        crate::comicvine_v2::resolve_input_documentation,
-        crate::comicvine_v2::comicvine_series_issues_documentation,
-        crate::comicvine_v2::import_series_documentation,
-        crate::comicvine_v2::series_import_status_v2_documentation,
-        crate::comicvine_v2::import_issue_documentation,
-        crate::comicvine_v2::confirm_identity_documentation,
-        crate::comicvine_v2::replace_identity_documentation,
-        crate::comicvine_v2::remove_identity_documentation,
-        crate::comicvine_v2::apply_correction_documentation,
-        crate::comicvine_v2::revert_correction_documentation,
-        crate::comicvine_v2::refresh_metadata_documentation,
-        crate::comicvine_v2::get_issue_identity_documentation,
-        crate::comicvine_v2::list_corrections_documentation,
-        crate::creators_v2::list_documentation,
-        crate::creators_v2::showcase::showcase_documentation,
-        crate::creators_v2::summaries_documentation,
-        crate::creators_v2::compare_documentation,
-        crate::creators_v2::discoveries_documentation,
-        crate::creators_v2::team_chemistry_documentation,
-        crate::creators_v2::detail_documentation,
-        crate::creators_v2::series_issues_documentation,
-        crate::creators_v2::metric_documentation,
-        crate::creators_v2::rating_distribution_documentation,
-        crate::creators_v2::role_documentation,
-        crate::creators_v2::series_documentation,
-        // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
-        crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
-    ),
-    components(schemas(
-        crate::activity::ActivityTypeFilter,
-        crate::auth::dto::RegisterRequest,
-        crate::auth::dto::LoginRequest,
-        crate::auth::dto::RefreshTokenRequest,
-        crate::auth::dto::TokenResponse,
-        crate::auth::dto::UserResponse,
-        crate::auth::dto::ForgotPasswordRequest,
-        crate::auth::dto::ResetPasswordRequest,
-        crate::auth::dto::PasswordResetResponse,
-        crate::auth::dto::CsrfResponse,
-        crate::dice_api::ManualDieRequest,
-        crate::dice_api::DiceCommandReceipt,
-        crate::roll_offer::RollOfferRequest,
-        crate::roll_offer::RollOfferResponse,
-        crate::roll_offer::UnsnoozeRequest,
-        crate::roll_offer::UnsnoozeResponse,
-        crate::roll_reset::ResetDiceRequest,
-        crate::roll_reset::ResetDiceResponse,
-        crate::roll_resources::RollDieStateResponse,
-        crate::roll_resources::RollLastRoll,
-        crate::roll_resources::RollEligibleIssueIdsResponse,
-        crate::reading_boundary::ReadingBoundaryBatchRequest,
-        crate::demo::DemoRoll,
-        crate::metrics::StartupMetricsResponse,
-        crate::reading_boundary::ReadingBoundaryBatchResponseV2,
-        crate::reading_graph::ReadingGraphIssue,
-        crate::reading_graph::ReadingGraphEdge,
-        crate::reading_graph::ReadingGraphCycle,
-        crate::reading_graph::ReadingGraphList,
-        crate::reading_graph::ReadingGraphThread,
-        crate::reading_graph::ReadingGraphRepairOption,
-        crate::reading_graph::ReadingGraphResponse,
-        crate::reading_graph::ReadingGraphRepairRequest,
-        crate::reading_graph::ReadingGraphRepairResponse,
-        crate::frontier_audit::FrontierAuditReport,
-        crate::frontier_audit::FrontierAuditFinding,
-        crate::frontier_audit::AuditListMembership,
-        crate::frontier_audit::AuditEvidenceEdge,
-        crate::issue_mutation::CreateIssuesRequest,
-        crate::issue_mutation::IssueMutationItem,
-        crate::issue_mutation::IssueListResponse,
-        crate::issue_mutation::IssueOrderRequest,
-        crate::issue_mutation::PreviewIssuesRequest,
-        crate::issue_mutation::PreviewIssueItem,
-        crate::issue_mutation::IssueEditPreviewOutcome,
-        crate::issue_mutation::IssueEditPreviewResponse,
-        crate::issue_mutation::IssueEditAliasOffer,
-        crate::issue_mutation::IssuePlacementStrategy,
-        crate::reading_list::ReadingListEntryIntent,
-        crate::reading_list::ReadingListEntry,
-        crate::reading_list_summary::ReadingListSummary,
-        crate::reading_list::ReadingList,
-        crate::reading_list::ReadingListDependency,
-        crate::reading_list::ReadingListBlockerExplanation,
-        crate::reading_list::ReadingListReaderEntry,
-        crate::reading_list::ReadingListReader,
-        crate::reading_list::ReadingListWrite,
-        crate::reading_list::ReadingListPredecessorChange,
-        crate::reading_plan_recovery::RecoveryStep,
-        crate::reading_plan_recovery::RecoveryCandidate,
-        crate::reading_plan_recovery::LinkedList,
-        crate::reading_plan_recovery::PlanRecoveryPreview,
-        crate::reading_plan_recovery::PlanRelinkRequest,
-        crate::reading_plan_recovery::PlanRelinkResult,
-        crate::reading_plan_reader::PlanReaderBlocker,
-        crate::reading_plan_reader::PlanReaderIssue,
-        crate::reading_plan_reader::PlanReaderLane,
-        crate::reading_plan_reader::PlanReaderProgress,
-        crate::reading_plan_reader::PlanReaderSource,
-        crate::reading_plan_reader::PlanReleaseSourceStatus,
-        crate::reading_plan_reader::PlanReleaseCandidate,
-        crate::reading_plan_reader::PlanReaderResponse,
-        crate::issue_read::IssueDependencyEdge,
-        crate::issue_read::IssueDependenciesResponse,
-        crate::issue_read::ThreadIssueDependenciesResponse,
-        crate::issue_read::ThreadIssueListResponse,
-        crate::issue_read::IssueDetailResponse,
-        crate::issue_on_sale_date::IssueOnSaleDateRequest,
-        crate::issue_on_sale_date::IssueOnSaleDateResponse,
-        crate::thread_issues::CreatorCredit,
-        crate::thread_issues::IssueCreatorsEntry,
-        crate::thread_issues::ThreadCreatorCreditsResponse,
-        crate::continuity_rules::ContinuityRuleRequest,
-        crate::continuity_rules::ContinuityRuleResponse,
-        crate::continuity_rules::ConvergenceTarget,
-        crate::continuity_plans::ContinuityPlanLane,
-        crate::continuity_plans::ContinuityPlanNode,
-        crate::continuity_plans::ContinuityPlanWrite,
-        crate::continuity_plans::ContinuityPlanResponse,
-        crate::continuity_plans::ContinuityPlanListItem,
-        crate::continuity_plans::ReadingOrderProjectionRequest,
-        crate::continuity_plans::ReadingOrderProjectionEntry,
-        crate::continuity_plans::ReadingOrderProjectionConflict,
-        crate::continuity_plans::ReadingOrderProjectionPreview,
-        crate::continuity_plans::ReadingOrderProjectionResult,
-        crate::continuity_plans::ReadingOrderAdoptRequest,
-        // #5715: preview DTOs are shared with the retained v1 alias, while the
-        // thread reading-order collection keeps its frozen wire shape.
-        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewRequest,
-        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewResponse,
-        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewEntry,
-        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewConflict,
-        crate::thread_ordering::ThreadReadingOrdersResponse,
-        crate::thread_ordering::ReadingOrderResponse,
-        crate::thread_ordering::ReadingOrderItemResponse,
-        crate::continuity_plans::ReleaseSourceCreate,
-        crate::continuity_plans::ReleaseSourceUpdate,
-        crate::continuity_plans::ReleaseSourceResponse,
-        crate::continuity_plans::ReadingPlanReleaseSourceStatus,
-        crate::continuity_plans::ReadingPlanMemberIssue,
-        crate::continuity_plans::ReadingPlanSourceSnapshot,
-        crate::continuity_plans::ReadingPlanSourcePlacementView,
-        crate::continuity_plans::ReadingPlanProgress,
-        crate::continuity_plans::ReadingPlanMembershipResponse,
-        crate::continuity_plans::ReadingPlanDependencyLink,
-        crate::continuity_plans::ReadingPlanDependencyLinkRequest,
-        crate::catalog_commit::CommitRequest,
-        crate::catalog_commit::CommitResponse,
-        crate::catalog_commit::CommitSeriesMapping,
-        // #5716: the preview DTOs are shared by the retained v1 alias, but the
-        // canonical v2 custom method must publish them in the v2 contract too.
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewRequest,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewResponse,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewRow,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewScope,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewCounts,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewProviderSeries,
-        crate::issue_identity::CommitSeriesDecision,
-        crate::issue_identity::CommitEntryOverride,
-        crate::issue_identity::CblAdoptionCommitRequest,
-        crate::issue_identity::ContinuityPlanResponseWire,
-        crate::issue_identity::CblAdoptionCommitResponseWire,
-        crate::releases::PublicReleaseResponse,
-        crate::releases::ReleaseListResponse,
-        crate::comicvine_resolution::SeriesImportStatusResponse,
-        crate::comicvine_v2::ComicVineSeriesResult,
-        crate::comicvine_v2::ComicVineSeriesSearchResponse,
-        crate::comicvine_v2::ComicVineResolvedIssue,
-        crate::comicvine_v2::ComicVineIssueCandidate,
-        crate::comicvine_v2::ComicVineResolveResponse,
-        crate::comicvine_v2::ComicVineSeriesIssuesResponse,
-        crate::comicvine_v2::ImportSeriesRequest,
-        crate::comicvine_v2::ImportSeriesIssueResult,
-        crate::comicvine_v2::ImportSeriesResponse,
-        crate::comicvine_v2::ImportIssueRequest,
-        crate::comicvine_v2::ImportIssueResponse,
-        crate::comicvine_v2::MetadataRefreshResponse,
-        crate::comicvine_provider::MetadataHydration,
-        crate::comicvine_provider::MetadataHydrationOutcome,
-        crate::comicvine_v2::ConfirmIdentityRequest,
-        crate::comicvine_v2::ReplaceIdentityRequest,
-        crate::comicvine_v2::MetadataCorrectionRequest,
-        crate::comicvine_v2::MetadataCorrectionRevertRequest,
-        crate::comicvine_v2::IssueIdentityMapping,
-        crate::comicvine_v2::IssueIdentityResponse,
-        crate::comicvine_v2::CanonicalCorrection,
-        crate::comicvine_v2::MetadataCorrectionsResponse,
-        crate::creators_v2::CreatorSummaryCoverage,
-        crate::creators_v2::CreatorSummaryItem,
-        crate::creators_v2::showcase::CreatorShowcaseFallback,
-        crate::creators_v2::showcase::CreatorShowcaseIssue,
-        crate::creators_v2::showcase::CreatorShowcaseResponse,
-        crate::creators_v2::showcase::CreatorShowcaseScene,
-        crate::creators_v2::CreatorSummariesResponse,
-        crate::creators_v2::CreatorListItem,
-        crate::creators_v2::CreatorListResponse,
-        crate::creators_v2::CreatorRoleStat,
-        crate::creators_v2::CreatorIssueRow,
-        crate::creators_v2::CreatorRatingBucket,
-        crate::creators_v2::CreatorRatingDistribution,
-        crate::creators_v2::CreatorSeriesPopulationScope,
-        crate::creators_v2::CreatorRatedPopulationScope,
-        crate::creators_v2::CreatorSeriesGroup,
-        crate::creators_v2::CreatorSeriesIssueListResponse,
-        crate::creators_v2::CreatorIssueInsight,
-        crate::creators_v2::CreatorSeriesInsight,
-        crate::creators_v2::CreatorInsights,
-        crate::creators_v2::CreatorDetailResponse,
-        crate::creators_v2::CreatorComparisonRoleStat,
-        crate::creators_v2::CreatorComparisonSeriesAggregate,
-        crate::creators_v2::CreatorComparisonIssueRef,
-        crate::creators_v2::CreatorComparisonItem,
-        crate::creators_v2::CreatorComparisonCoverage,
-        crate::creators_v2::CreatorComparisonResponse,
-        crate::creators_v2::CreatorDiscoveryReason,
-        crate::creators_v2::CreatorDiscoveryEntry,
-        crate::creators_v2::CreatorDiscoveryView,
-        crate::creators_v2::CreatorDiscoveryCoverage,
-        crate::creators_v2::CreatorDiscoveryResponse,
-        crate::creators_v2::CreatorTeamMember,
-        crate::creators_v2::CreatorTeamIssueRef,
-        crate::creators_v2::CreatorTeamSeriesRef,
-        crate::creators_v2::CreatorTeamPair,
-        crate::creators_v2::CreatorTeamCoverage,
-        crate::creators_v2::CreatorTeamChemistryResponse,
-        crate::creators_v2::CreatorMetricCalculation,
-        crate::creators_v2::CreatorMetricIssue,
-        crate::creators_v2::CreatorMetricPagination,
-        crate::creators_v2::CreatorMetricDrilldown,
-        // Advisory duplicate-check DTOs shared with the retained v1 path (#5705).
-        crate::thread_lifecycle::CheckDuplicatesRequest,
-        crate::thread_lifecycle::CheckDuplicatesResponse,
-        crate::thread_lifecycle::PotentialDuplicateMatch,
-    )),
     modifiers(&NativeSecurityAddon)
 )]
-pub struct NativeSurfaceApi;
+struct BaseApi;
 
 struct NativeSecurityAddon;
 
@@ -389,46 +41,10 @@ impl utoipa::Modify for NativeSecurityAddon {
 
 /// Merge every native v2 domain document into one canonical contract.
 ///
-/// `NativeSurfaceApi` is the base so its info block is retained; the existing
-/// per-domain documents contribute their paths, component schemas and security
-/// scheme. Merge order is deterministic and the surfaces are disjoint.
+/// The base contributes info/security; each family contributes its own
+/// paths/schemas (discovered automatically from `src/routes/`).
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
-    NativeSurfaceApi::openapi()
-        .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
-        .merge_from(crate::queue::QueueApi::openapi())
-        .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
-        .merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi())
-        // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
-        .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
-        .merge_from(crate::threads::ThreadsApi::openapi())
-        .merge_from(crate::thread_summaries::contract_routes().into_openapi())
-        .merge_from(crate::dependencies::contract_routes().into_openapi())
-        .merge_from(crate::issue_service::IssueApi::openapi())
-        .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
-        .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
-        // #5960: owned story-arc grouping and reviewed Reading List creation.
-        .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
-        .merge_from(crate::library_search::LibrarySearchApi::openapi())
-        .merge_from(crate::custom_cbl::CustomCblApi::openapi())
-        .merge_from(crate::cbl_candidates_v2::CblCandidatesApi::openapi())
-        // #4026: explicit-target CBL replacement contract (preview/commit/undo).
-        .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
-        .merge_from(
-            crate::reading_list_replacement_snapshot::ReadingListReplacementSnapshotApi::openapi(),
-        )
-        .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
-        .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
-        .merge_from(crate::undo_apply::UndoApplyApi::openapi())
-        // #5711: the six crossover-membership operations are v2-only because
-        // the retired `/api/v1` aliases were unmounted from the live ingress.
-        .merge_from(crate::dependency_groups::dependency_groups_v2_openapi())
-        // #5710: canonical v2 reading-order-group collection CRUD only.
-        .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi())
-        // #5718: canonical AIP-133 Create; v1 is same-path-only.
-        .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
-        .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
-        // #6288: shared global CBL definition discovery, adoption, and edits.
-        .merge_from(crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi())
+    BaseApi::openapi().merge_from(crate::routes::openapi_all())
 }
 
 #[cfg(test)]
@@ -442,6 +58,170 @@ mod tests {
 
     /// Omitting `source` selects the strict direct-removal contract, so the
     /// published v2 Create schema must not require provenance (#5704).
+    /// Guard: openapi registration must stay per-area/self-registered.
+    /// A slice adds/changes only its own module; this central file must not
+    /// become a merge/registration list again.
+    #[test]
+    fn openapi_registration_is_not_centralized() {
+        let openapi_rs = include_str!("openapi.rs");
+        // No per-slice registration list: central file delegates to routes.
+        assert!(
+            openapi_rs.contains("routes::openapi_all()"),
+            "central file must delegate to routes::openapi_all()"
+        );
+        let bad = ["struct Native", "SurfaceApi"].concat();
+        assert!(!openapi_rs.contains(&bad), "central list must be deleted");
+        // No per-slice documentation handler names listed centrally.
+        let per_slice = openapi_rs.lines().any(|l| {
+            let s = l.trim();
+            !s.starts_with("//")
+                && !s.contains("per_slice")
+                && s.contains("::")
+                && s.contains("_documentation")
+        });
+        assert!(
+            !per_slice,
+            "central openapi.rs must not list per-slice documentation handlers"
+        );
+
+        let routes_mod = include_str!("routes/mod.rs");
+        assert!(
+            !routes_mod.contains("mod activity;"),
+            "routes/mod.rs must not hand-list family modules"
+        );
+        assert!(
+            routes_mod.contains("include!("),
+            "routes/mod.rs must derive registration via build.rs"
+        );
+
+        // Independence proof: two independent families contribute operations and
+        // neither is registered in this central file.
+        let doc = document();
+        let paths = doc["paths"].as_object().expect("paths object");
+        assert!(
+            paths.contains_key("/api/v2/activity"),
+            "activity family registered"
+        );
+        assert!(
+            paths.contains_key("/api/v2/roll/offer"),
+            "roll offer family registered"
+        );
+        let queue_family = include_str!("routes/queue.rs");
+        let activity_family = include_str!("routes/activity.rs");
+        assert!(
+            queue_family.contains("fn openapi()"),
+            "queue owns its openapi registration"
+        );
+        assert!(
+            activity_family.contains("fn openapi()"),
+            "activity owns its openapi registration"
+        );
+    }
+
+    /// Guard: every registered v2 operation path must have a route mount, and no
+    /// mounted v2 route path may be missing from the canonical OpenAPI document.
+    /// Custom-method paths (`:name`) are accepted when their base resource path is mounted.
+    #[test]
+    fn registered_operations_match_mounted_routes() {
+        use std::collections::BTreeSet;
+        let doc = document();
+        let openapi_paths: BTreeSet<String> = doc["paths"]
+            .as_object()
+            .expect("paths")
+            .keys()
+            .filter(|p| p.starts_with("/api/v2/"))
+            .cloned()
+            .collect();
+
+        // Collect mounted /api/v2 paths from route family sources.
+        let mut mounted: BTreeSet<String> = BTreeSet::new();
+        let routes_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes");
+        for entry in std::fs::read_dir(&routes_dir).expect("routes dir") {
+            let entry = entry.expect("entry");
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !name.ends_with(".rs") || name == "mod.rs" {
+                continue;
+            }
+            let src = std::fs::read_to_string(entry.path()).expect("read route");
+            let mut rest = src.as_str();
+            while let Some(start) = rest.find("\"/api/v2/") {
+                let rest2 = &rest[start + 1..];
+                if let Some(end) = rest2.find('"') {
+                    let path = rest2[..end].to_string();
+                    rest = &rest2[end + 1..];
+                    // Skip test-only literal IDs.
+                    if path
+                        .split('/')
+                        .any(|seg| seg.chars().all(|c| c.is_ascii_digit()) && !seg.is_empty())
+                    {
+                        continue;
+                    }
+                    mounted.insert(path);
+                } else {
+                    break;
+                }
+            }
+        }
+
+        // Every registered v2 path must be mounted (or be a custom method on a mounted base/wildcard).
+        let unmounted: Vec<_> = openapi_paths
+            .iter()
+            .filter(|p| {
+                if mounted.contains(*p) {
+                    return false;
+                }
+                if let Some((base, _)) = p.rsplit_once(':') {
+                    if mounted.contains(base) {
+                        return false;
+                    }
+                    // wildcard custom-method dispatch (e.g. /api/v2/continuityPlans/{*custom_method})
+                    if mounted.iter().any(|m| {
+                        m.contains("{*custom_method}")
+                            && p.starts_with(&m.replace("{*custom_method}", ""))
+                    }) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .cloned()
+            .collect();
+        assert!(
+            unmounted.is_empty(),
+            "registered in OpenAPI but not mounted: {unmounted:?}"
+        );
+
+        // Every mounted v2 path must be registered (handler without registration).
+        // Allowlist: pre-existing mounts intentionally not in canonical v2 contract,
+        // plus wildcard dispatch mounts whose concrete operations are documented.
+        let allowed_undocumented: std::collections::BTreeSet<&str> = [
+            "/api/v2/analytics/metrics",
+            "/api/v2/factory/github/callback",
+            "/api/v2/factory/github/dispatch",
+            "/api/v2/factory/github/runs/{run_id}",
+            "/api/v2/factory/github/session",
+            "/api/v2/factory/github/start",
+            "/api/v2/health",
+            "/api/v2/queue-exclusion-groups/{group_id}/restore",
+            "/api/v2/queue-exclusions/restore",
+            "/api/v2/queue-exclusions/status:check",
+            "/api/v2/reading-lists/memberships:check",
+            "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
+        ]
+        .into_iter()
+        .collect();
+        let undocumented: Vec<_> = mounted
+            .difference(&openapi_paths)
+            .filter(|p| !allowed_undocumented.contains(p.as_str()))
+            .filter(|p| !p.contains("{*"))
+            .cloned()
+            .collect();
+        assert!(
+            undocumented.is_empty(),
+            "mounted but missing OpenAPI registration: {undocumented:?}"
+        );
+    }
+
     #[test]
     fn bulk_exclusion_source_is_optional_in_v2_contract() {
         let doc = document();

@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -47,4 +48,8 @@ where
             "/api/v2/factory/github/dispatch",
             post(native_dispatch.clone()).options(native_dispatch.clone()),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    utoipa::openapi::OpenApi::default()
 }

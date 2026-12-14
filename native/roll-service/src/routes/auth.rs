@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -41,4 +42,34 @@ where
             post(native_dispatch.clone()),
         )
         .route("/api/v2/auth/reset-password", post(native_dispatch.clone()))
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::auth::dto::register_documentation,
+        crate::auth::dto::login_documentation,
+        crate::auth::dto::refresh_documentation,
+        crate::auth::dto::logout_documentation,
+        crate::auth::dto::csrf_documentation,
+        crate::auth::dto::me_documentation,
+        crate::auth::dto::forgot_password_documentation,
+        crate::auth::dto::reset_password_documentation,
+    ),
+    components(schemas(
+        crate::auth::dto::RegisterRequest,
+        crate::auth::dto::LoginRequest,
+        crate::auth::dto::RefreshTokenRequest,
+        crate::auth::dto::TokenResponse,
+        crate::auth::dto::UserResponse,
+        crate::auth::dto::ForgotPasswordRequest,
+        crate::auth::dto::ResetPasswordRequest,
+        crate::auth::dto::PasswordResetResponse,
+        crate::auth::dto::CsrfResponse,
+    ))
+)]
+struct AuthDtoDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <AuthDtoDoc as utoipa::OpenApi>::openapi()
 }

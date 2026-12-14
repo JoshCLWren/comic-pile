@@ -352,7 +352,7 @@ fn main() {
     let routes_dir = Path::new("src/routes");
     let crate_root =
         env::current_dir().expect("Cargo sets the current directory to the crate root");
-    let mut families: Vec<(String, String, bool)> = fs::read_dir(routes_dir)
+    let mut families: Vec<(String, String, bool, bool)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
         .filter_map(|entry| {
             let entry = entry.expect("read an entry in src/routes");
@@ -382,11 +382,15 @@ fn main() {
                 path.display()
             );
             let has_ingress = declares_fn(&source, "ingress");
+            // OpenAPI registration is optional: a family that owns no documented
+            // operations declares no `openapi` fn. When present it must be a real
+            // top-level declaration so the generated merge never calls a comment.
+            let has_openapi = declares_fn(&source, "openapi");
             let path = path
                 .to_string_lossy()
                 .replace('\\', "\\\\")
                 .replace('"', "\\\"");
-            Some((family, path, has_ingress))
+            Some((family, path, has_ingress, has_openapi))
         })
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
@@ -396,7 +400,7 @@ fn main() {
     // identifier (see `normalized_family_name`) would generate the
     // same `pub(crate) mod` twice.
     let mut seen_normalized: BTreeMap<&str, &str> = BTreeMap::new();
-    for (family, _, _) in &families {
+    for (family, _, _, _) in &families {
         let normalized = normalized_family_name(family);
         if let Some(previous) = seen_normalized.get(normalized) {
             panic!(
@@ -418,7 +422,7 @@ fn main() {
     out.push_str(
         "// Re-run the build (any change under src/routes/ triggers it) to regenerate.\n\n",
     );
-    for (family, path, _) in &families {
+    for (family, path, _, _) in &families {
         out.push_str(&format!("#[path = \"{path}\"]\npub(crate) mod {family};\n"));
     }
     out.push('\n');
@@ -426,7 +430,7 @@ fn main() {
     out.push_str(
         "pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {\n",
     );
-    for (family, _, _) in &families {
+    for (family, _, _, _) in &families {
         out.push_str(&format!("    let router = {family}::mount(router);\n"));
     }
     out.push_str("    router\n}\n\n");
@@ -436,7 +440,7 @@ fn main() {
     out.push_str("    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,\n");
     out.push_str("    T: 'static,\n");
     out.push_str("{\n");
-    for (family, _, has_ingress) in &families {
+    for (family, _, has_ingress, _) in &families {
         if !*has_ingress {
             continue;
         }
@@ -444,7 +448,17 @@ fn main() {
             "    let router = {family}::ingress(router, native_dispatch.clone());\n"
         ));
     }
-    out.push_str("    router\n}\n");
+    out.push_str("    router\n}\n\n");
+    out.push_str("#[allow(clippy::let_and_return)]\n");
+    out.push_str("pub(crate) fn openapi_all() -> utoipa::openapi::OpenApi {\n");
+    out.push_str("    let mut doc = utoipa::openapi::OpenApi::default();\n");
+    for (family, _, _, has_openapi) in &families {
+        if !*has_openapi {
+            continue;
+        }
+        out.push_str(&format!("    doc = doc.merge_from({family}::openapi());\n"));
+    }
+    out.push_str("    doc\n}\n");
 
     fs::write(&dest, out).expect("write routes_generated.rs");
     println!("cargo:rustc-env=ROUTES_GENERATED_SRC={}", dest.display());

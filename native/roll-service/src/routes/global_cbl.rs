@@ -6,6 +6,7 @@
 
 use crate::global_cbl::api as global_cbl_api;
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -105,4 +106,9 @@ mod tests {
             assert_eq!(response.status(), StatusCode::NO_CONTENT, "{method} {uri}");
         }
     }
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let doc = crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi();
+    doc
 }

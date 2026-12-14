@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -22,4 +23,9 @@ where
     router
         .route("/api/v2/library/facets", get(native_dispatch.clone()))
         .route("/api/v2/library/issueMatches", get(native_dispatch.clone()))
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let doc = crate::library_search::LibrarySearchApi::openapi();
+    doc
 }

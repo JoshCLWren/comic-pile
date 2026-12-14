@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -68,4 +69,40 @@ where
             "/api/v2/reading-lists/{list_id}/reader",
             get(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::reading_list::get_reading_list_documentation,
+        crate::reading_list::create_reading_list_documentation,
+        crate::reading_list::delete_reading_list_documentation,
+        crate::reading_list::update_reading_list_documentation,
+        crate::reading_list::read_reading_list_documentation,
+    ),
+    components(schemas(
+        crate::reading_list::ReadingListEntryIntent,
+        crate::reading_list::ReadingListEntry,
+        crate::reading_list::ReadingList,
+        crate::reading_list::ReadingListDependency,
+        crate::reading_list::ReadingListBlockerExplanation,
+        crate::reading_list::ReadingListReaderEntry,
+        crate::reading_list::ReadingListReader,
+        crate::reading_list::ReadingListWrite,
+        crate::reading_list::ReadingListPredecessorChange,
+    ))
+)]
+struct ReadingListDoc;
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::reading_list_summary::list_reading_lists_documentation,),
+    components(schemas(crate::reading_list_summary::ReadingListSummary,))
+)]
+struct ReadingListSummaryDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = <ReadingListDoc as utoipa::OpenApi>::openapi();
+    doc = doc.merge_from(<ReadingListSummaryDoc as utoipa::OpenApi>::openapi());
+    doc
 }

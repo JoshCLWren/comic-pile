@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -16,4 +17,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/health",
             get(|| async { Json(serde_json::json!({"status": "ok"})) }),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    utoipa::openapi::OpenApi::default()
 }

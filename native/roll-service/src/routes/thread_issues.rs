@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route(
@@ -22,4 +23,19 @@ where
         "/api/v2/threads/{thread_id}/creatorCredits",
         get(native_dispatch.clone()),
     )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::thread_issues::creator_credits_documentation,),
+    components(schemas(
+        crate::thread_issues::CreatorCredit,
+        crate::thread_issues::IssueCreatorsEntry,
+        crate::thread_issues::ThreadCreatorCreditsResponse,
+    ))
+)]
+struct ThreadIssuesDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ThreadIssuesDoc as utoipa::OpenApi>::openapi()
 }

@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // `dependencies::contract_routes()` mounts these handlers with the shared
@@ -18,4 +19,8 @@ where
     T: 'static,
 {
     router.route("/api/v2/dependencies/blocked", get(native_dispatch.clone()))
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    utoipa::openapi::OpenApi::default()
 }

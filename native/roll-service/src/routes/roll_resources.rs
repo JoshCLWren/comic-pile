@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -26,4 +27,22 @@ where
             "/api/v2/roll/eligible-issue-ids",
             get(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::roll_resources::die_state_documentation,
+        crate::roll_resources::eligible_issue_ids_documentation,
+    ),
+    components(schemas(
+        crate::roll_resources::RollDieStateResponse,
+        crate::roll_resources::RollLastRoll,
+        crate::roll_resources::RollEligibleIssueIdsResponse,
+    ))
+)]
+struct RollResourcesDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <RollResourcesDoc as utoipa::OpenApi>::openapi()
 }

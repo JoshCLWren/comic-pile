@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -26,4 +27,19 @@ where
         "/api/v2/series-mapping-commits",
         post(native_dispatch.clone()),
     )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::catalog_commit::commit_documentation,),
+    components(schemas(
+        crate::catalog_commit::CommitRequest,
+        crate::catalog_commit::CommitResponse,
+        crate::catalog_commit::CommitSeriesMapping,
+    ))
+)]
+struct CatalogCommitDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <CatalogCommitDoc as utoipa::OpenApi>::openapi()
 }

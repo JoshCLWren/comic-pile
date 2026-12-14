@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -29,4 +30,22 @@ where
             "/api/v2/seriesMappings:preview",
             post(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,),
+    components(schemas(
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewRequest,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewResponse,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewRow,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewScope,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewCounts,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewProviderSeries,
+    ))
+)]
+struct CatalogSeriesMappingPreviewDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <CatalogSeriesMappingPreviewDoc as utoipa::OpenApi>::openapi()
 }

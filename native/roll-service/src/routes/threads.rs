@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -47,4 +48,11 @@ where
         .route("/api/v2/threads:batchGet", post(native_dispatch.clone()))
         .route("/api/threads/{thread_id}", get(native_dispatch.clone()))
         .route("/api/v2/threads/{thread_id}", get(native_dispatch.clone()))
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = crate::threads::ThreadsApi::openapi();
+    doc = doc.merge_from(crate::threads_v2::ThreadsV2Api::openapi());
+    doc = doc.merge_from(crate::thread_summaries::contract_routes().into_openapi());
+    doc
 }

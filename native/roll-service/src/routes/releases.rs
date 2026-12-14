@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -20,4 +21,24 @@ where
     T: 'static,
 {
     router.route("/api/v2/releases", get(native_dispatch.clone()))
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::releases::list_documentation,
+        crate::releases::get_documentation,
+        crate::releases::reconcile_documentation,
+        crate::releases::publish_documentation,
+        crate::releases::retract_documentation,
+    ),
+    components(schemas(
+        crate::releases::PublicReleaseResponse,
+        crate::releases::ReleaseListResponse,
+    ))
+)]
+struct ReleasesDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ReleasesDoc as utoipa::OpenApi>::openapi()
 }

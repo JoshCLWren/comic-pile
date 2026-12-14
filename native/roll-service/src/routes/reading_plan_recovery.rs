@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -32,4 +33,25 @@ where
             "/api/v2/continuity-plans/{plan_id}/recovery",
             post(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::reading_plan_recovery::preview_documentation,
+        crate::reading_plan_recovery::relink_documentation,
+    ),
+    components(schemas(
+        crate::reading_plan_recovery::RecoveryStep,
+        crate::reading_plan_recovery::RecoveryCandidate,
+        crate::reading_plan_recovery::LinkedList,
+        crate::reading_plan_recovery::PlanRecoveryPreview,
+        crate::reading_plan_recovery::PlanRelinkRequest,
+        crate::reading_plan_recovery::PlanRelinkResult,
+    ))
+)]
+struct ReadingPlanRecoveryDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ReadingPlanRecoveryDoc as utoipa::OpenApi>::openapi()
 }

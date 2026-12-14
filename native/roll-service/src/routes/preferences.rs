@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -29,4 +30,15 @@ where
             "/api/v2/users/me/preferences",
             patch(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(
+    crate::preferences::get_user_preferences_documentation,
+    crate::preferences::patch_user_preferences_documentation,
+))]
+struct PreferencesDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <PreferencesDoc as utoipa::OpenApi>::openapi()
 }

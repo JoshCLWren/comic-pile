@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -20,4 +21,23 @@ where
     router
         .route("/api/v2/roll/offer", post(native_dispatch.clone()))
         .route("/api/v2/roll/unsnooze", post(native_dispatch.clone()))
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::roll_offer::offer_documentation,
+        crate::roll_offer::unsnooze_documentation,
+    ),
+    components(schemas(
+        crate::roll_offer::RollOfferRequest,
+        crate::roll_offer::RollOfferResponse,
+        crate::roll_offer::UnsnoozeRequest,
+        crate::roll_offer::UnsnoozeResponse,
+    ))
+)]
+struct RollOfferDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <RollOfferDoc as utoipa::OpenApi>::openapi()
 }

@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route("/api/v2/readerStats", get(reader_stats::reader_stats))
@@ -16,4 +17,12 @@ where
     T: 'static,
 {
     router.route("/api/v2/readerStats", get(native_dispatch.clone()))
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(crate::reader_stats::reader_stats_documentation,))]
+struct ReaderStatsDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ReaderStatsDoc as utoipa::OpenApi>::openapi()
 }

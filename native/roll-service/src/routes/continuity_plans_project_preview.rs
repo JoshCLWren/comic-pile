@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -16,4 +17,22 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/continuityPlans/{*custom_method}",
             post(continuity_plans_project_preview::preview_reading_order_projection_v2),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
+    ),
+    components(schemas(
+        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewRequest,
+        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewResponse,
+        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewEntry,
+        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewConflict,
+    ))
+)]
+struct ContinuityPlansProjectPreviewDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ContinuityPlansProjectPreviewDoc as utoipa::OpenApi>::openapi()
 }

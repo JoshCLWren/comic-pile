@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -36,4 +37,17 @@ where
             "/api/v2/reading-mode/suggestions",
             post(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(
+    crate::reading_mode::get_reading_mode_documentation,
+    crate::reading_mode::set_reading_mode_documentation,
+    crate::reading_mode::dismiss_reading_mode_suggestion_documentation,
+    crate::reading_mode::suggest_reading_mode_documentation,
+))]
+struct ReadingModeDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ReadingModeDoc as utoipa::OpenApi>::openapi()
 }

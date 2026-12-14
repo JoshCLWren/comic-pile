@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -123,4 +124,73 @@ where
             "/api/v2/continuity-plans/{plan_id}/release-sources/reader",
             get(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::continuity_plans::list_documentation,
+        crate::continuity_plans::create_documentation,
+        crate::continuity_plans::get_documentation,
+        crate::continuity_plans::update_documentation,
+        crate::continuity_plans::delete_documentation,
+        crate::continuity_plans::adopt_reading_order_documentation,
+        crate::continuity_plans::membership_documentation,
+        crate::continuity_plans::link_dependency_documentation,
+        crate::continuity_plans::unlink_dependency_documentation,
+        crate::continuity_plans::project_reading_order_documentation,
+        crate::continuity_plans::release_source_create_documentation,
+        crate::continuity_plans::release_source_list_documentation,
+        crate::continuity_plans::release_source_list_reader_documentation,
+        crate::continuity_plans::release_source_update_documentation,
+        crate::continuity_plans::release_source_delete_documentation,
+    ),
+    components(schemas(
+        crate::continuity_plans::ContinuityPlanLane,
+        crate::continuity_plans::ContinuityPlanNode,
+        crate::continuity_plans::ContinuityPlanWrite,
+        crate::continuity_plans::ContinuityPlanResponse,
+        crate::continuity_plans::ContinuityPlanListItem,
+        crate::continuity_plans::ReadingOrderProjectionRequest,
+        crate::continuity_plans::ReadingOrderProjectionEntry,
+        crate::continuity_plans::ReadingOrderProjectionConflict,
+        crate::continuity_plans::ReadingOrderProjectionPreview,
+        crate::continuity_plans::ReadingOrderProjectionResult,
+        crate::continuity_plans::ReadingOrderAdoptRequest,
+        crate::continuity_plans::ReleaseSourceCreate,
+        crate::continuity_plans::ReleaseSourceUpdate,
+        crate::continuity_plans::ReleaseSourceResponse,
+        crate::continuity_plans::ReadingPlanReleaseSourceStatus,
+        crate::continuity_plans::ReadingPlanMemberIssue,
+        crate::continuity_plans::ReadingPlanSourceSnapshot,
+        crate::continuity_plans::ReadingPlanSourcePlacementView,
+        crate::continuity_plans::ReadingPlanProgress,
+        crate::continuity_plans::ReadingPlanMembershipResponse,
+        crate::continuity_plans::ReadingPlanDependencyLink,
+        crate::continuity_plans::ReadingPlanDependencyLinkRequest,
+    ))
+)]
+struct ContinuityPlansDoc;
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::continuity_rules::list_documentation,
+        crate::continuity_rules::create_documentation,
+        crate::continuity_rules::get_documentation,
+        crate::continuity_rules::update_documentation,
+        crate::continuity_rules::delete_documentation,
+    ),
+    components(schemas(
+        crate::continuity_rules::ContinuityRuleRequest,
+        crate::continuity_rules::ContinuityRuleResponse,
+        crate::continuity_rules::ConvergenceTarget,
+    ))
+)]
+struct ContinuityRulesDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = <ContinuityPlansDoc as utoipa::OpenApi>::openapi();
+    doc = doc.merge_from(<ContinuityRulesDoc as utoipa::OpenApi>::openapi());
+    doc
 }

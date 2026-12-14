@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -89,4 +90,27 @@ where
             "/api/v2/tags/{tag_id}/unassignment-batches",
             post(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(
+    crate::tags::list_tags_documentation,
+    crate::tags::create_tag_documentation,
+    crate::tags::effective_issue_documentation,
+    crate::tags::effective_plan_documentation,
+    crate::tags::effective_thread_documentation,
+    crate::tags::effective_thread_issues_documentation,
+    crate::tags::get_tag_documentation,
+    crate::tags::update_tag_documentation,
+    crate::tags::delete_tag_documentation,
+    crate::tags::assign_tag_documentation,
+    crate::tags::bulk_assign_tag_documentation,
+    crate::tags::bulk_unassign_tag_documentation,
+    crate::tags::unassign_tag_documentation,
+    crate::tags::usage_tag_documentation,
+))]
+struct TagsDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <TagsDoc as utoipa::OpenApi>::openapi()
 }

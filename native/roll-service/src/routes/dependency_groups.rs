@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -99,4 +100,10 @@ where
             "/api/v2/threads/{thread_id}/reading-order-group-memberships",
             get(native_dispatch.clone()),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = crate::dependency_groups::dependency_groups_v2_openapi();
+    doc = doc.merge_from(crate::dependency_groups::reading_order_groups_v2_openapi());
+    doc
 }

@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route("/api/v2/activity", get(activity::list_activity))
@@ -16,4 +17,15 @@ where
     T: 'static,
 {
     router.route("/api/v2/activity", get(native_dispatch.clone()))
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::activity::list_activity_documentation,),
+    components(schemas(crate::activity::ActivityTypeFilter,))
+)]
+struct ActivityDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ActivityDoc as utoipa::OpenApi>::openapi()
 }

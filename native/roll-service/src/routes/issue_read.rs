@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -39,4 +40,27 @@ where
             "/api/v2/threads/{thread_id}/issueDependencies",
             get(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::issue_read::get_issue_documentation,
+        crate::issue_read::get_issue_dependencies_documentation,
+        crate::issue_read::get_thread_issue_dependencies_documentation,
+        crate::issue_read::list_thread_issues_documentation,
+        crate::issue_read::list_thread_issues_v2_documentation,
+    ),
+    components(schemas(
+        crate::issue_read::IssueDependencyEdge,
+        crate::issue_read::IssueDependenciesResponse,
+        crate::issue_read::ThreadIssueDependenciesResponse,
+        crate::issue_read::ThreadIssueListResponse,
+        crate::issue_read::IssueDetailResponse,
+    ))
+)]
+struct IssueReadDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <IssueReadDoc as utoipa::OpenApi>::openapi()
 }

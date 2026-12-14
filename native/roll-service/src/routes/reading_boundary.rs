@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route(
@@ -19,4 +20,18 @@ where
     T: 'static,
 {
     router.route("/api/v2/reading-boundaries", post(native_dispatch.clone()))
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::reading_boundary::reading_boundary_batch_documentation,),
+    components(schemas(
+        crate::reading_boundary::ReadingBoundaryBatchRequest,
+        crate::reading_boundary::ReadingBoundaryBatchResponseV2,
+    ))
+)]
+struct ReadingBoundaryDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ReadingBoundaryDoc as utoipa::OpenApi>::openapi()
 }

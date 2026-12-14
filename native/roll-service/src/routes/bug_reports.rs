@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -65,4 +66,9 @@ mod tests {
             );
         }
     }
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let doc = crate::bug_reports_create::bug_reports_v2_openapi();
+    doc
 }

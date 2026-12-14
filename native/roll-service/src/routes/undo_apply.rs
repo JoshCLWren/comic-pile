@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route(
@@ -22,4 +23,9 @@ where
         "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
         post(native_dispatch.clone()),
     )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let doc = crate::undo_apply::UndoApplyApi::openapi();
+    doc
 }

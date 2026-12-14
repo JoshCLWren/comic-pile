@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -79,4 +80,19 @@ where
             "/api/v2/reading-order-groups:resolveMemberships",
             post(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::thread_lifecycle::check_potential_duplicates_v2_documentation,),
+    components(schemas(
+        crate::thread_lifecycle::CheckDuplicatesRequest,
+        crate::thread_lifecycle::CheckDuplicatesResponse,
+        crate::thread_lifecycle::PotentialDuplicateMatch,
+    ))
+)]
+struct ThreadLifecycleDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    <ThreadLifecycleDoc as utoipa::OpenApi>::openapi()
 }

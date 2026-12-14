@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -61,4 +62,10 @@ where
             "/api/v2/queue-exclusion-groups/{group_id}/restore",
             post(native_dispatch.clone()),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = crate::queue_exclusions::QueueExclusionsApi::openapi();
+    doc = doc.merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi());
+    doc
 }

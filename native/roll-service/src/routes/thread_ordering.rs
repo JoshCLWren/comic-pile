@@ -5,6 +5,7 @@
 //! registry is edited.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -75,4 +76,21 @@ where
             "/api/v2/threads:explainEligibility",
             post(native_dispatch.clone()),
         )
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(crate::thread_ordering::thread_reading_orders_v2_documentation,),
+    components(schemas(
+        crate::thread_ordering::ThreadReadingOrdersResponse,
+        crate::thread_ordering::ReadingOrderResponse,
+        crate::thread_ordering::ReadingOrderItemResponse,
+    ))
+)]
+struct ThreadOrderingDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = <ThreadOrderingDoc as utoipa::OpenApi>::openapi();
+    doc = doc.merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi());
+    doc
 }
