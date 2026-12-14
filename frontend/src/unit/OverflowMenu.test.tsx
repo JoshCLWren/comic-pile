@@ -172,6 +172,43 @@ describe('OverflowMenu', () => {
     expect(menu.style.left).toBe('16px')
   })
 
+  it('renders checked items as menuitemradio and opens keyboard focus on the checked item (#6937)', async () => {
+    const user = userEvent.setup()
+    render(
+      <OverflowMenu
+        label="Current die d8"
+        triggerContent={<span>d8</span>}
+        triggerDescribedBy="die-help"
+        items={[
+          { key: 'd4', label: 'd4', checked: false, onSelect: vi.fn() },
+          { key: 'd8', label: 'd8', checked: true, onSelect: vi.fn() },
+          { key: 'd20', label: 'd20', checked: false, onSelect: vi.fn() },
+        ]}
+      />,
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Current die d8' })
+    expect(trigger).toHaveTextContent('d8')
+    expect(trigger).toHaveAttribute('aria-describedby', 'die-help')
+    trigger.focus()
+    await user.keyboard('{ArrowDown}')
+
+    const menu = await screen.findByRole('menu', { name: 'Current die d8' })
+    expect(within(menu).getByRole('menuitemradio', { name: 'd8' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(within(menu).getByRole('menuitemradio', { name: 'd4' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    expect(document.activeElement).toBe(within(menu).getByRole('menuitemradio', { name: 'd8' }))
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
   it('renders no trigger affordance when there is nothing to correct', async () => {
     render(<OverflowMenu label="Comic corrections" items={[]} />)
 
