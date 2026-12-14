@@ -39,4 +39,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/reader",
             get(reading_list::read_reading_list),
         )
+        .route(
+            "/api/v2/reading-lists/{list_id}/sharedDefinition",
+            get(crate::global_cbl::api::get_reading_list_shared_definition),
+        )
 }

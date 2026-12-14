@@ -124,6 +124,9 @@ function stageBuildCrate(t, files) {
     readFileSync(REAL_ROUTES_MOD_RS, 'utf8'),
   );
   writeFileSync(path.join(root, 'src', 'lib.rs'), [
+    // A dropped seam call leaves a family fn or callback macro unused, so
+    // compilation through the real mod.rs becomes the behavioural assertion.
+    '#![deny(dead_code, unused_macros)]',
     'pub mod routes;',
     '',
     'pub use std::sync::Arc;',
@@ -137,9 +140,8 @@ function stageBuildCrate(t, files) {
     '}',
     '',
   ].join('\n'));
-  for (const [name, source] of Object.entries(files)) {
+  for (const [name, source] of Object.entries(files))
     writeFileSync(path.join(root, 'src', 'routes', name), source);
-  }
   return root;
 }
 
@@ -167,11 +169,9 @@ function compileAxumStub(t) {
     '',
   ].join('\n'));
   const rlib = path.join(dir, 'libaxum.rlib');
-  const res = spawnSync(
-    'rustc',
+  const res = spawnSync('rustc',
     ['--edition', '2021', '--crate-type', 'rlib', '--crate-name', 'axum', stub, '-o', rlib],
-    {encoding: 'utf8'},
-  );
+    {encoding: 'utf8'});
   assert.equal(res.status, 0, `compiling the axum stub failed:\n${res.stderr}`);
   return rlib;
 }
@@ -190,11 +190,8 @@ function compileScratchCrate(root, axumRlib) {
     ],
     {encoding: 'utf8', env: {...process.env, ROUTES_GENERATED_SRC: generated}},
   );
-  assert.equal(
-    res.status, 0,
-    'scratch crate failed to compile the generated registration through ' +
-      `the real routes/mod.rs include path:\n${res.stderr}`,
-  );
+  assert.equal(res.status, 0, 'scratch crate failed to compile the generated registration ' +
+    `through the real routes/mod.rs include path:\n${res.stderr}`);
 }
 
 function runBuildRs(bin, root) {
@@ -214,6 +211,8 @@ function runBuildRs(bin, root) {
   return {status: res.status, stderr: res.stderr ?? '', generated};
 }
 
+const families = (generated, name) => new RegExp(`macro_rules! ${name} \\{[\\s\\S]*?\\n    \\};`).exec(generated)?.[0] ?? '';
+
 test('build.rs registers a new family file without editing routes/mod.rs and drops it when removed', t => {
   const bin = compileBuildRs(t);
   const axumRlib = compileAxumStub(t);
@@ -225,8 +224,8 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   let run = runBuildRs(bin, root);
   assert.equal(run.status, 0, `build.rs failed:\n${run.stderr}`);
   for (const family of ['widgets', 'gadgets']) {
-    assert.match(run.generated, new RegExp(`#\\[path = "[^"]*/${family}\\.rs"\\]\\npub\\(crate\\) mod ${family};`));
-    assert.match(run.generated, new RegExp(`${family}::mount\\(router\\)`));
+    const registration = new RegExp(`\\$callback!\\(${family}, "${family}\\.rs"`);
+    assert.match(families(run.generated, 'for_each_mounted_route_family'), registration);
   }
   // The generated registration compiles through the real include path.
   compileScratchCrate(root, axumRlib);
@@ -242,9 +241,21 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   run = runBuildRs(bin, root);
   assert.equal(run.status, 0, `build.rs failed after removal:\n${run.stderr}`);
   assert.doesNotMatch(run.generated, /gadgets/);
-  assert.match(run.generated, /widgets::mount\(router\)/);
+  // The surviving family is still registered, not just the removed one gone.
+  assert.match(families(run.generated, 'for_each_mounted_route_family'), /\$callback!\(widgets, "widgets\.rs"/);
   // And the shrunk registration still compiles (no stale gadgets module).
   compileScratchCrate(root, axumRlib);
+});
+
+test('build.rs output is checkout-independent and embeds no absolute path', t => {
+  const bin = compileBuildRs(t);
+  const first = stageBuildCrate(t, {'widgets.rs': familySource('widgets')});
+  const second = stageBuildCrate(t, {'widgets.rs': familySource('widgets')});
+  const [a, b] = [runBuildRs(bin, first), runBuildRs(bin, second)];
+  assert.deepEqual([a.status, b.status], [0, 0], `${a.stderr}\n${b.stderr}`);
+  assert.equal(a.generated, b.generated, 'checkout path leaked into generated registration');
+  for (const literal of [...a.generated.matchAll(/"([^"]*)"/g)].map(m => m[1]))
+    assert.ok(!path.isAbsolute(literal) && !/^[A-Za-z]:[\\/]/.test(literal), `absolute: ${literal}`);
 });
 
 test('build.rs rejects invalid family names and private, nested, or commented-out mounts', t => {
@@ -334,13 +345,11 @@ test('build.rs rejects invalid family names and private, nested, or commented-ou
     assert.match(run.stderr, /not a\s+valid Rust module identifier/);
   }
 
-  // A raw keyword stem is a valid Rust module identifier, generated
-  // verbatim as `mod r#type;`.
+  // A raw keyword stem stays raw and compiles through the real include path.
   const rawType = stageBuildCrate(t, {'r#type.rs': familySource('type')});
   run = runBuildRs(bin, rawType);
   assert.equal(run.status, 0, `build.rs rejected r#type.rs:\n${run.stderr}`);
-  assert.match(run.generated, /pub\(crate\) mod r#type;/);
-  assert.match(run.generated, /r#type::mount\(router\)/);
+  assert.match(run.generated, /\$callback!\(r#type, "r#type\.rs"/);
   // And the raw-keyword registration actually compiles through the
   // real include path, not just looks right as text.
   compileScratchCrate(rawType, compileAxumStub(t));
@@ -368,6 +377,10 @@ test('build.rs rejects a family that declares a second ingress registration (#67
     'widgets.rs': [
       familySource('widgets'),
       '// pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router { router }',
+      // The scratch crate denies `dead_code` (main's #6895 seam check); this
+      // helper exists only for the build.rs token scan, so it is intentionally
+      // uncalled here.
+      '#[allow(dead_code)]',
       'pub(crate) fn ingress_paths() -> &\'static [&\'static str] { &[] }',
       '',
     ].join('\n'),
@@ -416,8 +429,7 @@ test('build.rs rejects raw-identifier twins that normalize to the same module', 
   const rawAlone = stageBuildCrate(t, {'r#foo.rs': familySource('foo')});
   run = runBuildRs(bin, rawAlone);
   assert.equal(run.status, 0, `build.rs rejected r#foo.rs alone:\n${run.stderr}`);
-  assert.match(run.generated, /pub\(crate\) mod r#foo;/);
-  assert.match(run.generated, /r#foo::mount\(router\)/);
+  assert.match(run.generated, /\$callback!\(r#foo, "r#foo\.rs"/);
   compileScratchCrate(rawAlone, compileAxumStub(t));
 
   // Distinct Rust identifiers are not over-rejected: normalization
@@ -429,9 +441,8 @@ test('build.rs rejects raw-identifier twins that normalize to the same module', 
   });
   run = runBuildRs(bin, distinct);
   assert.equal(run.status, 0, `build.rs rejected distinct foo/_foo/Foo modules:\n${run.stderr}`);
-  assert.match(run.generated, /pub\(crate\) mod foo;/);
-  assert.match(run.generated, /pub\(crate\) mod _foo;/);
-  assert.match(run.generated, /pub\(crate\) mod Foo;/);
+  for (const family of ['foo', '_foo', 'Foo'])
+    assert.match(run.generated, new RegExp(`\\$callback!\\(${family}, "${family}\\.rs"`));
   compileScratchCrate(distinct, compileAxumStub(t));
 });
 
@@ -457,4 +468,31 @@ test('only registered annotated handlers count as mounted operations', t => {
   assert.deepEqual(routes.map(r => r.method + ' ' + r.path), ['POST /api/v2/widgets:batchGet']);
   writeFileSync(domain, source.replace('routes!(batch)', 'routes!(missing)'));
   assert.throws(() => readInnerRouterSource(root), /Missing operation for summary::missing/);
+});
+
+test('a shared path can register a sibling module handler', t => {
+  const root = stage(t);
+  writeFileSync(path.join(root, ROUTES_DIR, 'widgets.rs'), [
+    'fn mount(router: R) -> R {',
+    '    router.merge(summary::contract_routes().split_for_parts().0)',
+    '}', '',
+  ].join('\n'));
+  const src = path.join(root, ROUTES_DIR, '..');
+  writeFileSync(path.join(src, 'summary.rs'), [
+    '#[utoipa::path(delete, path = "/api/v2/widgets/{id}")]',
+    'pub async fn remove() {}',
+    'pub(crate) fn contract_routes() -> OpenApiRouter<S> {',
+    '    OpenApiRouter::new().routes(utoipa_axum::routes!(',
+    '        remove,',
+    '        crate::legacy::read',
+    '    ))',
+    '}', '',
+  ].join('\n'));
+  const legacy = '#[utoipa::path(get, path = "/api/v2/widgets/{id}")]\npub async fn read() {}\n';
+  writeFileSync(path.join(src, 'legacy.rs'), legacy);
+  const routes = parseRegisteredRoutes(readInnerRouterSource(root));
+  assert.deepEqual(routes.map(r => r.method + ' ' + r.path).sort(),
+    ['DELETE /api/v2/widgets/{id}', 'GET /api/v2/widgets/{id}']);
+  writeFileSync(path.join(src, 'legacy.rs'), legacy.replace('fn read', 'fn other'));
+  assert.throws(() => readInnerRouterSource(root), /Missing operation for summary::crate::legacy::read/);
 });

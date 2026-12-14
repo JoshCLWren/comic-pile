@@ -4,8 +4,9 @@
 //! with the fallback still excluding scene-shown issues/covers, shared-credit
 //! issues appearing in both creators' scenes, the all-unrated library
 //! (mixed fallback with no rating fields), partial coverage, small samples
-//! below the five-rated-issue threshold (null average after reliable
-//! creators, #6866), and deterministic ties.
+//! below the five-rated-issue threshold (null average, #6866), and rating
+//! ties within a scene. Scene order is a seeded shuffle (#6867), so these
+//! tests look scenes up by creator key.
 //! The shared session, request and row-seeding harness lives in
 //! `creators_showcase_support`. Requires `RUST_ROLL_TEST_DATABASE_URL` and
 //! hard-fails without it.
@@ -102,8 +103,7 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
         );
     }
     assert_eq!(scenes.len(), 2, "both creator scenes survive: {scenes:?}");
-    assert_eq!(scenes[0]["canonical_creator_key"], "creator:100");
-    assert_eq!(scenes[1]["canonical_creator_key"], "creator:200");
+    assert_eq!(sorted_scene_keys(&body), ["creator:100", "creator:200"]);
 
     // Cover URLs are distinct within each scene and within the fallback, and
     // the fallback still excludes covers already shown in a ranked scene —
@@ -209,9 +209,8 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         2,
         "both creators sharing the issues are ranked: {scenes:?}"
     );
-    // Equal averages tie-break deterministically by stable creator key.
-    assert_eq!(scenes[0]["canonical_creator_key"], "creator:100");
-    assert_eq!(scenes[1]["canonical_creator_key"], "creator:200");
+    // Scene order is a seeded shuffle (#6867); both creators exhibit.
+    assert_eq!(sorted_scene_keys(&body), ["creator:100", "creator:200"]);
 
     for scene in scenes {
         assert_eq!(scene["average_rating"], 5.0, "{scene:?}");
@@ -348,7 +347,7 @@ async fn showcase_reports_partial_coverage() {
 }
 
 #[tokio::test]
-async fn showcase_small_samples_follow_reliable_creators_with_null_average() {
+async fn showcase_small_samples_exhibit_beside_reliable_creators_with_null_average() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-ties").await;
     let conn = state.pool.get().await.unwrap();
 
@@ -362,23 +361,18 @@ async fn showcase_small_samples_follow_reliable_creators_with_null_average() {
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let scenes = body["scenes"].as_array().expect("scenes array");
-
-    // Reliable creators rank first, their tie broken by stable creator key
-    // (300 < 400); small samples exhibit after them (#6866), also by key.
-    let keys: Vec<&str> = scenes
-        .iter()
-        .map(|scene| scene["canonical_creator_key"].as_str().unwrap())
-        .collect();
+    // Reliable and small-sample creators all exhibit (#6866); their order
+    // is a seeded shuffle (#6867), not a ranking.
     assert_eq!(
-        keys,
-        ["creator:300", "creator:400", "creator:100", "creator:200"],
-        "{scenes:?}"
+        sorted_scene_keys(&body),
+        ["creator:100", "creator:200", "creator:300", "creator:400"],
+        "{body:?}"
     );
-    assert_eq!(scenes[0]["average_rating"], 5.0);
-    assert_eq!(scenes[0]["ratings_count"], 5);
+    let tie = scene_for(&body, "creator:300");
+    assert_eq!(tie["average_rating"], 5.0);
+    assert_eq!(tie["ratings_count"], 5);
     // Within a scene all ratings tie at 5.0, so issues order by issue id.
-    let ids: Vec<i64> = scenes[0]["issues"]
+    let ids: Vec<i64> = tie["issues"]
         .as_array()
         .expect("issues array")
         .iter()
@@ -386,11 +380,11 @@ async fn showcase_small_samples_follow_reliable_creators_with_null_average() {
         .collect();
     let mut sorted = ids.clone();
     sorted.sort_unstable();
-    assert_eq!(ids, sorted, "rating ties break by issue id: {scenes:?}");
+    assert_eq!(ids, sorted, "rating ties break by issue id: {body:?}");
 
     // A small sample never reads as a reliable score: null average, honest
     // headline count, and its one issue still keeps its personal rating.
-    let thin = &scenes[2];
+    let thin = scene_for(&body, "creator:100");
     assert!(thin["average_rating"].is_null(), "{thin:?}");
     assert_eq!(thin["ratings_count"], 1);
     assert_eq!(thin["issues"][0]["effective_rating"], 5.0, "{thin:?}");

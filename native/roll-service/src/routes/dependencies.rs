@@ -8,17 +8,6 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/dependencies/",
-            post(dependencies::create_dependency),
-        )
-        .route(
-            "/api/v2/dependencies/{dependency_id}",
-            delete(dependencies::delete_dependency),
-        )
-        .route(
-            "/api/v2/threads/{thread_id}/dependencies",
-            get(dependencies::get_thread_dependencies),
-        )
+    // Also serves the legacy blocked list and note read/update (#6762).
+    router.merge(dependencies::contract_routes().split_for_parts().0)
 }

@@ -156,11 +156,11 @@ pub fn ingress_app(state: Arc<AppState>, build_info: BuildInfo) -> Router {
 /// Narrow infrastructure exceptions only: health, metrics and demo are
 /// served without database state, so they stay registered here and never
 /// reach `dispatch`. Except for the operations in [`retired_at_ingress`],
-/// everything else — including the other tombstones
-/// (`routes/retired_aliases.rs`) and the
-/// `/api/v2/continuityPlans/{*custom_method}` capture, which the inner router
-/// already owns — is delegated untouched to the single application router by
-/// the fallback. There is no per-family ingress registry.
+/// everything else — including the tombstones in
+/// `routes/retired_aliases.rs` and retired surfaces with no registration
+/// at all (such as the deleted Reading Plan routes) — is delegated
+/// untouched to the single application router by the fallback, whose
+/// 404 handling answers them. There is no per-family ingress registry.
 pub fn ingress_app_with_dispatch<D, T>(build_info: BuildInfo, dispatch: D) -> Router
 where
     D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,

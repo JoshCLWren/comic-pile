@@ -18,10 +18,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(custom_cbl::export_custom_cbl),
         )
         .route(
-            "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications",
-            post(custom_cbl::apply_custom_cbl),
-        )
-        .route(
             "/api/v2/reading-lists/{list_id}/overlap-decisions",
             get(custom_cbl::get_overlap_decisions),
         )

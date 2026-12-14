@@ -8,17 +8,7 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
+    // `dependencies::contract_routes()` mounts these handlers with the shared
+    // `/api/v2/dependencies/{dependency_id}` path (#6762).
     router
-        .route(
-            "/api/v2/dependencies/blocked",
-            get(legacy_dependencies::blocked),
-        )
-        .route(
-            "/api/v2/dependencies/{dependency_id}",
-            get(legacy_dependencies::get),
-        )
-        .route(
-            "/api/v2/dependencies/{dependency_id}",
-            patch(legacy_dependencies::update),
-        )
 }

@@ -15,12 +15,4 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cron/release-sync",
             get(reading_plan_sync::scheduled_release_sync_cron),
         )
-        .route(
-            "/api/v2/reading-plan-sync/status",
-            get(reading_plan_sync::get_sync_status),
-        )
-        .route(
-            "/api/v2/reading-plan-sync/runs",
-            post(reading_plan_sync::sync_released_issues_endpoint),
-        )
 }

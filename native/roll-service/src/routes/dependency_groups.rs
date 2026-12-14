@@ -40,10 +40,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             delete(dependency_groups::delete_group_v2),
         )
         .route(
-            "/api/v2/reading-order-groups/{group_id}/reading-plans",
-            get(dependency_groups::list_crossover_plans),
-        )
-        .route(
             "/api/v2/reading-order-groups/{group_id}/members",
             post(dependency_groups::add_member),
         )
