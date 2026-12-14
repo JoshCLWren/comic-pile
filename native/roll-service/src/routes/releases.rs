@@ -11,7 +11,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #5958: the release-writer v1 endpoints are retired; the canonical
         // v2 releases list is the only live release read. Release writing is
         // performed by the dedicated release-writer workflow, not an alias.
-        .route("/api/v2/releases", get(releases::list))
+        .merge(releases::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
