@@ -25,9 +25,7 @@ const baseProps: ThreadPoolProps = {
   onThreadClick: vi.fn(),
   onUnsnooze: vi.fn(),
   onToggleSnoozed: vi.fn(),
-  onShuffle: vi.fn(),
   unsnoozeIsPending: false,
-  shuffleIsPending: false,
   presentation: { dieSlot: <button type="button">Roll die</button> },
 }
 
