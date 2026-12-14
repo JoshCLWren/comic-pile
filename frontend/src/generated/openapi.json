@@ -14507,6 +14507,22 @@
         ],
         "type": "object"
       },
+      "ReadingListSharedDefinition": {
+        "description": "Exact-ID resolution of the shared definition linked to one owned Reading\nList participation (#6943). `definition` is null when the owned list has\nno adoption row; a list owned by another reader is a 404, never this body.",
+        "properties": {
+          "definition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GlobalCblDefinitionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "ReadingListSummary": {
         "properties": {
           "active_count": {
@@ -30045,6 +30061,54 @@
           }
         ],
         "summary": "`POST /api/v2/reading-lists/{list_id}/replacements:undo`",
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/sharedDefinition": {
+      "get": {
+        "description": "Resolve the shared definition linked to one owned Reading List participation by exact list id. Returns an explicit null definition for an owned list with no adoption; another reader's list returns 404.",
+        "operationId": "get_reading_list_shared_definition_docs",
+        "parameters": [
+          {
+            "description": "Owned Reading List (participation) identifier",
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingListSharedDefinition"
+                }
+              }
+            },
+            "description": "Linked shared definition summary, or explicit null when unlinked"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Reading List not found for this reader"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "tags": [
           "reading-lists"
         ],
