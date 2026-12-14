@@ -7,7 +7,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/roll/dice-command", post(dice_api::manual_die))
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(dice_api::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -18,13 +19,6 @@ where
     router.route("/api/v2/roll/dice-command", post(native_dispatch.clone()))
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::dice_api::manual_die_documentation,),
-    components(schemas(crate::dice_api::ManualDieRequest, crate::dice_api::DiceCommandReceipt,))
-)]
-struct DiceApiDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <DiceApiDoc as utoipa::OpenApi>::openapi()
+    crate::dice_api::contract_routes().into_openapi()
 }

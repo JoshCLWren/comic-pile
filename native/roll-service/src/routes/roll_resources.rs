@@ -7,12 +7,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/roll/die-state", get(roll_resources::die_state))
-        .route(
-            "/api/v2/roll/eligible-issue-ids",
-            get(roll_resources::eligible_issue_ids),
-        )
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(roll_resources::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -28,20 +24,6 @@ where
         )
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        crate::roll_resources::die_state_documentation,
-        crate::roll_resources::eligible_issue_ids_documentation,
-    ),
-    components(schemas(
-        crate::roll_resources::RollDieStateResponse,
-        crate::roll_resources::RollLastRoll,
-        crate::roll_resources::RollEligibleIssueIdsResponse,
-    ))
-)]
-struct RollResourcesDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <RollResourcesDoc as utoipa::OpenApi>::openapi()
+    crate::roll_resources::contract_routes().into_openapi()
 }

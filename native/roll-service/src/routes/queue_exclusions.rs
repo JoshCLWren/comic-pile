@@ -9,18 +9,7 @@ use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
-        .route(
-            "/api/v2/queue-exclusions",
-            post(queue_exclusions::bulk_exclude),
-        )
-        .route(
-            "/api/v2/queue-exclusions/status:check",
-            post(queue_exclusions::check_excluded_status),
-        )
-        .route(
-            "/api/v2/queue-exclusions/restore",
-            post(queue_exclusions::bulk_restore),
-        )
+        .merge(queue_exclusions::contract_routes().split_for_parts().0)
         .route(
             "/api/v2/queue-exclusions:stopReadingSeries",
             post(stop_reading_series::stop_reading_series),
@@ -28,10 +17,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v2/queue-exclusions:resumeReadingSeries",
             post(stop_reading_series::resume_reading_series),
-        )
-        .route(
-            "/api/v2/queue-exclusion-groups/{group_id}/restore",
-            post(queue_exclusions::restore_group),
         )
 }
 
@@ -65,19 +50,7 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = crate::queue_exclusions::QueueExclusionsApi::openapi();
+    let mut doc = crate::queue_exclusions::contract_routes().into_openapi();
     doc = doc.merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi());
     doc
-}
-
-/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
-/// contract. Declared next to the handlers so this slice changes only its own
-/// file; `build.rs` aggregates the declarations.
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &[
-        "/api/v2/queue-exclusions/status:check",
-        "/api/v2/queue-exclusions/restore",
-        "/api/v2/queue-exclusion-groups/{group_id}/restore",
-    ]
 }

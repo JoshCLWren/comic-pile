@@ -1,5 +1,5 @@
-import { createNativeV2Client } from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 
 /**
  * Rank beyond any real queue used to express "back".
@@ -26,17 +26,16 @@ function newQueueOrderKey(): string {
 /**
  * Build the queue service bound to an HTTP client.
  *
- * The generated native v2 client owns the URL, method and body contract; this
- * adapter keeps the reader-facing queue actions and their `void` results.
+ * The handler-registered OpenAPI contract owns the URL, method and body
+ * shapes (#6756); this adapter keeps the reader-facing queue actions and their
+ * `void` results.
  *
  * @param client - HTTP transport used for every queue request.
  * @returns The queue API bound to `client`.
  */
 export function createQueueApi(client: HttpClient) {
-  const nativeV2 = createNativeV2Client(client)
-
   const setPosition = async (id: number, position: number): Promise<void> => {
-    await nativeV2.updateQueueEntry({
+    await typedOperation(client, 'patch', '/api/v2/queue-entries/{thread_id}', {
       path: { thread_id: id },
       body: { position },
     })
@@ -47,7 +46,7 @@ export function createQueueApi(client: HttpClient) {
     moveToFront: (id: number) => setPosition(id, 1),
     moveToBack: (id: number) => setPosition(id, LAST_QUEUE_POSITION),
     shuffle: async (idempotencyKey: string = newQueueOrderKey()): Promise<void> => {
-      await nativeV2.createQueueOrder({
+      await typedOperation(client, 'post', '/api/v2/queue-orders', {
         body: { idempotency_key: idempotencyKey },
       })
     },

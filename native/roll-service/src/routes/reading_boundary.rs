@@ -7,10 +7,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/reading-boundaries",
-        post(reading_boundary::reading_boundary_batch_v2),
-    )
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(reading_boundary::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -21,16 +19,6 @@ where
     router.route("/api/v2/reading-boundaries", post(native_dispatch.clone()))
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::reading_boundary::reading_boundary_batch_documentation,),
-    components(schemas(
-        crate::reading_boundary::ReadingBoundaryBatchRequest,
-        crate::reading_boundary::ReadingBoundaryBatchResponseV2,
-    ))
-)]
-struct ReadingBoundaryDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <ReadingBoundaryDoc as utoipa::OpenApi>::openapi()
+    crate::reading_boundary::contract_routes().into_openapi()
 }

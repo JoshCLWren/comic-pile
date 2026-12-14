@@ -404,6 +404,20 @@ fn ordering_revision(entries: &[OrderedEntry]) -> i64 {
 }
 
 /// Read one owned queue entry.
+#[utoipa::path(
+    get,
+    path = "/api/v2/queue-entries/{thread_id}",
+    tag = "queue-entries",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    responses(
+        (status = 200, description = "Queue entry", body = QueueEntryResponse),
+        (status = 400, description = "Path id is not an integer (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Queue entry not found", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_queue_entry(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -457,6 +471,23 @@ impl From<ApiError> for Step {
 }
 
 /// Move one owned queue entry to the requested reader-visible ordinal.
+#[utoipa::path(
+    patch,
+    path = "/api/v2/queue-entries/{thread_id}",
+    tag = "queue-entries",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    request_body = QueueEntryPatch,
+    responses(
+        (status = 200, description = "Updated queue entry", body = QueueEntryResponse),
+        (status = 400, description = "Invalid target position; a malformed path id or JSON body is plain text", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Queue entry not found", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 422, description = "JSON body does not match the request schema (plain text)"),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn update_queue_entry(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -659,6 +690,22 @@ fn validate_idempotency_key(key: &str) -> Result<(), ApiError> {
 }
 
 /// Create one durable queue-order revision by shuffling the reader's queue.
+#[utoipa::path(
+    post,
+    path = "/api/v2/queue-orders",
+    tag = "queue-orders",
+    request_body = QueueOrderRequest,
+    responses(
+        (status = 201, description = "Queue-order revision created", body = QueueOrderResponse),
+        (status = 200, description = "Idempotent replay of the recorded revision", body = QueueOrderResponse),
+        (status = 400, description = "Invalid idempotency key; malformed JSON is plain text", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 422, description = "JSON body does not match the request schema (plain text)"),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn create_queue_order(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -773,93 +820,14 @@ pub async fn create_queue_order(
     ))
 }
 
-/// OpenAPI document for the v2 queue resources.
+/// The queue operations, registered and documented from their handlers.
 ///
-/// Generated from the Rust request/response types so the published contract
-/// cannot drift from the mounted handlers.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        get_queue_entry_documentation,
-        update_queue_entry_documentation,
-        create_queue_order_documentation
-    ),
-    components(schemas(
-        QueueEntryResponse,
-        QueueEntryPatch,
-        QueueOrderRequest,
-        QueueOrderResponse
-    )),
-    modifiers(&QueueSecurityAddon)
-)]
-pub struct QueueApi;
-
-struct QueueSecurityAddon;
-impl utoipa::Modify for QueueSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
+/// One `routes!` call per path: the entry read and patch share a path.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_queue_entry, update_queue_entry))
+        .routes(utoipa_axum::routes!(create_queue_order))
 }
-
-/// Documentation-only operation used to emit the generated OpenAPI contract.
-#[utoipa::path(
-    get,
-    path = "/api/v2/queue-entries/{thread_id}",
-    tag = "queue-entries",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Queue entry", body = QueueEntryResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Queue entry not found")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn get_queue_entry_documentation() {}
-
-/// Documentation-only operation used to emit the generated OpenAPI contract.
-#[utoipa::path(
-    patch,
-    path = "/api/v2/queue-entries/{thread_id}",
-    tag = "queue-entries",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = QueueEntryPatch,
-    responses(
-        (status = 200, description = "Updated queue entry", body = QueueEntryResponse),
-        (status = 400, description = "Invalid target position"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Queue entry not found")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn update_queue_entry_documentation() {}
-
-/// Documentation-only operation used to emit the generated OpenAPI contract.
-#[utoipa::path(
-    post,
-    path = "/api/v2/queue-orders",
-    tag = "queue-orders",
-    request_body = QueueOrderRequest,
-    responses(
-        (status = 201, description = "Queue-order revision created", body = QueueOrderResponse),
-        (status = 200, description = "Idempotent replay of the recorded revision", body = QueueOrderResponse),
-        (status = 400, description = "Invalid idempotency key"),
-        (status = 401, description = "Not authenticated")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn create_queue_order_documentation() {}
 
 /// Disposable database URL for the queue module's PostgreSQL coverage.
 ///
@@ -876,7 +844,6 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use crate::test_support::DB_LOCK;
-    use utoipa::OpenApi;
 
     async fn state() -> Arc<AppState> {
         state_with_pool_size(2).await
@@ -1135,7 +1102,8 @@ mod tests {
 
     #[test]
     fn queue_openapi_documents_every_mounted_resource_operation() {
-        let document = serde_json::to_value(QueueApi::openapi()).expect("queue OpenAPI document");
+        let document =
+            serde_json::to_value(contract_routes().into_openapi()).expect("queue OpenAPI document");
         let entry_path = &document["paths"]["/api/v2/queue-entries/{thread_id}"];
         assert!(entry_path["get"].is_object());
         assert!(entry_path["patch"].is_object());

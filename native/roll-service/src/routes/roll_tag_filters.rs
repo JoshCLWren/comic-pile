@@ -6,10 +6,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/roll/tagFilters",
-        get(roll_tag_filters::get_tag_filters).put(roll_tag_filters::put_tag_filters),
-    )
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(roll_tag_filters::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -23,13 +21,6 @@ where
     )
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(paths(
-    crate::roll_tag_filters::get_tag_filters_documentation,
-    crate::roll_tag_filters::put_tag_filters_documentation,
-))]
-struct RollTagFiltersDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <RollTagFiltersDoc as utoipa::OpenApi>::openapi()
+    crate::roll_tag_filters::contract_routes().into_openapi()
 }

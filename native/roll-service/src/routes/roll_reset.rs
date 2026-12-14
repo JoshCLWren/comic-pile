@@ -7,7 +7,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/roll/reset", post(roll_reset::reset))
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(roll_reset::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -18,16 +19,6 @@ where
     router.route("/api/v2/roll/reset", post(native_dispatch.clone()))
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::roll_reset::reset_documentation,),
-    components(schemas(
-        crate::roll_reset::ResetDiceRequest,
-        crate::roll_reset::ResetDiceResponse,
-    ))
-)]
-struct RollResetDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <RollResetDoc as utoipa::OpenApi>::openapi()
+    crate::roll_reset::contract_routes().into_openapi()
 }

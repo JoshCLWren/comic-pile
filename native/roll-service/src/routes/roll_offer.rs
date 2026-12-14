@@ -7,9 +7,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/roll/offer", post(roll_offer::offer))
-        .route("/api/v2/roll/unsnooze", post(roll_offer::unsnooze))
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(roll_offer::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -22,21 +21,6 @@ where
         .route("/api/v2/roll/unsnooze", post(native_dispatch.clone()))
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        crate::roll_offer::offer_documentation,
-        crate::roll_offer::unsnooze_documentation,
-    ),
-    components(schemas(
-        crate::roll_offer::RollOfferRequest,
-        crate::roll_offer::RollOfferResponse,
-        crate::roll_offer::UnsnoozeRequest,
-        crate::roll_offer::UnsnoozeResponse,
-    ))
-)]
-struct RollOfferDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <RollOfferDoc as utoipa::OpenApi>::openapi()
+    crate::roll_offer::contract_routes().into_openapi()
 }
