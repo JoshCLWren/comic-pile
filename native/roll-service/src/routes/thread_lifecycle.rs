@@ -8,23 +8,17 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
-        // #5705: AIP-136 advisory collection custom method. It is registered
-        // separately from `GET /v2/threads` so the list/filter contract stays
-        // untouched, and the Vercel entry has a matching outer route.
-        .route(
-            "/api/v2/threads:checkDuplicates",
-            post(thread_lifecycle::check_potential_duplicates_v2),
-        )
+        // #6756: the v2 Create, the PATCH resource method and the #5705
+        // AIP-136 advisory `:checkDuplicates` collection method are mounted
+        // from their annotated handlers.
+        .merge(thread_lifecycle::contract_routes().split_for_parts().0)
         // #5932: AIP-136 custom methods on the v2 Thread resource are dispatched
         // on the `:{action}` suffix because matchit rejects a `{param}` followed
-        // by literal text. The POST action dispatcher is merged with the
-        // PATCH resource method on the same path; method order carries
-        // no routing meaning, and the resource methods stay first so the
-        // generated route census keeps recording this path's PATCH owner
-        // instead of the custom method.
+        // by literal text. axum merges this POST into the PATCH method router
+        // registered on the same path above.
         .route(
             "/api/v2/threads/{thread_id}",
-            patch(thread_lifecycle::patch_thread).post(threads_v2::post_thread_v2_action),
+            post(threads_v2::post_thread_v2_action),
         )
         // #5934: the legacy exclude/restore/reactivate writers are retired.
         // Their v2 replacements are `POST /api/v2/queue-exclusions`,
