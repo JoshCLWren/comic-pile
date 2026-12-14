@@ -744,12 +744,31 @@ async fn extend_adopted_issues_to_subscribed_lists(
         return Ok(());
     }
     let mut seen_issue_ids = std::collections::HashSet::new();
-    let issue_ids: Vec<i32> = issue_ids
+    let deduped: Vec<i32> = issue_ids
         .iter()
         .copied()
         .filter(|issue_id| seen_issue_ids.insert(*issue_id))
         .collect();
-    let issue_ids = issue_ids.as_slice();
+    // The provider roster is not guaranteed to be in reading order. Append in
+    // the thread's natural issue order so the canonical list stays a reading
+    // order instead of echoing ComicVine response order.
+    let ordered: Vec<i32> = tx
+        .query(
+            "SELECT id FROM issues \
+             WHERE thread_id = $1 AND id = ANY($2) ORDER BY position, id",
+            &[&thread_id, &deduped],
+        )
+        .await
+        .map_err(db::query_error)?
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    let ordered = if ordered.len() == deduped.len() {
+        ordered
+    } else {
+        deduped
+    };
+    let issue_ids = ordered.as_slice();
 
     // Only canonical owned Reading Lists receive released issues.
     let source_rows = tx
@@ -2196,6 +2215,70 @@ mod tests {
             .expect("retry issues")
             .get(0);
         assert_eq!((entry_count, issue_count), (3, 3));
+    }
+
+    /// A provider roster can arrive out of reading order. Reused released
+    /// issues must still append to the subscribed canonical list in the
+    /// thread's natural issue order.
+    #[tokio::test]
+    async fn linked_list_sync_appends_reused_issues_in_natural_order() {
+        let _guard = DB_LOCK.lock().await;
+        let state = test_state().await;
+        crate::test_support::reset(&state).await;
+        let connection = crate::db::checkout(&state).await.expect("seed connection");
+        seed_list_sync_fixture(&connection, false).await;
+        connection
+            .batch_execute(&format!(
+                "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+                 VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, {LIST_SYNC_THREAD_ID}, '2', 'unread', NOW(), 2),
+                        (387403, {LIST_SYNC_THREAD_ID}, '3', 'unread', NOW(), 3);
+                 INSERT INTO external_identities
+                   (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+                 VALUES (387412, 'comicvine', 'issue', '9002', '{{}}'::json, NOW(), NOW()),
+                        (387413, 'comicvine', 'issue', '9003', '{{}}'::json, NOW(), NOW());
+                 INSERT INTO issue_external_identity_mappings
+                   (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
+                 VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', '{{}}'::json, NOW(), NOW()),
+                        (387403, 387413, 'confirmed', '{{}}'::json, NOW(), NOW());"
+            ))
+            .await
+            .expect("seed existing released issues");
+        drop(connection);
+
+        let mut rosters = list_sync_rosters();
+        rosters["3874"] = serde_json::json!([
+            {"id": "9003", "issue_number": "3", "store_date": "2024-01-03"},
+            {"id": "9001", "issue_number": "1", "store_date": "2024-01-01"},
+            {"id": "9002", "issue_number": "2", "store_date": "2024-01-02"}
+        ]);
+        let report = sync_released_issues_for_user_with_rosters(
+            &state,
+            LIST_SYNC_USER_ID,
+            list_sync_as_of(),
+            Some(rosters),
+        )
+        .await
+        .expect("out-of-order roster sync");
+        assert_eq!(report.failed_sources, 0);
+        assert_eq!(report.created_issues, 0);
+        assert_eq!(report.reused_issues, 3);
+
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("verify connection");
+        let list_order: Vec<String> = connection
+            .query(
+                "SELECT i.issue_number FROM custom_cbl_entries e \
+                 JOIN issues i ON i.id = e.issue_id \
+                 WHERE e.list_id = $1 ORDER BY e.position, e.id",
+                &[&LIST_SYNC_LIST_ID],
+            )
+            .await
+            .expect("list order")
+            .into_iter()
+            .map(|row| row.get(0))
+            .collect();
+        assert_eq!(list_order, vec!["1", "2", "3"]);
     }
 
     #[tokio::test]
