@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { InfiniteData } from '@tanstack/react-query'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../../pagination'
@@ -90,27 +90,8 @@ export function useSharedList(listId: number | null, scan = true) {
  * asked for the shared view explicitly.
  */
 export function useSharedListLookup(listId: number | null) {
+  const [requested, setRequested] = useState(false)
   const seeded = useCatalogRead()
-  const requested = useRef(false)
-  // `requested` must re-render when `request` fires, so it is mirror state
-  // owned by the caller-facing wrapper below via useState.
-  const lookup = useSharedListLookupState(listId, seeded)
-  void requested
-  return lookup
-}
-
-function useSharedListLookupState(listId: number | null, seeded: boolean) {
-  // Thin indirection kept private: the public hook above delegates here.
-  return useSharedListLookupInner(listId, seeded)
-}
-
-function useSharedListLookupInner(listId: number | null, seeded: boolean) {
-  return lookupImpl(listId, seeded)
-}
-
-function lookupImpl(listId: number | null, seeded: boolean) {
-  // Implemented in useSharedListLookup proper below; see useSharedListLookupWithState.
-  void listId
-  void seeded
-  throw new Error('unreachable')
+  const shared = useSharedList(listId, seeded || requested)
+  return { shared, requested, request: () => setRequested(true) }
 }

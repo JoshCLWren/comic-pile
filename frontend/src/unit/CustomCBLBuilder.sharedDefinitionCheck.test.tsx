@@ -11,8 +11,8 @@ import { installReadingListTransport, listSummary, type ReadingListTransport } f
  * The shared-definition lookup that CustomCBLBuilder offers an open list.
  *
  * A cold editor load must stay inside the established route request budgets
- * (#4503), so the catalog read is reader-initiated; swapping the shared editor
- * in must never silently discard a personal draft.
+ * (#4503), so the exact-ID lookup is reader-initiated (#6943); swapping the
+ * shared editor in must never silently discard a personal draft.
  */
 let transport: ReadingListTransport
 
@@ -35,8 +35,13 @@ async function openOwnedList() {
   fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
 }
 
-/** Catalog reads the reader triggered, at the transport. */
+/** Exact-ID shared-definition lookups the reader triggered, at the transport. */
 function definitionReads() {
+  return transport.calls('GET /api/v2/reading-lists/9/shared-definition')
+}
+
+/** Catalog page reads, which the lookup must never issue (#6943). */
+function catalogReads() {
   return transport.calls('GET /api/v2/globalCblDefinitions')
 }
 
@@ -47,7 +52,7 @@ beforeEach(() => {
     'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
     // The builder reads the saved reader projection for position/eligibility (#6737).
     'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
-    'GET /api/v2/globalCblDefinitions': () => ({ data: { definitions: [] } }),
+    'GET /api/v2/reading-lists/9/shared-definition': () => ({ data: { definition: null } }),
     'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
   })
 })
