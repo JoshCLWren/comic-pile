@@ -110,7 +110,7 @@ export default function ReadingListSaveBar({
             {onRefresh && (
               <button
                 type="button"
-                onClick={onRefresh}
+                onClick={() => { refocusAfterSave.current = true; onRefresh() }}
                 className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 Refresh latest list

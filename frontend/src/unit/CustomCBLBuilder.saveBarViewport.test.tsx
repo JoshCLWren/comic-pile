@@ -139,6 +139,25 @@ describe('Reading List save bar viewport (#6925)', () => {
     expect(transport.calls(PUT)).toHaveLength(2)
   })
 
+  it('keeps page 2, the scroll offset and focus when Refresh latest list reloads after a stale write', async () => {
+    putAnswers = [{ status: 409, data: { detail: { code: 'reading_list_stale_write', message: 'Reading list changed' } } }]
+    const bar = await editOnPageTwo()
+    const save = within(bar).getByRole('button', { name: 'Save changes' })
+
+    save.focus()
+    fireEvent.click(save)
+    const alert = await within(bar).findByRole('alert')
+    expect(alert).toHaveTextContent('Reading list changed')
+    expectStillOnPageTwo()
+    expectFocusOnReachableBarControl(bar)
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Refresh latest list' }))
+    await waitFor(() => expect(within(bar).queryByRole('alert')).not.toBeInTheDocument())
+    expectStillOnPageTwo()
+    expectFocusOnReachableBarControl(bar)
+    expect(transport.calls(PUT)).toHaveLength(1)
+  })
+
   it('returns to the saved draft only on Discard changes', async () => {
     const bar = await editOnPageTwo()
 
