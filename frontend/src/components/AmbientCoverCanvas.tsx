@@ -173,8 +173,15 @@ export default function AmbientCoverCanvas({
   const tiles = useMemo(() => {
     if (!plan || resolved.length === 0) return []
     const picked: ResolvedCover[] = []
+    // Offset the cycle by one per row when the pool is shorter than the tile
+    // count, so a short pool cannot stack the same artwork directly above or
+    // below itself when its size divides the column count. With at least as
+    // many distinct covers as tiles the plain cycle is kept, preserving the
+    // guarantee that every visible tile is a different cover.
+    const offsetPerRow = resolved.length < plan.tileCount
     for (let index = 0; index < plan.tileCount; index += 1) {
-      picked.push(resolved[index % resolved.length])
+      const row = offsetPerRow ? Math.floor(index / plan.columns) : 0
+      picked.push(resolved[(index + row) % resolved.length])
     }
     return picked
   }, [plan, resolved])
