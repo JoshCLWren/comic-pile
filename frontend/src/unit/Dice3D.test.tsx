@@ -767,6 +767,37 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     unmount()
   })
 
+  it('resumes a frozen showcase blend from the presented pose instead of snapping (#6965)', () => {
+    const frames = frameDriver()
+    const onPreviewFace = vi.fn()
+    const props = { sides: 20 as const, value: 1, faceArt: fixtureArt(20), onPreviewFace }
+    const { rerender, unmount } = render(<Dice3D {...props} idlePaused />)
+    for (let at = 1000; at <= 2000; at += 16) frames.tick(at)
+    const mesh = diceMock.lastMesh
+    if (mesh == null) throw new Error('the mounted die must have a mesh')
+    const showcaseFrame = getShowcaseFrame(0, getShowcaseOrder(fixtureArt(20), 20, null), 20, null).rotation
+    const presented = { x: showcaseFrame.x + 1.1, y: showcaseFrame.y + 0.6, z: showcaseFrame.z - 0.2 }
+    mesh.rotation.x = presented.x
+    mesh.rotation.y = presented.y
+    mesh.rotation.z = presented.z
+
+    rerender(<Dice3D {...props} />)
+    for (let at = 2016; at <= 2208; at += 16) frames.tick(at)
+    const mid = { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }
+    expect(poseStep(presented, mid)).toBeGreaterThan(0.1)
+
+    rerender(<Dice3D {...props} idlePaused />)
+    frames.tick(2224)
+    expect({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }).toEqual(mid)
+
+    // The first frame after a long freeze carries a 60 ms delta; a stale carry
+    // would slerp from the pre-pause pose and jump, so the step must stay small.
+    rerender(<Dice3D {...props} />)
+    frames.tick(5016)
+    expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.1)
+    unmount()
+  })
+
   it('exposes the presented showcase face for the browser trajectory recording', () => {
     const frames = frameDriver()
     const onPreviewFace = vi.fn()
