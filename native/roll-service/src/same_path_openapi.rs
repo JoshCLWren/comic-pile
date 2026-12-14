@@ -250,7 +250,8 @@ mod tests {
         }
     }
 
-    /// The six same-path thread issue-management operations (#4832 part D)
+    /// The three dispatcher-served same-path thread issue-management actions
+    /// (#4832 part D: migrateToIssues, migrateToIssuesSimple, setCurrentIssue)
     /// must keep their wire contract in the same-path document so the
     /// generated TypeScript client keeps those methods when the retained
     /// Python declarations retire.
