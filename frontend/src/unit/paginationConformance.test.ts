@@ -48,6 +48,8 @@ const CANONICAL_INTERACTIVE_CONSUMERS = [
 
 const CANONICAL_COLLECTOR_CONSUMERS = [
   'components/IssueCorrectionDialog.tsx',
+  'hooks/useContinuityPlannerData.ts',
+  'hooks/useCrossovers.ts',
   'hooks/useDependencies.ts',
   'hooks/useThreadIssueCreators.ts',
   'pages/HistoryPage.tsx',

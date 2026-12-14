@@ -32,6 +32,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/adoption-commits",
             post(issue_cover::cbl_adoption_commit_with_cover),
         )
+        .route(
+            "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
+            post(issue_cover::cbl_targeted_adoption_commit_with_cover),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -42,6 +46,10 @@ where
     router
         .route(
             "/api/v2/reading-lists/{list_id}/adoption-commits",
+            post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
             post(native_dispatch.clone()),
         )
         // #5958: the v1 issue-comicvine alias is retired; the v2 scoped read

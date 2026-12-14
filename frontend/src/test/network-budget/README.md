@@ -36,8 +36,6 @@ Query keys and values are sorted, so parameter order never changes a budget.
 | `auxiliaryRoutes.network.test.tsx` | Authenticated shell, glossary, what's-new |
 | `authTransitions.network.test.tsx` | Login/logout, cross-account cache isolation |
 | `routeInventory.test.ts` | Fails when `App.tsx` and the inventory diverge |
-| `rollQueueFanout4276.network.test.tsx` | #4276 Roll/Queue request + response-size budgets and rendered semantics |
-| `rollQueueFanout4276.fixtures.ts` | Non-empty Roll/Queue payload fixtures for the #4276 spec |
 
 ## Adding a route
 
