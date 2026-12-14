@@ -777,6 +777,7 @@ fn cycle_errors(
                 issue_id: issue.id,
                 thread_id: issue.thread_id,
                 position: issue.position,
+                status: issue.status.clone(),
             })
             .collect(),
         lists,
