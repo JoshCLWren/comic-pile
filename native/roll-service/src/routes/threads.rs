@@ -8,10 +8,10 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
-        .route(
-            "/api/v2/threads",
-            get(threads::list_threads).post(thread_lifecycle::create_thread_v2),
-        )
+        // #6756: GET /api/v2/threads and GET /api/v2/threads/{thread_id} are
+        // mounted from their annotated handlers; the POST Create on the same
+        // collection comes from `thread_lifecycle::contract_routes`.
+        .merge(threads::contract_routes().split_for_parts().0)
         // #5972: the v1 thread detail and completed-collection reads are
         // retired; the canonical reads are GET /api/v2/threads/{thread_id}
         // and GET /api/v2/threads?collection=completed. The unversioned
@@ -21,10 +21,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // list/filter contract stays untouched.
         .merge(thread_summaries::contract_routes().split_for_parts().0)
         .route("/api/threads/{thread_id}", get(threads::get_thread_detail))
-        .route(
-            "/api/v2/threads/{thread_id}",
-            get(threads::get_thread_detail),
-        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router

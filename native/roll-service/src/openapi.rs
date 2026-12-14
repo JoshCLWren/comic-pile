@@ -117,8 +117,6 @@ use utoipa::OpenApi;
         crate::creators_v2::rating_distribution_documentation,
         crate::creators_v2::role_documentation,
         crate::creators_v2::series_documentation,
-        // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
-        crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
     components(schemas(
         crate::activity::ActivityTypeFilter,
@@ -308,6 +306,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
+        .merge_from(crate::threads::contract_routes().into_openapi())
+        .merge_from(crate::thread_lifecycle::contract_routes().into_openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
         .merge_from(crate::auth::handlers::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
@@ -411,10 +411,7 @@ mod tests {
             .unwrap()
             .iter()
             .any(|p| p["name"] == "search" && p["in"] == "query"));
-        assert_eq!(
-            collection["post"]["operationId"],
-            "create_thread_v2_documentation"
-        );
+        assert_eq!(collection["post"]["operationId"], "create_thread_v2");
         assert_eq!(
             collection["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
             "#/components/schemas/ThreadCreateRequest"

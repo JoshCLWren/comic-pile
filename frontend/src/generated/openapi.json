@@ -29309,7 +29309,8 @@
     },
     "/api/v2/threads": {
       "get": {
-        "operationId": "list_threads_documentation",
+        "description": "The default collection is the active queue. `collection=completed|excluded|stale`\nselects the documented filtered reads. `order_by` is an alias for `sort`.",
+        "operationId": "list_threads",
         "parameters": [
           {
             "description": "Case-insensitive title search",
@@ -29412,7 +29413,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Read one page of the authenticated reader's threads.",
         "tags": [
           "threads"
         ],
@@ -29420,7 +29421,7 @@
       },
       "post": {
         "description": "Create a thread at the end of the authenticated reader's queue. The created resource (including its stable `id`) is returned at 201 with a `Location` header naming the v2 collection member. The write preserves owner assignment, the five-second duplicate-merge guard and the Python validation envelope; it creates no Plan, dependency or issue rows.",
-        "operationId": "create_thread_v2_documentation",
+        "operationId": "create_thread_v2",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29454,7 +29455,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the AIP-133 standard Create on the v2\nthreads collection (#5702). The handler lives in `thread_lifecycle` and\nshares the write path; only the URL and the `Location` response\nheader differ.",
+        "summary": "`POST /api/v2/threads` — AIP-133 standard Create for the reader threads\ncollection (#5702).",
         "tags": [
           "threads"
         ],
@@ -29463,7 +29464,7 @@
     },
     "/api/v2/threads/{thread_id}": {
       "get": {
-        "operationId": "get_thread_detail_v2_documentation",
+        "operationId": "get_thread_detail",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -29499,6 +29500,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one owned thread using the exact ThreadDetail wire contract.",
         "tags": [
           "threads"
         ],
@@ -29506,7 +29508,7 @@
       },
       "patch": {
         "description": "Partially update an owned Thread (AIP-134). Omitted fields are preserved. When `update_mask` is supplied only its fields are applied; a masked field missing from the body is cleared. An `expected` precondition that no longer matches the committed row returns 409 with `detail.code = thread_edit_conflict` and the current values. Foreign or deleted Threads return 404, never 403.",
-        "operationId": "patch_thread_documentation",
+        "operationId": "patch_thread",
         "parameters": [
           {
             "description": "Owned thread identifier",
@@ -29558,6 +29560,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`PATCH /api/v2/threads/{thread_id}` (AIP-134 partial update).",
         "tags": [
           "threads"
         ],
@@ -30433,6 +30436,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/threads:checkDuplicates` (AIP-136 collection custom method).",
         "tags": [
           "threads"
         ],
