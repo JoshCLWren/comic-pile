@@ -172,8 +172,6 @@ describe('Roll die is render-derived from scoped die-state (#4768)', () => {
     expect(headerCurrentDieProps).toEqual(
       headerCurrentDieProps.map(() => 20),
     )
-    expect(screen.getByRole('button', { name: 'd20' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: /^current die d20$/i })).toBeInTheDocument()
     for (const die of screen.getAllByTestId('lazy-dice')) {
       expect(die).toHaveAttribute('data-sides', '20')
@@ -194,7 +192,7 @@ describe('Roll die is render-derived from scoped die-state (#4768)', () => {
     for (const die of headerCurrentDieProps) {
       expect(die).toBe(12)
     }
-    expect(screen.getByRole('button', { name: 'd12' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^current die d12$/i })).toBeInTheDocument()
   })
 
   it('derives the d6 default on the first render while the scoped query is unsettled (#4768)', () => {
@@ -206,7 +204,7 @@ describe('Roll die is render-derived from scoped die-state (#4768)', () => {
     for (const die of headerCurrentDieProps) {
       expect(die).toBe(6)
     }
-    expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^current die d6$/i })).toBeInTheDocument()
   })
 
   it('keeps the last committed die on the first render when a scoped refetch errored (#6029)', () => {

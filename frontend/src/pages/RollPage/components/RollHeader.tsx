@@ -1,6 +1,6 @@
+import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import OverflowMenu from '../../../components/OverflowMenu'
 import Tooltip from '../../../components/Tooltip'
-import GlossaryLink from '../../../components/GlossaryLink'
 import { DICE_LADDER } from '../../../components/diceLadder'
 import type { RollPoolThread } from '../../../types/roll'
 import {
@@ -44,7 +44,9 @@ interface RollHeaderProps {
  * Visual hierarchy (issue #2087 deslop + #2197 action clarity + #2304 mode-state grammar):
  *   1. Begin        - the Roll CTA under the die is the single dominant primary
  *                      action for the default happy path (#2197)
- *   2. die-size selection  - one segmented-control group; items have no border
+ *   2. die-size selection  - one compact current-size menu trigger at every
+ *                      width (#6937); the menu is a choice list, not the
+ *                      Reset Dice dialog
  *   3. manual pick   - demoted to a secondary control in the header row (#2197)
  *
  * Rating chrome (issue #2712): the rating workspace is the visual contract, so
@@ -54,13 +56,18 @@ interface RollHeaderProps {
  * action, and what keeps the header edges aligned with the composition.
  *
  * Die-state convention: the die is one event-derived value, not a pinned mode,
- * so the ladder shows the current die as the single selected segment and there
- * is no Auto/Manual segment to select (#4353).
+ * so the trigger shows the current die as its label, the menu marks it
+ * checked, and there is no Auto/Manual segment to select (#4353).
  *
  * Phone density (issue #6027): the die stage owns the viewport, so the header
  * keeps one row of always-visible controls (`Pick manually` stays visible) while
  * `Reset Dice` collapses into an accessible overflow menu. The breakpoint is
  * expressed in CSS so a resize never needs a re-render to stay correct.
+ * Size selection itself is the same single trigger at every width (#6937):
+ * no desktop ladder, no phone dialog picker, and no standalone die label.
+ * The trigger value is always the authoritative die (`dieState` falling back
+ * to `currentDie`), never local state, so a pending or failed set-die request
+ * cannot make the selector claim a size the server has not committed.
  */
 export function RollHeader({
   currentDie,
@@ -180,49 +187,39 @@ export function RollHeader({
           {identityBlock}
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-2 w-full lg:w-auto">
             <div id="die-selector" data-roll-die-selector="primary" className="flex min-w-0 flex-wrap items-center gap-2">
-              <div
-                className="hidden min-w-0 flex-wrap items-center gap-x-0 gap-y-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-0.5 md:flex"
-                role="group"
-                aria-label="Die sizes"
-              >
-                {effectiveLadder.map((die) => {
-                  const selected = die === effectiveDie
-                  return (
-                    <button
-                      key={die}
-                      type="button"
-                      onClick={() => onSetDie(die)}
-                      disabled={setDiePending}
-                      aria-pressed={selected}
-                      className={`die-btn min-h-11 min-w-11 rounded-lg px-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${selected
-                        ? 'bg-[var(--theme-primary-action)]/15 text-[var(--theme-comic-accent)]'
-                        : 'text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]'}`}
-                    >
-                      d{die}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="md:hidden">
-                <button
-                  type="button"
-                  onClick={onOpenDieModal}
-                  aria-haspopup="dialog"
-                  aria-label={`Current die d${effectiveDie}`}
-                  className="min-h-11 min-w-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                >
-                  <span className="block text-sm font-semibold">d{effectiveDie}</span>
-                </button>
-              </div>
-              <div className="hidden items-center md:flex">
-                <Tooltip content="The die picks randomly from the series in play. Sizes run d2→d4→d6→d8→d10→d12→d20 — a larger die means more series in the roll.">
-                  <GlossaryLink id="die-size">
-                    <span id="header-die-label" className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[10px] font-black text-[var(--theme-comic-accent)]">
-                      d{effectiveDie}
-                    </span>
-                  </GlossaryLink>
-                </Tooltip>
-              </div>
+              {/* One compact current-size trigger at every width (#6937). The
+                  existing OverflowMenu owns menu keyboard behavior, Escape
+                  and focus restoration; this call site only maps the
+                  authoritative ladder and die onto checked choice items. */}
+              <OverflowMenu
+                label={`Current die d${effectiveDie}`}
+                triggerTestId="roll-die-size-trigger"
+                triggerDescribedBy="roll-die-size-help"
+                triggerContent={(
+                  <>
+                    <span className="text-sm font-semibold">d{effectiveDie}</span>
+                    <ChevronDownIcon aria-hidden="true" className="h-4 w-4" />
+                  </>
+                )}
+                triggerClassName="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                items={effectiveLadder.map((die) => ({
+                  key: `die-${die}`,
+                  label: `d${die}`,
+                  checked: die === effectiveDie,
+                  disabled: setDiePending,
+                  onSelect: () => {
+                    // Re-picking the checked size is a close, not a request.
+                    if (die !== effectiveDie) {
+                      void onSetDie(die)
+                    }
+                  },
+                }))}
+              />
+              <span id="roll-die-size-help" className="sr-only">
+                The die picks randomly from the series in play. Sizes run{' '}
+                {effectiveLadder.map((die) => `d${die}`).join('→')} — a larger die means
+                more series in the roll.
+              </span>
             </div>
             {/* Phones keep one control row: the tertiary die reset moves into the
                 shared overflow menu instead of wrapping onto its own line, while

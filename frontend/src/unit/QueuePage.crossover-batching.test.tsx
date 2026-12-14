@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cast } from '../utils/cast'
@@ -11,7 +11,8 @@ import {
   useReactivateThread,
   useUpdateThread,
 } from '../hooks/useThread'
-import { dependencyGroupsApi } from '../services/api-dependency-groups'
+import { setDefaultHttpClient } from '../services/httpClient'
+import { createRequestRecorder, requestedThreadIds, type RecordedCall } from './requestRecorder'
 import QueuePage from '../pages/QueuePage'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
@@ -102,7 +103,15 @@ function renderQueue(): void {
   )
 }
 
-let listForThreads: ReturnType<typeof vi.spyOn>
+let calls: RecordedCall[]
+
+function legacyGroupRequests() {
+  return calls.filter(({ url }) => /\/v2\/(?:readingOrderGroups|reading-order-groups)(?:[/:?]|$)/.test(url))
+}
+
+async function settleQueueRequests() {
+  await act(async () => { await Promise.resolve() })
+}
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
@@ -131,17 +140,31 @@ beforeEach(() => {
     restoreLastView: vi.fn(),
   } as never)
 
-  listForThreads = vi
-    .spyOn(dependencyGroupsApi, 'listForThreads')
-    .mockResolvedValue({})
+  const transport = createRequestRecorder((call) => {
+    if (call.url === '/v2/reading-boundaries') {
+      return {
+        evaluator: 'enabled',
+        threads: Object.fromEntries(requestedThreadIds(call).map(id => [id, { state: 'available' }])),
+      }
+    }
+    if (call.url === '/v2/reading-order-groups:resolveMemberships') {
+      return {
+        1: [{ id: 11, name: 'Rotworld' }],
+        2: [{ id: 12, name: 'Night of the Owls' }],
+      }
+    }
+    throw new Error(`Unexpected Queue request: ${call.method} ${call.url}`)
+  })
+  calls = transport.calls
+  setDefaultHttpClient(transport.client)
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('QueuePage crossover batch loading', () => {
-  it('requests crossover memberships once for the whole active queue instead of once per card', async () => {
+describe('QueuePage retired crossover network requests', () => {
+  it('never requests retired crossover memberships for active queue rows', async () => {
     mockedUseQueueThreads.mockReturnValue({
       data: [
         activeThread(1, 'Saga'),
@@ -159,14 +182,13 @@ describe('QueuePage crossover batch loading', () => {
 
     renderQueue()
 
-    await waitFor(() => {
-      expect(listForThreads).toHaveBeenCalledTimes(1)
-    })
-    expect(listForThreads).toHaveBeenCalledWith([1, 2, 3, 4, 5])
-    expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    await waitFor(() => expect(calls.some(call => call.url === '/v2/reading-boundaries')).toBe(true))
+    await settleQueueRequests()
+    expect(legacyGroupRequests()).toHaveLength(0)
   })
 
-  it('excludes completed threads from the batched crossover request', async () => {
+  it('does not request legacy memberships for completed or active rows', async () => {
     mockedUseQueueThreads.mockReturnValue({
       data: [
         activeThread(1, 'Saga'),
@@ -181,13 +203,13 @@ describe('QueuePage crossover batch loading', () => {
 
     renderQueue()
 
-    await waitFor(() => {
-      expect(listForThreads).toHaveBeenCalledWith([1])
-    })
-    expect(listForThreads).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    await waitFor(() => expect(calls.some(call => call.url === '/v2/reading-boundaries')).toBe(true))
+    await settleQueueRequests()
+    expect(legacyGroupRequests()).toHaveLength(0)
   })
 
-  it('renders each card with the memberships resolved by the single batched request', async () => {
+  it('does not surface stale group memberships', async () => {
     mockedUseQueueThreads.mockReturnValue({
       data: [activeThread(1, 'Saga'), activeThread(2, 'Spawn')],
       isPending: false,
@@ -196,23 +218,15 @@ describe('QueuePage crossover batch loading', () => {
       nextPageToken: null,
       loadMore: vi.fn().mockResolvedValue(undefined),
     })
-    listForThreads.mockResolvedValue({
-      1: [{ id: 11, name: 'Rotworld' }],
-      2: [{ id: 12, name: 'Night of the Owls' }],
-    })
 
     renderQueue()
 
-    expect(await screen.findByRole('link', { name: 'Rotworld' })).toHaveAttribute(
-      'href',
-      '/continuity-plans/events?group=11',
-    )
-    expect(screen.getByRole('link', { name: 'Night of the Owls' })).toHaveAttribute(
-      'href',
-      '/continuity-plans/events?group=12',
-    )
-    // Still one request total, even though two cards display crossover tags.
-    expect(listForThreads).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    await waitFor(() => expect(calls.some(call => call.url === '/v2/reading-boundaries')).toBe(true))
+    expect(screen.queryByRole('link', { name: 'Rotworld' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Night of the Owls' })).not.toBeInTheDocument()
+    await settleQueueRequests()
+    expect(legacyGroupRequests()).toHaveLength(0)
   })
 
   it('does not issue a crossover request for an empty queue', async () => {
@@ -228,6 +242,7 @@ describe('QueuePage crossover batch loading', () => {
     renderQueue()
 
     expect(screen.getByTestId('queue-empty')).toBeInTheDocument()
-    expect(listForThreads).not.toHaveBeenCalled()
+    await settleQueueRequests()
+    expect(legacyGroupRequests()).toHaveLength(0)
   })
 })
