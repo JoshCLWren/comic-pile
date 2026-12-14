@@ -3,94 +3,17 @@
 //! relationships to one shared CBL source (#6946).
 
 mod cbl_classification_support;
+mod cbl_source_reading_list_relationships_support;
 
 use axum::http::StatusCode;
 use cbl_classification_support::{get, ids, seed_owned_list, seed_source_list, setup};
+use cbl_source_reading_list_relationships_support::{
+    count, issue_refs, listed_ids, other_user, refs, relationship, seed_definition, DefinitionEntry,
+};
 use comicpile_roll_service::test_support;
-use serde_json::Value;
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 const URI_500: &str = "/api/v2/cblSources/500/readingListRelationships";
-
-/// Publish a shared definition for `sequence` (`None` = an entry with no
-/// canonical identity) and record `list_id` as `user_id`'s adoption of it.
-async fn seed_definition(
-    state: &Arc<comicpile_roll_service::AppState>,
-    definition_id: i32,
-    authority_user_id: i32,
-    adopter: (i32, i32),
-    sequence: &[Option<&String>],
-    identity_ids: &HashMap<String, i32>,
-) {
-    let (user_id, list_id) = adopter;
-    let mut sql = format!(
-        "INSERT INTO global_cbl_definitions \
-         (id, definition_key, name, mode, authority_user_id, created_at, updated_at) \
-         VALUES ({definition_id}, 'definition-{definition_id}', 'Definition {definition_id}', \
-                 'loose', {authority_user_id}, NOW(), NOW()) ON CONFLICT (id) DO NOTHING;\n"
-    );
-    for (position, external) in sequence.iter().enumerate() {
-        let identity = external
-            .map(|id| identity_ids[id].to_string())
-            .unwrap_or_else(|| "NULL".to_string());
-        sql.push_str(&format!(
-            "INSERT INTO global_cbl_definition_entries \
-             (definition_id, position, issue_id, external_issue_identity_id, created_at) \
-             SELECT {definition_id}, {position}, NULL, {identity}, NOW() \
-             WHERE NOT EXISTS (SELECT 1 FROM global_cbl_definition_entries \
-                               WHERE definition_id = {definition_id} AND position = {position});\n"
-        ));
-    }
-    sql.push_str(&format!(
-        "INSERT INTO global_cbl_definition_adoptions \
-         (definition_id, user_id, custom_cbl_list_id, adopted_at) \
-         VALUES ({definition_id}, {user_id}, {list_id}, NOW());"
-    ));
-    let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(&sql).await.unwrap();
-}
-
-fn refs(sequence: &[String]) -> Vec<Option<&String>> {
-    sequence.iter().map(Some).collect()
-}
-
-fn relationship(body: &Value, list_id: i64) -> &Value {
-    body["relationships"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["reading_list_id"].as_i64() == Some(list_id))
-        .unwrap_or_else(|| panic!("relationship for list {list_id} missing: {body}"))
-}
-
-fn listed_ids(body: &Value) -> Vec<i64> {
-    body["relationships"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|item| item["reading_list_id"].as_i64().unwrap())
-        .collect()
-}
-
-async fn other_user(state: &Arc<comicpile_roll_service::AppState>) -> i32 {
-    let conn = state.pool.get().await.unwrap();
-    conn.query_one(
-        "INSERT INTO users (username, created_at) VALUES ('cbl-relationships-other', NOW()) \
-         RETURNING id",
-        &[],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-async fn count(state: &Arc<comicpile_roll_service::AppState>, table: &str) -> i64 {
-    let conn = state.pool.get().await.unwrap();
-    conn.query_one(&format!("SELECT count(*) FROM {table}"), &[])
-        .await
-        .unwrap()
-        .get(0)
-}
 
 #[tokio::test]
 async fn ultimate_universe_exact_participation_is_returned_without_a_link() {
@@ -371,7 +294,7 @@ async fn reordered_repeated_and_unresolved_participations_are_never_exact() {
     // Same count and order, but one canonical identity is missing and the
     // reader has no confirmed mapping for it.
     let mut unresolved = refs(&source);
-    unresolved[3] = None;
+    unresolved[3] = DefinitionEntry::Identity(None);
     seed_definition(
         state,
         732,
@@ -393,6 +316,99 @@ async fn reordered_repeated_and_unresolved_participations_are_never_exact() {
     let missing = relationship(&body, 108);
     assert_eq!(missing["relationship"], "incomplete", "{missing}");
     assert_eq!(missing["list_unresolved_occurrence_count"], 1);
+}
+
+#[tokio::test]
+async fn issue_entries_are_unioned_by_confirmed_mapping_and_resolve_once() {
+    let fixture = setup().await;
+    let state = &fixture.state;
+    let (mut identity_ids, mut next) = (HashMap::new(), 6000);
+    let source = ids("4600", 3);
+    seed_source_list(
+        state,
+        500,
+        "Mapped",
+        "rev-m",
+        &source,
+        &mut identity_ids,
+        &mut next,
+    )
+    .await;
+
+    // Every entry is a caller-owned issue without a canonical identity, so the
+    // candidate query has to find the definition through a confirmed mapping.
+    let conflicted = seed_owned_list(
+        state,
+        fixture.user_id,
+        110,
+        "Conflicted",
+        &source,
+        &mut identity_ids,
+        &mut next,
+    )
+    .await;
+    // A second confirmed mapping for the first issue makes it ambiguous.
+    let extra_identity = next;
+    next += 1;
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO external_identities \
+         (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+         VALUES ($1, 'comicvine', 'issue', '4600-extra', '{}'::json, NOW(), NOW())",
+        &[&extra_identity],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings \
+         (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+          created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'test', '{}'::json, NOW(), NOW())",
+        &[&conflicted[0], &extra_identity],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    seed_definition(
+        state,
+        740,
+        fixture.user_id,
+        (fixture.user_id, 110),
+        &issue_refs(&conflicted),
+        &identity_ids,
+    )
+    .await;
+
+    // The same source sequence with exactly one confirmed mapping per issue.
+    let resolved = seed_owned_list(
+        state,
+        fixture.user_id,
+        111,
+        "Resolved",
+        &source,
+        &mut identity_ids,
+        &mut next,
+    )
+    .await;
+    seed_definition(
+        state,
+        741,
+        fixture.user_id,
+        (fixture.user_id, 111),
+        &issue_refs(&resolved),
+        &identity_ids,
+    )
+    .await;
+
+    let (status, body) = get(state, &fixture.token, URI_500).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let ambiguous = relationship(&body, 110);
+    assert_eq!(ambiguous["relationship"], "incomplete", "{ambiguous}");
+    assert_eq!(ambiguous["list_unresolved_occurrence_count"], 1);
+    assert_eq!(ambiguous["ordered_common_occurrence_count"], 2);
+    let exact = relationship(&body, 111);
+    assert_eq!(exact["relationship"], "exact", "{exact}");
+    assert_eq!(exact["list_unresolved_occurrence_count"], 0);
 }
 
 #[tokio::test]
