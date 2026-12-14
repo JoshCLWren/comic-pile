@@ -633,19 +633,10 @@ pub async fn create_issues(
         &created_ids,
     )
     .await?;
-    // Compat routing field only (#3230): the restore route still takes a
-    // `session_id` path segment until #5886 deletes it, so the response names
-    // the reader's latest session when one exists. This lookup never gates
-    // the evidence above: with no session row the snapshot is still written
-    // (session_id NULL) and only this routing hint is absent.
-    let undo_session_id: Option<i32> = tx
-        .query_opt(
-            "SELECT id FROM sessions WHERE user_id=$1 ORDER BY started_at DESC, id DESC LIMIT 1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
+    // The correction is identified by its snapshot/event identity, never by a
+    // reading session (#3230). The legacy session-keyed restore route remains
+    // until #5886, but no writer looks up or creates a session for it.
+    let undo_session_id: Option<i32> = None;
     let total: i32 = tx
         .query_one(
             "SELECT count(*)::int FROM issues WHERE thread_id=$1 AND merged_into_issue_id IS NULL",
