@@ -42,6 +42,19 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/sharedDefinition",
             get(crate::global_cbl::api::get_reading_list_shared_definition),
         )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonment-previews",
+            post(reading_abandonment::preview_abandonment),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments",
+            get(reading_abandonment::list_abandonments)
+                .post(reading_abandonment::commit_abandonment),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+            delete(reading_abandonment::restore_abandonment),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -74,7 +87,19 @@ where
         )
         .route(
             "/api/v2/reading-lists/{list_id}/sharedDefinition",
-            get(native_dispatch),
+            get(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonment-previews",
+            post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments",
+            get(native_dispatch.clone()).post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+            delete(native_dispatch),
         )
 }
 
