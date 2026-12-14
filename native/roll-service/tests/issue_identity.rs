@@ -610,7 +610,10 @@ async fn adoption_commit_creates_canonical_reading_list_with_valid_fingerprint()
     );
     assert!(body["custom_cbl_list_id"].as_i64().unwrap() > 0, "{body}");
     assert!(body["list_version"].as_i64().unwrap() > 0, "{body}");
-    assert!(!body["name"].as_str().unwrap_or_default().is_empty(), "{body}");
+    assert!(
+        !body["name"].as_str().unwrap_or_default().is_empty(),
+        "{body}"
+    );
     assert!(body["reused_positions"].is_array(), "{body}");
     assert!(body["created_positions"].is_array(), "{body}");
     assert!(body["excluded_positions"].is_array(), "{body}");
@@ -779,7 +782,9 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let list_id = body["custom_cbl_list_id"].as_i64().expect("canonical list id");
+    let list_id = body["custom_cbl_list_id"]
+        .as_i64()
+        .expect("canonical list id");
     assert_one_selected_adoption(&body, list_id);
 
     assert_eq!(
@@ -1628,8 +1633,7 @@ async fn adoption_commit_creates_distinct_list_when_display_name_already_exists(
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
     let adopted_list_id = body["custom_cbl_list_id"].as_i64().expect("list id");
     assert_ne!(
-        adopted_list_id,
-        950,
+        adopted_list_id, 950,
         "adoption must create a distinct list, not overwrite the existing one: {body}"
     );
     assert_eq!(
@@ -1646,7 +1650,10 @@ async fn adoption_commit_creates_distinct_list_when_display_name_already_exists(
         .await
         .unwrap();
     assert_eq!(row.get::<_, String>(0), "Mister Miracle 1989");
-    assert_eq!(row.get::<_, Option<String>>(1).as_deref(), Some("curated original"));
+    assert_eq!(
+        row.get::<_, Option<String>>(1).as_deref(),
+        Some("curated original")
+    );
 }
 
 /// A deleted canonical list takes its source link and receipt with it, so the
@@ -1674,9 +1681,12 @@ async fn adoption_after_list_deletion_creates_a_new_canonical_list() {
     let first_list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
 
     let conn = state.pool.get().await.unwrap();
-    conn.execute("DELETE FROM custom_cbl_lists WHERE id = $1", &[&first_list_id])
-        .await
-        .unwrap();
+    conn.execute(
+        "DELETE FROM custom_cbl_lists WHERE id = $1",
+        &[&first_list_id],
+    )
+    .await
+    .unwrap();
     drop(conn);
 
     let mut second_payload = payload;

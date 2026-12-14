@@ -2374,10 +2374,7 @@ fn tx_db_error(error: tokio_postgres::Error, context: &str) -> ApiError {
     }
 }
 
-fn cbl_adoption_request_fingerprint(
-    list_id: i32,
-    request: &CblAdoptionCommitRequest,
-) -> String {
+fn cbl_adoption_request_fingerprint(list_id: i32, request: &CblAdoptionCommitRequest) -> String {
     let mut entry_decisions: Vec<(i32, &str)> = request
         .entry_decisions
         .iter()
@@ -2437,9 +2434,9 @@ async fn replay_cbl_adoption_receipt(
     if stored_fingerprint != fingerprint {
         return Ok(None);
     }
-    let parsed = row
-        .get::<_, Option<String>>(1)
-        .and_then(|json_text| serde_json::from_str::<CblAdoptionCommitResponseWire>(&json_text).ok());
+    let parsed = row.get::<_, Option<String>>(1).and_then(|json_text| {
+        serde_json::from_str::<CblAdoptionCommitResponseWire>(&json_text).ok()
+    });
     if let Some(response) = &parsed {
         if response.custom_cbl_list_id > 0 {
             return Ok(parsed);
@@ -2481,9 +2478,9 @@ async fn replay_cbl_adoption_receipt(
     });
     response.custom_cbl_list_id = link.get(0);
     response.list_version = link.get(1);
-    if response.name.is_empty() {
-        response.name = link.get(4);
-    }
+    // The stored response may still carry a legacy Plan name; the source link
+    // is the canonical identity, so its list name is authoritative.
+    response.name = link.get(4);
     if response.selections.is_none() {
         response.selections = link.get(2);
     }
@@ -2528,7 +2525,7 @@ async fn do_cbl_adoption_commit(
     request: CblAdoptionCommitRequest,
 ) -> Result<(StatusCode, CblAdoptionCommitResponseWire), CommitErr> {
     let mut client = checkout(state).await.map_err(CommitErr::Db)?;
-    let mut tx = client.build_transaction().start().await.map_err(|e| {
+    let tx = client.build_transaction().start().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
         } else {
@@ -2740,7 +2737,7 @@ async fn do_cbl_adoption_commit(
     // needed) and derive this source's committed issue set. Legacy Plan nodes
     // are neither read nor written.
     let materialized = materialize_adoption_entries_tx(
-        &mut tx,
+        &tx,
         &AdoptionMaterializeCtx {
             user_id,
             planned: &planned,
@@ -3803,8 +3800,7 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
 ///
 /// The durable source link (#4022) is the adoption identity. A link whose
 /// canonical list was deleted is not an adoption: the reader must be able to
-/// add the source again after that deletion. Plans whose backing list is gone
-/// are excluded by the same rule in `orphaned_plan_ids_tx`.
+/// add the source again after that deletion.
 async fn source_already_adopted_tx(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
@@ -3842,7 +3838,7 @@ struct MaterializedAdoption {
 /// membership is the only authority: no continuity_plans row or nodes_json
 /// document participates in adoption.
 async fn materialize_adoption_entries_tx(
-    tx: &mut tokio_postgres::Transaction<'_>,
+    tx: &tokio_postgres::Transaction<'_>,
     ctx: &AdoptionMaterializeCtx<'_>,
 ) -> Result<MaterializedAdoption, CommitErr> {
     let user_id = ctx.user_id;
