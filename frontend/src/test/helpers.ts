@@ -212,6 +212,9 @@ export async function scrollAppUntil(
     if (next <= state.rootScrollTop + 1) {
       const sentinelCount = await page.getByTestId('queue-infinite-scroll-sentinel').count()
       if (sentinelCount === 0) {
+        let grew = false
+        for (let i = 0; i < 10 && !grew; i += 1) { await page.waitForTimeout(200); grew = (await readAppScrollState(page)).rootScrollHeight > state.rootScrollHeight }
+        if (grew) continue
         break
       }
       const previousHeight = state.rootScrollHeight

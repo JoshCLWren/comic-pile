@@ -1,9 +1,8 @@
 //! Same-path Rust cutover for browser-called reading-mode operations (#4840, parent #4335).
 //!
-//! Preserves the Python `app/api/reading_mode.py` wire contract at the same
-//! HTTP methods and exact paths (`GET/PUT /api/v2/reading-mode`,
-//! `POST /api/v2/reading-mode/suggestion-dismissals`,
-//! `POST /api/v2/reading-mode/suggestions`); only the implementation moves from
+//! Preserves the Python wire contract at the same methods and exact paths (`GET/PUT
+//! /api/v2/reading-mode`, `POST .../suggestion-dismissals` and `POST .../suggestions`);
+//! only the implementation moves from
 //! Python FastAPI to the native Roll binary. No frontend URL changes.
 //!
 //! Parity notes (Python oracle is `app/services/reading_mode.py` +
@@ -21,8 +20,7 @@
 //!   -> light/balanced/deep, `pick` momentum/familiar/explore/random ->
 //!   momentum/familiar/explore/random. Both axes must resolve.
 //! - Manual entries require both `bandwidth` and `intent` non-empty and valid.
-//! - Every success body is `{bandwidth, intent, source, suggested}`
-//!   (first three nullable, `suggested` bool), status 200.
+//! - Every 200 body is `{bandwidth, intent, source, suggested}` (only `suggested` is never null).
 //! - Business 422s return `{detail: "<python message>"}` with the exact
 //!   Python strings: invalid source, provide-either, invalid values,
 //!   unknown question, unknown answer, partial answers.
@@ -37,12 +35,16 @@ use crate::{
 use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
+use utoipa_axum::router::OpenApiRouter;
 
 /// Current reading-mode state for the active session (wire response).
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReadingModeResponse {
+    #[schema(required)]
     pub bandwidth: Option<String>,
+    #[schema(required)]
     pub intent: Option<String>,
+    #[schema(required)]
     pub source: Option<String>,
     pub suggested: bool,
 }
@@ -104,6 +106,18 @@ fn resolve_quiz_answers(answers: &BTreeMap<String, String>) -> Result<(String, S
 }
 
 /// Return the active session's current reading mode (read + get-or-create).
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-mode",
+    tag = "reading-mode",
+    operation_id = "get_reading_mode",
+    responses(
+        (status = 200, description = "Current reading-mode state", body = ReadingModeResponse),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_reading_mode(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -119,6 +133,22 @@ pub async fn get_reading_mode(
 }
 
 /// Set the active session reading mode (quiz answers or manual pair).
+#[utoipa::path(
+    put,
+    path = "/api/v2/reading-mode",
+    tag = "reading-mode",
+    operation_id = "set_reading_mode",
+    request_body = ReadingModeSetRequest,
+    responses(
+        (status = 200, description = "Newly stored reading-mode state", body = ReadingModeResponse),
+        (status = 400, description = "Request body is not valid JSON (plain-text Axum rejection)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Request is missing an application/json content type (plain-text Axum rejection)"),
+        (status = 422, description = "Invalid source, quiz resolution, or mode values; a body without `source` is a plain-text Axum rejection", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn set_reading_mode(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -178,6 +208,18 @@ pub async fn set_reading_mode(
 }
 
 /// Dismiss the suggestion without changing the current mode.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-mode/suggestion-dismissals",
+    tag = "reading-mode",
+    operation_id = "dismiss_reading_mode_suggestion",
+    responses(
+        (status = 200, description = "Unchanged reading-mode state with suggestion cleared", body = ReadingModeResponse),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn dismiss_reading_mode_suggestion(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -206,6 +248,18 @@ pub async fn dismiss_reading_mode_suggestion(
 }
 
 /// Mark the active session as a candidate for the reading-mode quiz.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-mode/suggestions",
+    tag = "reading-mode",
+    operation_id = "suggest_reading_mode",
+    responses(
+        (status = 200, description = "Reading-mode state with suggestion enabled", body = ReadingModeResponse),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn suggest_reading_mode(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -233,74 +287,22 @@ pub async fn suggest_reading_mode(
     }))
 }
 
-// ---------------------------------------------------------------------------
-// OpenAPI documentation-only operations (same-path v1 surface is described
-// for the native contract, not for the v2 canonical aggregate).
-// ---------------------------------------------------------------------------
+/// The runtime mount and canonical contract share one registration (#6764).
+pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
+    // utoipa-axum registers one path per `routes!` call.
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_reading_mode, set_reading_mode))
+        .routes(utoipa_axum::routes!(dismiss_reading_mode_suggestion))
+        .routes(utoipa_axum::routes!(suggest_reading_mode))
+}
 
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-mode",
-    tag = "reading-mode",
-    responses(
-        (status = 200, description = "Current reading-mode state", body = ReadingModeResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub(crate) fn get_reading_mode_documentation() {}
-
-#[utoipa::path(
-    put,
-    path = "/api/v2/reading-mode",
-    tag = "reading-mode",
-    request_body = ReadingModeSetRequest,
-    responses(
-        (status = 200, description = "Newly stored reading-mode state", body = ReadingModeResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid source, quiz resolution, or mode values"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub(crate) fn set_reading_mode_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-mode/suggestion-dismissals",
-    tag = "reading-mode",
-    responses(
-        (status = 200, description = "Unchanged reading-mode state with suggestion cleared", body = ReadingModeResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub(crate) fn dismiss_reading_mode_suggestion_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-mode/suggestions",
-    tag = "reading-mode",
-    responses(
-        (status = 200, description = "Reading-mode state with suggestion enabled", body = ReadingModeResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub(crate) fn suggest_reading_mode_documentation() {}
+#[cfg(test)]
+mod contract_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::http::StatusCode;
-    use std::collections::BTreeMap;
 
     fn test_map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs
@@ -433,13 +435,6 @@ mod tests {
             error.detail(),
             "Invalid reading-mode values: 'mystical'/'momentum'"
         );
-    }
-
-    #[test]
-    fn empty_answers_fall_through_to_manual_pair() {
-        // Mirrors Python `if answers:` falsy check on empty dict.
-        let empty: BTreeMap<String, String> = BTreeMap::new();
-        assert!(empty.is_empty());
     }
 
     #[test]
