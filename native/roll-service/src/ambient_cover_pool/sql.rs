@@ -16,12 +16,14 @@ WITH owned AS (
   SELECT DISTINCT i.id AS issue_id, i.issue_number
   FROM issues i
   JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
-  WHERE i.status = 'read'
+  WHERE i.merged_into_issue_id IS NULL
+    AND (i.status = 'read'
      OR EXISTS (
        SELECT 1 FROM events e
        WHERE e.user_id = $1 AND e.issue_id = i.id
          AND e.type = 'rate' AND e.rating IS NOT NULL
-     )
+         AND e.context->>'undone_by_snapshot_id' IS NULL
+     ))
 ),
 cover_rows AS (
   SELECT DISTINCT ON (o.issue_id) o.issue_id, o.issue_number, ({cover}) AS image_url
@@ -30,8 +32,8 @@ cover_rows AS (
     ON iem.issue_id = o.issue_id AND iem.status = 'confirmed'
   JOIN external_identities ei
     ON ei.id = iem.external_identity_id
-   AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
-  ORDER BY o.issue_id, ei.id
+   AND lower(ei.provider) IN ('comicvine', 'comic_vine') AND ei.entity_type = 'issue'
+  ORDER BY o.issue_id, iem.confidence DESC NULLS LAST, iem.updated_at DESC, iem.id DESC
 ),
 deduped AS (
   SELECT DISTINCT ON (image_url) issue_id, issue_number, image_url
@@ -62,10 +64,25 @@ mod tests {
             "rated marker missing"
         );
         assert!(
+            sql.contains("e.context->>'undone_by_snapshot_id' IS NULL"),
+            "undone rating must not count as rated"
+        );
+        assert!(
+            sql.contains("i.merged_into_issue_id IS NULL"),
+            "merged duplicate must not enter the pool"
+        );
+        assert!(
             sql.contains("iem.status = 'confirmed'"),
             "unconfirmed mapping used"
         );
-        assert!(sql.contains("ei.provider = 'comicvine'"), "wrong provider");
+        assert!(
+            sql.contains("lower(ei.provider) IN ('comicvine', 'comic_vine')"),
+            "wrong provider"
+        );
+        assert!(
+            sql.contains("iem.confidence DESC NULLS LAST"),
+            "canonical mapping precedence missing"
+        );
         assert!(
             sql.contains("ei.entity_type = 'issue'"),
             "wrong entity type"

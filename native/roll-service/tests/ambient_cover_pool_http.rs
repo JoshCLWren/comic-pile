@@ -201,7 +201,10 @@ async fn walk_all(state: &Arc<AppState>, token: &str, page: &str) -> Vec<Value> 
         let items = body["items"].as_array().unwrap().to_vec();
         for item in &items {
             let id = item["issue_id"].as_i64().unwrap();
-            assert!(!seen.iter().any(|s| s == id), "duplicate issue {id} across pages");
+            assert!(
+                !seen.iter().any(|s| s == id),
+                "duplicate issue {id} across pages"
+            );
             seen.push(item.clone());
         }
         page_token = body["next_page_token"].as_str().map(str::to_owned);
@@ -248,7 +251,12 @@ async fn cover_pool_returns_distinct_owner_scoped_read_and_rated_covers() {
     // Foreign reader's read cover -> excluded.
     let foreign_issue = issue(&conn, foreign_thread, "1", "unread", 1).await;
     mark_read(&conn, foreign_issue).await;
-    let foreign_id = identity(&conn, "1005", cover_metadata("https://cdn.test/foreign.jpg")).await;
+    let foreign_id = identity(
+        &conn,
+        "1005",
+        cover_metadata("https://cdn.test/foreign.jpg"),
+    )
+    .await;
     mapping(&conn, foreign_issue, foreign_id, "confirmed").await;
 
     // Same issue read and rated -> one reference only.
@@ -258,17 +266,45 @@ async fn cover_pool_returns_distinct_owner_scoped_read_and_rated_covers() {
     let both_id = identity(&conn, "1006", cover_metadata("https://cdn.test/both.jpg")).await;
     mapping(&conn, both_issue, both_id, "confirmed").await;
 
+    // Undone rating -> excluded.
+    let undone_issue = issue(&conn, thread_id, "6", "unread", 6).await;
+    conn.execute(
+        "INSERT INTO events (type, \"timestamp\", rating, issue_id, user_id, context) VALUES ('rate', now(), 5.0, $1, $2, $3::jsonb)",
+        &[&undone_issue, &owner, &"{\"undone_by_snapshot_id\": 7}"],
+    )
+    .await
+    .unwrap();
+    let undone_id = identity(&conn, "1007", cover_metadata("https://cdn.test/undone.jpg")).await;
+    mapping(&conn, undone_issue, undone_id, "confirmed").await;
+
+    // Merged duplicate -> excluded even though read.
+    let merged_issue = issue(&conn, thread_id, "7", "unread", 7).await;
+    mark_read(&conn, merged_issue).await;
+    conn.execute(
+        "UPDATE issues SET merged_into_issue_id = $1 WHERE id = $2",
+        &[&read_issue, &merged_issue],
+    )
+    .await
+    .unwrap();
+    let merged_id = identity(&conn, "1008", cover_metadata("https://cdn.test/merged.jpg")).await;
+    mapping(&conn, merged_issue, merged_id, "confirmed").await;
+
     let (status, body) = get(&state, &token, "/api/v2/ambient/cover-pool").await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
     assert_eq!(items.len(), 3, "{items:?}"); // read, rated, both
-    let ids: Vec<i64> = items.iter().map(|i| i["issue_id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> = items
+        .iter()
+        .map(|i| i["issue_id"].as_i64().unwrap())
+        .collect();
     assert!(ids.contains(&(read_issue as i64)));
     assert!(ids.contains(&(rated_issue as i64)));
     assert!(ids.contains(&(both_issue as i64)));
     assert!(!ids.contains(&(no_cover as i64)));
     assert!(!ids.contains(&(unconfirmed as i64)));
     assert!(!ids.contains(&(foreign_issue as i64)));
+    assert!(!ids.contains(&(undone_issue as i64)));
+    assert!(!ids.contains(&(merged_issue as i64)));
     for item in items {
         assert!(item["image_url"].is_string());
         assert!(!item["image_url"].as_str().unwrap().is_empty());
@@ -298,7 +334,10 @@ async fn cover_pool_paginates_without_repeats_and_exhausts() {
 
     let seen = walk_all(&state, &token, "/api/v2/ambient/cover-pool?limit=10").await;
     assert_eq!(seen.len(), count, "{:?}", seen.len());
-    let seen_ids: Vec<i64> = seen.iter().map(|i| i["issue_id"].as_i64().unwrap()).collect();
+    let seen_ids: Vec<i64> = seen
+        .iter()
+        .map(|i| i["issue_id"].as_i64().unwrap())
+        .collect();
     for id in &issue_ids {
         assert!(seen_ids.contains(&(*id as i64)), "missing issue {id}");
     }
@@ -330,9 +369,22 @@ async fn cover_pool_deduplicates_repeated_urls_across_issues() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
     assert_eq!(items.len(), 2, "{items:?}"); // shared URL once + unique
-    let urls: Vec<&str> = items.iter().map(|i| i["image_url"].as_str().unwrap()).collect();
-    assert_eq!(urls.iter().filter(|u| **u == "https://cdn.test/shared.jpg").count(), 1);
-    assert_eq!(urls.iter().filter(|u| **u == "https://cdn.test/unique.jpg").count(), 1);
+    let urls: Vec<&str> = items
+        .iter()
+        .map(|i| i["image_url"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        urls.iter()
+            .filter(|u| **u == "https://cdn.test/shared.jpg")
+            .count(),
+        1
+    );
+    assert_eq!(
+        urls.iter()
+            .filter(|u| **u == "https://cdn.test/unique.jpg")
+            .count(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -363,7 +415,12 @@ async fn cover_pool_owner_isolation_against_second_reader() {
 
     // Stranger registers and gets their own pool, not the owner's.
     let (stranger_state, stranger_token, _, _) = setup_user("isolation-stranger").await;
-    let (status, body) = get(&stranger_state, &stranger_token, "/api/v2/ambient/cover-pool").await;
+    let (status, body) = get(
+        &stranger_state,
+        &stranger_token,
+        "/api/v2/ambient/cover-pool",
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
     assert_eq!(items.len(), 0);
