@@ -59,7 +59,7 @@ behaviors:
 
   - id: CREATOR-004
     area: feature
-    behavior: "The creator showcase wall composes two tight 2×2 banks around the idle desktop Roll die without overlapping the die, caption or candidates control, keeps control bounds stable across a scene swap, suspends behind a real display:none through rolling and rating, and mounts no wall or showcase art on phones or when the measured stage has no spare space"
+    behavior: "The creator showcase wall composes two tight 2×2 banks around the desktop Roll die without overlapping the die, caption or candidates control, keeps control bounds stable across a scene swap, stays painted with its rotation suspended through a roll instead of blanking the stage, goes out of sight in the rating workspace, and mounts no wall or showcase art on phones or when the measured stage has no spare space"
     priority: P1
     status: covered
     specs: ["issue-6267-cover-showcase.spec.ts"]
@@ -117,12 +117,3 @@ behaviors:
     status: covered
     specs: ["issue-6874-feedback-panel.spec.ts"]
     mobile: "At 390px the panel keeps a bounded height with internal scrolling on short viewports and leaves the underlying page visible where space allows."
-
-  # Ambient cover canvas fixture (#6865).
-  - id: AMBIENT-001
-    area: feature
-    behavior: "The ambient cover canvas tiles a continuous decorative cover wall (at most 64 bounded lazy low-priority images, pointer-inert and aria-hidden) behind a clickable foreground with no blank banks, no horizontal overflow and no layout shift as art arrives, and quietly falls back to the theme background when there is no cover data"
-    priority: P1
-    status: covered
-    specs: ["issue-6865-ambient-cover-canvas.spec.ts"]
-    mobile: "At 390px the tiles still cover the full viewport (gutters excepted) with the foreground action reachable and no horizontal overflow"
