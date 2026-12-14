@@ -105,14 +105,23 @@ async fn ingress_not_found() -> Response {
 /// Operations retired at the ingress itself (#4299, #4340). They answer the
 /// JSON 404 without resolving state, which the inner router alone cannot do
 /// for an exact method; every other path, including the tombstones in
-/// `routes/retired_aliases.rs`, is delegated untouched.
+/// `routes/retired_aliases.rs`, is delegated untouched. This list is the
+/// single tombstone source for the ingress: the equivalence test parses it
+/// and proves it stays disjoint from the inner registrations.
+const RETIRED_AT_INGRESS: &[(&str, &str)] = &[
+    ("GET", "/api/v2/roll/bootstrap"),
+    ("HEAD", "/api/v2/roll/bootstrap"),
+    ("POST", "/api/v2/readingSessions"),
+    ("POST", "/api/v2/roll/dismiss-pending"),
+];
+
+/// Whether this exact method/path pair is retired at the ingress.
 fn retired_at_ingress(method: &Method, path: &str) -> bool {
-    matches!(
-        (method, path),
-        (&Method::GET | &Method::HEAD, "/api/v2/roll/bootstrap")
-            | (&Method::POST, "/api/v2/readingSessions")
-            | (&Method::POST, "/api/v2/roll/dismiss-pending")
-    )
+    RETIRED_AT_INGRESS
+        .iter()
+        .any(|(retired_method, retired_path)| {
+            method.as_str() == *retired_method && path == *retired_path
+        })
 }
 
 /// Answer retired operations and non-`/api` paths before dispatch, so they

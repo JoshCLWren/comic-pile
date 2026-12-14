@@ -5,8 +5,11 @@
 //! single inner router.
 #[path = "support/ingress.rs"]
 mod ingress_support;
+#[path = "support/route_registry.rs"]
+mod route_registry;
 
 use ingress_support::*;
+use route_registry::*;
 
 use axum::{
     body::{to_bytes, Body},
@@ -45,86 +48,6 @@ fn delegated_test_state() -> Arc<AppState> {
 // black-box probe that every inner registration is reachable through
 // `app()` with its exact method. Neither check treats the docs fragments
 // as truth; both read the actual Rust registrations.
-
-/// Parse `.route("path", method(handler)...)` registrations, including
-/// chained method routers (`get(h).post(h)`), from Rust source text.
-type RouteSet = std::collections::BTreeSet<(String, String)>;
-
-fn parse_registered_routes(source: &str) -> RouteSet {
-    let mut result = std::collections::BTreeSet::new();
-    for route in source.split(".route(").skip(1) {
-        let Some(rest) = route.trim_start().strip_prefix('"') else {
-            continue;
-        };
-        let (path, tail) = rest.split_once('"').expect("literal route path");
-        let mut depth = 1;
-        let mut methods = 0;
-        for (offset, character) in tail.char_indices() {
-            match character {
-                '(' => {
-                    if depth == 1 {
-                        let method = tail[..offset]
-                            .trim_end()
-                            .rsplit(|c: char| !c.is_ascii_alphabetic())
-                            .next()
-                            .unwrap();
-                        assert!(
-                            matches!(
-                                method,
-                                "get"
-                                    | "post"
-                                    | "patch"
-                                    | "put"
-                                    | "delete"
-                                    | "options"
-                                    | "head"
-                                    | "trace"
-                                    | "connect"
-                            ),
-                            "unsupported route method expression for {path}: {method}"
-                        );
-                        result.insert((method.to_uppercase(), path.to_owned()));
-                        methods += 1;
-                    }
-                    depth += 1;
-                }
-                ')' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        assert!(methods > 0, "no method found for {path}");
-    }
-    result
-}
-
-/// Every `mount` registration across the per-family route files: the
-/// single authoritative application route registry (#6754).
-fn inner_route_registrations() -> (RouteSet, RouteSet) {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes");
-    let mut inner = std::collections::BTreeSet::new();
-    let mut tombstones = std::collections::BTreeSet::new();
-    for entry in std::fs::read_dir(dir).expect("routes directory") {
-        let path = entry.expect("routes entry").path();
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        if name == "mod.rs" || !name.ends_with(".rs") {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).expect("family routes file");
-        let routes = parse_registered_routes(&text);
-        if name == "retired_aliases.rs" {
-            tombstones = routes.clone();
-        }
-        inner.extend(routes);
-    }
-    (inner, tombstones)
-}
 
 #[test]
 fn single_registry_has_no_duplicate_ingress_declarations() {
@@ -174,13 +97,24 @@ fn single_registry_has_no_duplicate_ingress_declarations() {
         production.contains(".fallback(dispatch)"),
         "unmatched /api/* requests must delegate to the inner router"
     );
+    // The ingress-retired operations are answered before dispatch, so a
+    // future inner mount of one would be silently shadowed here while the
+    // standalone router served it. Keep the two lists disjoint.
+    let retired = retired_at_ingress_routes();
+    assert!(!retired.is_empty(), "retired-at-ingress list must parse");
+    for route in &retired {
+        assert!(
+            !inner.contains(route),
+            "retired-at-ingress {route:?} must not also be registered in the inner router"
+        );
+    }
 }
 
 /// Concretize a registered path pattern for a black-box probe.
 fn concretize_route_path(path: &str) -> String {
-    // The continuityPlans capture owns its whole segment and its handler
-    // dispatches on the exact custom-method suffix (#5715).
-    let path = path.replace("{*custom_method}", "7:previewReadingOrderProjection");
+    // Every parameter becomes `7`, which extracts as an integer or a string.
+    // This proves the registration is reached; exact parameter extraction is
+    // covered by the focused DB tests.
     let mut out = String::with_capacity(path.len());
     let mut chars = path.chars().peekable();
     while let Some(c) = chars.next() {
