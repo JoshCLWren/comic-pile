@@ -21,24 +21,13 @@
 
 use crate::{db, AppState};
 
-/// Numeric sort key for a migration filename: the number after the
-/// one-character `V` (legacy versioned) or `U` (unversioned epoch-seconds)
-/// prefix, so `V24__x.sql` sorts as 24 and `U1790000000__x.sql` as
-/// 1_790_000_000 — every legacy `V<n>` file stays below any `U<epoch>` file.
-fn migration_sort_key(file_name: &str) -> Option<u64> {
-    let rest = match file_name.as_bytes().first() {
-        Some(b'V') | Some(b'U') => &file_name[1..],
-        _ => return None,
-    };
-    rest.split("__").next()?.parse::<u64>().ok()
-}
+mod migration_order;
 
 /// Load the canonical Alembic head schema only when a test actually needs it.
 ///
 /// `V1__baseline.sql` is the original Alembic baseline fixture; later SQL
-/// migrations (legacy `V<n>` history and unversioned `U<epoch-seconds>`
-/// files) advance it to the current head. Loading every migration in version
-/// order keeps tests aligned with `comicpile-migrate up`.
+/// migrations (legacy `V<n>` and unversioned `U<epoch-seconds>`) advance it to
+/// the current head. Loading in version order keeps tests aligned with `up`.
 fn canonical_schema() -> String {
     let migrations_dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../migrate/migrations");
@@ -55,7 +44,7 @@ fn canonical_schema() -> String {
     paths.sort_by_key(|path| {
         path.file_name()
             .and_then(|name| name.to_str())
-            .and_then(migration_sort_key)
+            .and_then(migration_order::migration_sort_key)
             .unwrap_or_else(|| panic!("invalid migration filename: {}", path.display()))
     });
     assert!(
@@ -1003,19 +992,6 @@ mod tests {
             canonical_schema().contains("CREATE TABLE"),
             "the Alembic schema fixture must contain DDL"
         );
-        // Both migration prefixes sort numerically: legacy `V<n>` history
-        // stays below unversioned `U<epoch-seconds>` files.
-        assert_eq!(migration_sort_key("V1__baseline.sql"), Some(1));
-        assert_eq!(
-            migration_sort_key("V24__reader_history_protection.sql"),
-            Some(24)
-        );
-        assert_eq!(
-            migration_sort_key("U1790000000__roll_tag_filters.sql"),
-            Some(1_790_000_000)
-        );
-        assert_eq!(migration_sort_key("X1__unknown_prefix.sql"), None);
-        assert_eq!(migration_sort_key("U__no_number.sql"), None);
     }
 
     /// The point of the DML-only role: PostgreSQL itself refuses persistent
