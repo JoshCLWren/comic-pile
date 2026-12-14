@@ -1293,8 +1293,7 @@ describe('TagEditor (issue #3032)', () => {
     expect(await screen.findByText('Private 1')).toBeInTheDocument()
   })
 
-  it('titles the plan variant so the target reads as a Reading Plan', async () => {
-    mockedTagsApi.effectiveForPlan.mockResolvedValue(emptyEffective())
+  it('titles a legacy Plan target without naming the retired Reading Plan product', async () => {
     render(
       <MemoryRouter>
         <TagEditor
@@ -1308,7 +1307,7 @@ describe('TagEditor (issue #3032)', () => {
     )
 
     expect(await screen.findByRole('dialog')).toHaveAccessibleName('Tags · Mignolaverse')
-    expect(screen.getByText('On this Reading Plan')).toBeInTheDocument()
+    expect(screen.getByText('On this legacy source')).toBeInTheDocument()
   })
 })
 
