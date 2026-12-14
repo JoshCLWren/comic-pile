@@ -13,10 +13,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             patch(issue_handler::read_rate_issue),
         )
         .route("/api/v2/issues/cards", post(issue_handler::issue_cards))
-        .route(
-            "/api/v2/issues/{issue_id}/onSaleDate",
-            patch(issue_on_sale_date::patch_on_sale_date),
-        )
+        .merge(issue_on_sale_date::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
