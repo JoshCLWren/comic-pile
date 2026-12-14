@@ -101,5 +101,103 @@
       ],
       "comment": "#6684: bounded exact-ID summary batch for the Roll snooze shelf. Returns only id/title/series_cover_image_url for owned threads (max 200 distinct IDs, de-duplicated server-side); unowned or missing IDs are omitted. One set-based statement reusing the threads_maintenance representative-cover rule, replacing the 200-row Queue scan fallback."
     }
-  ]
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/threads:batchGet",
+      "owning_issue": 6684,
+      "reason": "action-shaped-subpath"
+    }
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/threads",
+        "owner_issue": 4832,
+        "replacement": "GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]",
+        "rollout_status": "slices-5701-5707",
+        "notes": "Thread family umbrella owner; exact overrides above point at the narrow slice. Custom :migrateToIssues/:setCurrentIssue actions belong to #5707."
+      },
+      {
+        "prefix": "/api/threads",
+        "owner_issue": 5701,
+        "replacement": "GET /api/v2/threads/{thread_id}",
+        "rollout_status": "compatibility-alias-debt"
+      }
+    ],
+    "overrides": {
+      "POST /api/v1/threads/groups:batch": {
+        "owner_issue": 5958,
+        "replacement": "retire-without-replacement",
+        "rollout_status": "pinned-404",
+        "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      },
+      "POST /api/v1/threads/check-duplicates": {
+        "owner_issue": 5958,
+        "replacement": "retire-without-replacement",
+        "rollout_status": "pinned-404",
+        "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      }
+    },
+    "retired_cross_references": [
+      {
+        "issue": 5702,
+        "method": "POST",
+        "path": "/api/v1/threads/",
+        "status": "not-live",
+        "disposition": "POST /api/v2/threads",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 5705,
+        "method": "POST",
+        "path": "/api/v1/threads/check-duplicates",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "retired_by_issue": 5958,
+        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      },
+      {
+        "issue": 5711,
+        "method": "POST",
+        "path": "/api/v1/threads/groups:batch",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "retired_by_issue": 5958,
+        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      },
+      {
+        "issue": 5972,
+        "method": "GET",
+        "path": "/api/v1/threads/completed/threads",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads?collection=completed",
+        "notes": "#5972: retired the v1 completed-threads collection read after the v2 collection filter landed (#5971); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5972
+      },
+      {
+        "issue": 5972,
+        "method": "GET",
+        "path": "/api/v1/threads/stale",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads?collection=stale&days=<days>",
+        "notes": "#5972: retired the v1 stale-threads read after the v2 stale collection landed (#5971); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5972
+      }
+    ],
+    "known_stale_callers": [
+      {
+        "method": "POST",
+        "path": "/api/v1/threads/{param}:migrateToIssues",
+        "owner_issue": 5707
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/threads/{param}:setCurrentIssue",
+        "owner_issue": 5707
+      }
+    ]
+  }
 }

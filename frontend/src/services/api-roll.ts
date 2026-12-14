@@ -1,21 +1,11 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import { createNativeV2Client, type GetTagFiltersResponse } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
+import { typedOperation } from './typedOperation'
 import type { RollResponse } from '../types'
 import type { RollUnsnoozeResponse } from './apiTypes'
 import { hasProperty, isNumber, isObject, isString } from '../utils/runtimeChecks'
 
-type ManualDieCommand = {
-  kind: 'manual_select'
-  die: number
-  idempotency_key: string
-}
-
-type RollOfferPayload = {
-  timezone?: string
-  snoozed_thread_ids: number[]
-  idempotency_key: string
-  expected_pending_thread_id?: number
-}
+type RollOfferPayload = components['schemas']['RollOfferRequest']
 
 type RollOfferResponse = RollResponse & { snoozed_thread_id?: number | null }
 
@@ -198,10 +188,7 @@ export function createRollApi(client: HttpClient) {
     if (expectedPendingThreadId !== undefined) {
       payload.expected_pending_thread_id = expectedPendingThreadId
     }
-    const response = await client.post<RollOfferResponse, RollOfferPayload>(
-      '/v2/roll/offer',
-      payload,
-    )
+    const response = await typedOperation(client, 'post', '/api/v2/roll/offer', { body: payload })
     if (unresolvedOffer?.key === key) unresolvedOffer = null
     clearPendingOfferKey(key)
     if (response.snoozed_thread_id) {
@@ -219,7 +206,9 @@ export function createRollApi(client: HttpClient) {
     roll: offer,
     reroll: offer,
     unsnooze: async (threadId: number): Promise<RollUnsnoozeResponse> => {
-      const response = await client.post<RollUnsnoozeResponse, { thread_id: number }>('/v2/roll/unsnooze', { thread_id: threadId })
+      const response = await typedOperation(client, 'post', '/api/v2/roll/unsnooze', {
+        body: { thread_id: threadId },
+      })
       // Clear the browser snooze cookie since the server has unsnoozed
       writeRollSnoozes(readRollSnoozes().filter((id) => id !== threadId))
       return response
@@ -228,10 +217,8 @@ export function createRollApi(client: HttpClient) {
       const key = unresolvedManual?.die === die ? unresolvedManual.key : newCommandKey()
       unresolvedManual = { die, key }
       writePendingManualDie(unresolvedManual)
-      await client.post<unknown, ManualDieCommand>('/v2/roll/dice-command', {
-        kind: 'manual_select',
-        die,
-        idempotency_key: key,
+      await typedOperation(client, 'post', '/api/v2/roll/dice-command', {
+        body: { kind: 'manual_select', die, idempotency_key: key },
       })
       if (unresolvedManual?.key === key) unresolvedManual = null
       clearPendingManualDie(key)
@@ -240,10 +227,9 @@ export function createRollApi(client: HttpClient) {
       const key = unresolvedResetKey ?? newCommandKey()
       unresolvedResetKey = key
       writePendingResetKey(key)
-      const response = await client.post<
-        { die: number; replayed: boolean },
-        { idempotency_key: string }
-      >('/v2/roll/reset', { idempotency_key: key })
+      const response = await typedOperation(client, 'post', '/api/v2/roll/reset', {
+        body: { idempotency_key: key },
+      })
       if (unresolvedResetKey === key) unresolvedResetKey = null
       clearPendingResetKey(key)
       // Reset Dice clears this browser's temporary snoozes by definition.
@@ -319,7 +305,7 @@ export function addRollSnooze(threadId: number): void {
 }
 
 /** Saved reader-owned Roll tag filters (`GET/PUT /v2/roll/tagFilters`, #6510). */
-export type RollTagFiltersResponse = GetTagFiltersResponse
+export type RollTagFiltersResponse = components['schemas']['RollTagFiltersResponse']
 
 /** Whether one matching include tag is enough (`any`) or every one must match (`all`). */
 export type RollTagIncludeMode = 'any' | 'all'
@@ -331,13 +317,13 @@ export interface RollTagFiltersUpdate {
   include_mode: RollTagIncludeMode
 }
 
-/** Roll tag filter service; the generated v2 client owns URL and body contract. */
+/** Roll tag filter service; the Rust handler's contract types URL and body (#6758). */
 export function createRollTagFiltersApi(client: HttpClient) {
-  const nativeV2 = createNativeV2Client(client)
   return {
-    get: (): Promise<RollTagFiltersResponse> => nativeV2.getTagFilters(),
+    get: (): Promise<RollTagFiltersResponse> =>
+      typedOperation(client, 'get', '/api/v2/roll/tagFilters', {}),
     save: (update: RollTagFiltersUpdate): Promise<RollTagFiltersResponse> =>
-      nativeV2.putTagFilters({ body: update }),
+      typedOperation(client, 'put', '/api/v2/roll/tagFilters', { body: update }),
   }
 }
 

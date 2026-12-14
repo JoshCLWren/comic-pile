@@ -261,3 +261,21 @@ fn request_normalization_matches_pydantic_deduplication() {
     assert_eq!(input.selected_member_issue_ids, vec![20, 30]);
     assert_eq!(input.convergence_targets.len(), 1);
 }
+
+#[test]
+fn retired_continuity_rule_routes_stay_out_of_the_published_contract() {
+    let doc = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
+    let paths = doc["paths"].as_object().unwrap();
+    assert!(
+        paths.keys().all(|path| !path.contains("continuity-rules")),
+        "retired continuity-rules routes must not be published"
+    );
+    let schemas = doc["components"]["schemas"].as_object().unwrap();
+    for name in [
+        "ContinuityRuleRequest",
+        "ContinuityRuleResponse",
+        "ConvergenceTarget",
+    ] {
+        assert!(!schemas.contains_key(name), "{name} is still published");
+    }
+}

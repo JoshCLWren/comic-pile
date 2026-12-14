@@ -110,6 +110,12 @@ function renderBar(queryClient = new QueryClient({ defaultOptions: { queries: { 
   return queryClient
 }
 
+/** Open the one Filters panel (#6938), where the format control and tag editor live. */
+async function openFilters() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Filters/ }))
+  return screen.findByRole('dialog', { name: 'Roll filters' })
+}
+
 function formatButton(name: 'All' | 'Physical' | 'Digital') {
   return within(screen.getByRole('group', { name: 'Reading format' })).getByRole('button', { name })
 }
@@ -117,6 +123,7 @@ function formatButton(name: 'All' | 'Physical' | 'Digital') {
 describe('Roll reading format and tag search (#6776)', () => {
   it('finds physical past 100 arc tags and saves Physical, Digital and All in one click each', async () => {
     renderBar()
+    await openFilters()
     await screen.findByRole('group', { name: 'Reading format' })
     expect(formatButton('All')).toHaveAttribute('aria-pressed', 'true')
 
@@ -137,6 +144,7 @@ describe('Roll reading format and tag search (#6776)', () => {
   it('keeps unrelated filters and asks before turning Match any into Match all', async () => {
     saved = savedFrom({ include_tag_ids: [1, 501], exclude_tag_ids: [2], include_mode: 'any' })
     renderBar()
+    await openFilters()
     await screen.findByRole('group', { name: 'Reading format' })
     fireEvent.click(formatButton('Physical'))
     const prompt = await screen.findByRole('alert')
@@ -157,6 +165,7 @@ describe('Roll reading format and tag search (#6776)', () => {
   it('drops a pending Match all prompt when the editor is canceled or the draft changes', async () => {
     saved = savedFrom({ include_tag_ids: [1, 501], exclude_tag_ids: [], include_mode: 'any' })
     renderBar()
+    await openFilters()
     fireEvent.click(await screen.findByRole('button', { name: 'Edit tag filters' }))
     fireEvent.click(formatButton('Physical'))
     expect(await screen.findByRole('alert')).toHaveTextContent('your 2 other include tags')
@@ -179,6 +188,7 @@ describe('Roll reading format and tag search (#6776)', () => {
   it('refetches the actual eligible pool implied by each saved format and clear', async () => {
     const { queryClient, observer, unsubscribe } = observeEligible()
     renderBar(queryClient)
+    await openFilters()
     await screen.findByRole('group', { name: 'Reading format' })
     await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([10, 11, 12, 13]))
 
@@ -195,6 +205,7 @@ describe('Roll reading format and tag search (#6776)', () => {
     saved = savedFrom({ include_tag_ids: [501], exclude_tag_ids: [], include_mode: 'any' })
     const { queryClient, observer, unsubscribe } = observeEligible()
     renderBar(queryClient)
+    await openFilters()
     await screen.findByRole('group', { name: 'Reading format' })
     await waitFor(() => expect(observer.getCurrentResult().data?.issue_ids).toEqual([11, 12]))
 
@@ -214,6 +225,7 @@ describe('Roll reading format and tag search (#6776)', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
     window.dispatchEvent(new Event('resize'))
     renderBar()
+    await openFilters()
     const group = await screen.findByRole('group', { name: 'Reading format' })
     expect(group).toHaveClass('flex-wrap')
     for (const name of ['All', 'Physical', 'Digital'] as const) {
@@ -231,6 +243,7 @@ describe('Roll reading format and tag search (#6776)', () => {
   it('says when physical is only one of several Match any tags', async () => {
     saved = savedFrom({ include_tag_ids: [500, 501], exclude_tag_ids: [], include_mode: 'any' })
     renderBar()
+    await openFilters()
     expect(await screen.findByText(/digital comics can still roll/i)).toBeInTheDocument()
     expect(formatButton('Physical')).toHaveAttribute('aria-pressed', 'false')
   })
@@ -238,6 +251,7 @@ describe('Roll reading format and tag search (#6776)', () => {
   it('search finds tags beyond the first page and selected tags stay visible', async () => {
     saved = savedFrom({ include_tag_ids: [501], exclude_tag_ids: [], include_mode: 'any' })
     renderBar()
+    await openFilters()
     fireEvent.click(await screen.findByRole('button', { name: 'Edit tag filters' }))
     const selectedList = await screen.findByRole('list', { name: 'Selected tags' })
     expect(selectedList).toHaveTextContent('Horror')
@@ -257,8 +271,43 @@ describe('Roll reading format and tag search (#6776)', () => {
   it('shows no format control when the reader has no physical tag', async () => {
     hasPhysical = false
     renderBar()
+    await openFilters()
     await screen.findByText('No tag filters')
     await waitFor(() => expect(listTags).toHaveBeenCalledWith('physical'))
     expect(screen.queryByRole('group', { name: 'Reading format' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Roll Filters chips with a reading format (#6938)', () => {
+  it('shows a Physical format chip without repeating the physical tag and removes it in one write', async () => {
+    saved = savedFrom({ include_tag_ids: [500], exclude_tag_ids: [2], include_mode: 'any' })
+    renderBar()
+    const trigger = await screen.findByRole('button', { name: 'Filters, 2 active' })
+    const active = screen.getByRole('list', { name: 'Active Roll filters' })
+    expect(active).toHaveTextContent('Physical only')
+    expect(within(active).queryByRole('button', { name: 'Remove physical filter' })).not.toBeInTheDocument()
+    expect(trigger).toBeInTheDocument()
+
+    fireEvent.click(within(active).getByRole('button', { name: 'Remove Physical only filter' }))
+    await waitFor(() => expect(saveFilters).toHaveBeenCalledTimes(1))
+    expect(saveFilters).toHaveBeenCalledWith({ include_tag_ids: [], exclude_tag_ids: [2], include_mode: 'any' })
+  })
+
+  it('shows Digital as one format chip, not an excluded physical tag', async () => {
+    saved = savedFrom({ include_tag_ids: [], exclude_tag_ids: [500], include_mode: 'any' })
+    renderBar()
+    await screen.findByRole('button', { name: 'Filters, 1 active' })
+    const active = screen.getByRole('list', { name: 'Active Roll filters' })
+    expect(active).toHaveTextContent('Digital only')
+    expect(active).not.toHaveTextContent('Excluding')
+  })
+
+  it('keeps physical as an ordinary tag chip when it is one of several Match any tags', async () => {
+    saved = savedFrom({ include_tag_ids: [500, 501], exclude_tag_ids: [], include_mode: 'any' })
+    renderBar()
+    await screen.findByRole('button', { name: 'Filters, 2 active' })
+    const active = screen.getByRole('list', { name: 'Active Roll filters' })
+    expect(active).not.toHaveTextContent('Physical only')
+    expect(within(active).getByRole('button', { name: 'Remove physical filter' })).toBeInTheDocument()
   })
 })
