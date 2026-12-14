@@ -93,6 +93,19 @@ export async function scrollAppUntil(
         let grew = false
         for (let i = 0; i < 10 && !grew; i += 1) { await page.waitForTimeout(200); grew = (await readAppScrollState(page)).rootScrollHeight > state.rootScrollHeight }
         if (grew) continue
+        // Height can also shrink or stay flat while the virtualizer's mounted
+        // window still lags the clamped scroll offset (rows measuring on
+        // issue-2571 page 5), so growth alone cannot settle the bottom.
+        // Re-scroll to the fresh bottom and poll the predicate briefly; a
+        // genuinely absent target still fails after these bounded attempts.
+        for (let attempt = 0; attempt < 50; attempt += 1) {
+          if (await predicate()) {
+            return
+          }
+          const fresh = await readAppScrollState(page)
+          await scrollAppTo(page, Math.max(0, fresh.rootScrollHeight - fresh.rootClientHeight))
+          await page.waitForTimeout(100)
+        }
         break
       }
       const previousHeight = state.rootScrollHeight
