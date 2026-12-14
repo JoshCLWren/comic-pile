@@ -141,14 +141,6 @@ pub struct GlobalCblDefinitionList {
     pub next_page_token: Option<String>,
 }
 
-/// Exact-ID resolution of the shared definition linked to one owned Reading
-/// List participation (#6943). `definition` is null when the owned list has
-/// no adoption row; a list owned by another reader is a 404, never this body.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct ReadingListSharedDefinition {
-    pub definition: Option<GlobalCblDefinitionSummary>,
-}
-
 /// One authored entry in a trusted definition edit.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -350,21 +342,6 @@ pub async fn list_global_cbl_definitions(
     }))
 }
 
-/// `GET /api/v2/reading-lists/{list_id}/sharedDefinition`
-pub async fn get_reading_list_shared_definition(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(list_id): Path<i32>,
-) -> Result<Json<ReadingListSharedDefinition>, ApiError> {
-    let summary = domain::load_summary_by_participation(&state, user.id(), list_id).await?;
-    let Some(summary) = summary else {
-        return Err(ApiError::NotFound("Reading List not found".to_string()));
-    };
-    Ok(Json(ReadingListSharedDefinition {
-        definition: summary.map(|record| summary_dto(&record, user.id())),
-    }))
-}
-
 /// `GET /api/v2/globalCblDefinitions/{definition_id}`
 pub async fn get_global_cbl_definition(
     State(state): State<Arc<AppState>>,
@@ -458,6 +435,12 @@ pub async fn remove_global_cbl_adoption(
     adoption::remove_adoption(&state, user, definition_id, adoption_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+// Re-export types from application module
+pub use crate::global_cbl::application::{
+    apply_global_cbl_participation, GlobalCblParticipationApplyRequest,
+    GlobalCblParticipationApplyResponse,
+};
 
 /// `GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation`
 pub async fn get_global_cbl_definition_reconciliation(

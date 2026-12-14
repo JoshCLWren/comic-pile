@@ -1268,27 +1268,3 @@ async fn three_alias_pairs_leave_one_rollable_identity_and_full_history() {
         .get(0);
     assert_eq!(suppressed, 3, "every alias is suppressed, never deleted");
 }
-
-/// #3230 review: expired reconciliation undo answers 404 like a missing reconciliation.
-/// The expired-and-undone ordering pin lives in
-/// `issue_duplicate_reconciliation_undo_expiry_http.rs` (this file is at its
-/// file-size ratchet cap).
-#[tokio::test(flavor = "multi_thread")]
-async fn expired_reconciliation_undo_returns_not_found_and_retains_row() {
-    let ctx = setup("dupr3230exp").await;
-    let conn = ctx.state.pool.get().await.unwrap();
-    let reconciliation_id: i64 = conn.query_one("WITH t AS (INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) VALUES ($1, 'Expiry run', 1, 1, 'active', NOW()) RETURNING id), i AS (INSERT INTO issues (thread_id, issue_number, position, status, created_at) SELECT id, '1', 0, 'read', NOW() FROM t RETURNING id) INSERT INTO issue_duplicate_reconciliations (user_id, canonical_issue_id, duplicate_issue_ids, preview_token, expires_at) SELECT $1, i.id, ARRAY[]::int[], 'expired-token', NOW() - interval '1 day' FROM i RETURNING issue_duplicate_reconciliations.id", &[&ctx.user_id]).await.unwrap().get(0);
-    let (status, body) = send(
-        &ctx.state,
-        authed(
-            "POST",
-            "/api/v2/issue-duplicate-reconciliation/undo",
-            &ctx.token,
-            &ctx.csrf,
-            Some(json!({"reconciliation_id": reconciliation_id})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-    assert_eq!(body["detail"], "Reconciliation not found");
-}

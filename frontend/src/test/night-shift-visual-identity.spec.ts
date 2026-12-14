@@ -309,8 +309,8 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
 
-    await page.getByTestId('roll-die-size-trigger').click()
-    await page.getByRole('menuitemradio', { name: 'd2', exact: true }).click()
+    const ladder = page.getByRole('group', { name: 'Die sizes' })
+    await ladder.getByRole('button', { name: 'd2', exact: true }).click()
     const die = page.locator('#main-die-3d')
     await expect(die).toHaveAttribute('aria-label', 'Flip the coin')
     const canvas = die.locator('canvas')

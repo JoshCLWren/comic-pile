@@ -102,12 +102,10 @@ test.describe('ROLL-001: Roll selection', () => {
     const dieSelector = page.locator('#die-selector')
     await expect(dieSelector).toBeVisible()
 
-    const dieTrigger = page.getByTestId('roll-die-size-trigger')
-    if (await dieTrigger.isVisible()) {
-      await dieTrigger.click()
-      await page.getByRole('menuitemradio', { name: 'd20', exact: true }).click()
-      await expect(dieTrigger).toHaveAttribute('aria-label', 'Current die d20')
-      await expect(dieTrigger).toContainText('d20')
+    const d20Button = page.getByRole('button', { name: 'd20', exact: true })
+    if (await d20Button.isVisible()) {
+      await d20Button.click()
+      await expect(page.locator('#header-die-label')).toHaveText('d20')
     }
   })
 

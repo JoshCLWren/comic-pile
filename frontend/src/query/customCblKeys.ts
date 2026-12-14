@@ -6,8 +6,6 @@ export const customCblKeys = {
   definitions: ['customCBLs', 'definitions'] as const,
   overlaps: (id: number) => ['customCBLs', 'overlaps', id] as const,
   definition: (id: number) => ['customCBLs', 'definitions', id] as const,
-  /** Exact-ID shared-definition resolution for one owned participation (#6943). */
-  sharedDefinitionForList: (listId: number) => ['customCBLs', 'sharedDefinitionForList', listId] as const,
   readers: () => ['customCBLs', 'reader'] as const,
   reader: (id: number) => ['customCBLs', 'reader', id] as const,
   all: ['customCBLs'] as const,

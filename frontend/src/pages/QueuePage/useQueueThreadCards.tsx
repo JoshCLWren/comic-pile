@@ -9,6 +9,7 @@ import { indexIssueCards, useIssueCards } from '../../hooks/useIssueCards'
 import { boundaryRecoveryIssue, boundaryRecoveryLinks } from '../../utils/recoveryActions'
 import { readingListReferencesFromBoundary } from '../../utils/readingListReferences'
 import QueueThreadCard from './QueueThreadCard'
+import { useQueueCrossovers } from './useQueueCrossovers'
 import type { useQueueModals } from './useQueueModals'
 import type { useQueueThreadActions } from './useQueueThreadActions'
 import type { QueueIssueSheetRequest } from './useQueueIssueSheet'
@@ -38,10 +39,10 @@ interface UseQueueThreadCardsParams {
  * Row rendering for the Queue list.
  *
  * This is the one place that knows how a `ThreadListItem` plus the reader's
- * blocking state and session snoozes become a
+ * blocking state, crossover groups, and session snoozes become a
  * `QueueThreadCard`. QueuePage stays a thin route composition and only
  * receives the `renderThreadCard` callback that `QueueList` calls per row; the
- * blocking reads it depends on are owned here too, so the page
+ * blocking and crossover reads it depends on are owned here too, so the page
  * never holds per-row derived state.
  *
  * @param params - Row actions, active rows, modal controllers, and session snooze state.
@@ -60,6 +61,7 @@ export function useQueueThreadCards({
   const navigate = useNavigate()
   const boundaryThreadIds = useMemo(() => activeThreads.map((thread) => thread.id), [activeThreads])
   const { data: boundaryData, isPending: boundaryPending, isError: boundaryError, refetch: refetchBoundaries } = useReadingBoundaries(boundaryThreadIds)
+  const crossovers = useQueueCrossovers(activeThreads)
   // One bounded batch for the visible blocked rows only (never one request per row).
   const blockedIssueIds = useMemo(
     () =>
@@ -119,6 +121,9 @@ export function useQueueThreadCards({
           blockingDependencies={blockingDependencies}
           readingBoundary={readingBoundary}
           boundaryPending={boundaryPending}
+          crossoverGroups={crossovers.groupsForThread(thread.id)}
+          crossoverGroupsLoading={crossovers.isPending}
+          crossoverGroupsError={crossovers.hasError}
           isDragOver={isDragOver}
           snoozeLabel={snoozeLabel}
           snoozeDisabled={snoozeDisabled}
@@ -143,7 +148,7 @@ export function useQueueThreadCards({
         />
       )
     },
-    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
+    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
   )
 
   // One shared failure notice belongs above the list; repeating an error and

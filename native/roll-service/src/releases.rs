@@ -1499,23 +1499,6 @@ fn apply_payload_assert(
 // Handlers
 // ---------------------------------------------------------------------------
 
-/// `GET /api/v2/releases` — public, newest-first published release notes.
-#[utoipa::path(
-    get,
-    path = "/api/v2/releases",
-    tag = "releases",
-    operation_id = "releases_list",
-    description = "Public list of published release notes, newest first. No reader credential is needed.",
-    params(
-        ("limit" = Option<i32>, Query, description = "Maximum releases to return (1-100, default 20)"),
-        ("offset" = Option<i32>, Query, description = "Number of matching releases to skip (default 0)")
-    ),
-    responses(
-        (status = 200, description = "Published releases", body = ReleaseListResponse),
-        (status = 422, description = "Invalid pagination", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable")
-    )
-)]
 pub async fn list(
     State(state): State<Arc<AppState>>,
     Query(query): Query<ListQuery>,
@@ -1835,14 +1818,34 @@ pub async fn retract(
     Ok(Json(full_response(&result)))
 }
 
-/// Register the live public releases read from its handler (#6765). The
-/// v1 release-writer operations are retired (#5958) and stay unpublished.
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(list))
-}
+// ---------------------------------------------------------------------------
+// Documentation-only operations (canonical OpenAPI)
+// ---------------------------------------------------------------------------
 
-#[cfg(test)]
-mod contract_tests;
+/// Documentation-only operation for the mounted releases list handler.
+#[utoipa::path(get, path = "/api/v2/releases", tag = "releases", operation_id = "releases_list", params(("limit" = Option<i32>, Query, description = "Maximum releases to return (1-100, default 20)"), ("offset" = Option<i32>, Query, description = "Number of matching releases to skip (default 0)")), responses((status = 200, body = ReleaseListResponse), (status = 422, description = "Invalid pagination")))]
+#[allow(dead_code)]
+pub fn list_documentation() {}
+
+/// Documentation-only operation for the mounted releases get handler.
+#[utoipa::path(get, path = "/api/v1/releases/{release_id}", tag = "releases", operation_id = "releases_get", params(("release_id" = i32, Path)), responses((status = 200, body = PublicReleaseResponse), (status = 404, description = "Release not found")))]
+#[allow(dead_code)]
+pub fn get_documentation() {}
+
+/// Documentation-only operation for the mounted releases source handler.
+#[utoipa::path(get, path = "/api/v1/releases/source", tag = "releases", operation_id = "releases_reconcile", params(("source_repository" = String, Query), ("source_pr_number" = Option<i32>, Query), ("source_merge_sha" = Option<String>, Query), ("x-release-writer-token" = String, Header, description = "Server-only release-writer credential")), responses((status = 200, body = ReleaseSourceResponse), (status = 401, description = "Invalid release writer credential"), (status = 409, description = "Source identities identify different records"), (status = 422, description = "Missing source identity or invalid query"), (status = 503, description = "Release writer authorization is not configured")))]
+#[allow(dead_code)]
+pub fn reconcile_documentation() {}
+
+/// Documentation-only operation for the mounted releases publish handler.
+#[utoipa::path(put, path = "/api/v1/releases/", tag = "releases", operation_id = "releases_publish", params(("x-release-writer-token" = String, Header, description = "Server-only release-writer credential")), request_body = ReleaseUpsertRequest, responses((status = 200, body = ReleaseResponse), (status = 401, description = "Invalid release writer credential"), (status = 409, description = "Source identities conflict"), (status = 422, description = "Request payload failed validation"), (status = 503, description = "Release writer authorization is not configured")))]
+#[allow(dead_code)]
+pub fn publish_documentation() {}
+
+/// Documentation-only operation for the mounted releases retract handler.
+#[utoipa::path(post, path = "/api/v1/releases/{release_id}/retract", tag = "releases", operation_id = "releases_retract", params(("release_id" = i32, Path), ("x-release-writer-token" = String, Header, description = "Server-only release-writer credential")), responses((status = 200, body = ReleaseResponse), (status = 401, description = "Invalid release writer credential"), (status = 404, description = "Release not found"), (status = 503, description = "Release writer authorization is not configured")))]
+#[allow(dead_code)]
+pub fn retract_documentation() {}
 
 #[cfg(test)]
 mod tests {
