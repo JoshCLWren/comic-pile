@@ -8,6 +8,22 @@ import { createApiProxy } from './scripts/api-proxy.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+// Devtools fixtures are test harnesses, never shipped to production; the
+// inventory regression lane builds with BUILD_DICE_PLAYGROUND=1 and/or
+// BUILD_AMBIENT_CANVAS=1 so its ingress can serve the pages the fixture
+// specs navigate to.
+const devtoolsInputs: Record<string, string> = {}
+if (process.env.BUILD_DICE_PLAYGROUND === '1') {
+  devtoolsInputs['dice-playground'] = path.resolve(__dirname, 'dice-playground.html')
+}
+if (process.env.BUILD_AMBIENT_CANVAS === '1') {
+  devtoolsInputs['ambient-canvas'] = path.resolve(__dirname, 'ambient-canvas.html')
+}
+const rollupInput =
+  Object.keys(devtoolsInputs).length > 0
+    ? { main: path.resolve(__dirname, 'index.html'), ...devtoolsInputs }
+    : undefined
+
 function sitemapPlugin() {
   return {
     name: 'sitemap-generator',
@@ -50,6 +66,7 @@ export default defineConfig(() => ({
     outDir: '../static/react',
     emptyOutDir: true,
     rollupOptions: {
+      input: rollupInput,
       output: {
         manualChunks(id) {
           if (id.includes('three')) return 'three'

@@ -3,6 +3,27 @@
 //! Kept apart from the loader so the canonical statement stays readable and
 //! the loader module does not grow past its ratcheted size.
 
+/// Raw `store_date` of the issue (aliased `i`) from its highest-confidence
+/// confirmed ComicVine exact-issue mapping (#6660), mirroring the identity
+/// precedence of `comicvine_issue`'s mapped CTE (`confidence DESC NULLS LAST,
+/// ei.id`). The value is returned unvalidated: the Rust loaders resolve the
+/// effective date with `issue_on_sale_date::effective_on_sale_date`, so only
+/// a valid provider `store_date` day ever gates and missing/malformed values
+/// stay legacy-unknown. `cover_date` is deliberately never read. The snapshot
+/// CTEs below inline this exact expression (a `concat!` cannot splice a const
+/// into the statement literal), and the core transaction loader formats this
+/// const in, so both eligibility loaders resolve the same provider date; the
+/// persisted tests assert the two loaders agree.
+pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT COALESCE(
+           NULLIF(ei.metadata_json::jsonb ->> 'store_date', ''),
+           NULLIF(ei.metadata_json::jsonb -> 'raw_provider_payload' ->> 'store_date', ''))
+         FROM issue_external_identity_mappings iem
+         JOIN external_identities ei ON ei.id = iem.external_identity_id
+         WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
+           AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+         ORDER BY iem.confidence DESC NULLS LAST, ei.id
+         LIMIT 1)"#;
+
 // Collect independent, owner-scoped datasets without multiplying list entries by
 // issues or prerequisites: one PostgreSQL statement, not nine round trips, with
 // eligibility still exclusively in the Rust Reading List evaluator.
@@ -20,7 +41,18 @@ pub(crate) const SNAPSHOT_CTES: &str = r#"owned_threads AS MATERIALIZED (
 owned_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
            i.catalog_issue_id,
-           to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date
+           to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date,
+           -- #6660: inline copy of CONFIRMED_PROVIDER_STORE_DATE_SQL (see its
+           -- doc comment), keep the two expressions identical.
+           (SELECT COALESCE(
+              NULLIF(ei.metadata_json::jsonb ->> 'store_date', ''),
+              NULLIF(ei.metadata_json::jsonb -> 'raw_provider_payload' ->> 'store_date', ''))
+            FROM issue_external_identity_mappings iem
+            JOIN external_identities ei ON ei.id = iem.external_identity_id
+            WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
+              AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+            ORDER BY iem.confidence DESC NULLS LAST, ei.id
+            LIMIT 1) AS provider_on_sale_date
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
 ),
@@ -211,5 +243,7 @@ pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod provider_release_gate_tests;
 #[cfg(test)]
 mod release_gate_tests;

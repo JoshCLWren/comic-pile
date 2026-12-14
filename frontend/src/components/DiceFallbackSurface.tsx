@@ -1,6 +1,13 @@
 import ImageWithLoading from './ImageWithLoading'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
+import {
+  diceSpecialFaceAriaLabel,
+  diceSpecialFaceLabel,
+  diceSpecialFaceTargetLabel,
+  getDiceSpecialFaceSymbol,
+  type DiceSpecialFaceKind,
+} from './diceSpecialFaces'
 import type { DiceFaceArt } from './diceTypes'
 
 interface DiceFallbackSurfaceProps {
@@ -8,16 +15,70 @@ interface DiceFallbackSurfaceProps {
   winningFace: ResolvedDiceFaceArt
 }
 
+/** Shared stroke mark for a typed special face; the atlas paints the same paths. */
+export function DiceSpecialFaceIcon({ kind }: { kind: DiceSpecialFaceKind }) {
+  return (
+    <svg
+      data-testid="dice-special-face-icon"
+      data-special-face={kind}
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      focusable="false"
+      className="dice-special-face-icon"
+    >
+      {getDiceSpecialFaceSymbol(kind).map((path, index) => (
+        path.closed ? (
+          <polygon
+            key={index}
+            points={path.points.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={5.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : (
+          <polyline
+            key={index}
+            points={path.points.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={5.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )
+      ))}
+    </svg>
+  )
+}
+
 /** Exact-identity surface shown when WebGL is unavailable or its context is lost. */
 export function DiceFallbackSurface({ faceArt, winningFace }: DiceFallbackSurfaceProps) {
+  const action = winningFace.state === 'action' ? winningFace.action ?? null : null
+  const identityLabel = action
+    ? diceSpecialFaceTargetLabel(action) ?? diceSpecialFaceLabel(action)
+    : winningFace.identityLabel ?? `Face ${winningFace.face}`
+
   return (
     <div
       data-testid="dice-3d-fallback"
       data-die-face={winningFace.face}
+      data-face-state={winningFace.state}
+      data-action-kind={action?.kind}
       data-issue-id={winningFace.issueId ?? ''}
       className="dice-3d-fallback-surface"
     >
-      {faceArt !== null && winningFace.state === 'art' && winningFace.coverUrl ? (
+      {action ? (
+        <span
+          className="dice-3d-fallback-action"
+          role="img"
+          aria-label={diceSpecialFaceAriaLabel(action)}
+        >
+          <DiceSpecialFaceIcon kind={action.kind} />
+          <span className="dice-3d-fallback-action-label">{diceSpecialFaceLabel(action)}</span>
+        </span>
+      ) : faceArt !== null && winningFace.state === 'art' && winningFace.coverUrl ? (
         <ImageWithLoading
           src={coverUrlForDisplay(winningFace.coverUrl, 'compact') ?? ''}
           alt=""
@@ -29,7 +90,7 @@ export function DiceFallbackSurface({ faceArt, winningFace }: DiceFallbackSurfac
       )}
       {faceArt !== null && (
         <span className="dice-3d-fallback-identity">
-          {winningFace.identityLabel ?? `Face ${winningFace.face}`}
+          {identityLabel}
         </span>
       )}
     </div>

@@ -2,7 +2,6 @@ import { test, expect } from './fixtures'
 import { createThread } from './helpers'
 import {
   allowNoReplacementSnapshotYet,
-  allowSessionlessRollBootstrap,
   authHeaders,
   confirmComicVineIssue,
   createReadingList,
@@ -10,13 +9,12 @@ import {
   getIssueReadState,
   getLastRating,
   getReadingList,
-  getReadingSessions,
+  getActivityHistory,
 } from './cbl-replace-review.fixtures'
 
 test.describe('Replacement Undo persistence', () => {
   test.beforeEach(({ allowExpectedBrowserFailures }) => {
     allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
-    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
   })
 
   test('Undo survives leaving the Reading List editor and a full page reload', async ({
@@ -97,7 +95,7 @@ test.describe('Replacement Undo persistence', () => {
     })
     expect(rating.ok(), await rating.text()).toBeTruthy()
     expect(await getLastRating(page, keep.id)).toBe(4.5)
-    const sessionsBeforeUndo = await getReadingSessions(page)
+    const historyBeforeUndo = await getActivityHistory(page)
     const readStateBeforeUndo = await getIssueReadState(page, keep.id, keepIssueId)
     expect(readStateBeforeUndo.status).toBe('read')
     expect(readStateBeforeUndo.read_at).not.toBeNull()
@@ -133,7 +131,7 @@ test.describe('Replacement Undo persistence', () => {
     // The post-commit rating, its ReadingSession history, and the issue's
     // read state survived navigation, reload, and Undo unchanged.
     expect(await getLastRating(page, keep.id)).toBe(4.5)
-    expect(await getReadingSessions(page)).toEqual(sessionsBeforeUndo)
+    expect(await getActivityHistory(page)).toEqual(historyBeforeUndo)
     expect(await getIssueReadState(page, keep.id, keepIssueId)).toEqual(readStateBeforeUndo)
   })
 })

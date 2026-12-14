@@ -388,6 +388,7 @@ export default function ThreadDetailView() {
       notes: thread.notes || '',
       issues: '',
       lastIssueRead: 0,
+      onSaleDate: '',
       manualCreatorCredits: getManualCreatorCreditList(thread),
     })
     setIsEditOpen(true)
@@ -466,6 +467,7 @@ export default function ThreadDetailView() {
       notes: currentThread.notes || '',
       issues: '',
       lastIssueRead: 0,
+      onSaleDate: '',
       manualCreatorCredits: getManualCreatorCreditList(currentThread),
     })
     setIsEditOpen(true)

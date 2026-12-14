@@ -1,3 +1,5 @@
+import type { DiceSpecialFace } from './diceSpecialFaces'
+
 export type DiceSide = 2 | 4 | 6 | 8 | 10 | 12 | 20 | 30 | 50 | 100
 
 export function isDiceSide(value: number): value is DiceSide {
@@ -41,6 +43,12 @@ export interface DiceFaceArt {
   threadId?: number | null
   coverUrl: string | null
   identityLabel?: string
+  /**
+   * A typed special action occupying this face instead of a comic (#6792).
+   * Ranked actions may carry the exact comic target already resolved by the
+   * caller; the renderer never chooses one itself.
+   */
+  action?: DiceSpecialFace | null
 }
 
 /**

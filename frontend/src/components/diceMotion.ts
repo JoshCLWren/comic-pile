@@ -51,14 +51,29 @@ export function getSettledFaceRotation(
  * Content identity for the comic face projections. Callers legitimately build
  * a fresh array on every render; the GPU atlas must be rebuilt only when an
  * issue/thread/cover tuple actually changes, not when the array reference does.
+ * Typed action faces participate too: a changed action kind or target is a new
+ * atlas.
  */
 export function serializeDiceFaceArt(faceArt: readonly DiceFaceArt[] | null | undefined): string {
   if (faceArt == null) return 'none'
-  return JSON.stringify(faceArt.map((entry) => [
-    entry.face,
-    entry.issueId,
-    entry.threadId ?? null,
-    entry.coverUrl,
-    entry.identityLabel ?? null,
-  ]))
+  return JSON.stringify(faceArt.map((entry) => {
+    const action = entry.action
+    const target = action && action.kind !== 'roll-again' ? action.target : null
+    return [
+      entry.face,
+      entry.issueId,
+      entry.threadId ?? null,
+      entry.coverUrl,
+      entry.identityLabel ?? null,
+      action
+        ? [
+            action.kind,
+            target?.issueId ?? null,
+            target?.threadId ?? null,
+            target?.identityLabel ?? null,
+            target?.reason ?? null,
+          ]
+        : null,
+    ]
+  }))
 }

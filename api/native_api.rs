@@ -947,54 +947,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn v2_reading_session_ingress_reaches_rust_and_requires_auth() {
-        for uri in [
-            "/api/v2/readingSessions",
-            "/api/v2/readingSessions/7",
-            "/api/v2/readingSessions/7/details",
-            "/api/v2/readingSessions/7/snapshots",
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method("GET")
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert!(
-                response.status() == StatusCode::UNAUTHORIZED
-                    || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-                "{uri} must require auth and reach Rust, got {}",
-                response.status()
-            );
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust"
-            );
-            let bytes = to_bytes(response.into_body(), 8192)
-                .await
-                .expect("body bytes");
-            let text = String::from_utf8_lossy(&bytes);
-            assert!(
-                !text.contains("Wrong number of path arguments"),
-                "numeric session ids must not fail Path extraction for {uri}: {text}"
-            );
-        }
-    }
-
-    #[tokio::test]
     async fn undo_ingress_reaches_authenticated_native_dispatch() {
         // The Vercel entry owns a route table separate from the inner service.
-        // Both browser-called undo paths must reach native dispatch rather than
-        // falling through to the Rust JSON 404 catch-all (#5885).
-        for (method, uri) in [
-            ("GET", "/api/v2/undo/7/snapshots"),
-            ("POST", "/api/v2/undo/7/snapshots/9/restore"),
-        ] {
+        // The issue-create undo restore must reach native dispatch rather than
+        // falling through to the Rust JSON 404 catch-all (#5885). #5886
+        // retired the read-only snapshot listing beside it.
+        for (method, uri) in [("POST", "/api/v2/undo/7/snapshots/9/restore")] {
             let mut router = app();
             let response = router
                 .call(
@@ -1026,8 +984,15 @@ mod tests {
         // #4343 retired the v1 session index/current/single reads and #5708
         // moved the live v2 family to the canonical lowerCamelCase collection.
         // No compatibility alias is mounted here, so Vercel's catch-all cannot
-        // revive either shape.
+        // revive either shape. #5886 then retired the v2 read-only session and
+        // snapshot reads too, with no renamed compatibility alias.
         for (method, uri) in [
+            ("GET", "/api/v2/readingSessions"),
+            ("POST", "/api/v2/readingSessions"),
+            ("GET", "/api/v2/readingSessions/7"),
+            ("GET", "/api/v2/readingSessions/7/details"),
+            ("GET", "/api/v2/readingSessions/7/snapshots"),
+            ("GET", "/api/v2/undo/7/snapshots"),
             ("GET", "/api/v1/sessions/"),
             ("GET", "/api/v1/sessions/7"),
             ("GET", "/api/v1/sessions/current/"),
@@ -1060,7 +1025,6 @@ mod tests {
         // router. Every browser-facing path moved in this cutover must be
         // registered here too, otherwise it falls through to native_not_found.
         for (method, uri) in [
-            ("POST", "/api/v2/roll/dismiss-pending"),
             ("POST", "/api/v2/roll/switch-prerequisite"),
             ("GET", "/api/v2/releases"),
         ] {
@@ -1983,36 +1947,35 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn canonical_bootstrap_preserves_auth_and_query_through_rust_ingress() {
-        let request = Request::builder()
-            .method("GET")
-            .uri("/api/v2/roll/bootstrap?timezone=America%2FChicago")
-            .header("authorization", "Bearer synthetic-test-token")
-            .body(Body::empty())
-            .expect("canonical request");
-        assert_eq!(
-            request.uri().to_string(),
-            "/api/v2/roll/bootstrap?timezone=America%2FChicago"
-        );
-        assert_eq!(
-            request.headers().get("authorization"),
-            Some(&axum::http::HeaderValue::from_static(
-                "Bearer synthetic-test-token"
-            ))
-        );
-
-        // Exercise the actual production Axum router with no special-case URL rewrite.
-        let mut router = app();
-        let response = router.call(request).await.expect("Rust response");
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime"),
-            Some(&axum::http::HeaderValue::from_static("rust"))
-        );
-        assert!(
-            response.status() == StatusCode::SERVICE_UNAVAILABLE
-                || response.status() == StatusCode::UNAUTHORIZED,
-            "canonical path must reach Rust startup or bearer authentication"
-        );
+    async fn retired_roll_bootstrap_and_session_initialization_return_json_404() {
+        // #4299/#4340: retired Roll routes answer a JSON 404, not 401.
+        for (method, uri) in [
+            ("GET", "/api/v2/roll/bootstrap?timezone=America%2FChicago"),
+            ("POST", "/api/v2/readingSessions"),
+            ("POST", "/api/v2/roll/dismiss-pending"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .header("authorization", "Bearer synthetic-test-token")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+            let bytes = to_bytes(response.into_body(), 8192)
+                .await
+                .expect("body bytes");
+            assert_eq!(
+                String::from_utf8_lossy(&bytes),
+                r#"{"detail":"Not Found"}"#,
+                "{method} {uri}"
+            );
+        }
     }
 
     #[tokio::test]

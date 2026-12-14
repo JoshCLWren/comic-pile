@@ -2,7 +2,10 @@ import { StrictMode } from 'react'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import type { AuthContextValue } from '../contexts/AuthContext'
+import { AuthProvider, useAuth } from '../App'
+import api, { getAccessToken, setAccessToken } from '../services/api'
 
 /**
  * Transport-level request accounting for one page load (#4269).
@@ -39,50 +42,61 @@ import type { AuthContextValue } from '../contexts/AuthContext'
  * Active CPU and fewer cold-start opportunities per page load; this harness
  * does not measure Vercel-attributed CPU directly.
  */
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-  post: vi.fn(),
-  patch: vi.fn(),
-  clearAccessToken: vi.fn(),
-  setAccessToken: vi.fn(),
-  getAccessToken: vi.fn<() => string | null>(),
-  readStoredAccessToken: vi.fn<() => string | null>(),
-  refreshSession: vi.fn(),
-  isSessionRefreshRejected: vi.fn(() => false),
-}))
+type User = { username: string; email: string }
+/** One answer for an `/auth/me` read: a user, an HTTP failure, a transport failure or a held reply. */
+type MeAnswer =
+  | { kind: 'user'; user: User }
+  | { kind: 'status'; status: number }
+  | { kind: 'network' }
+  | { kind: 'held'; user: Promise<User> }
 
-vi.mock('../services/api', () => {
-  const apiMock = {
-    get: mocks.get,
-    post: mocks.post,
-    patch: mocks.patch,
-  }
-  return {
-    default: apiMock,
-    api: apiMock,
-    clearAccessToken: mocks.clearAccessToken,
-    setAccessToken: mocks.setAccessToken,
-    getAccessToken: mocks.getAccessToken,
-    readStoredAccessToken: mocks.readStoredAccessToken,
-    refreshSession: mocks.refreshSession,
-    isSessionRefreshRejected: mocks.isSessionRefreshRejected,
-  }
-})
+const reader: User = { username: 'reader', email: 'reader@example.com' }
+const originalAdapter = api.defaults.adapter
+/** `METHOD url` of every request the provider sent. */
+let calls: string[]
+/** Answers for successive `/auth/me` reads; the last one repeats. */
+let meAnswers: MeAnswer[]
 
-import { AuthProvider, useAuth } from '../App'
+function answerMe(...answers: MeAnswer[]) {
+  meAnswers = answers
+}
+
+const signedIn = (user: User): MeAnswer => ({ kind: 'user', user })
+const failing = (status: number): MeAnswer => ({ kind: 'status', status })
+const networkDown: MeAnswer = { kind: 'network' }
+const held = (user: Promise<User>): MeAnswer => ({ kind: 'held', user })
+
+function reply(config: InternalAxiosRequestConfig, status: number, data: unknown): AxiosResponse {
+  const response = { status, data, statusText: String(status), headers: {}, config }
+  if (status >= 400) {
+    throw new AxiosError(`HTTP ${status}`, 'ERR_BAD_RESPONSE', config, undefined, response)
+  }
+  return response
+}
+
+async function transport(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
+  calls.push(`${config.method} ${config.url}`)
+  if (config.url === '/v2/auth/refresh') return reply(config, 401, { detail: 'refresh rejected' })
+  if (config.url !== '/v2/auth/me') throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+  const next = meAnswers.length > 1 ? meAnswers.shift() : meAnswers[0]
+  if (next === undefined) throw new Error('No /v2/auth/me answer queued')
+  switch (next.kind) {
+    case 'network':
+      throw new AxiosError('transport down', AxiosError.ERR_NETWORK, config)
+    case 'status':
+      return reply(config, next.status, { detail: `status ${next.status}` })
+    case 'held':
+      return reply(config, 200, await next.user)
+    case 'user':
+      return reply(config, 200, next.user)
+  }
+}
 
 let auth: AuthContextValue | null = null
 
 function Consumer() {
   auth = useAuth()
   return null
-}
-
-function axiosError(status: number): Error & { isAxiosError: true; response: { status: number } } {
-  return Object.assign(new Error(`HTTP ${status}`), {
-    isAxiosError: true as const,
-    response: { status },
-  })
 }
 
 function renderProvider() {
@@ -122,7 +136,7 @@ function renderStrictProvider() {
 }
 
 function authMeCalls() {
-  return mocks.get.mock.calls.filter(([url]) => url === '/v2/auth/me')
+  return calls.filter(call => call === 'get /v2/auth/me')
 }
 
 async function flushTimers(milliseconds = 0): Promise<void> {
@@ -134,21 +148,16 @@ async function flushTimers(milliseconds = 0): Promise<void> {
 describe('auth bootstrap retry budget (#4269)', () => {
   beforeEach(() => {
     auth = null
-    mocks.get.mockReset()
-    mocks.post.mockReset()
-    mocks.patch.mockReset()
-    mocks.clearAccessToken.mockReset()
-    mocks.setAccessToken.mockReset()
-    mocks.getAccessToken.mockReset()
-    mocks.readStoredAccessToken.mockReset()
-    mocks.refreshSession.mockReset()
-    mocks.isSessionRefreshRejected.mockReset()
-    mocks.getAccessToken.mockReturnValue('test-token')
-    mocks.isSessionRefreshRejected.mockReturnValue(false)
+    calls = []
+    answerMe(signedIn(reader))
     delete window.__COMIC_PILE_ACCESS_TOKEN
+    setAccessToken('test-token')
+    api.defaults.adapter = transport
   })
 
   afterEach(() => {
+    api.defaults.adapter = originalAdapter
+    setAccessToken(null)
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -159,7 +168,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
     // Remove jitter so each base delay is exact and an attempt zero / 500ms
     // retry cannot hide behind the 1s jitter window.
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    mocks.get.mockRejectedValue(axiosError(503))
+    answerMe(failing(503))
 
     renderProvider()
     await flushTimers(0)
@@ -167,7 +176,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
     expect(auth?.authState.status).toBe('service_unavailable')
     expect(authMeCalls()).toHaveLength(1)
     expect(auth?.authState.retryCount).toBe(1)
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBe('test-token')
 
     // No attempt-zero / 500ms retry: the first retry is the full 1s base delay.
     await flushTimers(500)
@@ -189,7 +198,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
     expect(authMeCalls()).toHaveLength(6)
     expect(auth?.authState.retryCount).toBe(5)
     expect(auth?.authState.status).toBe('service_unavailable')
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBe('test-token')
 
     // Once the budget is exhausted there is no timer left to poll forever.
     await flushTimers(60000)
@@ -200,9 +209,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
   it('applies the same bounded automatic budget to a persistent network failure', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    mocks.get.mockRejectedValue(
-      Object.assign(new Error('transport down'), { isAxiosError: true as const, code: 'ERR_NETWORK' }),
-    )
+    answerMe(networkDown)
 
     renderProvider()
     await flushTimers(0)
@@ -213,7 +220,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
     expect(authMeCalls()).toHaveLength(6)
     expect(auth?.authState.retryCount).toBe(5)
     expect(auth?.authState.status).toBe('network_error')
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBe('test-token')
 
     await flushTimers(60000)
     expect(authMeCalls()).toHaveLength(6)
@@ -222,9 +229,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
   it('lets one manual retry cancel a pending retry and never issues a late duplicate', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    mocks.get
-      .mockRejectedValueOnce(axiosError(503))
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    answerMe(failing(503), signedIn(reader))
 
     renderProvider()
     await flushTimers(0)
@@ -245,10 +250,8 @@ describe('auth bootstrap retry budget (#4269)', () => {
 
   it('joins an in-flight bootstrap probe when "Try again" is clicked instead of probing twice', async () => {
     vi.useFakeTimers()
-    let resolveBootstrap!: (user: { username: string; email: string }) => void
-    mocks.get.mockImplementationOnce(
-      () => new Promise(resolve => { resolveBootstrap = resolve }),
-    )
+    let resolveBootstrap!: (user: User) => void
+    answerMe(held(new Promise<User>(resolve => { resolveBootstrap = resolve })), signedIn(reader))
 
     renderProvider()
     await flushTimers(0)
@@ -276,7 +279,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
   it('keeps manual recovery ownership after a failed manual attempt', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    mocks.get.mockRejectedValue(axiosError(503))
+    answerMe(failing(503))
 
     renderProvider()
     await flushTimers(0)
@@ -297,7 +300,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
   it('cancels a scheduled retry on logout and ignores late work', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    mocks.get.mockRejectedValue(axiosError(503))
+    answerMe(failing(503))
 
     renderProvider()
     await flushTimers(0)
@@ -316,14 +319,13 @@ describe('auth bootstrap retry budget (#4269)', () => {
   it('cancels an old session generation retry when the account changes', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    mocks.get.mockRejectedValueOnce(axiosError(503))
+    answerMe(failing(503), signedIn({ username: 'second', email: 'second@example.com' }))
 
     renderProvider()
     await flushTimers(0)
     expect(auth?.authState.status).toBe('service_unavailable')
     expect(authMeCalls()).toHaveLength(1)
 
-    mocks.get.mockResolvedValueOnce({ username: 'second', email: 'second@example.com' })
     await act(async () => {
       await auth!.login('second-token')
     })
@@ -340,9 +342,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
   it('cancels the pending bootstrap retry when a later revalidation succeeds', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    mocks.get
-      .mockRejectedValueOnce(axiosError(503))
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    answerMe(failing(503), signedIn(reader))
 
     renderProvider()
     await flushTimers(0)
@@ -361,20 +361,18 @@ describe('auth bootstrap retry budget (#4269)', () => {
 
   it('still logs out on a definitive 401 whose refresh also fails', async () => {
     vi.useFakeTimers()
-    mocks.get.mockRejectedValueOnce(axiosError(401))
-    mocks.refreshSession.mockRejectedValueOnce(axiosError(401))
+    answerMe(failing(401))
 
     renderProvider()
     await flushTimers(0)
 
     expect(auth?.authState.status).toBe('unauthenticated')
-    expect(mocks.clearAccessToken).toHaveBeenCalledOnce()
+    expect(getAccessToken()).toBeNull()
     expect(authMeCalls()).toHaveLength(1)
   }, 15000)
 
   it('performs a single initial bootstrap probe under StrictMode', async () => {
     vi.useFakeTimers()
-    mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
 
     renderStrictProvider()
     await flushTimers(0)
@@ -388,7 +386,7 @@ describe('auth bootstrap retry budget (#4269)', () => {
   it('keeps the StrictMode persistent-outage budget bounded to one initial attempt plus five retries', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    mocks.get.mockRejectedValue(axiosError(503))
+    answerMe(failing(503))
 
     renderStrictProvider()
     await flushTimers(0)

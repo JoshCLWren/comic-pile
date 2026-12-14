@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { resolveDiceFaceArt } from './diceFaceArt'
+import { drawDiceSpecialFaceSymbol } from './diceSpecialFaces'
 import type { DiceFaceArt, DiceRenderGlobalConfig } from './diceTypes'
 
 type Vector3Tuple = [number, number, number]
@@ -117,7 +118,26 @@ export function createComicTextureAtlas(
     if (artMode && face) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      if (face.state === 'unused') {
+      if (face.state === 'action' && face.action) {
+        // A special face is a real, typed face: keep the ordinary tile border
+        // and paint the shared minimalist mark rigidly inside this tile.
+        ctx.fillStyle = backgroundColor;
+        ctx.fillRect(x, y, tileSize, tileSize);
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = borderWidth;
+        ctx.strokeRect(
+          x + borderWidth / 2,
+          y + borderWidth / 2,
+          tileSize - borderWidth,
+          tileSize - borderWidth,
+        );
+        drawDiceSpecialFaceSymbol(
+          ctx,
+          face.action.kind,
+          { x, y, size: tileSize },
+          textColor,
+        );
+      } else if (face.state === 'unused') {
         ctx.fillStyle = seamColor;
         ctx.fillRect(x, y, tileSize, tileSize);
         ctx.fillStyle = borderColor;

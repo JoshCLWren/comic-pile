@@ -10,25 +10,30 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import LibrarySearchPanel from '../components/LibrarySearchPanel'
-import { librarySearchApi } from '../services/api-library-search'
+import api from '../services/api'
 import type { LibrarySearchResponse } from '../services/api-library-search'
 import { libraryPanelStorageKey } from '../components/librarySearchPanelState'
 import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
 import type { AuthUser } from '../types'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
 type SearchItem = LibrarySearchResponse['items'][number]
 
-vi.mock('../services/api-library-search', () => ({
-  librarySearchApi: {
-    facets: vi.fn(),
-    search: vi.fn(),
-  },
-}))
+const FACETS = 'GET /api/v2/library/facets'
+const SEARCH = 'GET /api/v2/library/issueMatches'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
-const api = vi.mocked(librarySearchApi)
+/** The query of the newest library search request, if any was sent. */
+function lastSearchQuery() {
+  return ledger
+    .requests()
+    .filter((request) => `${request.method} ${request.path}` === SEARCH)
+    .at(-1)?.query
+}
 
 const facets = {
   groups: [
@@ -121,11 +126,19 @@ async function waitForDebouncedSearch() {
 
 describe('LibrarySearchPanel persisted browse state (#6645)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
     sessionStorage.clear()
     localStorage.clear()
-    api.facets.mockResolvedValue(facets)
-    api.search.mockResolvedValue(page([batmanItem]))
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        [FACETS]: () => ({ data: facets }),
+        [SEARCH]: () => ({ data: page([batmanItem]) }),
+      },
+    })
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('scopes the persisted browse state to the signed-in reader', async () => {
@@ -160,9 +173,10 @@ describe('LibrarySearchPanel persisted browse state (#6645)', () => {
     )
     expect(row).not.toHaveAttribute('aria-current')
     await waitFor(() => {
-      const lastCall = api.search.mock.lastCall?.[0]
-      expect(lastCall?.q).toBeUndefined()
-      expect(lastCall?.character).toBeUndefined()
+      const lastQuery = lastSearchQuery()
+      expect(lastQuery).toBeDefined()
+      expect(lastQuery?.q).toBeUndefined()
+      expect(lastQuery?.character).toBeUndefined()
     })
     expect(sessionStorage.getItem(libraryPanelStorageKey(1))).toBe(readerOneState)
     second.unmount()

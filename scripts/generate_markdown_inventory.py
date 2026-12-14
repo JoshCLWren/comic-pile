@@ -241,6 +241,7 @@ def default_disposition(path: str) -> tuple[str, str, str, str]:
         "docs/PRODUCT_ACCEPTANCE_PROTOCOL.md",
         "docs/REACT_ARCHITECTURE.md",
         "docs/REACT_INTERACTION_POLICY.md",
+        "docs/READER_HISTORY_PROTECTION.md",
         "docs/READING_LIST_EXECUTION_ADR.md",
         "docs/RELEASE_COLLECTION_EXCLUSIONS.md",
         "docs/REPOSITORY_STRUCTURE_DECISION.md",

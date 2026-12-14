@@ -7,8 +7,10 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 import {
+  NATIVE_V2_MARKER,
   clientOpenapiSchema,
   isClientSchemaPath,
+  markNativeV2Operations,
   mergeNativeRuntimeContract,
   nativeSchemaRenames,
   parseJsonPreservingFloats,
@@ -23,12 +25,15 @@ import {
   tsType,
 } from './generate_native_client.mjs';
 
+import {stageTypesRepo} from './api_artifacts_test_support.mjs';
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-// The Rust contracts are build outputs (nothing generated is committed). CI
-// produces them in `rust-ingress` and sets COMICPILE_REQUIRE_GENERATED=1 so a
-// missing contract fails; a bare local checkout skips the contract-backed tests.
+// The Rust contracts are build outputs (only the snapshot
+// frontend/src/generated/openapi.json is committed, #6751). CI produces them in
+// `rust-ingress` and sets COMICPILE_REQUIRE_GENERATED=1 so a missing contract
+// fails; a Node-only checkout skips the contract-backed tests.
 const contractsReady = ['v2-runtime', 'same-path-runtime']
   .every((name) => fs.existsSync(path.join(root, `native/contracts/${name}.openapi.json`)));
 const needsContracts = contractsReady || process.env.COMICPILE_REQUIRE_GENERATED === '1'
@@ -67,23 +72,45 @@ test('method names and type rendering', () => {
   assert.equal(tsType({anyOf: [{type: 'string'}, {type: 'null'}]}), 'string | null');
 });
 
-test('client generator rejects missing merged operations', () => {
+test('marking rejects a native operation missing from the merged schema', () => {
   assert.throws(
-    () => renderNativeClient(
-      {paths: {}, components: {schemas: {}}},
-      {paths: {'/api/v2/missing': {get: {operationId: 'get_missing'}}}, components: {schemas: {}}},
-    ),
-    (err) => err instanceof NativeClientGenerationError
-      && err.message.includes('missing from the merged generated schema'),
+    () => markNativeV2Operations({paths: {}}, {paths: {'/api/v2/missing': {get: {operationId: 'get_missing'}}}}),
+    /native operation GET \/api\/v2\/missing is missing from the merged schema/,
+  );
+});
+
+test('marking flags only native v2 operations and leaves the input untouched', () => {
+  const merged = {paths: {'/api/v2/a': {get: {operationId: 'get_a'}, post: {operationId: 'post_a'}}}};
+  const marked = markNativeV2Operations(merged, {paths: {'/api/v2/a': {get: {}}}});
+  assert.equal(marked.paths['/api/v2/a'].get[NATIVE_V2_MARKER], true);
+  assert.equal(marked.paths['/api/v2/a'].post[NATIVE_V2_MARKER], undefined);
+  assert.equal(merged.paths['/api/v2/a'].get[NATIVE_V2_MARKER], undefined);
+});
+
+const noContent = (id, marked = true) => {
+  const operation = {operationId: id, responses: {'204': {description: 'ok'}}};
+  if (marked) operation[NATIVE_V2_MARKER] = true;
+  return operation;
+};
+
+test('client generator selects only operations marked in the snapshot', () => {
+  const client = renderNativeClient({paths: {'/api/v2/a': {get: noContent('get_a'), post: noContent('post_a', false)}}});
+  assert.match(client, /getA\(/);
+  assert.doesNotMatch(client, /postA\(/);
+  assert.match(client, /from the committed\n\/\/ snapshot frontend\/src\/generated\/openapi.json/);
+});
+
+test('client generator rejects a snapshot with no marked operations', () => {
+  assert.throws(
+    () => renderNativeClient({paths: {'/api/v2/a': {get: noContent('get_a', false)}}}),
+    (err) => err instanceof NativeClientGenerationError && err.message.includes(NATIVE_V2_MARKER),
   );
 });
 
 test('client generator rejects duplicate method names', () => {
-  const op = (id) => ({operationId: id, responses: {'204': {description: 'ok'}}});
   assert.throws(
     () => renderNativeClient(
-      {paths: {'/api/v2/a': {get: op('get_foo')}, '/api/v2/b': {get: op('get_foo_documentation')}}},
-      {paths: {'/api/v2/a': {get: {}}, '/api/v2/b': {get: {}}}, components: {schemas: {}}},
+      {paths: {'/api/v2/a': {get: noContent('get_foo')}, '/api/v2/b': {get: noContent('get_foo_documentation')}}},
     ),
     (err) => err instanceof NativeClientGenerationError
       && err.message.includes('duplicate generated method names')
@@ -172,10 +199,7 @@ test('native client --check fails on a stale client without rewriting it, and pa
     assert.equal(quiet(() => clientMain(['--output', out, ...clientArgs])), 0);
     assert.equal(
       fs.readFileSync(out, 'utf8'),
-      renderNativeClient(
-        parseJsonPreservingFloats(fs.readFileSync(schemaOut, 'utf8')),
-        parseJsonPreservingFloats(read('native/contracts/v2-runtime.openapi.json')),
-      ),
+      renderNativeClient(parseJsonPreservingFloats(fs.readFileSync(schemaOut, 'utf8'))),
     );
     assert.equal(quiet(() => clientMain(['--check', '--output', out, ...clientArgs])), 0);
   } finally {
@@ -183,49 +207,18 @@ test('native client --check fails on a stale client without rewriting it, and pa
   }
 });
 
-test('combined type-generator --check rejects stale types and native client without rewriting either', needsContracts, (t) => {
-  // Exercise the actual CI entrypoint, not just the two exporters in isolation.
-  // Use a temporary repository and fake pnpm so failures are deterministic and
-  // do not mutate committed generated artifacts or download npm packages.
+test('combined type-generator --check rejects stale types and native client without rewriting either', (t) => {
+  // Exercise the actual entrypoint with only a committed-style snapshot: no
+  // Rust contracts, no cargo and no network. A fake pinned generator binary
+  // keeps failures deterministic and never touches the real generated files.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'comic-pile-types-check-'));
   t.after(() => fs.rmSync(tmp, {recursive: true, force: true}));
-  const staged = (rel) => path.join(tmp, rel);
-  const copy = (rel) => {
-    fs.mkdirSync(path.dirname(staged(rel)), {recursive: true});
-    fs.copyFileSync(path.join(root, rel), staged(rel));
-  };
-  for (const rel of [
-    'scripts/export_openapi_schema.mjs',
-    'scripts/generate_native_client.mjs',
-    'scripts/generate_openapi_types.mjs',
-    'native/contracts/python-legacy.openapi.json',
-    'native/contracts/same-path-runtime.openapi.json',
-    'native/contracts/v2-runtime.openapi.json',
-  ]) copy(rel);
-
-  const reference = staged('types-reference.ts');
-  fs.writeFileSync(reference, '// fake openapi-typescript output\n');
-  const bin = staged('fake-bin');
-  fs.mkdirSync(bin);
-  const pnpm = path.join(bin, 'pnpm');
-  fs.writeFileSync(pnpm, [
-    '#!/bin/sh',
-    'set -eu',
-    '[ "$1" = "dlx" ]',
-    '[ "$4" = "--output" ]',
-    'cp "$COMICPILE_TYPES_REFERENCE" "$5"',
-    '',
-  ].join('\n'));
-  fs.chmodSync(pnpm, 0o755);
+  const staged = stageTypesRepo(tmp);
   const run = (flags) => {
     try {
       execFileSync(process.execPath, [staged('scripts/generate_openapi_types.mjs'), ...flags], {
         cwd: tmp,
-        env: {
-          ...process.env,
-          PATH: bin + path.delimiter + (process.env.PATH ?? ''),
-          COMICPILE_TYPES_REFERENCE: reference,
-        },
+        env: {...process.env, PATH: '/nonexistent'},
         encoding: 'utf8',
       });
       return 0;
@@ -236,7 +229,7 @@ test('combined type-generator --check rejects stale types and native client with
 
   const runGenerate = () => run([]);
   const runCheck = () => run(['--check']);
-  assert.equal(runGenerate(), 0, 'generation from the contracts must succeed');
+  assert.equal(runGenerate(), 0, 'generation from the snapshot alone must succeed');
   assert.equal(runCheck(), 0, 'current generated artifacts must pass');
   for (const rel of [
     'frontend/src/generated/openapi.ts',

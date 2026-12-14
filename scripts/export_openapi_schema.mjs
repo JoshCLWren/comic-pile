@@ -3,13 +3,19 @@
  * Export ComicPile's client-facing OpenAPI schema deterministically.
  *
  * Node port of scripts/export_openapi_schema.py (#5431). The document is built
- * from three checked-in contracts, so no Python runtime is needed:
+ * from three contracts, so no Python runtime is needed:
  *
  * - native/contracts/python-legacy.openapi.json: frozen snapshot of the
  *   remaining Python-served operations. It only ever shrinks: delete entries
  *   when the matching Python handlers are retired.
  * - native/contracts/same-path-runtime.openapi.json and
- *   native/contracts/v2-runtime.openapi.json: the Rust runtime contracts.
+ *   native/contracts/v2-runtime.openapi.json: the Rust runtime contracts,
+ *   produced by `pnpm run generate:api-contract` (they need cargo).
+ *
+ * The rendered document is the one committed API snapshot,
+ * frontend/src/generated/openapi.json (#6751). Every deployed native v2
+ * operation carries `x-comicpile-native-v2: true`, so the Node-only type step
+ * selects the native client's operations from this one file.
  *
  * Output is byte-identical to the former `json.dumps(indent=2, sort_keys=True,
  * ensure_ascii=False)` rendering (float literals such as `0.0` are preserved).
@@ -160,12 +166,35 @@ export function mergeNativeRuntimeContract(schema, native) {
   return {...schema, paths: mergedPaths, components};
 }
 
-export function clientOpenapiSchema() {
-  const native = mergeNativeRuntimeContract(
-    loadContract(NATIVE_SAME_PATH_CONTRACT),
-    loadContract(NATIVE_RUNTIME_CONTRACT),
-  );
-  return pruneLegacyBarePaths(mergeNativeRuntimeContract(loadContract(PYTHON_LEGACY_CONTRACT), native));
+/** Marks a deployed native v2 operation inside the committed snapshot. */
+export const NATIVE_V2_MARKER = 'x-comicpile-native-v2';
+
+/**
+ * Flag every operation of the native v2 runtime contract in the merged
+ * document, so the native client can be rendered from the snapshot alone.
+ */
+export function markNativeV2Operations(schema, native) {
+  const paths = clone(schema.paths ?? {});
+  for (const [p, operations] of Object.entries(native.paths ?? {})) {
+    for (const method of Object.keys(operations)) {
+      const operation = paths[p]?.[method.toLowerCase()];
+      if (!isObject(operation)) {
+        throw new Error(`native operation ${method.toUpperCase()} ${p} is missing from the merged schema`);
+      }
+      operation[NATIVE_V2_MARKER] = true;
+    }
+  }
+  return {...schema, paths};
+}
+
+export function clientOpenapiSchema({
+  nativeRuntime = NATIVE_RUNTIME_CONTRACT,
+  samePath = NATIVE_SAME_PATH_CONTRACT,
+} = {}) {
+  const v2 = loadContract(nativeRuntime);
+  const native = mergeNativeRuntimeContract(loadContract(samePath), v2);
+  const merged = pruneLegacyBarePaths(mergeNativeRuntimeContract(loadContract(PYTHON_LEGACY_CONTRACT), native));
+  return markNativeV2Operations(merged, v2);
 }
 
 export function renderOpenapiSchema(schema) {
@@ -208,7 +237,7 @@ export function main(argv = process.argv.slice(2)) {
     if (existing !== null) console.log(simpleDiff(existing, rendered));
     console.log(
       `Generated OpenAPI schema is stale: ${output}\n` +
-        'Run `node scripts/generate_api_artifacts.mjs` (generated files are gitignored build outputs).',
+        'Run `pnpm run generate:api-contract`.',
     );
     return 1;
   }

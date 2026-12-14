@@ -23,7 +23,7 @@ describe('OpenAPI Thread contract adoption (#2781)', () => {
     expectTypeOf<
       Omit<
         ThreadListItem,
-        'queue_exclusion_group' | 'series_cover_image_url' | 'maintenance'
+        'queue_exclusion_group' | 'series_cover_image_url' | 'maintenance' | 'upcoming'
       >
     >().toEqualTypeOf<Omit<QueueThreadListItem, 'format'>>()
     expectTypeOf<ThreadListItem['series_cover_image_url']>().toEqualTypeOf<string | null | undefined>()

@@ -9,7 +9,6 @@ use crate::*;
 
 mod activity;
 mod auth;
-mod bootstrap;
 mod bug_reports;
 mod catalog_commit;
 mod catalog_series_mapping_preview;
@@ -26,7 +25,6 @@ mod demo;
 mod dependencies;
 mod dependency_groups;
 mod dice_api;
-mod dismiss_pending;
 mod factory_github_oauth;
 mod factory_github_runs;
 mod global_cbl;
@@ -62,9 +60,6 @@ mod roll_reset;
 mod roll_resources;
 mod roll_switch_prerequisite;
 mod roll_tag_filters;
-mod session_details;
-mod session_history;
-mod session_list;
 mod story_arc_groups;
 mod tags;
 mod thread_issues;
@@ -72,14 +67,12 @@ mod thread_lifecycle;
 mod thread_ordering;
 mod threads;
 mod undo_apply;
-mod undo_snapshots;
 
 // One `let` per family keeps each registration a single-line, merge-friendly edit.
 #[allow(clippy::let_and_return)]
 pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     let router = activity::mount(router);
     let router = auth::mount(router);
-    let router = bootstrap::mount(router);
     let router = bug_reports::mount(router);
     let router = catalog_commit::mount(router);
     let router = catalog_series_mapping_preview::mount(router);
@@ -96,7 +89,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = dependencies::mount(router);
     let router = dependency_groups::mount(router);
     let router = dice_api::mount(router);
-    let router = dismiss_pending::mount(router);
     let router = factory_github_oauth::mount(router);
     let router = factory_github_runs::mount(router);
     let router = global_cbl::mount(router);
@@ -131,9 +123,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = roll_resources::mount(router);
     let router = roll_switch_prerequisite::mount(router);
     let router = roll_tag_filters::mount(router);
-    let router = session_details::mount(router);
-    let router = session_history::mount(router);
-    let router = session_list::mount(router);
     let router = story_arc_groups::mount(router);
     let router = tags::mount(router);
     let router = thread_issues::mount(router);
@@ -141,7 +130,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = thread_ordering::mount(router);
     let router = threads::mount(router);
     let router = undo_apply::mount(router);
-    let router = undo_snapshots::mount(router);
     router
 }
 
@@ -154,7 +142,6 @@ where
 {
     let router = activity::ingress(router, native_dispatch.clone());
     let router = auth::ingress(router, native_dispatch.clone());
-    let router = bootstrap::ingress(router, native_dispatch.clone());
     let router = bug_reports::ingress(router, native_dispatch.clone());
     let router = catalog_commit::ingress(router, native_dispatch.clone());
     let router = catalog_series_mapping_preview::ingress(router, native_dispatch.clone());
@@ -169,7 +156,6 @@ where
     let router = dependencies::ingress(router, native_dispatch.clone());
     let router = dependency_groups::ingress(router, native_dispatch.clone());
     let router = dice_api::ingress(router, native_dispatch.clone());
-    let router = dismiss_pending::ingress(router, native_dispatch.clone());
     let router = factory_github_oauth::ingress(router, native_dispatch.clone());
     let router = factory_github_runs::ingress(router, native_dispatch.clone());
     let router = global_cbl::ingress(router, native_dispatch.clone());
@@ -202,9 +188,6 @@ where
     let router = roll_resources::ingress(router, native_dispatch.clone());
     let router = roll_switch_prerequisite::ingress(router, native_dispatch.clone());
     let router = roll_tag_filters::ingress(router, native_dispatch.clone());
-    let router = session_details::ingress(router, native_dispatch.clone());
-    let router = session_history::ingress(router, native_dispatch.clone());
-    let router = session_list::ingress(router, native_dispatch.clone());
     let router = story_arc_groups::ingress(router, native_dispatch.clone());
     let router = tags::ingress(router, native_dispatch.clone());
     let router = thread_issues::ingress(router, native_dispatch.clone());
@@ -212,6 +195,5 @@ where
     let router = thread_ordering::ingress(router, native_dispatch.clone());
     let router = threads::ingress(router, native_dispatch.clone());
     let router = undo_apply::ingress(router, native_dispatch.clone());
-    let router = undo_snapshots::ingress(router, native_dispatch.clone());
     router
 }

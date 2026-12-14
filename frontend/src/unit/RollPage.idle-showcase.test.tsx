@@ -213,6 +213,19 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(tileIds()).toEqual(SCENE_B.issues.map((issue) => issue.issue_id))
     expect(screen.getByTestId('creator-showcase-issue-list')).toHaveTextContent('Animal Man #1, rated 7.5')
     expect(screen.getByTestId('measured-die')).toBe(die)
+
+    // Previous returns the complete first scene, still around the same die.
+    fireEvent.click(screen.getByRole('button', { name: 'Previous creator' }))
+
+    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Jeff Lemire' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Avg 8.4/)).toBeInTheDocument()
+    expect(screen.getByText(/12 rated/)).toBeInTheDocument()
+    expect(tileIds()).toEqual(SCENE_A.issues.map((issue) => issue.issue_id))
+    const issueList = screen.getByTestId('creator-showcase-issue-list')
+    expect(issueList).toHaveTextContent('Batman #1, rated 9.0')
+    expect(issueList).not.toHaveTextContent('Animal Man')
+    expect(screen.getByTestId('measured-die')).toBe(die)
   })
 
   it('advances the scene on the shared timer', () => {
@@ -277,8 +290,11 @@ describe('Roll idle creator showcase (#6515)', () => {
     const ids = tileIds()
     expect(ids).toHaveLength(7)
     expect(new Set(ids).size).toBe(7)
-    expect(ids).not.toContain(SCENE_A.issues[0]?.issue_id)
+    // Only the broken cover is omitted, in rank order, with nothing borrowed
+    // from the other creator's scene.
+    expect(ids).toEqual(SCENE_A.issues.slice(1).map((issue) => issue.issue_id))
     expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.getByTestId('creator-showcase-issue-list')).not.toHaveTextContent('Animal Man')
   })
 
   it('hides and suspends the wall through rolling and rating while keeping the die', () => {

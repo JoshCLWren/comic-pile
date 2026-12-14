@@ -59,6 +59,15 @@ describe('useQueueBrowseState', () => {
     expect(second.result.current.browseFilter).toBe('missing_cover')
   })
 
+  it('restores the upcoming releases filter after remount', () => {
+    const first = renderHook(() => useQueueBrowseState())
+    act(() => first.result.current.setBrowseFilter('upcoming'))
+    first.unmount()
+
+    const second = renderHook(() => useQueueBrowseState())
+    expect(second.result.current.browseFilter).toBe('upcoming')
+  })
+
   it('falls back to all for an unknown stored filter', () => {
     sessionStorage.setItem('comic-pile:queue-browse-filter', 'bogus')
     const { result } = renderHook(() => useQueueBrowseState())

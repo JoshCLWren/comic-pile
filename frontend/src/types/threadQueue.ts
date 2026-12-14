@@ -8,8 +8,14 @@ export interface ThreadQueueExclusionGroup {
   source_name: string
 }
 
-/** Issue-level Queue browse filter (#6204). */
-export type QueueBrowseFilter = 'all' | 'unmapped' | 'missing_cover'
+/** Queue browse filter: maintenance views plus upcoming releases (#6204, #6659). */
+export type QueueBrowseFilter = 'all' | 'unmapped' | 'missing_cover' | 'upcoming'
+
+/** One future unread issue carried by a Queue series row (#6659). */
+export type ThreadUpcomingIssue = components['schemas']['ThreadUpcomingIssue']
+
+/** Per-series upcoming release summary (#6659). */
+export type ThreadUpcomingSummary = components['schemas']['ThreadUpcomingSummary']
 
 /** One exact issue surfaced by a Queue maintenance filter. */
 export interface ThreadMaintenanceIssue {
@@ -50,6 +56,11 @@ export type ThreadListItem = Omit<components['schemas']['QueueThreadListItem'], 
    * replaces it.
    */
   series_cover_image_url?: string | null
+  /**
+   * Future unread on-sale issues from the native Queue projection (#6659).
+   * A native extension of the frozen Python list schema, like `maintenance`.
+   */
+  upcoming?: ThreadUpcomingSummary | null
 }
 
 /**
@@ -57,16 +68,10 @@ export type ThreadListItem = Omit<components['schemas']['QueueThreadListItem'], 
  * (#6684): only the thread id, its title and the canonical representative
  * cover URL (next-unread confirmed issue, else first confirmed cover).
  */
-export interface ThreadSummaryItem {
-  id: number
-  title: string
-  series_cover_image_url: string | null
-}
+export type ThreadSummaryItem = components['schemas']['ThreadSummary']
 
 /** Batch response for exact-ID thread summaries (#6684). */
-export interface ThreadSummaryBatchResponse {
-  threads: ThreadSummaryItem[]
-}
+export type ThreadSummaryBatchResponse = components['schemas']['ThreadSummaryBatchResponse']
 
 // Preserve the Queue's established item projection while adopting the native
 // response's generated whole-collection match total (#3614). The field is

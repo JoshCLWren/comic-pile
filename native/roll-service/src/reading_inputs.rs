@@ -18,9 +18,13 @@ pub struct ReadingIssue {
     pub position: i32,
     pub status: String,
     pub issue_number: String,
-    /// Reader-entered exact on-sale day (`YYYY-MM-DD`) or `None` when unknown.
-    /// Unknown preserves legacy eligibility; a known-future date blocks only the
-    /// next unread frontier until the local release day arrives.
+    /// Effective exact on-sale day (`YYYY-MM-DD`) or `None` when unknown: the
+    /// reader-entered date when set, otherwise the confirmed ComicVine
+    /// exact-issue `store_date` (#6660). Unknown preserves legacy eligibility;
+    /// a known-future date blocks only the next unread frontier until the
+    /// local release day arrives. This is an eligibility input resolved at
+    /// load time, not a stored-date claim: the issue row keeps only the
+    /// reader-entered value, so clearing it restores the provider date.
     #[serde(default)]
     pub on_sale_date: Option<String>,
 }
@@ -67,23 +71,33 @@ pub(crate) async fn load_core_transaction(
     }
     // A suppressed duplicate is an alias of its canonical issue, never a
     // second rollable identity (see ROLLABLE_ISSUE_PREDICATE).
+    // The provider candidate shares the snapshot's subquery so this loader and
+    // the assembled snapshot resolve the identical effective date (#6660);
+    // `effective_on_sale_date` validates it strictly in Rust.
     let issue_sql = format!(
         "SELECT i.id, i.thread_id, i.position, i.status, i.issue_number, \
-                to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date \
+                to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date, \
+                {provider} AS provider_on_sale_date \
          FROM issues i JOIN threads t ON t.id = i.thread_id \
          WHERE t.user_id = $1 AND i.{ROLLABLE_ISSUE_PREDICATE} \
-         ORDER BY i.thread_id, i.position, i.id"
+         ORDER BY i.thread_id, i.position, i.id",
+        provider = crate::reading_snapshot_sql::CONFIRMED_PROVIDER_STORE_DATE_SQL
     );
     let rows = tx.query(&issue_sql, &[&user_id]).await?;
     let mut issues = Vec::with_capacity(rows.len());
     for row in rows {
+        let reader_date: Option<String> = row.try_get(5)?;
+        let provider_date: Option<String> = row.try_get(6)?;
         issues.push(ReadingIssue {
             id: row.try_get(0)?,
             thread_id: row.try_get(1)?,
             position: row.try_get(2)?,
             status: row.try_get(3)?,
             issue_number: row.try_get(4)?,
-            on_sale_date: row.try_get(5)?,
+            on_sale_date: crate::issue_on_sale_date::effective_on_sale_date(
+                reader_date.as_deref(),
+                provider_date.as_deref(),
+            ),
         });
     }
     Ok(CoreReadingInputs {

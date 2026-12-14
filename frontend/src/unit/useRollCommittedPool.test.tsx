@@ -11,6 +11,32 @@ import { cast } from '../utils/cast'
 
 const WRITTEN_AT = 1_000
 
+function eligibleResponse(die: number, threadIds: number[], issueIds: number[]): EligibleIssueIdsResponse {
+  const faces: EligibleIssueIdsResponse['face_plan']['faces'] = threadIds.map((threadId, index) => ({
+    number: index + 1,
+    kind: 'comic' as const,
+    thread_id: threadId,
+    issue_id: issueIds[index],
+  }))
+  if (threadIds.length >= 2) {
+    for (let number = threadIds.length + 1; number <= die; number += 1) faces.push({ number, kind: 'roll_again' })
+  }
+  return {
+    die,
+    issue_ids: issueIds,
+    thread_ids: threadIds,
+    pool_reason: 'ready',
+    graph_status: 'ok',
+    face_plan: {
+      die,
+      comic_count: threadIds.length,
+      requires_roll: threadIds.length >= 2,
+      resolving_faces: threadIds.map((_, index) => index + 1),
+      faces,
+    },
+  }
+}
+
 function project(options: {
   issueIds: number[]
   threadIds: number[]
@@ -22,7 +48,7 @@ function project(options: {
       committedWriteAt: WRITTEN_AT,
       committedDie: 6,
       eligible: {
-        data: { die: 6, issue_ids: options.issueIds, thread_ids: options.threadIds, pool_reason: 'ready', graph_status: 'ok' },
+        data: eligibleResponse(6, options.threadIds, options.issueIds),
         dataUpdatedAt: WRITTEN_AT + 5,
         isError: false,
         isFetching: false,
@@ -68,13 +94,7 @@ describe('useRollCommittedPool face identity (#6029)', () => {
   it('keeps the committed pool identity stable until a source read changes (#6086)', () => {
     // RollPage memoizes the cards; the eligible wrapper itself is rebuilt on
     // every render. The projection must not follow it.
-    let eligibleData: EligibleIssueIdsResponse = {
-      die: 6,
-      issue_ids: [200],
-      thread_ids: [2],
-      pool_reason: 'ready',
-      graph_status: 'ok',
-    }
+    let eligibleData: EligibleIssueIdsResponse = eligibleResponse(6, [2], [200])
     const eligible = {
       data: eligibleData,
       dataUpdatedAt: WRITTEN_AT + 5,
@@ -95,7 +115,7 @@ describe('useRollCommittedPool face identity (#6029)', () => {
     rerender()
     expect(result.current.pool).toBe(firstPool)
 
-    eligibleData = { die: 6, issue_ids: [201], thread_ids: [2], pool_reason: 'ready', graph_status: 'ok' }
+    eligibleData = eligibleResponse(6, [2], [201])
     eligible.data = eligibleData
     rerender()
     expect(result.current.status).toBe('unavailable')
@@ -108,7 +128,7 @@ describe('useRollCommittedPool silent refresh (#6107)', () => {
     committedWriteAt: WRITTEN_AT,
     committedDie: 6,
     eligible: {
-      data: { die: 6, issue_ids: [200], thread_ids: [2], pool_reason: 'ready', graph_status: 'ok' },
+      data: eligibleResponse(6, [2], [200]),
       dataUpdatedAt: WRITTEN_AT + 5,
       isError: false,
       isFetching: false,

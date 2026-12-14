@@ -1,20 +1,28 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const auth = vi.hoisted(() => ({ login: vi.fn() }))
-const api = vi.hoisted(() => ({ post: vi.fn() }))
-
-vi.mock('../App', () => ({ useAuth: () => auth }))
-vi.mock('../services/api', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../services/api')>()
-  return { ...original, default: api }
-})
-
+import type { AxiosAdapter } from 'axios'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LoginPage from '../pages/LoginPage'
+import api from '../services/api'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { cast } from '../utils/cast'
+import { installNetworkLedger, type LedgerHandler, type NetworkLedger } from '../test/network-budget/requestLedger'
+
+const LOGIN = 'POST /api/v2/auth/login'
+const originalAdapter = api.defaults.adapter
+const auth = { login: vi.fn<AuthContextValue['login']>() }
+let ledger: NetworkLedger
+let loginAnswer: LedgerHandler
+let loginBodies: unknown[]
 
 function renderRoute(ui: React.ReactElement) {
-  return render(<MemoryRouter>{ui}</MemoryRouter>)
+  // The login page only signs the reader in, so the other context members stay unused.
+  const value = cast<AuthContextValue>(auth)
+  return render(
+    <AuthContext.Provider value={value}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </AuthContext.Provider>,
+  )
 }
 
 function fillAndSubmit(username: string, password: string) {
@@ -26,41 +34,55 @@ function fillAndSubmit(username: string, password: string) {
 describe('LoginPage Email Validation', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.clearAllMocks()
+    auth.login.mockReset()
     auth.login.mockResolvedValue(undefined)
-    api.post.mockResolvedValue({ access_token: 'mock-token' })
+    loginBodies = []
+    loginAnswer = () => ({ data: { access_token: 'mock-token' } })
+    ledger = installNetworkLedger(api, { handlers: { [LOGIN]: request => loginAnswer(request) } })
+    // SAFETY: the ledger installs an axios adapter on the client it is given.
+    const ledgerAdapter = api.defaults.adapter as AxiosAdapter
+    api.defaults.adapter = config => {
+      if (config.url === '/v2/auth/login') loginBodies.push(JSON.parse(String(config.data)))
+      return ledgerAdapter(config)
+    }
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled().filter(request => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('should show error when email-shaped username is submitted', () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('reader@example.com', 'password123')
     expect(screen.getByText('Sign in with your username, not your email.')).toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
+    expect(loginBodies).toEqual([])
   })
 
   it('should show error for email with multiple @ symbols', () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('user@name@domain.com', 'password123')
     expect(screen.getByText('Sign in with your username, not your email.')).toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
+    expect(loginBodies).toEqual([])
   })
 
   it('should reject username with @ in the middle', () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('user@home', 'password123')
     expect(screen.getByText('Sign in with your username, not your email.')).toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
+    expect(loginBodies).toEqual([])
   })
 
-  it('should allow username without @ symbol', () => {
+  it('should allow username without @ symbol', async () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('validusername', 'password123')
     expect(
       screen.queryByText('Sign in with your username, not your email.'),
     ).not.toBeInTheDocument()
-    expect(api.post).toHaveBeenCalledWith(
-      '/v2/auth/login',
-      expect.objectContaining({ username: 'validusername', password: 'password123' }),
+    await waitFor(() =>
+      expect(loginBodies).toEqual([
+        expect.objectContaining({ username: 'validusername', password: 'password123' }),
+      ]),
     )
   })
 
@@ -68,32 +90,32 @@ describe('LoginPage Email Validation', () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('user name@example.com', 'password123')
     expect(screen.getByText('Sign in with your username, not your email.')).toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
+    expect(loginBodies).toEqual([])
   })
 
   it('should show error for email with special characters', () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('user+tag@example.com', 'password123')
     expect(screen.getByText('Sign in with your username, not your email.')).toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
+    expect(loginBodies).toEqual([])
   })
 
   it('should handle empty username field', () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('', 'password123')
     expect(screen.getByText('Username is required')).toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
+    expect(loginBodies).toEqual([])
   })
 
   it('should handle empty password field', () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('testuser', '')
     expect(screen.getByText('Password is required')).toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
+    expect(loginBodies).toEqual([])
   })
 
   it('should handle API error for invalid credentials', async () => {
-    api.post.mockRejectedValue({ isAxiosError: true, response: { status: 401, data: {} } })
+    loginAnswer = () => ({ status: 401, data: {} })
     renderRoute(<LoginPage />)
     fillAndSubmit('testuser', 'wrongpassword')
     await waitFor(() => {
@@ -102,7 +124,9 @@ describe('LoginPage Email Validation', () => {
   })
 
   it('should handle network error', async () => {
-    api.post.mockRejectedValue(new Error('Network Error'))
+    loginAnswer = () => {
+      throw new Error('Network Error')
+    }
     renderRoute(<LoginPage />)
     fillAndSubmit('testuser', 'password123')
     await waitFor(() => {
@@ -110,7 +134,7 @@ describe('LoginPage Email Validation', () => {
     })
   })
 
-  it('should clear error when valid input is resubmitted', () => {
+  it('should clear error when valid input is resubmitted', async () => {
     renderRoute(<LoginPage />)
     fillAndSubmit('reader@example.com', 'password123')
     expect(screen.getByText('Sign in with your username, not your email.')).toBeInTheDocument()
@@ -118,6 +142,6 @@ describe('LoginPage Email Validation', () => {
     expect(
       screen.queryByText('Sign in with your username, not your email.'),
     ).not.toBeInTheDocument()
-    expect(api.post).toHaveBeenCalled()
+    await waitFor(() => expect(loginBodies).toHaveLength(1))
   })
 })

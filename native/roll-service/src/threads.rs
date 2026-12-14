@@ -41,9 +41,12 @@ use tokio_postgres::Transaction;
 use unicode_casefold::UnicodeCaseFold;
 
 use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
+use self::thread_upcoming::ThreadUpcomingSummary;
 
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
+/// Upcoming-release projection shared by the Queue filter and series rows.
+pub mod thread_upcoming;
 
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
@@ -187,6 +190,10 @@ pub struct ThreadListItem {
     /// rows for the maintenance browse filters (#6204).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub maintenance: Option<ThreadMaintenanceSummary>,
+    /// Future unread on-sale issues and their bounded rows (#6659). Absent
+    /// when the thread has none; independent of mapping and reading-order state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upcoming: Option<ThreadUpcomingSummary>,
 }
 
 /// Paginated reader threads collection.
@@ -231,7 +238,7 @@ pub struct ThreadListQuery {
     pub order_by: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
-    /// Issue-level maintenance filter: `all`, `unmapped`, or `missing_cover`.
+    /// Queue browse filter: `all`, `unmapped`, `missing_cover`, or `upcoming`.
     pub browse: Option<String>,
     /// Collection selector: `active` (default), `completed`, `excluded`, or `stale`.
     pub collection: Option<String>,
@@ -950,6 +957,7 @@ impl PageRow {
             queue_exclusion_group: None,
             series_cover_image_url: self.series_cover_image_url,
             maintenance: self.maintenance,
+            upcoming: projection.and_then(|projection| projection.upcoming.get(&self.id).cloned()),
         })
     }
 }
@@ -1079,6 +1087,7 @@ struct BlockerGate {
     origin: String,
     list_id: Option<i32>,
     issue_ids: Vec<i32>,
+    release_date: Option<String>,
 }
 
 /// Evaluated reading-order projection for the active queue rows.
@@ -1090,6 +1099,9 @@ pub(crate) struct ReadingProjection {
     issue_threads: HashMap<i32, i32>,
     thread_titles: HashMap<i32, String>,
     gates: HashMap<i32, Vec<BlockerGate>>,
+    /// Future unread on-sale issues by thread, from the same snapshot and
+    /// documented Chicago as-of day as the canonical release gate (#6659).
+    pub(crate) upcoming: HashMap<i32, ThreadUpcomingSummary>,
 }
 
 impl ReadingProjection {
@@ -1137,10 +1149,13 @@ impl ReadingProjection {
                         origin: gate.blocker.origin.unwrap_or_default(),
                         list_id: gate.blocker.list_id,
                         issue_ids: gate.described_issue_ids,
+                        release_date: gate.blocker.release_date,
                     })
                     .collect(),
             );
         }
+        let upcoming =
+            thread_upcoming::summarize(&inputs.core, &inputs.excluded_issue_ids, inputs.as_of_date);
         Ok(Self {
             candidates,
             unread_counts,
@@ -1149,6 +1164,7 @@ impl ReadingProjection {
             issue_threads,
             thread_titles,
             gates,
+            upcoming,
         })
     }
 
@@ -1161,6 +1177,13 @@ impl ReadingProjection {
         for (thread_id, gates) in &self.gates {
             let mut thread_reasons = Vec::new();
             for gate in gates {
+                if gate.kind == "release_date" {
+                    thread_reasons.push(match gate.release_date.as_deref() {
+                        Some(date) => format!("Not released until {date}."),
+                        None => "Not released yet.".to_string(),
+                    });
+                    continue;
+                }
                 if gate.kind == "reading_cycle" {
                     let names: Vec<String> = gate
                         .issue_ids
@@ -1258,7 +1281,17 @@ pub(crate) async fn query_page(
     let blocked = blocked_order_expr("$7");
     let order = order_expression(sort, &blocked);
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    let sql = build_threads_sql(status, &order, &cursor_sql, &blocked, browse);
+    // The upcoming thread ids are appended after the cursor bindings, so the
+    // existing cursor placeholders keep their positions.
+    let upcoming_param = format!("${}", 8 + cursor_bindings.len());
+    let sql = build_threads_sql(
+        status,
+        &order,
+        &cursor_sql,
+        &blocked,
+        browse,
+        &upcoming_param,
+    );
 
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
@@ -1268,6 +1301,17 @@ pub(crate) async fn query_page(
             ids
         })
         .unwrap_or_default();
+    // Only the upcoming browse filter selects on this set. Every other view
+    // binds an empty array so the shared no-op predicate never narrows the
+    // Queue (the complete summary still rides each row for its badge).
+    let upcoming_thread_ids: Vec<i32> = match (browse, projection) {
+        (QueueBrowseFilter::Upcoming, Some(projection)) => {
+            let mut ids: Vec<i32> = projection.upcoming.keys().copied().collect();
+            ids.sort_unstable();
+            ids
+        }
+        _ => Vec::new(),
+    };
     let mut params = vec![
         Param::Text(claims.username().to_string()),
         Param::Text(claims.jti().to_string()),
@@ -1278,6 +1322,7 @@ pub(crate) async fn query_page(
         Param::IntArray(candidates),
     ];
     params.extend(cursor_bindings);
+    params.push(Param::IntArray(upcoming_thread_ids));
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         params.iter().map(Param::as_sql).collect();
 
@@ -1387,6 +1432,8 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         QueueSeriesMetadata,
         crate::threads_maintenance::ThreadMaintenanceSummary,
         crate::threads_maintenance::ThreadMaintenanceIssue,
+        crate::threads::thread_upcoming::ThreadUpcomingSummary,
+        crate::threads::thread_upcoming::ThreadUpcomingIssue,
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
@@ -1423,7 +1470,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
         ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
         ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
-        ("browse" = Option<String>, Query, description = "all, unmapped, or missing_cover issue-level maintenance filter"),
+        ("browse" = Option<String>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
@@ -1678,7 +1725,7 @@ mod tests {
     fn active_queue_rows_ranks_and_totals_share_one_membership_predicate() {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("position", &blocked);
-        let sql = build_threads_sql("active", &order, "", &blocked, QueueBrowseFilter::All);
+        let sql = build_threads_sql("active", &order, "", &blocked, QueueBrowseFilter::All, "$8");
 
         let ranked = cte_body(&sql, "ranked");
         let page = cte_body(&sql, "page");
@@ -1716,7 +1763,7 @@ mod tests {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("created", &blocked);
         for status in ["completed", "excluded"] {
-            let sql = build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All);
+            let sql = build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All, "$8");
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
             assert!(

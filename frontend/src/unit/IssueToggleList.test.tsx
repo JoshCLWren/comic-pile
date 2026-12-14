@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRef } from 'react'
 import { IssueToggleList } from '../pages/QueuePage/IssueToggleList'
@@ -95,11 +95,11 @@ function getIssueOrder(): Array<string | null> {
   return screen.getAllByTestId(/issue-pill-/).map((pill) => pill.getAttribute('data-issue-number'))
 }
 
-async function renderIssueToggleList() {
+async function renderIssueToggleList(overrides: Partial<IssueToggleListApi> = {}) {
   render(
     <IssueToggleList
       threadId={99}
-      issuesApi={mockedIssuesApi}
+      issuesApi={{ ...mockedIssuesApi, ...overrides }}
       dependenciesApi={mockedIssueDependenciesApi}
     />,
   )
@@ -167,6 +167,50 @@ describe('IssueToggleList', () => {
     fireEvent.change(input, { target: { value: '4-5' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(screen.getByText('add failed')).toBeInTheDocument())
+  })
+
+  it('offers a date only for one added issue and sends it with the create (#6658)', async () => {
+    await renderIssueToggleList()
+    const input = screen.getByTestId('issue-add-input')
+    fireEvent.change(input, { target: { value: '4' } })
+
+    const dateInput = await screen.findByLabelText(/On-sale date for this issue/)
+    fireEvent.change(dateInput, { target: { value: '2026-12-16' } })
+    fireEvent.click(screen.getByTestId('issue-add-button'))
+
+    await waitFor(() =>
+      expect(mockedIssuesApi.create).toHaveBeenCalledWith(99, '4', {
+        on_sale_date: '2026-12-16',
+      }),
+    )
+  })
+
+  it('hides the add date for a multi-issue range (#6658)', async () => {
+    await renderIssueToggleList()
+    fireEvent.change(screen.getByTestId('issue-add-input'), { target: { value: '4-6' } })
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/On-sale date for this issue/)).not.toBeInTheDocument(),
+    )
+  })
+
+  it('edits an existing issue date without creating a duplicate row (#6658)', async () => {
+    const onSaleDate = vi.fn<NonNullable<IssueToggleListApi['onSaleDate']>>()
+      .mockResolvedValue({ issue_id: 1, on_sale_date: '2026-12-23' })
+    mockedIssuesApi.list.mockResolvedValueOnce(
+      buildListResponse([{ ...BASE_ISSUES[0], on_sale_date: '2026-12-16' }, ...BASE_ISSUES.slice(1)]),
+    )
+    await renderIssueToggleList({ onSaleDate })
+
+    fireEvent.click(screen.getByTestId('on-sale-date-open-1'))
+    const editor = screen.getByTestId('on-sale-date-editor-1')
+    fireEvent.change(within(editor).getByLabelText(/On-sale date/), {
+      target: { value: '2026-12-23' },
+    })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save date' }))
+
+    await waitFor(() => expect(onSaleDate).toHaveBeenCalledWith(1, '2026-12-23'))
+    expect(mockedIssuesApi.create).not.toHaveBeenCalled()
   })
   it('loads all issue pages before rendering the full list', async () => {
     mockedIssuesApi.list

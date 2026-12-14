@@ -66,7 +66,7 @@ function toApiSort(sort: QueueSortBy): ApiSort {
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- * @param browse - Issue-level maintenance filter (`all`, `unmapped`, `missing_cover`).
+ * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`).
  */
 export function queueThreadsQueryOptions(
   searchTerm?: string,
@@ -124,7 +124,7 @@ export function queueThreadsQueryOptions(
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- * @param browse - Issue-level maintenance filter (`all`, `unmapped`, `missing_cover`).
+ * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`).
  */
 export function useQueueThreads(
   searchTerm?: string,
@@ -231,8 +231,9 @@ export function useQueueThreads(
  * Authoritative active-series total without hydrating the paginated Queue list.
  *
  * The Roll page's shuffle confirmation has to warn about the *whole* queue, but
- * its own bootstrap payload only carries the die-sized `roll_pool`, which is
- * neither authoritative nor the set a shuffle reorders (#3261). Asking for a
+ * the scoped eligible-issue-ids read is bounded to the current die's eligible
+ * window, which is neither authoritative nor the set a shuffle reorders
+ * (#3261). Asking for a
  * single-row page returns the search-independent `active_count` total in one
  * bounded request, and the gate keeps that cost off readers who never open the
  * confirmation.

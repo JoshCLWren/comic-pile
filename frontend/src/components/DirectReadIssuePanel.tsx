@@ -6,6 +6,7 @@ import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
+import IssueOnSaleDateEditor from './IssueOnSaleDateEditor'
 import IssueSeriesNavigation from './IssueSeriesNavigation'
 import { invalidateIssueCards } from '../query/cacheEffects'
 import type { IssueCard } from '../services/issueCardsApi'
@@ -286,6 +287,20 @@ export function DirectReadIssuePanel({
                     )}
                   </div>
                 )}
+
+                <IssueOnSaleDateEditor
+                  key={issue.id}
+                  issueId={issue.id}
+                  threadId={threadId}
+                  initialDate={issue.on_sale_date ?? null}
+                  issueLabel={`${resolvedTitle} #${resolvedNumber}`}
+                  onSaved={(date) => {
+                    setSelectedIssue((current) => {
+                      const base = current ?? issue
+                      return base.id === issue.id ? { ...base, on_sale_date: date } : current
+                    })
+                  }}
+                />
 
                 {/* Shared provider surface (#5751): summary, story arcs,
                     related discovery, creator links and analytics, metadata

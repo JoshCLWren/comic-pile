@@ -4,11 +4,10 @@
     "^/api/v1/roll/events/[^/]+/recommendation-explanation$",
     "^/api/roll/events/[^/]+/recommendation-explanation$",
     "^/api/v2/roll/unsnooze$",
-    "^/api/v2/roll/override$",
-    "^/api/v2/roll/dismiss-pending$",
     "^/api/v2/roll/switch-prerequisite$",
     "^/api/v2/roll/tagFilters$",
-    "^/api/v2/roll/bootstrap$"
+    "^/api/v2/roll/die-state$",
+    "^/api/v2/roll/eligible-issue-ids$"
   ],
   "defaults": {
     "runtime": "native-rust",
@@ -25,16 +24,6 @@
       "path": "/api/v2/roll/unsnooze",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/roll/unsnooze$",
-      "consumers": [
-        "frontend/src/services/api-roll.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/roll/dismiss-pending",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/roll/dismiss\\-pending$",
       "consumers": [
         "frontend/src/services/api-roll.ts"
       ]
@@ -74,13 +63,24 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/roll/bootstrap",
+      "path": "/api/v2/roll/die-state",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/roll/bootstrap$",
-      "runtime": "native-rust",
-      "status": "transitional",
-      "owning_issue": 4299,
-      "consumers": []
+      "src": "^/api/v2/roll/die-state$",
+      "owning_issue": 4595,
+      "consumers": [
+        "frontend/src/services/rollResourcesApi.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/roll/eligible-issue-ids",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/roll/eligible-issue-ids$",
+      "owning_issue": 4595,
+      "consumers": [
+        "frontend/src/services/rollResourcesApi.ts"
+      ]
     }
   ],
   "vercel_generation": {

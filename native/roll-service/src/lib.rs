@@ -1,8 +1,7 @@
-//! Native Roll service with authenticated GET bootstrap and owner-scoped PostgreSQL access.
+//! Native Roll service with authenticated, owner-scoped PostgreSQL access.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod activity;
 pub mod auth;
-pub mod bootstrap;
 pub mod bug_reports;
 pub mod bug_reports_create;
 pub mod catalog_commit;
@@ -34,7 +33,6 @@ pub mod dependency_groups;
 pub mod dice_api;
 pub mod dice_mutation;
 pub mod dice_state;
-pub mod dismiss_pending;
 pub mod factory_github_artifact;
 pub mod factory_github_oauth;
 pub mod factory_github_runs;
@@ -94,6 +92,7 @@ pub mod roll_exclusions;
 pub mod roll_faces;
 pub mod roll_offer;
 pub mod roll_pool;
+pub mod roll_recovery;
 pub mod roll_reset;
 pub mod roll_resources;
 pub mod roll_switch_prerequisite;
@@ -103,9 +102,6 @@ pub mod roll_v1_openapi;
 pub mod routes;
 pub mod same_path_openapi;
 mod session_bandwidth;
-pub mod session_details;
-pub mod session_history;
-pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
 pub mod thread_eligibility;
@@ -119,7 +115,6 @@ pub mod threads_maintenance;
 pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
-pub mod undo_snapshots;
 
 /// Test scaffolding shared by unit and integration tests; nothing runs unless called.
 pub mod test_support;
@@ -471,7 +466,7 @@ impl std::fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct ErrorBody<'a> {
     detail: &'a str,
 }
@@ -626,7 +621,7 @@ async fn runtime_identity(request: Request, next: Next) -> Response {
     response
 }
 
-/// Mount health and bootstrap routes; no partial-success fallback.
+/// Mount every native route family; no partial-success fallback.
 pub fn router(state: Arc<AppState>) -> Router {
     use auth::middleware::csrf_middleware;
     routes::mount_all(Router::new())
@@ -684,7 +679,7 @@ mod tests {
             default
         );
         assert_eq!(
-            request_timeout_for("/api/v1/roll/bootstrap", default),
+            request_timeout_for("/api/v2/roll/die-state", default),
             default
         );
     }

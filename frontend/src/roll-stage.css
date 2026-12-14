@@ -8,13 +8,13 @@
  * can express.
  */
 
-/* One die stage, sized from measured available space rather than a breakpoint. */
+/* One die stage, sized from measured available space rather than a breakpoint; its minimum never exceeds the pool region (#6931). */
 .roll-stage {
   --roll-hero-size: 320px;
   position: relative;
   display: flex;
   flex: 1;
-  min-height: calc(160px + 24px);
+  min-height: min(calc(160px + 24px), 100%);
   min-width: 0;
   flex-direction: column;
   align-items: center;

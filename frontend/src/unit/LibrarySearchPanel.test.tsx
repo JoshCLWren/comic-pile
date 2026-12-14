@@ -1,22 +1,48 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import LibrarySearchPanel from '../components/LibrarySearchPanel'
-import { librarySearchApi } from '../services/api-library-search'
-import type { LibrarySearchResponse } from '../services/api-library-search'
+import api from '../services/api'
+import type { LibraryFacetsResponse, LibrarySearchResponse } from '../services/api-library-search'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 
 type SearchItem = LibrarySearchResponse['items'][number]
 
-vi.mock('../services/api-library-search', () => ({
-  librarySearchApi: {
-    facets: vi.fn(),
-    search: vi.fn(),
-  },
-}))
+const FACETS = 'GET /api/v2/library/facets'
+const SEARCH = 'GET /api/v2/library/issueMatches'
+const originalAdapter = api.defaults.adapter
 
-const api = vi.mocked(librarySearchApi)
+/** One request's query with each parameter's values joined, as the server reads it. */
+type SentQuery = Record<string, string>
+
+let ledger: NetworkLedger
+/** Answers served once each, in order, before the default answer. */
+let facetQueue: LedgerResponse[]
+let searchQueue: LedgerResponse[]
+let facetDefault: LedgerResponse
+let searchDefault: (query: SentQuery) => LedgerResponse
+
+const offline = (): LedgerResponse => ({ status: 503, data: { detail: 'offline' } })
+const servePage = (data: LibrarySearchResponse): LedgerResponse => ({ data })
+const serveFacets = (data: LibraryFacetsResponse): LedgerResponse => ({ data })
+
+function sentQueries(key: string): SentQuery[] {
+  return ledger.requests()
+    .filter((request) => `${request.method} ${request.path}` === key)
+    .map((request) => Object.fromEntries(
+      Object.entries(request.query).map(([name, values]) => [name, values.join(',')]),
+    ))
+}
+
+function lastSearch(): SentQuery | undefined {
+  return sentQueries(SEARCH).at(-1)
+}
 
 const facets = {
   groups: [
@@ -87,11 +113,25 @@ function resultIds(): string[] {
 
 describe('LibrarySearchPanel (issues #5959, #6645)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
     sessionStorage.clear()
     localStorage.clear()
-    api.facets.mockResolvedValue(facets)
-    api.search.mockResolvedValue(page([batmanItem]))
+    facetQueue = []
+    searchQueue = []
+    facetDefault = serveFacets(facets)
+    searchDefault = () => servePage(page([batmanItem]))
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        [FACETS]: () => facetQueue.shift() ?? facetDefault,
+        [SEARCH]: (request) => searchQueue.shift() ?? searchDefault(Object.fromEntries(
+          Object.entries(request.query).map(([name, values]) => [name, values.join(',')]),
+        )),
+      },
+    })
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled()).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('separates metadata facets from editable tags and filters the Queue with one bounded request', async () => {
@@ -101,13 +141,11 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     expect(screen.getByText('Your tags')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Batman/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Favourite/ })).toBeInTheDocument()
-    expect(api.facets).toHaveBeenCalledWith(expect.objectContaining({ limit: 12 }))
+    expect(sentQueries(FACETS)[0]).toMatchObject({ limit: '12' })
 
     fireEvent.click(screen.getByRole('button', { name: /Batman/ }))
     await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith(
-        expect.objectContaining({ scope: 'queue', character: '11', limit: 25 }),
-      ),
+      expect(lastSearch()).toMatchObject({ scope: 'queue', character: '11', limit: '25' }),
     )
     const link = await screen.findByRole('link', { name: 'Batman #1' })
     expect(link).toHaveAttribute('href', '/thread/20')
@@ -141,12 +179,10 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
       'false',
     )
     await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith(
-        expect.objectContaining({ scope: 'queue', limit: 25 }),
-      ),
+      expect(lastSearch()).toMatchObject({ scope: 'queue', limit: '25' }),
     )
     await waitFor(() => {
-      const lastCall = api.search.mock.lastCall?.[0]
+      const lastCall = lastSearch()
       expect(lastCall?.character).toBeUndefined()
       expect(lastCall?.tag).toBeUndefined()
       expect(lastCall?.q).toBeUndefined()
@@ -154,7 +190,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
   })
 
   it('shows a filtered no-match state distinct from an empty collection', async () => {
-    api.search.mockResolvedValue(page([]))
+    searchDefault = () => servePage(page([]))
     renderPanel()
     await openPanel()
 
@@ -171,12 +207,12 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
   })
 
   it('retries a failed facet load and combines several values of one facet', async () => {
-    api.facets.mockRejectedValueOnce(new Error('offline'))
+    facetQueue.push(offline())
     renderPanel()
     fireEvent.click(screen.getByTestId('library-search-toggle'))
     expect(await screen.findByText(/Could not load filters/)).toBeInTheDocument()
 
-    api.facets.mockResolvedValueOnce({
+    facetQueue.push(serveFacets({
       groups: [
         {
           kind: 'character',
@@ -188,39 +224,33 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
         { kind: 'team', values: [] },
       ],
       query: null,
-    })
+    }))
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
     fireEvent.click(await screen.findByRole('button', { name: /Batman/ }))
     fireEvent.click(screen.getByRole('button', { name: /Robin/ }))
     await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith(
-        expect.objectContaining({ character: '11,12' }),
-      ),
+      expect(lastSearch()).toMatchObject({ character: '11,12' }),
     )
 
     fireEvent.click(screen.getByRole('button', { name: /Batman/ }))
     await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith(
-        expect.objectContaining({ character: '12' }),
-      ),
+      expect(lastSearch()).toMatchObject({ character: '12' }),
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Library' }))
     await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith(
-        expect.objectContaining({ scope: 'library', character: '12' }),
-      ),
+      expect(lastSearch()).toMatchObject({ scope: 'library', character: '12' }),
     )
   })
 
   it('surfaces a failed search, retries it, and renders tag-only hits without a cover', async () => {
-    api.search.mockRejectedValueOnce(new Error('offline'))
+    searchQueue.push(offline())
     renderPanel()
     await openPanel()
     expect(await screen.findByText(/Search failed/)).toBeInTheDocument()
 
-    api.search.mockResolvedValueOnce(
+    searchQueue.push(servePage(
       page([
         {
           issue_id: 12,
@@ -234,7 +264,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
           facets: [],
         },
       ]),
-    )
+    ))
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByRole('link', { name: 'Batman #2' })).toBeInTheDocument()
     expect(
@@ -245,11 +275,8 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
   })
 
   it('keeps cached rows usable when loading a later page fails', async () => {
-    api.search.mockImplementation((query = {}) =>
-      query.page_token === 'p2'
-        ? Promise.reject(new Error('offline'))
-        : Promise.resolve(page([batmanItem], 'p2')),
-    )
+    searchDefault = (query) =>
+      query.page_token === 'p2' ? offline() : servePage(page([batmanItem], 'p2'))
     renderPanel()
     await openPanel()
     expect(await screen.findByRole('link', { name: 'Batman #1' })).toBeInTheDocument()
@@ -258,7 +285,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     expect(await screen.findByText(/Search failed/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Batman #1' })).toBeInTheDocument()
 
-    api.search.mockResolvedValue(page([batmanItem]))
+    searchDefault = () => servePage(page([batmanItem]))
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByText(/Search failed/)).not.toBeInTheDocument())
   })
@@ -278,13 +305,12 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
       issue_number: '4',
       thread_title: 'Nightwing',
     }
-    api.search.mockImplementation((query = {}) =>
-      Promise.resolve(
+    searchDefault = (query) =>
+      servePage(
         query.page_token === 'p2'
           ? page([second, third])
           : page([batmanItem, second], 'p2'),
-      ),
-    )
+      )
     renderPanel()
     await openPanel()
     await waitFor(() => expect(resultIds()).toEqual(['10', '12']))
@@ -320,9 +346,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
       restored.closest('[data-testid="library-search-result"]'),
     ).toHaveAttribute('aria-current', 'true')
     await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith(
-        expect.objectContaining({ q: 'Bat', character: '11' }),
-      ),
+      expect(lastSearch()).toMatchObject({ q: 'Bat', character: '11' }),
     )
   })
 
@@ -334,11 +358,8 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
       issue_number: '3',
       thread_title: 'Robin',
     }
-    api.search.mockImplementation((query = {}) =>
-      Promise.resolve(
-        query.page_token === 'p2' ? page([second]) : page([batmanItem], 'p2'),
-      ),
-    )
+    searchDefault = (query) =>
+      servePage(query.page_token === 'p2' ? page([second]) : page([batmanItem], 'p2'))
     const view = renderPanel()
     await openPanel()
     await waitFor(() => expect(resultIds()).toEqual(['10']))
@@ -357,7 +378,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
   })
 
   it('keeps a fixed cover frame and falls back to text when art is missing or broken', async () => {
-    api.search.mockResolvedValue(
+    searchDefault = () => servePage(
       page([
         { ...batmanItem, issue_id: 14, thread_id: 24, image_url: null },
         { ...batmanItem, issue_id: 15, thread_id: 25, issue_number: '5' },
@@ -377,7 +398,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
   })
 
   it('keeps an unknown server facet kind visible but read-only', async () => {
-    api.facets.mockResolvedValueOnce({
+    facetQueue.push(serveFacets({
       groups: [
         {
           kind: 'publisher',
@@ -386,7 +407,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
         { kind: 'team', values: [] },
       ],
       query: 'DC',
-    })
+    }))
     renderPanel()
     fireEvent.click(screen.getByTestId('library-search-toggle'))
 

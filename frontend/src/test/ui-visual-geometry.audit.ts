@@ -80,11 +80,32 @@ async function openManualPicker(page: Page): Promise<void> {
   await expect(page.getByRole('dialog', { name: 'Pick manually' })).toBeVisible()
 }
 
+async function waitForRollDiceMounted(page: Page): Promise<void> {
+  // The die button renders before its lazy Dice3D chunk mounts. A press that
+  // lands on the Suspense fallback is lost when the chunk replaces that DOM
+  // node between pointerdown and pointerup: no click fires and no offer is
+  // issued (#6853). Wait for the renderer's own surface (the same contract
+  // the issue-6031 transition spec uses) plus the loaded pool faces the roll
+  // snapshot resolves the offer against, so the press below is deterministic.
+  await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
+  // The fixture creates three threads (see authenticatedWithThreadsPage).
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (3)')
+}
+
 async function enterDeterministicRatingState(page: Page): Promise<void> {
   // The Roll rating workspace belongs exclusively to an actual random offer.
   // Pick manually now opens the shared direct issue card, not that workspace.
+  await waitForRollDiceMounted(page)
+  // Drive the transition from the offer response signal: a press that does
+  // not issue an offer, or an offer the backend rejects, fails here with the
+  // status instead of hunting for the rating grid until timeout.
+  const offerResponse = page.waitForResponse(
+    (response) => response.url().includes('/api/v2/roll/offer') && response.request().method() === 'POST',
+  )
   await page.getByRole('button', { name: 'Roll the dice' }).click()
-  await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 30000 })
+  const offer = await offerResponse
+  expect(offer.ok(), `roll offer failed: ${offer.status()}`).toBe(true)
+  await expect(page.getByTestId('rating-pillars-grid')).toBeVisible()
   await expect(page.getByTestId('rating-actions')).toBeVisible()
   await page.locator('#rating-input').fill('4')
 }
@@ -96,6 +117,7 @@ const SCENARIOS: Scenario[] = [
     checkBlankRegions: true,
     prepare: async (page) => {
       await expect(page.getByRole('button', { name: 'Roll the dice' })).toBeVisible()
+      await waitForRollDiceMounted(page)
     },
   },
   {

@@ -125,6 +125,17 @@ describe('QueueList search states', () => {
     expect(screen.getByText('Removed Saga')).toBeVisible()
   })
 
+  it('labels an upcoming-releases search without inventing removed matches', () => {
+    renderList({
+      isSearching: true,
+      filteredThreads: [],
+      browseFilter: 'upcoming',
+    })
+
+    expect(screen.getByText('No active series have upcoming releases.')).toBeVisible()
+    expect(screen.getByText('No completed or removed series match this filter.')).toBeVisible()
+  })
+
   it('reports when neither the active nor the other collections match a search', () => {
     renderList({ isSearching: true, filteredThreads: [] })
 

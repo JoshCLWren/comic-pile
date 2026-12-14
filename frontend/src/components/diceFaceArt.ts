@@ -1,7 +1,11 @@
 import type { DiceFaceArt, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
+import {
+  diceSpecialFaceLabel,
+  normalizeDiceSpecialFace,
+} from './diceSpecialFaces'
 
-export type DiceFaceArtState = 'art' | 'missing-art' | 'unused'
+export type DiceFaceArtState = 'art' | 'missing-art' | 'unused' | 'action'
 
 export interface ResolvedDiceFaceArt extends DiceFaceArt {
   state: DiceFaceArtState
@@ -56,8 +60,18 @@ export function resolveDiceFaceArt(
         state: 'unused',
       }
     }
+    const action = normalizeDiceSpecialFace(entry.action)
+    if (action) {
+      return {
+        ...entry,
+        action,
+        identityLabel: entry.identityLabel ?? diceSpecialFaceLabel(action),
+        state: 'action',
+      }
+    }
     return {
       ...entry,
+      action: null,
       state: entry.coverUrl ? 'art' : 'missing-art',
     }
   })

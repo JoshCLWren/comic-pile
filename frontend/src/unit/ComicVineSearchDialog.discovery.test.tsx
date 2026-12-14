@@ -1,31 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-
-const { confirmIdentitySpy, searchSeriesSpy, getSeriesIssuesSpy } = vi.hoisted(() => ({
-  // SAFETY: mock payload supplies only the fields this test asserts
-  confirmIdentitySpy: vi.fn().mockResolvedValue({} as never),
-  searchSeriesSpy: vi.fn(),
-  getSeriesIssuesSpy: vi.fn(),
-}))
-
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    searchSeries: searchSeriesSpy,
-    getSeriesIssues: getSeriesIssuesSpy,
-    confirmIdentity: confirmIdentitySpy,
-  },
-}))
-
-vi.mock('../components/Modal', () => ({
-  default: ({ isOpen, title, children }: { isOpen: boolean; title: string; children: ReactNode }) =>
-    isOpen ? <div role="dialog"><h2>{title}</h2>{children}</div> : null,
-}))
-
-vi.mock('../hooks/useSiblingSeriesMapping', () => ({
-  useSiblingSeriesMappingPreview: vi.fn(),
-  useCommitSeriesMapping: vi.fn(),
-}))
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import api from '../services/api'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 
 import ComicVineSearchDialog from '../components/ComicVineSearchDialog'
 
@@ -61,9 +43,48 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 })
 
+const SEARCH = 'GET /api/v2/comicvine/search/series'
+const SERIES_ISSUES = 'GET /api/v2/comicvine/series/99/issues'
+const originalAdapter = api.defaults.adapter
+
+let ledger: NetworkLedger
+let searchReply: LedgerResponse
+let seriesIssuesReply: LedgerResponse
+
+/** Requests the dialog sent to `key`, with each query flattened to one value per key. */
+function sent(key: string): Record<string, string>[] {
+  return ledger
+    .requests()
+    .filter((request) => `${request.method} ${request.path}` === key)
+    .map((request) =>
+      Object.fromEntries(Object.entries(request.query).map(([name, values]) => [name, values.join(',')])),
+    )
+}
+
+function renderDialog() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<ComicVineSearchDialog {...defaultProps()} />, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  })
+}
+
 describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    searchReply = { status: 500, data: { detail: 'search not served' } }
+    seriesIssuesReply = { status: 500, data: { detail: 'issues not served' } }
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        [SEARCH]: () => searchReply,
+        [SERIES_ISSUES]: () => seriesIssuesReply,
+      },
+    })
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('ranks candidates, shows evidence, and still allows a lower-ranked choice', async () => {
@@ -90,7 +111,7 @@ describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => 
       match_score: 0.31,
       evidence: ['fuzzy title match 55%: Stormwatch: Team Achilles'],
     }
-    searchSeriesSpy.mockResolvedValue({
+    searchReply = { data: {
       query: 'Stormwatch Vol. 1',
       results: [top, lower],
       total_available: 2,
@@ -105,14 +126,14 @@ describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => 
         reason: null,
         next_steps: [],
       },
-    })
-    getSeriesIssuesSpy.mockResolvedValue({
+    } }
+    seriesIssuesReply = { data: {
       comicvine_volume_id: 99,
       series_name: 'Stormwatch: Team Achilles',
       issues: [{ ...mockIssue, comicvine_issue_id: 777, issue_number: '2' }],
-    })
+    } }
 
-    render(<ComicVineSearchDialog {...defaultProps()} />)
+    renderDialog()
 
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     expect(screen.getByTestId('comicvine-discovery-ranked')).toHaveTextContent(
@@ -126,12 +147,12 @@ describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => 
     )
     // The first page request carried the local issue context so the backend
     // could rank it by confirmed evidence.
-    expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch Vol. 1', 10, 0, 43)
+    expect(sent(SEARCH)[0]).toEqual({ q: 'Stormwatch Vol. 1', limit: '10', offset: '0', issue_id: '43' })
 
     fireEvent.click(screen.getByText('Stormwatch: Team Achilles'))
 
     await waitFor(() =>
-      expect(getSeriesIssuesSpy).toHaveBeenCalledWith(99, 'Stormwatch: Team Achilles'),
+      expect(sent(SERIES_ISSUES)).toEqual([{ series_name: 'Stormwatch: Team Achilles' }]),
     )
     expect(screen.getByTestId('comicvine-selected-series-evidence')).toHaveTextContent(
       'fuzzy title match 55%',
@@ -139,7 +160,7 @@ describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => 
   })
 
   it('explains an ambiguous result with concrete next steps instead of preselecting', async () => {
-    searchSeriesSpy.mockResolvedValue({
+    searchReply = { data: {
       query: 'Stormwatch Vol. 1',
       results: [
         {
@@ -165,9 +186,9 @@ describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => 
           'Search by a different name or paste a ComicVine volume URL to disambiguate',
         ],
       },
-    })
+    } }
 
-    render(<ComicVineSearchDialog {...defaultProps()} />)
+    renderDialog()
 
     await waitFor(() =>
       expect(screen.getByTestId('comicvine-discovery-explanation')).toHaveTextContent(
@@ -177,6 +198,9 @@ describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => 
     const explanation = screen.getByTestId('comicvine-discovery-explanation')
     expect(explanation).toHaveTextContent('paste a ComicVine volume URL')
     expect(explanation).toHaveTextContent('never confirmed automatically')
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    // Nothing is confirmed for the reader: the only requests are searches.
+    expect(
+      ledger.requests().filter((request) => `${request.method} ${request.path}` !== SEARCH),
+    ).toEqual([])
   })
 })

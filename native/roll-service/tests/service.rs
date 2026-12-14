@@ -113,9 +113,44 @@ async fn health_and_error_envelopes_work_without_database_checkout() {
         ),
         (
             "GET",
-            "/api/v2/roll/bootstrap",
+            "/api/v2/roll/die-state",
             StatusCode::UNAUTHORIZED,
             serde_json::json!({"detail": "Not authenticated"}),
+        ),
+        // #4299: the retired whole-library bootstrap is unregistered, so an
+        // unauthenticated probe is a plain 404 rather than an auth challenge.
+        (
+            "GET",
+            "/api/v2/roll/bootstrap",
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"detail": "Not Found"}),
+        ),
+        (
+            "POST",
+            "/api/v2/readingSessions",
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"detail": "Not Found"}),
+        ),
+        // #5886: the read-only session list is retired with no alias.
+        (
+            "GET",
+            "/api/v2/readingSessions",
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"detail": "Not Found"}),
+        ),
+        // #4341: the retired Roll override stays a plain 404.
+        (
+            "POST",
+            "/api/v2/roll/override",
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"detail": "Not Found"}),
+        ),
+        // #4340: Cancel is a browser-only clear; the server route is gone.
+        (
+            "POST",
+            "/api/v2/roll/dismiss-pending",
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"detail": "Not Found"}),
         ),
         (
             "POST",

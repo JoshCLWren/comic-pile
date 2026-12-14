@@ -71,12 +71,14 @@ done
 
 if [[ "${RUN_RUST_INGRESS}" -eq 1 ]]; then
   echo "==> Rust ingress checks"
-  node scripts/generate_api_artifacts.mjs
+  node scripts/generate_api_artifacts.mjs --check-contract
+  node scripts/generate_api_artifacts.mjs --contracts
   export COMICPILE_REQUIRE_GENERATED=1
   node scripts/check_static_vercel_routing.mjs
   node --test \
     scripts/check_static_vercel_routing.test.mjs \
     scripts/generate_openapi_types.test.mjs \
+    scripts/generate_api_artifacts.test.mjs \
     scripts/generate_ui_audit_ingress.test.mjs \
     scripts/vercel_builds.test.mjs
 fi
@@ -85,7 +87,7 @@ if [[ "${RUN_FRONTEND}" -eq 1 ]]; then
   echo "==> Frontend checks"
   pnpm install --frozen-lockfile
   pnpm run lint:anti-slop
-  node --test scripts/anti_slop_scope.test.mjs
+  node --test scripts/anti_slop_scope.test.mjs scripts/lint_anti_slop.test.mjs
   pnpm --filter frontend run lint
   pnpm --filter frontend run check:unused
   pnpm --filter frontend run generate:api-types

@@ -9,6 +9,7 @@ const BROWSE_FILTERS: readonly { value: QueueBrowseFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'unmapped', label: 'Unmapped' },
   { value: 'missing_cover', label: 'Missing covers' },
+  { value: 'upcoming', label: 'Upcoming' },
 ]
 
 interface QueueControlsProps {
@@ -167,7 +168,7 @@ function QueueControlsInner({
         <div
           className="flex items-center gap-1"
           role="group"
-          aria-label="Filter comics by maintenance state"
+          aria-label="Filter comics"
           data-testid="queue-browse-filter"
         >
           {BROWSE_FILTERS.map((filter) => (

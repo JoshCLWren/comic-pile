@@ -1,0 +1,59 @@
+# Canonical E2E behavior inventory: regression behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  - id: REG-001
+    area: regression
+    behavior: "Fixed chrome and the app shell never overlap page content across supported viewports"
+    priority: P1
+    status: covered
+    specs: ["issue-1645-fixed-chrome-overlap.spec.ts", "issue-2023-responsive-app-shell.spec.ts"]
+
+  - id: REG-002
+    area: regression
+    behavior: "Authenticated navigation is intentional at desktop and collapses cleanly on tablet"
+    priority: P1
+    status: covered
+    specs: ["issue-1887-desktop-navigation.spec.ts", "issue-2285-nav-collapse.spec.ts"]
+
+  - id: REG-003
+    area: regression
+    behavior: "Desktop sidebar footer controls stay contained inside their rendered boundary"
+    priority: P1
+    status: covered
+    specs: ["issue-1941-sidebar-footer-containment.spec.ts"]
+
+  - id: REG-004
+    area: regression
+    behavior: "Normal Roll, crossover detail, and planner never request deleted readiness surfaces"
+    priority: P1
+    status: covered
+    specs: ["issue-2104-zero-readiness.spec.ts"]
+
+  - id: REG-005
+    area: regression
+    behavior: "Legacy /threads/:id URLs and crossover reading flows land on working pages"
+    priority: P1
+    status: covered
+    specs: ["issue-3268-threads-route-redirect.spec.ts"]
+
+  - id: REG-006
+    area: regression
+    behavior: "Roll and Queue actions move focus to the result surface"
+    priority: P1
+    status: covered
+    specs: ["issue-3147-focus-management.spec.ts"]
+
+  - id: REG-007
+    area: regression
+    behavior: "A failed Roll bootstrap or History first page stays recoverable in place without a forced reload"
+    priority: P1
+    status: covered
+    specs: ["issue-3429-scoped-recovery.spec.ts"]
+
+  - id: RECOVERY-004
+    area: regression
+    behavior: "Accidental bulk read completion is reopened from History by an explicit undo and Roll eligibility is restored without changing authored order"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey-remaining.spec.ts"]

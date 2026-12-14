@@ -50,4 +50,44 @@ describe('Roll die caption (#6177)', () => {
     expect(screen.getByText('Face 1 is unused')).toHaveClass('roll-dice-caption-title-text')
     expect(document.querySelector('.roll-dice-caption-issue')).toBeNull()
   })
+
+  it('names a ranked action, its target and its reason in the lower third', () => {
+    const faceArt: DiceFaceArt[] = [
+      { face: 1, issueId: 11, threadId: 7, coverUrl: null, identityLabel: 'Saga #7' },
+      {
+        face: 2,
+        issueId: null,
+        threadId: null,
+        coverUrl: null,
+        action: {
+          kind: 'deep-cut',
+          target: { issueId: 11, identityLabel: 'Saga #7', reason: 'oldest last read' },
+        },
+      },
+    ]
+    render(
+      <RollDiceButton
+        sides={6}
+        value={2}
+        isRolling={false}
+        hasRolled
+        faceArt={faceArt}
+        onRoll={vi.fn()}
+      />,
+    )
+
+    const caption = screen.getByTestId('roll-dice-caption')
+    expect(caption).toHaveAttribute('data-face-kind', 'action')
+    expect(caption).toHaveAttribute('data-action-kind', 'deep-cut')
+    expect(caption).toHaveTextContent('Face 2 of 6')
+    expect(caption).toHaveTextContent('Deep Cut')
+    expect(caption).toHaveTextContent('Saga #7')
+    expect(screen.getByText('Deep Cut')).toHaveClass('roll-dice-caption-title-text')
+    expect(screen.getByText('Deep Cut').closest('.roll-dice-caption-title'))
+      .toHaveAttribute('data-face-kind', 'action')
+    expect(screen.getByTestId('main-die-3d')).toHaveAccessibleName(
+      'Roll the dice. Deep Cut: Saga #7, oldest last read',
+    )
+  })
+
 })

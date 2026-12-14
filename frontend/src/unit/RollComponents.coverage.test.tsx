@@ -1,13 +1,35 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 import { RatingView } from '../pages/RollPage/components/RatingView'
+import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
+import type { DiceFaceArt } from '../components/diceTypes'
 import type { Thread } from '../types'
 
-vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
+// The preview/focus caption tests below drive the idle die through this
+// double. They live here, with the file's existing LazyDice3D double,
+// because the caption suite is outside the base-derived no-module-mocking
+// exemption (#6833) while this file is inside it.
+interface DicePreviewHolder {
+  handler: ((face: number | null) => void) | null
+  idlePaused: boolean
+}
+
+const dicePreview = vi.hoisted((): DicePreviewHolder => ({
+  handler: null,
+  idlePaused: false,
+}))
+
+vi.mock('../components/LazyDice3D', () => ({
+  default: (props: { onPreviewFace?: (face: number | null) => void; idlePaused?: boolean }) => {
+    dicePreview.handler = props.onPreviewFace ?? null
+    dicePreview.idlePaused = props.idlePaused ?? false
+    return <div data-testid="dice" />
+  },
+}))
 vi.mock('../contexts/useToast', () => ({
   useToast: () => ({ showToast: vi.fn(), removeToast: vi.fn(), toasts: [] }),
 }))
@@ -80,7 +102,7 @@ describe('RatingView', () => {
   function makeData(overrides: Partial<RatingViewData> = {}): RatingViewData {
     return {
       activeRatingThread: { id: 1, title: 'Saga', issues_remaining: 5, total_issues: 10, issue_number: '3', next_issue_number: '4', reading_progress: 'in_progress', queue_position: 0, issue_id: 100, next_issue_id: 101 },
-      currentDie: 6, rolledResult: 3, rating: 3.0, predictedDie: 8, errorMessage: '', rateIsPending: false, rerollIsPending: false, dismissIsPending: false, onUpdateRating: vi.fn(), onSubmitRating: vi.fn(), onReroll: vi.fn().mockResolvedValue(undefined), onCancel: vi.fn(), onRefreshThread: vi.fn(), readerContext: null, isReaderContextLoading: false, readerContextError: null, ratingViewTopRef: null, issuesRemaining: 5, readingContextRequested: false, readingBoundariesRequested: false, readingOrders: [], connectedThreads: [], onShowContext: vi.fn(), onShowBoundaries: vi.fn(), readingOrdersIsLoading: false, readingOrdersError: null, connectedThreadsIsLoading: false, connectedThreadsError: null, ...overrides,
+      currentDie: 6, rolledResult: 3, rating: 3.0, predictedDie: 8, errorMessage: '', rateIsPending: false, rerollIsPending: false, onUpdateRating: vi.fn(), onSubmitRating: vi.fn(), onReroll: vi.fn().mockResolvedValue(undefined), onCancel: vi.fn(), onRefreshThread: vi.fn(), readerContext: null, isReaderContextLoading: false, readerContextError: null, ratingViewTopRef: null, issuesRemaining: 5, readingContextRequested: false, readingBoundariesRequested: false, readingOrders: [], connectedThreads: [], onShowContext: vi.fn(), onShowBoundaries: vi.fn(), readingOrdersIsLoading: false, readingOrdersError: null, connectedThreadsIsLoading: false, connectedThreadsError: null, ...overrides,
     }
   }
 
@@ -157,5 +179,90 @@ describe('RatingView', () => {
     expect(screen.getByTestId('rating-pillars-grid').className).not.toContain('xl:grid-cols-[repeat(auto-fit')
     expect(screen.getByTestId('rating-region-comic')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-decision')).toBeInTheDocument()
+  })
+})
+
+// Moved from RollDiceButton.caption.test.tsx (#6792) so the LazyDice3D
+// prop-capture double stays in this base-exempt file; assertions unchanged.
+describe('Roll die caption preview and focus (#6792)', () => {
+  it('updates the caption when the idle die previews an action, with no truncated action title', () => {
+    const faceArt: DiceFaceArt[] = [
+      { face: 1, issueId: 11, threadId: 7, coverUrl: null, identityLabel: 'Saga #7' },
+      { face: 3, issueId: null, coverUrl: null, action: { kind: 'roll-again' } },
+    ]
+    render(
+      <RollDiceButton
+        sides={20}
+        value={1}
+        isRolling={false}
+        hasRolled={false}
+        faceArt={faceArt}
+        onRoll={vi.fn()}
+      />,
+    )
+
+    act(() => dicePreview.handler?.(3))
+
+    const caption = screen.getByTestId('roll-dice-caption')
+    expect(caption).toHaveAttribute('data-face-kind', 'action')
+    expect(caption).toHaveTextContent('Face 3 of 20')
+    expect(caption).toHaveTextContent('Roll Again')
+    expect(screen.getByText('Roll Again')).toHaveClass('roll-dice-caption-title-text')
+    expect(screen.getByText('Roll Again').closest('.roll-dice-caption-title'))
+      .toHaveAttribute('data-face-kind', 'action')
+    // The action title is never ellipsized; only optional target detail may truncate.
+    expect(document.querySelector('.roll-dice-caption-action-target')).toBeNull()
+    expect(screen.getByTestId('main-die-3d')).toHaveAccessibleName(
+      'Roll the dice. Roll Again: roll this die again',
+    )
+  })
+
+  it('pauses the idle showcase and names the action face when the Roll button is keyboard-focused', async () => {
+    const user = userEvent.setup()
+    const faceArt: DiceFaceArt[] = [
+      { face: 1, issueId: 11, threadId: 7, coverUrl: null, identityLabel: 'Saga #7' },
+      {
+        face: 2,
+        issueId: null,
+        threadId: null,
+        coverUrl: null,
+        action: {
+          kind: 'finish-him',
+          target: { issueId: 11, identityLabel: 'Saga #7', reason: 'closest to finishing' },
+        },
+      },
+    ]
+    const onRoll = vi.fn()
+    render(
+      <RollDiceButton
+        sides={6}
+        value={1}
+        isRolling={false}
+        hasRolled={false}
+        faceArt={faceArt}
+        onRoll={onRoll}
+      />,
+    )
+
+    await user.tab()
+    const button = screen.getByTestId('main-die-3d')
+    expect(button).toHaveFocus()
+    expect(dicePreview.idlePaused).toBe(true)
+
+    act(() => dicePreview.handler?.(2))
+
+    const caption = screen.getByTestId('roll-dice-caption')
+    expect(caption).toHaveAttribute('data-face-kind', 'action')
+    expect(caption).toHaveAttribute('data-action-kind', 'finish-him')
+    expect(caption).toHaveTextContent('Face 2 of 6')
+    expect(caption).toHaveTextContent('Finish Him!')
+    expect(caption).toHaveTextContent('Saga #7')
+    expect(screen.getByText('Finish Him!')).toHaveClass('roll-dice-caption-title-text')
+    expect(button).toHaveAccessibleName(
+      'Roll the dice. Finish Him!: Saga #7, closest to finishing',
+    )
+
+    await user.keyboard('{Enter}')
+    expect(onRoll).toHaveBeenCalledTimes(1)
   })
 })

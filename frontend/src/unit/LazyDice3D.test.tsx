@@ -1,30 +1,21 @@
 import { render, screen } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
-import LazyDice3D from '../components/LazyDice3D'
+import { afterEach, expect, it, vi } from 'vitest'
 
-const pending = new Promise<never>(() => {})
-
-// Resolve by default so the existing lazy-load assertion still covers the real
-// child; tests that need the Suspense fallback flip this flag.
-let diceSuspends = false
-
-vi.mock('../components/Dice3D', () => ({
-  default: () => {
-    if (diceSuspends) throw pending
-    return <div data-testid="dice-3d" />
-  },
-}))
-
-it('renders lazy dice component', async () => {
-  diceSuspends = false
-  render(<LazyDice3D sides={6} value={1} />)
-  expect(await screen.findByTestId('dice-3d')).toBeInTheDocument()
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
+async function importLazyDice3D() {
+  vi.resetModules()
+  return (await import('../components/LazyDice3D')).default
+}
+
 it('keeps the suspense fallback transparent outside the die silhouette', async () => {
-  diceSuspends = true
+  // Fresh module cache ensures the lazy chunk has not resolved, so the
+  // Suspense fallback renders synchronously on first mount.
+  const LazyDice3D = await importLazyDice3D()
   render(<LazyDice3D sides={6} value={1} />)
-  const fallback = await screen.findByTestId('lazy-dice-fallback')
+  const fallback = screen.getByTestId('lazy-dice-fallback')
   const ring = screen.getByTestId('lazy-dice-fallback-ring')
 
   // A filled disc used to paint a dark shape outside the die silhouette while
@@ -34,4 +25,14 @@ it('keeps the suspense fallback transparent outside the die silhouette', async (
   expect(ring.className).not.toMatch(/(^|\s)bg-/)
   // The placeholder only pulses for real loading and stops under reduced motion.
   expect(ring.className).toContain('motion-reduce:animate-none')
+})
+
+it('renders lazy dice component', async () => {
+  // jsdom has no WebGL, so the real Dice3D renders its exact-identity fallback
+  // once the lazy chunk resolves.
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const LazyDice3D = await import('../components/LazyDice3D')
+  render(<LazyDice3D.default sides={6} value={1} />)
+  expect(await screen.findByTestId('dice-3d-fallback')).toBeInTheDocument()
+  expect(screen.queryByTestId('lazy-dice-fallback')).not.toBeInTheDocument()
 })

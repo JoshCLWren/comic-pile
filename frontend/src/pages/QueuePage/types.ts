@@ -15,6 +15,8 @@ export type IssueMutation =
       strategy?: 'safe_default' | 'numeric_resort'
       expectedIssueIds?: number[]
       acceptedAliasNumbers?: string[]
+      /** Exact `YYYY-MM-DD` day for a single-issue create (#6658). */
+      onSaleDate?: string
     }
 
 export type QueuedIssueMutation =
@@ -26,6 +28,8 @@ export type QueuedIssueMutation =
       strategy?: 'safe_default' | 'numeric_resort'
       expectedIssueIds?: number[]
       acceptedAliasNumbers?: string[]
+      /** Exact `YYYY-MM-DD` day for a single-issue create (#6658). */
+      onSaleDate?: string
     }
 
 export type QueueFormState = {
@@ -34,6 +38,8 @@ export type QueueFormState = {
   notes: string
   issues: string
   lastIssueRead: number
+  /** Exact `YYYY-MM-DD` on-sale day for a single manually added issue (#6658). */
+  onSaleDate: string
   manualCreatorCredits: ManualCreatorCredit[]
 }
 
@@ -58,5 +64,6 @@ export const DEFAULT_CREATE_STATE: QueueFormState = {
   notes: '',
   issues: '',
   lastIssueRead: 0,
+  onSaleDate: '',
   manualCreatorCredits: [],
 }

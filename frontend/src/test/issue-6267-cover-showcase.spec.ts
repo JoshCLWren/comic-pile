@@ -1,5 +1,9 @@
 /**
  * Issue #6514: shared ambient creator showcase strip on More and Reader Stats.
+ * Issue #6515: the same showcase as the creator cover wall on idle desktop
+ * Roll (implementation merged via #6701; the wall describe block below is
+ * the Chromium acceptance evidence for its placement, scene-swap and
+ * responsive/no-request criteria).
  *
  * Verifies the compact strip renders at mobile and desktop widths with no
  * horizontal overflow, only slideshow controls are focusable, and the page
@@ -127,7 +131,7 @@ test.describe('Creator showcase strip (#6514)', () => {
     await expect(page.getByRole('heading', { name: 'More' })).toBeVisible()
     const moreStrip = page.getByTestId('creator-showcase-strip')
     await expect(moreStrip).toBeVisible()
-    await expect(moreStrip.getByText('Grant Morrison')).toBeVisible()
+    await expect(moreStrip.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await assertOnlyControlsFocusable(page)
     await expect.poll(() => showcaseRequests.length).toBe(1)
@@ -137,7 +141,7 @@ test.describe('Creator showcase strip (#6514)', () => {
     await expect(page.getByRole('heading', { name: 'Reading Stats' })).toBeVisible()
     const statsStrip = page.getByTestId('creator-showcase-strip')
     await expect(statsStrip).toBeVisible()
-    await expect(statsStrip.getByText('Grant Morrison')).toBeVisible()
+    await expect(statsStrip.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await assertOnlyControlsFocusable(page)
     await expect.poll(() => showcaseRequests.length).toBe(2)
@@ -182,6 +186,7 @@ function makeRollShowcaseResponse(issueCount = 8) {
     ratingsCount: number,
     issueBase: number,
     seriesTitle: string,
+    scoreFor: (index: number) => number,
   ) => ({
     canonical_creator_key: creatorKey,
     display_name: displayName,
@@ -193,14 +198,16 @@ function makeRollShowcaseResponse(issueCount = 8) {
       issue_number: String(index + 1),
       thread_id: Math.floor(issueBase / 100),
       thread_title: seriesTitle,
-      effective_rating: 9 - index * 0.2,
+      effective_rating: scoreFor(index),
       cover_url: rollCoverUrl(issueBase + index),
     })),
   })
   return {
     scenes: [
-      scene('creator:1', 'Grant Morrison', 8.4, 12, 101, 'Batman'),
-      scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man'),
+      // Disjoint art, issue scores and aggregate ratings so a scene swap is
+      // observable in every one of them (#6515 acceptance).
+      scene('creator:1', 'Grant Morrison', 8.4, 12, 101, 'Batman', (index) => 9 - index * 0.2),
+      scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man', (index) => 7.5 - index * 0.1),
     ],
     fallback: { issues: [] },
   }
@@ -260,6 +267,8 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
     await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
+    const issueList = wall.getByTestId('creator-showcase-issue-list')
+    await expect(issueList).toContainText('Batman #1, rated 9.0')
     const tiles = wall.locator('[data-showcase-issue-id]')
     await expect(tiles).toHaveCount(8)
 
@@ -294,13 +303,17 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     expect(new Set(right.map((box) => Math.round(box.x))).size).toBe(2)
     expect(new Set(right.map((box) => Math.round(box.y))).size).toBe(2)
 
-    // The center stays clear: die, caption and candidate control.
+    // The center stays clear: die, caption, candidate control and the
+    // header's die-ladder navigation (#6515: clear die/caption/candidates/
+    // navigation/controls).
     const caption = await page.locator('.roll-dice-caption').boundingBox()
     const candidates = await page.getByTestId('roll-candidates-trigger').boundingBox()
+    const navigation = await page.locator('#die-selector').boundingBox()
     const reserved = [
       dieBox,
       { id: -2, x: caption?.x ?? 0, y: caption?.y ?? 0, width: caption?.width ?? 0, height: caption?.height ?? 0 },
       { id: -3, x: candidates?.x ?? 0, y: candidates?.y ?? 0, width: candidates?.width ?? 0, height: candidates?.height ?? 0 },
+      { id: -4, x: navigation?.x ?? 0, y: navigation?.y ?? 0, width: navigation?.width ?? 0, height: navigation?.height ?? 0 },
     ]
     for (const box of boxes) {
       for (const other of reserved) expect(intersects(box, other)).toBe(false)
@@ -332,8 +345,25 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     }
     await controls[2]!.click()
     await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
+    await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toHaveCount(0)
+    // The complete scene swaps together: creator link, personal average,
+    // rated count and only the new creator's exact issue labels and scores.
+    const sceneMeta = wall.getByTestId('creator-showcase-meta')
+    await expect(sceneMeta).toContainText('Avg 7.1/5')
+    await expect(sceneMeta).toContainText('20 rated')
+    await expect(issueList).toContainText('Animal Man #1, rated 7.5')
+    await expect(issueList).not.toContainText('Batman')
     const after = await Promise.all(controls.map((control) => control.boundingBox()))
     expect(after).toEqual(before)
+    expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
+
+    // Previous returns the first complete scene with the die still fixed.
+    await controls[0]!.click()
+    await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
+    await expect(sceneMeta).toContainText('Avg 8.4/5')
+    await expect(sceneMeta).toContainText('12 rated')
+    await expect(issueList).toContainText('Batman #1, rated 9.0')
+    await expect(issueList).not.toContainText('Animal Man')
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
 
     // One bounded showcase read and one request per distinct cover, no polling.
@@ -382,7 +412,8 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
       showcase: makeRollShowcaseResponse(),
     })
     await expect(page.getByTestId('roll-stage')).toBeVisible()
-    await expect(page.getByTestId('creator-showcase-wall')).toHaveCount(0)
+    // No showcase surface at all: no wall, strip or mosaic (#6515).
+    await expect(page.locator('[aria-label="Creator showcase"]')).toHaveCount(0)
     await page.waitForTimeout(1000)
     expect(showcaseRequests).toEqual([])
     expect(coverRequests).toEqual([])
@@ -395,7 +426,8 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
       showcase: makeRollShowcaseResponse(),
     })
     await expect(page.getByTestId('roll-stage')).toBeVisible()
-    await expect(page.getByTestId('creator-showcase-wall')).toHaveCount(0)
+    // No showcase surface at all: no wall, strip or mosaic (#6515).
+    await expect(page.locator('[aria-label="Creator showcase"]')).toHaveCount(0)
     await page.waitForTimeout(1000)
     expect(showcaseRequests).toEqual([])
     expect(coverRequests).toEqual([])
@@ -415,5 +447,29 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     expect(new Set(ids).size).toBe(5)
     expect(ids).toEqual([101, 102, 103, 104, 105])
     await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
+  })
+
+  test('a failed cover is omitted without repeating art or borrowing a creator', async ({
+    page,
+    allowExpectedBrowserFailures,
+  }) => {
+    // The broken cover's 404 is the behavior under test, not page noise.
+    allowExpectedBrowserFailures.allow({ category: 'console', message: 'covers/103.svg' })
+    await installCoverRoutes(page, 103)
+    await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
+      showcase: makeRollShowcaseResponse(),
+    })
+    const wall = page.getByTestId('creator-showcase-wall')
+    await expect(wall).toBeVisible()
+    const tiles = wall.locator('[data-showcase-issue-id]')
+    // The broken tile disappears; the remaining seven stay distinct and in
+    // rank order, with no repeated art and no other creator's covers.
+    await expect(tiles).toHaveCount(7)
+    const ids = await tiles.evaluateAll((elements) =>
+      elements.map((element) => Number(element.getAttribute('data-showcase-issue-id'))),
+    )
+    expect(ids).toEqual([101, 102, 104, 105, 106, 107, 108])
+    await expect(wall.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
+    await expect(wall.getByTestId('creator-showcase-issue-list')).not.toContainText('Animal Man')
   })
 })
