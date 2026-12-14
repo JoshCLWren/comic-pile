@@ -26,9 +26,9 @@ const RETIRED_CALLS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: 'retired current-session read', pattern: /sessions\/current/ },
   { label: 'retired restore-session-start action', pattern: /restore-session-start/ },
   { label: 'retired v1/unversioned undo reads', pattern: /\/v1\/undo|\/api\/undo/ },
-  { label: 'retired v2 read-only session reads (#5886)', pattern: /['"`]\/v2\/readingSessions|\b(?:listReadingSessions|getReadingSession|getSessionDetails|listSessionSnapshots)\(/ },
-  { label: 'retired v2 undo snapshot listing (#5886)', pattern: /\/snapshots`|\b(?:listUndoSnapshots|listSnapshots)\b/ },
-  { label: 'retired session page route (#5886)', pattern: /\/sessions\/:id|`\/sessions\/\$\{/ },
+  { label: 'retired v2 read-only session reads (#5886)', pattern: /\/v2\/readingSessions\b|\b(?:listReadingSessions|getReadingSession|getSessionDetails|listSessionSnapshots)\(/ },
+  { label: 'retired v2 undo snapshot listing (#5886)', pattern: /\/v2\/undo\/[^'"`\s]+\/snapshots(?:['"`?]|$)|`[^`\n]*\/snapshots`|\b(?:listUndoSnapshots|listSnapshots)\b/ },
+  { label: 'retired session page route (#5886)', pattern: /\/sessions\// },
 ]
 
 const RETIRED_SESSION_WIRE_TYPES = /\b(?:SessionCurrent|SessionSummary|SessionListResponse)\b/

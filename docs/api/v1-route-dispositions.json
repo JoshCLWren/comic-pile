@@ -368,7 +368,7 @@
       "method": "GET",
       "path": "/api/v1/sessions/{session_id}",
       "status": "not-live",
-      "disposition": "GET /api/v2/readingSessions | GET /api/v2/readingSessions/{session_id}",
+      "disposition": "retire-without-replacement",
       "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route. #5886 later retired the v2 read-only replacements too; history is GET /api/v2/activity."
     },
     {

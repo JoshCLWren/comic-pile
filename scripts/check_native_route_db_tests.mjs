@@ -67,7 +67,6 @@ export const ALLOWLIST = new Map([
     'reading_plan_sync',
     'releases',
     'roll_reset',
-    'session_detail',
     'undo_apply',
   ].map(module => [
     module,
