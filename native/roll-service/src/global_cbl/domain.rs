@@ -81,6 +81,10 @@ pub(crate) struct DefinitionSummaryRecord {
     pub authority_user_id: i32,
     pub authority_custom_cbl_list_id: Option<i32>,
     pub source_cbl_source_list_id: Option<i32>,
+    /// Shared-catalog path of the linked source list, when source-backed.
+    pub source_path: Option<String>,
+    /// Repository the linked source came from, when source-backed.
+    pub source_repository: Option<String>,
     pub source_revision_sha: Option<String>,
     pub source_content_hash: Option<String>,
     /// Optimistic-concurrency token: the definition's `updated_at` text.
@@ -140,15 +144,23 @@ SELECT d.id, d.definition_key, d.name, d.description, d.mode,
        d.source_cbl_source_list_id, d.source_revision_sha, d.source_content_hash,
        d.updated_at::text, d.created_at::text,
        (SELECT count(*)::int FROM global_cbl_definition_entries e WHERE e.definition_id = d.id),
-       (SELECT count(*)::int FROM global_cbl_definition_adoptions a WHERE a.definition_id = d.id),
+       (SELECT count(DISTINCT a.user_id)::int FROM global_cbl_definition_adoptions a WHERE a.definition_id = d.id),
        my.id, my.custom_cbl_list_id,
        (SELECT count(*)::int FROM custom_cbl_entries ce WHERE ce.list_id = my.custom_cbl_list_id),
        (SELECT count(*)::int FROM global_cbl_definition_unresolved_references ur
          WHERE ur.custom_cbl_list_id = my.custom_cbl_list_id
-           AND ur.evidence_json->>'scope' = 'adopter_participation')
+           AND ur.evidence_json->>'scope' = 'adopter_participation'),
+       sl.source_path, s.repository
 FROM global_cbl_definitions d
-LEFT JOIN global_cbl_definition_adoptions my
-       ON my.definition_id = d.id AND my.user_id = $1
+LEFT JOIN LATERAL (
+    SELECT a.id, a.custom_cbl_list_id
+    FROM global_cbl_definition_adoptions a
+    WHERE a.definition_id = d.id AND a.user_id = $1
+    ORDER BY a.id
+    LIMIT 1
+) my ON TRUE
+LEFT JOIN cbl_source_lists sl ON sl.id = d.source_cbl_source_list_id
+LEFT JOIN cbl_sources s ON s.id = sl.source_id
 "#;
 
 fn summary_from_row(row: &Row) -> DefinitionSummaryRecord {
@@ -173,6 +185,8 @@ fn summary_from_row(row: &Row) -> DefinitionSummaryRecord {
         my_custom_cbl_list_id: row.get(15),
         my_resolved_entry_count: row.get::<_, Option<i32>>(16).unwrap_or(0),
         my_unresolved_reference_count: row.get::<_, Option<i32>>(17).unwrap_or(0),
+        source_path: row.get(18),
+        source_repository: row.get(19),
     }
 }
 
@@ -227,10 +241,12 @@ pub(crate) fn not_found() -> ApiError {
 }
 
 /// List one bounded page of shared definitions with the caller's adoption
-/// state folded in. Ordering is stable (name, then id) for token paging.
+/// state folded in. A non-empty `search` matches the definition name literally
+/// and case-insensitively. Ordering is stable (name, then id) for token paging.
 pub(crate) async fn load_summaries(
     state: &Arc<AppState>,
     user_id: i32,
+    search: Option<&str>,
     offset: i64,
     limit: i32,
 ) -> Result<Vec<DefinitionSummaryRecord>, ApiError> {
@@ -238,8 +254,12 @@ pub(crate) async fn load_summaries(
     let limit = i64::from(limit);
     let rows = conn
         .query(
-            &format!("{SUMMARY_SELECT} ORDER BY lower(d.name), d.id OFFSET $2 LIMIT $3"),
-            &[&user_id, &offset, &limit],
+            &format!(
+                "{SUMMARY_SELECT} \
+                 WHERE ($2::text IS NULL OR strpos(lower(d.name), lower($2::text)) > 0) \
+                 ORDER BY lower(d.name), d.id OFFSET $3 LIMIT $4"
+            ),
+            &[&user_id, &search, &offset, &limit],
         )
         .await
         .map_err(db::query_error)?;

@@ -1,6 +1,5 @@
 import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import OverflowMenu from '../../../components/OverflowMenu'
-import Tooltip from '../../../components/Tooltip'
 import { DICE_LADDER } from '../../../components/diceLadder'
 import type { RollPoolThread } from '../../../types/roll'
 import {
@@ -8,7 +7,7 @@ import {
   ROLL_WORKSPACE_MAX_WIDTH,
   ROLL_WORKSPACE_TRACKS,
 } from '../workspaceLayout'
-import type { DieStateResponse } from '../../../generated/nativeV2Client'
+import type { DieStateResponse } from '../../../services/rollResourcesApi'
 
 /**
  * Presentation shared by both renderings of the one Back to queue action
@@ -23,8 +22,6 @@ export const ROLL_BACK_ACTION_CLASSES =
 
 interface RollHeaderProps {
   currentDie: number
-  dieSize: number
-  snoozedThreads: Array<{ id: number; title: string }>
   pool: RollPoolThread[]
   isRatingView: boolean
   manualRead?: boolean
@@ -73,8 +70,6 @@ interface RollHeaderProps {
  */
 export function RollHeader({
   currentDie,
-  dieSize,
-  snoozedThreads,
   pool,
   isRatingView,
   manualRead = false,
@@ -97,7 +92,6 @@ export function RollHeader({
   // the fallback while the die-state query settles or fails.
   const effectiveLadder =
     dieState?.ladder && dieState.ladder.length > 0 ? dieState.ladder : DICE_LADDER
-  const maxLadderDie = effectiveLadder[effectiveLadder.length - 1]
 
   // The page title, its supporting copy, and the die-context notices share one
   // block so the die view keeps its existing header copy and the rating view can
@@ -116,31 +110,7 @@ export function RollHeader({
         >
           {manualRead ? 'A comic you chose from your library' : 'A random comic from your library'}
         </span>
-      ) : (
-        <>
-          {snoozedThreads.length > 0 && effectiveDie >= maxLadderDie && (
-            <div className="mt-1 flex items-center gap-2">
-              <span className="text-xs text-[var(--theme-text-muted)]">
-                pool at max size (d{dieSize}) - snoozing won&apos;t increase it further
-              </span>
-            </div>
-          )}
-          {snoozedThreads.length > 0 && pool.length + snoozedThreads.length > dieSize && (
-            <div className="mt-1 flex items-center gap-2">
-              <Tooltip content="Snoozed offset">
-                <span className="modifier-badge cursor-help border-b border-dashed border-[var(--theme-border)] text-[10px] font-black text-[var(--theme-comic-accent)]">
-                  +{snoozedThreads.length}
-                </span>
-              </Tooltip>
-              <Tooltip content="Snoozed offset active">
-                <span className="cursor-help border-b border-dashed border-[var(--theme-border)] text-xs text-[var(--theme-text-muted)]">
-                  offset active
-                </span>
-              </Tooltip>
-            </div>
-          )}
-        </>
-      )}
+      ) : null}
     </div>
   )
 

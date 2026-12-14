@@ -95,89 +95,6 @@ pub struct IssueOrderRequest {
     pub issue_ids: Vec<i32>,
 }
 
-/// Documentation-only operation for the mounted issue-create resource.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads/{thread_id}/issues",
-    tag = "issues",
-    description = "Create issue labels atomically. Natural numeric placement never re-sorts previously persisted issues; a non-monotonic series appends without changing existing relative order. The complete reading graph is validated before commit.",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = CreateIssuesRequest,
-    responses(
-        (status = 201, description = "Created issues", body = IssueListResponse),
-        (status = 400, description = "Invalid issue range or no new issues"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
-        (status = 422, description = "Invalid reading snapshot"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_issues_documentation() {}
-
-/// Documentation-only operation for the mounted issue-order resource.
-#[utoipa::path(
-    put,
-    path = "/api/v2/threads/{thread_id}/issue-order",
-    tag = "issues",
-    description = "Replace the complete issue order atomically. The projected Reading List graph is validated before commit, so a manual reorder cannot introduce a strict-list/series-order cycle.",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = IssueOrderRequest,
-    responses(
-        (status = 204, description = "Issue order replaced"),
-        (status = 400, description = "issue_ids must contain every thread issue exactly once"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn issue_order_documentation() {}
-
-/// Documentation-only operation for the mounted issue-create preview resource.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads/{thread_id}/issues/preview",
-    tag = "issues",
-    description = "Preview an issue-create edit before commit. Returns the safe default outcome and, when relevant, a numeric-resort outcome with exact before/after order and graph validation.",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = PreviewIssuesRequest,
-    responses(
-        (status = 200, description = "Preview outcomes", body = IssueEditPreviewResponse),
-        (status = 400, description = "Invalid issue range or no new issues"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn preview_issue_create_documentation() {}
-
-/// Documentation-only operation for the delete/reorder structure preview.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads/{thread_id}/issues/structure-preview",
-    tag = "issues",
-    description = "Preview a delete or reorder edit before commit. Returns exact before/after issues, list memberships, read/rating/identity state, affected Queue/Roll frontier, duplicate risk and projected graph conflicts.",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = PreviewIssueStructureRequest,
-    responses(
-        (status = 200, description = "Preview outcome", body = IssueEditPreviewResponse),
-        (status = 400, description = "Invalid operation or issue set"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread or issue not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn preview_issue_structure_documentation() {}
-
 fn names(inputs: &option_inputs::OptionInputs) -> BTreeMap<i32, String> {
     inputs
         .lists
@@ -408,7 +325,25 @@ async fn insert_edit_undo_snapshot(
     Ok(snapshot.get(0))
 }
 
-/// `POST /api/v2/threads/{thread_id}/issues`
+/// Add new issues to an owned thread in one atomic edit.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads/{thread_id}/issues",
+    tag = "issues",
+    description = "Create issue labels atomically. Natural numeric placement never re-sorts previously persisted issues; a non-monotonic series appends without changing existing relative order. The complete reading graph is validated before commit.",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    request_body = CreateIssuesRequest,
+    responses(
+        (status = 201, description = "Created issues", body = IssueListResponse),
+        (status = 400, description = "Invalid issue range or no new issues"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
+        (status = 422, description = "Invalid reading snapshot"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn create_issues(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -725,7 +660,25 @@ pub async fn create_issues(
     ))
 }
 
-/// `PUT /api/v2/threads/{thread_id}/issue-order`
+/// Replace the full issue order of an owned thread.
+#[utoipa::path(
+    put,
+    path = "/api/v2/threads/{thread_id}/issue-order",
+    tag = "issues",
+    operation_id = "issue_order",
+    description = "Replace the complete issue order atomically. The projected Reading List graph is validated before commit, so a manual reorder cannot introduce a strict-list/series-order cycle.",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    request_body = IssueOrderRequest,
+    responses(
+        (status = 204, description = "Issue order replaced"),
+        (status = 400, description = "issue_ids must contain every thread issue exactly once"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn reorder_issues(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1234,7 +1187,23 @@ async fn preview_outcome(
     preview_projection(tx, user, thread_id, existing, &merged, strategy, None).await
 }
 
-/// `POST /api/v2/threads/{thread_id}/issues:preview`
+/// Preview an issue-create edit before it is committed.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads/{thread_id}/issues/preview",
+    tag = "issues",
+    description = "Preview an issue-create edit before commit. Returns the safe default outcome and, when relevant, a numeric-resort outcome with exact before/after order and graph validation.",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    request_body = PreviewIssuesRequest,
+    responses(
+        (status = 200, description = "Preview outcomes", body = IssueEditPreviewResponse),
+        (status = 400, description = "Invalid issue range or no new issues"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn preview_issue_create(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1403,7 +1372,23 @@ pub struct PreviewIssueStructureRequest {
     pub issue_ids: Option<Vec<i32>>,
 }
 
-/// `POST /api/v2/threads/{thread_id}/issues/structure-preview`
+/// Preview a delete or reorder edit before it is committed.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads/{thread_id}/issues/structure-preview",
+    tag = "issues",
+    description = "Preview a delete or reorder edit before commit. Returns exact before/after issues, list memberships, read/rating/identity state, affected Queue/Roll frontier, duplicate risk and projected graph conflicts.",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    request_body = PreviewIssueStructureRequest,
+    responses(
+        (status = 200, description = "Preview outcome", body = IssueEditPreviewResponse),
+        (status = 400, description = "Invalid operation or issue set"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread or issue not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn preview_issue_structure(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1515,6 +1500,15 @@ pub async fn preview_issue_structure(
     }))
 }
 
+/// Issue-edit routes, registered from the handlers that serve them.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(create_issues))
+        .routes(utoipa_axum::routes!(preview_issue_create))
+        .routes(utoipa_axum::routes!(preview_issue_structure))
+        .routes(utoipa_axum::routes!(reorder_issues))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1606,5 +1600,37 @@ mod tests {
         assert_eq!(after[1].effect, "new issue #101 inserted at position 2");
         assert_eq!(after[2].effect, "moved #140 from position 2 to 3");
         assert!(after[0].source_lists.contains(&"Julix".to_string()));
+    }
+
+    #[test]
+    fn issue_edit_operations_are_registered_from_their_handlers() {
+        let mut operations = Vec::new();
+        for routes in [
+            super::contract_routes(),
+            crate::issue_on_sale_date::contract_routes(),
+        ] {
+            let doc = serde_json::to_value(routes.into_openapi()).unwrap();
+            for (path, item) in doc["paths"].as_object().unwrap() {
+                for (method, operation) in item.as_object().unwrap() {
+                    assert_eq!(operation["tags"][0], "issues", "{method} {path}");
+                    assert!(operation["security"][0].get("HTTPBearer").is_some());
+                    operations.push(format!(
+                        "{method} {path} {}",
+                        operation["operationId"].as_str().unwrap()
+                    ));
+                }
+            }
+        }
+        operations.sort();
+        assert_eq!(
+            operations,
+            [
+                "patch /api/v2/issues/{issue_id}/onSaleDate patch_on_sale_date",
+                "post /api/v2/threads/{thread_id}/issues create_issues",
+                "post /api/v2/threads/{thread_id}/issues/preview preview_issue_create",
+                "post /api/v2/threads/{thread_id}/issues/structure-preview preview_issue_structure",
+                "put /api/v2/threads/{thread_id}/issue-order issue_order",
+            ]
+        );
     }
 }

@@ -154,7 +154,25 @@ const WRITE_SQL: &str = "UPDATE issues i SET on_sale_date = $3::text::date \
        AND i.merged_into_issue_id IS NULL \
      RETURNING i.id, to_char(i.on_sale_date, 'YYYY-MM-DD')";
 
-/// `PATCH /api/v2/issues/{issue_id}/onSaleDate` — set, correct or clear.
+/// Set, correct or clear the on-sale date of one owned Issue.
+///
+/// `PATCH /api/v2/issues/{issue_id}/onSaleDate`.
+#[utoipa::path(
+    patch,
+    path = "/api/v2/issues/{issue_id}/onSaleDate",
+    tag = "issues",
+    description = "Set, correct or clear (null) the reader-entered on-sale date of one owned canonical Issue. Date-only, independent of ComicVine; changes nothing else on the Issue.",
+    params(("issue_id" = i32, Path, description = "Owned canonical Issue identifier")),
+    request_body = IssueOnSaleDateRequest,
+    responses(
+        (status = 200, description = "Stored on-sale date", body = IssueOnSaleDateResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Issue not found, not owned, or a merged alias"),
+        (status = 422, description = "Missing field or not an exact YYYY-MM-DD date"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn patch_on_sale_date(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -180,25 +198,10 @@ pub async fn patch_on_sale_date(
     }))
 }
 
-/// Documentation-only operation for the mounted on-sale date resource.
-#[utoipa::path(
-    patch,
-    path = "/api/v2/issues/{issue_id}/onSaleDate",
-    tag = "issues",
-    description = "Set, correct or clear (null) the reader-entered on-sale date of one owned canonical Issue. Date-only, independent of ComicVine; changes nothing else on the Issue.",
-    params(("issue_id" = i32, Path, description = "Owned canonical Issue identifier")),
-    request_body = IssueOnSaleDateRequest,
-    responses(
-        (status = 200, description = "Stored on-sale date", body = IssueOnSaleDateResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Issue not found, not owned, or a merged alias"),
-        (status = 422, description = "Missing field or not an exact YYYY-MM-DD date"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn patch_on_sale_date_documentation() {}
+/// The on-sale date route, registered from the handler that serves it.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(patch_on_sale_date))
+}
 
 #[cfg(test)]
 mod tests {

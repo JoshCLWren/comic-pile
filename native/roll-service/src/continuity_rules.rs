@@ -1,11 +1,12 @@
-//! Same-path native CRUD for the browser's generalized continuity rules.
+//! Continuity-rule storage helpers left behind by the retired v1 rules API.
 //!
-//! The Python implementation remains in place until production execution is
-//! proven. This module deliberately mirrors its owner checks, graph lock,
-//! cycle validation, and response shape. Writing a rule no longer compiles or
-//! retires the canonical `dependencies` edges Roll enforces: readers own those
-//! through the canonical dependencies API (#3677, #6508), and a rule write
-//! only refreshes the derived blocked state.
+//! The `/api/v1/continuity-rules` routes were retired without replacement by
+//! #5958: they are not mounted, and they are no longer published in the
+//! OpenAPI contract (#6762). The graph lock and cycle check here only
+//! serialize and validate the remaining unmounted CRUD handlers; deleting this
+//! dead module belongs to the Reading Plan retirement (#3677). A rule write
+//! never compiles or retires the canonical `dependencies` edges Roll enforces:
+//! readers own those through the canonical dependencies API (#3677, #6508).
 
 use crate::{
     auth::AuthenticatedUser, db, issue_service::refresh_blocked_threads, ApiError, AppState,
@@ -20,11 +21,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio_postgres::{Row, Transaction};
-use utoipa::ToSchema;
 
 const CONTINUITY_LOCK_NAMESPACE: i32 = 1_129_274_964;
 
-#[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConvergenceTarget {
     #[serde(rename = "type")]
@@ -32,7 +32,7 @@ pub struct ConvergenceTarget {
     pub id: i32,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContinuityRuleRequest {
     pub source_type: String,
@@ -48,7 +48,7 @@ pub struct ContinuityRuleRequest {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ContinuityRuleResponse {
     pub id: i32,
     pub user_id: i32,
@@ -635,17 +635,6 @@ pub async fn delete(
     tx.commit().await.map_err(db::query_error)?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
-#[utoipa::path(get, path="/api/v1/continuity-rules/", tag="continuity", operation_id="continuity_rules_list", responses((status=200, body=Vec<ContinuityRuleResponse>)), security(("HTTPBearer"=[])))]
-pub fn list_documentation() {}
-#[utoipa::path(post, path="/api/v1/continuity-rules/", tag="continuity", operation_id="continuity_rules_create", request_body=ContinuityRuleRequest, responses((status=201, body=ContinuityRuleResponse)), security(("HTTPBearer"=[])))]
-pub fn create_documentation() {}
-#[utoipa::path(get, path="/api/v1/continuity-rules/{rule_id}", tag="continuity", operation_id="continuity_rules_get", params(("rule_id"=i32, Path)), responses((status=200, body=ContinuityRuleResponse)), security(("HTTPBearer"=[])))]
-pub fn get_documentation() {}
-#[utoipa::path(put, path="/api/v1/continuity-rules/{rule_id}", tag="continuity", operation_id="continuity_rules_update", params(("rule_id"=i32, Path)), request_body=ContinuityRuleRequest, responses((status=200, body=ContinuityRuleResponse)), security(("HTTPBearer"=[])))]
-pub fn update_documentation() {}
-#[utoipa::path(delete, path="/api/v1/continuity-rules/{rule_id}", tag="continuity", operation_id="continuity_rules_delete", params(("rule_id"=i32, Path)), responses((status=204)), security(("HTTPBearer"=[])))]
-pub fn delete_documentation() {}
 
 #[cfg(test)]
 mod tests;

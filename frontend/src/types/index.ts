@@ -22,20 +22,11 @@ export interface BulkQueueExclusionRequest {
   }
 }
 
-export interface BulkQueueExclusionResponse {
-  group: {
-    id: number
-    source_kind: 'reading_list' | 'reading_plan' | 'crossover'
-    source_id: number
-    source_name: string
-    created_at: string
-  } | null
-  excluded_thread_ids: number[]
-}
+/** Bulk exclusion result, as published by the handler-registered contract (#6756). */
+export type BulkQueueExclusionResponse = components['schemas']['BulkQueueExclusionResponse']
 
-export interface BulkQueueRestoreResponse {
-  restored_thread_ids: number[]
-}
+/** Bulk restore result, as published by the handler-registered contract (#6756). */
+export type BulkQueueRestoreResponse = components['schemas']['BulkQueueRestoreResponse']
 
 /**
  * Represents a comic thread/series
@@ -43,6 +34,9 @@ export interface BulkQueueRestoreResponse {
 // The backend column remains inert until #6087 retires it; hide the generated
 // field at the frontend boundary so no consumer can reintroduce it.
 export type Thread = Omit<components['schemas']['ThreadResponse'], 'format'>
+
+/** Thread returned by `POST /api/v2/threads/{thread_id}:reactivate` (#6756). */
+export type ReactivatedThread = components['schemas']['NativeThreadResponse']
 
 /**
  * Thread response with roll reconciliation (formerly from POST /v1/rate/ #2720,
@@ -282,7 +276,6 @@ export interface SnoozeSessionResponse {
 
 export type ReadingBandwidth = 'light' | 'balanced' | 'deep'
 export type ReadingIntent = 'balanced' | 'momentum' | 'familiar' | 'explore' | 'random'
-export type ReadingModeSource = 'quiz' | 'manual'
 
 export type BandwidthSource = 'manual' | 'inferred' | 'snooze' | 'quiz' | null
 export type IntentSource = 'manual' | 'inferred' | 'snooze' | 'quiz' | null
@@ -308,12 +301,8 @@ export interface SessionMode {
   session_mode_correction_guidance: SessionModeCorrectionGuidance | null
 }
 
-export interface ReadingModeState {
-  bandwidth: ReadingBandwidth | null
-  intent: ReadingIntent | null
-  source: ReadingModeSource | null
-  suggested: boolean
-}
+/** Wire state of the reading-mode operations, from the handler contract (#6764). */
+export type ReadingModeState = components['schemas']['ReadingModeResponse']
 
 export interface QuizAnswerOption {
   id: string

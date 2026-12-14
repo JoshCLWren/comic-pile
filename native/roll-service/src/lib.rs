@@ -65,6 +65,7 @@ pub mod queue;
 pub mod queue_exclusions;
 pub mod reader_context;
 pub mod reader_stats;
+pub mod reading_abandonment;
 pub mod reading_blocker_projection;
 pub mod reading_boundary;
 pub mod reading_constraints;
@@ -86,6 +87,8 @@ pub mod recommendation_explanation;
 pub mod release_subscriptions;
 pub mod releases;
 mod request_timeout;
+#[cfg(test)]
+mod roll_contract_tests;
 pub mod roll_exclusions;
 pub mod roll_faces;
 pub mod roll_offer;
@@ -354,7 +357,6 @@ impl ApiError {
     pub fn database_unavailable() -> Self {
         Self::DatabaseUnavailable
     }
-
     /// Explicit status + detail for statuses without a dedicated variant.
     pub fn with_status(status: StatusCode, detail: impl Into<String>) -> Self {
         Self::Detail {
