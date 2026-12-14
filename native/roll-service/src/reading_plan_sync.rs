@@ -1980,12 +1980,12 @@ mod tests {
                 "INSERT INTO users (id, username) VALUES ({LIST_SYNC_USER_ID}, 'list-sync-owner');
                  INSERT INTO threads
                    (id, user_id, title, issues_remaining, queue_position, status,
-                    total_issues, next_unread_issue_id, reading_progress)
+                    total_issues, next_unread_issue_id, reading_progress, last_rating)
                  VALUES ({LIST_SYNC_THREAD_ID}, {LIST_SYNC_USER_ID}, 'List sync',
-                         0, 1, 'active', 1, NULL, 'completed');
-                 INSERT INTO issues (id, thread_id, issue_number, status, read_at, rating, created_at, position)
+                         0, 1, 'active', 1, NULL, 'completed', 4.5);
+                 INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
                  VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, {LIST_SYNC_THREAD_ID}, '1', 'read',
-                         '2024-01-01T00:00:00Z', 4.5, NOW(), {first_position});
+                         '2024-01-01T00:00:00Z', NOW(), {first_position});
                  INSERT INTO continuity_plans
                    (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
                  VALUES ({LIST_SYNC_PLAN_ID}, {LIST_SYNC_USER_ID}, 'Legacy plan', 'informational',
@@ -2115,9 +2115,9 @@ mod tests {
         );
         let preserved_read: bool = connection
             .query_one(
-                "SELECT status = 'read' AND read_at = '2024-01-01T00:00:00Z' \
-                        AND rating = 4.5 \
-                 FROM issues WHERE id = $1",
+                "SELECT i.status = 'read' AND i.read_at = '2024-01-01T00:00:00Z' \
+                        AND t.last_rating = 4.5 \
+                 FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1",
                 &[&LIST_SYNC_FIRST_ISSUE_ID],
             )
             .await
