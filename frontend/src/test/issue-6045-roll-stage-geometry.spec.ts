@@ -19,6 +19,7 @@ import {
   silhouetteSamples,
   summarizeEnvelope,
 } from './rollStageGeometry'
+import { rollMoreActionsTrigger } from './rollMoreActions'
 
 interface Geometry {
   stage: { width: number; height: number }
@@ -131,14 +132,12 @@ for (const viewport of VIEWPORTS) {
         expect(geometry.viewport.scrollWidth).toBeLessThanOrEqual(geometry.viewport.width + 1)
       }
       await expect(page.getByTestId('roll-candidates-trigger')).toBeVisible()
-      await expect(page.getByRole('button', { name: /shuffle queue/i })).toBeVisible()
-      await expect(page.getByRole('button', { name: /pick manually/i })).toBeVisible()
+      await expect(rollMoreActionsTrigger(page)).toBeVisible()
 
-      // 44px minimum targets for the primary actions on every viewport (#6027).
-      for (const name of [/shuffle queue/i, /pick manually/i]) {
-        const target = await page.getByRole('button', { name }).boundingBox()
-        expect(target?.height ?? 0).toBeGreaterThanOrEqual(44)
-      }
+      // 44px minimum targets for the primary actions on every viewport (#6027);
+      // the secondary actions share the More Roll actions trigger (#6939).
+      const moreTarget = await rollMoreActionsTrigger(page).boundingBox()
+      expect(moreTarget?.height ?? 0).toBeGreaterThanOrEqual(44)
       const candidatesTarget = await page.getByTestId('roll-candidates-trigger').boundingBox()
       expect(candidatesTarget?.height ?? 0).toBeGreaterThanOrEqual(44)
 
@@ -282,16 +281,16 @@ test('in-place dynamic viewport resize keeps the cockpit inside the shell', asyn
   }
 })
 
-test('phone header keeps one control row with Reset Dice in the overflow menu', async ({ page }) => {
+test('phone header keeps one control row with the secondary actions in More Roll actions', async ({ page }) => {
   const selectedDie = { value: 6 }
   await openRollPage(page, { width: 320, height: 568 }, selectedDie)
 
-  // Phones keep one row: the tertiary die reset collapses into the shared
-  // accessible overflow menu (#6027) instead of wrapping onto its own line.
+  // Phones keep one row: Reset Dice, Pick manually and Shuffle queue share the
+  // accessible More Roll actions menu (#6027, #6939) instead of wrapping.
   await expect(page.getByTestId('roll-header-overflow')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeHidden()
-  // The manual pick action stays visible, never menu-only.
-  await expect(page.getByRole('button', { name: /pick manually/i })).toBeVisible()
+  for (const name of ['Reset Dice', 'Pick manually', 'Shuffle queue']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  }
   // The semantic page heading survives even though its label is visually quiet.
   await expect(page.getByRole('heading', { name: 'Roll', level: 1 })).toHaveCount(1)
 
@@ -302,10 +301,10 @@ test('phone header keeps one control row with Reset Dice in the overflow menu', 
   await expect(resetItem).toBeHidden()
   await expect(page.getByTestId('roll-header-overflow')).toBeFocused()
 
-  // Pointer/desktop layouts keep the direct button and hide the menu trigger.
+  // Desktop uses the same single menu; no standalone buttons return (#6939).
   await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeVisible()
-  await expect(page.getByTestId('roll-header-overflow')).toBeHidden()
+  await expect(page.getByTestId('roll-header-overflow')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toHaveCount(0)
 })
 
 test('candidate picker exposes exact face buttons through the shared helper', async ({ page }) => {

@@ -24,6 +24,7 @@ import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { createHttpClientStub } from './httpClientStub'
 import { cast } from '../utils/cast'
+import { chooseRollMoreAction, pickRollMoreAction } from './rollMoreActionsTestUtils'
 
 const navigateSpy = vi.fn()
 
@@ -285,7 +286,7 @@ it('loads every active override page only after the modal opens', async () => {
   renderRollPage()
   expect(threadsApi.list).not.toHaveBeenCalled()
 
-  await user.click(screen.getByRole('button', { name: /pick manually/i }))
+  await pickRollMoreAction(user, 'Pick manually')
 
   await waitFor(() => expect(threadsApi.list).toHaveBeenCalledTimes(2))
   expect(threadsApi.list).toHaveBeenNthCalledWith(1, { page_size: 200 }, undefined)
@@ -487,8 +488,9 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.queryByText('Every series is snoozed')).not.toBeInTheDocument()
 
-  // Reset Dice (not the size selector, #6937) is the path into this dialog.
-  fireEvent.click(screen.getByRole('button', { name: 'Reset Dice' }))
+  // Reset Dice (not the size selector, #6937) is the path into this dialog,
+  // from the More Roll actions menu (#6939).
+  chooseRollMoreAction('Reset Dice')
   const dieModal = screen.getByRole('dialog', { name: 'Select Die' })
   const resetButton = within(dieModal).getByTestId('reset-dice')
   expect(resetButton).not.toBeDisabled()
