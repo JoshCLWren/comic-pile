@@ -3,7 +3,6 @@ import { typedOperation } from './typedOperation'
 import type {
   DependencyCreatePayload,
   IssueDependenciesResponse,
-  ConnectedDependenciesResponse,
   BlockingInfoResponse,
   BatchBlockingInfoResponse,
 } from '../types'
@@ -44,7 +43,7 @@ export function createDependenciesApi(client: HttpClient) {
     getBatchBlockingInfo: (threadIds: number[]) =>
       client.post<BatchBlockingInfoResponse>('/v2/threads:explainEligibility', { thread_ids: threadIds }),
     getConnectedThreads: (threadId: number) =>
-      client.get<ConnectedDependenciesResponse>(`/v2/threads/${threadId}/connections`),
+      typedOperation(client, 'get', '/api/v2/threads/{thread_id}/connections', { path: { thread_id: threadId } }),
     createDependency: ({ sourceType = 'thread', sourceId, targetType = 'thread', targetId }: DependencyCreatePayload) =>
       typedOperation(client, 'post', '/api/v2/dependencies/', {
         body: { source_type: sourceType, source_id: sourceId, target_type: targetType, target_id: targetId },

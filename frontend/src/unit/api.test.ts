@@ -161,7 +161,7 @@ it('calls every remaining API resource endpoint', async () => {
   await rollApi.roll()
   await rollApi.reroll()
   await rollApi.setDie(6)
-  await undoApi.undo(1, 'snap')
+  await undoApi.undo('snap')
   await dependenciesApi.getIssueDependencies(2)
   await dependenciesApi.getConnectedThreads(1)
   await dependenciesApi.updateDependency(3, null)
@@ -186,7 +186,7 @@ it('calls every remaining API resource endpoint', async () => {
   })
   expect(post).toHaveBeenCalledWith('/v2/issue-read-markers', { issue_ids: [11] })
   expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics: {} })
-  expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', undefined)
+  expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(patch).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(post).toHaveBeenCalledWith('/v2/auth/forgot-password', { email: 'reader@example.com' })
   expect(post).toHaveBeenCalledWith('/v2/auth/reset-password', { token: 'single-use', new_password: 'hunter2-hunter2' })
@@ -194,9 +194,9 @@ it('calls every remaining API resource endpoint', async () => {
 
 
 it('keeps only the v2 issue-create undo restore after the session reads retired (#5886)', async () => {
-  await undoApi.undo(7, 3)
+  await undoApi.undo(3)
 
-  expect(post).toHaveBeenCalledWith('/v2/undo/7/snapshots/3/restore')
+  expect(post).toHaveBeenCalledWith('/v2/undo/snapshots/3/restore')
   expect(undoApi).not.toHaveProperty('listSnapshots')
   expect(get).not.toHaveBeenCalled()
 })

@@ -690,7 +690,7 @@ describe('Dice3D warm denomination transition (#6046)', () => {
 
     // Reduced motion must not interpolate the framing: the new distance is
     // applied exactly, with no intermediate eased pose.
-    rerender(<Dice3D sides={6} value={1} cameraDistance={2.75} reducedMotion />)
+    rerender(<Dice3D sides={20} value={1} cameraDistance={2.75} reducedMotion />)
     frames.tick(1016)
     expect(camera.position.z).toBeCloseTo(2.75, 6)
     unmount()

@@ -2,7 +2,6 @@
   "family": "dependencies",
   "owned_path_patterns": [
     "^/api/v2/dependencies(?:/.*)?$",
-    "^/api/v2/continuity-plans/[^/]+/dependencies/[^/]+$",
     "^/api/v1/issues/[0-9]+/dependencies$",
     "^/api/v2/threads/[0-9]+/dependencies$",
     "^/api/v2/threads/[0-9]+/issueDependencies$"
@@ -80,34 +79,6 @@
     },
     {
       "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/continuity\\-plans/[^/]+/dependencies/[^/]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4838,
-      "consumers": [
-        "frontend/src/services/api-continuity-plans.ts",
-        "frontend/src/services/api-reading-orders.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
-      "method": "DELETE",
-      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/continuity\\-plans/[^/]+/dependencies/[^/]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4838,
-      "consumers": [
-        "frontend/src/services/api-continuity-plans.ts",
-        "frontend/src/services/api-reading-orders.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
       "method": "GET",
       "path": "/api/v2/threads/{thread_id}/dependencies",
       "dest": "/api/native_api.rs",
@@ -132,5 +103,43 @@
         "frontend/src/services/api-dependencies.ts"
       ]
     }
-  ]
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/dependencies/",
+      "owning_issue": 4684,
+      "reason": "trailing-slash"
+    }
+  ],
+  "v1_dispositions": {
+    "families": [
+      {
+        "prefix": "/api/v1/threads/{thread_id}/dependency-order-check",
+        "owner_issue": 5709,
+        "replacement": "GET /api/v2/dependencies/blocked",
+        "rollout_status": "slice-open"
+      }
+    ],
+    "retired_cross_references": [
+      {
+        "issue": 5979,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/dependencies",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/dependencies",
+        "notes": "#5979: retired the v1 thread dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      },
+      {
+        "issue": 5979,
+        "method": "GET",
+        "path": "/api/v1/threads/{thread_id}/issue-dependencies",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}/issueDependencies",
+        "notes": "#5979: retired the v1 thread issue-dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+        "retired_by_issue": 5979
+      }
+    ]
+  }
 }

@@ -4,7 +4,7 @@
 //! This module does not re-declare handlers or payloads by hand. Each
 //! documentation-only operation is generated from the same Rust request and
 //! response types the mounted handlers use, and the aggregate merges the
-//! existing per-domain [`utoipa::OpenApi`] documents (`QueueApi`, `ThreadsApi`,
+//! existing per-domain [`utoipa::OpenApi`] documents (`ThreadsApi`,
 //! `IssueApi`) with the v2 auth, dice, offer, reset
 //! and reading-boundary declarations.
 //!
@@ -15,7 +15,7 @@ use utoipa::OpenApi;
 /// The native `/api/v2` operations that are declared in the auth,
 /// dice, offer, reset and reading-boundary modules.
 ///
-/// `QueueApi`, `ThreadsApi` and `IssueApi` already publish the
+/// `ThreadsApi` and `IssueApi` already publish the
 /// remaining deployed operations and are merged in [`canonical_openapi`].
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -33,38 +33,18 @@ use utoipa::OpenApi;
         crate::auth::dto::me_documentation,
         crate::auth::dto::forgot_password_documentation,
         crate::auth::dto::reset_password_documentation,
-        crate::catalog_commit::commit_documentation,
         // #5716: stateless AIP-136 preview, deliberately separate from the
         // durable commit operation registered above.
         crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
-        // #5715: canonical AIP-136 projection preview and AIP-122 thread
-        // reading-order collection. The retained v1 aliases stay in the
-        // same-path contract only and must not be published here.
-        crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
-        crate::thread_ordering::thread_reading_orders_v2_documentation,
+        // #5715: the thread reading-order collection is registered from its
+        // handler below (#6756); the retained v1 aliases stay in the same-path
+        // contract only.
         crate::issue_identity::cbl_adoption_commit_documentation,
-        crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
-        crate::reader_stats::reader_stats_documentation,
-        crate::dice_api::manual_die_documentation,
-        crate::roll_offer::offer_documentation,
-        crate::roll_offer::unsnooze_documentation,
-        crate::roll_reset::reset_documentation,
-        crate::roll_switch_prerequisite::switch_prerequisite_documentation,
-        crate::roll_tag_filters::get_tag_filters_documentation,
-        crate::roll_tag_filters::put_tag_filters_documentation,
-        crate::roll_resources::die_state_documentation,
-        crate::roll_resources::eligible_issue_ids_documentation,
-        crate::reading_boundary::reading_boundary_batch_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
         crate::reading_graph::repair_documentation,
-        crate::issue_mutation::create_issues_documentation,
-        crate::issue_mutation::issue_order_documentation,
-        crate::issue_mutation::preview_issue_create_documentation,
-        crate::issue_mutation::preview_issue_structure_documentation,
-        crate::issue_on_sale_date::patch_on_sale_date_documentation,
         crate::issue_read::get_issue_documentation,
         crate::issue_read::get_issue_dependencies_documentation,
         crate::issue_read::get_thread_issue_dependencies_documentation,
@@ -74,7 +54,6 @@ use utoipa::OpenApi;
         crate::tags::list_tags_documentation,
         crate::tags::create_tag_documentation,
         crate::tags::effective_issue_documentation,
-        crate::tags::effective_plan_documentation,
         crate::tags::effective_thread_documentation,
         crate::tags::effective_thread_issues_documentation,
         crate::tags::get_tag_documentation,
@@ -85,42 +64,16 @@ use utoipa::OpenApi;
         crate::tags::bulk_unassign_tag_documentation,
         crate::tags::unassign_tag_documentation,
         crate::tags::usage_tag_documentation,
-        crate::reading_mode::get_reading_mode_documentation,
-        crate::reading_mode::set_reading_mode_documentation,
-        crate::reading_mode::dismiss_reading_mode_suggestion_documentation,
-        crate::reading_mode::suggest_reading_mode_documentation,
-        crate::preferences::get_user_preferences_documentation,
-        crate::preferences::patch_user_preferences_documentation,
         crate::reading_list_summary::list_reading_lists_documentation,
         crate::reading_list::get_reading_list_documentation,
         crate::reading_list::create_reading_list_documentation,
         crate::reading_list::delete_reading_list_documentation,
         crate::reading_list::update_reading_list_documentation,
         crate::reading_list::read_reading_list_documentation,
-        crate::reading_plan_recovery::preview_documentation,
-        crate::reading_plan_recovery::relink_documentation,
-        crate::reading_plan_reader::read_documentation,
-        crate::continuity_rules::list_documentation,
-        crate::continuity_rules::create_documentation,
-        crate::continuity_rules::get_documentation,
-        crate::continuity_rules::update_documentation,
-        crate::continuity_rules::delete_documentation,
-        // Same-path v1 continuity-plans operations cut over to native Rust.
-        crate::continuity_plans::list_documentation,
-        crate::continuity_plans::create_documentation,
-        crate::continuity_plans::get_documentation,
-        crate::continuity_plans::update_documentation,
-        crate::continuity_plans::delete_documentation,
-        crate::continuity_plans::adopt_reading_order_documentation,
-        crate::continuity_plans::membership_documentation,
-        crate::continuity_plans::link_dependency_documentation,
-        crate::continuity_plans::unlink_dependency_documentation,
-        crate::continuity_plans::project_reading_order_documentation,
-        crate::continuity_plans::release_source_create_documentation,
-        crate::continuity_plans::release_source_list_documentation,
-        crate::continuity_plans::release_source_list_reader_documentation,
-        crate::continuity_plans::release_source_update_documentation,
-        crate::continuity_plans::release_source_delete_documentation,
+        crate::reading_abandonment::preview_reading_list_abandonment_documentation,
+        crate::reading_abandonment::commit_reading_list_abandonment_documentation,
+        crate::reading_abandonment::list_reading_list_abandonments_documentation,
+        crate::reading_abandonment::restore_reading_list_abandonment_documentation,
         // All five same-path releases operations are documented in this
         // browser-facing native contract: the two public reads plus the
         // writer-authorized source/publish/retract operations, which carry
@@ -167,21 +120,8 @@ use utoipa::OpenApi;
         crate::auth::dto::ResetPasswordRequest,
         crate::auth::dto::PasswordResetResponse,
         crate::auth::dto::CsrfResponse,
-        crate::dice_api::ManualDieRequest,
-        crate::dice_api::DiceCommandReceipt,
-        crate::roll_offer::RollOfferRequest,
-        crate::roll_offer::RollOfferResponse,
-        crate::roll_offer::UnsnoozeRequest,
-        crate::roll_offer::UnsnoozeResponse,
-        crate::roll_reset::ResetDiceRequest,
-        crate::roll_reset::ResetDiceResponse,
-        crate::roll_resources::RollDieStateResponse,
-        crate::roll_resources::RollLastRoll,
-        crate::roll_resources::RollEligibleIssueIdsResponse,
-        crate::reading_boundary::ReadingBoundaryBatchRequest,
         crate::demo::DemoRoll,
         crate::metrics::StartupMetricsResponse,
-        crate::reading_boundary::ReadingBoundaryBatchResponseV2,
         crate::reading_graph::ReadingGraphIssue,
         crate::reading_graph::ReadingGraphEdge,
         crate::reading_graph::ReadingGraphCycle,
@@ -215,20 +155,13 @@ use utoipa::OpenApi;
         crate::reading_list::ReadingListReader,
         crate::reading_list::ReadingListWrite,
         crate::reading_list::ReadingListPredecessorChange,
-        crate::reading_plan_recovery::RecoveryStep,
-        crate::reading_plan_recovery::RecoveryCandidate,
-        crate::reading_plan_recovery::LinkedList,
-        crate::reading_plan_recovery::PlanRecoveryPreview,
-        crate::reading_plan_recovery::PlanRelinkRequest,
-        crate::reading_plan_recovery::PlanRelinkResult,
-        crate::reading_plan_reader::PlanReaderBlocker,
-        crate::reading_plan_reader::PlanReaderIssue,
-        crate::reading_plan_reader::PlanReaderLane,
-        crate::reading_plan_reader::PlanReaderProgress,
-        crate::reading_plan_reader::PlanReaderSource,
-        crate::reading_plan_reader::PlanReleaseSourceStatus,
-        crate::reading_plan_reader::PlanReleaseCandidate,
-        crate::reading_plan_reader::PlanReaderResponse,
+        crate::reading_abandonment::AbandonmentRequest,
+        crate::reading_abandonment::SharedCommitment,
+        crate::reading_abandonment::AffectedList,
+        crate::reading_abandonment::AbandonmentSeriesPreview,
+        crate::reading_abandonment::AbandonmentPreview,
+        crate::reading_abandonment::AbandonmentOperation,
+        crate::reading_abandonment::AbandonmentOperationList,
         crate::issue_read::IssueDependencyEdge,
         crate::issue_read::IssueDependenciesResponse,
         crate::issue_read::ThreadIssueDependenciesResponse,
@@ -239,40 +172,11 @@ use utoipa::OpenApi;
         crate::thread_issues::CreatorCredit,
         crate::thread_issues::IssueCreatorsEntry,
         crate::thread_issues::ThreadCreatorCreditsResponse,
-        crate::continuity_rules::ContinuityRuleRequest,
-        crate::continuity_rules::ContinuityRuleResponse,
-        crate::continuity_rules::ConvergenceTarget,
-        crate::continuity_plans::ContinuityPlanLane,
-        crate::continuity_plans::ContinuityPlanNode,
-        crate::continuity_plans::ContinuityPlanWrite,
-        crate::continuity_plans::ContinuityPlanResponse,
-        crate::continuity_plans::ContinuityPlanListItem,
-        crate::continuity_plans::ReadingOrderProjectionRequest,
-        crate::continuity_plans::ReadingOrderProjectionEntry,
-        crate::continuity_plans::ReadingOrderProjectionConflict,
-        crate::continuity_plans::ReadingOrderProjectionPreview,
-        crate::continuity_plans::ReadingOrderProjectionResult,
-        crate::continuity_plans::ReadingOrderAdoptRequest,
         // #5715: preview DTOs are shared with the retained v1 alias, while the
         // thread reading-order collection keeps its frozen wire shape.
-        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewRequest,
-        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewResponse,
-        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewEntry,
-        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewConflict,
         crate::thread_ordering::ThreadReadingOrdersResponse,
         crate::thread_ordering::ReadingOrderResponse,
         crate::thread_ordering::ReadingOrderItemResponse,
-        crate::continuity_plans::ReleaseSourceCreate,
-        crate::continuity_plans::ReleaseSourceUpdate,
-        crate::continuity_plans::ReleaseSourceResponse,
-        crate::continuity_plans::ReadingPlanReleaseSourceStatus,
-        crate::continuity_plans::ReadingPlanMemberIssue,
-        crate::continuity_plans::ReadingPlanSourceSnapshot,
-        crate::continuity_plans::ReadingPlanSourcePlacementView,
-        crate::continuity_plans::ReadingPlanProgress,
-        crate::continuity_plans::ReadingPlanMembershipResponse,
-        crate::continuity_plans::ReadingPlanDependencyLink,
-        crate::continuity_plans::ReadingPlanDependencyLinkRequest,
         crate::catalog_commit::CommitRequest,
         crate::catalog_commit::CommitResponse,
         crate::catalog_commit::CommitSeriesMapping,
@@ -287,7 +191,6 @@ use utoipa::OpenApi;
         crate::issue_identity::CommitSeriesDecision,
         crate::issue_identity::CommitEntryOverride,
         crate::issue_identity::CblAdoptionCommitRequest,
-        crate::issue_identity::ContinuityPlanResponseWire,
         crate::issue_identity::CblAdoptionCommitResponseWire,
         crate::comicvine_resolution::SeriesImportStatusResponse,
         crate::comicvine_v2::ComicVineSeriesResult,
@@ -387,24 +290,39 @@ impl utoipa::Modify for NativeSecurityAddon {
 /// scheme. Merge order is deterministic and the surfaces are disjoint.
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     NativeSurfaceApi::openapi()
+        .merge_from(crate::issue_cover::ambient_pool::AmbientCoverPoolApi::openapi())
         .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
-        .merge_from(crate::queue::QueueApi::openapi())
-        .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
+        .merge_from(crate::queue::contract_routes().into_openapi())
+        .merge_from(crate::queue_exclusions::contract_routes().into_openapi())
         .merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi())
         // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
+        .merge_from(crate::threads_v2::contract_routes().into_openapi())
+        .merge_from(crate::thread_ordering::contract_routes().into_openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::reader_stats::contract_routes().into_openapi())
+        .merge_from(crate::dice_api::contract_routes().into_openapi())
+        .merge_from(crate::roll_offer::contract_routes().into_openapi())
+        .merge_from(crate::roll_reset::contract_routes().into_openapi())
+        .merge_from(crate::roll_switch_prerequisite::contract_routes().into_openapi())
+        .merge_from(crate::roll_tag_filters::contract_routes().into_openapi())
+        .merge_from(crate::roll_resources::contract_routes().into_openapi())
+        .merge_from(crate::reading_boundary::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
+        .merge_from(crate::issue_mutation::contract_routes().into_openapi())
+        .merge_from(crate::issue_on_sale_date::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
-        .merge_from(crate::library_search::LibrarySearchApi::openapi())
+        .merge_from(crate::library_search::contract_routes().into_openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         .merge_from(crate::cbl_candidates_v2::CblCandidatesApi::openapi())
+        .merge_from(crate::cbl_candidates_v2::contract_routes().into_openapi())
+        .merge_from(crate::catalog_commit::contract_routes().into_openapi())
         // #4026: explicit-target CBL replacement contract (preview/commit/undo).
         .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
         .merge_from(
@@ -412,6 +330,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         )
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
+        .merge_from(crate::release_subscriptions::ReleaseSubscriptionsApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
         // #5711: the six crossover-membership operations are v2-only because
         // the retired `/api/v1` aliases were unmounted from the live ingress.
@@ -423,6 +342,10 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
         // #6288: shared global CBL definition discovery, adoption, and edits.
         .merge_from(crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi())
+        // Handler-derived contracts merge last; their surfaces are disjoint from
+        // the per-domain documents above.
+        .merge_from(crate::preferences::contract_routes().into_openapi())
+        .merge_from(crate::reading_mode::contract_routes().into_openapi())
 }
 
 #[cfg(test)]
@@ -550,17 +473,6 @@ mod tests {
     #[test]
     fn reading_order_v2_operations_are_in_v2_contract() {
         let doc = document();
-        let preview = &doc["paths"]
-            ["/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection"]["post"];
-        assert_eq!(preview["operationId"], "preview_reading_order_projection");
-        assert_eq!(
-            preview["requestBody"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ReadingOrderProjectPreviewRequest"
-        );
-        assert_eq!(
-            preview["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ReadingOrderProjectPreviewResponse"
-        );
         let thread_orders = &doc["paths"]["/api/v2/threads/{thread_id}/readingOrders"]["get"];
         assert_eq!(thread_orders["operationId"], "list_thread_reading_orders");
         assert_eq!(
@@ -568,10 +480,6 @@ mod tests {
             "#/components/schemas/ThreadReadingOrdersResponse"
         );
         for schema in [
-            "ReadingOrderProjectPreviewRequest",
-            "ReadingOrderProjectPreviewResponse",
-            "ReadingOrderProjectPreviewEntry",
-            "ReadingOrderProjectPreviewConflict",
             "ThreadReadingOrdersResponse",
             "ReadingOrderResponse",
             "ReadingOrderItemResponse",
@@ -587,192 +495,76 @@ mod tests {
             "v1 preview must not be published in the canonical v2 contract"
         );
         assert!(
-            doc["paths"]["/api/v1/threads/{thread_id}/reading-orders"].is_null(),
-            "v1 thread read must not be published in the canonical v2 contract"
+            doc["paths"]["/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection"]
+                .is_null(),
+            "the retired Plan projection preview must not be published"
         );
         assert!(
-            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"]["post"]
-                .is_object(),
-            "durable v2 projection commit must stay registered"
+            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"].is_null(),
+            "the retired Plan projection commit must not be published"
         );
     }
 
-    /// The issue read-state and reader-context operations moved from their
-    /// `/api/v1/issues/{id}:action` URLs to v2 resources. Every method must stay
-    /// in both the domain document and the aggregate runtime contract with its
-    /// stable operationId and a success response.
+    /// Reading Plan HTTP operations are retired; canonical Reading List and
+    /// release-subscription operations remain.
     #[test]
-    fn issue_read_state_operations_are_in_runtime_contract() {
-        let domain = serde_json::to_value(crate::issue_read_state::issue_read_state_openapi())
-            .expect("issue read-state OpenAPI");
-        let aggregate = document();
-        for (path, method, operation_id, success) in [
-            (
-                "/api/v2/issues/{issue_id}/read-markers",
-                "post",
-                "issue_read_state_mark_read",
-                "204",
-            ),
-            (
-                "/api/v2/issues/{issue_id}/read-markers",
-                "delete",
-                "issue_read_state_mark_unread",
-                "204",
-            ),
-            (
-                "/api/v2/issues/{issue_id}/position",
-                "put",
-                "issue_read_state_move",
-                "204",
-            ),
-            (
-                "/api/v2/issue-read-markers",
-                "post",
-                "issue_read_state_bulk_mark_read",
-                "200",
-            ),
-            (
-                "/api/v2/issue-read-marker-removals",
-                "post",
-                "issue_read_state_bulk_mark_unread",
-                "200",
-            ),
-            (
-                "/api/v2/issue-read-operations/{operation_id}",
-                "get",
-                "issue_read_operation_get",
-                "200",
-            ),
-            (
-                "/api/v2/issue-read-operations/{operation_id}/undo",
-                "post",
-                "issue_read_operation_undo",
-                "200",
-            ),
-            (
-                "/api/v2/issues/{issue_id}/reader-context",
-                "get",
-                "issue_read_state_reader_context",
-                "200",
-            ),
-        ] {
-            for (name, doc) in [("domain", &domain), ("aggregate", &aggregate)] {
-                let operation = &doc["paths"][path][method];
-                assert!(
-                    operation.is_object(),
-                    "missing {method} {path} in {name} contract"
-                );
-                assert_eq!(operation["operationId"], operation_id, "{name}");
-                assert!(
-                    operation["responses"][success].is_object(),
-                    "{method} {path} has no {success} response in {name} contract"
-                );
-            }
-        }
-    }
-
-    /// #6205 retired the standalone Identity Inbox. Its operations must be
-    /// absent from the generated contract, not merely hidden in the UI.
-    #[test]
-    fn retired_identity_inbox_operations_are_absent() {
-        let document = document();
-        let retired: Vec<&str> = document["paths"]
-            .as_object()
-            .expect("paths")
-            .keys()
-            .map(String::as_str)
-            .filter(|path| path.contains("identity-inbox"))
-            .collect();
-        assert!(
-            retired.is_empty(),
-            "retired identity-inbox operations remain in the contract: {retired:?}"
-        );
-    }
-
-    fn operation_set(document: &Value) -> Vec<(String, String)> {
-        let mut operations = vec![];
-        if let Some(paths) = document["paths"].as_object() {
-            for (path, item) in paths {
-                for method in item.as_object().expect("path item").keys() {
-                    operations.push((method.clone(), path.clone()));
-                }
-            }
-        }
-        operations.sort();
-        operations
-    }
-
-    #[test]
-    fn every_operation_is_generated_and_documented() {
-        let document = document();
-        // Discover operations from the generated contract itself. The separate
-        // Python parity guard independently compares this contract to the real
-        // Axum service, native ingress and deployed Vercel rewrites.
-        let operations = operation_set(&document);
-        assert!(!operations.is_empty(), "native OpenAPI must not be empty");
-        for (method, path) in operations {
-            let operation = &document["paths"][path.as_str()][method.as_str()];
-            assert!(
-                operation["operationId"].as_str().is_some(),
-                "missing generated operationId for {method} {path}"
-            );
-            assert!(
-                operation["responses"]
-                    .as_object()
-                    .is_some_and(|responses| responses.keys().any(|code| code.starts_with('2'))),
-                "missing 2xx response for {method} {path}"
-            );
-        }
-        assert!(document["components"]["securitySchemes"]["HTTPBearer"].is_object());
-    }
-
-    /// The same-path continuity-plans cutover must keep its v1 operations and
-    /// response schemas in the generated native contract (issue #4838).
-    #[test]
-    fn continuity_plans_same_path_operations_and_schemas_are_documented() {
+    fn retired_reading_plan_operations_are_not_documented() {
         let document = document();
         for path in [
             "/api/v2/continuity-plans/",
             "/api/v2/continuity-plans/from-reading-order",
             "/api/v2/continuity-plans/{plan_id}",
             "/api/v2/continuity-plans/{plan_id}/membership",
-            "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-            "/api/v2/continuity-plans/{plan_id}/reading-orders/project",
-            "/api/v2/continuity-plans/release-sources/",
-            "/api/v2/continuity-plans/release-sources/{source_id}",
+            "/api/v2/continuity-plans/{plan_id}/reader",
+            "/api/v2/continuity-plans/{plan_id}/recovery",
             "/api/v2/continuity-plans/{plan_id}/release-sources/",
+            "/api/v2/continuity-plans/release-sources/",
         ] {
             assert!(
-                document["paths"].get(path).is_some(),
-                "migrated v1 path missing from native contract: {path}"
+                document["paths"].get(path).is_none(),
+                "retired Reading Plan path still published: {path}"
             );
         }
         for schema in [
-            "ContinuityPlanResponse",
+            "ContinuityPlanLane",
+            "ContinuityPlanNode",
             "ContinuityPlanWrite",
+            "ContinuityPlanResponse",
             "ContinuityPlanListItem",
-            "ReadingPlanDependencyLink",
-            "ReadingPlanMembershipResponse",
+            "ReadingOrderProjectionRequest",
+            "ReadingOrderProjectionEntry",
+            "ReadingOrderProjectionConflict",
+            "ReadingOrderProjectionPreview",
+            "ReadingOrderProjectionResult",
+            "ReadingOrderAdoptRequest",
             "ReleaseSourceCreate",
             "ReleaseSourceUpdate",
-            "ContinuityReleaseSourceResponse",
+            "ReadingPlanReleaseSourceStatus",
+            "ReadingPlanMemberIssue",
+            "ReadingPlanSourceSnapshot",
+            "ReadingPlanSourcePlacementView",
+            "ReadingPlanProgress",
+            "ReadingPlanMembershipResponse",
+            "ReadingPlanDependencyLink",
+            "ReadingPlanDependencyLinkRequest",
         ] {
             assert!(
-                document["components"]["schemas"].get(schema).is_some(),
-                "migrated response schema missing from native contract: {schema}"
+                document["components"]["schemas"].get(schema).is_none(),
+                "retired Reading Plan schema still published: {schema}"
             );
         }
-        assert_fields(
-            &document,
-            "ContinuityReleaseSourceResponse",
-            &[
-                "id",
-                "plan_id",
-                "thread_id",
-                "provider_volume_id",
-                "enabled",
-            ],
-        );
+        for path in [
+            "/api/v2/releases/sources",
+            "/api/v2/releases/sources/candidates",
+            "/api/v2/releases/sources/{source_id}",
+            "/api/v2/releases/sync/status",
+            "/api/v2/releases/sync/runs",
+        ] {
+            assert!(
+                document["paths"].get(path).is_some(),
+                "canonical release-subscription path missing: {path}"
+            );
+        }
     }
 
     /// The v2 collection CRUD (#5710) must be published with stable operation

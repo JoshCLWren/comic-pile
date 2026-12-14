@@ -1,12 +1,9 @@
+import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import {
-  createNativeV2Client,
-  type ReaderStatsRequest,
-  type ReaderStatsResponse,
-} from '../generated/nativeV2Client'
+import { typedOperation } from './typedOperation'
 
 /** Owner-scoped reading statistics returned by `GET /api/v2/readerStats`. */
-export type ReaderStats = ReaderStatsResponse
+export type ReaderStats = components['schemas']['ReaderStatsResponse']
 
 /**
  * The browser's IANA zone, used for every reader-local day boundary.
@@ -25,23 +22,18 @@ export function readerLocalTimeZone(): string {
 /**
  * Build the reader-stats service bound to an HTTP client.
  *
- * The generated v2 client owns the URL, method and query contract; this adapter
+ * The operation contract owns the URL, method and query types; this adapter
  * only supplies the bounded range and the reader's current IANA zone.
  */
 export function createReaderStatsApi(client: HttpClient) {
-  const nativeV2 = createNativeV2Client(client)
-
   return {
     /**
      * Read the aggregate for the last `days` local dates, inclusive of today.
      */
-    get: async (days: number): Promise<ReaderStats> => {
-      const query: NonNullable<ReaderStatsRequest['query']> = {
-        days,
-        timezone: readerLocalTimeZone(),
-      }
-      return nativeV2.readerStats({ query })
-    },
+    get: (days: number): Promise<ReaderStats> =>
+      typedOperation(client, 'get', '/api/v2/readerStats', {
+        query: { days, timezone: readerLocalTimeZone() },
+      }),
   }
 }
 

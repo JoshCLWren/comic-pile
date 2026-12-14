@@ -6,7 +6,7 @@
 use crate::{
     auth::AuthenticatedUser,
     global_cbl::{
-        adoption,
+        adoption, discovery,
         domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
         edit, reconciliation,
     },
@@ -18,12 +18,8 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-
-const MAX_PAGE_SIZE: i32 = 50;
-const DEFAULT_PAGE_SIZE: i32 = 20;
 
 fn deserialize_optional_string<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
 where
@@ -42,6 +38,9 @@ pub struct GlobalCblDefinitionListQuery {
     /// Opaque offset token returned as `next_page_token`.
     #[serde(default)]
     pub page_token: Option<String>,
+    /// Literal case-insensitive name search. Empty or omitted browses all.
+    #[serde(default)]
+    pub q: Option<String>,
 }
 
 /// One ordered canonical comic reference inside a shared definition.
@@ -85,6 +84,10 @@ pub struct GlobalCblDefinitionSummary {
     pub is_authority: bool,
     pub authority_custom_cbl_list_id: Option<i32>,
     pub source_cbl_source_list_id: Option<i32>,
+    /// Shared-catalog path of the linked source list, when source-backed.
+    pub source_path: Option<String>,
+    /// Repository the linked source came from, when source-backed.
+    pub source_repository: Option<String>,
     pub source_revision_sha: Option<String>,
     pub source_content_hash: Option<String>,
     /// Revision token to echo as `expected_revision` on edit.
@@ -112,6 +115,10 @@ pub struct GlobalCblDefinitionDetail {
     pub is_authority: bool,
     pub authority_custom_cbl_list_id: Option<i32>,
     pub source_cbl_source_list_id: Option<i32>,
+    /// Shared-catalog path of the linked source list, when source-backed.
+    pub source_path: Option<String>,
+    /// Repository the linked source came from, when source-backed.
+    pub source_repository: Option<String>,
     pub source_revision_sha: Option<String>,
     pub source_content_hash: Option<String>,
     pub revision: String,
@@ -215,6 +222,8 @@ fn summary_dto(record: &DefinitionSummaryRecord, user_id: i32) -> GlobalCblDefin
         is_authority: record.authority_user_id == user_id,
         authority_custom_cbl_list_id: record.authority_custom_cbl_list_id,
         source_cbl_source_list_id: record.source_cbl_source_list_id,
+        source_path: record.source_path.clone(),
+        source_repository: record.source_repository.clone(),
         source_revision_sha: record.source_revision_sha.clone(),
         source_content_hash: record.source_content_hash.clone(),
         revision: record.revision.clone(),
@@ -257,6 +266,8 @@ fn detail_dto(record: &DefinitionDetailRecord, user_id: i32) -> GlobalCblDefinit
         is_authority: summary.is_authority,
         authority_custom_cbl_list_id: summary.authority_custom_cbl_list_id,
         source_cbl_source_list_id: summary.source_cbl_source_list_id,
+        source_path: summary.source_path,
+        source_repository: summary.source_repository,
         source_revision_sha: summary.source_revision_sha,
         source_content_hash: summary.source_content_hash,
         revision: summary.revision,
@@ -302,51 +313,36 @@ fn detail_dto(record: &DefinitionDetailRecord, user_id: i32) -> GlobalCblDefinit
     }
 }
 
-fn decode_token(token: Option<&str>) -> Result<i64, ApiError> {
-    let Some(token) = token else {
-        return Ok(0);
-    };
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(token)
-        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
-    let text = String::from_utf8(bytes)
-        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
-    text.parse::<i64>()
-        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))
-        .and_then(|offset| {
-            if offset < 0 {
-                Err(ApiError::BadRequest("Invalid page_token".to_string()))
-            } else {
-                Ok(offset)
-            }
-        })
-}
-
-fn encode_token(offset: i64) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(offset.to_string())
-}
-
 /// `GET /api/v2/globalCblDefinitions`
 pub async fn list_global_cbl_definitions(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Query(query): Query<GlobalCblDefinitionListQuery>,
 ) -> Result<Json<GlobalCblDefinitionList>, ApiError> {
-    let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
-        return Err(ApiError::BadRequest(format!(
-            "page_size must be between 1 and {MAX_PAGE_SIZE}"
-        )));
-    }
-    let offset = decode_token(query.page_token.as_deref())?;
+    let request = discovery::parse_page_request(
+        query.page_size,
+        query.page_token.as_deref(),
+        query.q.as_deref(),
+    )?;
     // Fetch one extra row so `next_page_token` is exact, never a guess.
-    let mut records =
-        domain::load_summaries(&state, user.id(), offset, page_size.saturating_add(1)).await?;
-    let more = records.len() > page_size as usize;
-    records.truncate(page_size as usize);
+    let mut records = domain::load_summaries(
+        &state,
+        user.id(),
+        request.search.as_deref(),
+        request.offset,
+        request.page_size.saturating_add(1),
+    )
+    .await?;
+    let more = records.len() > request.page_size as usize;
+    records.truncate(request.page_size as usize);
+    let next_page_token = more
+        .then(|| request.offset.checked_add(i64::from(request.page_size)))
+        .flatten()
+        .filter(|offset| *offset <= discovery::MAX_PAGE_OFFSET)
+        .map(|offset| discovery::encode_cursor(offset, request.search.as_deref()));
     Ok(Json(GlobalCblDefinitionList {
         definitions: records.iter().map(|r| summary_dto(r, user.id())).collect(),
-        next_page_token: more.then(|| encode_token(offset + page_size as i64)),
+        next_page_token,
     }))
 }
 
@@ -458,12 +454,6 @@ pub async fn remove_global_cbl_adoption(
     adoption::remove_adoption(&state, user, definition_id, adoption_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
-
-// Re-export types from application module
-pub use crate::global_cbl::application::{
-    apply_global_cbl_participation, GlobalCblParticipationApplyRequest,
-    GlobalCblParticipationApplyResponse,
-};
 
 /// `GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation`
 pub async fn get_global_cbl_definition_reconciliation(

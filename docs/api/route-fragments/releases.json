@@ -1,7 +1,26 @@
 {
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/releases/sync/runs",
+      "owning_issue": 4851,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/releases/sync/status",
+      "owning_issue": 4851,
+      "reason": "action-shaped-subpath"
+    }
+  ],
   "family": "releases",
   "owned_path_patterns": [
-    "^/api/v2/releases$"
+    "^/api/v2/releases$",
+    "^/api/v2/releases/sources$",
+    "^/api/v2/releases/sources/candidates$",
+    "^/api/v2/releases/sources/[^/]+$",
+    "^/api/v2/releases/sync/status$",
+    "^/api/v2/releases/sync/runs$"
   ],
   "defaults": {
     "owning_issue": 4849,
@@ -25,6 +44,137 @@
       "consumers": [
         "frontend/src/services/api-releases.ts"
       ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/releases/sources",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/releases/sources",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/releases/sources/candidates",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources/candidates$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "PATCH",
+      "path": "/api/v2/releases/sources/{source_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources/[^/]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "DELETE",
+      "path": "/api/v2/releases/sources/{source_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources/[^/]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/releases/sync/status",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sync/status$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4851,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/releases/sync/runs",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sync/runs$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4851,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
     }
-  ]
+  ],
+  "v1_dispositions": {
+    "retired_cross_references": [
+      {
+        "issue": 4849,
+        "method": "PUT",
+        "path": "/api/v1/releases/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4849,
+        "method": "GET",
+        "path": "/api/v1/releases/source",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4849,
+        "method": "GET",
+        "path": "/api/v1/releases/{release_id}",
+        "status": "not-live",
+        "disposition": "GET /api/v2/releases",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      },
+      {
+        "issue": 4849,
+        "method": "POST",
+        "path": "/api/v1/releases/{release_id}/retract",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+        "retired_by_issue": 5958
+      }
+    ]
+  }
 }

@@ -70,9 +70,28 @@ struct CblCandidatesPageCursor {
 const CBL_CANDIDATES_DEFAULT_PAGE_SIZE: i64 = 50;
 const CBL_CANDIDATES_MAX_PAGE_SIZE: i64 = 100;
 
-/// `GET /api/v2/reading-lists/{list_id}/cblCandidates` — AIP-132 bounded,
-/// paginated collection of ranked CBL source candidates for an owned Reading
-/// List. Reuses the v1 comparison logic from `issue_identity`.
+/// List ranked CBL source candidates for an owned Reading List.
+///
+/// AIP-132 bounded, paginated collection; reuses the v1 comparison logic from
+/// `issue_identity`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/cblCandidates",
+    tag = "reading-lists",
+    params(
+        ("list_id" = i32, Path, description = "Owned Reading List identifier"),
+        ("page_size" = Option<String>, Query, description = "Page size (1-100, default 50)"),
+        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
+    ),
+    responses(
+        (status = 200, description = "Ranked CBL source candidates for the Reading List", body = ReadingListCblCandidatesResponse),
+        (status = 400, description = "Invalid pagination parameter"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_reading_list_cbl_candidates(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -419,28 +438,6 @@ fn page_offset(page: i64, page_size: i64) -> Result<i64, ApiError> {
         .ok_or_else(|| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))
 }
 
-/// Documentation-only operation for Reading List CBL source candidates.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/{list_id}/cblCandidates",
-    tag = "reading-lists",
-    params(
-        ("list_id" = i32, Path, description = "Owned Reading List identifier"),
-        ("page_size" = Option<String>, Query, description = "Page size (1-100, default 50)"),
-        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
-    ),
-    responses(
-        (status = 200, description = "Ranked CBL source candidates for the Reading List", body = ReadingListCblCandidatesResponse),
-        (status = 400, description = "Invalid pagination parameter"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_reading_list_cbl_candidates_documentation() {}
-
 /// Same-path native contract document for the CBL candidates endpoint.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -448,9 +445,6 @@ pub fn get_reading_list_cbl_candidates_documentation() {}
         title = "ComicPile native Reading List CBL Candidates API",
         version = "1.0.0",
         description = "Generated contract for the Reading List CBL source candidates operation."
-    ),
-    paths(
-        get_reading_list_cbl_candidates_documentation,
     ),
     components(schemas(
         ReadingListCblCandidatesQuery,
@@ -461,6 +455,14 @@ pub fn get_reading_list_cbl_candidates_documentation() {}
     modifiers(&CblCandidatesSecurityAddon)
 )]
 pub(crate) struct CblCandidatesApi;
+
+/// Mounts the CBL candidates collection from its annotated handler, so the
+/// served route and the published contract are one declaration (#6760).
+pub(crate) fn contract_routes(
+) -> utoipa_axum::router::OpenApiRouter<std::sync::Arc<crate::AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_reading_list_cbl_candidates))
+}
 
 struct CblCandidatesSecurityAddon;
 

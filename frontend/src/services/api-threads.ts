@@ -3,8 +3,6 @@ import { typedOperation } from './typedOperation'
 import { setThreadCurrentIssue } from './api-issues'
 import type {
   BulkQueueExclusionRequest,
-  BulkQueueExclusionResponse,
-  BulkQueueRestoreResponse,
   CheckPotentialDuplicatesRequest,
   CheckPotentialDuplicatesResponse,
   ReactivateThreadPayload,
@@ -106,18 +104,17 @@ export function createThreadsApi(client: HttpClient) {
      * exclusion; the container form belongs to `bulkExclude` (#5931).
      */
     exclude: (id: number) =>
-      client.post<BulkQueueExclusionResponse, BulkQueueExclusionRequest>('/v2/queue-exclusions', {
-        thread_ids: [id],
-      }),
+      typedOperation(client, 'post', '/api/v2/queue-exclusions', { body: { thread_ids: [id] } }),
     restore: (id: number) =>
-      client.post<BulkQueueRestoreResponse, { thread_ids: number[] }>(
-        '/v2/queue-exclusions/restore',
-        { thread_ids: [id] },
-      ),
+      typedOperation(client, 'post', '/api/v2/queue-exclusions/restore', {
+        body: { thread_ids: [id] },
+      }),
     bulkExclude: (data: BulkQueueExclusionRequest) =>
-      client.post<BulkQueueExclusionResponse>('/v2/queue-exclusions', data),
+      typedOperation(client, 'post', '/api/v2/queue-exclusions', { body: data }),
     bulkRestore: (threadIds: number[]) =>
-      client.post<BulkQueueRestoreResponse>('/v2/queue-exclusions/restore', { thread_ids: threadIds }),
+      typedOperation(client, 'post', '/api/v2/queue-exclusions/restore', {
+        body: { thread_ids: threadIds },
+      }),
     checkExcludedStatus: async (threadIds: number[]) => {
       const chunkSize = 1000
       const chunks: number[][] = []
@@ -126,10 +123,9 @@ export function createThreadsApi(client: HttpClient) {
       }
       const results = await Promise.all(
         chunks.map((chunk) =>
-          client.post<{ excluded_thread_ids: number[]; active_thread_ids?: number[] }>(
-            '/v2/queue-exclusions/status:check',
-            { thread_ids: chunk },
-          ),
+          typedOperation(client, 'post', '/api/v2/queue-exclusions/status:check', {
+            body: { thread_ids: chunk },
+          }),
         ),
       )
       const excluded = new Set<number>()
@@ -144,16 +140,18 @@ export function createThreadsApi(client: HttpClient) {
       }
     },
     restoreExclusionGroup: (groupId: number) =>
-      client.post<BulkQueueRestoreResponse>(`/v2/queue-exclusion-groups/${groupId}/restore`),
+      typedOperation(client, 'post', '/api/v2/queue-exclusion-groups/{group_id}/restore', {
+        path: { group_id: groupId },
+      }),
     /**
      * AIP-136 custom method on the Thread resource: the series id is the path
      * segment and the body carries only the bounded new-issue count (#5932).
      */
     reactivate: (data: ReactivateThreadPayload) =>
-      client.post<Thread, { issues_to_add: number }>(
-        `/v2/threads/${data.thread_id}:reactivate`,
-        { issues_to_add: data.issues_to_add },
-      ),
+      typedOperation(client, 'post', '/api/v2/threads/{thread_id}:reactivate', {
+        path: { thread_id: data.thread_id },
+        body: { issues_to_add: data.issues_to_add },
+      }),
     listStale: async (days = 30): Promise<ThreadListResponse> => {
       const response = await client.get<ThreadListResponse>('/v2/threads', {
         params: { collection: 'stale', days },

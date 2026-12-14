@@ -9,13 +9,15 @@
 //! This module centralises both the extraction and the post-adoption hydration
 //! so a cover resolved once is visible everywhere immediately.
 
+/// Bounded reader-owned cover pool for the ambient gallery (#6863).
+pub(crate) mod ambient_pool;
+
 use crate::{
     auth::AuthenticatedUser,
     comicvine_limits::ComicVineLimits,
     comicvine_provider,
     issue_identity::{
-        cbl_adoption_commit, cbl_targeted_adoption_commit, CblAdoptionCommitRequest,
-        CblAdoptionCommitResponseWire,
+        cbl_adoption_commit, CblAdoptionCommitRequest, CblAdoptionCommitResponseWire,
     },
     outbound::OutboundHttp,
     AppState,
@@ -313,31 +315,6 @@ pub async fn cbl_adoption_commit_with_cover(
 ) -> CommitResult {
     let result =
         cbl_adoption_commit(State(state.clone()), auth, Path(list_id), Json(request)).await;
-    if let Ok((_, response)) = &result {
-        hydrate_adopted_covers(
-            &state,
-            auth.id(),
-            &adopted_issue_ids(response.selections.as_ref()),
-        )
-        .await;
-    }
-    result
-}
-
-/// Targeted adoption commit with the same shared cover hydration.
-pub async fn cbl_targeted_adoption_commit_with_cover(
-    State(state): State<Arc<AppState>>,
-    auth: AuthenticatedUser,
-    Path((list_id, plan_id)): Path<(i32, i32)>,
-    Json(request): Json<CblAdoptionCommitRequest>,
-) -> CommitResult {
-    let result = cbl_targeted_adoption_commit(
-        State(state.clone()),
-        auth,
-        Path((list_id, plan_id)),
-        Json(request),
-    )
-    .await;
     if let Ok((_, response)) = &result {
         hydrate_adopted_covers(
             &state,

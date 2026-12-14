@@ -19,8 +19,6 @@ pub mod comicvine_provider;
 pub mod comicvine_resolution;
 pub mod comicvine_v2;
 pub mod config;
-pub mod continuity_plans;
-pub mod continuity_plans_project_preview;
 pub mod continuity_rules;
 pub mod creators;
 pub mod creators_v2;
@@ -48,6 +46,7 @@ pub mod issue_identity;
 pub mod issue_identity_adoption_preview;
 pub mod issue_identity_cbl_reading_graph_preview;
 pub mod issue_mutation;
+pub mod issue_number_display;
 pub mod issue_on_sale_date;
 pub mod issue_read;
 pub mod issue_read_state;
@@ -66,6 +65,7 @@ pub mod queue;
 pub mod queue_exclusions;
 pub mod reader_context;
 pub mod reader_stats;
+pub mod reading_abandonment;
 pub mod reading_blocker_projection;
 pub mod reading_boundary;
 pub mod reading_constraints;
@@ -78,17 +78,17 @@ pub mod reading_list_replacement_snapshot;
 pub mod reading_list_summary;
 pub mod reading_mode;
 pub mod reading_orders;
-pub mod reading_plan_reader;
-pub mod reading_plan_recovery;
-pub(crate) mod reading_plan_repair;
 pub mod reading_plan_sync;
 pub(crate) mod reading_preview_eval;
 pub mod reading_session;
 pub mod reading_session_write;
 pub(crate) mod reading_snapshot_sql;
 pub mod recommendation_explanation;
+pub mod release_subscriptions;
 pub mod releases;
 mod request_timeout;
+#[cfg(test)]
+mod roll_contract_tests;
 pub mod roll_exclusions;
 pub mod roll_faces;
 pub mod roll_offer;
@@ -357,7 +357,6 @@ impl ApiError {
     pub fn database_unavailable() -> Self {
         Self::DatabaseUnavailable
     }
-
     /// Explicit status + detail for statuses without a dedicated variant.
     pub fn with_status(status: StatusCode, detail: impl Into<String>) -> Self {
         Self::Detail {

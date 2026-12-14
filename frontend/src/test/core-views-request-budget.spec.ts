@@ -57,7 +57,7 @@ test.describe('Issue #4501: core-view request budgets', () => {
       recorder.calls.filter(
         (call) => call.method === 'POST' && call.path === '/api/v2/reading-order-groups:resolveMemberships',
       ),
-    ).toHaveLength(1)
+    ).toHaveLength(0)
 
     await page.getByRole('button', { name: 'Edit tags' }).first().click()
     await expect(page.getByRole('dialog')).toBeVisible()
