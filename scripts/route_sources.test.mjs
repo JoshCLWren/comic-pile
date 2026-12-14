@@ -11,12 +11,11 @@ function stage(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'route-sources-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   mkdirSync(path.join(root, ROUTES_DIR), {recursive: true});
-  mkdirSync(path.join(root, 'api'), {recursive: true});
   mkdirSync(path.join(root, 'native/roll-service/src'), {recursive: true});
   writeFileSync(path.join(root, 'native/roll-service/src/lib.rs'),
     'pub fn router(state: S) -> Router {\n    routes::mount_all(Router::new())\n        .with_state(state)\n}\n');
-  writeFileSync(path.join(root, 'api/native_api.rs'),
-    'fn app() -> Router {\n    let router = Router::new()\n        .route("/api/v2/health", get(native_health));\n    ingress_all(router)\n}\n');
+  writeFileSync(path.join(root, 'native/roll-service/src/ingress.rs'),
+    'pub fn ingress_app_with_dispatch<D, T>(build_info: B, dispatch: D) -> Router {\n    let router = Router::new()\n        .route("/api/v2/health", get(native_health));\n    ingress_all(router, dispatch)\n}\n');
   writeFileSync(path.join(root, ROUTES_DIR, 'widgets.rs'), [
     'pub(crate) fn mount(router: R) -> R {',
     '    router\n        .route("/api/v2/widgets", get(widgets::list).post(widgets::create))',
@@ -42,4 +41,28 @@ test('family ingress chains are spliced into the ingress source and kept apart f
     routes.map(r => `${r.method} ${r.path}`).sort(),
     ['GET /api/v2/health', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
   );
+});
+
+test('only registered annotated handlers count as mounted operations', t => {
+  const root = stage(t);
+  writeFileSync(path.join(root, ROUTES_DIR, 'widgets.rs'), [
+    'fn mount(router: R) -> R {',
+    '    router.merge(summary::contract_routes().split_for_parts().0)',
+    '}', '',
+  ].join('\n'));
+  const domain = path.join(root, ROUTES_DIR, '..', 'summary.rs');
+  const source = [
+    '#[utoipa::path(get, path = "/unused")]',
+    'pub async fn unused() {}',
+    '#[utoipa::path(post, path = "/api/v2/widgets:batchGet", security(("HTTPBearer" = [])))]',
+    'pub async fn batch() {}',
+    'pub(crate) fn contract_routes() -> OpenApiRouter<S> {',
+    '    OpenApiRouter::new().routes(utoipa_axum::routes!(batch))',
+    '}', '',
+  ].join('\n');
+  writeFileSync(domain, source);
+  const routes = parseRegisteredRoutes(readInnerRouterSource(root));
+  assert.deepEqual(routes.map(r => r.method + ' ' + r.path), ['POST /api/v2/widgets:batchGet']);
+  writeFileSync(domain, source.replace('routes!(batch)', 'routes!(missing)'));
+  assert.throws(() => readInnerRouterSource(root), /Missing operation for summary::missing/);
 });

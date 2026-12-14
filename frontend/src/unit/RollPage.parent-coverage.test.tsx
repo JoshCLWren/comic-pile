@@ -115,7 +115,6 @@ vi.mock('../hooks/useReaderContext', async (importOriginal) => {
   }
 })
 vi.mock('../services/api-threads', () => ({ threadsApi: { list: vi.fn().mockResolvedValue({ threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 9, title: 'Snoozed', status: 'active' }], next_page_token: null }) } }))
-vi.mock('../services/api-sessions', () => ({ sessionApi: {} }))
 vi.mock('../services/api', () => ({ default: {} }))
 vi.mock('../services/api-dependencies', () => ({ dependenciesApi: { getConnectedThreads: relatedApi.connectedThreads, getBlockingInfo: relatedApi.blockingInfo, getBatchBlockingInfo: relatedApi.batchBlockingInfo } }))
 vi.mock('../services/api-reading-orders', () => ({ readingOrdersApi: { getForThread: relatedApi.readingOrders } }))

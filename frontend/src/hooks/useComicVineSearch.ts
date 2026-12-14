@@ -24,7 +24,7 @@ export function useComicVineSearch({
   issueId = null,
 }: UseComicVineSearchOptions) {
   return useInfiniteCollection<ComicVineSeriesResult, ComicVineSeriesSearchResponse, number>({
-    queryKey: queryKeys.comicvine.search(query, pageSize, issueId ?? undefined),
+    queryKey: queryKeys.comicVine.search(query, pageSize, issueId ?? undefined),
     queryFn: ({ pageParam = 0 }) =>
       issueId
         ? comicVineApi.searchSeries(query, pageSize, pageParam || 0, issueId)

@@ -13,6 +13,26 @@ import path from 'node:path';
 
 export const ROUTES_DIR = path.join('native', 'roll-service', 'src', 'routes');
 
+// Translate only handlers actually registered by a mounted domain into
+// the chain syntax consumed by the existing inventories. Never count a
+// documentation-only annotation as proof of a live route.
+function integratedMounts(dir, body) {
+  return body.replace(/\.merge\(\s*(\w+)::contract_routes\(\)\.split_for_parts\(\)\.0,?\s*\)/g, (_, domain) => {
+    const source = readFileSync(path.join(dir, '..', domain + '.rs'), 'utf8');
+    const registration = /fn contract_routes\b[^{]*\{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+    const groups = [...registration.matchAll(/\.routes\(\s*utoipa_axum::routes!\(([^)]*)\)/g)];
+    const handlers = groups.flatMap(group => group[1].split(',').map(h => h.trim()).filter(Boolean));
+    if (!handlers.length) throw new Error('No integrated routes in ' + domain);
+    const annotations = [...source.matchAll(/#\[utoipa::path\(\s*(\w+),\s*path\s*=\s*"([^"]+)"(?:(?!#\[utoipa::path)[\s\S])*?\)\]\s*(?:pub(?:\(crate\))?\s+)?(?:async\s+)?fn\s+(\w+)/g)];
+    return handlers.map(handler => {
+      const operation = annotations.find(match => match[3] === handler);
+      if (!operation) throw new Error('Missing operation for ' + domain + '::' + handler);
+      const [, method, route] = operation;
+      return '.route("' + route + '", ' + method + '(' + domain + '::' + handler + '))';
+    }).join('\n');
+  });
+}
+
 /** Bodies of every `fn <name>` in the family files, joined. */
 function familyBodies(root, fnName) {
   const dir = path.join(root, ROUTES_DIR);
@@ -22,6 +42,7 @@ function familyBodies(root, fnName) {
     .filter(name => name.endsWith('.rs') && name !== 'mod.rs')
     .sort()
     .map(name => pattern.exec(readFileSync(path.join(dir, name), 'utf8'))?.[1] ?? '')
+    .map(body => fnName === 'mount' ? integratedMounts(dir, body) : body)
     .join('\n');
 }
 
@@ -39,7 +60,15 @@ export function readInnerRouterSource(root, relative = path.join('native', 'roll
   return splice(readFileSync(path.join(root, relative), 'utf8'), /pub fn router\(/, familyBodies(root, 'mount'));
 }
 
-/** `api/native_api.rs` with every family `ingress` chain spliced into `app`. */
-export function readIngressRouterSource(root, relative = path.join('api', 'native_api.rs')) {
-  return splice(readFileSync(path.join(root, relative), 'utf8'), /\bfn app\(/, familyBodies(root, 'ingress'));
+/**
+ * `native/roll-service/src/ingress.rs` with every family `ingress` chain
+ * spliced into `ingress_app_with_dispatch`.
+ *
+ * The Vercel entry file (`api/native_api.rs`) is only a dispatch shim since
+ * the service-owned ingress moved into the roll-service crate (#6896); the
+ * production ingress router is built in `ingress.rs`, so that is the source
+ * the census/guard inventories must parse.
+ */
+export function readIngressRouterSource(root, relative = path.join('native', 'roll-service', 'src', 'ingress.rs')) {
+  return splice(readFileSync(path.join(root, relative), 'utf8'), /\bfn ingress_app_with_dispatch\b/, familyBodies(root, 'ingress'));
 }
