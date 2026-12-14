@@ -13,6 +13,10 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) const MAX_PAGE_SIZE: i32 = 50;
 pub(crate) const DEFAULT_PAGE_SIZE: i32 = 20;
+/// Upper bound for a cursor's row offset. At the maximum page size this is
+/// 20,000 pages — far beyond any plausible shared-definition catalog — while
+/// keeping a forged token from naming an arbitrary `i64` scan position.
+pub(crate) const MAX_PAGE_OFFSET: i64 = 1_000_000;
 /// Matches the shared catalog's search bound.
 pub(crate) const MAX_SEARCH_LENGTH: usize = 200;
 
@@ -102,7 +106,9 @@ pub(crate) fn parse_page_request(
         None => 0,
         Some(token) => {
             let cursor = decode_cursor(token)?;
-            if cursor.o < 0 || cursor.q != canonical_query(search.as_deref()) {
+            if !(0..=MAX_PAGE_OFFSET).contains(&cursor.o)
+                || cursor.q != canonical_query(search.as_deref())
+            {
                 return Err(bad_page_token());
             }
             cursor.o
@@ -159,5 +165,36 @@ mod tests {
         assert!(parse_page_request(None, Some("not-base64"), None).is_err());
         let negative = URL_SAFE_NO_PAD.encode(r#"{"o":-1,"q":""}"#);
         assert!(parse_page_request(None, Some(&negative), None).is_err());
+    }
+
+    #[test]
+    fn oversized_cursor_offsets_are_rejected_before_any_query() {
+        let at_cap = encode_cursor(MAX_PAGE_OFFSET, None);
+        assert!(parse_page_request(None, Some(&at_cap), None).is_ok());
+        for offset in [MAX_PAGE_OFFSET + 1, i64::MAX] {
+            let token = encode_cursor(offset, None);
+            assert!(
+                parse_page_request(None, Some(&token), None).is_err(),
+                "offset {offset} exceeds the cursor bound"
+            );
+        }
+    }
+
+    #[test]
+    fn page_size_is_bounded_before_any_query() {
+        for invalid in [-1, 0, MAX_PAGE_SIZE + 1, i32::MAX] {
+            assert!(
+                parse_page_request(Some(invalid), None, None).is_err(),
+                "page_size {invalid} must be rejected"
+            );
+        }
+        for valid in [1, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE] {
+            assert_eq!(
+                parse_page_request(Some(valid), None, None)
+                    .unwrap()
+                    .page_size,
+                valid
+            );
+        }
     }
 }
