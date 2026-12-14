@@ -25,6 +25,12 @@ pub struct DemoRoll {
 }
 
 /// Return a fixed sample without authentication, state or database access.
+#[utoipa::path(
+    get,
+    path = "/api/v2/demo-roll",
+    tag = "demo",
+    responses((status = 200, description = "Deterministic sample Roll", body = DemoRoll))
+)]
 pub async fn read_demo_roll() -> Json<DemoRoll> {
     Json(DemoRoll {
         thread_id: 999,
@@ -46,14 +52,12 @@ pub async fn read_demo_roll() -> Json<DemoRoll> {
     })
 }
 
-/// Generated contract for the public guest sample.
-#[utoipa::path(
-    get,
-    path = "/api/v2/demo-roll",
-    tag = "demo",
-    responses((status = 200, description = "Deterministic sample Roll", body = DemoRoll))
-)]
-pub fn read_demo_roll_documentation() {}
+/// Mounts the public guest sample from its annotated handler, so the served
+/// route and the published contract come from one declaration (#6765).
+pub(crate) fn contract_routes(
+) -> utoipa_axum::router::OpenApiRouter<std::sync::Arc<crate::AppState>> {
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(read_demo_roll))
+}
 
 #[cfg(test)]
 mod tests {
@@ -74,5 +78,16 @@ mod tests {
         for key in ["user_id", "session_id", "account_id"] {
             assert!(first.get(key).is_none());
         }
+    }
+
+    /// #6765: the public read is published from its own handler, with no
+    /// bearer requirement and no other operation.
+    #[test]
+    fn contract_is_registered_from_the_handler() {
+        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
+        let operation = &doc["paths"]["/api/v2/demo-roll"]["get"];
+        assert_eq!(operation["operationId"], "read_demo_roll");
+        assert!(operation.get("security").is_none());
+        assert_eq!(doc["paths"].as_object().unwrap().len(), 1);
     }
 }

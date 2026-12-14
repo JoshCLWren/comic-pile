@@ -56,8 +56,6 @@ use utoipa::OpenApi;
         crate::roll_resources::die_state_documentation,
         crate::roll_resources::eligible_issue_ids_documentation,
         crate::reading_boundary::reading_boundary_batch_documentation,
-        crate::demo::read_demo_roll_documentation,
-        crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
         crate::reading_graph::repair_documentation,
         crate::issue_mutation::create_issues_documentation,
@@ -403,6 +401,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
+        .merge_from(crate::demo::contract_routes().into_openapi())
+        .merge_from(crate::metrics::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
