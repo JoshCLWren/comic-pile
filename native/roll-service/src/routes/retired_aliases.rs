@@ -20,6 +20,13 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/threads/groups:batch",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
+        // #4299: the session-initializing POST is retired; writes initialize a
+        // session themselves (#6497). GET List stays owned by `session_list`,
+        // so the POST needs a tombstone to answer 404 instead of 405.
+        .route(
+            "/api/v2/readingSessions",
+            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
         // #5934: the reactivate writer is retired. An explicit tombstone is
         // required because the still-owned POST /api/v1/threads/{thread_id}
         // action dispatcher would otherwise answer 401 for anonymous callers

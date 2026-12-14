@@ -1,0 +1,11 @@
+# Canonical E2E behavior inventory: dep behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  # ---- Dependency behavior (P0) ----
+  - id: DEP-001
+    area: dep
+    behavior: "Dependency relations between comics are resolved correctly"
+    priority: P0
+    status: covered
+    specs: ["p0-dependencies-reading-order.spec.ts"]
