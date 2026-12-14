@@ -6,8 +6,7 @@
 use crate::{
     auth::AuthenticatedUser,
     global_cbl::{
-        adoption,
-        discovery,
+        adoption, discovery,
         domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
         edit, reconciliation,
     },
@@ -257,6 +256,8 @@ fn detail_dto(record: &DefinitionDetailRecord, user_id: i32) -> GlobalCblDefinit
         is_authority: summary.is_authority,
         authority_custom_cbl_list_id: summary.authority_custom_cbl_list_id,
         source_cbl_source_list_id: summary.source_cbl_source_list_id,
+        source_path: summary.source_path,
+        source_repository: summary.source_repository,
         source_revision_sha: summary.source_revision_sha,
         source_content_hash: summary.source_content_hash,
         revision: summary.revision,
@@ -302,51 +303,37 @@ fn detail_dto(record: &DefinitionDetailRecord, user_id: i32) -> GlobalCblDefinit
     }
 }
 
-fn decode_token(token: Option<&str>) -> Result<i64, ApiError> {
-    let Some(token) = token else {
-        return Ok(0);
-    };
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(token)
-        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
-    let text = String::from_utf8(bytes)
-        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
-    text.parse::<i64>()
-        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))
-        .and_then(|offset| {
-            if offset < 0 {
-                Err(ApiError::BadRequest("Invalid page_token".to_string()))
-            } else {
-                Ok(offset)
-            }
-        })
-}
-
-fn encode_token(offset: i64) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(offset.to_string())
-}
-
 /// `GET /api/v2/globalCblDefinitions`
 pub async fn list_global_cbl_definitions(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Query(query): Query<GlobalCblDefinitionListQuery>,
 ) -> Result<Json<GlobalCblDefinitionList>, ApiError> {
-    let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
-        return Err(ApiError::BadRequest(format!(
-            "page_size must be between 1 and {MAX_PAGE_SIZE}"
-        )));
-    }
-    let offset = decode_token(query.page_token.as_deref())?;
+    let request = discovery::parse_page_request(
+        query.page_size,
+        query.page_token.as_deref(),
+        query.q.as_deref(),
+    )?;
     // Fetch one extra row so `next_page_token` is exact, never a guess.
-    let mut records =
-        domain::load_summaries(&state, user.id(), offset, page_size.saturating_add(1)).await?;
-    let more = records.len() > page_size as usize;
-    records.truncate(page_size as usize);
+    let mut records = domain::load_summaries(
+        &state,
+        user.id(),
+        request.search.as_deref(),
+        request.offset,
+        request.page_size.saturating_add(1),
+    )
+    .await?;
+    let more = records.len() > request.page_size as usize;
+    records.truncate(request.page_size as usize);
+    let next_page_token = more.then(|| {
+        discovery::encode_cursor(
+            request.offset + i64::from(request.page_size),
+            request.search.as_deref(),
+        )
+    });
     Ok(Json(GlobalCblDefinitionList {
         definitions: records.iter().map(|r| summary_dto(r, user.id())).collect(),
-        next_page_token: more.then(|| encode_token(offset + page_size as i64)),
+        next_page_token,
     }))
 }
 
