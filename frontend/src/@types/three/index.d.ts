@@ -15,8 +15,35 @@ declare module 'three' {
     getAttribute(name: string): BufferAttribute
     setIndex(attribute: BufferAttribute): this
     getIndex(): BufferAttribute | null
+    index: BufferAttribute | null
+    toNonIndexed(): BufferGeometry
     computeVertexNormals(): void
     dispose(): void
+  }
+
+  export class BoxGeometry extends BufferGeometry {
+    constructor(width?: number, height?: number, depth?: number)
+  }
+
+  export class TetrahedronGeometry extends BufferGeometry {
+    constructor(radius?: number, detail?: number)
+  }
+
+  export class OctahedronGeometry extends BufferGeometry {
+    constructor(radius?: number, detail?: number)
+  }
+
+  export class DodecahedronGeometry extends BufferGeometry {
+    constructor(radius?: number, detail?: number)
+  }
+
+  export class IcosahedronGeometry extends BufferGeometry {
+    constructor(radius?: number, detail?: number)
+  }
+
+  export class Matrix4 {
+    elements: number[]
+    makeRotationFromEuler(euler: Euler): this
   }
 
   export class CanvasTexture {
@@ -99,6 +126,7 @@ declare module 'three' {
     setFromEuler(euler: Euler): this
     slerp(target: Quaternion, t: number): this
     setFromUnitVectors(vFrom: Vector3, vTo: Vector3): this
+    angleTo(quaternion: Quaternion): number
   }
 
   export class Vector3 {
@@ -109,6 +137,11 @@ declare module 'three' {
     set(x: number, y: number, z: number): this
     clone(): Vector3
     add(vector: Vector3): this
+    sub(vector: Vector3): this
+    negate(): this
+    dot(vector: Vector3): number
+    angleTo(vector: Vector3): number
+    fromBufferAttribute(attribute: BufferAttribute, index: number): this
     divideScalar(scalar: number): this
     normalize(): this
     crossVectors(a: Vector3, b: Vector3): this
@@ -133,5 +166,6 @@ declare module 'three' {
 
   export const MathUtils: {
     clamp(value: number, min: number, max: number): number
+    radToDeg(radians: number): number
   }
 }

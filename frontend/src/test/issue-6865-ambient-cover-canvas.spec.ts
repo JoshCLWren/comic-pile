@@ -257,3 +257,48 @@ test.describe('ambient cover canvas fixture (#6865)', () => {
     await expect(page.getByTestId('ambient-fixture-clicks')).toHaveText('1')
   })
 })
+
+test('connected wall fills the measured phone and desktop with distinct covers (#6868)', async ({ page }) => {
+  const limits: number[] = []
+  await page.route('**/api/v2/ambientCovers*', async route => {
+    const query = new URL(route.request().url()).searchParams
+    const offset = Number(query.get('page_token') ?? 0)
+    const limit = Number(query.get('limit'))
+    limits.push(limit)
+    await route.fulfill({
+      json: {
+        items: Array.from({ length: limit }, (_, index) => ({
+          issue_id: offset + index + 1,
+          issue_number: String(offset + index + 1),
+          image_url: `/__ambient-canvas-art/cover-${offset + index + 1}.svg`,
+        })),
+        next_page_token: String(offset + limit),
+      },
+    })
+  })
+  await page.route('**/__ambient-canvas-art/*.svg', route =>
+    route.fulfill({ contentType: 'image/svg+xml', body: svgFor(route.request().url()) }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/ambient-canvas.html?connected=1')
+  await expect(page.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
+  const distinct = () => page.locator('[data-testid="ambient-cover-canvas"] img').evaluateAll(
+    images => new Set(images.filter(image => image instanceof HTMLImageElement && image.naturalWidth > 0)
+      .map(image => image.getAttribute('src'))).size,
+  )
+  for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size)
+    await expect.poll(async () => {
+      const grid = await readGeometry(page)
+      return grid.canvas.width === size.width && grid.tiles.length > 24 &&
+        grid.tiles.length === grid.imageCount && await distinct() === grid.tiles.length &&
+        limits.reduce((sum, n) => sum + n, 0) === grid.tiles.length
+    }).toBe(true)
+    const grid = await readGeometry(page)
+    assertCanvasCovered(grid)
+    expect(grid.pointerEvents).toBe('none')
+  }
+  expect(limits.length).toBeLessThanOrEqual(4)
+  await page.getByTestId('ambient-fixture-action').click()
+  await expect(page.getByTestId('ambient-fixture-clicks')).toHaveText('1')
+})

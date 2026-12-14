@@ -33,11 +33,10 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
+#[cfg(test)]
+mod contract_tests;
 mod filters;
-mod openapi;
 mod sql;
-
-pub use openapi::LibrarySearchApi;
 
 use filters::{encode_cursor, normalize_facets, normalize_search};
 use sql::{FACETS_SQL, SEARCH_SQL};
@@ -48,7 +47,8 @@ pub const FACET_KINDS: [&str; 4] = ["character", "team", "creator", "story_arc"]
 pub const TAG_KIND: &str = "tag";
 
 /// Query contract for `GET /api/v2/library/facets`.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct FacetsQuery {
     /// Case-insensitive literal suggestion filter over facet/tag names.
     pub q: Option<String>,
@@ -57,7 +57,8 @@ pub struct FacetsQuery {
 }
 
 /// Query contract for `GET /api/v2/library/issueMatches`.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct SearchQuery {
     /// Case-insensitive literal substring over series title and issue number.
     pub q: Option<String>,
@@ -108,7 +109,8 @@ pub struct FacetGroup {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct FacetsResponse {
     pub groups: Vec<FacetGroup>,
-    /// Echo of the applied suggestion filter, trimmed.
+    /// Echo of the applied suggestion filter, trimmed; `null` without one.
+    #[schema(required = true)]
     pub query: Option<String>,
 }
 
@@ -155,12 +157,28 @@ pub struct LibrarySearchItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct LibrarySearchResponse {
     pub items: Vec<LibrarySearchItem>,
+    /// `null` on the last page.
+    #[schema(required = true)]
     pub next_page_token: Option<String>,
     /// Echo of the resolved scope (`library` or `queue`).
     pub scope: String,
 }
 
 /// `GET /api/v2/library/facets` — owner-scoped metadata and tag vocabulary.
+#[utoipa::path(
+    get,
+    path = "/api/v2/library/facets",
+    tag = "library",
+    description = "Owner-scoped ComicVine metadata facets plus the viewer's editable tags, kept in separate groups. Read-only: browsing never changes Roll eligibility.",
+    params(FacetsQuery),
+    responses(
+        (status = 200, description = "Owner-scoped metadata facet and tag vocabulary", body = FacetsResponse),
+        (status = 400, description = "Invalid facet filter; a malformed query string is plain text", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn facets(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -207,6 +225,20 @@ pub async fn facets(
 }
 
 /// `GET /api/v2/library/issueMatches` — bounded, owner-scoped library/Queue search.
+#[utoipa::path(
+    get,
+    path = "/api/v2/library/issueMatches",
+    tag = "library",
+    description = "Bounded, owner-scoped library or Queue search by title, effective tags and ComicVine metadata facets. Values in one group are OR-ed; different groups are AND-ed.",
+    params(SearchQuery),
+    responses(
+        (status = 200, description = "Bounded owner-scoped library page", body = LibrarySearchResponse),
+        (status = 400, description = "Invalid filter or page token; a malformed query string is plain text", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn search(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -262,6 +294,13 @@ pub async fn search(
         next_page_token,
         scope: filters.scope,
     }))
+}
+
+/// Register both reads from their handlers (#6763).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(facets))
+        .routes(utoipa_axum::routes!(search))
 }
 
 #[cfg(test)]
