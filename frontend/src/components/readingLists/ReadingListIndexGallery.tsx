@@ -82,7 +82,7 @@ export function ReadingListIndexGallery() {
   if (allLists.length === 0) {
     return (
       <p className="surface-panel rounded-xl p-4 text-sm text-[var(--theme-text-muted)]">
-        No saved Reading Lists yet. Create one with the builder below; lists do not need a Reading Plan.
+        No saved Reading Lists yet. Create one with the builder below; lists are standalone.
       </p>
     )
   }
