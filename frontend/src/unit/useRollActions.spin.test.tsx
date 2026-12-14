@@ -288,6 +288,24 @@ describe('authoritative spin activation (#6046)', () => {
     expect(roll).toHaveBeenCalledTimes(2)
   })
 
+  it('never settles or rates a numeric face when the landed identity matches no face', async () => {
+    // Thread/issue 999 do not exist on this die, but result 2 is a real face:
+    // the numeric position must not stand in for the unmatched identity.
+    const unmatchedIdentity = { ...rollResponse(1, 2), thread_id: 999, issue_id: 999 }
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(unmatchedIdentity))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    expect(result.current.state.errorMessage)
+      .toBe('The roll result could not be matched to a die face. Please roll again.')
+    expect(result.current.actions.spin).toBeNull()
+    expect(result.current.state.isRolling).toBe(false)
+    act(() => { vi.runOnlyPendingTimers() })
+    expect(enterRatingView).not.toHaveBeenCalled()
+  })
+
   it('clears the settled spin when the rating view closes so the die resumes idle', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))

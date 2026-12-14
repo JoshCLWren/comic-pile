@@ -142,22 +142,6 @@ function faceMatchesIdentity(
   return true
 }
 
-/**
- * True when both identifiers are supplied and the face matches exactly one of
- * them: the face is demonstrably a different comic than the rated landing
- * (same thread/different issue or vice versa), so the numeric-result fallback
- * must not settle on it either.
- */
-function facePartiallyMatchesIdentity(
-  face: ResolvedDiceFaceArt,
-  threadId: number | null | undefined,
-  issueId: number | null | undefined,
-): boolean {
-  if (!isPositiveInteger(threadId) || !isIssueId(issueId)) return false
-  const resolves = faceResolvesTo(face)
-  return (resolves.threadId === threadId) !== (resolves.issueId === issueId)
-}
-
 function stepFromFace(
   snapshot: RollFaceSnapshot,
   face: number,
@@ -180,9 +164,11 @@ function stepFromFace(
 /**
  * Resolve the full authoritative landing sequence of one offer against the
  * command-time snapshot (#6793). The server's `resolving_face` wins when it
- * maps to the returned identity; otherwise identity wins over the numeric
- * result exactly as before, so a reordered, refreshed or stale pool can never
- * retarget the animation to a comic that was not the returned winner.
+ * maps to the returned identity; otherwise the exact identity wins, so a
+ * reordered, refreshed or stale pool can never retarget the animation to a
+ * comic that was not the returned winner. When an identity is supplied and no
+ * face matches it exactly, the sequence fails safe (`null`): the numeric
+ * result never settles (and rates) a face that matches neither identifier.
  * Landings that no longer map to a real face are dropped (never a blank
  * face); the resolving face is always the final commanded step.
  */
@@ -206,13 +192,13 @@ export function resolveRollLandingSequence(
         (face) => face.state !== 'unused' && faceMatchesIdentity(face, response.thread_id, response.issue_id),
       ) ?? null
   }
-  if (resolving == null && isPositiveInteger(response.result)) {
-    const resultFace = usableFace(snapshot, response.result)
-    // Fail safe: a result face that matches only one supplied identifier is a
-    // different comic than the rated landing; never settle (and rate) on it.
-    if (resultFace && !facePartiallyMatchesIdentity(resultFace, response.thread_id, response.issue_id)) {
-      resolving = resultFace
-    }
+  // Fail safe: when the response supplies an identity, only an exact match may
+  // settle. The numeric result is the die position, not the comic identity, so
+  // it must never decide the face after identity matching failed: that would
+  // settle and rate a face matching neither identifier. A response with no
+  // identity at all keeps the legacy numeric path.
+  if (resolving == null && !hasIdentity && isPositiveInteger(response.result)) {
+    resolving = usableFace(snapshot, response.result)
   }
   if (resolving == null) return null
 
@@ -228,11 +214,10 @@ export function resolveRollLandingSequence(
     stepFromFace(snapshot, face, index === orderedFaces.length - 1),
   )
 
-  const directFace = isPositiveInteger(response.direct_face)
-    ? response.direct_face
-    : isPositiveInteger(response.result)
-      ? response.result
-      : null
+  // Only an explicitly named direct face counts. Falling back to the numeric
+  // result would present a die position as the final comic's face when the
+  // identity-matched landing is a different face (or an action target).
+  const directFace = isPositiveInteger(response.direct_face) ? response.direct_face : null
 
   return {
     steps,
@@ -244,9 +229,10 @@ export function resolveRollLandingSequence(
 /**
  * Resolve the face the renderer must settle on. Identity wins over the numeric
  * result: the pool may have been reordered or partially refreshed between the
- * command and its response. A result is only used when it addresses an
- * occupied snapshot face; a stale result that no longer maps to a real comic
- * never becomes a fabricated eligibility or a random winner.
+ * command and its response. When the response supplies an identity, only an
+ * exact match resolves; otherwise the legacy numeric result is used only when
+ * it addresses an occupied snapshot face. A stale result that no longer maps
+ * to a real comic never becomes a fabricated eligibility or a random winner.
  */
 export function resolveRollWinningFace(
   snapshot: RollFaceSnapshot,
