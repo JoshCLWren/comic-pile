@@ -11,7 +11,6 @@ on:
   workflow_run:
     workflows:
       - Factory Ready Merge Drain
-      - Factory Completion Drain
     types:
       - completed
   schedule:

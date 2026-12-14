@@ -476,8 +476,16 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+      - name: Check out Rotisserie overlay manifest
+        uses: actions/checkout@v7
+        with:
+          repository: JoshCLWren/rotisserie
+          ref: 6e5cdcbf1621ce7115e24a3bff51d65bedfe5bb1
+          path: .rotisserie/runtime
+          persist-credentials: false
+          fetch-depth: 1
       - name: Rotisserie adopter contract
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py tests/test_rotisserie_factory_boundary.py
       # The contributor fork CI guards must actually gate CI, not merely be
       # linted/type-checked. This job is required on both the full and the
       # factory-only fast path, so the assertions run for every pull request.
