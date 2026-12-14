@@ -13,7 +13,8 @@
 //! fresh on every load, so removing the exclusion restores the original
 //! edges exactly.
 
-use crate::reading_constraints::{ConstraintEdge, Issue};
+use crate::reading_constraints::recovery_bounds::GraphMaterializationBudget;
+use crate::reading_constraints::{ConstraintEdge, Issue, MAX_GRAPH_EDGES};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Contract abandoned nodes out of `edges`.
@@ -30,11 +31,18 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 /// never duplicated) or the path loops back to its own source. Paths with no
 /// remaining entry simply drop: an abandoned prerequisite with nothing
 /// upstream no longer blocks its target.
+///
+/// Every bypass expansion is charged to `budget` *before* it clones
+/// provenance or inserts an edge, so entry-edge x excluded-path fan-out stops
+/// at the graph budget instead of running the whole cross product first. The
+/// returned budget error means the contraction was not completed; the caller
+/// rejects (strict) or degrades fail-closed (containment).
 pub(crate) fn bypass_excluded_edges(
     edges: BTreeSet<ConstraintEdge>,
     issues: &[Issue],
     excluded: &BTreeSet<i32>,
-) -> BTreeSet<ConstraintEdge> {
+    budget: &mut GraphMaterializationBudget,
+) -> Result<BTreeSet<ConstraintEdge>, GraphMaterializationBudget> {
     let all_excluded = excluded;
     let excluded: BTreeSet<i32> = issues
         .iter()
@@ -42,7 +50,7 @@ pub(crate) fn bypass_excluded_edges(
         .map(|issue| issue.issue_id)
         .collect();
     if excluded.is_empty() {
-        return edges;
+        return Ok(edges);
     }
     let direct: HashSet<(i32, i32)> = edges
         .iter()
@@ -85,11 +93,22 @@ pub(crate) fn bypass_excluded_edges(
                 continue;
             };
             for next in outgoing {
+                // Charge every expansion of an excluded node before any
+                // clone/insert. This is the cross-product work (one charge
+                // per entry edge x excluded outgoing edge), so exclusions can
+                // no longer be used to exceed the cap before it is checked.
+                if !budget.follow_edge() {
+                    return Err(*budget);
+                }
                 if !excluded.contains(&next.target_issue_id) {
                     if next.target_issue_id == entry.source_issue_id
                         || direct.contains(&(entry.source_issue_id, next.target_issue_id))
                     {
                         continue;
+                    }
+                    if contracted.len() >= MAX_GRAPH_EDGES {
+                        budget.truncated = true;
+                        return Err(*budget);
                     }
                     let mut combined = provenance.clone();
                     combined.extend(next.provenance.iter().cloned());
@@ -118,7 +137,7 @@ pub(crate) fn bypass_excluded_edges(
             }
         }
     }
-    contracted
+    Ok(contracted)
 }
 
 #[cfg(test)]
@@ -156,6 +175,63 @@ mod tests {
             .collect()
     }
 
+    fn run(
+        edges: BTreeSet<ConstraintEdge>,
+        issues: &[Issue],
+        excluded: &BTreeSet<i32>,
+    ) -> BTreeSet<ConstraintEdge> {
+        let mut budget = GraphMaterializationBudget::default();
+        bypass_excluded_edges(edges, issues, excluded, &mut budget).expect("within budget")
+    }
+
+    /// Entry-edge x excluded-path cross product. One remaining issue enters a
+    /// chain of excluded nodes `width` times, so expansion work is
+    /// `width * chain`; the final bypass set is tiny, which is exactly the
+    /// "bounded after the fact" shape this test rules out.
+    fn expansion_fixture(width: usize, chain: usize) -> (BTreeSet<ConstraintEdge>, Vec<Issue>) {
+        let mut edges = BTreeSet::new();
+        let mut issues = vec![issue(1, "unread"), issue(2, "unread")];
+        for step in 0..chain {
+            let from = 10 + step as i32;
+            let to = from + 1;
+            issues.push(issue(from, "unread"));
+            edges.insert(edge(from, to, "series order"));
+        }
+        issues.push(issue(10 + chain as i32, "unread"));
+        for index in 0..width {
+            let mut origin_edge = edge(1, 10, "entry");
+            origin_edge.origin = format!("entry {index}");
+            edges.insert(origin_edge);
+        }
+        edges.insert(edge(10 + chain as i32, 2, "series order"));
+        (edges, issues)
+    }
+
+    #[test]
+    fn excluded_expansion_is_charged_before_it_runs() {
+        let (edges, issues) = expansion_fixture(4, 3);
+        let excluded: BTreeSet<i32> = (10..14).collect();
+        // The contraction is exactly computed under a fresh budget...
+        let mut fresh = GraphMaterializationBudget::default();
+        let contracted =
+            bypass_excluded_edges(edges.clone(), &issues, &excluded, &mut fresh).unwrap();
+        assert_eq!(contracted.len(), 4);
+        assert!(pairs(&contracted).iter().all(|pair| *pair == (1, 2)));
+        let expansion_work = fresh.edges_examined;
+        assert!(expansion_work > 0);
+        // ...and a budget with one unit less stops at the cap instead of
+        // finishing the cross product. The counter is pinned at the cap,
+        // proving charges are taken as the work happens.
+        let mut tight = GraphMaterializationBudget {
+            edges_examined: MAX_GRAPH_EDGES - 1,
+            ..Default::default()
+        };
+        let error =
+            bypass_excluded_edges(edges, &issues, &excluded, &mut tight).expect_err("over budget");
+        assert!(error.truncated);
+        assert_eq!(tight.edges_examined, MAX_GRAPH_EDGES);
+    }
+
     #[test]
     fn bypass_retains_incoming_to_outgoing_ordering_through_excluded_chain() {
         let mut edges = BTreeSet::new();
@@ -170,8 +246,7 @@ mod tests {
             provenance: vec!["historical classification unknown".into()],
             ..edge(11, 2, "prerequisite 42 (unknown)")
         });
-        let contracted =
-            bypass_excluded_edges(edges, &unread(&[1, 2, 10, 11]), &BTreeSet::from([10, 11]));
+        let contracted = run(edges, &unread(&[1, 2, 10, 11]), &BTreeSet::from([10, 11]));
         assert_eq!(pairs(&contracted), vec![(1, 2)]);
         let bypass = contracted.iter().next().expect("one bypass edge");
         assert!(bypass
@@ -188,7 +263,7 @@ mod tests {
     fn abandoned_prerequisite_without_incoming_edge_no_longer_blocks() {
         let mut edges = BTreeSet::new();
         edges.insert(edge(10, 2, "prerequisite 7 (reader)"));
-        let contracted = bypass_excluded_edges(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
+        let contracted = run(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
         assert!(contracted.is_empty());
     }
 
@@ -198,7 +273,7 @@ mod tests {
         edges.insert(edge(1, 2, "list X strict order"));
         edges.insert(edge(1, 10, "list X strict order"));
         edges.insert(edge(10, 2, "list X strict order"));
-        let contracted = bypass_excluded_edges(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
+        let contracted = run(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
         assert_eq!(pairs(&contracted), vec![(1, 2)]);
         assert_eq!(
             contracted.iter().next().expect("direct").origin,
@@ -214,7 +289,7 @@ mod tests {
         edges.insert(edge(1, 10, "prerequisite 1 (reader)"));
         edges.insert(edge(10, 2, "prerequisite 2 (reader)"));
         edges.insert(edge(2, 1, "prerequisite 3 (reader)"));
-        let contracted = bypass_excluded_edges(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
+        let contracted = run(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
         assert_eq!(pairs(&contracted), vec![(1, 2), (2, 1)]);
     }
     #[test]
@@ -228,7 +303,7 @@ mod tests {
         edges.insert(edge(12, 13, "series order"));
         edges.insert(edge(13, 2, "series order"));
         edges.insert(edge(2, 12, "prerequisite 2 (reader)"));
-        let contracted = bypass_excluded_edges(edges, &issues, &BTreeSet::from([12, 13]));
+        let contracted = run(edges, &issues, &BTreeSet::from([12, 13]));
         assert_eq!(pairs(&contracted), vec![(2, 12)]);
     }
 
@@ -241,7 +316,7 @@ mod tests {
         edges.insert(edge(1, 10, "prerequisite 1 (reader)"));
         edges.insert(edge(10, 2, "Thread X series order"));
         edges.insert(edge(2, 1, "prerequisite 2 (reader)"));
-        let contracted = bypass_excluded_edges(edges, &issues, &BTreeSet::from([10]));
+        let contracted = run(edges, &issues, &BTreeSet::from([10]));
         assert_eq!(pairs(&contracted), vec![(1, 10), (2, 1), (10, 2)]);
     }
 }

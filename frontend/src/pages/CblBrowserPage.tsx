@@ -168,7 +168,7 @@ function groupSelectionLabel(group: CblSeriesGroup): string {
  * source-linked Reading List with one explicit decision. The first add creates
  * the list; a repeat add or a revised selection updates that same list ID.
  * Selecting the source is the data entry — the reader never re-types titles,
- * issue numbers, or source order, and no legacy Reading Plan is involved.
+ * issue numbers, or source order, and no legacy Plan is involved.
  */
 export default function CblBrowserPage() {
   const navigate = useNavigate()
