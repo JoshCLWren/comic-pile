@@ -150,9 +150,9 @@ describe('cblAdoptionOwnership', () => {
   })
 
   it('uses only the canonical list ID, never the compatibility plan ID', () => {
-    expect(canonicalListId(commitResult({ id: 42, custom_cbl_list_id: 900 }))).toBe(900)
-    expect(canonicalListId(commitResult({ id: 42 }))).toBeNull()
-    expect(canonicalListId(commitResult({ id: 42, custom_cbl_list_id: 0 }))).toBeNull()
+    expect(canonicalListId(commitResult({ custom_cbl_list_id: 900 }))).toBe(900)
+    expect(canonicalListId(commitResult({}))).toBeNull()
+    expect(canonicalListId(commitResult({ custom_cbl_list_id: 0 }))).toBeNull()
   })
 
   it('stores a committed pointer by source and removes it on stale revision', () => {
