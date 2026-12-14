@@ -9,6 +9,7 @@ This directory contains reusable development/operations tooling, Python reposito
 - Static Vercel routing and derived catalogue (Node): `scripts/check_static_vercel_routing.mjs`, `scripts/route_inventory.mjs`
 - Local/browser-test ingress and inventory selection: `e2e_native_ingress.py`, `e2e_regression_select.py`
 - Native E2E/CI, lint, monitoring, and repository-contract helpers
+- Deployed-revision verdict (Vercel alias API = deployment truth, health build identity = content truth): `scripts/deployed_revision.py`, consumed by `scripts/release_recovery.py` and `.github/scripts/verify_vercel_production.py`
 
 Factory controller scripts are supplied by the Rotisserie overlay and intentionally remain untracked here. Install the overlay before using them; see `AGENTS.md` → Factory runtime.
 

@@ -13,7 +13,7 @@
 //! no usable art gives its place to the next eligible creator (#6864). Any
 //! creator credited as a headline creator or cover artist on a rated issue
 //! may exhibit, and a sample below the reliability threshold shows a null
-//! average after the reliable creators (#6866). The fallback still draws from issues and covers not shown in any ranked scene.
+//! average (#6866). The fallback still draws from issues and covers not shown in any ranked scene.
 //! Reuses the canonical creator aggregations in `creators_v2.rs` (headline-role
 //! population, latest effective personal ratings, stable creator keys, the
 //! five-rated-issue reliability threshold, coverage semantics). Never computes

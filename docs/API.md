@@ -75,11 +75,11 @@ response schemas, bounds, and status codes come from the generated contracts.
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
 | Queue | `GET /api/v2/threads` (active queue by default; `collection=completed|excluded|stale` filtered reads; `order_by` aliases `sort`; stale uses `days` horizon + stable keyset cursor and canonical eligibility projection); `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
 | Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; completed/excluded/stale reads are served by `GET /api/v2/threads?collection=...`; retained v1 Thread operations are the `set-pending` write and the #5707 action dispatcher; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
-| Roll | `POST /api/v2/roll/offer`, `override`, `dice-command`, `reset`, `unsnooze`, `dismiss-pending`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
+| Roll | `POST /api/v2/roll/offer`, `dice-command`, `reset`, `unsnooze`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
 | Reading constraints | `POST /api/v2/reading-boundaries`; `GET`/`PUT /api/v2/reading-mode`; reading-mode suggestion/dismissal resources |
 | Dependencies | Writes and blocked-list reads under `/api/v2/dependencies...`; retained thread-dependency reads in the same-path contract |
-| Reading history | Canonical AIP-122 collection `GET /api/v2/readingSessions` (List), `GET /api/v2/readingSessions/{session_id}` (event-derived Get), `/{session_id}/details` and `/{session_id}/snapshots`; undo snapshots and restore under `/api/v2/undo/{session_id}/snapshots...` |
+| Reading history | Chronological durable history is `GET /api/v2/activity`; the issue-create undo restore (`POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`) remains until #3230 migrates that writer |
 | Continuity plans | Canonical plan CRUD, reader/recovery, release sources, and projection under `/api/v2/continuity-plans...`; retained project-preview and continuity-rule paths in the same-path contract |
 | ComicVine and CBL | Search, resolve, series import/status/roster, issue import, identity, and metadata correction resources under `/api/v2/comicvine...`; canonical shared-catalog reads are `GET /api/v2/cblSources` (`filter`, `order_by`, `page_size`, `page_token`), `GET /api/v2/cblSources/{source_id}`, and `GET /api/v2/cblOccurrences?filter=...`; retained CBL adoption previews under `/api/v1/issue-identity/...`; commits use `/api/v2/reading-lists/{list_id}/adoption-commits` |
 | Creators, tags, releases | Creator reads under `/api/v2/creators...`; tag CRUD/usage/effective tags/assignments under `/api/v2/tags...`; `GET /api/v2/releases` plus retained release operations in the same-path contract |
@@ -132,13 +132,18 @@ An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704
   ingress or contracts, and both return the Rust JSON 404. The Roll page reads
   die-state, eligible-issue-ids and issue cards instead, and a Roll write that
   needs a reading session initializes one itself server-side (#6497). See
-  [RUST_ROLL_BOOTSTRAP_CONTRACT.md](RUST_ROLL_BOOTSTRAP_CONTRACT.md). The
-  canonical `GET /api/v2/readingSessions` list/get/details/snapshots reads
-  remain.
+  [RUST_ROLL_BOOTSTRAP_CONTRACT.md](RUST_ROLL_BOOTSTRAP_CONTRACT.md).
+- The read-only `GET /api/v2/readingSessions` list/get/details/snapshots reads
+  and `GET /api/v2/undo/{session_id}/snapshots` are retired (#5886) with no
+  compatibility alias and return the Rust JSON 404; chronological history is
+  `GET /api/v2/activity`. The issue-create undo restore
+  (`POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`) remains
+  until #3230 migrates it.
 - `POST /api/v1/rate/` and `POST /api/rate/` are retired. Direct issue read/rate
   uses `PATCH /api/v2/issues/{issue_id}`.
 - `GET /api/v1/sessions/`, `GET /api/v1/sessions/{id}`, and their unversioned
-  aliases are retired. Use the v2 reading-session details/snapshots resources.
+  aliases are retired. Use `GET /api/v2/activity` for chronological history;
+  there is no v2 reading-session replacement (#5886 retired those reads too).
 - `GET /api/v2/reading-boundaries/{thread_id}` is retired. The canonical boundary
   operation is the bounded `POST /api/v2/reading-boundaries` batch.
 - `GET /api/v1/analytics/metrics` and `GET /api/v2/analytics/metrics` are not
@@ -180,8 +185,8 @@ the Rust JSON 404. The Roll page reads `GET /api/v2/roll/die-state`,
 `GET /api/v2/roll/eligible-issue-ids` and `POST /api/v2/issues/cards`; a Roll
 write that needs a reading session initializes one itself server-side (#6497),
 so no client calls a session-initialization endpoint. Durable `ReadingSession`
-history remains server-side, and the remaining `GET /api/v2/readingSessions`
-reads belong to #5886. The Roll pool takes the
+history remains server-side; the read-only `GET /api/v2/readingSessions`
+reads were retired by #5886. The Roll pool takes the
 first `die` eligible series after excluding this browser's temporary snoozes,
 replenishing from deeper eligible queue ranks (#6029).
 
@@ -251,10 +256,10 @@ These are known discrepancies, not supported API guidance:
   `GET /api/v2/readingSessions/{session_id}`) without server session lifetime or
   pending state, and moves the existing details/snapshot reads onto the
   same lowerCamelCase resource. The former create (session-initialization)
-  operation was retired by #4299 and returns the JSON 404.
-  `frontend/src/services/api-sessions.ts` owns those
-  reads; History still uses `/api/v2/activity` for its event stream. Retired v1
-  paths are not reintroduced as current guidance.
+  operation was retired by #4299, and #5886 retired the whole read-only
+  collection with its session page; all return the JSON 404. History uses
+  `/api/v2/activity` for its event stream. Retired v1 and v2 session paths are
+  not reintroduced as current guidance.
 - Earlier documentation referred to a separate `api/native_issue.rs` ingress. <!-- docs-path-check: ignore -->
   Current `main` builds only `api/native_api.rs`; the static catch-all in
   `vercel.json` forwards every `/api` request there and Axum owns routing.

@@ -1,6 +1,7 @@
 import type { ReaderContextRecentRating, ReaderContextSeries } from '../../../services/api-reader-context'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../../../hooks/useIssueCards'
+import { ReadRatedDates } from './ReadRatedDates'
 
 interface SeriesPanelProps {
   series: ReaderContextSeries
@@ -86,6 +87,10 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
               <StarRow rating={series.previous_issue.rating} />
             </>
           ) : null}
+          <ReadRatedDates
+            readAt={series.previous_issue.read_at}
+            ratedAt={series.previous_issue.rated_at}
+          />
           {/* Exact owned issue: the shared covered entrance keeps direct
               read/rate/map available even when the batch has no cover. */}
           <CompactIssueCardTrigger
@@ -114,6 +119,7 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
                   <span className="text-[var(--theme-text-dim)]">#{r.issue_number}</span>{' '}
                   <StarRow rating={r.rating} />
                 </div>
+                <ReadRatedDates readAt={r.read_at} ratedAt={r.rated_at} />
                 <CompactIssueCardTrigger
                   issueId={r.issue_id}
                   threadTitle={seriesTitle}

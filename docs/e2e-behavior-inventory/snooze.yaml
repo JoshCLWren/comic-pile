@@ -1,0 +1,11 @@
+# Canonical E2E behavior inventory: snooze behaviors.
+# Field contract, ownership rule and meta: _meta.yaml in this directory.
+
+behaviors:
+  # ---- Snooze / unsnooze (P0) ----
+  - id: SNOOZE-001
+    area: snooze
+    behavior: "User can snooze or unsnooze a comic and it appears appropriately in the queue"
+    priority: P0
+    status: covered
+    specs: ["p0-snooze-unsnooze.spec.ts"]

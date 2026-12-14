@@ -13,7 +13,6 @@ export type RollUnsnoozeResponse = Omit<RollResponse, 'snoozed_count'> & { resto
 
 export interface RollApi {
   roll: (expectedPendingThreadId?: number) => Promise<RollResponse>
-  dismissPending: () => Promise<void>
   reroll: (expectedPendingThreadId?: number) => Promise<RollResponse>
   unsnooze: (threadId: number) => Promise<RollUnsnoozeResponse>
   setDie: (die: number) => Promise<void>
@@ -25,7 +24,6 @@ export interface ProtectedRollMutationApi {
   snooze: (expectedPendingThreadId?: number) => Promise<SnoozeSessionResponse>
 }
 
-export type SessionApi = ReturnType<typeof import('./api-sessions').createSessionApi>
 
 export interface CacheEffectsApi {
   applyRatedThreadCache: (
