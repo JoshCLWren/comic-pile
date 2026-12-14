@@ -3,8 +3,6 @@
   "entry": [
     "dice-playground.html",
     "src/dice-playground-main.tsx",
-    "ambient-canvas.html",
-    "src/ambient-canvas-main.tsx",
     "playwright.*.config.ts",
     "scripts/**/*.mjs",
     "scripts/**/*.ts"

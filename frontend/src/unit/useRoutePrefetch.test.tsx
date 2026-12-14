@@ -13,6 +13,7 @@ const routeLoaderKeys = [
   'queue',
   'threadDetail',
   'history',
+  'session',
   'crossovers',
   'glossary',
   'whatsNew',
@@ -146,7 +147,7 @@ describe('useRoutePrefetch', () => {
   })
 
   it('does not warm data from screens whose reads bypass the query cache', () => {
-    for (const path of ['/queue', '/history']) {
+    for (const path of ['/queue', '/history', '/sessions/456']) {
       renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper(path) })
       flushIdleWork()
     }

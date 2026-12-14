@@ -16,6 +16,7 @@ const routeLoaderKeys = [
   'queue',
   'threadDetail',
   'history',
+  'session',
   'crossovers',
   'glossary',
   'whatsNew',
@@ -90,6 +91,7 @@ describe('scheduleRoutePrefetch scoping', () => {
     expect(routeLoaders.roll).not.toHaveBeenCalled()
     expect(routeLoaders.threadDetail).not.toHaveBeenCalled()
     expect(routeLoaders.history).not.toHaveBeenCalled()
+    expect(routeLoaders.session).not.toHaveBeenCalled()
     expect(routeLoaders.crossovers).not.toHaveBeenCalled()
     // No data prefetch from Roll screen
     expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
@@ -111,8 +113,22 @@ describe('scheduleRoutePrefetch scoping', () => {
     expect(routeLoaders.queue).toHaveBeenCalledTimes(1)
   })
 
+  it('prefetches the session chunk from the history screen', () => {
+    scheduleRoutePrefetch('/history', deps)
+    flushIdleWork()
+
+    expect(routeLoaders.session).toHaveBeenCalledTimes(1)
+  })
+
+  it('prefetches the history chunk from a session path', () => {
+    scheduleRoutePrefetch('/sessions/9', deps)
+    flushIdleWork()
+
+    expect(routeLoaders.history).toHaveBeenCalledTimes(1)
+  })
+
   it('does not prefetch anything from retained low-frequency screens', () => {
-    for (const path of ['/crossovers', '/whats-new', '/glossary', '/history']) {
+    for (const path of ['/crossovers', '/whats-new', '/glossary']) {
       scheduleRoutePrefetch(path, deps)
       flushIdleWork()
     }
@@ -148,7 +164,7 @@ describe('bounded data prefetching', () => {
   })
 
   it('does not warm data from screens without a cache-backed consumer', () => {
-    for (const path of ['/queue', '/history']) {
+    for (const path of ['/queue', '/history', '/sessions/9']) {
       scheduleRoutePrefetch(path, deps)
       flushIdleWork()
     }

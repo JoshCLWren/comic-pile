@@ -9,7 +9,7 @@ import {
   getIssueReadState,
   getLastRating,
   getReadingList,
-  getActivityHistory,
+  getReadingSessions,
 } from './cbl-replace-review.fixtures'
 
 test.describe('Replacement Undo persistence', () => {
@@ -95,7 +95,7 @@ test.describe('Replacement Undo persistence', () => {
     })
     expect(rating.ok(), await rating.text()).toBeTruthy()
     expect(await getLastRating(page, keep.id)).toBe(4.5)
-    const historyBeforeUndo = await getActivityHistory(page)
+    const sessionsBeforeUndo = await getReadingSessions(page)
     const readStateBeforeUndo = await getIssueReadState(page, keep.id, keepIssueId)
     expect(readStateBeforeUndo.status).toBe('read')
     expect(readStateBeforeUndo.read_at).not.toBeNull()
@@ -131,7 +131,7 @@ test.describe('Replacement Undo persistence', () => {
     // The post-commit rating, its ReadingSession history, and the issue's
     // read state survived navigation, reload, and Undo unchanged.
     expect(await getLastRating(page, keep.id)).toBe(4.5)
-    expect(await getActivityHistory(page)).toEqual(historyBeforeUndo)
+    expect(await getReadingSessions(page)).toEqual(sessionsBeforeUndo)
     expect(await getIssueReadState(page, keep.id, keepIssueId)).toEqual(readStateBeforeUndo)
   })
 })

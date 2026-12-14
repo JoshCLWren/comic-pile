@@ -101,6 +101,9 @@ pub mod roll_v1_openapi;
 pub mod routes;
 pub mod same_path_openapi;
 mod session_bandwidth;
+pub mod session_details;
+pub mod session_history;
+pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
 pub mod thread_eligibility;
@@ -114,6 +117,7 @@ pub mod threads_maintenance;
 pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
+pub mod undo_snapshots;
 
 /// Test scaffolding shared by unit and integration tests; nothing runs unless called.
 pub mod test_support;
@@ -466,7 +470,7 @@ impl std::fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-#[derive(Serialize, utoipa::ToSchema)]
+#[derive(Serialize)]
 struct ErrorBody<'a> {
     detail: &'a str,
 }
