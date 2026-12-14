@@ -22,11 +22,12 @@
   gap: 4px;
 }
 
-/* #6662: static comic-print backdrop for the desktop idle stage. Pure
-   gradients over the active Night Shift semantic surfaces (the single
-   application theme, #5980) — no images, animation or forced palette, so
-   reduced-motion rendering is identical. The mask fades it out before the
-   stage controls at the bottom. */
+/* #6662: static comic-print backdrop for the stage. Pure gradients over the
+   active Night Shift semantic surfaces (the single application theme, #5980)
+   — no images, animation or forced palette, so reduced-motion rendering is
+   identical. It is not tied to the idle state: a roll keeps it in place so the
+   stage never blanks out around the die (#6936). The mask fades it out before
+   the stage controls at the bottom. */
 .roll-stage-backdrop {
   display: none;
 }
