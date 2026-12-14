@@ -197,7 +197,10 @@ export function ThreadPool({
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className="flex min-h-0 flex-1 flex-col space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+      {/* overflow-hidden keeps the stage (and its minimum-size die) inside this
+          bounded pool region so it can never paint or hit-test over the
+          snoozed disclosure below (#6931). */}
+      {!isRatingView && <div className="flex min-h-0 flex-1 flex-col space-y-2 overflow-hidden" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
         {poolStatus === 'unavailable' ? (
           <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
             <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
@@ -357,7 +360,9 @@ export function ThreadPool({
       </div>}
 
       {snoozedThreads && snoozedTotal > 0 && !isRatingView && (
-        <div className="mt-4 md:mt-8">
+        /* relative z-10: the disclosure stays the topmost hit target even if
+           stage content overflows toward it in a squeezed pool (#6931). */
+        <div className="relative z-10 mt-4 md:mt-8">
           <button
             type="button"
             onClick={onToggleSnoozed}

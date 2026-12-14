@@ -1610,6 +1610,10 @@
       },
       "CblSourceComparisonMatch": {
         "properties": {
+          "classification": {
+            "description": "Exact/adaptation/incomplete classification of the ordered occurrence\nsequences (not just distinct-ID coverage).",
+            "type": "string"
+          },
           "declared_issue_count": {
             "format": "int32",
             "type": [
@@ -1637,12 +1641,28 @@
             "format": "int32",
             "type": "integer"
           },
+          "list_conflict_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
           "list_id": {
             "format": "int32",
             "type": "integer"
           },
           "list_name": {
             "type": "string"
+          },
+          "list_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_only_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_unresolved_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           },
           "matched_input_count": {
             "format": "int32",
@@ -1664,6 +1684,10 @@
             },
             "type": "array"
           },
+          "occurrence_status": {
+            "description": "Occurrence order relationship: `exact`, `reordered`, `partial`,\n`disjoint`, or `incomplete`.",
+            "type": "string"
+          },
           "order_disagreement_count": {
             "format": "int32",
             "type": "integer"
@@ -1674,6 +1698,19 @@
           },
           "order_status": {
             "type": "string"
+          },
+          "ordered_common_occurrence_count": {
+            "description": "Length of the longest common ordered occurrence subsequence.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeated_list_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeated_source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           },
           "revision_sha": {
             "type": "string"
@@ -1686,7 +1723,19 @@
             "format": "int32",
             "type": "integer"
           },
+          "source_link_status": {
+            "description": "Relationship to the owned list's stored source link:\n`linked_current_revision`, `linked_revision_changed`, or `unlinked`.",
+            "type": "string"
+          },
+          "source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
           "source_only_issue_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_only_occurrence_count": {
             "format": "int32",
             "type": "integer"
           },
@@ -1698,6 +1747,10 @@
           },
           "source_repository": {
             "type": "string"
+          },
+          "source_unresolved_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
@@ -1719,6 +1772,19 @@
           "order_status",
           "order_pair_count",
           "order_disagreement_count",
+          "classification",
+          "occurrence_status",
+          "list_occurrence_count",
+          "source_occurrence_count",
+          "ordered_common_occurrence_count",
+          "list_only_occurrence_count",
+          "source_only_occurrence_count",
+          "repeated_list_occurrence_count",
+          "repeated_source_occurrence_count",
+          "list_unresolved_occurrence_count",
+          "list_conflict_occurrence_count",
+          "source_unresolved_occurrence_count",
+          "source_link_status",
           "matched_input_ids",
           "missing_input_ids",
           "score"
@@ -4907,16 +4973,30 @@
           "fallback": {
             "$ref": "#/components/schemas/CreatorShowcaseFallback"
           },
+          "next_page_token": {
+            "description": "Cursor for the next page; `null` once every eligible creator was reached.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "scenes": {
             "items": {
               "$ref": "#/components/schemas/CreatorShowcaseScene"
             },
             "type": "array"
+          },
+          "seed": {
+            "description": "The seed this page's order came from.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "scenes",
-          "fallback"
+          "fallback",
+          "seed"
         ],
         "type": "object"
       },
@@ -5827,6 +5907,18 @@
           "source_id",
           "target_type",
           "target_id"
+        ],
+        "type": "object"
+      },
+      "DependencyDeletedResponse": {
+        "description": "Wire parity with Python `ThreadDependenciesResponse`\n(`app/schemas/dependency.py`): the `blocking` list holds edges where this\nthread's issues block others, `blocked_by` holds edges where this thread's\nissues are blocked. Each entry is the enriched `DependencyResponse`.\nAcknowledgement returned by a dependency delete.",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ],
         "type": "object"
       },
@@ -9422,27 +9514,6 @@
           "total_pages",
           "has_next",
           "has_previous"
-        ],
-        "type": "object"
-      },
-      "ListReadingSessionsResponse": {
-        "description": "One bounded page of the canonical reading-session collection.",
-        "properties": {
-          "next_page_token": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reading_sessions": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingSessionResource"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "reading_sessions"
         ],
         "type": "object"
       },
@@ -14436,6 +14507,22 @@
         ],
         "type": "object"
       },
+      "ReadingListSharedDefinition": {
+        "description": "Exact-ID resolution of the shared definition linked to one owned Reading\nList participation (#6943). `definition` is null when the owned list has\nno adoption row; a list owned by another reader is a 404, never this body.",
+        "properties": {
+          "definition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GlobalCblDefinitionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "ReadingListSummary": {
         "properties": {
           "active_count": {
@@ -15422,66 +15509,6 @@
           "id",
           "raw_source_path",
           "recorded_at"
-        ],
-        "type": "object"
-      },
-      "ReadingSessionResource": {
-        "description": "One durable, event-derived reading session in the canonical collection.",
-        "properties": {
-          "current_die": {
-            "description": "Event-derived die, with the legacy `manual_die` column as fallback only.",
-            "format": "int32",
-            "type": "integer"
-          },
-          "ended_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "event_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "ladder_path": {
-            "description": "`start_die` followed by the session's recorded `die_after` values.",
-            "type": "string"
-          },
-          "name": {
-            "description": "Stable AIP-122 resource name: `readingSessions/{session_id}`.",
-            "type": "string"
-          },
-          "session_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "snapshot_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "start_die": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "started_at": {
-            "type": "string"
-          },
-          "timezone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "name",
-          "session_id",
-          "started_at",
-          "start_die",
-          "current_die",
-          "ladder_path",
-          "event_count",
-          "snapshot_count"
         ],
         "type": "object"
       },
@@ -16661,6 +16688,70 @@
         ],
         "type": "object"
       },
+      "ResumeReadingSeriesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "description": "Exact owned thread whose series reading resumes.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id"
+        ],
+        "type": "object"
+      },
+      "ResumeReadingSeriesResponse": {
+        "properties": {
+          "external_volume_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list_skips_preserved": {
+            "description": "Personal list skips are never undone by resume: a skip recorded before\n(or by) stopping may be an independent earlier intent.",
+            "type": "boolean"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "removed_scopes": {
+            "description": "Exclusion scopes actually removed (`volume` and/or `thread`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "restored_thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "volume_exclusion_retained": {
+            "description": "True when a matching volume row is deliberately retained: either\nseveral confirmed volumes make it unattributable, the row predates\nstop-reading (no originating stop thread recorded, so resume does not\nremove durable exclusions it did not create), or other owned threads\nsharing the sole volume are still excluded by the stop, so dropping\nthe row would silently re-admit their issues. The requested thread is\nstill restored; the shared volume row stays until the last excluded\nsibling resumes.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "thread_id",
+          "removed_scopes",
+          "volume_exclusion_retained",
+          "restored_thread_ids",
+          "list_skips_preserved"
+        ],
+        "type": "object"
+      },
       "RollDieStateResponse": {
         "description": "The reader's current logical die and the approved ladder.",
         "properties": {
@@ -17790,159 +17881,6 @@
         },
         "type": "object"
       },
-      "SessionDetailsResponse": {
-        "description": "Full session details response with events and narrative summary.",
-        "properties": {
-          "current_die": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "ended_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "events": {
-            "items": {
-              "$ref": "#/components/schemas/SessionEventDetail"
-            },
-            "type": "array"
-          },
-          "ladder_path": {
-            "type": "string"
-          },
-          "narrative_summary": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "propertyNames": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "session_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "start_die": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "started_at": {
-            "type": "string"
-          },
-          "timezone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "session_id",
-          "started_at",
-          "start_die",
-          "ladder_path",
-          "narrative_summary",
-          "current_die",
-          "events"
-        ],
-        "type": "object"
-      },
-      "SessionEventDetail": {
-        "description": "Event detail for session details response.",
-        "properties": {
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "die": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "die_after": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issues_read": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "queue_move": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "rating": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "result": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "selection_method": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "thread_deleted": {
-            "type": "boolean"
-          },
-          "thread_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "timestamp": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "type",
-          "timestamp",
-          "thread_deleted"
-        ],
-        "type": "object"
-      },
       "SessionIntentState": {
         "description": "Canonical intent state.",
         "properties": {
@@ -17978,59 +17916,6 @@
             ]
           }
         },
-        "type": "object"
-      },
-      "SessionSnapshotItem": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "event_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "session_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "session_id",
-          "created_at"
-        ],
-        "type": "object"
-      },
-      "SessionSnapshotsResponse": {
-        "properties": {
-          "session_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "snapshots": {
-            "items": {
-              "$ref": "#/components/schemas/SessionSnapshotItem"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "session_id",
-          "snapshots"
-        ],
         "type": "object"
       },
       "SessionTag": {
@@ -18259,6 +18144,123 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "StopReadingSeriesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "comicvine_volume_id": {
+            "description": "Explicit ComicVine volume identity; must match the thread's sole\nconfirmed volume exactly when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "`auto` (default), `volume`, or `thread`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread_id": {
+            "description": "Exact owned thread whose publishing series stops.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id"
+        ],
+        "type": "object"
+      },
+      "StopReadingSeriesResponse": {
+        "properties": {
+          "abandoned_issue_ids": {
+            "description": "Unread issues abandoned in the affected threads, sorted.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "affected_list_ids": {
+            "description": "Owned lists containing at least one abandoned entry.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "affected_thread_ids": {
+            "description": "Every owned thread inside the effective scope (completed historical\nthreads included for transparency; their status is never changed).",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "already_stopped": {
+            "type": "boolean"
+          },
+          "bypassed_prerequisite_ids": {
+            "description": "Stored authoritative prerequisites leaving an abandoned issue for a\nremaining issue. Rows are preserved; the evaluator bypasses them.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "collection_exclusion_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "excluded_thread_ids": {
+            "description": "Threads moved from active to excluded by this call.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "external_volume_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newly_skipped_entry_count": {
+            "description": "List entries flipped to personally skipped by this call.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "Effective durable scope: `volume` or `thread`.",
+            "type": "string"
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id",
+          "scope",
+          "collection_exclusion_id",
+          "already_stopped",
+          "affected_thread_ids",
+          "excluded_thread_ids",
+          "abandoned_issue_ids",
+          "affected_list_ids",
+          "newly_skipped_entry_count",
+          "bypassed_prerequisite_ids"
+        ],
         "type": "object"
       },
       "StoryArc": {
@@ -19101,7 +19103,6 @@
         "type": "object"
       },
       "ThreadDependenciesResponse": {
-        "description": "Wire parity with Python `ThreadDependenciesResponse`\n(`app/schemas/dependency.py`): the `blocking` list holds edges where this\nthread's issues block others, `blocked_by` holds edges where this thread's\nissues are blocked. Each entry is the enriched `DependencyResponse`.",
         "properties": {
           "blocked_by": {
             "items": {
@@ -20381,61 +20382,6 @@
           "skipped_thread_ids",
           "skipped_threads",
           "reading_mode_suggested"
-        ],
-        "type": "object"
-      },
-      "UndoSnapshotItem": {
-        "description": "Snapshot item in the list response.",
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "event_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "session_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "session_id",
-          "created_at"
-        ],
-        "type": "object"
-      },
-      "UndoSnapshotsResponse": {
-        "description": "Undo snapshots list response.",
-        "properties": {
-          "session_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "snapshots": {
-            "items": {
-              "$ref": "#/components/schemas/UndoSnapshotItem"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "session_id",
-          "snapshots"
         ],
         "type": "object"
       },
@@ -26137,6 +26083,28 @@
     "/api/v2/creators/showcase": {
       "get": {
         "operationId": "creators_showcase",
+        "parameters": [
+          {
+            "description": "Shuffle seed; the server picks one when neither this nor a token is sent.",
+            "in": "query",
+            "name": "seed",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous response's `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -26148,8 +26116,14 @@
             },
             "description": "Creator showcase"
           },
+          "400": {
+            "description": "Invalid page_token, or a seed that does not match it"
+          },
           "401": {
             "description": "Not authenticated"
+          },
+          "422": {
+            "description": "Validation failed"
           }
         },
         "security": [
@@ -26738,7 +26712,7 @@
     "/api/v2/dependencies/": {
       "post": {
         "description": "Create one owner-scoped issue-level reader dependency after combined reading-graph preflight. The complete projected Reading List graph is validated inside the write transaction before commit; a cyclic edge is rejected with the named series/issues and nothing is changed.",
-        "operationId": "create_dependency_documentation",
+        "operationId": "create_dependency",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26761,16 +26735,57 @@
             "description": "Created dependency"
           },
           "400": {
-            "description": "Invalid or duplicate dependency"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid, self or duplicate dependency; malformed JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Issue not found"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Reading constraint cycle: nothing was changed"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown or mistyped field (plain text), or an invalid reading snapshot"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -26781,7 +26796,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted dependency create.",
+        "summary": "`POST /api/v2/dependencies/`",
         "tags": [
           "dependencies"
         ],
@@ -26804,10 +26819,20 @@
                 }
               }
             },
-            "description": "Blocked thread ids"
+            "description": "Ids of the reader's blocked threads"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -26815,6 +26840,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/dependencies/blocked`.",
         "tags": [
           "dependencies"
         ],
@@ -26824,7 +26850,7 @@
     "/api/v2/dependencies/{dependency_id}": {
       "delete": {
         "description": "Delete one owner-scoped dependency and refresh denormalized blocked flags. Issues, read state, ratings and history are preserved.",
-        "operationId": "delete_dependency_documentation",
+        "operationId": "delete_dependency",
         "parameters": [
           {
             "description": "Dependency id",
@@ -26839,12 +26865,36 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyDeletedResponse"
+                }
+              }
+            },
             "description": "Deleted"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Dependency not found"
           },
           "503": {
@@ -26856,7 +26906,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted dependency delete.",
+        "summary": "`DELETE /api/v2/dependencies/{dependency_id}`",
         "tags": [
           "dependencies"
         ],
@@ -26887,11 +26937,31 @@
             },
             "description": "Dependency"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Dependency not found"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -26899,6 +26969,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/dependencies/{dependency_id}`.",
         "tags": [
           "dependencies"
         ],
@@ -26939,14 +27010,44 @@
             },
             "description": "Dependency"
           },
+          "400": {
+            "description": "Path id is not an integer or malformed JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Dependency not found"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Note must be at most 255 characters or validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Note longer than 255 characters, or a mistyped field (plain text)"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -26954,6 +27055,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`PATCH /api/v2/dependencies/{dependency_id}`.",
         "tags": [
           "dependencies"
         ],
@@ -28528,6 +28630,116 @@
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/queue-exclusions:resumeReadingSeries": {
+      "post": {
+        "operationId": "resume_reading_series",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeReadingSeriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeReadingSeriesResponse"
+                }
+              }
+            },
+            "description": "Series resumed for the requested thread only"
+          },
+          "400": {
+            "description": "Invalid thread identity"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Requested thread not found for this reader"
+          },
+          "409": {
+            "description": "Projected reading cycle after resume; nothing was changed"
+          },
+          "422": {
+            "description": "Projected snapshot is invalid; nothing was changed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the resume-reading-series custom method.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/queue-exclusions:stopReadingSeries": {
+      "post": {
+        "operationId": "stop_reading_series",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopReadingSeriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopReadingSeriesResponse"
+                }
+              }
+            },
+            "description": "Series stopped; affected scopes and bypassed prerequisites"
+          },
+          "400": {
+            "description": "Invalid thread, scope, or volume identity"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Requested thread not found for this reader"
+          },
+          "409": {
+            "description": "Ambiguous volume identity or projected reading cycle; nothing was changed"
+          },
+          "422": {
+            "description": "Projected snapshot is invalid; nothing was changed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the stop-reading-series custom method.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/queue-orders": {
       "post": {
         "operationId": "create_queue_order_documentation",
@@ -29855,6 +30067,54 @@
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/reading-lists/{list_id}/sharedDefinition": {
+      "get": {
+        "description": "Resolve the shared definition linked to one owned Reading List participation by exact list id. Returns an explicit null definition for an owned list with no adoption; another reader's list returns 404.",
+        "operationId": "get_reading_list_shared_definition_docs",
+        "parameters": [
+          {
+            "description": "Owned Reading List (participation) identifier",
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingListSharedDefinition"
+                }
+              }
+            },
+            "description": "Linked shared definition summary, or explicit null when unlinked"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Reading List not found for this reader"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/reading-mode": {
       "get": {
         "operationId": "get_reading_mode_documentation",
@@ -30688,204 +30948,6 @@
         "summary": "Documentation-only operation for renaming a v2 reading-order group.",
         "tags": [
           "reading-order-groups"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/readingSessions": {
-      "get": {
-        "operationId": "list_reading_sessions_documentation",
-        "parameters": [
-          {
-            "description": "Bounded page size (1-100, default 50)",
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Opaque continuation token",
-            "in": "query",
-            "name": "page_token",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListReadingSessionsResponse"
-                }
-              }
-            },
-            "description": "One page of event-derived reading sessions"
-          },
-          "400": {
-            "description": "Invalid page size or token"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only List operation for the canonical collection.",
-        "tags": [
-          "sessions"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/readingSessions/{session_id}": {
-      "get": {
-        "operationId": "get_reading_session_documentation",
-        "parameters": [
-          {
-            "description": "Owned reading session",
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingSessionResource"
-                }
-              }
-            },
-            "description": "Event-derived reading session"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Session not found"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only Get operation for the canonical collection.",
-        "tags": [
-          "sessions"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/readingSessions/{session_id}/details": {
-      "get": {
-        "operationId": "get_session_details_documentation",
-        "parameters": [
-          {
-            "description": "Owned reading session",
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionDetailsResponse"
-                }
-              }
-            },
-            "description": "Session details with events"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Session not found"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for the v2 session details.",
-        "tags": [
-          "sessions"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/readingSessions/{session_id}/snapshots": {
-      "get": {
-        "operationId": "list_session_snapshots_documentation",
-        "parameters": [
-          {
-            "description": "Owned reading session",
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionSnapshotsResponse"
-                }
-              }
-            },
-            "description": "Session restore snapshots"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Session not found"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "OpenAPI declaration for the v2 session snapshots read.",
-        "tags": [
-          "sessions"
         ],
         "x-comicpile-native-v2": true
       }
@@ -32512,8 +32574,8 @@
     },
     "/api/v2/threads/{thread_id}/dependencies": {
       "get": {
-        "description": "List owner-scoped dependency edges where one thread blocks others and where it is blocked. Wire parity with the retired Python read: {blocking, blocked_by} of enriched DependencyResponse entries ordered by dependency id.",
-        "operationId": "get_thread_dependencies_documentation",
+        "description": "List owner-scoped dependency edges where one thread blocks others and where it is blocked: {blocking, blocked_by} of enriched DependencyResponse entries ordered by dependency id.",
+        "operationId": "get_thread_dependencies",
         "parameters": [
           {
             "description": "Owned thread identifier",
@@ -32537,10 +32599,27 @@
             },
             "description": "Thread dependencies"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "503": {
@@ -32552,7 +32631,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted thread-dependencies read.",
+        "summary": "`GET /api/v2/threads/{thread_id}/dependencies`",
         "tags": [
           "dependencies"
         ],
@@ -33286,54 +33365,6 @@
         "summary": "Documentation-only operation for the canonical v2 batch eligibility explanation.",
         "tags": [
           "dependencies"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/undo/{session_id}/snapshots": {
-      "get": {
-        "operationId": "list_undo_snapshots_documentation",
-        "parameters": [
-          {
-            "description": "Owned reading session",
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UndoSnapshotsResponse"
-                }
-              }
-            },
-            "description": "Session restore snapshots"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Session not found"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for the undo snapshots list.",
-        "tags": [
-          "undo"
         ],
         "x-comicpile-native-v2": true
       }

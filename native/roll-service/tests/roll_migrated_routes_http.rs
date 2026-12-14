@@ -160,107 +160,29 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
 }
 
 #[tokio::test]
-async fn session_details_http_preserves_wire_contract_and_owner_scope() {
-    let (state, token, csrf, owner, _guard) = setup_user("sessdet").await;
-    let (_token2, _csrf2, foreign) = register_extra_user(&state, "sessdetf").await;
+async fn retired_session_reads_are_unmounted_even_for_the_owner() {
+    // #5886: the read-only session list, detail, drill-down and snapshot
+    // listings are retired with no compatibility alias. Even the owner of a
+    // seeded session gets the inner router's plain JSON 404 on every method.
+    let (state, token, csrf, owner, _guard) = setup_user("sessretired").await;
+    let (_token2, _csrf2, foreign) = register_extra_user(&state, "sessretiredf").await;
     seed_session_drilldown_fixture(&state, owner, foreign).await;
 
-    let (status, body) = send(
-        &state,
-        authed(
-            "GET",
-            "/api/v2/readingSessions/9701/details",
-            &token,
-            &csrf,
-            None,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    for key in [
-        "session_id",
-        "started_at",
-        "start_die",
-        "ladder_path",
-        "narrative_summary",
-        "current_die",
-        "events",
+    for (method, path) in [
+        ("GET", "/api/v2/readingSessions"),
+        ("POST", "/api/v2/readingSessions"),
+        ("GET", "/api/v2/readingSessions/9701"),
+        ("GET", "/api/v2/readingSessions/9701/details"),
+        ("GET", "/api/v2/readingSessions/9701/snapshots"),
+        ("GET", "/api/v2/undo/9701/snapshots"),
     ] {
-        assert!(body.get(key).is_some(), "missing Python wire key `{key}`");
-    }
-    assert_eq!(body["session_id"].as_i64(), Some(9701));
-    assert!(
-        body["started_at"]
-            .as_str()
-            .is_some_and(|value| value.ends_with('Z')),
-        "timestamps must stay UTC like the Python contract: {body:?}"
-    );
-    let summary = body["narrative_summary"].as_object().expect("summary");
-    for key in ["read", "skipped", "snoozed", "completed"] {
-        assert!(summary[key].is_array(), "`{key}` must always be a list");
-    }
-    let events = body["events"].as_array().expect("events");
-    assert!(!events.is_empty());
-    for event in events {
-        assert!(
-            event["type"].as_str().is_some(),
-            "event must expose the Python `type` key: {event:?}"
+        let (status, body) = send(&state, authed(method, path, &token, &csrf, None)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {body:?}");
+        assert_eq!(
+            body["detail"].as_str(),
+            Some("Not Found"),
+            "{method} {path}"
         );
-        assert!(
-            event.get("type_").is_none(),
-            "Rust field name must not leak onto the wire: {event:?}"
-        );
-    }
-
-    for path in [
-        "/api/v2/readingSessions/9702/details",
-        "/api/v2/readingSessions/9999/details",
-    ] {
-        let (status, body) = send(&state, authed("GET", path, &token, &csrf, None)).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body:?}");
-        assert_eq!(body["detail"].as_str(), Some("Session not found"));
-    }
-}
-
-#[tokio::test]
-async fn session_and_undo_snapshot_http_reads_are_owner_scoped() {
-    let (state, token, csrf, owner, _guard) = setup_user("snapshot").await;
-    let (_token2, _csrf2, foreign) = register_extra_user(&state, "snapshotf").await;
-    seed_session_drilldown_fixture(&state, owner, foreign).await;
-
-    for path in [
-        "/api/v2/readingSessions/9701/snapshots",
-        "/api/v2/undo/9701/snapshots",
-    ] {
-        let (status, body) = send(&state, authed("GET", path, &token, &csrf, None)).await;
-        assert_eq!(status, StatusCode::OK, "{path}: {body:?}");
-        assert_eq!(body["session_id"].as_i64(), Some(9701));
-        let snapshots = body["snapshots"].as_array().expect("snapshots array");
-        assert_eq!(snapshots.len(), 2, "{path}");
-        for snapshot in snapshots {
-            for key in ["id", "session_id", "created_at", "description", "event_id"] {
-                assert!(snapshot.get(key).is_some(), "{path} missing `{key}`");
-            }
-            assert_eq!(snapshot["session_id"].as_i64(), Some(9701));
-            assert!(
-                snapshot["created_at"]
-                    .as_str()
-                    .is_some_and(|value| value.ends_with('Z')),
-                "{path} must emit UTC timestamps: {snapshot:?}"
-            );
-        }
-        assert!(
-            snapshots[0]["created_at"].as_str() >= snapshots[1]["created_at"].as_str(),
-            "{path} must return newest snapshots first"
-        );
-
-        for (id, detail) in [(9702, "Session not found"), (9999, "Session not found")] {
-            let foreign_path = path.replace("/9701/", &format!("/{id}/"));
-            let (status, body) =
-                send(&state, authed("GET", &foreign_path, &token, &csrf, None)).await;
-            assert_eq!(status, StatusCode::NOT_FOUND, "{foreign_path}: {body:?}");
-            assert_eq!(body["detail"].as_str(), Some(detail));
-        }
     }
 }
 
