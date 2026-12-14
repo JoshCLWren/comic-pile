@@ -2186,39 +2186,28 @@ pub struct CblAdoptionCommitRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CblAdoptionCommitResponseWire {
-    pub id: i32,
-    pub user_id: i32,
-    pub name: String,
-    pub ordering_mode: String,
-    #[schema(value_type = Object)]
-    pub lanes: JsonValue,
-    #[schema(value_type = Object)]
-    pub nodes: JsonValue,
-    pub created_at: String,
-    pub updated_at: String,
-    pub reused_positions: Vec<i32>,
-    pub created_positions: Vec<i32>,
-    pub excluded_positions: Vec<i32>,
-    pub unresolved_positions: Vec<i32>,
     /// Stable ID of the canonical owner-scoped `custom_cbl_lists` row. This is
-    /// the identity a caller must use to reopen or update the adopted list;
-    /// the legacy Plan `id` above is kept only for the compatibility projection.
+    /// the identity a caller must use to reopen or update the adopted list.
     #[serde(default)]
     pub custom_cbl_list_id: i32,
     /// Version of the canonical list after this commit. Pass it back as
     /// `list_version` to guard a later commit against a stale list.
     #[serde(default)]
     pub list_version: i32,
+    /// Display name of the canonical list. Names are not identity: two owned
+    /// lists may share one, so callers address the list by its ID.
+    #[serde(default)]
+    pub name: String,
+    pub reused_positions: Vec<i32>,
+    pub created_positions: Vec<i32>,
+    pub excluded_positions: Vec<i32>,
+    pub unresolved_positions: Vec<i32>,
     /// Committed checkbox decisions, restored on reopen.
     #[serde(default)]
     pub selections: Option<JsonValue>,
     /// Committed overlap decisions, restored on reopen.
     #[serde(default)]
     pub overlap_decisions: Option<JsonValue>,
-    /// Previous authoritative Reading List IDs retired by this commit so the plan
-    /// resolves exactly one authority. Empty when no prior authority existed.
-    #[serde(default)]
-    pub retired_source_list_ids: Vec<i32>,
 }
 
 fn adoption_conflict(code: &str, message: &str) -> (StatusCode, Json<JsonValue>) {
@@ -2237,7 +2226,7 @@ fn adoption_unexpected() -> (StatusCode, Json<JsonValue>) {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(
-            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. The Reading Plan was not changed."}}),
+            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. The Reading List was not changed."}}),
         ),
     )
 }
@@ -2252,7 +2241,7 @@ pub async fn cbl_adoption_commit(
     if let Some(err) = validate_commit_request(&request) {
         return Err(err);
     }
-    match do_cbl_adoption_commit(&state, auth.id(), list_id, None, request).await {
+    match do_cbl_adoption_commit(&state, auth.id(), list_id, request).await {
         Ok((status, resp)) => Ok((status, Json(resp))),
         Err(e) => Err(map_commit_error(e)),
     }
@@ -2385,34 +2374,8 @@ fn tx_db_error(error: tokio_postgres::Error, context: &str) -> ApiError {
     }
 }
 
-/// Pick a Reading Plan name that cannot collide with one the reader already
-/// owns.
-///
-/// Untargeted CBL adoption creates a brand-new plan. When the source name was
-/// already in use, emitting a second indistinguishable plan (or letting a
-/// caller treat the existing one as the implicit target) is what destroyed a
-/// curated plan in #3933. Return the source name when it is free; otherwise
-/// append ` (2)`, ` (3)`, ... until the name is distinct for this reader.
-fn unique_adoption_plan_name(
-    base_name: &str,
-    existing_names: &std::collections::HashSet<String>,
-) -> String {
-    if !existing_names.contains(base_name) {
-        return base_name.to_string();
-    }
-    for suffix in 2..u32::MAX {
-        let candidate = format!("{base_name} ({suffix})");
-        if !existing_names.contains(&candidate) {
-            return candidate;
-        }
-    }
-    // Unreachable in practice: the candidate space grows with the plan count.
-    format!("{base_name} (dedupe exhausted)")
-}
-
 fn cbl_adoption_request_fingerprint(
     list_id: i32,
-    target_plan_id: Option<i32>,
     request: &CblAdoptionCommitRequest,
 ) -> String {
     let mut entry_decisions: Vec<(i32, &str)> = request
@@ -2435,7 +2398,6 @@ fn cbl_adoption_request_fingerprint(
     series_overrides.sort_by_key(|(k, _)| *k);
     let payload = serde_json::json!({
         "list_id": list_id,
-        "target_plan_id": target_plan_id,
         "content_hash": request.content_hash,
         "revision_sha": request.revision_sha,
         "entry_decisions": entry_decisions,
