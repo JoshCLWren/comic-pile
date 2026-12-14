@@ -5231,52 +5231,6 @@ async fn materialize_missing_issue_tx(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Documentation-only OpenAPI operations for the same-path native contract.
-// These describe the live handlers above; they are not mounted anywhere. The
-// generated fragments are merged into `same_path_openapi` so the browser-facing
-// client contract keeps these operations when the Python handlers retire.
-// ---------------------------------------------------------------------------
-
-/// Documentation-only operation for committing an adoption plan.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/{list_id}/adoption-commits",
-    tag = "issue-identity",
-    params(("list_id" = i32, Path, description = "CBL source list identifier")),
-    request_body = CblAdoptionCommitRequest,
-    responses(
-        (status = 201, description = "Reading Plan created with adopted CBL issues", body = CblAdoptionCommitResponseWire),
-        (status = 409, description = "Stale source fingerprint"),
-        (status = 422, description = "Request failed validation"),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn cbl_adoption_commit_documentation() {}
-
-/// Documentation-only operation for targeted adoption into an existing plan.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
-    tag = "issue-identity",
-    params(
-        ("list_id" = i32, Path, description = "CBL source list identifier"),
-        ("plan_id" = i32, Path, description = "Owned continuity plan identifier"),
-    ),
-    request_body = CblAdoptionCommitRequest,
-    responses(
-        (status = 200, description = "Reading Plan updated with adopted CBL issues", body = CblAdoptionCommitResponseWire),
-        (status = 409, description = "Stale source fingerprint"),
-        (status = 422, description = "Request failed validation or plan not found"),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn cbl_targeted_adoption_commit_documentation() {}
-
 /// Same-path native contract document for the issue-identity / CBL adoption family.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -5312,8 +5266,8 @@ pub(crate) struct IssueIdentityApi;
 
 /// Mounts the three CBL source reads from their annotated handlers, so the
 /// served route and the published same-path contract are one declaration
-/// (#6761). The two adoption commits are still documented by stubs above
-/// because their handlers live in `issue_cover`.
+/// (#6761). The two v2 adoption commits register from their handlers in
+/// `issue_cover::adoption_contract_routes`.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(discover_cbl_source_lists))

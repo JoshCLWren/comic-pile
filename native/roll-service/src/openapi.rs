@@ -42,8 +42,6 @@ use utoipa::OpenApi;
         // same-path contract only and must not be published here.
         crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
         crate::thread_ordering::thread_reading_orders_v2_documentation,
-        crate::issue_identity::cbl_adoption_commit_documentation,
-        crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
         crate::reader_stats::reader_stats_documentation,
         crate::dice_api::manual_die_documentation,
@@ -397,6 +395,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
+        .merge_from(crate::issue_cover::adoption_contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())

@@ -28848,7 +28848,8 @@
     },
     "/api/v2/reading-lists/{list_id}/adoption-commits": {
       "post": {
-        "operationId": "cbl_adoption_commit_documentation",
+        "description": "Runs the canonical post-commit cover hydration. The wire contract, status\ncodes and error body come from the existing handler; a provider failure\ncan only leave the mapping as it was before this change.",
+        "operationId": "cbl_adoption_commit",
         "parameters": [
           {
             "description": "CBL source list identifier",
@@ -28897,7 +28898,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for committing an adoption plan.",
+        "summary": "Commit a CBL adoption plan as a new Reading Plan.",
         "tags": [
           "issue-identity"
         ],
@@ -29254,7 +29255,8 @@
     },
     "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits": {
       "post": {
-        "operationId": "cbl_targeted_adoption_commit_documentation",
+        "description": "Runs the same shared cover hydration as the new-plan commit.",
+        "operationId": "cbl_targeted_adoption_commit",
         "parameters": [
           {
             "description": "CBL source list identifier",
@@ -29313,7 +29315,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for targeted adoption into an existing plan.",
+        "summary": "Adopt CBL issues into an existing owned Reading Plan.",
         "tags": [
           "issue-identity"
         ],

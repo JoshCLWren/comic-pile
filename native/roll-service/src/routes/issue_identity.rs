@@ -17,15 +17,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // POST /api/v2/cblSources:compare (#6499) and
         // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
         //
-        // The remaining issue-identity registrations:
-        .route(
-            "/api/v2/reading-lists/{list_id}/adoption-commits",
-            post(issue_cover::cbl_adoption_commit_with_cover),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
-            post(issue_cover::cbl_targeted_adoption_commit_with_cover),
-        )
+        // The two v2 adoption commits mount from their annotated handlers too.
+        .merge(issue_cover::adoption_contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
