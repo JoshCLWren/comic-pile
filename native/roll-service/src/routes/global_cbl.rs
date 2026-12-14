@@ -70,6 +70,14 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi()
 }
 
+/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
+/// contract. Declared next to the handler so this slice changes only its own
+/// file; `build.rs` aggregates the declarations.
+#[cfg(test)]
+pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
+    &["/api/v2/globalCblDefinitions/{definition_id}/reconciliation"]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -141,3 +141,11 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     doc = doc.merge_from(<ReadingListSummaryDoc as utoipa::OpenApi>::openapi());
     doc
 }
+
+/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
+/// contract. Declared next to the handler so this slice changes only its own
+/// file; `build.rs` aggregates the declarations.
+#[cfg(test)]
+pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
+    &["/api/v2/reading-lists/memberships:check"]
+}

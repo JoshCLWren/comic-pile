@@ -84,6 +84,35 @@ mod tests {
             "central openapi.rs must not list per-slice documentation handlers"
         );
 
+        // Exemptions are declared by the family that owns the handler, never
+        // here: a central skip list would recreate the shared file this PR
+        // removes, only for exclusions instead of registrations.
+        let exempt = crate::routes::undocumented_v2_paths_all();
+        assert!(
+            !exempt.is_empty(),
+            "expected co-located exemptions for pre-existing undocumented mounts"
+        );
+        let derived_exemptions = ["undocumented_v2_paths", "_all()"].concat();
+        assert!(
+            openapi_rs.contains(&derived_exemptions),
+            "the mounted-route guard must derive exemptions from route families"
+        );
+        let central_list = ["allowed_", "undocumented"].concat();
+        assert!(
+            !openapi_rs.contains(&central_list),
+            "central exemption list must stay deleted"
+        );
+        for line in openapi_rs.lines() {
+            let entry = line.trim();
+            for path in &exempt {
+                assert!(
+                    entry != format!("\"{path}\","),
+                    "central openapi.rs must not list exemption {path}; \
+                     declare it in the owning route family"
+                );
+            }
+        }
+
         let routes_mod = include_str!("routes/mod.rs");
         assert!(
             !routes_mod.contains("mod activity;"),
@@ -208,34 +237,39 @@ mod tests {
         );
 
         // Every mounted v2 path must be registered (handler without registration).
-        // Allowlist: pre-existing mounts intentionally not in canonical v2 contract,
-        // plus wildcard dispatch mounts whose concrete operations are documented.
-        let allowed_undocumented: std::collections::BTreeSet<&str> = [
-            "/api/v2/analytics/metrics",
-            "/api/v2/factory/github/callback",
-            "/api/v2/factory/github/dispatch",
-            "/api/v2/factory/github/runs/{run_id}",
-            "/api/v2/factory/github/session",
-            "/api/v2/factory/github/start",
-            "/api/v2/health",
-            "/api/v2/queue-exclusion-groups/{group_id}/restore",
-            "/api/v2/queue-exclusions/restore",
-            "/api/v2/queue-exclusions/status:check",
-            "/api/v2/reading-lists/memberships:check",
-            "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
-        ]
-        .into_iter()
-        .collect();
-        let undocumented: Vec<_> = mounted
+        // A family that intentionally keeps a mounted operation out of the
+        // canonical v2 contract declares that exception in its own module as
+        // `undocumented_v2_paths`; `build.rs` aggregates those declarations.
+        // There is no central skip list to edit, so a slice exempts or
+        // unexempts an operation by changing only its own file. Wildcard
+        // dispatch mounts are covered by their concrete operations.
+        let exempt: BTreeSet<&str> = crate::routes::undocumented_v2_paths_all();
+        let unregistered: BTreeSet<String> = mounted
             .difference(&openapi_paths)
             .filter(|p| !same_path_only.contains(p.as_str()))
-            .filter(|p| !allowed_undocumented.contains(p.as_str()))
             .filter(|p| !p.contains("{*"))
             .cloned()
             .collect();
+        let missing: Vec<_> = unregistered
+            .iter()
+            .filter(|p| !exempt.contains(p.as_str()))
+            .cloned()
+            .collect();
         assert!(
-            undocumented.is_empty(),
-            "mounted but missing OpenAPI registration: {undocumented:?}"
+            missing.is_empty(),
+            "mounted but missing OpenAPI registration (if intentional, declare \
+             a co-located `undocumented_v2_paths` exemption in the owning route \
+             family): {missing:?}"
+        );
+        let stale: Vec<_> = exempt
+            .iter()
+            .filter(|p| !unregistered.contains(**p))
+            .copied()
+            .collect();
+        assert!(
+            stale.is_empty(),
+            "co-located v2 exemption no longer covers an unregistered mount \
+             (remove it from the owning route family): {stale:?}"
         );
     }
 

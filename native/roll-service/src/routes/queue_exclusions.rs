@@ -69,3 +69,15 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     doc = doc.merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi());
     doc
 }
+
+/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
+/// contract. Declared next to the handlers so this slice changes only its own
+/// file; `build.rs` aggregates the declarations.
+#[cfg(test)]
+pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
+    &[
+        "/api/v2/queue-exclusions/status:check",
+        "/api/v2/queue-exclusions/restore",
+        "/api/v2/queue-exclusion-groups/{group_id}/restore",
+    ]
+}

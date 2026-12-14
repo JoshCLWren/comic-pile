@@ -3,8 +3,11 @@
 //!
 //! Adding a route family means adding one file under `src/routes/`; this build
 //! script derives the `mod` declarations and the `mount_all`/`ingress_all`
-//! registration lists from the files present there. `src/routes/mod.rs` never
-//! needs editing, so parallel family work cannot collide on a shared
+//! registration lists from the files present there. It also aggregates each
+//! family's optional `undocumented_v2_paths` declaration, so an operation
+//! intentionally kept out of the canonical v2 contract is exempted by the
+//! family that owns it instead of by a central skip list. `src/routes/mod.rs`
+//! never needs editing, so parallel family work cannot collide on a shared
 //! registration list (issue #6895).
 //!
 //! The generated file is written into `OUT_DIR` and included by
@@ -352,7 +355,7 @@ fn main() {
     let routes_dir = Path::new("src/routes");
     let crate_root =
         env::current_dir().expect("Cargo sets the current directory to the crate root");
-    let mut families: Vec<(String, String, bool, bool)> = fs::read_dir(routes_dir)
+    let mut families: Vec<(String, String, bool, bool, bool)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
         .filter_map(|entry| {
             let entry = entry.expect("read an entry in src/routes");
@@ -386,11 +389,16 @@ fn main() {
             // operations declares no `openapi` fn. When present it must be a real
             // top-level declaration so the generated merge never calls a comment.
             let has_openapi = declares_fn(&source, "openapi");
+            // A mounted operation that intentionally stays out of the canonical
+            // v2 contract is exempted by the family that owns it, so the
+            // decision is co-located with the handler instead of a central skip
+            // list. Optional, exactly like `ingress`/`openapi`.
+            let has_undocumented = declares_fn(&source, "undocumented_v2_paths");
             let path = path
                 .to_string_lossy()
                 .replace('\\', "\\\\")
                 .replace('"', "\\\"");
-            Some((family, path, has_ingress, has_openapi))
+            Some((family, path, has_ingress, has_openapi, has_undocumented))
         })
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
@@ -400,7 +408,7 @@ fn main() {
     // identifier (see `normalized_family_name`) would generate the
     // same `pub(crate) mod` twice.
     let mut seen_normalized: BTreeMap<&str, &str> = BTreeMap::new();
-    for (family, _, _, _) in &families {
+    for (family, _, _, _, _) in &families {
         let normalized = normalized_family_name(family);
         if let Some(previous) = seen_normalized.get(normalized) {
             panic!(
@@ -422,7 +430,7 @@ fn main() {
     out.push_str(
         "// Re-run the build (any change under src/routes/ triggers it) to regenerate.\n\n",
     );
-    for (family, path, _, _) in &families {
+    for (family, path, _, _, _) in &families {
         out.push_str(&format!("#[path = \"{path}\"]\npub(crate) mod {family};\n"));
     }
     out.push('\n');
@@ -430,7 +438,7 @@ fn main() {
     out.push_str(
         "pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {\n",
     );
-    for (family, _, _, _) in &families {
+    for (family, _, _, _, _) in &families {
         out.push_str(&format!("    let router = {family}::mount(router);\n"));
     }
     out.push_str("    router\n}\n\n");
@@ -440,7 +448,7 @@ fn main() {
     out.push_str("    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,\n");
     out.push_str("    T: 'static,\n");
     out.push_str("{\n");
-    for (family, _, has_ingress, _) in &families {
+    for (family, _, has_ingress, _, _) in &families {
         if !*has_ingress {
             continue;
         }
@@ -452,13 +460,27 @@ fn main() {
     out.push_str("#[allow(clippy::let_and_return)]\n");
     out.push_str("pub(crate) fn openapi_all() -> utoipa::openapi::OpenApi {\n");
     out.push_str("    let mut doc = utoipa::openapi::OpenApi::default();\n");
-    for (family, _, _, has_openapi) in &families {
+    for (family, _, _, has_openapi, _) in &families {
         if !*has_openapi {
             continue;
         }
         out.push_str(&format!("    doc = doc.merge_from({family}::openapi());\n"));
     }
-    out.push_str("    doc\n}\n");
+    out.push_str("    doc\n}\n\n");
+    out.push_str("#[cfg(test)]\n#[allow(unused_mut)]\n");
+    out.push_str(
+        "pub(crate) fn undocumented_v2_paths_all() -> ::std::collections::BTreeSet<&'static str> {\n",
+    );
+    out.push_str("    let mut paths = ::std::collections::BTreeSet::new();\n");
+    for (family, _, _, _, has_undocumented) in &families {
+        if !*has_undocumented {
+            continue;
+        }
+        out.push_str(&format!(
+            "    paths.extend({family}::undocumented_v2_paths());\n"
+        ));
+    }
+    out.push_str("    paths\n}\n");
 
     fs::write(&dest, out).expect("write routes_generated.rs");
     println!("cargo:rustc-env=ROUTES_GENERATED_SRC={}", dest.display());
