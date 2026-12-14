@@ -32053,6 +32053,50 @@
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/undo/snapshots/{snapshot_id}/restore": {
+      "post": {
+        "operationId": "undo_snapshot_documentation",
+        "parameters": [
+          {
+            "description": "Owner-scoped undo snapshot",
+            "in": "path",
+            "name": "snapshot_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Correction applied"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Snapshot not found"
+          },
+          "409": {
+            "description": "Only the latest rating can be undone"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the sessionless undo restore.",
+        "tags": [
+          "undo"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore": {
       "post": {
         "operationId": "undo_to_snapshot_documentation",

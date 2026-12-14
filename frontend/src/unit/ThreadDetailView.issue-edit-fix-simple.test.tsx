@@ -303,7 +303,7 @@ describe('ThreadDetailView Edit dialog rejects invalid issue entries (#3586)', (
     const undoBar = await screen.findByTestId('edit-series-undo-bar')
     expect(screen.getByRole('dialog', { name: 'Edit Series' })).toBeVisible()
     await user.click(screen.getByTestId('undo-edit-add'))
-    await waitFor(() => expect(mockedUndo).toHaveBeenCalledWith(7, 42))
+    await waitFor(() => expect(mockedUndo).toHaveBeenCalledWith(42))
     await waitFor(() => expect(undoBar).not.toBeInTheDocument())
   })
 })
