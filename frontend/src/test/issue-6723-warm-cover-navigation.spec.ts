@@ -122,6 +122,7 @@ async function mockSurfaces(page: Page) {
     if (path.endsWith('/reading-lists/7')) return json(DETAIL)
     if (path.endsWith('/reading-lists')) return json([SUMMARY])
     if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
+    if (path.endsWith('/sharedDefinition')) return json({ definition: null })
     if (path.endsWith('/reading-graph')) {
       return json({
         status: 'ok',

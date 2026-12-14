@@ -141,6 +141,14 @@ pub struct GlobalCblDefinitionList {
     pub next_page_token: Option<String>,
 }
 
+/// Exact-ID resolution of the shared definition linked to one owned Reading
+/// List participation (#6943). `definition` is null when the owned list has
+/// no adoption row; a list owned by another reader is a 404, never this body.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct ReadingListSharedDefinition {
+    pub definition: Option<GlobalCblDefinitionSummary>,
+}
+
 /// One authored entry in a trusted definition edit.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -339,6 +347,21 @@ pub async fn list_global_cbl_definitions(
     Ok(Json(GlobalCblDefinitionList {
         definitions: records.iter().map(|r| summary_dto(r, user.id())).collect(),
         next_page_token: more.then(|| encode_token(offset + page_size as i64)),
+    }))
+}
+
+/// `GET /api/v2/reading-lists/{list_id}/sharedDefinition`
+pub async fn get_reading_list_shared_definition(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(list_id): Path<i32>,
+) -> Result<Json<ReadingListSharedDefinition>, ApiError> {
+    let summary = domain::load_summary_by_participation(&state, user.id(), list_id).await?;
+    let Some(summary) = summary else {
+        return Err(ApiError::NotFound("Reading List not found".to_string()));
+    };
+    Ok(Json(ReadingListSharedDefinition {
+        definition: summary.map(|record| summary_dto(&record, user.id())),
     }))
 }
 
