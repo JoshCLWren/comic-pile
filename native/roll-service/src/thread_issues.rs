@@ -1184,7 +1184,15 @@ fn parse_credit_query(raw: Option<&str>) -> Result<(i64, Option<String>), ApiErr
     Ok((page_size, page_token))
 }
 
-/// `GET /api/v2/threads/{thread_id}/creatorCredits` — a bounded, paginated
+/// The v2 thread issue operations registered from their handlers (#6756).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(list_thread_creator_credits))
+}
+
+/// List stored creator credits for an owned thread, one bounded page at a time.
+///
+/// `GET /api/v2/threads/{thread_id}/creatorCredits` is a bounded, paginated
 /// issue-credit projection over the caller's own thread (#5706).
 ///
 /// The response keeps the legacy `{thread_id, issues: [{issue_id, creators}]}`
@@ -1194,6 +1202,26 @@ fn parse_credit_query(raw: Option<&str>) -> Result<(i64, Option<String>), ApiErr
 /// reading-eligibility veto, and no unmapped-issue placeholder rows.
 /// `total_count` counts confirmed-mapping issue rows before the empty-credit
 /// filter, so a page token always advances even when a row has no credits.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/creatorCredits",
+    tag = "issues",
+    operation_id = "thread_creator_credits",
+    params(
+        ("thread_id" = i32, Path, description = "Owned Thread identifier"),
+        ("page_size" = Option<i64>, Query, description = "1-100 credited issues (default 100)"),
+        ("page_token" = Option<String>, Query, description = "issue_id continuation cursor")
+    ),
+    responses(
+        (status = 200, description = "Paginated stored creator credits per mapped issue", body = ThreadCreatorCreditsResponse),
+        (status = 400, description = "Invalid page token"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 422, description = "Validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_thread_creator_credits(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1646,94 +1674,6 @@ async fn select_manual_pick(
 // OpenAPI documentation
 // ---------------------------------------------------------------------------
 
-/// Documentation-only operation for issue creation.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}/issues",
-    tag = "issues",
-    operation_id = "thread_issues_create",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = IssueCreateRange,
-    responses(
-        (status = 201, description = "Newly created issues", body = ThreadIssueCreateListResponse),
-        (status = 400, description = "Invalid or fully duplicate range"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread or anchor issue not found"),
-        (status = 409, description = "Issue number already exists"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_issues_documentation() {}
-
-/// Documentation-only operation for the bulk creator read.
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}/issues/creators",
-    tag = "issues",
-    operation_id = "thread_issues_creators",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Stored creator credits per mapped issue", body = ThreadIssueCreatorsResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn creators_documentation() {}
-
-/// Documentation-only operation for the canonical v2 thread-scoped credit
-/// projection (#5706). The v1 bulk creator URL stays on the legacy response;
-/// this v2 operation adds bounded pagination around the same stored credits.
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/creatorCredits",
-    tag = "issues",
-    operation_id = "thread_creator_credits",
-    params(
-        ("thread_id" = i32, Path, description = "Owned Thread identifier"),
-        ("page_size" = Option<i64>, Query, description = "1-100 credited issues (default 100)"),
-        ("page_token" = Option<String>, Query, description = "issue_id continuation cursor")
-    ),
-    responses(
-        (status = 200, description = "Paginated stored creator credits per mapped issue", body = ThreadCreatorCreditsResponse),
-        (status = 400, description = "Invalid page token"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn creator_credits_documentation() {}
-
-/// Documentation-only operation for issue reordering.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}/issues:reorder",
-    tag = "issues",
-    operation_id = "thread_issues_reorder",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = IssueReorderRequest,
-    responses(
-        (status = 204, description = "Order rewritten"),
-        (status = 400, description = "issue_ids must name every issue exactly once"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn reorder_documentation() {}
-
 /// Documentation-only operation for the explicit migration.
 #[utoipa::path(
     post,
@@ -1806,23 +1746,13 @@ pub fn set_current_documentation() {}
         description = "Generated contract for the native thread issue-management handlers that retain their original method and path."
     ),
     paths(
-        create_issues_documentation,
-        creators_documentation,
-        reorder_documentation,
         migrate_documentation,
         migrate_simple_documentation,
         set_current_documentation
     ),
     components(schemas(
-        IssueResponse,
-        ThreadIssueCreateListResponse,
-        CreatorCredit,
-        IssueCreatorsEntry,
-        ThreadIssueCreatorsResponse,
         ThreadResponse,
         SetCurrentIssueResponse,
-        IssueCreateRange,
-        IssueReorderRequest,
         MigrateToIssuesRequest,
         MigrateToIssuesSimpleRequest,
         SetCurrentIssueRequest
@@ -2126,9 +2056,6 @@ mod tests {
     fn contract_documents_every_operation_and_stays_current() {
         let document = serde_json::to_value(thread_issues_openapi()).unwrap();
         for path in [
-            "/api/v1/threads/{thread_id}/issues",
-            "/api/v1/threads/{thread_id}/issues/creators",
-            "/api/v1/threads/{thread_id}/issues:reorder",
             "/api/v1/threads/{thread_id}:migrateToIssues",
             "/api/v1/threads/{thread_id}:migrateToIssuesSimple",
             "/api/v1/threads/{thread_id}:setCurrentIssue",
@@ -2180,5 +2107,52 @@ mod tests {
                 "missing {fragment}"
             );
         }
+    }
+
+    #[test]
+    fn creator_credits_are_registered_from_their_handler() {
+        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
+        let paths = doc["paths"].as_object().unwrap();
+        assert_eq!(
+            paths.keys().collect::<Vec<_>>(),
+            ["/api/v2/threads/{thread_id}/creatorCredits"]
+        );
+        let operation = &paths["/api/v2/threads/{thread_id}/creatorCredits"]["get"];
+        assert_eq!(operation["operationId"], "thread_creator_credits");
+        let params: Vec<_> = operation["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|param| param["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(params, ["thread_id", "page_size", "page_token"]);
+    }
+
+    #[test]
+    fn retired_v1_thread_issue_routes_stay_out_of_the_published_contract() {
+        let same_path =
+            serde_json::to_value(crate::same_path_openapi::same_path_openapi()).unwrap();
+        // The creators read also lived in the frozen Python compatibility contract,
+        // so check it directly: a silent re-add there would otherwise only surface
+        // as a regenerated snapshot.
+        let legacy: serde_json::Value =
+            serde_json::from_str(include_str!("../../contracts/python-legacy.openapi.json"))
+                .unwrap();
+        for document in [&same_path, &legacy] {
+            let paths = &document["paths"];
+            for (retired, method) in [
+                ("/api/v1/threads/{thread_id}/issues", "post"),
+                ("/api/v1/threads/{thread_id}/issues/creators", "get"),
+                ("/api/v1/threads/{thread_id}/issues:reorder", "post"),
+            ] {
+                assert!(
+                    paths[retired].get(method).is_none(),
+                    "{method} {retired} is still published"
+                );
+            }
+        }
+        assert!(
+            same_path["paths"]["/api/v1/threads/{thread_id}:migrateToIssues"]["post"].is_object()
+        );
     }
 }
