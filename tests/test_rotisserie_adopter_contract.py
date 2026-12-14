@@ -265,6 +265,30 @@ def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:
     assert "OPENROUTER_JEV_API_KEY" in dispatch
 
 
+def test_check_completion_wakeup_coalesces_superseded_runs() -> None:
+    """A check burst for one PR keeps one live and one pending projection run.
+
+    The projection reads current check/lease state, so an older completion for
+    the same PR is superseded by a newer one. Review-failure completions stay in
+    their own group and are not cancelled: they persist an exact-head cooldown
+    before waking. Other workflow_run consumers must not cancel side effects.
+    """
+    projection = yaml.safe_load(
+        (WORKFLOWS / "factory-check-projection.yml").read_text(encoding="utf-8")
+    )
+    concurrency = projection["concurrency"]
+    assert concurrency["queue"] == "single"
+    assert "github.event.workflow_run.pull_requests[0].number" in concurrency["group"]
+    assert "review-failure" in concurrency["group"]
+    assert "cancel-in-progress" in concurrency
+    health = yaml.safe_load((WORKFLOWS / "main-health-gate.yml").read_text(encoding="utf-8"))
+    assert health["concurrency"]["cancel-in-progress"] is True
+    dependabot = yaml.safe_load(
+        (WORKFLOWS / "dependabot-auto-merge.yml").read_text(encoding="utf-8")
+    )
+    assert dependabot["concurrency"]["cancel-in-progress"] is False
+
+
 def test_dispatch_callers_pass_the_meta_lane_secret() -> None:
     """The Meta Muse Ember lane only exists here once a caller passes its key.
 
