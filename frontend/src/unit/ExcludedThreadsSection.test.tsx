@@ -208,7 +208,7 @@ describe('ExcludedThreadsSection', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Show Removed (2)' }))
-    expect(screen.getByText('Reading plan')).toBeVisible()
+    expect(screen.getByText('Legacy reading source')).toBeVisible()
     expect(screen.getByText('Crossover')).toBeVisible()
   })
 })
