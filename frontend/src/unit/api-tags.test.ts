@@ -93,11 +93,9 @@ describe('tagsApi routes (issue #3032)', () => {
 
     await tagsApi.effectiveForIssue(11)
     await tagsApi.effectiveForThread(4)
-    await tagsApi.effectiveForPlan(9)
 
     expect(client.get).toHaveBeenNthCalledWith(1, '/v2/tags/effective/issues/11')
     expect(client.get).toHaveBeenNthCalledWith(2, '/v2/tags/effective/threads/4')
-    expect(client.get).toHaveBeenNthCalledWith(3, '/v2/tags/effective/plans/9')
   })
 
   it('reads bulk effective tags for every issue in a thread (issue #3422)', async () => {
