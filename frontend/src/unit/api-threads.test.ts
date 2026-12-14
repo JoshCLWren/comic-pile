@@ -104,7 +104,7 @@ describe('threadsApi queue-exclusion and retained reads', () => {
     const api = createThreadsApi(client)
     await api.restoreExclusionGroup(9)
 
-    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusion-groups/9/restore')
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusion-groups/9/restore', undefined)
   })
 
   it('reads stale threads via the v2 collection filter (#5972)', async () => {
