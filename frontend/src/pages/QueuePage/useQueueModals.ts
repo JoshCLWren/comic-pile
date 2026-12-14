@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import type { Thread, ThreadListItem, ThreadCreatePayload } from '../../types'
+import type { ReactivatedThread, Thread, ThreadListItem, ThreadCreatePayload } from '../../types'
 import { getManualCreatorCreditList } from '../../types'
 import { createSeriesIssues } from './createSeriesIssues'
 import { useBugReportRestore } from '../../contexts/useBugReportRestore'
@@ -26,7 +26,7 @@ interface QueueModalsParams {
   submitReactivate: (input: {
     thread_id: number
     issues_to_add: number
-  }) => Promise<Thread>
+  }) => Promise<ReactivatedThread>
   isPendingCreate: boolean
   isPendingEdit: boolean
   showRollNudge: boolean
