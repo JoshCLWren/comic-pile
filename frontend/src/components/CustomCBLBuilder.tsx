@@ -778,12 +778,25 @@ export default function CustomCBLBuilder({
     }
   }
 
-  const structuredSaveError = confirmationChanges !== null || cycleError !== null || staleWriteError !== null
+  // Every save outcome belongs to the persistent save bar, beside the control
+  // that triggered it (#6924). Only non-save errors stay inline.
+  const saveBarError = confirmationChanges !== null
+    ? null
+    : cycleError ?? staleWriteError
+      ?? (saveMutation.error ? messageFor(saveMutation.error, 'Custom CBL operation failed.') : null)
+  const refreshLatestList = () => {
+    // The explicit refresh adopts the authoritative server version: it clears
+    // the failed write and reseeds the draft from the refetched list.
+    void detailQuery.refetch().then((result) => {
+      if (!result.isSuccess) return
+      saveMutation.reset()
+      setLoadedListId(null)
+    })
+  }
   const error =
     exportError ??
     (createCycleError ? null : createMutation.error) ??
     deleteMutation.error ??
-    (structuredSaveError ? null : saveMutation.error) ??
     detailQuery.error ??
     listsQuery.error
   const errorText = error ? messageFor(error, 'Custom CBL operation failed.') : null
@@ -1266,6 +1279,9 @@ export default function CustomCBLBuilder({
               <ReadingListSaveBar
                 dirty={dirty} name={name} saving={saveMutation.isPending}
                 saveFailed={saveMutation.isError} saved={saveMutation.isSuccess}
+                confirming={confirmationChanges !== null}
+                error={saveBarError}
+                onRefresh={staleWriteError ? refreshLatestList : undefined}
                 disabled={disabled || isPending} onSave={() => saveDraft(null)} onDiscard={discardDraft}
               />
             </div>
@@ -1287,13 +1303,6 @@ export default function CustomCBLBuilder({
                   {[...cycleEditorLinks].map(([threadId, issueName]) => (<li key={threadId}><Link className="text-[var(--theme-continuity-accent)] underline" to={`/thread/${threadId}?prerequisites=1`}>Review prerequisites for {issueName}</Link></li>))}
                 </ul>
               )}
-            </div>
-          )}
-          {cycleError && <p role="alert" className="text-sm text-[var(--theme-warning)]">{cycleError}</p>}
-          {staleWriteError && (
-            <div role="alert" className="space-y-2 rounded-xl border border-[var(--theme-warning)]/60 p-3">
-              <p className="text-sm text-[var(--theme-warning)]">{staleWriteError}</p>
-              <button type="button" onClick={() => { void detailQuery.refetch().then((result) => { if (result.isSuccess) { saveMutation.reset(); setLoadedListId(null) } }) }} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)]">Refresh latest list</button>
             </div>
           )}
           {message && <p role="status" className="text-sm text-[var(--theme-success)]">{message}</p>}
