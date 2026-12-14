@@ -16,8 +16,6 @@ import { pickRollMoreAction } from './rollMoreActionsTestUtils'
 function headerProps(overrides: Partial<React.ComponentProps<typeof RollHeader>> = {}) {
   return {
     currentDie: 6,
-    dieSize: 6,
-    snoozedThreads: [],
     pool: [],
     isRatingView: false,
     setDiePending: false,
