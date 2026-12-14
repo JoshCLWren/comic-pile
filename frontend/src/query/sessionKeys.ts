@@ -3,10 +3,10 @@
 export const sessionKeys = {
   all: ['session'] as const,
   /**
-   * Canonical event-derived session collection
-   * (`GET /api/v2/readingSessions`). This replaces the retired v1 index
-   * without reinstating its server session lifetime or pending state; the
-   * cursor stays in `pageParam` and never in the key.
+   * Legacy session cache keyspace, kept only until the session-keyed
+   * undo removal (#3230) drops it. The read-only session collection it
+   * once described was retired in #5886 and must not be called again;
+   * the cursor stays in `pageParam` and never in the key.
    */
   list: ({ pageSize }: { pageSize: number }) =>
     ['session', 'list', { pageSize }] as const,
