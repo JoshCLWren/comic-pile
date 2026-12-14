@@ -235,8 +235,7 @@ fn write_400s_document_json_business_and_plain_text_extractor_bodies() {
             "{method} {path} 400 media types"
         );
         assert_eq!(
-            content["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ErrorBody",
+            content["application/json"]["schema"]["$ref"], "#/components/schemas/ErrorBody",
             "{method} {path} 400 json body"
         );
         assert_eq!(
@@ -250,7 +249,10 @@ fn write_400s_document_json_business_and_plain_text_extractor_bodies() {
 async fn unsupported_target_type_is_rejected_with_the_documented_400() {
     use axum::response::IntoResponse;
     for target_type in ["Issue", "Thread", "ContinuityPlan"] {
-        assert!(validate_supported_target_type(target_type).is_ok(), "{target_type}");
+        assert!(
+            validate_supported_target_type(target_type).is_ok(),
+            "{target_type}"
+        );
     }
     for target_type in ["Bogus", "issue", ""] {
         let error = validate_supported_target_type(target_type)
