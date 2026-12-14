@@ -1,5 +1,5 @@
 import { queryClient } from '../../query/queryClient'
-import { applyRecoveredRollOffer } from '../../query/cacheEffects'
+import { applyRecoveredRollOffer } from '../../query/rollCacheEffects'
 import {
   isAmbiguousNetworkFailure,
   reconcileAmbiguousRollOffer,
