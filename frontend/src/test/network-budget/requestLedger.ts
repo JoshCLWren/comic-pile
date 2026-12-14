@@ -45,18 +45,6 @@ export interface RecordedRequest {
    * serialized a JSON payload to text here; absent for bodiless requests.
    */
   body?: string
-  /**
-   * UTF-8 byte length of the JSON response body settled for this request,
-   * filled in once the handler (or the ledger default) answers. Lets a budget
-   * test pin measured response sizes at the transport instead of trusting the
-   * fixture literals it cannot see.
-   */
-  responseBytes?: number
-}
-
-/** Byte length of a response body as JSON text on the wire. */
-export function responseBytes(data: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(data) ?? 'null').length
 }
 
 /** Response a handler supplies for a recorded request. */
@@ -239,7 +227,6 @@ export function installNetworkLedger(
         if (!unhandled.includes(key)) unhandled.push(key)
       }
       const settled = response ?? defaultResponse
-      request.responseBytes = responseBytes(settled.data === undefined ? {} : settled.data)
       if ((settled.status ?? 200) >= 400) {
         throw buildError(config, settled)
       }

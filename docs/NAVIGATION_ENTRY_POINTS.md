@@ -7,13 +7,10 @@ points for pages that are not direct nav items.
 
 | Route | Entry point | Decision |
 | --- | --- | --- |
-| `/cbl-sources` | The `CBL sources` item in the More page and the `CBL sources` link in the primary navigation, plus links in the CBL comparison/source panels | CBL sources browse trusted reading-order sources and adopt them into Reading Lists. It is not a top-level browse destination beyond that link; do not add a competing nav item. |
+| `/crossovers` | `Reading plans` nav item → `/continuity-plans` (the legacy URL redirects there; `?group=` deep links go to `/continuity-plans/events`) | Crossovers was demoted from top-level nav and kept as a discovery sub-view under Reading Plans in #3488. The duplicate crossover order UI was removed in #3301. Do not re-add a competing nav item. |
+| `/crossovers/:group` | `/continuity-plans/events` (Crossover events) and continuity/crossover detail links | Detail deep links stay routable; the list view above is the discovery surface. |
+| `/cbl-sources` | The CBL browser button on the Reading Plans index (`ContinuityPlansIndexPage`) and links in the CBL comparison/source panels | CBL sources are a Reading Plans authoring tool, not a top-level browse destination. The page is reachable from that flow; no separate primary nav item. |
 | `/analytics` | Redirect to `/` only | The orphaned Analytics page was deleted in #5446 and its uncalled `GET /api/v2/analytics/metrics` endpoint was retired in this slice. Old bookmarks still land on Roll. |
-
-`/crossovers`, `/crossovers/:group` and the `/continuity-plans...` pages are
-retired (#3678) and render the not-found page. Reading intent is authored and
-read in Reading Lists (`/reading-lists`, `/reading-lists/:id`); there is no
-legacy crossover or Reading Plan discovery surface to link to.
 
 The `/sessions/:id` session page and its History link were removed in #5886;
 History rows no longer link to a session detail view.

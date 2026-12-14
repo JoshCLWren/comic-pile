@@ -555,12 +555,12 @@ async fn bulk_mark(
         issues.push(issue);
     }
 
-    // Record the exact bulk operation before mutating state so undo can write compensating events without reverting unrelated later changes (#4655).
-    // The writer stamps the 90-day expiry itself (#3230), never a default.
+    // Record the exact bulk operation before mutating state so undo can write
+    // compensating events without reverting unrelated later changes (#4655).
     let op_row = tx
         .query_one(
-            "INSERT INTO issue_read_operations (user_id, operation_type, expires_at)
-             VALUES ($1, $2, NOW() + interval '90 days')
+            "INSERT INTO issue_read_operations (user_id, operation_type)
+             VALUES ($1, $2)
              RETURNING id, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')",
             &[&user.id(), &operation_type],
         )
@@ -746,7 +746,8 @@ async fn bulk_mark(
         .await
         .map_err(db::query_error)?;
     }
-    // Record the events high-water mark so undo can detect any later read/unread mutation (including ABA sequences).
+    // Record the high-water mark of the events table after this operation so undo
+    // can detect any later read/unread mutation (including ABA sequences).
     let cursor_row = tx
         .query_one("SELECT COALESCE(MAX(id), 0)::int FROM events", &[])
         .await
@@ -1016,7 +1017,9 @@ pub async fn get_issue_read_operation(
 
 /// `POST /api/v2/issue-read-operations/{operation_id}/undo` — undo a bulk operation.
 ///
-/// Writes compensating issue_read/issue_unread events and never deletes evidence; issues changed concurrently after the operation are skipped so unrelated later actions are preserved (#4655; #3230: undo evidence expires 90 days after creation, records stay).
+/// Writes compensating issue_read/issue_unread events and never deletes evidence.
+/// Issues changed concurrently after the operation are skipped so unrelated
+/// later actions are preserved (#4655).
 pub async fn undo_issue_read_operation(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1032,7 +1035,7 @@ pub async fn undo_issue_read_operation(
             "SELECT id, operation_type,
                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
                     to_char(undone_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
-                    applied_event_cursor, COALESCE(expires_at > NOW(), false) AS undo_live
+                    applied_event_cursor
              FROM issue_read_operations
              WHERE id = $1 AND user_id = $2
              FOR UPDATE",
@@ -1045,10 +1048,6 @@ pub async fn undo_issue_read_operation(
     let op_type: String = op.get(1);
     let undone_at: Option<String> = op.get(3);
     let applied_event_cursor: Option<i32> = op.get(4);
-    // Expired evidence answers exactly like a missing operation (#3230).
-    if !op.get::<_, bool>(5) {
-        return Err(operation_not_found(operation_id));
-    }
     if undone_at.is_some() {
         return Err(ApiError::BadRequest(format!(
             "Issue read operation {operation_id} has already been undone"
@@ -1081,7 +1080,8 @@ pub async fn undo_issue_read_operation(
         }
     };
 
-    // Preserve later genuine reads, rating corrections and explicit issue saves, not just read/unread markers. The direct read/rate endpoint records "rate"
+    // Preserve later genuine reads, rating corrections and explicit issue saves,
+    // not just read/unread markers. The direct read/rate endpoint records "rate"
     // for a rating change (even on an already-read issue) and "issue_command"
     // for a successful explicit save with unchanged values. Both express a later
     // reader action and must not be overwritten by this older bulk undo.

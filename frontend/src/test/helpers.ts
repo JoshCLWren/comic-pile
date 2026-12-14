@@ -596,7 +596,7 @@ export const SELECTORS = {
 		dieSelector: '#die-selector',
 		mainDie: '#main-die-3d',
 		rollButton: 'button[aria-label="roll"]',
-		dieSizeTrigger: '[data-testid="roll-die-size-trigger"]',
+		headerDieLabel: '#header-die-label',
 	},
 	rate: {
 		ratingInput: '#rating-input',

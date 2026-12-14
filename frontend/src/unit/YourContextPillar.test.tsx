@@ -20,6 +20,15 @@ vi.mock('../pages/RollPage/components/SeriesPanel', () => ({
   ),
 }))
 
+vi.mock('../pages/RollPage/components/CrossoverAnalytics', () => ({
+  CrossoverAnalytics: ({ crossovers }: { crossovers: { name: string }[] }) => (
+    <div data-testid="crossover-analytics">
+      {crossovers.length > 0
+        ? crossovers.map((c) => <span key={c.name}>{c.name}</span>)
+        : null}
+    </div>
+  ),
+}))
 
 type ThreadOverride = Record<string, string | number | boolean | null>
 function ratingThread(overrides: ThreadOverride = {}) {
@@ -119,7 +128,7 @@ describe('YourContextPillar reader-context integration', () => {
     )
   })
 
-  it('does not surface retired crossover analytics', () => {
+  it('renders crossover analytics when present', () => {
     render(
       <YourContextPillar
         activeRatingThread={ratingThread()}
@@ -157,8 +166,9 @@ describe('YourContextPillar reader-context integration', () => {
         isLoading={false}
       />,
     )
-    expect(screen.queryByTestId('crossover-analytics')).not.toBeInTheDocument()
-    expect(screen.queryByText('Annihilation')).not.toBeInTheDocument()
+    expect(screen.getByTestId('crossover-analytics')).toHaveTextContent(
+      'Annihilation',
+    )
   })
 
   it('does not show loading skeleton when loaded', () => {

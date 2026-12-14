@@ -28,6 +28,7 @@ import {
   mockBrowse,
   mockPreview,
   mockPlan,
+  mockCommit,
   mockCommitSource,
   mockCommitNew,
   mockGraphPreview,
@@ -232,6 +233,7 @@ describe('CblBrowserPage adoption', () => {
     await user.click(screen.getByRole('button', { name: 'Add reading order' }))
     await waitFor(() => {
       expect(mockCommitSource).toHaveBeenCalledWith(7, expect.anything(), expect.anything())
+      expect(mockCommit).not.toHaveBeenCalled()
       expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/901')
     })
   })

@@ -108,13 +108,9 @@ async function mockApis(page: Page) {
         })),
       )
     }
-    if (path.endsWith('/sharedDefinition')) {
-      // Exact-ID lookup (#6943): these owned lists have no shared definition.
-      return json({ definition: null })
-    }
     if (path.endsWith('/globalCblDefinitions')) {
-      // Minimal catalog page: the shared-definition lookup resolves by
-      // participation ID (#6943), so no definitions are needed here.
+      // The reader scans the shared-definition catalog for adoption; an
+      // empty page keeps it from treating these owned lists as adoptions.
       return json({ definitions: [], next_page_token: null })
     }
     if (path.endsWith('/reading-graph')) {

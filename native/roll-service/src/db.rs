@@ -1312,7 +1312,7 @@ mod resilience_matrix_tests {
                     .unwrap()
                     .get(0);
                 let snapshots: i64 = client
-                    .query_one("SELECT COUNT(*) FROM snapshots WHERE user_id = 1", &[])
+                    .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
                     .await
                     .unwrap()
                     .get(0);
@@ -1504,7 +1504,7 @@ mod resilience_matrix_tests {
             assert_eq!(effects, 1, "{} committed exactly once", family.label());
             if let Family::TransactionalWrite = family {
                 let snapshots: i64 = client
-                    .query_one("SELECT COUNT(*) FROM snapshots WHERE user_id = 1", &[])
+                    .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
                     .await
                     .unwrap()
                     .get(0);

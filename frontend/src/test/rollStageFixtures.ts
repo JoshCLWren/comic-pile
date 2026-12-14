@@ -149,10 +149,12 @@ export async function selectDie(
   die: number,
   selectedDie: { value: number },
 ): Promise<void> {
-  // #6937: one compact current-size trigger at every width; sizes are
-  // menuitemradio choices, never the Reset Dice dialog.
-  await page.getByTestId('roll-die-size-trigger').click()
-  await page.getByRole('menuitemradio', { name: `d${die}`, exact: true }).click()
+  if ((await page.viewportSize()?.width ?? 0) >= 768) {
+    await page.locator('#die-selector').getByRole('button', { name: `d${die}`, exact: true }).click()
+  } else {
+    await page.getByRole('button', { name: /^current die d\d+$/i }).click()
+    await page.getByRole('dialog', { name: 'Select Die' }).getByRole('button', { name: `d${die}`, exact: true }).click()
+  }
   selectedDie.value = die
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Candidates (${die})`)
 }

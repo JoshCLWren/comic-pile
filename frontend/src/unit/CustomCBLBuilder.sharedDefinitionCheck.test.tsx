@@ -11,8 +11,8 @@ import { installReadingListTransport, listSummary, type ReadingListTransport } f
  * The shared-definition lookup that CustomCBLBuilder offers an open list.
  *
  * A cold editor load must stay inside the established route request budgets
- * (#4503), so the exact-ID lookup is reader-initiated (#6943); swapping the
- * shared editor in must never silently discard a personal draft.
+ * (#4503), so the catalog read is reader-initiated; swapping the shared editor
+ * in must never silently discard a personal draft.
  */
 let transport: ReadingListTransport
 
@@ -25,7 +25,7 @@ function renderBuilder() {
   })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder /></MemoryRouter>
+      <MemoryRouter><CustomCBLBuilder planId={18} /></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -35,13 +35,8 @@ async function openOwnedList() {
   fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
 }
 
-/** Exact-ID shared-definition lookups the reader triggered, at the transport. */
+/** Catalog reads the reader triggered, at the transport. */
 function definitionReads() {
-  return transport.calls('GET /api/v2/reading-lists/9/sharedDefinition')
-}
-
-/** Catalog page reads, which the lookup must never issue (#6943). */
-function catalogReads() {
   return transport.calls('GET /api/v2/globalCblDefinitions')
 }
 
@@ -52,7 +47,7 @@ beforeEach(() => {
     'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
     // The builder reads the saved reader projection for position/eligibility (#6737).
     'GET /api/v2/reading-lists/9/reader': () => ({ data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available', explanation: null })) } }),
-    'GET /api/v2/reading-lists/9/sharedDefinition': () => ({ data: { definition: null } }),
+    'GET /api/v2/globalCblDefinitions': () => ({ data: { definitions: [] } }),
     'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
   })
 })
@@ -65,17 +60,15 @@ afterEach(() => {
 })
 
 describe('CustomCBLBuilder shared-definition check', () => {
-  it('reads no catalog page until the reader asks, then states explicit absence', async () => {
+  it('reads no catalog page until the reader asks, then says when the scan finds nothing', async () => {
     renderBuilder()
     await openOwnedList()
 
     expect(await screen.findByRole('button', { name: 'Check for a shared definition' })).toBeInTheDocument()
     expect(definitionReads()).toHaveLength(0)
-    expect(catalogReads()).toHaveLength(0)
     fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
     await waitFor(() => expect(definitionReads().length).toBeGreaterThan(0))
-    expect(await screen.findByText(/not linked to a shared definition/)).toBeInTheDocument()
-    expect(catalogReads()).toHaveLength(0)
+    expect(await screen.findByText(/No shared definition matched this list/)).toBeInTheDocument()
   })
 
   it('hides the shared-definition check while the personal editor holds unsaved edits', async () => {

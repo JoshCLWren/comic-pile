@@ -150,11 +150,11 @@ describe('RollPage modal coverage', () => {
     await user.click(screen.getByRole('button', { name: 'close modal' }))
     expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument()
 
-    // Die size is picked from the compact menu (#6937), not a dialog.
     await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
-    expect(screen.queryByRole('heading', { name: 'Select Die' })).not.toBeInTheDocument()
-    await user.click(await screen.findByRole('menuitemradio', { name: 'd8' }))
+    expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
+    const d8Buttons = screen.getAllByRole('button', { name: 'd8' })
+    await user.click(d8Buttons[d8Buttons.length - 1]!)
     await waitFor(() => expect(spies.setDie).toHaveBeenCalledWith(8))
-    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Select Die' })).not.toBeInTheDocument())
   })
 })

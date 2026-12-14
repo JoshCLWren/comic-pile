@@ -199,7 +199,6 @@ async function mockApis(page: Page) {
     }
     if (path.endsWith('/auth/csrf')) return json({ csrf_token: 'fixture-csrf' })
     if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
-    if (path.endsWith('/sharedDefinition')) return json({ definition: null })
     if (path.endsWith('/auth/refresh')) {
       return json({ access_token: 'issue-6640-fixture-token', refresh_token: 'fixture-refresh' })
     }
@@ -236,8 +235,11 @@ async function mockApis(page: Page) {
         { id: 9, name: 'Ultimate Universe', mode: 'loose', issue_count: 130, updated_at: '2026-12-11T00:00:00Z' },
       ])
     }
-    // Exact-ID lookup (#6943): these owned lists have no shared definition.
-    if (path.endsWith('/sharedDefinition')) return json({ definition: null })
+    if (path.endsWith('/globalCblDefinitions')) {
+      // The reader scans the shared-definition catalog for adoption; an
+      // empty page keeps it from treating these owned lists as adoptions.
+      return json({ definitions: [], next_page_token: null })
+    }
     if (path.endsWith('/reading-graph')) {
       return json({
         status: 'ok',
