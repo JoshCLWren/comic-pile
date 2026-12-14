@@ -54,6 +54,22 @@ impl Pending {
     }
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v2/roll/dice-command",
+    tag = "roll",
+    operation_id = "roll_manual_die",
+    request_body = ManualDieRequest,
+    responses(
+        (status = 200, description = "Manual die command receipt", body = DiceCommandReceipt),
+        (status = 400, description = "Body is not valid JSON (plain text)"),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Invalid die or idempotency key, or the JSON body does not match the request schema (plain text)", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn manual_die(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -82,22 +98,11 @@ pub async fn manual_die(
     }))
 }
 
-/// Documentation-only operation for the mounted v2 manual-die command.
-#[utoipa::path(
-    post,
-    path = "/api/v2/roll/dice-command",
-    tag = "roll",
-    request_body = ManualDieRequest,
-    responses(
-        (status = 200, description = "Manual die command receipt", body = DiceCommandReceipt),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid die or idempotency key"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn manual_die_documentation() {}
+/// The documented operations in this module, registered from their handlers
+/// for both the application router and the canonical OpenAPI document (#6758).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(manual_die))
+}
 
 #[cfg(test)]
 mod tests {

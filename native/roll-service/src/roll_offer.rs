@@ -221,6 +221,24 @@ fn draw_offer(
     Some((selected, OfferSequence::from_draw(&drawn)))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v2/roll/offer",
+    tag = "roll",
+    operation_id = "roll_offer",
+    request_body = RollOfferRequest,
+    responses(
+        (status = 200, description = "Recorded Roll offer for the active session", body = RollOfferResponse),
+        (status = 400, description = "No eligible thread remains for this roll; a body that is not valid JSON is plain text", body = crate::ErrorBody<'static>),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 409, description = "Reading session changed during the offer", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Invalid idempotency key or too many temporary snoozes, or the JSON body does not match the request schema (plain text)", body = crate::ErrorBody<'static>),
+        (status = 500, description = "Roll offer projection unavailable", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn offer(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -445,6 +463,25 @@ pub struct UnsnoozeResponse {
 
 /// Remove a temporary snooze. When it is the latest snooze and no later die
 /// action exists, also restore it as the pending roll and revert the die.
+#[utoipa::path(
+    post,
+    path = "/api/v2/roll/unsnooze",
+    tag = "roll",
+    operation_id = "roll_unsnooze",
+    request_body = UnsnoozeRequest,
+    responses(
+        (status = 200, description = "Restored the previously snoozed roll", body = UnsnoozeResponse),
+        (status = 400, description = "Body is not valid JSON (plain text)"),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Thread not found", body = crate::ErrorBody<'static>),
+        (status = 409, description = "Reading session changed", body = crate::ErrorBody<'static>),
+        (status = 422, description = "The JSON body does not match the request schema (plain text)"),
+        (status = 500, description = "Unsnooze projection unavailable", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn unsnooze(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -580,44 +617,13 @@ pub async fn unsnooze(
     }))
 }
 
-/// Documentation-only operation for the mounted v2 Roll unsnooze command.
-#[utoipa::path(
-    post,
-    path = "/api/v2/roll/unsnooze",
-    tag = "roll",
-    request_body = UnsnoozeRequest,
-    responses(
-        (status = 200, description = "Restored the previously snoozed roll", body = UnsnoozeResponse),
-        (status = 404, description = "Thread not found"),
-        (status = 401, description = "Not authenticated"),
-        (status = 409, description = "Reading session changed"),
-        (status = 500, description = "Unsnooze projection unavailable"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn unsnooze_documentation() {}
-
-/// Documentation-only operation for the mounted v2 Roll offer command.
-#[utoipa::path(
-    post,
-    path = "/api/v2/roll/offer",
-    tag = "roll",
-    request_body = RollOfferRequest,
-    responses(
-        (status = 200, description = "Recorded Roll offer for the active session", body = RollOfferResponse),
-        (status = 400, description = "No eligible thread remains for this roll"),
-        (status = 401, description = "Not authenticated"),
-        (status = 409, description = "Reading session changed during the offer"),
-        (status = 422, description = "Invalid idempotency key or too many temporary snoozes"),
-        (status = 500, description = "Roll offer projection unavailable"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn offer_documentation() {}
+/// The documented operations in this module, registered from their handlers
+/// for both the application router and the canonical OpenAPI document (#6758).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(offer))
+        .routes(utoipa_axum::routes!(unsnooze))
+}
 
 #[cfg(test)]
 mod face_tests;

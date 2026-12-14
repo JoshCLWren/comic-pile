@@ -175,6 +175,25 @@ async fn current_die(
 }
 
 /// Accept one current blocked-roll prerequisite and move the session pointer.
+#[utoipa::path(
+    post,
+    path = "/api/v2/roll/switch-prerequisite",
+    tag = "roll",
+    operation_id = "roll_switch_prerequisite",
+    request_body = RollPrerequisiteSwitchRequest,
+    responses(
+        (status = 200, description = "Durable active target after accepting the prerequisite", body = RollPrerequisiteSwitchResponse),
+        (status = 400, description = "Body is not valid JSON (plain text)"),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Selected issue was not found for this reader", body = crate::ErrorBody<'static>),
+        (status = 409, description = "No pending roll, or the guidance is stale", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Unsupported continuity-node type, or the JSON body does not match the request schema (plain text)", body = crate::ErrorBody<'static>),
+        (status = 500, description = "Invalid reading constraints", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn switch_prerequisite(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -393,23 +412,11 @@ pub(crate) async fn persist_switch_prerequisite(
     Ok(())
 }
 
-/// Documentation-only operation for the mounted v2 prerequisite switch.
-#[utoipa::path(
-    post,
-    path = "/api/v2/roll/switch-prerequisite",
-    tag = "roll",
-    request_body = RollPrerequisiteSwitchRequest,
-    responses(
-        (status = 200, description = "Durable active target after accepting the prerequisite", body = RollPrerequisiteSwitchResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Selected issue was not found for this reader"),
-        (status = 409, description = "No pending roll, or the guidance is stale"),
-        (status = 422, description = "Unsupported continuity-node type")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn switch_prerequisite_documentation() {}
+/// The documented operations in this module, registered from their handlers
+/// for both the application router and the canonical OpenAPI document (#6758).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(switch_prerequisite))
+}
 
 #[cfg(test)]
 mod tests {

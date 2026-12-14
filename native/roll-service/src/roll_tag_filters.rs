@@ -222,6 +222,20 @@ async fn response_for(
 }
 
 /// GET /api/v2/roll/tagFilters
+#[utoipa::path(
+    get,
+    path = "/api/v2/roll/tagFilters",
+    tag = "roll",
+    operation_id = "get_roll_tag_filters",
+    description = "The reader's persistent Roll include/exclude tag constraint. An absent setting is neutral.",
+    responses(
+        (status = 200, description = "Current persistent Roll tag constraint", body = RollTagFiltersResponse),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 500, description = "Invalid native Roll projection", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_tag_filters(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -233,6 +247,24 @@ pub async fn get_tag_filters(
 }
 
 /// PUT /api/v2/roll/tagFilters
+#[utoipa::path(
+    put,
+    path = "/api/v2/roll/tagFilters",
+    tag = "roll",
+    operation_id = "put_roll_tag_filters",
+    description = "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
+    request_body = UpdateRollTagFiltersRequest,
+    responses(
+        (status = 200, description = "Saved persistent Roll tag constraint", body = RollTagFiltersResponse),
+        (status = 400, description = "Body is not valid JSON (plain text)"),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Invalid bound, mode, duplicate or unavailable tag, or the JSON body does not match the request schema (plain text)", body = crate::ErrorBody<'static>),
+        (status = 500, description = "Invalid native Roll projection", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn put_tag_filters(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -263,41 +295,12 @@ pub async fn put_tag_filters(
     Ok(Json(response_for(&conn, user_id, selection).await?))
 }
 
-/// Documentation-only operation for the mounted v2 Roll tag-filter read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/roll/tagFilters",
-    tag = "roll",
-    description = "The reader's persistent Roll include/exclude tag constraint. An absent setting is neutral.",
-    responses(
-        (status = 200, description = "Current persistent Roll tag constraint", body = RollTagFiltersResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 500, description = "Invalid native Roll projection"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_tag_filters_documentation() {}
-
-/// Documentation-only operation for the mounted v2 Roll tag-filter write.
-#[utoipa::path(
-    put,
-    path = "/api/v2/roll/tagFilters",
-    tag = "roll",
-    description = "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
-    request_body = UpdateRollTagFiltersRequest,
-    responses(
-        (status = 200, description = "Saved persistent Roll tag constraint", body = RollTagFiltersResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid bound, mode, duplicate or unavailable tag"),
-        (status = 500, description = "Invalid native Roll projection"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn put_tag_filters_documentation() {}
+/// The documented operations in this module, registered from their handlers
+/// for both the application router and the canonical OpenAPI document (#6758).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_tag_filters, put_tag_filters))
+}
 
 #[cfg(test)]
 mod tests {
