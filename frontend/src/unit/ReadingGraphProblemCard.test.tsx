@@ -279,6 +279,7 @@ describe('ReadingGraphProblemCard', () => {
     await waitFor(() => expect(ledger.summary()[CARDS]).toBe(1))
     const cardRequests = ledger.requests().filter((request) => request.url === CARDS)
     expect(cardRequests).toHaveLength(1)
+    // SAFETY: the ledger recorded exactly one POST to the cards endpoint above, whose body is { issue_ids }.
     const body = JSON.parse(cardRequests[0].body!) as { issue_ids: number[] }
     const expectedIds = Array.from({ length: 5 }, (_, cycle) =>
       Array.from({ length: 8 }, (_, index) => {

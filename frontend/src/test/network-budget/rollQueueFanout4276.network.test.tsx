@@ -114,19 +114,22 @@ function expectNoForbiddenRows(rows: string[]): void {
   expect(rows.filter((row) => /page_size=200/.test(row))).toEqual([])
 }
 
-function bodyOf(requests: RecordedRequest[], url: string): unknown {
+/** The request bodies these flows send: id batches and a repair preview. */
+type ExpectedBody =
+  | { issue_ids: number[] }
+  | { thread_ids: number[] }
+  | { action: string; list_id: number; issue_id: number | null; prerequisite_id: number | null; confirm: boolean }
+
+function expectBody(requests: RecordedRequest[], url: string, expected: ExpectedBody): void {
   const request = requests.find((candidate) => candidate.url === url)
   expect(request, url).toBeDefined()
-  return JSON.parse(request!.body!)
+  expect(JSON.parse(request?.body ?? 'null')).toEqual(expected)
 }
 
 /** Measured JSON response bytes keyed by canonical request row. */
-function responseBytesByRow(requests: RecordedRequest[]): Record<string, number> {
-  const rows: Record<string, number> = {}
-  for (const request of requests) {
-    if (request.responseBytes !== undefined) rows[request.url] = request.responseBytes
-  }
-  return rows
+function responseBytesByRow(requests: RecordedRequest[]) {
+  return Object.fromEntries(requests.flatMap((request) =>
+    request.responseBytes === undefined ? [] : [[request.url, request.responseBytes] as const]))
 }
 
 function totalResponseBytes(requests: RecordedRequest[]): number {
@@ -163,8 +166,8 @@ describe('#4276 Roll and Queue request budget', () => {
     expectNoForbiddenRows(rows)
     // The batches ask only for the visible pool and the one snoozed series.
     const requests = app.ledger.requests()
-    expect(bodyOf(requests, 'POST /api/v2/issues/cards')).toEqual({ issue_ids: [401, 402] })
-    expect(bodyOf(requests, 'POST /api/v2/threads:batchGet')).toEqual({ thread_ids: [3532] })
+    expectBody(requests, 'POST /api/v2/issues/cards', { issue_ids: [401, 402] })
+    expectBody(requests, 'POST /api/v2/threads:batchGet', { thread_ids: [3532] })
     expect(responseBytesByRow(requests)).toEqual({
       'GET /api/v2/auth/csrf': 29,
       'GET /api/v2/auth/me': 67,
@@ -243,7 +246,7 @@ describe('#4276 Roll and Queue request budget', () => {
     })
     const previewRequests = app.ledger.since(preview)
     expect(app.rows(previewRequests)).toEqual(['POST /api/v2/reading-graph/repairs x1'])
-    expect(bodyOf(previewRequests, 'POST /api/v2/reading-graph/repairs')).toEqual({
+    expectBody(previewRequests, 'POST /api/v2/reading-graph/repairs', {
       action: 'delete_list', list_id: 7, issue_id: null, prerequisite_id: null,
       confirm: false,
     })
@@ -280,9 +283,9 @@ describe('#4276 Roll and Queue request budget', () => {
     expectNoForbiddenRows(queueRows)
     // The batches ask only about the visible rows (the blocked row's one recovery
     // issue is the sole card asked for), far under the server 200-id ceilings.
-    expect(bodyOf(queueRequests, 'POST /api/v2/reading-boundaries')).toEqual({ thread_ids: [44, 45] })
-    expect(bodyOf(queueRequests, 'POST /api/v2/reading-order-groups:resolveMemberships')).toEqual({ thread_ids: [44, 45] })
-    expect(bodyOf(queueRequests, 'POST /api/v2/issues/cards')).toEqual({ issue_ids: [401] })
+    expectBody(queueRequests, 'POST /api/v2/reading-boundaries', { thread_ids: [44, 45] })
+    expectBody(queueRequests, 'POST /api/v2/reading-order-groups:resolveMemberships', { thread_ids: [44, 45] })
+    expectBody(queueRequests, 'POST /api/v2/issues/cards', { issue_ids: [401] })
     expect(responseBytesByRow(queueRequests)).toEqual({
       'GET /api/v2/reading-graph': 157,
       [`GET /api/v2/threads?collection=completed&page_size=${COMPLETED_PAGE_SIZE}&sort=created`]: 413,

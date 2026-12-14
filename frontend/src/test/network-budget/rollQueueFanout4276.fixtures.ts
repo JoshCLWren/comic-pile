@@ -6,7 +6,41 @@
  * repair actions) instead of only request rows.
  */
 
-export const queueRow = (id: number, title: string, overrides: Record<string, unknown> = {}) => ({
+/** The queue row fields these fixtures override; each mirrors the v2 projection field it names. */
+interface QueueRowOverrides {
+  queue_position?: number
+  total_issues?: number
+  issues_remaining?: number
+  status?: 'active' | 'completed' | 'excluded'
+  next_unread_issue_number?: string
+  series_cover_image_url?: string
+  series_metadata?: { year: number; volume: string; publisher: string }
+  maintenance?: {
+    unmapped_issue_count: number
+    mapped_missing_cover_count: number
+    missing_cover_issue_count: number
+    affected_issue_count: number
+    affected_issues: Array<{
+      issue_id: number
+      issue_number: string
+      status: string
+      has_confirmed_identity: boolean
+      cover_image_url: string | null
+    }>
+    affected_issue_limit_reached: boolean
+  }
+  comicvine_mapping?: {
+    status: string
+    tracked_issue_count: number
+    confirmed_issue_count: number
+    needs_mapping_count: number
+    needs_review_count: number
+    metadata_missing_count: number
+  }
+  queue_exclusion_group?: { id: number; source_kind: string; source_id: number; source_name: string }
+}
+
+export const queueRow = (id: number, title: string, overrides: QueueRowOverrides = {}) => ({
   id, title, issues_remaining: 3, total_issues: 3, status: 'active', is_blocked: false,
   next_unread_issue_number: '1', queue_position: id, tags: [], series_metadata: null,
   comicvine_mapping: null, notes: null, blocking_reasons: [],
