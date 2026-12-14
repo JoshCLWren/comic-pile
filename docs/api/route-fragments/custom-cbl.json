@@ -110,19 +110,6 @@
     },
     {
       "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/reading-lists/[0-9]+/reading-plans/[0-9]+/applications$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4844,
-      "consumers": [
-        "frontend/src/services/api-custom-cbl.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
       "method": "GET",
       "path": "/api/v2/reading-lists/{list_id}/overlap-decisions",
       "dest": "/api/native_api.rs",
@@ -166,15 +153,15 @@
     },
     {
       "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/sharedDefinition",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/reading-lists/[0-9]+/reading-plans/[0-9]+/adoption-commits$",
+      "src": "^/api/v2/reading-lists/[0-9]+/sharedDefinition$",
       "runtime": "native-rust",
       "status": "target",
-      "owning_issue": 4844,
+      "owning_issue": 6943,
       "consumers": [
-        "frontend/src/services/api-cbl-sources.ts"
+        "frontend/src/services/api-custom-cbl.ts"
       ]
     },
     {
@@ -217,18 +204,6 @@
       "method": "POST",
       "path": "/api/v2/reading-lists",
       "owning_issue": 4684,
-      "reason": "non-lowercamelcase-segment"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/reading-lists/issue-candidates",
-      "owning_issue": 4844,
-      "reason": "non-lowercamelcase-segment"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v2/reading-lists/memberships:check",
-      "owning_issue": 5435,
       "reason": "non-lowercamelcase-segment"
     },
     {
@@ -292,15 +267,21 @@
       "reason": "non-lowercamelcase-segment"
     },
     {
-      "method": "POST",
-      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/sharedDefinition",
+      "owning_issue": 6943,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-lists/issue-candidates",
       "owning_issue": 4844,
       "reason": "non-lowercamelcase-segment"
     },
     {
       "method": "POST",
-      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications",
-      "owning_issue": 4844,
+      "path": "/api/v2/reading-lists/memberships:check",
+      "owning_issue": 5435,
       "reason": "non-lowercamelcase-segment"
     }
   ],

@@ -74,15 +74,6 @@
     },
     {
       "bucket": "operations",
-      "method": "GET",
-      "path": "/api/v2/reading-order-groups/{group_id}/reading-plans",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/reading\\-order\\-groups/[^/]+/reading\\-plans$",
-      "runtime": "native-rust",
-      "status": "target"
-    },
-    {
-      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/reading-order-groups/{group_id}/members",
       "dest": "/api/native_api.rs",
@@ -125,12 +116,6 @@
     {
       "method": "DELETE",
       "path": "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
-      "owning_issue": 4841,
-      "reason": "non-lowercamelcase-segment"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/reading-order-groups/{group_id}/reading-plans",
       "owning_issue": 4841,
       "reason": "non-lowercamelcase-segment"
     },

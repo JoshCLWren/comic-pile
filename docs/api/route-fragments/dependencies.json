@@ -2,7 +2,6 @@
   "family": "dependencies",
   "owned_path_patterns": [
     "^/api/v2/dependencies(?:/.*)?$",
-    "^/api/v2/continuity-plans/[^/]+/dependencies/[^/]+$",
     "^/api/v1/issues/[0-9]+/dependencies$",
     "^/api/v2/threads/[0-9]+/dependencies$",
     "^/api/v2/threads/[0-9]+/issueDependencies$"
@@ -80,34 +79,6 @@
     },
     {
       "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/continuity\\-plans/[^/]+/dependencies/[^/]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4838,
-      "consumers": [
-        "frontend/src/services/api-continuity-plans.ts",
-        "frontend/src/services/api-reading-orders.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
-      "method": "DELETE",
-      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/continuity\\-plans/[^/]+/dependencies/[^/]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4838,
-      "consumers": [
-        "frontend/src/services/api-continuity-plans.ts",
-        "frontend/src/services/api-reading-orders.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
       "method": "GET",
       "path": "/api/v2/threads/{thread_id}/dependencies",
       "dest": "/api/native_api.rs",
@@ -134,18 +105,6 @@
     }
   ],
   "aip_shapes_baseline": [
-    {
-      "method": "DELETE",
-      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-      "owning_issue": 4838,
-      "reason": "non-lowercamelcase-segment"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-      "owning_issue": 4838,
-      "reason": "non-lowercamelcase-segment"
-    },
     {
       "method": "POST",
       "path": "/api/v2/dependencies/",
