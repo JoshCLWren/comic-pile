@@ -134,17 +134,15 @@ fn preauthenticated_statement() -> &'static str {
     })
 }
 
-/// The snapshot statement plus the inert dependency evidence for the read-only
-/// frontier audit (#4198), in one statement over the same owner-scoped CTEs.
-///
-/// The Reading List snapshot loads reader-authored and unknown-historical
-/// enforced prerequisites. Converted rows and known-inert archival rows
-/// (`cbl-order:*`, `canonical:rule:*`) stay inert audit evidence (#2366, #3676).
-/// Unknown historical prerequisites (origin NULL, no known-inert note) stay
-/// enforced without fabricated reader origins (#5993).
+/// Snapshot plus inert legacy evidence for the frontier audit (#4198), in
+/// one statement over the same CTEs. Converted/archival rows stay inert
+/// evidence; unknown-historical prerequisites stay enforced (#2366, #5993).
 fn frontier_diagnostics_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
+        // Capped in SQL before materialization; `count(*)` reports the
+        // true total so truncation is named, not guessed after the fact.
+        let legacy_cap = crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
         format!(
             "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n\
              legacy_dependency_rows AS (\n\
@@ -163,7 +161,8 @@ fn frontier_diagnostics_statement() -> &'static str {
              )\n\
              SELECT snapshot.value::text,\n\
                     COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id)\n\
-                              FROM legacy_dependency_rows x), '[]'::jsonb)::text\n\
+                              FROM (SELECT * FROM legacy_dependency_rows ORDER BY id LIMIT {legacy_cap}) x), '[]'::jsonb)::text,\n\
+                    (SELECT count(*) FROM legacy_dependency_rows)\n\
              FROM snapshot"
         )
     })
@@ -305,12 +304,30 @@ pub struct LegacyDependencyRow {
     pub source_owned: bool,
 }
 
+/// Rows fetched under the SQL `LIMIT`, plus the DB-side total.
+#[derive(Debug, Clone, Default)]
+pub struct LegacyDependencyEvidence {
+    pub rows: Vec<LegacyDependencyRow>,
+    pub truncated: bool,
+    pub total_rows: usize,
+}
+impl LegacyDependencyEvidence {
+    pub fn from_rows(rows: Vec<LegacyDependencyRow>) -> Self {
+        let total_rows = rows.len();
+        Self {
+            rows,
+            truncated: false,
+            total_rows,
+        }
+    }
+}
+
 /// Read-only owner diagnostics plus the inert legacy dependency evidence the
 /// Reading List snapshot deliberately ignores.
 #[derive(Debug)]
 pub struct OptionDiagnostics {
     pub inputs: OptionInputs,
-    pub legacy_dependencies: Vec<LegacyDependencyRow>,
+    pub legacy_evidence: LegacyDependencyEvidence,
 }
 
 async fn load_transaction(
@@ -329,9 +346,7 @@ async fn load_transaction(
     assemble_snapshot(snapshot)
 }
 
-/// Assemble the owner snapshot plus the inert legacy evidence rows in one
-/// decoded response. Diagnostic-only: the legacy rows are audit evidence,
-/// never execution input.
+/// Assemble snapshot plus legacy evidence. Diagnostic-only, never execution input.
 async fn load_frontier_diagnostics_transaction(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -347,14 +362,23 @@ async fn load_frontier_diagnostics_transaction(
     })?;
     let inputs = assemble_snapshot(snapshot)?;
     let legacy_encoded: String = row.try_get(1).map_err(db::query_error)?;
-    let legacy_dependencies: Vec<LegacyDependencyRow> = serde_json::from_str(&legacy_encoded)
+    let mut legacy_dependencies: Vec<LegacyDependencyRow> = serde_json::from_str(&legacy_encoded)
         .map_err(|error| {
-            tracing::error!(%error, "Invalid legacy dependency diagnostics response");
-            ApiError::Internal("Invalid reading snapshot".to_string())
-        })?;
+        tracing::error!(%error, "Invalid legacy dependency diagnostics response");
+        ApiError::Internal("Invalid reading snapshot".to_string())
+    })?;
+    let total_rows = row.try_get::<_, i64>(2).map_err(db::query_error)?.max(0) as usize;
+    // SQL `LIMIT` bounds upstream; this backstop is reported, never silent.
+    let mut truncated = total_rows > legacy_dependencies.len();
+    truncated |= legacy_dependencies.len() > crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
+    legacy_dependencies.truncate(crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS);
     Ok(OptionDiagnostics {
         inputs,
-        legacy_dependencies,
+        legacy_evidence: LegacyDependencyEvidence {
+            rows: legacy_dependencies,
+            truncated,
+            total_rows,
+        },
     })
 }
 
@@ -673,10 +697,8 @@ pub(crate) fn validated_contained(
     })
 }
 
-/// Read the Reading List constraints plus the inert legacy dependency evidence in
-/// one SQL statement inside a bounded, repeatable-read, read-only transaction.
-/// Diagnostic-only: the legacy rows feed the read-only frontier audit (#4198)
-/// and never the evaluator; converted and legacy edges stay inert.
+/// Constraints plus legacy evidence in one bounded read-only transaction.
+/// Diagnostic-only: legacy rows feed the frontier audit, never the evaluator.
 pub async fn load_frontier_diagnostics(
     state: &AppState,
     user: AuthenticatedUser,
@@ -715,7 +737,8 @@ pub async fn load_frontier_diagnostics(
                 query_count = 1,
                 elapsed_us = started.elapsed().as_micros() as u64,
                 unresolved_count = diagnostics.inputs.unresolved.len(),
-                legacy_dependency_rows = diagnostics.legacy_dependencies.len(),
+                legacy_dependency_rows = diagnostics.legacy_evidence.rows.len(),
+                legacy_dependency_truncated = diagnostics.legacy_evidence.truncated,
                 "Reading List frontier diagnostics loaded"
             );
             Ok(diagnostics)
@@ -953,6 +976,9 @@ mod tests {
         // diagnostics report only converted rows as inert evidence.
         assert!(sql.contains("d.origin = 'converted'"));
         assert!(sql.contains("jsonb_agg"));
+        // Literal SQL cap (40 findings x 40 evidence) plus DB-side total.
+        assert!(sql.contains("LIMIT 1600"), "statement cap changed: {sql}");
+        assert!(sql.contains("count(*) FROM legacy_dependency_rows"));
     }
 
     #[test]

@@ -196,7 +196,13 @@ fn reading_graph_response_carries_the_frontier_audit() {
         note: None,
         source_owned: true,
     }];
-    let graph = project(&source, &validated, Some(&legacy));
+    let graph = project(
+        &source,
+        &validated,
+        Some(&crate::option_inputs::LegacyDependencyEvidence::from_rows(
+            legacy,
+        )),
+    );
     let audit = graph.frontier_audit.expect("audit present");
     assert_eq!(audit.frontiers_examined, 1);
     assert_eq!(audit.findings.len(), 1);

@@ -22,7 +22,7 @@
 #![forbid(unsafe_code)]
 
 use crate::{
-    option_inputs::{LegacyDependencyRow, OptionInputs},
+    option_inputs::{LegacyDependencyEvidence, LegacyDependencyRow, OptionInputs},
     reading_constraints::ValidatedReadingInputs,
 };
 use serde::Serialize;
@@ -40,21 +40,34 @@ reader-authored and unknown-historical prerequisites have execution authority, w
 rows remain inert (#2366, #3676, #5993). Review each finding against present reader intent \
 before any owner-approved data repair.";
 
-/// Upper bound on findings in one response, mirroring the cycle reporting cap.
-pub const MAX_REPORTED_FINDINGS: usize = 40;
+/// Upper bound on findings in one response. This and every other 40-entry
+/// report budget below are the one canonical reported-ids budget from
+/// `reading_constraints::recovery_bounds`, re-exported here so they cannot
+/// drift from the graph-response caps.
+pub const MAX_REPORTED_FINDINGS: usize = crate::reading_constraints::MAX_REPORTED_IDS;
 
 /// Upper bound on unknown-provenance prerequisites reported (and
 /// fingerprinted) in one response. Collection stops at this cap before
 /// mapping the remaining rows.
-pub(crate) const MAX_UNKNOWN_PROVENANCE_REPORTED: usize = 40;
+pub(crate) const MAX_UNKNOWN_PROVENANCE_REPORTED: usize =
+    crate::reading_constraints::MAX_REPORTED_IDS;
 
 /// Upper bound on legacy evidence edges collected into one finding.
 /// Indexing stops collecting per target at this cap, before any row is
 /// mapped into an evidence edge.
-pub(crate) const MAX_EVIDENCE_PER_FINDING: usize = 40;
+pub(crate) const MAX_EVIDENCE_PER_FINDING: usize = crate::reading_constraints::MAX_REPORTED_IDS;
 
 /// Upper bound on list memberships mapped into one finding.
-const MAX_MEMBERSHIPS_PER_FINDING: usize = 40;
+const MAX_MEMBERSHIPS_PER_FINDING: usize = crate::reading_constraints::MAX_REPORTED_IDS;
+
+/// Total legacy-evidence rows one diagnostics fetch/audit may examine:
+/// enough to fill every reported finding at its per-finding evidence cap
+/// (40 x 40 = 1600), and no more. The SQL fetch `LIMIT`s to this value
+/// before materializing any row, and indexing/counting in this module
+/// stop examining rows at the same cap, so a larger stored evidence set
+/// costs one bounded pass regardless of its size.
+pub(crate) const MAX_LEGACY_EVIDENCE_ROWS: usize =
+    MAX_REPORTED_FINDINGS.saturating_mul(MAX_EVIDENCE_PER_FINDING);
 
 /// One owned Reading List placement of the frontier issue, with its gate.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -138,7 +151,14 @@ pub struct FrontierAuditReport {
     /// (reader-authored and unknown-historical).
     pub actionable_reader_prerequisites: usize,
     /// Inert dependency rows examined (owned unread target, incomplete source).
+    /// Bounded at [`MAX_LEGACY_EVIDENCE_ROWS`]; see `inert_evidence_omitted`.
     pub inert_evidence_rows: usize,
+    /// True when the stored evidence set exceeded the examined budget and
+    /// rows were omitted from this report.
+    pub inert_evidence_truncated: bool,
+    /// Stored inert rows beyond the examined budget
+    /// (`total - inert_evidence_rows`, saturating).
+    pub inert_evidence_omitted: usize,
     /// Those rows grouped by evidence class.
     pub inert_evidence_counts: BTreeMap<String, usize>,
     /// Remaining unknown-provenance prerequisites still enforced without fabricated
@@ -217,21 +237,28 @@ fn unknown_provenance_prerequisites(
 }
 
 /// Group legacy evidence rows by target issue, collecting at most
-/// [`MAX_EVIDENCE_PER_FINDING`] rows per target. The per-target cap is
-/// enforced here, before any row is mapped into an evidence edge, so an
-/// oversized evidence set costs one bounded pass instead of a full scan
-/// per frontier plus unbounded mapping.
+/// [`MAX_EVIDENCE_PER_FINDING`] rows per target and examining at most
+/// [`MAX_LEGACY_EVIDENCE_ROWS`] rows in total. Both caps are enforced
+/// here, before any row is mapped into an evidence edge, so an oversized
+/// evidence set costs one bounded pass instead of a full scan per
+/// frontier plus unbounded mapping or an unbounded target-key map.
+/// Returns the index and how many rows were examined before stopping.
 fn index_legacy_evidence(
     legacy: &[LegacyDependencyRow],
-) -> BTreeMap<i32, Vec<&LegacyDependencyRow>> {
+) -> (BTreeMap<i32, Vec<&LegacyDependencyRow>>, usize) {
     let mut by_target: BTreeMap<i32, Vec<&LegacyDependencyRow>> = BTreeMap::new();
+    let mut examined = 0usize;
     for row in legacy {
+        if examined >= MAX_LEGACY_EVIDENCE_ROWS {
+            break;
+        }
+        examined = examined.saturating_add(1);
         let evidence = by_target.entry(row.target_issue_id).or_default();
         if evidence.len() < MAX_EVIDENCE_PER_FINDING {
             evidence.push(row);
         }
     }
-    by_target
+    (by_target, examined)
 }
 
 fn unknown_provenance_fingerprint(rows: &[UnknownProvenancePrerequisite]) -> String {
@@ -266,12 +293,20 @@ fn unknown_provenance_fingerprint(rows: &[UnknownProvenancePrerequisite]) -> Str
 pub fn audit_frontiers(
     inputs: &OptionInputs,
     validated: &ValidatedReadingInputs,
-    legacy: &[LegacyDependencyRow],
+    legacy: &LegacyDependencyEvidence,
 ) -> FrontierAuditReport {
     let (unknown_provenance_prerequisites, _unknown_examined) =
         unknown_provenance_prerequisites(inputs);
     let unknown_provenance_fingerprint =
         unknown_provenance_fingerprint(&unknown_provenance_prerequisites);
+    // Bound evidence work before any mapping: indexing and counting stop
+    // at [`MAX_LEGACY_EVIDENCE_ROWS`] examined rows, and the report names
+    // the omitted remainder from the loader's DB-side total.
+    let (evidence_by_target, inert_evidence_rows) = index_legacy_evidence(&legacy.rows);
+    let evidence_total = legacy.total_rows.max(legacy.rows.len());
+    let inert_evidence_omitted = evidence_total.saturating_sub(inert_evidence_rows);
+    let inert_evidence_truncated = legacy.truncated || inert_evidence_omitted > 0;
+    let inert_evidence_counts = count_classes(&legacy.rows);
     // Validated inputs cannot fail here; fail closed to an empty report
     // rather than guessing at frontiers.
     let Ok(frontiers) = validated.frontier_blockers() else {
@@ -282,8 +317,10 @@ pub fn audit_frontiers(
             findings: vec![],
             findings_omitted: 0,
             actionable_reader_prerequisites: inputs.prerequisites.len(),
-            inert_evidence_rows: legacy.len(),
-            inert_evidence_counts: count_classes(legacy),
+            inert_evidence_rows,
+            inert_evidence_truncated,
+            inert_evidence_omitted,
+            inert_evidence_counts,
             unknown_provenance_prerequisites,
             unknown_provenance_fingerprint,
             note: AUDIT_NOTE.to_string(),
@@ -303,7 +340,6 @@ pub fn audit_frontiers(
         .map(|issue| (issue.id, issue))
         .collect();
 
-    let evidence_by_target = index_legacy_evidence(legacy);
     let mut findings = Vec::with_capacity(MAX_REPORTED_FINDINGS);
     let mut findings_omitted = 0usize;
     let mut protected = 0usize;
@@ -330,23 +366,28 @@ pub fn audit_frontiers(
             findings_omitted += 1;
             continue;
         }
-        let list_memberships = inputs
-            .lists
-            .iter()
-            .filter_map(|list| {
-                list.entries
-                    .iter()
-                    .find(|entry| entry.issue_id == frontier.issue_id)
-                    .map(|entry| AuditListMembership {
-                        list_id: list.list_id,
-                        list_name: list.name.clone(),
-                        mode: list.mode.clone(),
-                        gate: entry.gate.clone(),
-                        skipped: entry.skipped,
-                    })
-            })
-            .take(MAX_MEMBERSHIPS_PER_FINDING)
-            .collect();
+        // Stop scanning lists as soon as the membership cap is filled;
+        // the cap bounds collection before any further list is examined
+        // for this finding.
+        let mut list_memberships = Vec::new();
+        for list in &inputs.lists {
+            if list_memberships.len() >= MAX_MEMBERSHIPS_PER_FINDING {
+                break;
+            }
+            if let Some(entry) = list
+                .entries
+                .iter()
+                .find(|entry| entry.issue_id == frontier.issue_id)
+            {
+                list_memberships.push(AuditListMembership {
+                    list_id: list.list_id,
+                    list_name: list.name.clone(),
+                    mode: list.mode.clone(),
+                    gate: entry.gate.clone(),
+                    skipped: entry.skipped,
+                });
+            }
+        }
         let legacy_evidence = evidence
             .iter()
             .copied()
@@ -391,8 +432,10 @@ pub fn audit_frontiers(
         findings,
         findings_omitted,
         actionable_reader_prerequisites: inputs.prerequisites.len(),
-        inert_evidence_rows: legacy.len(),
-        inert_evidence_counts: count_classes(legacy),
+        inert_evidence_rows,
+        inert_evidence_truncated,
+        inert_evidence_omitted,
+        inert_evidence_counts,
         unknown_provenance_prerequisites,
         unknown_provenance_fingerprint,
         note: AUDIT_NOTE.to_string(),
@@ -401,7 +444,12 @@ pub fn audit_frontiers(
 
 fn count_classes(legacy: &[LegacyDependencyRow]) -> BTreeMap<String, usize> {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut examined = 0usize;
     for row in legacy {
+        if examined >= MAX_LEGACY_EVIDENCE_ROWS {
+            break;
+        }
+        examined = examined.saturating_add(1);
         *counts.entry(evidence_class(row).to_string()).or_insert(0) += 1;
     }
     counts

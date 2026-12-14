@@ -234,3 +234,75 @@ async fn reading_graph_handler_caps_reported_edges_at_the_literal_bound() {
         "cyclic issue ids cap at the literal bound: {graph:?}"
     );
 }
+
+/// Seed `count` converted legacy dependencies from issue "2" into the
+/// issue-"1" frontier and return the reading-graph response.
+async fn reading_graph_with_legacy_count(
+    state: &Arc<AppState>,
+    auth: (&str, &str),
+    owner: i32,
+    count: i32,
+) -> serde_json::Value {
+    let (_, ids) =
+        reading_plan_test_support::seed_thread(state, owner, "Legacy Frontier", 1, &["1"]).await;
+    // One distinct source issue per legacy row: the
+    // `uq_dependency_issue_edge` constraint forbids duplicate pairs.
+    let labels: Vec<String> = (0..count).map(|n| format!("s{n}")).collect();
+    let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let (source_thread, _) =
+        reading_plan_test_support::seed_thread(state, owner, "Legacy Sources", 2, &label_refs)
+            .await;
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO dependencies
+           (source_issue_id, target_issue_id, origin, classification, provenance, created_at)
+         SELECT s.id, $1, 'converted', 'C', 'generation evidence', NOW()
+         FROM issues s WHERE s.thread_id = $2",
+        &[&ids["1"], &source_thread],
+    )
+    .await
+    .unwrap();
+    let (status, graph) = send(state, auth, "GET", "/api/v2/reading-graph", None).await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{graph:?}");
+    graph
+}
+
+#[tokio::test]
+async fn reading_graph_legacy_fetch_stops_at_the_literal_cap() {
+    // Exactly 1600 stored legacy rows (40 findings x 40 evidence): the
+    // SQL fetch returns all of them, nothing is omitted, and the one
+    // finding maps at most its literal 40 evidence edges. Mutating the
+    // production LIMIT constant changes the fetched count and fails here.
+    let (state, _db) = setup().await;
+    let (token, csrf, owner) = register(&state, "legacy-cap-at").await;
+    let graph =
+        reading_graph_with_legacy_count(&state, (token.as_str(), csrf.as_str()), owner, 1600).await;
+    let audit = &graph["frontier_audit"];
+    assert_eq!(audit["inert_evidence_rows"], 1600, "{audit:?}");
+    assert_eq!(audit["inert_evidence_omitted"], 0, "{audit:?}");
+    assert_eq!(audit["inert_evidence_truncated"], false, "{audit:?}");
+    assert_eq!(
+        audit["findings"][0]["legacy_evidence"]
+            .as_array()
+            .unwrap()
+            .len(),
+        40,
+        "{audit:?}"
+    );
+}
+
+#[tokio::test]
+async fn reading_graph_legacy_fetch_reports_omitted_rows_over_the_cap() {
+    // 1601 stored rows: the database result itself stops at the literal
+    // 1600 cap (rows examined == 1600, not 1601) and the report names
+    // the single omitted row instead of presenting a trimmed fetch as
+    // complete.
+    let (state, _db) = setup().await;
+    let (token, csrf, owner) = register(&state, "legacy-cap-over").await;
+    let graph =
+        reading_graph_with_legacy_count(&state, (token.as_str(), csrf.as_str()), owner, 1601).await;
+    let audit = &graph["frontier_audit"];
+    assert_eq!(audit["inert_evidence_rows"], 1600, "{audit:?}");
+    assert_eq!(audit["inert_evidence_omitted"], 1, "{audit:?}");
+    assert_eq!(audit["inert_evidence_truncated"], true, "{audit:?}");
+}

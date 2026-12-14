@@ -25,19 +25,13 @@ use tokio_postgres::Transaction;
 mod status;
 pub use status::ReadingGraphStatus;
 
-const MAX_REPORTED_CYCLES: usize = 8;
-const MAX_REPORTED_EDGES: usize = 40;
-const MAX_REPAIR_OPTIONS: usize = 16;
-/// Every other reported collection shares the reported-edge budget, so the
-/// response stays bounded by a constant however large the stored graph is:
-/// affected lists, affected threads and cyclic issue ids each stop at 40.
-const MAX_AFFECTED_LISTS: usize = MAX_REPORTED_EDGES;
-const MAX_AFFECTED_THREADS: usize = MAX_REPORTED_EDGES;
-const MAX_CYCLIC_ISSUE_IDS: usize = MAX_REPORTED_EDGES;
-/// Repair derivation scans at most this many stored affected edges. Edges
-/// past the reported-edge budget cannot name a repair the reader could act
-/// on in the reported context, so deriving repairs from them is wasted work.
-const MAX_AFFECTED_EDGES_SCANNED_FOR_REPAIRS: usize = MAX_REPORTED_EDGES;
+// The one canonical set of recovery/reporting budgets lives in
+// `reading_constraints::recovery_bounds` and is re-exported here; this
+// module must not redeclare literals that could drift from the analyzer
+// that stores the bounded collections this projection reports.
+use crate::reading_constraints::{
+    MAX_REPAIR_OPTIONS, MAX_REPORTED_CYCLES, MAX_REPORTED_EDGES, MAX_REPORTED_IDS,
+};
 
 /// One issue endpoint as a reader sees it, never a bare database identifier.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -461,7 +455,7 @@ fn push_repairs(
 pub(crate) fn project(
     inputs: &OptionInputs,
     validated: &crate::reading_constraints::ValidatedReadingInputs,
-    legacy: Option<&[option_inputs::LegacyDependencyRow]>,
+    legacy: Option<&option_inputs::LegacyDependencyEvidence>,
 ) -> ReadingGraphResponse {
     let (issues, titles) = issue_lookup(inputs);
     let lists = list_lookup(inputs);
@@ -473,11 +467,7 @@ pub(crate) fn project(
         // Bound the scan before iterating: at most the reported-edge budget
         // of stored affected edges is ever examined for repairs, and the
         // scan stops as soon as the repair cap is filled.
-        for edge in problem
-            .affected_edges
-            .iter()
-            .take(MAX_AFFECTED_EDGES_SCANNED_FOR_REPAIRS)
-        {
+        for edge in problem.affected_edges.iter().take(MAX_REPORTED_EDGES) {
             if repairs.len() >= MAX_REPAIR_OPTIONS {
                 break;
             }
@@ -528,18 +518,13 @@ pub(crate) fn project(
     let affected_lists = validated
         .graph_problem()
         .into_iter()
-        .flat_map(|problem| problem.affected_list_ids.iter().take(MAX_AFFECTED_LISTS))
+        .flat_map(|problem| problem.affected_list_ids.iter().take(MAX_REPORTED_IDS))
         .filter_map(|list_id| lists.get(list_id).cloned())
         .collect();
     let affected_threads = validated
         .graph_problem()
         .into_iter()
-        .flat_map(|problem| {
-            problem
-                .affected_thread_ids
-                .iter()
-                .take(MAX_AFFECTED_THREADS)
-        })
+        .flat_map(|problem| problem.affected_thread_ids.iter().take(MAX_REPORTED_IDS))
         .filter_map(|thread_id| {
             titles.get(thread_id).map(|title| ReadingGraphThread {
                 thread_id: *thread_id,
@@ -553,7 +538,7 @@ pub(crate) fn project(
             problem
                 .cyclic_issue_ids
                 .iter()
-                .take(MAX_CYCLIC_ISSUE_IDS)
+                .take(MAX_REPORTED_IDS)
                 .copied()
                 .collect()
         })
@@ -683,7 +668,7 @@ pub async fn reading_graph(
     let response = project(
         validated.inputs(),
         &validated,
-        Some(&diagnostics.legacy_dependencies),
+        Some(&diagnostics.legacy_evidence),
     );
     if response.status != ReadingGraphStatus::Ok {
         tracing::warn!(

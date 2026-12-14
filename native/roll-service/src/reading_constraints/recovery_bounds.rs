@@ -7,27 +7,37 @@
 //! materializing the collections the response reports, instead of building
 //! the complete graph problem and truncating it in projection. Reported
 //! collections keep the response contract (8 cycles, 40 affected edges, 40
-//! reported ids per affected collection); the full cyclic set used for
+//! reported ids per affected collection); the cyclic set used for
 //! eligibility containment is returned separately and is not capped by the
 //! reporting budgets. When a traversal budget is exhausted the analysis
-//! reports `analysis_truncated` and containment falls back to the
-//! Kahn-residual set (see `residual_nodes`), so an oversized cyclic graph
-//! still isolates exactly the unorderable issues instead of failing open.
-use super::{ConstraintEdge, GraphCycle, GraphProblem, Snapshot};
+//! reports `analysis_truncated` and containment degrades fail-closed: no
+//! residual/topological recomputation over the full snapshot runs, the
+//! topological order is empty, and no frontier is eligible until the cycle
+//! is repaired. Over-exclusion is safe; under-exclusion would admit cyclic
+//! issues, so a partial exact set is never guessed from a partial scan.
+//!
+//! The `MAX_REPORTED_*` / `MAX_REPAIR_OPTIONS` constants below are the one
+//! canonical set of recovery/reporting budgets. Projection
+//! (`reading_graph::project`) and the frontier audit consume them through
+//! `reading_constraints` re-exports instead of duplicating literals that
+//! could drift.
+use super::{ConstraintEdge, GraphCycle, GraphProblem, Issue, Snapshot};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-/// Reported cycles stored by one analysis, matching the projection cap.
-pub(crate) const MAX_RECOVERY_CYCLES: usize = 8;
-/// Stored affected edges built by one analysis, matching the repair scan cap.
-pub(crate) const MAX_RECOVERY_AFFECTED_EDGES: usize = 40;
+/// Reported cycles stored by one analysis; the projection cap.
+pub(crate) const MAX_REPORTED_CYCLES: usize = 8;
+/// Stored/reported affected edges built by one analysis; the repair scan cap.
+pub(crate) const MAX_REPORTED_EDGES: usize = 40;
 /// Reported ids per affected collection (lists, threads, cyclic issues).
-pub(crate) const MAX_RECOVERY_REPORTED_IDS: usize = 40;
+pub(crate) const MAX_REPORTED_IDS: usize = 40;
+/// Repair options reported for one graph problem.
+pub(crate) const MAX_REPAIR_OPTIONS: usize = 16;
 /// Hard cap on nodes the SCC traversal visits in one analysis.
 pub(crate) const MAX_ANALYSIS_NODES_VISITED: usize = 8192;
 /// Hard cap on edges examined across all analysis phases in one analysis.
 pub(crate) const MAX_ANALYSIS_EDGES_FOLLOWED: usize = 32768;
 /// Hard cap on edge examinations while searching for one concrete cycle.
-const MAX_CYCLE_PATH_STEPS: usize = 4096;
+pub(crate) const MAX_CYCLE_PATH_STEPS: usize = 4096;
 
 /// Checked work counters for one recovery analysis. Each increment is
 /// bounds-checked before the caller allocates or loops further, so a
@@ -40,7 +50,7 @@ pub(crate) struct AnalysisBudget {
 }
 
 impl AnalysisBudget {
-    fn visit_node(&mut self) -> bool {
+    pub(super) fn visit_node(&mut self) -> bool {
         if self.nodes_visited >= MAX_ANALYSIS_NODES_VISITED {
             self.truncated = true;
             return false;
@@ -49,7 +59,7 @@ impl AnalysisBudget {
         true
     }
 
-    fn follow_edge(&mut self) -> bool {
+    pub(super) fn follow_edge(&mut self) -> bool {
         if self.edges_followed >= MAX_ANALYSIS_EDGES_FOLLOWED {
             self.truncated = true;
             return false;
@@ -74,11 +84,11 @@ fn bounded_capacity(len: usize, cap: usize) -> usize {
 /// moment the budget is exhausted (the caller then falls back to the
 /// residual set, so partial components are never treated as exact).
 fn cyclic_components(
-    issue_ids: &BTreeSet<i32>,
+    issues: &[Issue],
     edges: &BTreeSet<ConstraintEdge>,
     budget: &mut AnalysisBudget,
 ) -> Vec<Vec<i32>> {
-    let node_capacity = bounded_capacity(issue_ids.len(), MAX_ANALYSIS_NODES_VISITED);
+    let node_capacity = bounded_capacity(issues.len(), MAX_ANALYSIS_NODES_VISITED);
     let mut adjacency: HashMap<i32, Vec<i32>> = HashMap::with_capacity(node_capacity);
     let mut reverse: HashMap<i32, Vec<i32>> = HashMap::with_capacity(node_capacity);
     let mut self_loops: HashSet<i32> = HashSet::new();
@@ -102,7 +112,8 @@ fn cyclic_components(
 
     let mut visited: HashSet<i32> = HashSet::with_capacity(node_capacity);
     let mut finish: Vec<i32> = Vec::with_capacity(node_capacity);
-    'first_pass: for &start in issue_ids {
+    'first_pass: for issue in issues {
+        let start = issue.issue_id;
         if visited.contains(&start) {
             continue;
         }
@@ -218,69 +229,22 @@ fn cycle_message(edges: &[ConstraintEdge]) -> String {
     format!("Reading constraint cycle: {description}")
 }
 
-/// Nodes Kahn pruning cannot order: every issue in or downstream of a
-/// cycle. Used only when the SCC budget is exhausted, where exact
-/// components are unavailable but containment must still exclude precisely
-/// the unorderable set. Over-exclusion is safe (affected threads stay
-/// blocked until repair); under-exclusion would be a correctness bug.
-fn residual_nodes(snapshot: &Snapshot, edges: &BTreeSet<ConstraintEdge>) -> BTreeSet<i32> {
-    let mut indegree: HashMap<i32, usize> = snapshot
-        .issues
-        .iter()
-        .map(|issue| (issue.issue_id, 0))
-        .collect();
-    let mut outgoing: HashMap<i32, Vec<i32>> = HashMap::new();
-    for edge in edges {
-        if let Some(degree) = indegree.get_mut(&edge.target_issue_id) {
-            *degree = degree.saturating_add(1);
-        }
-        outgoing
-            .entry(edge.source_issue_id)
-            .or_default()
-            .push(edge.target_issue_id);
-    }
-    let mut ready: Vec<i32> = indegree
-        .iter()
-        .filter(|(_, degree)| **degree == 0)
-        .map(|(id, _)| *id)
-        .collect();
-    let mut removed: HashSet<i32> = HashSet::new();
-    while let Some(id) = ready.pop() {
-        if !removed.insert(id) {
-            continue;
-        }
-        if let Some(targets) = outgoing.get(&id) {
-            for &target in targets {
-                if let Some(degree) = indegree.get_mut(&target) {
-                    *degree = degree.saturating_sub(1);
-                    if *degree == 0 {
-                        ready.push(target);
-                    }
-                }
-            }
-        }
-    }
-    indegree
-        .iter()
-        .filter(|(id, _)| !removed.contains(id))
-        .map(|(id, _)| *id)
-        .collect()
-}
-
 /// Analyze a persisted cyclic graph under fixed traversal budgets.
 ///
-/// Returns the bounded reported problem, the full cyclic exclusion set for
-/// eligibility containment, and the full affected-thread set. The reported
-/// problem stores at most [`MAX_RECOVERY_CYCLES`] cycles,
-/// [`MAX_RECOVERY_AFFECTED_EDGES`] affected edges and
-/// [`MAX_RECOVERY_REPORTED_IDS`] ids per reported collection; collection
-/// stops at those caps during the analysis, not in projection.
+/// Returns the bounded reported problem, the cyclic exclusion set for
+/// eligibility containment, and the affected-thread set. The reported
+/// problem stores at most [`MAX_REPORTED_CYCLES`] cycles,
+/// [`MAX_REPORTED_EDGES`] affected edges and [`MAX_REPORTED_IDS`] ids per
+/// reported collection; collection stops at those caps during the analysis,
+/// not in projection. When a budget is exhausted the returned sets are the
+/// partial sets collected before exhaustion and `analysis_truncated` is
+/// set: containment then degrades fail-closed (see module docs) instead of
+/// rescanning the full snapshot for a residual set.
 pub(super) fn analyze_cycles(
     snapshot: &Snapshot,
     edges: &BTreeSet<ConstraintEdge>,
 ) -> (GraphProblem, BTreeSet<i32>, BTreeSet<i32>) {
     let mut budget = AnalysisBudget::default();
-    let issue_ids: BTreeSet<i32> = snapshot.issues.iter().map(|issue| issue.issue_id).collect();
     let mut by_source: BTreeMap<i32, Vec<ConstraintEdge>> = BTreeMap::new();
     for edge in edges {
         if !budget.follow_edge() {
@@ -291,12 +255,27 @@ pub(super) fn analyze_cycles(
             .or_default()
             .push(edge.clone());
     }
-    let thread_by_issue: HashMap<i32, i32> = snapshot
-        .issues
+    let components = cyclic_components(&snapshot.issues, edges, &mut budget);
+    // Thread lookup is built only for component members (bounded by the
+    // SCC visit budget) and every snapshot issue examined while building
+    // it is charged to the same node budget, so an oversized snapshot
+    // stops the scan at the cap instead of materializing a full map.
+    let member_set: HashSet<i32> = components
         .iter()
-        .map(|issue| (issue.issue_id, issue.thread_id))
+        .flat_map(|component| component.iter().copied())
         .collect();
-    let components = cyclic_components(&issue_ids, edges, &mut budget);
+    let mut thread_by_issue: HashMap<i32, i32> = HashMap::with_capacity(bounded_capacity(
+        member_set.len(),
+        MAX_ANALYSIS_NODES_VISITED,
+    ));
+    for issue in &snapshot.issues {
+        if !budget.visit_node() {
+            break;
+        }
+        if member_set.contains(&issue.issue_id) {
+            thread_by_issue.insert(issue.issue_id, issue.thread_id);
+        }
+    }
 
     let mut problem = GraphProblem::default();
     let mut exclusion: BTreeSet<i32> = BTreeSet::new();
@@ -317,7 +296,7 @@ pub(super) fn analyze_cycles(
                     break;
                 }
                 if members.contains(&edge.target_issue_id) {
-                    if problem.affected_edges.len() < MAX_RECOVERY_AFFECTED_EDGES {
+                    if problem.affected_edges.len() < MAX_REPORTED_EDGES {
                         problem.affected_edges.push(edge.clone());
                     }
                     if let Some(list_id) = edge.list_id {
@@ -355,7 +334,7 @@ pub(super) fn analyze_cycles(
                 affected_lists_full.insert(list_id);
             }
         }
-        if !cycle.is_empty() && problem.cycles.len() < MAX_RECOVERY_CYCLES {
+        if !cycle.is_empty() && problem.cycles.len() < MAX_REPORTED_CYCLES {
             problem.cycles.push(GraphCycle {
                 message: cycle_message(&cycle),
                 edges: cycle,
@@ -369,49 +348,23 @@ pub(super) fn analyze_cycles(
         .cycles
         .sort_by(|left, right| left.message.cmp(&right.message));
 
-    if budget.truncated {
-        let residual = residual_nodes(snapshot, edges);
-        let residual_threads: BTreeSet<i32> = residual
-            .iter()
-            .filter_map(|issue_id| thread_by_issue.get(issue_id).copied())
-            .collect();
-        problem.cyclic_issue_ids = residual
-            .iter()
-            .take(MAX_RECOVERY_REPORTED_IDS)
-            .copied()
-            .collect();
-        problem.affected_thread_ids = residual_threads
-            .iter()
-            .take(MAX_RECOVERY_REPORTED_IDS)
-            .copied()
-            .collect();
-        problem.affected_list_ids = affected_lists_full
-            .iter()
-            .take(MAX_RECOVERY_REPORTED_IDS)
-            .copied()
-            .collect();
-        problem.analysis_nodes_visited = budget.nodes_visited;
-        problem.analysis_edges_followed = budget.edges_followed;
-        problem.analysis_truncated = true;
-        return (problem, residual, residual_threads);
-    }
-
-    problem.cyclic_issue_ids = exclusion
-        .iter()
-        .take(MAX_RECOVERY_REPORTED_IDS)
-        .copied()
-        .collect();
+    // Truncated or exact, the reported collections are taken (not
+    // collected-then-trimmed) at the reporting cap from the bounded sets
+    // above. On truncation those sets are partial by construction and the
+    // caller degrades fail-closed; no residual recomputation runs here.
+    problem.cyclic_issue_ids = exclusion.iter().take(MAX_REPORTED_IDS).copied().collect();
     problem.affected_thread_ids = affected_threads_full
         .iter()
-        .take(MAX_RECOVERY_REPORTED_IDS)
+        .take(MAX_REPORTED_IDS)
         .copied()
         .collect();
     problem.affected_list_ids = affected_lists_full
         .iter()
-        .take(MAX_RECOVERY_REPORTED_IDS)
+        .take(MAX_REPORTED_IDS)
         .copied()
         .collect();
     problem.analysis_nodes_visited = budget.nodes_visited;
     problem.analysis_edges_followed = budget.edges_followed;
+    problem.analysis_truncated = budget.truncated;
     (problem, exclusion, affected_threads_full)
 }

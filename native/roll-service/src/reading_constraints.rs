@@ -2,7 +2,10 @@
 use crate::option_inputs::OptionInputs;
 use serde::{Deserialize, Serialize};
 
-mod recovery_bounds;
+pub(crate) mod recovery_bounds;
+pub(crate) use recovery_bounds::{
+    MAX_REPAIR_OPTIONS, MAX_REPORTED_CYCLES, MAX_REPORTED_EDGES, MAX_REPORTED_IDS,
+};
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet},
@@ -491,6 +494,15 @@ pub(crate) fn constraint_edges(
 
 pub fn validate(snapshot: &Snapshot) -> Result<Vec<i32>, ValidationError> {
     let edges = constraint_edges(snapshot)?;
+    validate_with_edges(snapshot, &edges)
+}
+
+/// [`validate`] over an already-built edge set, so read-path containment
+/// does not materialize the same constraint edges twice in one request.
+fn validate_with_edges(
+    snapshot: &Snapshot,
+    edges: &BTreeSet<ConstraintEdge>,
+) -> Result<Vec<i32>, ValidationError> {
     let mut adjacency: BTreeMap<i32, Vec<ConstraintEdge>> = snapshot
         .issues
         .iter()
@@ -498,7 +510,7 @@ pub fn validate(snapshot: &Snapshot) -> Result<Vec<i32>, ValidationError> {
         .collect();
     let mut indegree: HashMap<i32, usize> =
         snapshot.issues.iter().map(|i| (i.issue_id, 0)).collect();
-    for edge in edges {
+    for edge in edges.iter().cloned() {
         let Some(degree) = indegree.get_mut(&edge.target_issue_id) else {
             return Err(invalid("Constraint edge targets an unknown issue"));
         };
@@ -682,19 +694,34 @@ impl GraphProblem {
     }
 }
 
+/// Topological order over the non-excluded subgraph under the same
+/// checked recovery budgets. Construction charges every issue examined
+/// and every edge examined (in both the build and the Kahn pruning pass)
+/// to `budget`; capacities are clamped by those charges before
+/// allocation. Returns `None` when the budget is exhausted (the caller
+/// distinguishes that from an invalid graph via `budget.truncated`) or
+/// when an edge endpoint is unknown / a cycle remains.
 fn topological_order(
     snapshot: &Snapshot,
     edges: &BTreeSet<ConstraintEdge>,
     excluded: &BTreeSet<i32>,
+    budget: &mut recovery_bounds::AnalysisBudget,
 ) -> Option<Vec<i32>> {
-    let mut adjacency: BTreeMap<i32, Vec<&ConstraintEdge>> = snapshot
-        .issues
-        .iter()
-        .filter(|issue| !excluded.contains(&issue.issue_id))
-        .map(|issue| (issue.issue_id, vec![]))
-        .collect();
+    let mut adjacency: BTreeMap<i32, Vec<&ConstraintEdge>> = BTreeMap::new();
+    for issue in &snapshot.issues {
+        if !budget.visit_node() {
+            return None;
+        }
+        if excluded.contains(&issue.issue_id) {
+            continue;
+        }
+        adjacency.insert(issue.issue_id, vec![]);
+    }
     let mut indegree: BTreeMap<i32, usize> = adjacency.keys().map(|id| (*id, 0)).collect();
     for edge in edges {
+        if !budget.follow_edge() {
+            return None;
+        }
         if excluded.contains(&edge.source_issue_id) || excluded.contains(&edge.target_issue_id) {
             continue;
         }
@@ -710,6 +737,9 @@ fn topological_order(
     while let Some(Reverse(id)) = ready.pop() {
         ordered.push(id);
         for edge in &adjacency[&id] {
+            if !budget.follow_edge() {
+                return None;
+            }
             let degree = indegree.get_mut(&edge.target_issue_id)?;
             *degree -= 1;
             if *degree == 0 {
@@ -734,6 +764,10 @@ pub struct ValidatedReadingInputs {
     /// Full affected-thread set for eligibility isolation, likewise not
     /// truncated by the reported-collection budgets.
     affected_thread_ids: BTreeSet<i32>,
+    /// Recovery analysis exhausted a checked work budget. Containment is
+    /// degraded fail-closed: the topological order is empty and no
+    /// frontier is eligible until the persisted cycle is repaired.
+    graph_analysis_truncated: bool,
 }
 impl ValidatedReadingInputs {
     /// Strict authoring validation: any cycle rejects the complete write.
@@ -749,8 +783,8 @@ impl ValidatedReadingInputs {
             invalid("Unresolved reading reference")
         })?;
         let snapshot = Snapshot::from_inputs(&inputs, names);
-        let topological_order = validate(&snapshot)?;
         let edges = constraint_edges(&snapshot)?;
+        let topological_order = validate_with_edges(&snapshot, &edges)?;
         Ok(Self {
             inputs,
             topological_order,
@@ -758,6 +792,7 @@ impl ValidatedReadingInputs {
             graph_problem: None,
             cyclic_issue_ids: BTreeSet::new(),
             affected_thread_ids: BTreeSet::new(),
+            graph_analysis_truncated: false,
         })
     }
 
@@ -780,7 +815,12 @@ impl ValidatedReadingInputs {
         let edges = constraint_edges(&snapshot)?;
         // Acyclic data must be byte-for-byte identical to the strict result.
         // Only run cycle analysis after the canonical validator reports one.
-        match validate(&snapshot) {
+        // The canonical validator is the pre-existing exact authority over
+        // the already-materialized owner snapshot; the recovery-specific
+        // work after it (cycle analysis and the containment topological
+        // order) is budget-bounded below and degrades fail-closed instead
+        // of rescanning the full snapshot when a budget is exhausted.
+        match validate_with_edges(&snapshot, &edges) {
             Ok(topological_order) => Ok(Self {
                 inputs,
                 topological_order,
@@ -788,13 +828,35 @@ impl ValidatedReadingInputs {
                 graph_problem: None,
                 cyclic_issue_ids: BTreeSet::new(),
                 affected_thread_ids: BTreeSet::new(),
+                graph_analysis_truncated: false,
             }),
             Err(ValidationError::Cycle { .. }) => {
-                let (problem, cyclic, affected_thread_ids) =
+                let (mut problem, cyclic, affected_thread_ids) =
                     recovery_bounds::analyze_cycles(&snapshot, &edges);
-                let topological_order = topological_order(&snapshot, &edges, &cyclic)
-                    .ok_or_else(|| invalid("Reading graph containment failed"))?;
-                let graph_problem = (!cyclic.is_empty()).then_some(problem);
+                let analysis_truncated = problem.analysis_truncated;
+                let (topological_order, graph_analysis_truncated) = if analysis_truncated {
+                    // Degraded fail-closed: no full-snapshot topological
+                    // recomputation runs on this path.
+                    (Vec::new(), true)
+                } else {
+                    let mut budget = recovery_bounds::AnalysisBudget::default();
+                    match topological_order(&snapshot, &edges, &cyclic, &mut budget) {
+                        Some(order) => (order, false),
+                        None if budget.truncated => {
+                            problem.analysis_truncated = true;
+                            problem.analysis_nodes_visited = problem
+                                .analysis_nodes_visited
+                                .saturating_add(budget.nodes_visited);
+                            problem.analysis_edges_followed = problem
+                                .analysis_edges_followed
+                                .saturating_add(budget.edges_followed);
+                            (Vec::new(), true)
+                        }
+                        None => return Err(invalid("Reading graph containment failed")),
+                    }
+                };
+                let graph_problem =
+                    (graph_analysis_truncated || !cyclic.is_empty()).then_some(problem);
                 Ok(Self {
                     inputs,
                     topological_order,
@@ -802,6 +864,7 @@ impl ValidatedReadingInputs {
                     graph_problem,
                     cyclic_issue_ids: cyclic,
                     affected_thread_ids,
+                    graph_analysis_truncated,
                 })
             }
             Err(other) => Err(other),
@@ -831,6 +894,11 @@ impl ValidatedReadingInputs {
     /// Edges touching a cyclic component are excluded so one corrupt subgraph
     /// cannot block healthy Threads.
     pub fn unsatisfied_edges(&self) -> Result<Vec<ConstraintEdge>, ValidationError> {
+        if self.graph_analysis_truncated {
+            // Degraded containment: no eligibility is derived from a
+            // partial analysis, and no full-graph scan runs to fake one.
+            return Ok(Vec::new());
+        }
         let incomplete: HashSet<i32> = self
             .inputs
             .core
@@ -1008,6 +1076,9 @@ impl ValidatedReadingInputs {
     /// read-only frontier audit (#4198) sees exactly what Roll, Queue and the
     /// reading-boundary resources see, including which frontiers stay blocked.
     pub fn frontier_blockers(&self) -> Result<Vec<FrontierBlockers>, ValidationError> {
+        if self.graph_analysis_truncated {
+            return Ok(Vec::new());
+        }
         let edges = self.unsatisfied_edges()?;
         let excluded = &self.inputs.excluded_issue_ids;
         let as_of_date = self.inputs.as_of_date;
