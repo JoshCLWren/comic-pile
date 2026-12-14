@@ -4,7 +4,7 @@
 //! This module does not re-declare handlers or payloads by hand. Each
 //! documentation-only operation is generated from the same Rust request and
 //! response types the mounted handlers use, and the aggregate merges the
-//! existing per-domain [`utoipa::OpenApi`] documents (`QueueApi`, `ThreadsApi`,
+//! existing per-domain [`utoipa::OpenApi`] documents (`ThreadsApi`,
 //! `IssueApi`) with the v2 auth, dice, offer, reset
 //! and reading-boundary declarations.
 //!
@@ -15,7 +15,7 @@ use utoipa::OpenApi;
 /// The native `/api/v2` operations that are declared in the auth,
 /// dice, offer, reset and reading-boundary modules.
 ///
-/// `QueueApi`, `ThreadsApi` and `IssueApi` already publish the
+/// `ThreadsApi` and `IssueApi` already publish the
 /// remaining deployed operations and are merged in [`canonical_openapi`].
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -44,16 +44,6 @@ use utoipa::OpenApi;
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
         crate::reader_stats::reader_stats_documentation,
-        crate::dice_api::manual_die_documentation,
-        crate::roll_offer::offer_documentation,
-        crate::roll_offer::unsnooze_documentation,
-        crate::roll_reset::reset_documentation,
-        crate::roll_switch_prerequisite::switch_prerequisite_documentation,
-        crate::roll_tag_filters::get_tag_filters_documentation,
-        crate::roll_tag_filters::put_tag_filters_documentation,
-        crate::roll_resources::die_state_documentation,
-        crate::roll_resources::eligible_issue_ids_documentation,
-        crate::reading_boundary::reading_boundary_batch_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
@@ -82,12 +72,6 @@ use utoipa::OpenApi;
         crate::tags::bulk_unassign_tag_documentation,
         crate::tags::unassign_tag_documentation,
         crate::tags::usage_tag_documentation,
-        crate::reading_mode::get_reading_mode_documentation,
-        crate::reading_mode::set_reading_mode_documentation,
-        crate::reading_mode::dismiss_reading_mode_suggestion_documentation,
-        crate::reading_mode::suggest_reading_mode_documentation,
-        crate::preferences::get_user_preferences_documentation,
-        crate::preferences::patch_user_preferences_documentation,
         crate::reading_list_summary::list_reading_lists_documentation,
         crate::reading_list::get_reading_list_documentation,
         crate::reading_list::create_reading_list_documentation,
@@ -145,21 +129,8 @@ use utoipa::OpenApi;
         crate::auth::dto::ResetPasswordRequest,
         crate::auth::dto::PasswordResetResponse,
         crate::auth::dto::CsrfResponse,
-        crate::dice_api::ManualDieRequest,
-        crate::dice_api::DiceCommandReceipt,
-        crate::roll_offer::RollOfferRequest,
-        crate::roll_offer::RollOfferResponse,
-        crate::roll_offer::UnsnoozeRequest,
-        crate::roll_offer::UnsnoozeResponse,
-        crate::roll_reset::ResetDiceRequest,
-        crate::roll_reset::ResetDiceResponse,
-        crate::roll_resources::RollDieStateResponse,
-        crate::roll_resources::RollLastRoll,
-        crate::roll_resources::RollEligibleIssueIdsResponse,
-        crate::reading_boundary::ReadingBoundaryBatchRequest,
         crate::demo::DemoRoll,
         crate::metrics::StartupMetricsResponse,
-        crate::reading_boundary::ReadingBoundaryBatchResponseV2,
         crate::reading_graph::ReadingGraphIssue,
         crate::reading_graph::ReadingGraphEdge,
         crate::reading_graph::ReadingGraphCycle,
@@ -324,14 +295,22 @@ impl utoipa::Modify for NativeSecurityAddon {
 /// scheme. Merge order is deterministic and the surfaces are disjoint.
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     NativeSurfaceApi::openapi()
+        .merge_from(crate::issue_cover::ambient_pool::AmbientCoverPoolApi::openapi())
         .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
-        .merge_from(crate::queue::QueueApi::openapi())
-        .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
+        .merge_from(crate::queue::contract_routes().into_openapi())
+        .merge_from(crate::queue_exclusions::contract_routes().into_openapi())
         .merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi())
         // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
+        .merge_from(crate::dice_api::contract_routes().into_openapi())
+        .merge_from(crate::roll_offer::contract_routes().into_openapi())
+        .merge_from(crate::roll_reset::contract_routes().into_openapi())
+        .merge_from(crate::roll_switch_prerequisite::contract_routes().into_openapi())
+        .merge_from(crate::roll_tag_filters::contract_routes().into_openapi())
+        .merge_from(crate::roll_resources::contract_routes().into_openapi())
+        .merge_from(crate::reading_boundary::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
@@ -339,7 +318,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
-        .merge_from(crate::library_search::LibrarySearchApi::openapi())
+        .merge_from(crate::library_search::contract_routes().into_openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         .merge_from(crate::cbl_candidates_v2::CblCandidatesApi::openapi())
         // #4026: explicit-target CBL replacement contract (preview/commit/undo).
@@ -361,6 +340,10 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
         // #6288: shared global CBL definition discovery, adoption, and edits.
         .merge_from(crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi())
+        // Handler-derived contracts merge last; their surfaces are disjoint from
+        // the per-domain documents above.
+        .merge_from(crate::preferences::contract_routes().into_openapi())
+        .merge_from(crate::reading_mode::contract_routes().into_openapi())
 }
 
 #[cfg(test)]
