@@ -28,5 +28,19 @@
       "src": "^/api/v2/reading-orders/[0-9]+/items$",
       "owning_issue": 4851
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-orders/",
+      "owning_issue": 4851,
+      "reason": "non-lowercamelcase-segment,trailing-slash"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-orders/{reading_order_id}/items",
+      "owning_issue": 4851,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

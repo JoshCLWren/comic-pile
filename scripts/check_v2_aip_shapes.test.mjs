@@ -6,8 +6,8 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
+import {classifyV2Path} from './aip_v2_shape_classifier.mjs';
 import {
-  classifyV2Path,
   evaluateOperations,
   loadBaseline,
   loadFragmentOperations,
@@ -18,7 +18,6 @@ import {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(repoRoot, 'scripts', 'check_v2_aip_shapes.mjs');
-const baselinePath = path.join(repoRoot, 'docs/api/v2-aip-shapes-baseline.json');
 
 function writeFixture(files) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'v2-aip-shapes-'));
@@ -310,7 +309,6 @@ test('the CLI fails a new non-AIP route and prints it', () => {
     const result = runCli([
       '--fragments', path.join(root, 'fragments'),
       '--catalogue-baseline', path.join(root, 'catalogue-baseline.json'),
-      '--baseline', baselinePath,
     ]);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /GET \/api\/v2\/reading-lists2/);
