@@ -513,6 +513,26 @@ pub struct CblSourceComparisonMatch {
     pub order_status: String,
     pub order_pair_count: i32,
     pub order_disagreement_count: i32,
+    /// Exact/adaptation/incomplete classification of the ordered occurrence
+    /// sequences (not just distinct-ID coverage).
+    pub classification: String,
+    /// Occurrence order relationship: `exact`, `reordered`, `partial`,
+    /// `disjoint`, or `incomplete`.
+    pub occurrence_status: String,
+    pub list_occurrence_count: i32,
+    pub source_occurrence_count: i32,
+    /// Length of the longest common ordered occurrence subsequence.
+    pub ordered_common_occurrence_count: i32,
+    pub list_only_occurrence_count: i32,
+    pub source_only_occurrence_count: i32,
+    pub repeated_list_occurrence_count: i32,
+    pub repeated_source_occurrence_count: i32,
+    pub list_unresolved_occurrence_count: i32,
+    pub list_conflict_occurrence_count: i32,
+    pub source_unresolved_occurrence_count: i32,
+    /// Relationship to the owned list's stored source link:
+    /// `linked_current_revision`, `linked_revision_changed`, or `unlinked`.
+    pub source_link_status: String,
     pub matched_input_ids: Vec<String>,
     pub missing_input_ids: Vec<String>,
     pub score: i32,
@@ -618,7 +638,12 @@ pub(crate) async fn compare_cbl_sources_shared(
     }
 
     let pool = checkout(&state).await?;
-    compute_source_comparison(&pool, &input_ids, limit)
+    let input = SourceComparisonInput {
+        occurrences: input_ids.iter().cloned().map(Some).collect(),
+        distinct_ids: input_ids,
+        ..SourceComparisonInput::default()
+    };
+    compute_source_comparison(&pool, &input, limit)
         .await
         .map_err(IdentityError::Api)
 }
