@@ -15,6 +15,7 @@ import {
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
+  applyCommittedReadingPlan,
   invalidateSessionRecoveryCache,
   clearComicVineIssueIntelligence,
   clearComicVineIssueIntelligenceMany,
@@ -27,6 +28,7 @@ import {
 import { queryKeys } from '../query/queryKeys'
 import type { RateResponsePayload, Thread } from '../types'
 import type { CustomCBL } from '../services/api-custom-cbl'
+import type { ContinuityPlan } from '../services/api-continuity-plans'
 
 const thread: Thread = {
   id: 7,
@@ -203,8 +205,7 @@ describe('canonical query keys', () => {
     expect(queryKeys.undo.snapshots(5)).toEqual(['undo', 'snapshots', 5])
     expect(queryKeys.undo.snapshots('s5')).toEqual(['undo', 'snapshots', 's5'])
 
-    expect(queryKeys.releaseSubscriptions.sources(4)).toEqual(['releaseSubscriptions', 'sources', 4])
-    expect(queryKeys.releaseSubscriptions.syncStatus()).toEqual(['releaseSubscriptions', 'syncStatus'])
+    expect(queryKeys.continuityCorrection.groups()).toEqual(['continuityCorrection', 'groups'])
   })
 
 })
@@ -262,7 +263,7 @@ describe('targeted cache effects', () => {
 
     // Exact-count guard: every invalidation below is intentional; an
     // accidental extra key (or a dropped one) must fail this test.
-    expect(invalidateQueries).toHaveBeenCalledTimes(16)
+    expect(invalidateQueries).toHaveBeenCalledTimes(17)
     // Reader-progress reconciliation refreshes the Finished Series shelf for
     // direct reads that complete a series; rating keeps its own conditional
     // reset when it marks a series completed.
@@ -292,6 +293,7 @@ describe('targeted cache effects', () => {
     // Reader Stats is derived from the same completed read (#5694) and must
     // reconcile with History after a rating.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readerStats.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.session.all })
@@ -409,7 +411,9 @@ describe('targeted cache effects', () => {
     expect(resetQueries).not.toHaveBeenCalledWith({ queryKey: queryKeys.completed.pages() })
 
     // Parent views that render the read label from their own query (rather than
-    // from the shared card) must refresh too, or a saved read leaves CBL preview labels stale (#4445).
+    // from the shared card) must refresh too, or a saved read leaves crossover
+    // progress and CBL preview labels stale (#4445).
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.crossover.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.cblSources.previewAll() })
   })
 
@@ -477,7 +481,7 @@ describe('targeted cache effects', () => {
     // Exact-count guard: issue pages/creators/detail/summary plus the shared
     // reader-progress pass; dropped keys or extra invalidations fail here.
     // Issue edits do not reorder the Queue, so they invalidate (not reset) it.
-    expect(invalidateQueries).toHaveBeenCalledTimes(18)
+    expect(invalidateQueries).toHaveBeenCalledTimes(19)
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: queryKeys.thread.issuePages(thread.id),
     })
@@ -503,6 +507,7 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.session.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
     // Reader Stats is derived from the same read/progress edits (#5694).
@@ -616,14 +621,14 @@ describe('targeted cache effects', () => {
 
 
 
-  it('refreshes Roll, Reading List, and issue-card views after a thread rename without resetting queue pages (#5264)', async () => {
+  it('refreshes Roll, plan, and issue-card views after a thread rename without resetting queue pages (#5264)', async () => {
     const { client, invalidateQueries, resetQueries, setQueryData } = createSpiedClient()
 
     await invalidateAfterThreadMetadataEdit(client)
 
     expect(setQueryData).not.toHaveBeenCalled()
     expect(resetQueries).not.toHaveBeenCalled()
-    expect(invalidateQueries).toHaveBeenCalledTimes(6)
+    expect(invalidateQueries).toHaveBeenCalledTimes(7)
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     })
@@ -631,6 +636,7 @@ describe('targeted cache effects', () => {
       queryKey: queryKeys.roll.issueCardsAll(),
     })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
     // #5486: the thread page Next-issue line reads these projections.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.readingBoundariesAll() })
@@ -696,7 +702,7 @@ describe('targeted cache effects', () => {
     // Exact-count guards restored: two queue-movement resets and the full
     // invalidation set below. No extra key may creep into either pass.
     expect(resetQueries).toHaveBeenCalledTimes(2)
-    expect(invalidateQueries).toHaveBeenCalledTimes(13)
+    expect(invalidateQueries).toHaveBeenCalledTimes(14)
     // The queue half is composed from the queue-movement effect, not re-implemented.
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.excluded.pages() })
@@ -728,6 +734,7 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.thread.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
 
     // SAFETY: mock call args are typed as `unknown[]`; narrowing the first arg
@@ -750,7 +757,7 @@ describe('targeted cache effects', () => {
 
     // Exact-count guards restored: scoped recovery set plus the reconciled
     // reader-progress surfaces; no unscoped invalidateQueries blast.
-    expect(invalidateQueries).toHaveBeenCalledTimes(11)
+    expect(invalidateQueries).toHaveBeenCalledTimes(12)
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     })
@@ -768,6 +775,7 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readerStats.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.thread.all })
@@ -833,6 +841,36 @@ describe('targeted cache effects', () => {
     })
   })
 
+  describe('reading plan cache effects', () => {
+    const readingPlan: ContinuityPlan = {
+      id: 99,
+      name: 'Test Reading Plan',
+      ordering_mode: 'strict_sequential',
+      created_at: '2026-08-03T00:00:00Z',
+      updated_at: '2026-08-03T00:00:00Z',
+      user_id: 1,
+      lanes: [
+        {
+          id: 'test-lane',
+          name: 'Test Lane',
+          order: 0,
+        },
+      ],
+      nodes: [],
+    }
+
+    it('applies a committed reading plan to detail cache and invalidates dependent queries', async () => {
+      const { client, setQueryData, invalidateQueries, resetQueries } = createSpiedClient()
+
+      await applyCommittedReadingPlan(client, readingPlan)
+
+      expect(setQueryData).toHaveBeenCalledWith(queryKeys.readingPlans.detail(readingPlan.id), readingPlan)
+      expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.list(), exact: true })
+      expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.reader(readingPlan.id) })
+      expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    })
+  })
+
   describe('session recovery cache effects', () => {
     it('invalidates all queries affected by session recovery', async () => {
       const { client, invalidateQueries } = createSpiedClient()
@@ -842,6 +880,7 @@ describe('targeted cache effects', () => {
       expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
       expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
       expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+      expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.all })
     })
   })
 })

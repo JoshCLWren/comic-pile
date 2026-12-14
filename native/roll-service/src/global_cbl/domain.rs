@@ -246,48 +246,6 @@ pub(crate) async fn load_summaries(
     Ok(rows.iter().map(summary_from_row).collect())
 }
 
-/// Resolve the shared definition for one owned participation (Reading List)
-/// by exact participation ID (#6943), instead of scanning catalog pages for
-/// the caller's adoption.
-///
-/// Returns `Ok(None)` when the list is not the caller's (the HTTP layer maps
-/// this to 404, so another reader's participation is indistinguishable from a
-/// missing list), `Ok(Some(None))` when the caller owns the list but it has
-/// no adoption row (an unlinked legacy list: explicit absence, never a
-/// fabricated definition identity), and `Ok(Some(Some(summary)))` for the
-/// linked definition. The adoption's unique `custom_cbl_list_id` makes this
-/// an indexed point lookup, independent of catalog size or page position.
-pub(crate) async fn load_summary_by_participation(
-    state: &Arc<AppState>,
-    user_id: i32,
-    list_id: i32,
-) -> Result<Option<Option<DefinitionSummaryRecord>>, ApiError> {
-    let conn = db::checkout(state).await?;
-    let owned = conn
-        .query_opt(
-            "SELECT 1 FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
-            &[&list_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if owned.is_none() {
-        return Ok(None);
-    }
-    let row = conn
-        .query_opt(
-            &format!(
-                "{SUMMARY_SELECT} WHERE EXISTS (\
-                     SELECT 1 FROM global_cbl_definition_adoptions a \
-                     WHERE a.definition_id = d.id AND a.user_id = $1 \
-                       AND a.custom_cbl_list_id = $2)"
-            ),
-            &[&user_id, &list_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(Some(row.map(|row| summary_from_row(&row))))
-}
-
 /// Load one definition with entries and unresolved evidence for the caller.
 pub(crate) async fn load_detail(
     state: &Arc<AppState>,

@@ -294,7 +294,7 @@ it('loads every active override page only after the modal opens', async () => {
   expect(await screen.findByRole('option', { name: 'Second Choice' })).toBeInTheDocument()
 })
 
-it('uses the scoped die in the die-size selector (#4719)', async () => {
+it('uses the scoped die in the die-selection modal (#4719)', async () => {
   const user = userEvent.setup()
     mockedUseRollDieState.mockReturnValue({
     data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
@@ -303,13 +303,8 @@ it('uses the scoped die in the die-size selector (#4719)', async () => {
 
   renderRollPage()
   await user.click(screen.getByRole('button', { name: /^current die d2$/i }))
-  const sizeMenu = await screen.findByRole('menu', { name: /^current die d2$/i })
-  expect(within(sizeMenu).getByRole('menuitemradio', { name: 'd2' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  )
-  // Size selection is its own menu (#6937), never the Reset Dice dialog.
-  expect(screen.queryByRole('dialog', { name: 'Select Die' })).toBeNull()
+  const dieModal = screen.getByRole('dialog', { name: 'Select Die' })
+  expect(within(dieModal).getByText(/die is currently d2/i)).toBeInTheDocument()
   for (const die of screen.getAllByTestId('lazy-dice')) {
     expect(die).toHaveAttribute('data-sides', '2')
   }
@@ -326,26 +321,22 @@ it('keeps the last committed die after a scoped refetch error, never a fabricate
 
   renderRollPage()
   await user.click(screen.getByRole('button', { name: /^current die d2$/i }))
-  const sizeMenu = await screen.findByRole('menu', { name: /^current die d2$/i })
-  expect(within(sizeMenu).getByRole('menuitemradio', { name: 'd2' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  )
+  const dieModal = screen.getByRole('dialog', { name: 'Select Die' })
+  expect(within(dieModal).getByText(/die is currently d2/i)).toBeInTheDocument()
   for (const die of screen.getAllByTestId('lazy-dice')) {
     expect(die).toHaveAttribute('data-sides', '2')
   }
 })
 
-it('names the die-size trigger for the event-derived die without an Auto mode (#4353)', async () => {
+it('names the mobile die control for the event-derived die without an Auto mode (#4353)', async () => {
   const user = userEvent.setup()
   renderRollPage()
 
   const dieControl = screen.getByRole('button', { name: /^current die d6$/i })
   expect(dieControl).not.toHaveTextContent('Auto')
   await user.click(dieControl)
-  const sizeMenu = await screen.findByRole('menu', { name: /^current die d6$/i })
-  expect(within(sizeMenu).queryByRole('menuitemradio', { name: /^auto$/i })).not.toBeInTheDocument()
-  expect(screen.queryByRole('dialog', { name: 'Select Die' })).toBeNull()
+  const dieModal = screen.getByRole('dialog', { name: 'Select Die' })
+  expect(within(dieModal).queryByRole('button', { name: /^auto$/i })).not.toBeInTheDocument()
 })
 
 it('shows a retry action when the scoped Roll load fails', async () => {
@@ -487,8 +478,7 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.queryByText('Every series is snoozed')).not.toBeInTheDocument()
 
-  // Reset Dice (not the size selector, #6937) is the path into this dialog.
-  fireEvent.click(screen.getByRole('button', { name: 'Reset Dice' }))
+  fireEvent.click(screen.getByRole('button', { name: /^current die d20$/i }))
   const dieModal = screen.getByRole('dialog', { name: 'Select Die' })
   const resetButton = within(dieModal).getByTestId('reset-dice')
   expect(resetButton).not.toBeDisabled()

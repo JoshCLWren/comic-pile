@@ -66,7 +66,7 @@ behaviors:
 
   - id: ROLL-009
     area: roll
-    behavior: "Manual die-size menu selection updates the roll readout"
+    behavior: "Manual die-ladder selection updates the roll readout"
     priority: P1
     status: covered
     specs: ["issue-3144-manual-die-ladder-readout.spec.ts"]
