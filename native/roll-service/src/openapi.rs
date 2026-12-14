@@ -88,18 +88,6 @@ use utoipa::OpenApi;
         crate::reading_mode::suggest_reading_mode_documentation,
         crate::preferences::get_user_preferences_documentation,
         crate::preferences::patch_user_preferences_documentation,
-<<<<<<< HEAD
-        crate::reading_plan_recovery::preview_documentation,
-        crate::reading_plan_recovery::relink_documentation,
-        crate::reading_plan_reader::read_documentation,
-=======
-        crate::reading_list_summary::list_reading_lists_documentation,
-        crate::reading_list::get_reading_list_documentation,
-        crate::reading_list::create_reading_list_documentation,
-        crate::reading_list::delete_reading_list_documentation,
-        crate::reading_list::update_reading_list_documentation,
-        crate::reading_list::read_reading_list_documentation,
->>>>>>> origin/main
         crate::continuity_rules::list_documentation,
         crate::continuity_rules::create_documentation,
         crate::continuity_rules::get_documentation,
