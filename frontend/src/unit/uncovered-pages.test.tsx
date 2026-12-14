@@ -92,7 +92,7 @@ describe('HelpPage', () => {
   it('renders the complete glossary', () => {
     renderRoute(<HelpPage />)
     expect(screen.getByRole('heading', { name: 'Glossary' })).toBeInTheDocument()
-    expect(screen.getAllByTestId('glossary-term')).toHaveLength(21)
+    expect(screen.getAllByTestId('glossary-term')).toHaveLength(18)
     expect(
       screen.getByText(/hard “read this first” requirement/),
     ).toBeInTheDocument()
@@ -103,12 +103,10 @@ describe('HelpPage', () => {
     renderRoute(<HelpPage />)
     for (const term of [
       'Crossover',
-      'Reading Plan',
+      'Reading List',
       'Prerequisite',
-      'Lane',
       'Reading Order',
       'Blocked',
-      'Projection',
       'Die size',
       'Auto',
       'Series',
@@ -150,12 +148,11 @@ describe('HelpPage', () => {
       'dependency-rule',
       'blocked',
       'crossover',
+      'reading-list',
       'reading-plan',
       'continuity-plan',
       'ordering-mode',
-      'lane',
       'reading-order',
-      'projection',
       'dependency-builder',
       'small-sample',
     ]) {
