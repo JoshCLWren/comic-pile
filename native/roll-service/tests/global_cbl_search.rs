@@ -67,7 +67,7 @@ fn definition_ids(body: &Value) -> Vec<i32> {
         .collect()
 }
 
-fn definition_by_id<'a>(body: &'a Value, id: i32) -> &'a Value {
+fn definition_by_id(body: &Value, id: i32) -> &Value {
     body["definitions"]
         .as_array()
         .unwrap()
