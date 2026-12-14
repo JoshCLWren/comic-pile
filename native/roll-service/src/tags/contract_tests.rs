@@ -209,6 +209,66 @@ fn request_defaults_and_always_written_fields_match_serde() {
     assert_eq!(tag["owner_user_id"], Value::Null);
 }
 
+#[test]
+fn write_400s_document_json_business_and_plain_text_extractor_bodies() {
+    let document = document();
+    for (method, path) in [
+        ("post", "/api/v2/tags"),
+        ("patch", "/api/v2/tags/{tag_id}"),
+        ("post", "/api/v2/tags/{tag_id}/assignments"),
+        (
+            "delete",
+            "/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}",
+        ),
+        ("post", "/api/v2/tags/{tag_id}/assignment-batches"),
+        ("post", "/api/v2/tags/{tag_id}/unassignment-batches"),
+    ] {
+        let response = &document["paths"][path][method]["responses"]["400"];
+        let content = response["content"]
+            .as_object()
+            .unwrap_or_else(|| panic!("{method} {path} 400 content"));
+        let mut media_types: Vec<&str> = content.keys().map(String::as_str).collect();
+        media_types.sort();
+        assert_eq!(
+            media_types,
+            ["application/json", "text/plain"],
+            "{method} {path} 400 media types"
+        );
+        assert_eq!(
+            content["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ErrorBody",
+            "{method} {path} 400 json body"
+        );
+        assert_eq!(
+            content["text/plain"]["schema"]["type"], "string",
+            "{method} {path} 400 plain-text body"
+        );
+    }
+}
+
+#[tokio::test]
+async fn unsupported_target_type_is_rejected_with_the_documented_400() {
+    use axum::response::IntoResponse;
+    for target_type in ["Issue", "Thread", "ContinuityPlan"] {
+        assert!(validate_supported_target_type(target_type).is_ok(), "{target_type}");
+    }
+    for target_type in ["Bogus", "issue", ""] {
+        let error = validate_supported_target_type(target_type)
+            .expect_err("unsupported target type")
+            .into_response();
+        assert_eq!(error.status().as_u16(), 400, "{target_type}");
+        let bytes = axum::body::to_bytes(error.into_body(), 4096).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            body["detail"],
+            format!(
+                "Unsupported target type '{target_type}'. Supported types: Issue, Thread, ContinuityPlan"
+            ),
+            "{target_type}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn business_rejections_serialize_as_the_documented_error_body() {
     use axum::response::IntoResponse;
