@@ -7,6 +7,7 @@ const advance = (ms = 12000) => act(() => vi.advanceTimersByTime(ms))
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 it('asks for one small batch only at the tick and freezes late pages during pause', () => {
@@ -45,9 +46,13 @@ it('keeps the failed slot’s previous cover available and never shifts adjacent
 
 it('does not schedule motion in reduced mode', () => {
   vi.useFakeTimers()
-  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-  vi.spyOn(window, 'matchMedia').mockReturnValue({ ...query, matches: true,
-    addEventListener: vi.fn(), removeEventListener: vi.fn() })
+  // jsdom has no window.matchMedia; stub a complete MediaQueryList instead of
+  // querying the real one (which throws before the hook ever renders).
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+    matches: true, media: query, onchange: null,
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(() => true),
+  })))
   const wall = renderHook(() => useAmbientRotation(pool, 12, true, false))
   advance(60000)
   expect(wall.result.current.covers).toEqual(pool.slice(0, 12))
