@@ -38,9 +38,13 @@ export interface UseShowcaseSlideshowResult {
   isPlaying: boolean
   /** True when the user explicitly paused playback. */
   isExplicitlyPaused: boolean
+  /** True when consecutive empty or failed pages stopped the rotation. */
+  stalled: boolean
   next: () => void
   previous: () => void
   togglePlayPause: () => void
+  /** Leave the terminal state and start a new exhibition. */
+  retry: () => void
   /** Pause because of hover/focus interaction. */
   onInteractionStart: () => void
   /** Resume after hover/focus interaction unless explicitly paused. */
@@ -53,6 +57,13 @@ function clampIndex(index: number, count: number): number {
 }
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+
+/**
+ * Consecutive pages that added no visible scene before the showcase stops.
+ * A page whose covers all failed to load is indistinguishable from an empty
+ * page here, so both count toward the same bound (#6869).
+ */
+const MAX_EMPTY_PAGES = 3
 
 function prefersReducedMotion(): boolean {
   return matchesMediaQuery(REDUCED_MOTION_QUERY)
@@ -79,12 +90,19 @@ export function useShowcaseSlideshow({
   const [index, setIndex] = useState(0)
   /** A manual step may page while paused. Automatic steps must still be allowed on arrival. */
   const [waiting, setWaiting] = useState<'auto' | 'manual' | null>(null)
+  const [stalled, setStalled] = useState(false)
   const [explicitlyPaused, setExplicitlyPaused] = useState(false)
   const [interactionPaused, setInteractionPaused] = useState(false)
   const [hiddenPaused, setHiddenPaused] = useState(() => document.visibilityState === 'hidden')
   const [systemReducedMotion, setSystemReducedMotion] = useState(prefersReducedMotion)
   const interactionCountRef = useRef(0)
   const stepRef = useRef<(direction: 1 | -1) => void>(() => {})
+  /** Consecutive pages that produced no visible scene. */
+  const emptyPagesRef = useRef(0)
+  /** Visible count when the awaited page was requested; 0 means no scene was current. */
+  const waitingFromCountRef = useRef(0)
+  /** The awaited request restarts the exhibition instead of loading a page. */
+  const waitingForRestartRef = useRef(false)
 
   const reducedMotion = reducedMotionOverride ?? systemReducedMotion
 
@@ -126,16 +144,17 @@ export function useShowcaseSlideshow({
   }, [count, keys])
 
   // Paged exhibitions keep advancing past a one-scene page into the next.
+  // An empty visible set still pages: all covers may have failed on this page.
   const pagesBeyond = paging !== undefined && !paging.isSinglePage
   const canAutoAdvance = useMemo(
     () =>
-      (count > 1 || (pagesBeyond && count > 0)) &&
+      (count > 1 || (pagesBeyond && !stalled)) &&
       !explicitlyPaused &&
       !interactionPaused &&
       !hiddenPaused &&
       !reducedMotion &&
       !suspended,
-    [count, pagesBeyond, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion, suspended],
+    [count, pagesBeyond, stalled, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion, suspended],
   )
 
   const step = useCallback(
@@ -150,23 +169,32 @@ export function useShowcaseSlideshow({
         setIndex((current) => Math.max(0, Math.min(current, count - 1) - 1))
         return
       }
+      if (origin === 'manual' && stalled) {
+        // A deliberate step is the retry after the terminal state.
+        emptyPagesRef.current = 0
+        setStalled(false)
+      }
       if (index < count - 1) {
         setIndex((current) => Math.min(current + 1, count - 1))
         return
       }
       // Keep the current scene on screen while the next page resolves.
       if (paging.isLoading || waiting) return
+      waitingFromCountRef.current = count
       if (paging.hasMore) {
+        waitingForRestartRef.current = false
         setWaiting(origin)
         paging.loadMore()
       } else if (paging.isSinglePage) {
         setIndex(0)
       } else {
         // A new seed resets the index. A failed restart must wait for another step.
+        waitingForRestartRef.current = true
+        setWaiting(origin)
         paging.restart()
       }
     },
-    [count, index, paging, waiting],
+    [count, index, paging, waiting, stalled],
   )
 
   useEffect(() => {
@@ -176,18 +204,38 @@ export function useShowcaseSlideshow({
       return
     }
     if (paging.isLoading) return
-    if (index < count - 1) {
-      // The awaited page arrived with scenes: move onto its first one.
+    const fromCount = waitingFromCountRef.current
+    if (count > 0 && (fromCount === 0 || index < count - 1)) {
+      // The awaited page was consumed: move onto its first visible scene.
+      emptyPagesRef.current = 0
       setWaiting(null)
-      setIndex(index + 1)
+      setIndex(fromCount === 0 ? 0 : index + 1)
       return
     }
-    // The page arrived empty or failed: try the next page, or start over.
+    // The page produced nothing visible: it was empty, exhausted, or every
+    // cover failed. Count it against the bound, then try the next page.
+    emptyPagesRef.current += 1
+    if (emptyPagesRef.current >= MAX_EMPTY_PAGES) {
+      setWaiting(null)
+      setStalled(true)
+      return
+    }
+    if (waitingForRestartRef.current) {
+      // One restart per step; the next interval or a manual step retries.
+      setWaiting(null)
+      return
+    }
     if (paging.hasMore) {
+      waitingFromCountRef.current = count
       paging.loadMore()
     } else {
       setWaiting(null)
-      if (!paging.isSinglePage) paging.restart()
+      if (!paging.isSinglePage) {
+        waitingFromCountRef.current = count
+        waitingForRestartRef.current = true
+        setWaiting('auto')
+        paging.restart()
+      }
     }
   }, [count, index, paging, waiting, hiddenPaused, suspended, canAutoAdvance])
 
@@ -206,8 +254,20 @@ export function useShowcaseSlideshow({
   const previous = useCallback(() => step(-1), [step])
 
   const togglePlayPause = useCallback(() => {
+    if (explicitlyPaused) {
+      // Resuming is a deliberate retry after the terminal state.
+      emptyPagesRef.current = 0
+      setStalled(false)
+    }
     setExplicitlyPaused((current) => !current)
-  }, [])
+  }, [explicitlyPaused])
+
+  const retry = useCallback(() => {
+    emptyPagesRef.current = 0
+    setStalled(false)
+    setWaiting(null)
+    paging?.restart()
+  }, [paging])
 
   const onInteractionStart = useCallback(() => {
     interactionCountRef.current += 1
@@ -225,9 +285,11 @@ export function useShowcaseSlideshow({
     index: clampIndex(index, count),
     isPlaying: canAutoAdvance,
     isExplicitlyPaused: explicitlyPaused,
+    stalled,
     next,
     previous,
     togglePlayPause,
+    retry,
     onInteractionStart,
     onInteractionEnd,
   }
