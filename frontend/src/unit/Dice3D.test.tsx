@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import Dice3D from '../components/Dice3D'
 import { getFaceRotation, getProjectedCenterOffsetPx } from '../components/diceProjection'
-import { IDLE_Y_RADIANS_PER_MS, SPIN_DURATION_MS, getSettledFaceRotation } from '../components/diceMotion'
+import { IDLE_COIN_FLIP_RADIANS_PER_MS, SPIN_DURATION_MS, getIdleTourRotation, getSettledFaceRotation } from '../components/diceMotion'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
 import { diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
@@ -391,26 +391,33 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     const { unmount } = render(<Dice3D sides={6} value={1} />)
     const mesh = diceMock.lastMesh
     expect(mesh).not.toBeNull()
+    const pose = () => ({ x: mesh?.rotation.x ?? 0, y: mesh?.rotation.y ?? 0, z: mesh?.rotation.z ?? 0 })
+    const expectPose = (expected: { x: number, y: number, z: number }) => {
+      const actual = pose()
+      expect(actual.x).toBeCloseTo(expected.x, 6)
+      expect(actual.y).toBeCloseTo(expected.y, 6)
+      expect(actual.z).toBeCloseTo(expected.z, 6)
+    }
 
-    // The first sample completes the initial face settle; idle starts on the next frame.
+    // The first sample completes the initial face settle; the idle tour starts from that pose (#6964).
     frames.tick(1000)
+    const base = pose()
     frames.tick(1016)
-    const firstY = mesh?.rotation.y ?? 0
-    expect(firstY).toBeGreaterThan(0)
-    expect(firstY).toBeCloseTo(IDLE_Y_RADIANS_PER_MS * 16, 6)
+    expectPose(getIdleTourRotation(16, 6, base))
+    expect(pose()).not.toEqual(base)
     frames.tick(1066)
-    expect((mesh?.rotation.y ?? 0) - firstY).toBeCloseTo(IDLE_Y_RADIANS_PER_MS * 50, 6)
+    expectPose(getIdleTourRotation(66, 6, base))
 
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
-    const hiddenY = mesh?.rotation.y ?? 0
+    const hidden = pose()
     frames.tick(4000)
-    expect(mesh?.rotation.y).toBe(hiddenY)
+    expect(pose()).toEqual(hidden)
 
     visibility.mockReturnValue('visible')
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     frames.tick(4050)
-    expect(mesh?.rotation.y).toBeGreaterThan(hiddenY)
+    expect(pose()).not.toEqual(hidden)
     visibility.mockRestore()
     unmount()
   })
@@ -420,8 +427,9 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     const { rerender, unmount } = render(<Dice3D sides={20} value={7} />)
     const mesh = diceMock.lastMesh
     frames.tick(100)
+    const settled = { x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }
     frames.tick(116)
-    expect(mesh?.rotation.y).toBeGreaterThan(0)
+    expect({ x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }).not.toEqual(settled)
     rerender(<Dice3D sides={20} value={7} reducedMotion />)
     const stillY = mesh?.rotation.y ?? 0
     frames.tick(200)
@@ -566,25 +574,26 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     unmount()
   })
 
-  it('rocks an idle coin on renderer time without letting it drift away from its face', () => {
+  it('flips an idle coin end over end on renderer time so both faces show', () => {
     const frames = frameDriver()
     const { container, unmount } = render(<Dice3D sides={2} value={1} />)
     const mesh = diceMock.lastMesh
 
-    // The first frame completes the initial face settle; rocking starts after it.
+    // The first frame completes the initial face settle; the flip starts from that pose (#6964).
     frames.tick(1000)
+    const baseX = mesh?.rotation.x ?? 0
+    const baseY = mesh?.rotation.y ?? 0
+    const baseZ = mesh?.rotation.z ?? 0
     frames.tick(1016)
-    const firstY = mesh?.rotation.y ?? 0
-    const firstZ = mesh?.rotation.z ?? 0
-    expect(firstY).toBeGreaterThan(0)
-    expect(firstZ).toBeGreaterThan(0)
-    expect(Math.abs(firstY)).toBeLessThanOrEqual(0.34)
-    expect(Math.abs(firstZ)).toBeLessThanOrEqual(0.06)
+    expect((mesh?.rotation.x ?? 0) - baseX).toBeCloseTo(IDLE_COIN_FLIP_RADIANS_PER_MS * 16, 6)
+    expect(mesh?.rotation.y).toBe(baseY)
+    expect(mesh?.rotation.z).toBe(baseZ)
     expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'idle')
 
-    frames.tick(1200)
-    expect(Math.abs(mesh?.rotation.y ?? 0)).toBeLessThanOrEqual(0.34)
-    expect(Math.abs(mesh?.rotation.z ?? 0)).toBeLessThanOrEqual(0.06)
+    frames.tick(1066)
+    expect((mesh?.rotation.x ?? 0) - baseX).toBeCloseTo(IDLE_COIN_FLIP_RADIANS_PER_MS * 66, 6)
+    expect(mesh?.rotation.y).toBe(baseY)
+    expect(mesh?.rotation.z).toBe(baseZ)
     unmount()
   })
 
