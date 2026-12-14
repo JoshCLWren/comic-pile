@@ -21,6 +21,16 @@
       "owning_issue": 4839,
       "runtime": "native-rust",
       "status": "target"
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/undo/snapshots/{snapshot_id}/restore",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/undo/snapshots/[^/]+/restore$",
+      "owning_issue": 3230,
+      "runtime": "native-rust",
+      "status": "target"
     }
   ],
   "aip_shapes_baseline": [
@@ -28,6 +38,12 @@
       "method": "POST",
       "path": "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
       "owning_issue": 4839,
+      "reason": "action-shaped-subpath"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/undo/snapshots/{snapshot_id}/restore",
+      "owning_issue": 3230,
       "reason": "action-shaped-subpath"
     }
   ]

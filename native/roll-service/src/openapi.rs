@@ -81,18 +81,7 @@ use utoipa::OpenApi;
         crate::comicvine_v2::refresh_metadata_documentation,
         crate::comicvine_v2::get_issue_identity_documentation,
         crate::comicvine_v2::list_corrections_documentation,
-        crate::creators_v2::list_documentation,
         crate::creators_v2::showcase::showcase_documentation,
-        crate::creators_v2::summaries_documentation,
-        crate::creators_v2::compare_documentation,
-        crate::creators_v2::discoveries_documentation,
-        crate::creators_v2::team_chemistry_documentation,
-        crate::creators_v2::detail_documentation,
-        crate::creators_v2::series_issues_documentation,
-        crate::creators_v2::metric_documentation,
-        crate::creators_v2::rating_distribution_documentation,
-        crate::creators_v2::role_documentation,
-        crate::creators_v2::series_documentation,
         // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
@@ -307,6 +296,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
         .merge_from(crate::library_search::contract_routes().into_openapi())
+        .merge_from(crate::creators_v2::contract_routes().into_openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         .merge_from(crate::cbl_candidates_v2::CblCandidatesApi::openapi())
         .merge_from(crate::cbl_candidates_v2::contract_routes().into_openapi())
