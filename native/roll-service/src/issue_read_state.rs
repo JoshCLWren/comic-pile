@@ -1045,14 +1045,14 @@ pub async fn undo_issue_read_operation(
     let op_type: String = op.get(1);
     let undone_at: Option<String> = op.get(3);
     let applied_event_cursor: Option<i32> = op.get(4);
+    // Expired evidence answers exactly like a missing operation (#3230).
+    if !op.get::<_, bool>(5) {
+        return Err(operation_not_found(operation_id));
+    }
     if undone_at.is_some() {
         return Err(ApiError::BadRequest(format!(
             "Issue read operation {operation_id} has already been undone"
         )));
-    }
-    // Expired evidence answers exactly like a missing operation (#3230).
-    if !op.get::<_, bool>(5) {
-        return Err(operation_not_found(operation_id));
     }
 
     let item_rows = tx

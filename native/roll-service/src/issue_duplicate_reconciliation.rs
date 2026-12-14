@@ -1415,6 +1415,15 @@ pub async fn undo_reconciliation(
         .map_err(db_err)?
         .ok_or_else(|| not_found("Reconciliation not found"))?;
 
+    // #3230: reconciliation undo evidence is temporary (90 days, V25). An
+    // expired reconciliation stays applied and recorded; it just cannot be
+    // reversed any more. Expired evidence answers exactly like a missing or
+    // foreign reconciliation (404, same detail).
+    let undo_live: bool = row.get(6);
+    if !undo_live {
+        return Err(not_found("Reconciliation not found"));
+    }
+
     let undone_at: Option<chrono::DateTime<chrono::Utc>> = row.get(3);
     if undone_at.is_some() {
         tx.commit().await.map_err(db_err)?;
@@ -1423,15 +1432,6 @@ pub async fn undo_reconciliation(
             undone: true,
             warnings: vec!["Reconciliation was already undone.".to_string()],
         }));
-    }
-
-    // #3230: reconciliation undo evidence is temporary (90 days, V25). An
-    // expired reconciliation stays applied and recorded; it just cannot be
-    // reversed any more. Expired evidence answers exactly like a missing or
-    // foreign reconciliation (404, same detail).
-    let undo_live: bool = row.get(6);
-    if !undo_live {
-        return Err(not_found("Reconciliation not found"));
     }
 
     let canonical_issue_id: i32 = row.get(1);
