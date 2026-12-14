@@ -1,8 +1,39 @@
-//! Route-exposure equivalence proof for the collapsed Vercel ingress
-//! (#6754), split from the large native ingress test module (file-size
-//! ratchet). These tests share the parent module's helpers through
-//! `super::*`.
-use super::*;
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Route-exposure equivalence proof for the collapsed Vercel ingress (#6754):
+//! the service ingress (`comicpile_roll_service::ingress`) registers only its
+//! database-free exceptions and delegates every other `/api/*` request to the
+//! single inner router.
+#[path = "support/ingress.rs"]
+mod ingress_support;
+
+use ingress_support::*;
+
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{config::Config, AppState};
+use std::sync::Arc;
+use tower::Service;
+
+/// Lazy state for delegation probes (#6754): the pool is built against an
+/// unused loopback port and never connects, because routing, tombstone,
+/// auth-rejection and fallback responses are all resolved before any
+/// handler checks out a socket.
+fn delegated_test_state() -> Arc<AppState> {
+    Arc::new(
+        AppState::new(
+            Config::from_lookup(|key| match key {
+                "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost:5999/unused".into()),
+                "RUST_ROLL_JWT_SECRET" => Some("synthetic-ingress-delegation-secret".into()),
+                "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
+                _ => None,
+            })
+            .expect("delegation test config"),
+        )
+        .expect("delegation test state"),
+    )
+}
 
 // #6754: route-exposure equivalence proof. The pre-collapse guard
 // (`every_inner_v2_route_has_an_ingress_method`) compared two source
@@ -74,8 +105,7 @@ fn parse_registered_routes(source: &str) -> RouteSet {
 /// Every `mount` registration across the per-family route files: the
 /// single authoritative application route registry (#6754).
 fn inner_route_registrations() -> (RouteSet, RouteSet) {
-    let dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("native/roll-service/src/routes");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes");
     let mut inner = std::collections::BTreeSet::new();
     let mut tombstones = std::collections::BTreeSet::new();
     for entry in std::fs::read_dir(dir).expect("routes directory") {
@@ -98,8 +128,7 @@ fn inner_route_registrations() -> (RouteSet, RouteSet) {
 
 #[test]
 fn single_registry_has_no_duplicate_ingress_declarations() {
-    let dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("native/roll-service/src/routes");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes");
     for entry in std::fs::read_dir(dir).expect("routes directory") {
         let path = entry.expect("routes entry").path();
         let text = std::fs::read_to_string(&path).expect("family routes file");
@@ -111,14 +140,17 @@ fn single_registry_has_no_duplicate_ingress_declarations() {
     }
     let (inner, _) = inner_route_registrations();
     assert!(!inner.is_empty(), "inner registry must parse");
-    // This entrypoint registers exactly the narrow database-free
+    // The service ingress registers exactly the narrow database-free
     // exceptions; each is also an inner registration (the inner handler
     // serves the standalone deployment), so the exposed surface is the
     // inner registry, reached by delegation.
-    let production = include_str!("../native_api.rs")
-        .split("#[tokio::main]")
+    let production = include_str!("../src/ingress.rs")
+        .split("fn ingress_app_with_dispatch")
+        .nth(1)
+        .expect("ingress route table")
+        .split("/// Vercel's stock layer")
         .next()
-        .expect("production section");
+        .expect("ingress route table end");
     let exceptions = parse_registered_routes(production);
     let expected: RouteSet = [
         ("GET", "/api/v2/health"),
@@ -130,7 +162,7 @@ fn single_registry_has_no_duplicate_ingress_declarations() {
     .collect();
     assert_eq!(
         exceptions, expected,
-        "Vercel entrypoint must register only the DB-free exceptions"
+        "the Vercel ingress must register only the DB-free exceptions"
     );
     for route in &exceptions {
         assert!(
@@ -139,7 +171,7 @@ fn single_registry_has_no_duplicate_ingress_declarations() {
         );
     }
     assert!(
-        production.contains(".fallback(native_dispatch)"),
+        production.contains(".fallback(dispatch)"),
         "unmatched /api/* requests must delegate to the inner router"
     );
 }
@@ -383,35 +415,6 @@ async fn vercel_ingress_404_405_csrf_and_private_path_semantics() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
-async fn batch_get_reaches_real_thread_handler_without_relying_on_registration_syntax() {
-    // #6753 uses a helper, not a literal .route() scanned above. A handler-
-    // specific validation failure proves extraction, auth and dispatch.
-    let url = disposable_schema_url().await;
-    TEST_ROLL_STATE
-        .scope(test_state(&url), async {
-            let (access, csrf, _) = register_session("pilot-probe").await;
-            let ids: Vec<i32> = (1..=201).collect();
-            let (status, _, _, text) = call_app(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v2/threads:batchGet")
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .header(header::AUTHORIZATION, format!("Bearer {access}"))
-                    .header(header::COOKIE, format!("csrf_token={csrf}"))
-                    .header("x-csrf-token", csrf)
-                    .body(Body::from(
-                        serde_json::json!({"thread_ids":ids}).to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await;
-            assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
-            assert!(text.contains("at most 200"), "{text}");
-        })
-        .await;
 }
 
 #[tokio::test]

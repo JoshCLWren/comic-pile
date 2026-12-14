@@ -3,8 +3,8 @@
  *
  * Routes are registered per family in `native/roll-service/src/routes/<family>.rs`
  * (`mount`) so adding a route edits only that family file. That mount table
- * is the single application route registry (#6754): the Vercel entry
- * (`api/native_api.rs`) delegates `/api/*` requests directly to the inner
+ * is the single application route registry (#6754): the service ingress
+ * (`native/roll-service/src/ingress.rs`) delegates `/api/*` requests directly to the inner
  * router built from it and registers only its narrow database-free
  * exceptions, so there is no second ingress registry to splice. The census
  * and guards parse `.route(...)` chains from text; this helper splices each

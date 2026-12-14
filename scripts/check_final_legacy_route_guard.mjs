@@ -4,10 +4,12 @@
  *
  * The live route census check (generate_live_route_census.mjs --check) guards new first-party callers and inner-router
  * registrations. This guard covers the remaining deployment surfaces it does
- * not inspect: the Vercel entrypoint (the reviewed static catch-all in
- * `vercel.json`, #6752, delegating `/api/*` to the one inner router, #6754),
- * route-fragment operations, fragment-declared crons and retired rewrite
- * sources. A legacy METHOD/path may exist only while it is
+ * not inspect: the Vercel ingress router (built in
+ * `native/roll-service/src/ingress.rs`; the `api/native_api.rs` entry file
+ * is only a dispatch shim into it, #6896 — and the reviewed static catch-all
+ * in `vercel.json`, #6752), which delegates `/api/*` to the one inner router
+ * (#6754), route-fragment operations, fragment-declared crons and retired
+ * rewrite sources. A legacy METHOD/path may exist only while it is
  * still owned by an open migration in the generated
  * retirement allowlist (`GET /api/metrics` is the documented infrastructure
  * exemption). When the last owner lands, the allowlist empties and this guard
@@ -26,7 +28,7 @@ import {generate as generateCensus} from './generate_live_route_census.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT = path.resolve(HERE, '..');
 export const INNER_ROUTER = 'native/roll-service/src/lib.rs';
-export const INGRESS_ROUTER = 'api/native_api.rs';
+export const INGRESS_ROUTER = 'native/roll-service/src/ingress.rs';
 export const FRAGMENT_DIR = 'docs/api/route-fragments';
 export const INFRA_EXEMPTION = 'GET /api/metrics';
 const VERBS = ['get', 'post', 'put', 'patch', 'delete'];
