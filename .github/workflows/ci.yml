@@ -712,10 +712,18 @@ jobs:
       - name: Install locked Python dependencies
         run: uv sync --locked
 
+      # One-selector proof: drive the shared runner's selection path and
+      # compare its artifact against a direct selector run and an independent
+      # inventory oracle, before spending browser time on the audit.
+      - name: Prove PR lane and regression lane share one selector
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_test_lane_unification.py
+
       - name: Run self-contained rendered UI audit and inventory P0 regression
         run: pnpm run audit:ui
         env:
-          E2E_SELECTOR_PYTHON: .venv/bin/python
+          # Absolute: the shared runner spawns the selector with cwd=frontend/,
+          # so a relative ".venv/bin/python" would ENOENT under frontend/.
+          E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
 
       - name: Upload rendered audit evidence
         if: always()

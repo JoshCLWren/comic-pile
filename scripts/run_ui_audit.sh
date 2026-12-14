@@ -108,6 +108,14 @@ if [ -z "$SELECTOR_PYTHON" ]; then
     SELECTOR_PYTHON="python3"
   fi
 fi
+# The shared runner spawns the selector with cwd=frontend/, so a relative
+# E2E_SELECTOR_PYTHON (e.g. ".venv/bin/python" from CI) would resolve under
+# frontend/ and fail with ENOENT. Absolutize relative paths against the
+# repository root before handing them to the runner.
+case "$SELECTOR_PYTHON" in
+  /*) ;;
+  *) SELECTOR_PYTHON="$ROOT_DIR/$SELECTOR_PYTHON" ;;
+esac
 BASE_URL="$AUDIT_BASE_URL" \
 E2E_SELECTOR_PYTHON="$SELECTOR_PYTHON" \
   node "$ROOT_DIR/frontend/scripts/e2e-regression.mjs" --scope p0 --skip-build
