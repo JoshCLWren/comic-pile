@@ -383,6 +383,38 @@ mod tests {
         assert_eq!(snapshots, 0, "applied evidence is consumed");
     }
 
+    /// #3230: the per-reader lock makes a concurrent double restore apply the
+    /// evidence exactly once; the loser answers as a missing snapshot.
+    #[tokio::test]
+    async fn concurrent_sessionless_restores_apply_exactly_once() {
+        let (state, user, _guard) = sessionless_fixture().await;
+        let first = undo_snapshot(Path(9501), user, State(state.clone()));
+        let second = undo_snapshot(Path(9501), user, State(state.clone()));
+        let (first, second) = tokio::join!(first, second);
+        let outcomes = [first, second];
+        assert_eq!(
+            outcomes.iter().filter(|outcome| outcome.is_ok()).count(),
+            1,
+            "exactly one restore wins: {outcomes:?}"
+        );
+        let loser = outcomes
+            .into_iter()
+            .find_map(Result::err)
+            .expect("one restore loses");
+        assert_eq!(loser.status(), StatusCode::NOT_FOUND);
+
+        let connection = db::checkout(&state).await.expect("post-undo connection");
+        let undo_events: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM events WHERE type = 'undo' AND user_id = 9201",
+                &[],
+            )
+            .await
+            .expect("undo events")
+            .get(0);
+        assert_eq!(undo_events, 1, "the correction is applied exactly once");
+    }
+
     /// #3230: another reader's snapshot answers as missing and mutates nothing.
     #[tokio::test]
     async fn sessionless_restore_rejects_a_foreign_owner() {
