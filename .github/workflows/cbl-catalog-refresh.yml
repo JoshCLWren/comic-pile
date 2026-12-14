@@ -64,6 +64,8 @@ jobs:
           report="$RUNNER_TEMP/cbl-receipt/inventory.json"
           target/release/cbl_ingest cbl-mirror --revision-sha "$MIRROR_SHA" --inventory-only > "$report"
           jq -e '.inventory | .total_files > 0 and .total_files == .parsed_files and .failed_files == 0' "$report"
+          git -C cbl-mirror ls-files -z | jq -Rs 'split("\u0000") | map(select(ascii_downcase | endswith(".cbl"))) | sort' > "$RUNNER_TEMP/cbl-receipt/tracked-paths.json"
+          jq -e --slurpfile tracked "$RUNNER_TEMP/cbl-receipt/tracked-paths.json" '(.inventory.files | map(.source_path) | sort) == $tracked[0]' "$report"
           jq '.inventory | {total_files,parsed_files,failed_files,total_entries,publishers}' "$report" >> "$GITHUB_STEP_SUMMARY"
       - name: Get production connection using established deployment credentials
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -87,6 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           receipt="$RUNNER_TEMP/cbl-receipt"
+          command -v psql >/dev/null
           args=(cbl-mirror --revision-sha "$MIRROR_SHA" --repository JoshCLWren/CBL-ReadingLists --reconcile-repository /mnt/bigdata/CBL-ReadingLists)
           target/release/cbl_ingest "${args[@]}" --dry-run > "$receipt/dry-run.json"
           jq -e --slurpfile inventory "$receipt/inventory.json" \
