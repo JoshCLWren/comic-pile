@@ -283,10 +283,21 @@ async fn replay_receipt(
     Ok(Some(resp))
 }
 
-/// OpenAPI path documentation for the series-mapping commit endpoint.
+/// Mounts `POST /api/v2/series-mapping-commits` from its annotated handler, so
+/// the served route and the published contract are one declaration (#6760).
+pub(crate) fn contract_routes(
+) -> utoipa_axum::router::OpenApiRouter<std::sync::Arc<crate::AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(commit_series_mapping_handler))
+}
+
+/// Commit an approved series-mapping preview.
+///
+/// A repeated idempotency key replays the stored result.
 #[utoipa::path(
     post,
     path = "/api/v2/series-mapping-commits",
+    operation_id = "commit_series_mapping",
     request_body = CommitRequest,
     responses(
         (status = 200, description = "Commit result", body = CommitResponse),
@@ -297,8 +308,6 @@ async fn replay_receipt(
     tag = "catalog",
     security(("HTTPBearer" = []))
 )]
-pub fn commit_documentation() {}
-
 pub async fn commit_series_mapping_handler(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2021,6 +2030,31 @@ async fn persist_commit_series_mapping_handler(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_operations_are_registered_from_their_handlers() {
+        for (router, path, method, operation_id) in [
+            (
+                contract_routes(),
+                "/api/v2/series-mapping-commits",
+                "post",
+                "commit_series_mapping",
+            ),
+            (
+                crate::cbl_candidates_v2::contract_routes(),
+                "/api/v2/reading-lists/{list_id}/cblCandidates",
+                "get",
+                "get_reading_list_cbl_candidates",
+            ),
+        ] {
+            let doc = serde_json::to_value(router.into_openapi()).expect("contract json");
+            let paths = doc["paths"].as_object().expect("paths");
+            assert_eq!(paths.keys().collect::<Vec<_>>(), [path]);
+            let op = &paths[path][method];
+            assert_eq!(op["operationId"], operation_id);
+            assert_eq!(op["security"], serde_json::json!([{"HTTPBearer": []}]));
+        }
+    }
 
     #[test]
     fn queue_bootstrap_requires_unique_roster_numbers() {

@@ -9,10 +9,6 @@ use utoipa::OpenApi;
 // taste discovery read/dismiss contract retired with the dead Roll taste
 // surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
-    crate::reading_mode::get_reading_mode_documentation,
-    crate::reading_mode::set_reading_mode_documentation,
-    crate::reading_mode::dismiss_reading_mode_suggestion_documentation,
-    crate::reading_mode::suggest_reading_mode_documentation,
     crate::tags::list_tags_documentation,
     crate::tags::create_tag_documentation,
     crate::tags::effective_issue_documentation,
@@ -69,7 +65,6 @@ fn alias_item(
 pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
     let mut document = crate::openapi::canonical_openapi()
         .merge_from(SamePathApi::openapi())
-        .merge_from(crate::preferences::PreferencesApi::openapi())
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
