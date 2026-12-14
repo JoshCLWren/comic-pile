@@ -353,12 +353,12 @@ describe('CblSourceDetailPanel', () => {
     expect(detail).not.toHaveTextContent('Show more positions')
   })
 
-  it('falls back to Reading Plans when router state is absent', async () => {
+  it('falls back to CBL sources when router state is absent', async () => {
     mocks.detail.mockResolvedValue(pageAt(0))
     renderPanel()
 
-    const back = await screen.findByRole('link', { name: 'Back to Reading Plans' })
-    expect(back).toHaveAttribute('href', '/continuity-plans')
+    const back = await screen.findByRole('link', { name: 'Back to CBL sources' })
+    expect(back).toHaveAttribute('href', '/cbl-sources')
   })
 
   it('renders the shared covered card only for the position the preview resolves as owned (#5905)', async () => {
