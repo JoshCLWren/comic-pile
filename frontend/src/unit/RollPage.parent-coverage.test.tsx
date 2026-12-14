@@ -618,9 +618,14 @@ describe('RollPage parent handlers', () => {
     writeRollSnoozes(snoozedRows.map((thread) => thread.id)); queryClient.setQueryData(queryKeys.thread.list(), snoozedRows)
     render(<RollPage />)
     expect(await screen.findByText('offset active')).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
-    expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
+    const user = userEvent.setup()
+    const dieTrigger = screen.getByRole('button', { name: /^current die d6$/i })
+    await user.click(dieTrigger)
+    // Size selection is the compact menu (#6937), not the Select Die dialog.
+    expect(await screen.findByRole('menu', { name: /^current die d6$/i })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(dieTrigger)
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
   })
@@ -706,7 +711,8 @@ describe('RollPage parent handlers', () => {
     rollFixture.active_thread = null
     clearRollPendingSelection(null)
     render(<RollPage />)
-    await user.click(screen.getAllByRole('button', { name: 'd20' })[0]!)
+    await user.click(screen.getByRole('button', { name: /^current die d\d+$/i }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'd20' }))
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'update low rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'update low rating' }))
@@ -1237,16 +1243,19 @@ describe('RollPage parent handlers', () => {
     threadData.splice(1)
   })
 
-  it('selects a die from the mobile die modal without an Auto option', async () => {
+  it('selects a die from the compact size menu without an Auto option (#6937)', async () => {
     render(<RollPage />)
-    await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
-    const autoModal = screen.getByRole('heading', { name: 'Select Die' }).closest('section')!
-    expect(within(autoModal).queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
+    const sizeMenu = await screen.findByRole('menu', { name: /^current die d6$/i })
+    expect(within(sizeMenu).queryByRole('menuitemradio', { name: 'Auto' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
 
-    await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
-    const dieModal = screen.getByRole('heading', { name: 'Select Die' }).closest('section')!
-    await userEvent.setup().click(within(dieModal).getByRole('button', { name: 'd4' }))
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
+    const reopenedMenu = await screen.findByRole('menu', { name: /^current die d6$/i })
+    await user.click(within(reopenedMenu).getByRole('menuitemradio', { name: 'd4' }))
+    expect(spies.setDie).toHaveBeenCalledTimes(1)
     expect(spies.setDie).toHaveBeenCalledWith(4)
   })
 
@@ -1265,7 +1274,7 @@ describe('RollPage parent handlers', () => {
     vi.useRealTimers()
   })
 
-  it('renders a manual die choice and a failed die change in the modal', async () => {
+  it('renders a manual die choice and keeps it after a failed die change (#6937)', async () => {
     rollFixture.manual_die = 4
     dieStateHook.value = {
       // Selected die is scoped-only (#4352): drive d4 from die-state.
@@ -1275,12 +1284,18 @@ describe('RollPage parent handlers', () => {
     render(<RollPage />)
     expect(screen.queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()
 
-    await userEvent.setup().click(screen.getByRole('button', { name: /^current die d4$/i }))
-    const modal = screen.getByRole('heading', { name: 'Select Die' }).closest('section')!
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^current die d4$/i }))
+    const sizeMenu = await screen.findByRole('menu', { name: /^current die d4$/i })
     spies.setDie.mockRejectedValueOnce(new Error('die failed'))
-    await userEvent.setup().click(within(modal).getByRole('button', { name: 'd4' }))
-    expect(spies.setDie).toHaveBeenCalledWith(4)
-    expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
+    await user.click(within(sizeMenu).getByRole('menuitemradio', { name: 'd6' }))
+    expect(spies.setDie).toHaveBeenCalledTimes(1)
+    expect(spies.setDie).toHaveBeenCalledWith(6)
+    // A failed request never becomes the shown die: no local optimistic
+    // copy, and the size menu is not a dialog that can linger open.
+    expect(screen.getByRole('button', { name: /^current die d4$/i })).toBeInTheDocument()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Select Die' })).not.toBeInTheDocument()
     rollFixture.manual_die = null
   })
 })
