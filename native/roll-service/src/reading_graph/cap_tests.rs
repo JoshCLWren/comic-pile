@@ -143,12 +143,29 @@ fn projection_caps_reported_cycles_and_repairs_at_the_literal_bounds() {
         crate::reading_constraints::ValidatedReadingInputs::contained(source.clone(), &names)
             .unwrap();
     let problem = validated.graph_problem().expect("cycles are contained");
-    assert_eq!(problem.cycles.len(), 10, "construction precondition");
+    // The analyzer itself stops storing cycles at the reporting cap; the
+    // remaining cycles are never materialized into the problem.
+    assert_eq!(problem.cycles.len(), 8, "analyzer caps stored cycles at 8");
     // Three stored edges per pair: thread order, list order, prerequisite.
+    // Ten cycles stay under the 40 affected-edge cap, so all 30 are stored.
     assert_eq!(
         problem.affected_edges.len(),
         30,
         "construction precondition"
+    );
+    assert!(
+        !problem.analysis_truncated,
+        "small graphs analyze exactly, under the traversal budgets"
+    );
+    assert!(
+        problem.analysis_nodes_visited > 0 && problem.analysis_nodes_visited <= 8192,
+        "node work is counted and bounded: {}",
+        problem.analysis_nodes_visited
+    );
+    assert!(
+        problem.analysis_edges_followed > 0 && problem.analysis_edges_followed <= 32768,
+        "edge work is counted and bounded: {}",
+        problem.analysis_edges_followed
     );
 
     let graph = project(&source, &validated, None);
@@ -183,26 +200,44 @@ fn projection_caps_affected_collections_at_the_literal_bounds() {
         crate::reading_constraints::ValidatedReadingInputs::contained(source.clone(), &names)
             .unwrap();
     let problem = validated.graph_problem().expect("cycles are contained");
-    assert_eq!(problem.cycles.len(), 41, "construction precondition");
+    // Upstream caps: the analyzer never materializes the full 41-cycle
+    // problem (123 affected edges, 41 lists/threads, 82 cyclic issues).
+    // It stores at most the reporting budgets, while the internal
+    // containment sets on the validated inputs stay complete.
+    assert_eq!(problem.cycles.len(), 8, "analyzer caps stored cycles at 8");
     assert_eq!(
         problem.affected_edges.len(),
-        123,
-        "construction precondition: three stored edges per pair"
+        40,
+        "analyzer caps stored affected edges at 40"
     );
     assert_eq!(
         problem.affected_list_ids.len(),
-        41,
-        "construction precondition"
+        40,
+        "analyzer caps reported affected lists at 40"
     );
     assert_eq!(
         problem.affected_thread_ids.len(),
-        41,
-        "construction precondition"
+        40,
+        "analyzer caps reported affected threads at 40"
     );
     assert_eq!(
         problem.cyclic_issue_ids.len(),
+        40,
+        "analyzer caps reported cyclic issue ids at 40"
+    );
+    assert_eq!(
+        validated.cyclic_issue_ids().len(),
         82,
-        "construction precondition"
+        "internal containment set stays complete: two issues per cycle"
+    );
+    assert_eq!(
+        validated.affected_thread_ids().len(),
+        41,
+        "internal affected-thread set stays complete"
+    );
+    assert!(
+        !problem.analysis_truncated,
+        "41 small cycles fit inside the traversal budgets"
     );
 
     let graph = project(&source, &validated, None);
@@ -223,4 +258,83 @@ fn projection_caps_affected_collections_at_the_literal_bounds() {
         "cyclic issue ids cap at the literal bound"
     );
     assert_eq!(graph.repairs.len(), 16, "repair options cap at 16");
+}
+
+#[test]
+fn analyzer_stores_exactly_eight_cycles_at_the_at_limit_boundary() {
+    let (source, names) = cyclic_inputs(8, 0);
+    let validated =
+        crate::reading_constraints::ValidatedReadingInputs::contained(source.clone(), &names)
+            .unwrap();
+    let problem = validated.graph_problem().expect("cycles are contained");
+    assert_eq!(problem.cycles.len(), 8, "at-limit graphs store every cycle");
+    assert!(
+        !problem.analysis_truncated,
+        "at-limit graphs analyze exactly"
+    );
+    assert_eq!(validated.cyclic_issue_ids().len(), 16);
+}
+
+#[test]
+fn oversized_graph_traversal_stops_at_the_budget_not_after_full_analysis() {
+    // 5000 independent cycles: 10000 issues and 15000 stored edges. The
+    // analyzer's work counters must stop at a traversal budget — proving
+    // upstream stop, not just capped output — and containment must fall
+    // back to the exact residual (every cyclic issue) instead of failing.
+    let (source, names) = cyclic_inputs(5000, 0);
+    let validated =
+        crate::reading_constraints::ValidatedReadingInputs::contained(source.clone(), &names)
+            .unwrap();
+    let problem = validated.graph_problem().expect("cycles are contained");
+    assert!(
+        problem.analysis_truncated,
+        "oversized graphs exhaust a traversal budget"
+    );
+    assert!(
+        problem.analysis_nodes_visited <= 8192,
+        "node visits stop at the budget: {}",
+        problem.analysis_nodes_visited
+    );
+    assert!(
+        problem.analysis_edges_followed <= 32768,
+        "edge follows stop at the budget: {}",
+        problem.analysis_edges_followed
+    );
+    assert!(
+        problem.analysis_nodes_visited == 8192 || problem.analysis_edges_followed == 32768,
+        "traversal stops exactly at a budget instead of processing all \
+         10000 issues / 15000 edges: nodes={} edges={}",
+        problem.analysis_nodes_visited,
+        problem.analysis_edges_followed
+    );
+    assert!(
+        problem.cycles.len() <= 8,
+        "reported problem stays bounded: {} cycles",
+        problem.cycles.len()
+    );
+    assert!(
+        problem.affected_edges.len() <= 40,
+        "reported affected edges stay bounded: {}",
+        problem.affected_edges.len()
+    );
+    assert_eq!(
+        problem.cyclic_issue_ids.len(),
+        40,
+        "reported cyclic ids stay bounded under truncation"
+    );
+    assert_eq!(
+        validated.cyclic_issue_ids().len(),
+        10000,
+        "residual fallback excludes every cyclic issue from containment"
+    );
+    assert_eq!(
+        validated.affected_thread_ids().len(),
+        5000,
+        "residual fallback keeps every affected thread isolated"
+    );
+    let frontiers = validated.eligible_frontiers().unwrap();
+    assert!(
+        frontiers.is_empty(),
+        "no cyclic issue becomes eligible under truncation: {frontiers:?}"
+    );
 }

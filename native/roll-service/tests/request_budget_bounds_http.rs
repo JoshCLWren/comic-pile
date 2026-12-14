@@ -4,8 +4,9 @@
 //! The frontend network-budget spec pins the request rows the browser
 //! emits against fixtures; these tests drive the mounted Rust router
 //! against the canonical disposable PostgreSQL schema and pin the server
-//! bounds those rows rely on: the active-queue page size (200 accepted,
-//! 201 and 0 rejected before pagination) and every reported
+//! bounds those rows rely on: the active-queue page size (the handler's
+//! `MAX_PAGE_SIZE` accepted, `MAX_PAGE_SIZE + 1` and 0 rejected before
+//! pagination) and every reported
 //! reading-graph collection (8 cycles, 40 edges, 16 repairs, and the
 //! 40-entry affected-list / affected-thread / cyclic-issue budgets).
 //! Every test hard-fails without `RUST_ROLL_TEST_DATABASE_URL` through
@@ -13,7 +14,7 @@
 
 mod reading_plan_test_support;
 
-use comicpile_roll_service::{config::Config, test_support, AppState};
+use comicpile_roll_service::{config::Config, test_support, threads::MAX_PAGE_SIZE, AppState};
 use reading_plan_test_support::{register, seed_list, send};
 use std::sync::Arc;
 
@@ -66,8 +67,11 @@ async fn seed_queue_thread(state: &Arc<AppState>, owner: i32, title: &str, posit
 }
 
 /// The Queue page-size bound is enforced by the real `GET /api/v2/threads`
-/// handler at its literal limits, not only by the `validated_page_size`
-/// helper or by frontend fixtures.
+/// handler at the handler's own `MAX_PAGE_SIZE` limits — imported here, not
+/// duplicated as literals — not only by the `validated_page_size` helper
+/// or by frontend fixtures. The behavioral assertions (at-bound accepted
+/// with the seeded rows in one page, over-bound and zero rejected 422)
+/// stay independent of the constant's value.
 #[tokio::test]
 async fn queue_page_size_bound_is_enforced_by_the_handler_at_the_literal_limits() {
     let (state, _db) = setup().await;
@@ -76,29 +80,39 @@ async fn queue_page_size_bound_is_enforced_by_the_handler_at_the_literal_limits(
     seed_queue_thread(&state, owner, "Bound Row", 1).await;
     seed_queue_thread(&state, owner, "Second Bound Row", 2).await;
 
-    let (status, at_bound) = send(&state, auth, "GET", "/api/v2/threads?page_size=200", None).await;
+    let (status, at_bound) = send(
+        &state,
+        auth,
+        "GET",
+        &format!("/api/v2/threads?page_size={MAX_PAGE_SIZE}"),
+        None,
+    )
+    .await;
     assert_eq!(status, axum::http::StatusCode::OK, "{at_bound:?}");
     assert_eq!(
         at_bound["threads"].as_array().unwrap().len(),
         2,
-        "200 rows fit in one page at the bound: {at_bound:?}"
+        "{MAX_PAGE_SIZE} rows fit in one page at the bound: {at_bound:?}"
     );
 
-    for query in ["page_size=201", "page_size=0"] {
+    for page_size in [MAX_PAGE_SIZE + 1, 0] {
         let (status, body) = send(
             &state,
             auth,
             "GET",
-            &format!("/api/v2/threads?{query}"),
+            &format!("/api/v2/threads?page_size={page_size}"),
             None,
         )
         .await;
         assert_eq!(
             status,
             axum::http::StatusCode::UNPROCESSABLE_ENTITY,
-            "{query}: {body:?}"
+            "page_size={page_size}: {body:?}"
         );
-        assert_eq!(body["detail"], "page_size must be between 1 and 200");
+        assert_eq!(
+            body["detail"],
+            format!("page_size must be between 1 and {MAX_PAGE_SIZE}").as_str()
+        );
     }
 }
 

@@ -330,6 +330,63 @@ fn findings_are_bounded_and_omissions_counted() {
 }
 
 #[test]
+fn unknown_provenance_collection_stops_at_the_cap_before_scanning_all_rows() {
+    let mut inputs = fixture_inputs();
+    for offset in 0..100i32 {
+        inputs.prerequisites.push(Prerequisite {
+            prerequisite_id: 5000 + offset,
+            source_issue_id: 2102,
+            target_issue_id: 2029,
+            origin: "unknown".into(),
+            provenance: vec!["historical classification unknown".into()],
+        });
+    }
+    let (rows, examined) = unknown_provenance_prerequisites(&inputs);
+    assert_eq!(rows.len(), 40, "reported unknown prerequisites cap at 40");
+    assert_eq!(
+        examined, 40,
+        "collection stops at the cap instead of scanning all 100 rows"
+    );
+
+    let validated = validated(inputs.clone());
+    let report = audit_frontiers(&inputs, &validated, &[]);
+    assert_eq!(report.unknown_provenance_prerequisites.len(), 40);
+}
+
+#[test]
+fn per_finding_evidence_collection_stops_at_the_cap_before_mapping() {
+    let inputs = fixture_inputs();
+    let validated = validated(inputs.clone());
+    let legacy: Vec<LegacyDependencyRow> = (0..100i32)
+        .map(|offset| LegacyDependencyRow {
+            id: 6000 + offset,
+            source_issue_id: 2102,
+            target_issue_id: 2029,
+            origin: Some("converted".into()),
+            classification: Some("C".into()),
+            provenance: None,
+            note: None,
+            source_owned: true,
+        })
+        .collect();
+    let indexed = index_legacy_evidence(&legacy);
+    assert_eq!(
+        indexed[&2029].len(),
+        40,
+        "indexing stops collecting per target at the cap, before mapping"
+    );
+
+    let report = audit_frontiers(&inputs, &validated, &legacy);
+    assert_eq!(report.findings.len(), 1);
+    assert_eq!(
+        report.findings[0].legacy_evidence.len(),
+        40,
+        "one finding maps at most the capped evidence set"
+    );
+    assert_eq!(report.inert_evidence_rows, 100);
+}
+
+#[test]
 fn excluded_or_protected_frontiers_are_not_examined_as_unprotected() {
     let mut inputs = fixture_inputs();
     // Excluding the frontier removes it from the live candidate set.

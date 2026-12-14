@@ -53,7 +53,10 @@ pub mod thread_upcoming;
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 const DEFAULT_PAGE_SIZE: i64 = 50;
-const MAX_PAGE_SIZE: i64 = 200;
+/// Authoritative active-queue page-size ceiling. The handler, its error
+/// text and the DB-backed HTTP bound test all derive from this one
+/// constant, so a change here cannot silently drift from its pin.
+pub const MAX_PAGE_SIZE: i64 = 200;
 
 /// Re-derive stored tracking counters from visible (non-merged) issue rows.
 ///
@@ -416,7 +419,9 @@ fn decode_cursor(
 fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
     let page_size = page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
-        return Err(unprocessable("page_size must be between 1 and 200"));
+        return Err(unprocessable(&format!(
+            "page_size must be between 1 and {MAX_PAGE_SIZE}"
+        )));
     }
     Ok(page_size)
 }
