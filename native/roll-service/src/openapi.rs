@@ -32,7 +32,6 @@ use utoipa::OpenApi;
         // handler below (#6756); the retained v1 aliases stay in the same-path
         // contract only.
         crate::issue_identity::cbl_adoption_commit_documentation,
-        crate::activity::list_activity_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
@@ -327,9 +326,12 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #6288: shared global CBL definition discovery, adoption, and edits.
         .merge_from(crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi())
         // Handler-derived contracts merge last; their surfaces are disjoint from
-        // the per-domain documents above.
+        // the per-domain documents above. #6764: activity is disjoint from the
+        // other surfaces; registering it here keeps parallel domain additions
+        // from colliding in this chain.
         .merge_from(crate::preferences::contract_routes().into_openapi())
         .merge_from(crate::reading_mode::contract_routes().into_openapi())
+        .merge_from(crate::activity::contract_routes().into_openapi())
 }
 
 #[cfg(test)]
