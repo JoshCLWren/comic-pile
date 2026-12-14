@@ -6895,6 +6895,20 @@
               "null"
             ]
           },
+          "source_path": {
+            "description": "Shared-catalog path of the linked source list, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_repository": {
+            "description": "Repository the linked source came from, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "source_revision_sha": {
             "type": [
               "string",
@@ -7037,6 +7051,13 @@
               "string",
               "null"
             ]
+          },
+          "q": {
+            "description": "Literal case-insensitive name search. Empty or omitted browses all.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -7124,6 +7145,20 @@
             ]
           },
           "source_content_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_path": {
+            "description": "Shared-catalog path of the linked source list, when source-backed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_repository": {
+            "description": "Repository the linked source came from, when source-backed.",
             "type": [
               "string",
               "null"
@@ -13598,6 +13633,7 @@
             "type": "boolean"
           },
           "issue_number": {
+            "description": "Always present on the wire; `null` when the item has no issue number.",
             "type": [
               "string",
               "null"
@@ -13619,6 +13655,7 @@
           "thread_id",
           "thread_title",
           "position",
+          "issue_number",
           "is_read"
         ],
         "type": "object"
@@ -13739,6 +13776,7 @@
             "type": "integer"
           },
           "description": {
+            "description": "Always present on the wire; `null` when the order has no description.",
             "type": [
               "string",
               "null"
@@ -13765,6 +13803,7 @@
         "required": [
           "id",
           "name",
+          "description",
           "total_items",
           "completed_items",
           "items"
@@ -23920,7 +23959,7 @@
     },
     "/api/v2/globalCblDefinitions": {
       "get": {
-        "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated.",
+        "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
         "operationId": "list_global_cbl_definitions_docs",
         "parameters": [
           {
@@ -23941,6 +23980,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Literal case-insensitive name search. Empty or omitted browses all.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23955,7 +24003,7 @@
             "description": "Shared definitions"
           },
           "400": {
-            "description": "Invalid pagination"
+            "description": "Invalid pagination, search, or page token for this query"
           },
           "401": {
             "description": "Not authenticated"
@@ -25976,10 +26024,11 @@
     },
     "/api/v2/readerStats": {
       "get": {
-        "operationId": "reader_stats_documentation",
+        "description": "Bounded, owner-scoped reading statistics for one reader-local date range. Read-only.",
+        "operationId": "reader_stats",
         "parameters": [
           {
-            "description": "Inclusive reader-local start date (YYYY-MM-DD)",
+            "description": "Inclusive reader-local start date (`YYYY-MM-DD`).",
             "in": "query",
             "name": "from",
             "required": false,
@@ -25988,7 +26037,7 @@
             }
           },
           {
-            "description": "Inclusive reader-local end date (YYYY-MM-DD)",
+            "description": "Inclusive reader-local end date (`YYYY-MM-DD`).",
             "in": "query",
             "name": "to",
             "required": false,
@@ -25997,7 +26046,7 @@
             }
           },
           {
-            "description": "Days ending today when no range is supplied",
+            "description": "Number of days ending today when no explicit range is supplied.",
             "in": "query",
             "name": "days",
             "required": false,
@@ -26007,7 +26056,7 @@
             }
           },
           {
-            "description": "IANA time zone for all day boundaries",
+            "description": "IANA time zone used for every day boundary. Defaults to `UTC`.",
             "in": "query",
             "name": "timezone",
             "required": false,
@@ -26028,10 +26077,27 @@
             "description": "Owner-scoped reader statistics"
           },
           "400": {
-            "description": "Invalid date range, days or time zone"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Malformed query string, or an invalid date range, days or time zone"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -26039,6 +26105,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/readerStats` — bounded, owner-scoped reader reflections.",
         "tags": [
           "reader-stats"
         ],
@@ -30005,15 +30072,43 @@
             "description": "Related threads connected through dependencies"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
-            "description": "Request validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread id is not an integer"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -30022,6 +30117,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Serve `GET /api/v2/threads/{thread_id}/connections` (#5977).",
         "tags": [
           "dependencies"
         ],
@@ -30725,12 +30821,33 @@
             "description": "Owned reading orders containing the thread"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "422": {
-            "description": "Request validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread id is not an integer"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -30739,6 +30856,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Serve `GET /api/v2/threads/{thread_id}/readingOrders`.",
         "tags": [
           "reading-orders"
         ],
@@ -30747,6 +30865,7 @@
     },
     "/api/v2/threads/{thread_id}:reactivate": {
       "post": {
+        "description": "Serves `POST /api/v2/threads/{thread_id}:{action}` and dispatches on the\nsuffix; `:reactivate` is the only action. Unknown actions (and a bare\n`POST /api/v2/threads/{id}`) are a JSON 404, exactly like any other\nunrouted path.",
         "operationId": "reactivate_thread_v2",
         "parameters": [
           {
@@ -30782,15 +30901,62 @@
             "description": "Completed thread reactivated with the requested unread issues"
           },
           "400": {
-            "description": "Thread is not completed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread is not completed, or the path is malformed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
           },
           "404": {
-            "description": "Thread not found for this reader"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Thread not found for this reader, or an unknown custom method"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reactivate a completed thread with new unread issues.",
         "tags": [
           "threads"
         ],

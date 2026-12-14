@@ -1,24 +1,21 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 
 export interface ReadingOrderItem {
   thread_id: number
   thread_title: string
   position: number
-  issue_number: string | null
+  issue_number?: string | null
   is_read: boolean
 }
 
 export interface ReadingOrder {
   id: number
   name: string
-  description: string | null
+  description?: string | null
   total_items: number
   completed_items: number
   items: ReadingOrderItem[]
-}
-
-export interface ThreadReadingOrdersResponse {
-  reading_orders: ReadingOrder[]
 }
 
 export interface ReadingOrderSummary {
@@ -60,9 +57,10 @@ export function createReadingOrdersApi(client: HttpClient) {
       )
     },
     /** Canonical AIP-122 collection spelling of the owner-scoped read (#5715). */
-    getForThread: async (threadId: number): Promise<ThreadReadingOrdersResponse> => {
-      return client.get<ThreadReadingOrdersResponse>(`/v2/threads/${threadId}/readingOrders`)
-    },
+    getForThread: (threadId: number) =>
+      typedOperation(client, 'get', '/api/v2/threads/{thread_id}/readingOrders', {
+        path: { thread_id: threadId },
+      }),
   }
 }
 

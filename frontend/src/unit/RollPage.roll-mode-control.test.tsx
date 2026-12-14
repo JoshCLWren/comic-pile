@@ -10,9 +10,7 @@ const ACTIVE_FILL = 'bg-[var(--theme-primary-action)]'
 
 const headerBaseProps = {
   currentDie: 6,
-  dieSize: 6,
   displayDie: 6 as const,
-  snoozedThreads: [],
   pool: [],
   isRatingView: false,
   setDiePending: false,
