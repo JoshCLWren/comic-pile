@@ -6,6 +6,7 @@
 //! adaptations stay distinct, empty search keeps browse behavior, `%`/`_` are
 //! literal, and personal adoption overlays never leak across callers.
 
+#[allow(dead_code)]
 mod global_cbl_common;
 
 use axum::http::StatusCode;
