@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, test } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { setAccessToken } from '../../services/api'
 import { writeRollSnoozes } from '../../services/api-roll'
 import { writeRollPendingSelection } from '../../state/rollPendingSelection'
 import { TEST_USER, renderAppAtRoute } from './appNetworkHarness'
-import type { HandlerMap, LedgerHandler } from './requestLedger'
+import type { HandlerMap, LedgerHandler, RecordedRequest } from './requestLedger'
+import {
+  BOUNDARIES, CYCLE_GRAPH, HEALTHY_GRAPH, PAPER_GIRLS_QUEUE_ROW, SAGA_QUEUE_ROW, queueRow,
+} from './rollQueueFanout4276.fixtures'
 
 /**
  * #4276 integrated request budget for the Roll and Queue journeys.
@@ -12,7 +15,10 @@ import type { HandlerMap, LedgerHandler } from './requestLedger'
  * Each test pins the exact request rows the real AppRoutes tree issues for one
  * user flow, so a regression that adds a bootstrap/session call, a speculative
  * Queue list, a 200-row snooze lookup, or a healthy-graph diagnostic read
- * fails here. See docs/request-fanout-4276.md for the recorded inventory.
+ * fails here. The Queue and graph-recovery flows also pin the rendered
+ * semantics those requests exist for (cursor ordering, counts, maintenance,
+ * covers, repair actions) and the measured response sizes at the transport.
+ * See docs/request-fanout-4276.md for the recorded inventory.
  */
 
 beforeEach(() => {
@@ -27,13 +33,6 @@ const card = (issueId: number, threadId: number, title: string, issueNumber: str
   issue_id: issueId, thread_id: threadId, thread_title: title, issue_number: issueNumber,
   status: 'unread', rating: null, read_at: null, mapping_state: 'unmapped',
   has_confirmed_identity: false, comicvine_issue_id: null, cover_image_url: null,
-})
-
-const queueRow = (id: number, title: string) => ({
-  id, title, issues_remaining: 3, total_issues: 3, status: 'active', is_blocked: false,
-  next_unread_issue_number: '1', queue_position: id, tags: [], series_metadata: null,
-  comicvine_mapping: null, notes: null, blocking_reasons: [],
-  created_at: '2026-01-01T00:00:00Z', last_activity_at: null,
 })
 
 const effectiveTags = (targetType: string, targetId: number): LedgerHandler => () => ({
@@ -71,11 +70,38 @@ function handlers(overrides: HandlerMap = {}): HandlerMap {
     'POST /api/v2/threads:batchGet': () => ({
       data: { threads: [{ id: 3532, title: 'The Authority', series_cover_image_url: null }] },
     }),
-    'GET /api/v2/threads': ({ query }) => (query.collection
-      ? { data: { threads: [], next_page_token: null, total_size: 0 } }
-      : { data: { threads: [queueRow(44, 'Saga'), queueRow(45, 'Paper Girls')], next_page_token: null, active_count: 2, total_size: 2 } }),
-    'POST /api/v2/reading-boundaries': () => ({ data: { threads: {}, evaluator: 'enabled' } }),
-    'POST /api/v2/reading-order-groups:resolveMemberships': () => ({ data: {} }),
+    'GET /api/v2/threads': ({ query }) => {
+      if (query.collection?.[0] === 'completed') {
+        // One cursor page, then a second page with no continuation.
+        return query.page_token?.[0]
+          ? { data: { threads: [queueRow(47, 'Second Finished Saga', { status: 'completed', issues_remaining: 0 })], next_page_token: null, total_size: 2 } }
+          : { data: { threads: [queueRow(46, 'Finished Saga', { status: 'completed', issues_remaining: 0 })], next_page_token: 'completed-cursor-1', total_size: 2 } }
+      }
+      if (query.collection?.[0] === 'excluded') {
+        return {
+          data: {
+            threads: [queueRow(48, 'Excluded Saga', {
+              status: 'excluded', issues_remaining: 4,
+              queue_exclusion_group: {
+                id: 9, source_kind: 'reading_list', source_id: 7,
+                source_name: 'Fixture Reading List',
+              },
+            })],
+            next_page_token: null, total_size: 1,
+          },
+        }
+      }
+      return {
+        data: {
+          threads: [SAGA_QUEUE_ROW(), PAPER_GIRLS_QUEUE_ROW()],
+          next_page_token: null, active_count: 2, filtered_count: 2, total_size: 2,
+        },
+      }
+    },
+    'POST /api/v2/reading-boundaries': () => ({ data: BOUNDARIES }),
+    'POST /api/v2/reading-order-groups:resolveMemberships': () => ({
+      data: { '44': [{ id: 5, name: 'Fixture Crossover' }], '45': [] },
+    }),
     ...overrides,
   }
 }
@@ -84,6 +110,25 @@ function handlers(overrides: HandlerMap = {}): HandlerMap {
 function expectNoForbiddenRows(rows: string[]): void {
   expect(rows.filter((row) => /bootstrap|reading-?sessions/i.test(row))).toEqual([])
   expect(rows.filter((row) => /page_size=200/.test(row))).toEqual([])
+}
+
+function bodyOf(requests: RecordedRequest[], url: string): unknown {
+  const request = requests.find((candidate) => candidate.url === url)
+  expect(request, url).toBeDefined()
+  return JSON.parse(request!.body!)
+}
+
+/** Measured JSON response bytes keyed by canonical request row. */
+function responseBytesByRow(requests: RecordedRequest[]): Record<string, number> {
+  const rows: Record<string, number> = {}
+  for (const request of requests) {
+    if (request.responseBytes !== undefined) rows[request.url] = request.responseBytes
+  }
+  return rows
+}
+
+function totalResponseBytes(requests: RecordedRequest[]): number {
+  return requests.reduce((total, request) => total + (request.responseBytes ?? 0), 0)
 }
 
 const ROLL_MOUNT_ROWS = [
@@ -111,8 +156,25 @@ describe('#4276 Roll and Queue request budget', () => {
     ].sort())
     // A healthy graph needs no diagnostic read, and the snooze is one exact id.
     expect(rows.some((row) => row.startsWith('GET /api/v2/reading-graph'))).toBe(false)
+    expect(screen.queryByTestId('reading-graph-problem')).not.toBeInTheDocument()
     expect(rows.some((row) => row.startsWith('GET /api/v2/threads'))).toBe(false)
     expectNoForbiddenRows(rows)
+    // The batches ask only for the visible pool and the one snoozed series.
+    const requests = app.ledger.requests()
+    expect(bodyOf(requests, 'POST /api/v2/issues/cards')).toEqual({ issue_ids: [401, 402] })
+    expect(bodyOf(requests, 'POST /api/v2/threads:batchGet')).toEqual({ thread_ids: [3532] })
+    expect(responseBytesByRow(requests)).toEqual({
+      'GET /api/v2/auth/csrf': 29,
+      'GET /api/v2/auth/me': 67,
+      'GET /api/v2/reading-mode': 4,
+      'GET /api/v2/roll/die-state': 72,
+      'GET /api/v2/roll/eligible-issue-ids?snoozed=3532': 112,
+      'GET /api/v2/roll/tagFilters': 73,
+      'GET /api/v2/tags?search=physical': 34,
+      'POST /api/v2/issues/cards': 472,
+      'POST /api/v2/threads:batchGet': 79,
+    })
+    expect(totalResponseBytes(requests)).toBe(942)
     expect(app.ledger.unhandled()).toEqual([])
   })
 
@@ -130,23 +192,65 @@ describe('#4276 Roll and Queue request budget', () => {
       'GET /api/v2/roll/eligible-issue-ids x1',
     ].sort())
     expectNoForbiddenRows(rows)
+    expect(totalResponseBytes(app.ledger.requests())).toBe(354)
     expect(app.ledger.unhandled()).toEqual([])
   })
 
   test('unhealthy graph recovers with one diagnostic graph read', async () => {
     const app = renderAppAtRoute('/', {
       auth: 'authenticated',
-      handlers: handlers({ 'GET /api/v2/roll/eligible-issue-ids': eligible([401, 402], [44, 45], 'cycle') }),
+      handlers: handlers({
+        'GET /api/v2/roll/eligible-issue-ids': eligible([401, 402], [44, 45], 'cycle'),
+        'GET /api/v2/reading-graph': () => ({ data: CYCLE_GRAPH }),
+        'POST /api/v2/reading-graph/repairs': () => ({
+          data: {
+            applied: false, status_before: 'cycle', status_after: 'ok',
+            removed: 'Fixture Reading List deleted', graph: HEALTHY_GRAPH,
+          },
+        }),
+      }),
     })
     await app.settle()
 
     const rows = app.rows()
     expect(rows).toEqual([
-      ...ROLL_MOUNT_ROWS,
+      // The pool batch plus one bounded batch for the cycle's exact issues.
+      ...ROLL_MOUNT_ROWS.filter((row) => row !== 'POST /api/v2/issues/cards x1'),
+      'POST /api/v2/issues/cards x2',
       'GET /api/v2/reading-graph x1',
       'GET /api/v2/roll/eligible-issue-ids x1',
     ].sort())
     expectNoForbiddenRows(rows)
+    expect(responseBytesByRow(app.ledger.requests().filter(
+      (request) => request.url === 'GET /api/v2/reading-graph',
+    ))).toEqual({ 'GET /api/v2/reading-graph': 879 })
+
+    // The one diagnostic read renders the recovery card for the stored cycle:
+    // the named loop, the waiting-on edge, and the server's repair option.
+    expect(screen.getByTestId('reading-graph-problem')).toBeInTheDocument()
+    expect(screen.getByText('Reading order needs repair')).toBeInTheDocument()
+    expect(screen.getByText('Ordering cycle')).toBeInTheDocument()
+    expect(screen.getByText(/Saga #5 starts a loop through 1 ordering steps/)).toBeInTheDocument()
+    expect(screen.getByText(/waits for/)).toBeInTheDocument()
+    expect(screen.getByText(/fixture strict order/)).toBeInTheDocument()
+
+    // Previewing the repair is one bounded write that asks, but does not apply.
+    const preview = app.ledger.mark()
+    await app.perform('preview the graph repair', () => {
+      fireEvent.click(screen.getByRole('button', { name: /Delete Reading List/ }))
+    })
+    const previewRequests = app.ledger.since(preview)
+    expect(app.rows(previewRequests)).toEqual(['POST /api/v2/reading-graph/repairs x1'])
+    expect(bodyOf(previewRequests, 'POST /api/v2/reading-graph/repairs')).toEqual({
+      action: 'delete_list', list_id: 7, issue_id: null, prerequisite_id: null,
+      confirm: false,
+    })
+    expect(responseBytesByRow(previewRequests)).toEqual({
+      'POST /api/v2/reading-graph/repairs': 268,
+    })
+    expect(screen.getByText('Fixture Reading List deleted')).toBeInTheDocument()
+    expect(screen.getByText(/This will restore eligibility/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Apply repair' })).toBeInTheDocument()
     expect(app.ledger.unhandled()).toEqual([])
   })
 
@@ -158,16 +262,119 @@ describe('#4276 Roll and Queue request budget', () => {
 
     const toQueue = app.ledger.mark()
     await app.navigate('/queue')
-    const queueRows = app.rows(app.ledger.since(toQueue))
+    const queueRequests = app.ledger.since(toQueue)
+    const queueRows = app.rows(queueRequests)
     expect(queueRows).toEqual([
       'GET /api/v2/reading-graph x1',
       'GET /api/v2/threads?collection=completed&page_size=50&sort=created x1',
       'GET /api/v2/threads?collection=excluded&page_size=50&sort=created x1',
       'GET /api/v2/threads?page_size=50&sort=position x1',
+      'POST /api/v2/issues/cards x1',
       'POST /api/v2/reading-boundaries x1',
       'POST /api/v2/reading-order-groups:resolveMemberships x1',
     ])
     expectNoForbiddenRows(queueRows)
+    // The batches ask only about the visible rows (the blocked row's one recovery
+    // issue is the sole card asked for), far under the server 200-id ceilings.
+    expect(bodyOf(queueRequests, 'POST /api/v2/reading-boundaries')).toEqual({ thread_ids: [44, 45] })
+    expect(bodyOf(queueRequests, 'POST /api/v2/reading-order-groups:resolveMemberships')).toEqual({ thread_ids: [44, 45] })
+    expect(bodyOf(queueRequests, 'POST /api/v2/issues/cards')).toEqual({ issue_ids: [401] })
+    expect(responseBytesByRow(queueRequests)).toEqual({
+      'GET /api/v2/reading-graph': 157,
+      'GET /api/v2/threads?collection=completed&page_size=50&sort=created': 413,
+      'GET /api/v2/threads?collection=excluded&page_size=50&sort=created': 509,
+      'GET /api/v2/threads?page_size=50&sort=position': 1281,
+      'POST /api/v2/issues/cards': 472,
+      'POST /api/v2/reading-boundaries': 917,
+      'POST /api/v2/reading-order-groups:resolveMemberships': 52,
+    })
+    expect(totalResponseBytes(queueRequests)).toBe(3801)
+
+    // Active rows keep server cursor order and carry their counts and covers.
+    const activeCards = screen.getAllByTestId('queue-thread-item')
+    expect(activeCards.map((cardElement) => cardElement.getAttribute('aria-label'))).toEqual([
+      'Open Saga details',
+      'Open Paper Girls details',
+    ])
+    expect(screen.getByText('2 of 2 series')).toBeInTheDocument()
+    const [sagaCard, paperCard] = activeCards
+    expect(within(sagaCard).getByText('#1')).toBeInTheDocument()
+    expect(within(sagaCard).getByText('Next #5')).toBeInTheDocument()
+    expect(within(sagaCard).getByText('3 issues remaining')).toBeInTheDocument()
+    expect(within(sagaCard).getByText('2012')).toBeInTheDocument()
+    expect(within(sagaCard).getByText('Vol. 1')).toBeInTheDocument()
+    expect(within(sagaCard).getByText('Image Comics')).toBeInTheDocument()
+    expect(screen.getByAltText('Cover for Saga #5')).toHaveAttribute(
+      'src', 'https://covers.example.test/saga-5.jpg',
+    )
+    expect(screen.getByTestId('queue-thread-series-cover-placeholder')).toHaveAttribute(
+      'aria-label', 'No cover for Paper Girls #1',
+    )
+    expect(within(paperCard).getByText('#2')).toBeInTheDocument()
+    expect(within(paperCard).getByText('Next #1')).toBeInTheDocument()
+
+    // Maintenance state expands in place without another request.
+    const maintenanceMark = app.ledger.mark()
+    await app.perform('expand Saga maintenance', () => {
+      fireEvent.click(within(sagaCard).getByRole('button', { name: 'Show 1 matching comic' }))
+    })
+    expect(app.rows(app.ledger.since(maintenanceMark))).toEqual([])
+    expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent('1 matching issue')
+    expect(screen.getByText('Mapped, but no usable cover is stored')).toBeInTheDocument()
+
+    // Paper Girls is blocked on Saga #5: boundary summary, named requirement,
+    // the editor link, and the recovery action all render from the one batch.
+    expect(within(paperCard).getByText('Blocked')).toBeInTheDocument()
+    const blockedDetail = screen.getByTestId('queue-thread-blocked-detail')
+    expect(blockedDetail).toHaveTextContent('Paper Girls #1 waits for Saga #5')
+    expect(blockedDetail).toHaveTextContent('Read Saga #5 first.')
+    expect(screen.getByTestId('recovery-edit-blocked-prerequisite')).toHaveTextContent(
+      'Edit blocked prerequisite',
+    )
+    // Its partial mapping surfaces the Map-series repair entry.
+    expect(within(paperCard).getByTestId('queue-mapping-health-indicator')).toHaveTextContent('1 of 3 mapped')
+    expect(within(paperCard).getByRole('button', { name: 'Map series' })).toBeInTheDocument()
+    // The batched crossover membership names Saga's group.
+    expect(within(sagaCard).getByText('Fixture Crossover')).toBeInTheDocument()
+
+    // Finished series: a bounded first page, then one cursor continuation.
+    expect(screen.getByText('Finished Series')).toBeInTheDocument()
+    expect(screen.getByText('1 finished series loaded, more available')).toBeInTheDocument()
+    await app.perform('expand finished series', () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Show Finished (1+)' }))
+    })
+    expect(screen.getByText('Finished Saga')).toBeInTheDocument()
+
+    const loadMore = app.ledger.mark()
+    await app.perform('load more finished series', () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Load more finished series' }))
+    })
+    expect(app.rows(app.ledger.since(loadMore))).toEqual([
+      'GET /api/v2/threads?collection=completed&page_size=50&page_token=completed-cursor-1&sort=created x1',
+    ])
+    expect(responseBytesByRow(app.ledger.since(loadMore))).toEqual({
+      'GET /api/v2/threads?collection=completed&page_size=50&page_token=completed-cursor-1&sort=created': 404,
+    })
+    expect(screen.getByText('2 finished series loaded')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load more finished series' })).not.toBeInTheDocument()
+    const finishedList = document.getElementById('completed-thread-list')
+    expect(finishedList?.textContent?.indexOf('Finished Saga')).toBeLessThan(
+      finishedList?.textContent?.indexOf('Second Finished Saga') ?? -1,
+    )
+
+    // Removed series keep their history note and restore actions.
+    expect(screen.getByText('Removed from Queue')).toBeInTheDocument()
+    expect(screen.getByText('1 series kept out of the queue with history intact')).toBeInTheDocument()
+    await app.perform('expand removed series', () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Show Removed (1)' }))
+    })
+    const excludedSection = screen.getByTestId('excluded-threads-section')
+    expect(within(excludedSection).getByText('Fixture Reading List')).toBeInTheDocument()
+    expect(screen.getByText(/shown here \(Restore All restores the whole group\)/)).toBeInTheDocument()
+    expect(screen.getByText('Excluded Saga')).toBeInTheDocument()
+    expect(screen.getByText('4 unread preserved')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore Excluded Saga to queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore all series removed with Fixture Reading List' })).toBeInTheDocument()
 
     const backToRoll = app.ledger.mark()
     await app.navigate('/')
@@ -225,6 +432,7 @@ describe('#4276 Roll and Queue request budget', () => {
     ])
     expect(rateRows.some((row) => row.startsWith('GET /api/v2/threads'))).toBe(false)
     expectNoForbiddenRows(rateRows)
+    expect(totalResponseBytes(app.ledger.since(rate))).toBe(595)
 
     const roll = app.ledger.mark()
     await app.perform('roll the dice', () => {

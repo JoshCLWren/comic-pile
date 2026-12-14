@@ -936,4 +936,6 @@ pub fn reading_graph_documentation() {}
 pub fn repair_documentation() {}
 
 #[cfg(test)]
+mod cap_tests;
+#[cfg(test)]
 mod tests;
