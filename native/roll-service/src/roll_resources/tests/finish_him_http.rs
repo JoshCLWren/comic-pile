@@ -51,6 +51,15 @@ async fn seed_runs(fixture: &Fixture) {
     drop(Object::take(connection));
 }
 
+async fn execute(fixture: &Fixture, sql: &str) {
+    let connection = db::checkout(&fixture.state).await.expect("update");
+    connection
+        .batch_execute(sql)
+        .await
+        .expect("update statement");
+    drop(Object::take(connection));
+}
+
 async fn send(
     fixture: &Fixture,
     method: &str,
@@ -243,4 +252,77 @@ async fn the_offer_draws_on_the_same_finish_him_plan_and_replays_it() {
     assert_eq!(replay["face_landings"], offer["face_landings"]);
     assert_eq!(replay["resolving_face"], offer["resolving_face"]);
     assert_eq!(replay["thread_id"], offer["thread_id"]);
+}
+
+/// Combined all-three-actions regression (#6795): an unreleased frontier
+/// and an off-die run never win Finish Him!, and once released the same
+/// marked run takes its place beside Deep Cut and Roll Again.
+#[tokio::test]
+async fn unreleased_and_off_die_runs_never_win_the_combined_plan() {
+    let Some(fixture) = Fixture::start().await else {
+        return;
+    };
+    seed_runs(&fixture).await;
+    let token = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
+
+    // Unreleased exclusion (#6657): thread 30 is marked and would win
+    // Finish Him! with one issue left, but its frontier issue 300 carries
+    // a future on-sale date, so the release gate keeps it off the die.
+    // No other marked run qualifies (10 has inconsistent coverage, 40 is
+    // unstarted) and 50 qualifies on counts but is unmarked.
+    execute(
+        &fixture,
+        "UPDATE issues SET on_sale_date = '2099-01-01' WHERE id = 300",
+    )
+    .await;
+    let (status, eligible) = fixture
+        .get("/api/v2/roll/eligible-issue-ids", Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !ints(&eligible, "thread_ids").contains(&30),
+        "an unreleased frontier is not on the die: {eligible}"
+    );
+    assert!(
+        faces_of(&eligible["face_plan"], "finish_him").is_empty(),
+        "an unreleased run never wins Finish Him!"
+    );
+
+    // Future-release rule: once the on-sale day has passed the same run
+    // is released onto the die and wins Finish Him! in the combined plan
+    // (Deep Cut first, Finish Him! second, Roll Again fills the rest).
+    execute(
+        &fixture,
+        "UPDATE issues SET on_sale_date = '2000-01-01' WHERE id = 300",
+    )
+    .await;
+    let (status, eligible) = fixture
+        .get("/api/v2/roll/eligible-issue-ids", Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ints(&eligible, "thread_ids").contains(&30), "{eligible}");
+    let plan = &eligible["face_plan"];
+    assert_eq!(plan["faces"].as_array().expect("faces array").len(), 20);
+    assert_eq!(faces_of(plan, "deep_cut").len(), 1, "one Deep Cut");
+    assert_eq!(faces_of(plan, "roll_again").len(), 12);
+    let finish = faces_of(plan, "finish_him");
+    assert_eq!(finish.len(), 1, "at most one Finish Him!");
+    assert_eq!(finish[0]["thread_id"], 30);
+    assert_eq!(finish[0]["issue_id"], 300, "the exact pair on the die");
+    assert_eq!(finish[0]["reason"], "1 issue left");
+
+    // Physical exclusion: snoozing 30 takes it off the physical die even
+    // though it remains marked and released, so it cannot win.
+    let (status, snoozed) = fixture
+        .get("/api/v2/roll/eligible-issue-ids?snoozed=30", Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !ints(&snoozed, "thread_ids").contains(&30),
+        "a snoozed run is not a physical face: {snoozed}"
+    );
+    assert!(
+        faces_of(&snoozed["face_plan"], "finish_him").is_empty(),
+        "an off-die run never wins Finish Him!"
+    );
 }
