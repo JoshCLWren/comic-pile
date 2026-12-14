@@ -400,6 +400,7 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
             "next_unread_issue_id",
             "next_unread_issue_number",
             "notes",
+            "publishing_run_complete",
             "queue_position",
             "reading_progress",
             "status",
@@ -407,6 +408,7 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
             "total_issues"
         ]
     );
+    assert_eq!(body["publishing_run_complete"], false, "unknown by default");
     assert!(
         body.get("format").is_none(),
         "retired format must not be serialized"
