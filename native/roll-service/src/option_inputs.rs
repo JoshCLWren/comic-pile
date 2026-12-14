@@ -119,8 +119,6 @@ fn volume_key(provider: &str, external_id: &str) -> Option<String> {
     (provider == "comicvine").then(|| format!("comicvine:{value}"))
 }
 
-pub(crate) use crate::reading_snapshot_sql::{SNAPSHOT_CTES, SNAPSHOT_PROJECTION};
-
 /// The owner-scoped snapshot statement for an already authenticated owner.
 ///
 /// The verified owner id is bound as `$1`, so this loader never issues an
@@ -128,43 +126,28 @@ pub(crate) use crate::reading_snapshot_sql::{SNAPSHOT_CTES, SNAPSHOT_PROJECTION}
 fn preauthenticated_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
+        let projection = crate::reading_snapshot_sql::snapshot_projection();
+        let snapshot_ctes = crate::reading_snapshot_sql::snapshot_ctes();
         format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION}\nSELECT value::text FROM snapshot"
+            "WITH me AS (SELECT $1::int AS user_id),\n{snapshot_ctes},\n{projection}\nSELECT value::text FROM snapshot"
         )
     })
 }
 
-/// The snapshot statement plus the inert dependency evidence for the read-only
-/// frontier audit (#4198), in one statement over the same owner-scoped CTEs.
-///
-/// The Reading List snapshot loads reader-authored and unknown-historical
-/// enforced prerequisites. Converted rows and known-inert archival rows
-/// (`cbl-order:*`, `canonical:rule:*`) stay inert audit evidence (#2366, #3676).
-/// Unknown historical prerequisites (origin NULL, no known-inert note) stay
-/// enforced without fabricated reader origins (#5993).
+/// Snapshot plus inert legacy evidence for the frontier audit (#4198), in
+/// one statement over the same CTEs. Converted/archival rows stay inert
+/// evidence; unknown-historical prerequisites stay enforced (#2366, #5993).
 fn frontier_diagnostics_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
+        // The CTE stops at cap + 1, so both the JSON fetch and the count are
+        // bounded probes; cap + 1 is enough to name truncation.
+        let legacy_cap = crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
+        let legacy_probe = legacy_cap.saturating_add(1);
+        let projection = crate::reading_snapshot_sql::snapshot_projection();
+        let snapshot_ctes = crate::reading_snapshot_sql::snapshot_ctes();
         format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n\
-             legacy_dependency_rows AS (\n\
-             \x20 SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin,\n\
-             \x20        d.classification, d.provenance, d.note,\n\
-             \x20        (si.id IS NOT NULL) AS source_owned\n\
-             \x20 FROM dependencies d\n\
-             \x20 JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread'\n\
-             \x20 LEFT JOIN owned_issues si ON si.id = d.source_issue_id\n\
-             \x20 WHERE (d.origin = 'converted'\n\
-             \x20        OR (d.origin IS NULL\n\
-             \x20            AND d.note IS NOT NULL\n\
-             \x20            AND (d.note LIKE 'cbl-order:%'\n\
-             \x20                 OR d.note LIKE 'canonical:rule:%')))\n\
-             \x20   AND (si.id IS NULL OR si.status <> 'read')\n\
-             )\n\
-             SELECT snapshot.value::text,\n\
-                    COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id)\n\
-                              FROM legacy_dependency_rows x), '[]'::jsonb)::text\n\
-             FROM snapshot"
+            "WITH me AS (SELECT $1::int AS user_id),\n{snapshot_ctes},\n{projection},\nlegacy_dependency_rows AS MATERIALIZED (SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin, d.classification, d.provenance, d.note, (si.id IS NOT NULL) AS source_owned FROM dependencies d JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread' LEFT JOIN owned_issues si ON si.id = d.source_issue_id WHERE (d.origin = 'converted' OR (d.origin IS NULL AND d.note IS NOT NULL AND (d.note LIKE 'cbl-order:%' OR d.note LIKE 'canonical:rule:%'))) AND (si.id IS NULL OR si.status <> 'read') LIMIT {legacy_probe}) SELECT snapshot.value::text, COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM (SELECT * FROM legacy_dependency_rows ORDER BY id LIMIT {legacy_cap}) x), '[]'::jsonb)::text, (SELECT count(*) FROM legacy_dependency_rows) FROM snapshot"
         )
     })
 }
@@ -211,6 +194,8 @@ pub(crate) struct SnapshotRows {
     roll_tag_filter: Option<RollTagFilterRow>,
     #[serde(default)]
     roll_filter_issue_tag_hits: Vec<RollFilterIssueTagHitRow>,
+    #[serde(default)]
+    snapshot_counts: Option<crate::reading_snapshot_sql::SnapshotCounts>,
     #[serde(default)]
     release_context: Option<ReleaseContextRow>,
 }
@@ -305,12 +290,30 @@ pub struct LegacyDependencyRow {
     pub source_owned: bool,
 }
 
+/// Rows fetched under the SQL `LIMIT`, plus the DB-side total.
+#[derive(Debug, Clone, Default)]
+pub struct LegacyDependencyEvidence {
+    pub rows: Vec<LegacyDependencyRow>,
+    pub truncated: bool,
+    pub total_rows: usize,
+}
+impl LegacyDependencyEvidence {
+    pub fn from_rows(rows: Vec<LegacyDependencyRow>) -> Self {
+        let total_rows = rows.len();
+        Self {
+            rows,
+            truncated: false,
+            total_rows,
+        }
+    }
+}
+
 /// Read-only owner diagnostics plus the inert legacy dependency evidence the
 /// Reading List snapshot deliberately ignores.
 #[derive(Debug)]
 pub struct OptionDiagnostics {
     pub inputs: OptionInputs,
-    pub legacy_dependencies: Vec<LegacyDependencyRow>,
+    pub legacy_evidence: LegacyDependencyEvidence,
 }
 
 async fn load_transaction(
@@ -329,9 +332,7 @@ async fn load_transaction(
     assemble_snapshot(snapshot)
 }
 
-/// Assemble the owner snapshot plus the inert legacy evidence rows in one
-/// decoded response. Diagnostic-only: the legacy rows are audit evidence,
-/// never execution input.
+/// Assemble snapshot plus legacy evidence. Diagnostic-only, never execution input.
 async fn load_frontier_diagnostics_transaction(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -347,14 +348,26 @@ async fn load_frontier_diagnostics_transaction(
     })?;
     let inputs = assemble_snapshot(snapshot)?;
     let legacy_encoded: String = row.try_get(1).map_err(db::query_error)?;
-    let legacy_dependencies: Vec<LegacyDependencyRow> = serde_json::from_str(&legacy_encoded)
+    let mut legacy_dependencies: Vec<LegacyDependencyRow> = serde_json::from_str(&legacy_encoded)
         .map_err(|error| {
-            tracing::error!(%error, "Invalid legacy dependency diagnostics response");
-            ApiError::Internal("Invalid reading snapshot".to_string())
-        })?;
+        tracing::error!(%error, "Invalid legacy dependency diagnostics response");
+        ApiError::Internal("Invalid reading snapshot".to_string())
+    })?;
+    // Bounded probe (cap + 1): a negative or out-of-range count is a
+    // malformed projection, not "nothing omitted", so fail closed.
+    let total_rows = usize::try_from(row.try_get::<_, i64>(2).map_err(db::query_error)?)
+        .map_err(|_| ApiError::Internal("Invalid legacy dependency count".to_string()))?;
+    // SQL `LIMIT` bounds upstream; this backstop is reported, never silent.
+    let mut truncated = total_rows > legacy_dependencies.len();
+    truncated |= legacy_dependencies.len() > crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
+    legacy_dependencies.truncate(crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS);
     Ok(OptionDiagnostics {
         inputs,
-        legacy_dependencies,
+        legacy_evidence: LegacyDependencyEvidence {
+            rows: legacy_dependencies,
+            truncated,
+            total_rows,
+        },
     })
 }
 
@@ -364,6 +377,20 @@ async fn load_frontier_diagnostics_transaction(
 /// the owner-scoped rows into the evaluator's inputs and fails closed on a
 /// row that references data the reader does not own.
 pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, ApiError> {
+    // Upstream budget gate: DB-side counts over the canonical caps reject
+    // before any row is assembled (never evaluate a SQL-truncated graph).
+    match snapshot
+        .snapshot_counts
+        .as_ref()
+        .map(crate::reading_snapshot_sql::check_snapshot_counts)
+    {
+        Some(crate::reading_snapshot_sql::SnapshotCountCheck::Ok) | None => {}
+        Some(check) => {
+            return Err(crate::reading_snapshot_sql::snapshot_budget_api_error(
+                check,
+            ))
+        }
+    }
     let core = CoreReadingInputs {
         threads: snapshot
             .threads
@@ -673,10 +700,8 @@ pub(crate) fn validated_contained(
     })
 }
 
-/// Read the Reading List constraints plus the inert legacy dependency evidence in
-/// one SQL statement inside a bounded, repeatable-read, read-only transaction.
-/// Diagnostic-only: the legacy rows feed the read-only frontier audit (#4198)
-/// and never the evaluator; converted and legacy edges stay inert.
+/// Constraints plus legacy evidence in one bounded read-only transaction.
+/// Diagnostic-only: legacy rows feed the frontier audit, never the evaluator.
 pub async fn load_frontier_diagnostics(
     state: &AppState,
     user: AuthenticatedUser,
@@ -715,7 +740,8 @@ pub async fn load_frontier_diagnostics(
                 query_count = 1,
                 elapsed_us = started.elapsed().as_micros() as u64,
                 unresolved_count = diagnostics.inputs.unresolved.len(),
-                legacy_dependency_rows = diagnostics.legacy_dependencies.len(),
+                legacy_dependency_rows = diagnostics.legacy_evidence.rows.len(),
+                legacy_dependency_truncated = diagnostics.legacy_evidence.truncated,
                 "Reading List frontier diagnostics loaded"
             );
             Ok(diagnostics)
@@ -758,6 +784,9 @@ pub(crate) async fn load_inputs_in_transaction(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod snapshot_cap;
+
     fn decision(continuing: &str, waiting: &str) -> OverlapDecision {
         OverlapDecision {
             continuing_volume_id: continuing.into(),
@@ -943,16 +972,6 @@ mod tests {
         let inputs = assemble_snapshot(snapshot).ok().unwrap();
         assert!(inputs.require_resolved().is_ok());
         assert!(inputs.core.issues.is_empty());
-    }
-
-    #[test]
-    fn frontier_diagnostics_statement_reports_both_columns() {
-        let sql = frontier_diagnostics_statement();
-        assert!(sql.contains("legacy_dependency_rows"));
-        // #5993: unknown-historical prerequisites are enforced, so frontier
-        // diagnostics report only converted rows as inert evidence.
-        assert!(sql.contains("d.origin = 'converted'"));
-        assert!(sql.contains("jsonb_agg"));
     }
 
     #[test]
