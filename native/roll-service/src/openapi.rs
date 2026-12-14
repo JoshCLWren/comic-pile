@@ -409,8 +409,6 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
-        .merge_from(crate::preferences::contract_routes().into_openapi())
-        .merge_from(crate::reading_mode::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
@@ -438,6 +436,10 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
         // #6288: shared global CBL definition discovery, adoption, and edits.
         .merge_from(crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi())
+        // Handler-derived contracts merge last; their surfaces are disjoint from
+        // the per-domain documents above.
+        .merge_from(crate::preferences::contract_routes().into_openapi())
+        .merge_from(crate::reading_mode::contract_routes().into_openapi())
 }
 
 #[cfg(test)]
