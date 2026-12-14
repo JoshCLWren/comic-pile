@@ -277,16 +277,21 @@ pub(crate) async fn commit(
     }
 
     queue_exclusions::renormalize_active_queue(tx, user.id()).await?;
+    // List participation and queue status changed, so refresh the denormalized
+    // blocked flag from the one canonical evaluator instead of leaving stale
+    // state on the surviving active threads.
+    crate::stop_reading_support::refresh_blocked_containing_cycles(tx, user).await?;
     load_operation(tx, user.id(), list_id, operation_id, false).await
 }
 
 /// Restore one committed abandonment. Caller holds the queue advisory lock.
 pub(crate) async fn restore(
     tx: &Transaction<'_>,
-    user_id: i32,
+    user: AuthenticatedUser,
     list_id: i32,
     operation_id: i32,
 ) -> Result<AbandonmentOperation, ApiError> {
+    let user_id = user.id();
     let row = tx
         .query_opt(
             "SELECT status, queue_exclusion_group_id \
@@ -391,6 +396,7 @@ pub(crate) async fn restore(
     .await
     .map_err(db::query_error)?;
     queue_exclusions::renormalize_active_queue(tx, user_id).await?;
+    crate::stop_reading_support::refresh_blocked_containing_cycles(tx, user).await?;
     load_operation(tx, user_id, list_id, operation_id, false).await
 }
 

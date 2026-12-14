@@ -249,7 +249,7 @@ pub async fn restore_abandonment(
     let mut connection = db::checkout(&state).await?;
     let transaction = connection.transaction().await.map_err(db::query_error)?;
     queue::lock_queue(&transaction, user.id()).await?;
-    let operation = store::restore(&transaction, user.id(), list_id, operation_id).await?;
+    let operation = store::restore(&transaction, user, list_id, operation_id).await?;
     transaction.commit().await.map_err(db::query_error)?;
     Ok(Json(operation))
 }

@@ -9,6 +9,7 @@ mod reading_abandonment_support;
 
 use reading_abandonment_support::*;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 async fn setup(prefix: &str) -> Ctx {
     let url = comicpile_roll_service::test_support::database_url().await;
@@ -82,6 +83,15 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         .unwrap()
         .get(0);
     assert_eq!(shared_entry_position, 1);
+    let history_issue_ids: Vec<i32> = fx
+        .authority_read_issues
+        .iter()
+        .chain(&fx.planetary_read_issues)
+        .copied()
+        .collect();
+    let source_entries_before = source_entry_rows(&ctx, fx.list_id).await;
+    let history_before = issue_history_rows(&ctx, &history_issue_ids).await;
+    let events_before = event_rows(&ctx).await;
     let path = format!("/api/v2/reading-lists/{}/abandonment-previews", fx.list_id);
 
     let (status, preview) = send(
@@ -251,6 +261,46 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         1
     );
 
+    // The surviving source list keeps its exact prior order and entry ids:
+    // commit only flips `skipped` on the entries it recorded, nothing reorders.
+    let skipped_ids: BTreeSet<i32> = operation["skipped_entry_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_i64().unwrap() as i32)
+        .collect();
+    assert_eq!(skipped_ids.len() as i32, fx.unread_entry_count);
+    let entries_after_commit = source_entry_rows(&ctx, fx.list_id).await;
+    assert_eq!(entries_after_commit.len(), source_entries_before.len());
+    for (before, after) in source_entries_before.iter().zip(&entries_after_commit) {
+        assert_eq!(
+            (after.0, after.1, after.2, after.3.as_str()),
+            (before.0, before.1, before.2, before.3.as_str()),
+            "commit changed source entry identity or order: {before:?} -> {after:?}"
+        );
+        assert_eq!(
+            after.4,
+            skipped_ids.contains(&after.0),
+            "unexpected skip state for {after:?}"
+        );
+    }
+    // History of abandoned and surviving series is byte-for-byte unchanged.
+    assert_eq!(
+        issue_history_rows(&ctx, &history_issue_ids).await,
+        history_before
+    );
+    assert_eq!(event_rows(&ctx).await, events_before);
+    assert_eq!(
+        events_before,
+        vec![(
+            "rate".to_string(),
+            Some(9.5),
+            Some(fx.authority_thread),
+            Some(fx.authority_read_issues[0]),
+            ctx.user_id,
+        )]
+    );
+
     // A later release import into the abandoned series stays excluded.
     let late_issue = insert_issue(&ctx, fx.authority_thread, 999, "unread").await;
     assert_eq!(issue_status(&ctx, late_issue).await, "unread");
@@ -303,20 +353,27 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         assert_eq!(issue_status(&ctx, *issue).await, "read");
     }
     assert_eq!(issue_status(&ctx, late_issue).await, "unread");
-    let event_row = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT count(*)::bigint, max(rating) FROM events WHERE user_id = $1",
-            &[&ctx.user_id],
-        )
-        .await
-        .unwrap();
-    assert_eq!(event_row.get::<_, i64>(0), 1);
-    assert_eq!(event_row.get::<_, Option<f64>>(1), Some(9.5));
+    // Restore returns the full source-list participation exactly and leaves
+    // history and the recorded rating untouched.
+    assert_eq!(
+        source_entry_rows(&ctx, fx.list_id).await,
+        source_entries_before
+    );
+    assert_eq!(
+        issue_history_rows(&ctx, &history_issue_ids).await,
+        history_before
+    );
+    assert_eq!(event_rows(&ctx).await, events_before);
+    assert_eq!(
+        events_before,
+        vec![(
+            "rate".to_string(),
+            Some(9.5),
+            Some(fx.authority_thread),
+            Some(fx.authority_read_issues[0]),
+            ctx.user_id,
+        )]
+    );
     let shared_entry_position_after: i32 = ctx
         .state
         .pool

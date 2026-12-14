@@ -393,6 +393,7 @@ pub struct SmallFixture {
     pub thread_a: i32,
     pub thread_b: i32,
     pub issue_a: i32,
+    pub issue_b: i32,
     pub entry_a: i32,
     pub entry_b: i32,
 }
@@ -411,7 +412,68 @@ pub async fn seed_small(ctx: &Ctx) -> SmallFixture {
         thread_a,
         thread_b,
         issue_a,
+        issue_b,
         entry_a,
         entry_b,
     }
+}
+
+/// Full ordered source-list participation: id, issue, position, gate, skipped.
+pub async fn source_entry_rows(ctx: &Ctx, list_id: i32) -> Vec<(i32, i32, i32, String, bool)> {
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query(
+            "SELECT id, issue_id, position, gate, skipped FROM custom_cbl_entries \
+             WHERE list_id = $1 ORDER BY position, id",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4)))
+        .collect()
+}
+
+/// Exact reading history for the given issues: id, status, read timestamp.
+pub async fn issue_history_rows(
+    ctx: &Ctx,
+    issue_ids: &[i32],
+) -> Vec<(i32, String, Option<String>)> {
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query(
+            "SELECT id, status, read_at::text FROM issues \
+             WHERE id = ANY($1::int[]) ORDER BY id",
+            &[&issue_ids],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect()
+}
+
+/// Exact reader events: type, rating, thread, issue, owner.
+pub async fn event_rows(ctx: &Ctx) -> Vec<(String, Option<f64>, Option<i32>, Option<i32>, i32)> {
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query(
+            "SELECT type, rating, thread_id, issue_id, user_id FROM events \
+             WHERE user_id = $1 ORDER BY id",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4)))
+        .collect()
 }
