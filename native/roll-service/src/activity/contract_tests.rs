@@ -108,6 +108,35 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
     ] {
         assert!(row.contains(&field.to_string()), "ActivityItem.{field}");
     }
+    // Required alone does not type a null for generated clients: every
+    // always-serialized nullable field must publish "null" in its type array.
+    for (schema, fields) in [
+        (
+            "ActivityItem",
+            vec![
+                "die_before",
+                "die_after",
+                "rating",
+                "issue_id",
+                "thread_id",
+                "thread_title",
+                "issue_number",
+                "session_id",
+            ],
+        ),
+        ("ActivityResponse", vec!["next_page_token", "next_cursor"]),
+    ] {
+        for field in fields {
+            let property = &schemas[schema]["properties"][field];
+            let types = property["type"].as_array().unwrap_or_else(|| {
+                panic!("{schema}.{field} must publish a type array: {property}")
+            });
+            assert!(
+                types.iter().any(|value| value == "null"),
+                "{schema}.{field} type array must include \"null\": {property}"
+            );
+        }
+    }
     // Serde writes every field, so a value the schema publishes as required
     // must be present in a real page body as well.
     let body = serde_json::to_value(ActivityResponse {
