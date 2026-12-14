@@ -4414,7 +4414,7 @@ async fn merge_adoption_nodes_tx(
         let label = format!(
             "{} #{}",
             series_name,
-            crate::reading_plan_reader::normalize_issue_number_display(
+            crate::issue_number_display::normalize_issue_number_display(
                 raw_issue_number,
                 series_name,
             )
