@@ -22,9 +22,6 @@ vi.mock('../components/PositionMenu', () => ({
   ),
 }))
 vi.mock('../hooks/useReadingBoundaries', () => ({ useReadingBoundaries: vi.fn() }))
-vi.mock('../pages/QueuePage/useQueueCrossovers', () => ({
-  useQueueCrossovers: () => ({ groupsForThread: () => [], isPending: false, hasError: false }),
-}))
 vi.mock('../services/issueCardsApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/issueCardsApi')>()),
   issueCardsApi: { fetchCards: vi.fn() },

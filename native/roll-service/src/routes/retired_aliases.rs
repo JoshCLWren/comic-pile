@@ -62,6 +62,27 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
 }
 
+/// The legacy `/api/v1/continuity-rules...` surface is retired and returns the
+/// Rust JSON 404, but its contract is still published from the
+/// `continuity_rules` domain module. No live family mounts it, so the retired
+/// aliases family owns the registration instead of the central merge root.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::continuity_rules::list_documentation,
+        crate::continuity_rules::create_documentation,
+        crate::continuity_rules::get_documentation,
+        crate::continuity_rules::update_documentation,
+        crate::continuity_rules::delete_documentation,
+    ),
+    components(schemas(
+        crate::continuity_rules::ContinuityRuleRequest,
+        crate::continuity_rules::ContinuityRuleResponse,
+        crate::continuity_rules::ConvergenceTarget,
+    ))
+)]
+struct RetiredContinuityRulesDoc;
+
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    utoipa::openapi::OpenApi::default()
+    <RetiredContinuityRulesDoc as utoipa::OpenApi>::openapi()
 }

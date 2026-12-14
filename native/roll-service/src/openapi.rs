@@ -387,17 +387,6 @@ mod tests {
     #[test]
     fn reading_order_v2_operations_are_in_v2_contract() {
         let doc = document();
-        let preview = &doc["paths"]
-            ["/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection"]["post"];
-        assert_eq!(preview["operationId"], "preview_reading_order_projection");
-        assert_eq!(
-            preview["requestBody"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ReadingOrderProjectPreviewRequest"
-        );
-        assert_eq!(
-            preview["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ReadingOrderProjectPreviewResponse"
-        );
         let thread_orders = &doc["paths"]["/api/v2/threads/{thread_id}/readingOrders"]["get"];
         assert_eq!(thread_orders["operationId"], "list_thread_reading_orders");
         assert_eq!(
@@ -405,10 +394,6 @@ mod tests {
             "#/components/schemas/ThreadReadingOrdersResponse"
         );
         for schema in [
-            "ReadingOrderProjectPreviewRequest",
-            "ReadingOrderProjectPreviewResponse",
-            "ReadingOrderProjectPreviewEntry",
-            "ReadingOrderProjectPreviewConflict",
             "ThreadReadingOrdersResponse",
             "ReadingOrderResponse",
             "ReadingOrderItemResponse",
@@ -424,13 +409,13 @@ mod tests {
             "v1 preview must not be published in the canonical v2 contract"
         );
         assert!(
-            doc["paths"]["/api/v1/threads/{thread_id}/reading-orders"].is_null(),
-            "v1 thread read must not be published in the canonical v2 contract"
+            doc["paths"]["/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection"]
+                .is_null(),
+            "the retired Plan projection preview must not be published"
         );
         assert!(
-            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"]["post"]
-                .is_object(),
-            "durable v2 projection commit must stay registered"
+            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"].is_null(),
+            "the retired Plan projection commit must not be published"
         );
     }
 
@@ -563,53 +548,66 @@ mod tests {
         assert!(document["components"]["securitySchemes"]["HTTPBearer"].is_object());
     }
 
-    /// The same-path continuity-plans cutover must keep its v1 operations and
-    /// response schemas in the generated native contract (issue #4838).
+    /// Reading Plan HTTP operations are retired; canonical Reading List and
+    /// release-subscription operations remain.
     #[test]
-    fn continuity_plans_same_path_operations_and_schemas_are_documented() {
+    fn retired_reading_plan_operations_are_not_documented() {
         let document = document();
         for path in [
             "/api/v2/continuity-plans/",
             "/api/v2/continuity-plans/from-reading-order",
             "/api/v2/continuity-plans/{plan_id}",
             "/api/v2/continuity-plans/{plan_id}/membership",
-            "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
-            "/api/v2/continuity-plans/{plan_id}/reading-orders/project",
-            "/api/v2/continuity-plans/release-sources/",
-            "/api/v2/continuity-plans/release-sources/{source_id}",
+            "/api/v2/continuity-plans/{plan_id}/reader",
+            "/api/v2/continuity-plans/{plan_id}/recovery",
             "/api/v2/continuity-plans/{plan_id}/release-sources/",
+            "/api/v2/continuity-plans/release-sources/",
         ] {
             assert!(
-                document["paths"].get(path).is_some(),
-                "migrated v1 path missing from native contract: {path}"
+                document["paths"].get(path).is_none(),
+                "retired Reading Plan path still published: {path}"
             );
         }
         for schema in [
-            "ContinuityPlanResponse",
+            "ContinuityPlanLane",
+            "ContinuityPlanNode",
             "ContinuityPlanWrite",
+            "ContinuityPlanResponse",
             "ContinuityPlanListItem",
-            "ReadingPlanDependencyLink",
-            "ReadingPlanMembershipResponse",
+            "ReadingOrderProjectionRequest",
+            "ReadingOrderProjectionEntry",
+            "ReadingOrderProjectionConflict",
+            "ReadingOrderProjectionPreview",
+            "ReadingOrderProjectionResult",
+            "ReadingOrderAdoptRequest",
             "ReleaseSourceCreate",
             "ReleaseSourceUpdate",
-            "ContinuityReleaseSourceResponse",
+            "ReadingPlanReleaseSourceStatus",
+            "ReadingPlanMemberIssue",
+            "ReadingPlanSourceSnapshot",
+            "ReadingPlanSourcePlacementView",
+            "ReadingPlanProgress",
+            "ReadingPlanMembershipResponse",
+            "ReadingPlanDependencyLink",
+            "ReadingPlanDependencyLinkRequest",
         ] {
             assert!(
-                document["components"]["schemas"].get(schema).is_some(),
-                "migrated response schema missing from native contract: {schema}"
+                document["components"]["schemas"].get(schema).is_none(),
+                "retired Reading Plan schema still published: {schema}"
             );
         }
-        assert_fields(
-            &document,
-            "ContinuityReleaseSourceResponse",
-            &[
-                "id",
-                "plan_id",
-                "thread_id",
-                "provider_volume_id",
-                "enabled",
-            ],
-        );
+        for path in [
+            "/api/v2/releases/sources",
+            "/api/v2/releases/sources/candidates",
+            "/api/v2/releases/sources/{source_id}",
+            "/api/v2/releases/sync/status",
+            "/api/v2/releases/sync/runs",
+        ] {
+            assert!(
+                document["paths"].get(path).is_some(),
+                "canonical release-subscription path missing: {path}"
+            );
+        }
     }
 
     /// The v2 collection CRUD (#5710) must be published with stable operation

@@ -1,5 +1,5 @@
 /**
- * Issue #2104: normal Roll, crossover detail, and Reading Plan use must not
+ * Issue #2104: normal Roll, Thread detail, and Reading List use must not
  * request the deleted readiness product surface.
  *
  * A 404 from those paths is not acceptable proof. The request must not occur.
@@ -7,22 +7,10 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, getAuthToken, gotoRollPage, waitForRollPageReady } from './helpers'
+import { createReadingList } from './cbl-replace-review.fixtures'
 
 const REMOVED_PATH_PATTERN =
   /\/(?:api\/)?v1\/continuity\/(?:readiness|chains)(?:\?|$)|\/(?:api\/)?v1\/continuity-plans\/[^/]+\/readiness(?:\?|$)/
-
-async function getCsrf(page: Page, token: string | null): Promise<string> {
-  const headers: Record<string, string> = {}
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
-  }
-  const response = await page.request.get('/api/v2/auth/csrf', { headers })
-  expect(response.ok()).toBeTruthy()
-  // SAFETY: the test reads only csrf_token from the response body
-  const data = (await response.json()) as { csrf_token?: string }
-  expect(data.csrf_token).toBeDefined()
-  return data.csrf_token!
-}
 
 async function getIssueIds(page: Page, token: string | null, threadId: number): Promise<number[]> {
   const headers: Record<string, string> = {}
@@ -49,18 +37,12 @@ function attachReadinessProbe(page: Page): string[] {
 }
 
 test.describe('Issue #2104 zero readiness network requests', () => {
-  test('Roll, crossover detail, and planner never request deleted readiness paths', async ({
+  test('Roll, Thread detail, and Reading Lists never request deleted readiness paths', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
     const hits = attachReadinessProbe(page)
     const token = await getAuthToken(page)
-    const csrf = await getCsrf(page, token)
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      'X-CSRF-Token': csrf,
-    }
 
     const thread = await createThread(page, {
       title: 'Zero Readiness Series',
@@ -69,59 +51,27 @@ test.describe('Issue #2104 zero readiness network requests', () => {
     })
     const issueIds = await getIssueIds(page, token, thread.id)
 
-    const groupResponse = await page.request.post('/api/v2/readingOrderGroups', {
-      headers,
-      data: { name: 'Zero Readiness Crossover' },
-    })
-    expect(groupResponse.ok(), await groupResponse.text()).toBeTruthy()
-    // SAFETY: the API returns a created record, so its id is always present
-    const group = (await groupResponse.json()) as { id: number }
 
-    const memberResponse = await page.request.post(
-      `/api/v2/reading-order-groups/${group.id}/members`,
-      { headers, data: { issue_id: issueIds[0] } },
+    const listId = await createReadingList(
+      page,
+      'Zero Readiness List',
+      'Reading List that replaced the retired Reading Plan (#3678)',
+      [issueIds[0]],
     )
-    expect(memberResponse.ok(), await memberResponse.text()).toBeTruthy()
-
-    const planResponse = await page.request.post('/api/v2/continuity-plans/', {
-      headers,
-      data: {
-        name: 'Zero Readiness Plan',
-        ordering_mode: 'informational',
-        lanes: [{ id: 'main', name: 'Reading order', order: 0 }],
-        nodes: [
-          {
-            id: `issue-${issueIds[0]}`,
-            node_type: 'issue',
-            ref_id: issueIds[0],
-            lane_id: 'main',
-            position: 0,
-            label: 'Zero Readiness Series #1',
-          },
-        ],
-      },
-    })
-    expect(planResponse.ok(), await planResponse.text()).toBeTruthy()
-    // SAFETY: the API returns a created record, so its id is always present
-    const plan = (await planResponse.json()) as { id: number }
 
     await gotoRollPage(page)
     await waitForRollPageReady(page)
     await page.locator('#main-die-3d').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
-    await page.goto(`/crossovers/${group.id}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('heading', { name: 'Comics in this event' })).toBeVisible()
-    await expect(page.getByText('Zero Readiness Crossover').first()).toBeVisible()
-    await expect(
-      page.getByTestId('crossover-member-row').getByText('Zero Readiness Series'),
-    ).toBeVisible()
+    await page.goto(`/thread/${thread.id}`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('heading', { name: 'Zero Readiness Series' })).toBeVisible()
 
-    await page.goto(`/continuity-plans/${plan.id}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('heading', { name: 'Zero Readiness Plan' })).toBeVisible()
-    // The shipped plan detail keeps the reading order behind a disclosure.
-    await page.getByRole('button', { name: /Show complete reading order/ }).click()
-    await expect(page.getByText('Zero Readiness Series #1').first()).toBeVisible()
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Zero Readiness List')
+    await expect(
+      page.getByRole('list', { name: 'Custom CBL ordered issues' }),
+    ).toContainText('Zero Readiness Series')
 
     expect(hits, `deleted readiness paths were requested: ${hits.join(', ')}`).toEqual([])
   })

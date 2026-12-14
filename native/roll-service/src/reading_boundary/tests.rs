@@ -5,7 +5,11 @@ use axum::http::StatusCode;
 #[test]
 fn batch_bounds_match_the_canonical_python_request() {
     assert!(validate_thread_ids(&[1]).is_ok());
-    assert!(validate_thread_ids(&[1; MAX_BATCH_THREAD_IDS]).is_ok());
+    // Literal bounds pin the contract value itself, not the constant.
+    assert!(
+        validate_thread_ids(&[1; 200]).is_ok(),
+        "200 thread ids are accepted at the bound"
+    );
 
     let empty = validate_thread_ids(&[]).expect_err("empty batch is rejected");
     assert_eq!(empty.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -14,7 +18,7 @@ fn batch_bounds_match_the_canonical_python_request() {
         "thread_ids must contain between 1 and 200 entries"
     );
 
-    let oversized = vec![1; MAX_BATCH_THREAD_IDS + 1];
+    let oversized = vec![1; 201];
     let rejected = validate_thread_ids(&oversized).expect_err("oversized batch is rejected");
     assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

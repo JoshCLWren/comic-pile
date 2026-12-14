@@ -12,7 +12,7 @@ All paths are relative to `frontend/src/`.
 | Control | Implementation |
 | --- | --- |
 | Shared issue-card mapping action (Map / Change) | `components/ComicIssueMappingAction.tsx`, mounted by `components/ComicIssueCard.tsx` |
-| Compare issue numbers (existing aliases are read-only; no manual alias editor, #6738) | `components/ComicIssueMappingAction.tsx`, `components/IssueCorrectionDialog.tsx`, `components/ContinuityCorrectionDialog.tsx` |
+| Compare issue numbers (existing aliases are read-only; no manual alias editor, #6738) | `components/ComicIssueMappingAction.tsx`, `components/IssueCorrectionDialog.tsx` |
 | Sibling series mapping offer | `components/SiblingSeriesMappingOffer.tsx` (via `components/ComicVineSearchDialog.tsx`), `components/QueueMapSeriesDialog.tsx`, `components/QueueBulkMapSeriesDialog.tsx` |
 | Duplicate reconciliation with preview and undo | `pages/DuplicateReconciliationPage.tsx` (route `/duplicate-reconciliation`), `pages/QueuePage/PotentialDuplicateAdvisory.tsx` |
 | Series-edit order-effect preview with undo | `pages/QueuePage/IssueStructurePreviewModal.tsx`, `pages/QueuePage/useIssueStructurePreview.ts` |
@@ -77,7 +77,7 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 ### Roll
 
 - Route: `/` (`/roll` redirects). `pages/RollPage/index.tsx`.
-- Mounts: `ReadingGraphProblemCard`; `ComicPillar` → `ComicIssueMappingAction`, `IssueCorrectionDialog`, `QueueMapSeriesDialog`; `ReadingContextPillar` → `ContinuityCorrectionDialog`; `OptionalReadingCards` → `ReadingBoundaryExplanation`.
+- Mounts: `ReadingGraphProblemCard`; `ComicPillar` → `ComicIssueMappingAction`, `IssueCorrectionDialog`, `QueueMapSeriesDialog`; `ReadingContextPillar` → `ReadingOrderGroups`, `ReadingPathPanel`, `CompactIssueCardTrigger`; `OptionalReadingCards` → `ReadingBoundaryExplanation`.
 - Empty copy in `pages/RollPage/components/ThreadPool.tsx`:
   - `all_blocked`: "Series are waiting on earlier issues" / "Your in-play series are blocked by an earlier issue. Check your queue to see what needs to be read to unlock the dice." with "Go to Queue".
   - `all_completed`: "Every series is completed" with "+ Add a Series".
@@ -101,9 +101,12 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 
 This audit reads mounted code only. It does not verify that Roll, Queue, Reading List and History stay consistent after a recovery dialog is cancelled, fails, is retried, the page reloads, or another tab changes state. That is owned by #6159. Browser coverage of the full recovery journeys is owned by #6160.
 
-## Excluded: legacy continuity-plan reader
+## Excluded: legacy continuity-plan reader (retired)
 
-`pages/ReadingPlanDetailPage.tsx` (route `/continuity-plans/:id`) and `components/ReadingPlanRecovery.tsx` render the legacy continuity-plan reader. Its empty copy ("This plan has no issues yet. Add material from a source reading order or edit the plan.") and its blocked-next section are recorded as out of scope. The UI is being retired, so it must not gain new recovery affordances, and no sibling child targets it.
+The legacy continuity-plan reader and its recovery component are retired with
+the Reading Plan product; canonical Reading Lists own that surface now. Their
+empty copy and blocked-next section are recorded as out of scope, and no
+sibling child targets them.
 
 ## Gap summary
 
