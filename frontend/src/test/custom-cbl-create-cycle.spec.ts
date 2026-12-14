@@ -20,15 +20,6 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     const issues = await issuesResponse.json() as { issues: Array<{ id: number }> }
     const first = issues.issues[0].id
     const second = issues.issues[1].id
-    const planResponse = await page.request.post('/api/v2/continuity-plans/', { headers, data: {
-      name: `Cycle feedback ${suffix}`, ordering_mode: 'informational',
-      lanes: [{ id: 'main', name: 'Main', order: 0 }],
-      nodes: [{ id: 'first', node_type: 'issue', ref_id: first, lane_id: 'main', position: 0 }],
-    } })
-    expect(planResponse.ok(), await planResponse.text()).toBeTruthy()
-    // SAFETY: successful plan creation returns its numeric ID.
-    const plan = await planResponse.json() as { id: number }
-
     // Legacy invalid graph state cannot be authored through the protected API.
     // Supply its documented 422 response only; all navigation/editor reads are real.
     await page.route('**/api/v2/reading-lists', async (route) => {
@@ -42,8 +33,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
         }],
       } }) })
     })
-    await page.goto(`/continuity-plans/${plan.id}`)
-    await page.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    await page.goto('/reading-lists')
     const attemptedName = `My new list ${suffix}`
     await page.getByLabel('New custom CBL name').fill(attemptedName)
     await page.getByRole('button', { name: 'Create', exact: true }).click()
