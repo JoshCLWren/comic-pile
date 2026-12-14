@@ -2525,7 +2525,7 @@ async fn do_cbl_adoption_commit(
     request: CblAdoptionCommitRequest,
 ) -> Result<(StatusCode, CblAdoptionCommitResponseWire), CommitErr> {
     let mut client = checkout(state).await.map_err(CommitErr::Db)?;
-    let tx = client.build_transaction().start().await.map_err(|e| {
+    let mut tx = client.build_transaction().start().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
         } else {
@@ -2737,7 +2737,7 @@ async fn do_cbl_adoption_commit(
     // needed) and derive this source's committed issue set. Legacy Plan nodes
     // are neither read nor written.
     let materialized = materialize_adoption_entries_tx(
-        &tx,
+        &mut tx,
         &AdoptionMaterializeCtx {
             user_id,
             planned: &planned,
@@ -3838,7 +3838,7 @@ struct MaterializedAdoption {
 /// membership is the only authority: no continuity_plans row or nodes_json
 /// document participates in adoption.
 async fn materialize_adoption_entries_tx(
-    tx: &tokio_postgres::Transaction<'_>,
+    tx: &mut tokio_postgres::Transaction<'_>,
     ctx: &AdoptionMaterializeCtx<'_>,
 ) -> Result<MaterializedAdoption, CommitErr> {
     let user_id = ctx.user_id;
