@@ -60,7 +60,15 @@ export function readInnerRouterSource(root, relative = path.join('native', 'roll
   return splice(readFileSync(path.join(root, relative), 'utf8'), /pub fn router\(/, familyBodies(root, 'mount'));
 }
 
-/** `api/native_api.rs` with every family `ingress` chain spliced into `app`. */
-export function readIngressRouterSource(root, relative = path.join('api', 'native_api.rs')) {
-  return splice(readFileSync(path.join(root, relative), 'utf8'), /\bfn app\(/, familyBodies(root, 'ingress'));
+/**
+ * `native/roll-service/src/ingress.rs` with every family `ingress` chain
+ * spliced into `ingress_app_with_dispatch`.
+ *
+ * The Vercel entry file (`api/native_api.rs`) is only a dispatch shim since
+ * the service-owned ingress moved into the roll-service crate (#6896); the
+ * production ingress router is built in `ingress.rs`, so that is the source
+ * the census/guard inventories must parse.
+ */
+export function readIngressRouterSource(root, relative = path.join('native', 'roll-service', 'src', 'ingress.rs')) {
+  return splice(readFileSync(path.join(root, relative), 'utf8'), /\bfn ingress_app_with_dispatch\b/, familyBodies(root, 'ingress'));
 }
