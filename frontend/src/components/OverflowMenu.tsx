@@ -7,6 +7,8 @@ import {
   // SAFETY: React's KeyboardEvent is a DOM event, not a React synthetic event
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
+import { CheckIcon } from '@heroicons/react/24/outline'
+import type { ReactNode } from 'react'
 import OverlayPortal from './OverlayPortal'
 
 /**
@@ -31,6 +33,12 @@ export interface OverflowMenuItem {
   description?: string
   ariaLabel?: string
   disabled?: boolean
+  /**
+   * When defined, the item is a mutually-exclusive choice: it renders as
+   * `menuitemradio` with this checked state, and a keyboard open focuses the
+   * checked item instead of the first one.
+   */
+  checked?: boolean
   onSelect: () => void
 }
 
@@ -40,6 +48,12 @@ interface OverflowMenuProps {
   items: OverflowMenuItem[]
   triggerTestId?: string
   className?: string
+  /** Visible trigger content; defaults to the overflow glyph. */
+  triggerContent?: ReactNode
+  /** Trigger classes; defaults to the quiet overflow treatment. */
+  triggerClassName?: string
+  /** Id of help text describing the trigger (`aria-describedby`). */
+  triggerDescribedBy?: string
 }
 
 const MENU_WIDTH_FALLBACK = 240
@@ -53,6 +67,9 @@ export default function OverflowMenu({
   items,
   triggerTestId,
   className,
+  triggerContent,
+  triggerClassName,
+  triggerDescribedBy,
 }: OverflowMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
@@ -160,8 +177,15 @@ export default function OverflowMenu({
     menuRef.current = element
     if (!element || !focusFirstItemRef.current) return
     focusFirstItemRef.current = false
-    itemRefs.current.find((item): item is HTMLButtonElement => item != null)?.focus()
-  }, [])
+    // A choice menu opens keyboard focus on its checked item so the current
+    // value is where navigation starts; a plain action menu keeps the first
+    // item.
+    const checkedIndex = items.findIndex((item) => item.checked)
+    const target =
+      (checkedIndex >= 0 ? itemRefs.current[checkedIndex] : undefined) ??
+      itemRefs.current.find((item): item is HTMLButtonElement => item != null)
+    target?.focus()
+  }, [items])
 
   const handleTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown') {
@@ -239,10 +263,11 @@ export default function OverflowMenu({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
+        aria-describedby={triggerDescribedBy}
         data-testid={triggerTestId}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-lg leading-none text-[var(--theme-text-dim)] transition-colors hover:bg-[var(--theme-bg-panel)] hover:text-[var(--theme-text-primary)] focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+        className={triggerClassName ?? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-lg leading-none text-[var(--theme-text-dim)] transition-colors hover:bg-[var(--theme-bg-panel)] hover:text-[var(--theme-text-primary)] focus:ring-2 focus:ring-[var(--theme-focus-ring)]'}
       >
-        <span aria-hidden="true">&#x22EF;</span>
+        {triggerContent ?? <span aria-hidden="true">&#x22EF;</span>}
       </button>
       {isOpen && (
         <OverlayPortal layer="menu">
