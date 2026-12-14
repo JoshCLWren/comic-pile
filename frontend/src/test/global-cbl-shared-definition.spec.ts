@@ -90,7 +90,7 @@ async function renderShared(page: Page, listId: number): Promise<void> {
 
 async function adoptDefinition(page: Page, name: string): Promise<number> {
   await page.goto('/reading-lists')
-  await page.getByRole('button', { name: 'Show shared lists' }).click()
+  await page.getByRole('link', { name: 'Discover', exact: true }).click()
   const card = page.getByRole('article', { name })
   await expect(card).toContainText('Not adopted')
   await card.getByRole('button', { name: 'Adopt' }).click()
@@ -476,7 +476,7 @@ test('two synthetic readers share global CBL definitions with independent person
     // Safe removal: one adoption disappears; definition + other reader remain intact.
     await renderShared(other, adopterCustomList)
     await other.goto('/reading-lists')
-    await other.getByRole('button', { name: 'Show shared lists' }).click()
+    await other.getByRole('link', { name: 'Discover', exact: true }).click()
     const card = other.getByRole('article', { name: `${customName} revised` })
     await card.getByRole('button', { name: 'Remove my adoption' }).click()
     await expect(card).toContainText('Not adopted')

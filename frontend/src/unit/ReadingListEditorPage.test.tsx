@@ -1,3 +1,4 @@
+import '../pages/CblBrowserPage'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { customCBLApi, type CustomCBL, type SharedDefinition } from '../services/api-custom-cbl'
@@ -213,5 +214,41 @@ describe('shared participation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
     expect(await screen.findByText('This list is not linked to a shared definition.')).toBeInTheDocument()
     expect(definition).not.toHaveBeenCalled()
+  })
+})
+
+describe('Reading List discovery', () => {
+  it('searches both catalogs on submit and links a stable source and adoption without writes', async () => {
+    const sources = await import('../services/api-cbl-sources')
+    const browse = vi.spyOn(sources.cblSourcesApi, 'browse').mockImplementation(async (options = {}) => ({
+      scope: options.query ? 'search' : 'folder', folder: '', query: options.query || null,
+      breadcrumbs: [], folders: [], items: options.query ? [{
+        id: 91, name: 'Omega fork', source_path: 'Marvel/Omega.cbl', source_repository: 'JoshCLWren/CBL-ReadingLists',
+        declared_issue_count: 3, content_hash: 'hash', revision_sha: 'abc',
+      }] : [], page: 1, total: options.query ? 1 : 0, catalog_total: 90, page_size: 50, total_pages: 1, has_next: false, has_previous: false,
+    }))
+    const catalog = vi.spyOn(customCBLApi, 'definitions').mockImplementation(async (_, q) => ({
+      definitions: q ? [{ ...shared, name: 'Omega adapted', source_cbl_source_list_id: 91 }] : [shared],
+    }))
+    const adopt = vi.spyOn(customCBLApi, 'adopt')
+    const commit = vi.spyOn(sources.cblSourcesApi, 'commitSource')
+    vi.spyOn(customCBLApi, 'list').mockResolvedValue([])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/reading-lists']}>
+      <ReadingListEditorPage />
+    </MemoryRouter></QueryClientProvider>)
+    expect(screen.getByRole('link', { name: 'Following' })).toHaveAttribute('aria-current', 'page')
+    expect(catalog).not.toHaveBeenCalled()
+    expect(browse).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('link', { name: 'Discover' }))
+    const input = await screen.findByLabelText('Search shared lists and sources')
+    fireEvent.change(input, { target: { value: ' Omega ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
+    expect(screen.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    expect(browse).toHaveBeenLastCalledWith({ folder: '', query: 'Omega', page: 1, pageSize: 50 })
+    expect(catalog).toHaveBeenLastCalledWith(undefined, 'Omega')
+    expect(adopt).not.toHaveBeenCalled()
+    expect(commit).not.toHaveBeenCalled()
   })
 })
