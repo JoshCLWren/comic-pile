@@ -24394,7 +24394,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity": {
       "delete": {
-        "operationId": "remove_identity_documentation",
+        "operationId": "remove_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -24439,13 +24439,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`DELETE /api/v2/comicvine/issues/{issue_id}/identity` (Python\n`remove_comicvine_identity`): the confirmed mapping becomes `unresolved`.",
         "tags": [
           "comicvine-v2"
         ],
         "x-comicpile-native-v2": true
       },
       "get": {
-        "operationId": "get_issue_identity_documentation",
+        "operationId": "get_issue_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -24484,6 +24485,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/issues/{issue_id}/identity`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -24492,7 +24494,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity:confirm": {
       "post": {
-        "operationId": "confirm_identity_documentation",
+        "operationId": "confirm_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -24547,6 +24549,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/identity:confirm` (Python\n`save_confirmed_comicvine_identity`).",
         "tags": [
           "comicvine-v2"
         ],
@@ -24555,7 +24558,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity:replace": {
       "post": {
-        "operationId": "replace_identity_documentation",
+        "operationId": "replace_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -24610,6 +24613,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/identity:replace` (Python\n`replace_comicvine_identity`): the issue row is locked before any mapping\nchanges; the old confirmed ComicVine mappings become `rejected`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -24618,7 +24622,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:correct": {
       "post": {
-        "operationId": "apply_correction_documentation",
+        "operationId": "apply_correction",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -24673,6 +24677,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:correct` (Python\n`apply_metadata_correction`). The provider value is Python\n`str(metadata_json.get(field_name, \"\")) or None` over the issue's\nconfirmed identity metadata (#4636390879: `null` is `\"None\"`, booleans\n`True`/`False`, objects and lists their Python repr).",
         "tags": [
           "comicvine-v2"
         ],
@@ -24681,7 +24686,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:corrections": {
       "get": {
-        "operationId": "list_corrections_documentation",
+        "operationId": "list_corrections",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -24720,6 +24725,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/issues/{issue_id}/metadata:corrections`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -24728,7 +24734,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:refresh": {
       "post": {
-        "operationId": "refresh_metadata_documentation",
+        "operationId": "refresh_metadata",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -24773,6 +24779,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:refresh` (Python\n`request_provider_refresh`): an explicit, bounded synchronous hydration for\nthe *currently confirmed* identity. It never enqueues, dispatches or polls,\nnever remaps, and preserves any valid stored metadata on provider failure.\nThe confirmed mapping, reading state, ownership and order are untouched.",
         "tags": [
           "comicvine-v2"
         ],
@@ -24781,7 +24788,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:revert": {
       "post": {
-        "operationId": "revert_correction_documentation",
+        "operationId": "revert_correction",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -24836,6 +24843,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:revert` (Python\n`revert_metadata_correction`: a soft delete).",
         "tags": [
           "comicvine-v2"
         ],
@@ -24844,7 +24852,7 @@
     },
     "/api/v2/comicvine/issues:import": {
       "post": {
-        "operationId": "import_issue_documentation",
+        "operationId": "import_issue",
         "requestBody": {
           "content": {
             "application/json": {
@@ -24887,6 +24895,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).",
         "tags": [
           "comicvine-v2"
         ],
@@ -24895,7 +24904,7 @@
     },
     "/api/v2/comicvine/resolve": {
       "get": {
-        "operationId": "resolve_input_documentation",
+        "operationId": "resolve_input",
         "parameters": [
           {
             "description": "Search text or ComicVine URL",
@@ -24930,6 +24939,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/resolve`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -24938,7 +24948,7 @@
     },
     "/api/v2/comicvine/search/series": {
       "get": {
-        "operationId": "search_series_documentation",
+        "operationId": "search_series",
         "parameters": [
           {
             "description": "Series title query",
@@ -24993,6 +25003,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/search/series`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -25001,7 +25012,7 @@
     },
     "/api/v2/comicvine/series/{comicvine_volume_id}/import-status": {
       "get": {
-        "operationId": "series_import_status_v2_documentation",
+        "operationId": "series_import_status_v2",
         "parameters": [
           {
             "description": "ComicVine volume ID",
@@ -25037,6 +25048,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/series/{comicvine_volume_id}/import-status`: the\ncanonical v2 path of the native v1 read, sharing its owner-scoped query.",
         "tags": [
           "comicvine-v2"
         ],
@@ -25045,7 +25057,7 @@
     },
     "/api/v2/comicvine/series/{comicvine_volume_id}/issues": {
       "get": {
-        "operationId": "comicvine_series_issues_documentation",
+        "operationId": "comicvine_series_issues",
         "parameters": [
           {
             "description": "ComicVine volume ID",
@@ -25090,6 +25102,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/series/{comicvine_volume_id}/issues`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -25098,7 +25111,7 @@
     },
     "/api/v2/comicvine/series:import": {
       "post": {
-        "operationId": "import_series_documentation",
+        "operationId": "import_series",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25147,6 +25160,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/series:import` (Python `import_comicvine_series`).",
         "tags": [
           "comicvine-v2"
         ],

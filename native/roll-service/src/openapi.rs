@@ -132,20 +132,6 @@ use utoipa::OpenApi;
         crate::releases::publish_documentation,
         crate::releases::retract_documentation,
         crate::comicvine_resolution::series_import_status_documentation,
-        crate::comicvine_v2::search_series_documentation,
-        crate::comicvine_v2::resolve_input_documentation,
-        crate::comicvine_v2::comicvine_series_issues_documentation,
-        crate::comicvine_v2::import_series_documentation,
-        crate::comicvine_v2::series_import_status_v2_documentation,
-        crate::comicvine_v2::import_issue_documentation,
-        crate::comicvine_v2::confirm_identity_documentation,
-        crate::comicvine_v2::replace_identity_documentation,
-        crate::comicvine_v2::remove_identity_documentation,
-        crate::comicvine_v2::apply_correction_documentation,
-        crate::comicvine_v2::revert_correction_documentation,
-        crate::comicvine_v2::refresh_metadata_documentation,
-        crate::comicvine_v2::get_issue_identity_documentation,
-        crate::comicvine_v2::list_corrections_documentation,
         crate::creators_v2::list_documentation,
         crate::creators_v2::showcase::showcase_documentation,
         crate::creators_v2::summaries_documentation,
@@ -406,6 +392,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
+        .merge_from(crate::comicvine_v2::contract_routes().into_openapi())
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
         .merge_from(crate::library_search::LibrarySearchApi::openapi())
