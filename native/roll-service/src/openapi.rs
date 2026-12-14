@@ -33,7 +33,6 @@ use utoipa::OpenApi;
         crate::auth::dto::me_documentation,
         crate::auth::dto::forgot_password_documentation,
         crate::auth::dto::reset_password_documentation,
-        crate::catalog_commit::commit_documentation,
         // #5716: stateless AIP-136 preview, deliberately separate from the
         // durable commit operation registered above.
         crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
@@ -321,6 +320,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::library_search::contract_routes().into_openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         .merge_from(crate::cbl_candidates_v2::CblCandidatesApi::openapi())
+        .merge_from(crate::cbl_candidates_v2::contract_routes().into_openapi())
+        .merge_from(crate::catalog_commit::contract_routes().into_openapi())
         // #4026: explicit-target CBL replacement contract (preview/commit/undo).
         .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
         .merge_from(

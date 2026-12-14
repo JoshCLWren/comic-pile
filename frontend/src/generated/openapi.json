@@ -26904,7 +26904,8 @@
     },
     "/api/v2/reading-lists/{list_id}/cblCandidates": {
       "get": {
-        "operationId": "get_reading_list_cbl_candidates_documentation",
+        "description": "AIP-132 bounded, paginated collection; reuses the v1 comparison logic from\n`issue_identity`.",
+        "operationId": "get_reading_list_cbl_candidates",
         "parameters": [
           {
             "description": "Owned Reading List identifier",
@@ -26964,7 +26965,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Reading List CBL source candidates.",
+        "summary": "List ranked CBL source candidates for an owned Reading List.",
         "tags": [
           "reading-lists"
         ],
@@ -29320,7 +29321,8 @@
     },
     "/api/v2/series-mapping-commits": {
       "post": {
-        "operationId": "commit_documentation",
+        "description": "A repeated idempotency key replays the stored result.",
+        "operationId": "commit_series_mapping",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29357,7 +29359,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "OpenAPI path documentation for the series-mapping commit endpoint.",
+        "summary": "Commit an approved series-mapping preview.",
         "tags": [
           "catalog"
         ],
