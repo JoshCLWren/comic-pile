@@ -23,15 +23,23 @@ WITH owned AS (
          AND e.type = 'rate' AND e.rating IS NOT NULL
      )
 ),
-cover_rows AS (
-  SELECT DISTINCT ON (o.issue_id) o.issue_id, o.issue_number, ({cover}) AS image_url
+cover_candidates AS (
+  SELECT o.issue_id, o.issue_number, ei.id AS identity_id, ({cover}) AS image_url
   FROM owned o
   JOIN issue_external_identity_mappings iem
     ON iem.issue_id = o.issue_id AND iem.status = 'confirmed'
   JOIN external_identities ei
     ON ei.id = iem.external_identity_id
    AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
-  ORDER BY o.issue_id, ei.id
+),
+cover_rows AS (
+  -- Rank usable art first, then pick one row per issue. An issue whose
+  -- lowest-id identity lacks cover metadata still yields a usable row when
+  -- any confirmed identity carries art.
+  SELECT DISTINCT ON (issue_id) issue_id, issue_number, image_url
+  FROM cover_candidates
+  WHERE image_url IS NOT NULL
+  ORDER BY issue_id, identity_id
 ),
 deduped AS (
   SELECT DISTINCT ON (image_url) issue_id, issue_number, image_url
@@ -70,9 +78,19 @@ mod tests {
             sql.contains("ei.entity_type = 'issue'"),
             "wrong entity type"
         );
+        let usable = sql
+            .find("WHERE image_url IS NOT NULL")
+            .expect("usable cover filter missing");
+        let url_dedup = sql
+            .find("DISTINCT ON (image_url)")
+            .expect("url deduplication missing");
         assert!(
-            sql.contains("image_url IS NOT NULL"),
-            "usable cover filter missing"
+            usable < url_dedup,
+            "cover usability must be ranked before url deduplication"
+        );
+        assert!(
+            sql.contains("ORDER BY issue_id, identity_id"),
+            "per-issue identity ranking missing"
         );
         assert!(
             sql.contains("issue_id > $2::bigint"),

@@ -174,6 +174,15 @@ fn cover_metadata(url: &str) -> Value {
     json!({"image": {"original_url": url}})
 }
 
+/// Seed one read issue with a single confirmed, usable cover identity.
+async fn read_with_cover(conn: &Client, thread_id: i32, n: i32, url: &str) -> i32 {
+    let issue_id = issue(conn, thread_id, &n.to_string(), "unread", n).await;
+    mark_read(conn, issue_id).await;
+    let identity_id = identity(conn, &n.to_string(), cover_metadata(url)).await;
+    mapping(conn, issue_id, identity_id, "confirmed").await;
+    issue_id
+}
+
 async fn get(state: &Arc<AppState>, token: &str, path: &str) -> (StatusCode, Value) {
     let response = router(state.clone())
         .oneshot(
@@ -297,6 +306,33 @@ async fn cover_pool_returns_distinct_owner_scoped_read_and_rated_covers() {
 }
 
 #[tokio::test]
+async fn cover_pool_prefers_usable_art_over_lower_ranked_identity() {
+    let (state, token, owner, _guard) = setup_user("cover-rank").await;
+    let conn = state.pool.get().await.unwrap();
+    let thread_id = thread(&conn, owner, "Ranked Covers", 1).await;
+    // Lowest-id identity has no art, a higher one does: the usable cover wins.
+    let ranked = issue(&conn, thread_id, "1", "unread", 1).await;
+    mark_read(&conn, ranked).await;
+    let empty_first = identity(&conn, "4001", json!({})).await;
+    mapping(&conn, ranked, empty_first, "confirmed").await;
+    let art = identity(&conn, "4002", cover_metadata("https://cdn.test/second.jpg")).await;
+    mapping(&conn, ranked, art, "confirmed").await;
+    // No confirmed identity carries art -> the issue must not appear at all.
+    let artless = issue(&conn, thread_id, "2", "unread", 2).await;
+    mark_read(&conn, artless).await;
+    let empty_a = identity(&conn, "4003", json!({})).await;
+    mapping(&conn, artless, empty_a, "confirmed").await;
+    let empty_b = identity(&conn, "4004", json!({})).await;
+    mapping(&conn, artless, empty_b, "confirmed").await;
+    let (status, body) = get(&state, &token, "/api/v2/ambientCovers").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["issue_id"].as_i64().unwrap(), ranked as i64);
+    assert_eq!(items[0]["image_url"], "https://cdn.test/second.jpg");
+}
+
+#[tokio::test]
 async fn cover_pool_paginates_without_repeats_and_exhausts() {
     let (state, token, owner, _guard) = setup_user("many-covers").await;
     let conn = state.pool.get().await.unwrap();
@@ -305,17 +341,15 @@ async fn cover_pool_paginates_without_repeats_and_exhausts() {
     let count: usize = 70; // more than one page at the default limit
     let mut issue_ids = Vec::new();
     for n in 1..=(count as i32) {
-        let issue_id = issue(&conn, thread_id, &n.to_string(), "unread", n).await;
-        mark_read(&conn, issue_id).await;
-        let identity_id = identity(
-            &conn,
-            &format!("{n}"),
-            cover_metadata(&format!("https://cdn.test/{n}.jpg")),
-        )
-        .await;
-        mapping(&conn, issue_id, identity_id, "confirmed").await;
-        issue_ids.push(issue_id);
+        let url = format!("https://cdn.test/{n}.jpg");
+        issue_ids.push(read_with_cover(&conn, thread_id, n, &url).await);
     }
+
+    // Over-limit request: exactly the maximum plus a continuation token.
+    let (status, body) = get(&state, &token, "/api/v2/ambientCovers?limit=1000").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["items"].as_array().unwrap().len(), 64, "{body:?}");
+    assert!(body["next_page_token"].is_string(), "{body:?}");
 
     let seen = walk_all(&state, &token, "/api/v2/ambientCovers?limit=10").await;
     assert_eq!(seen.len(), count, "{:?}", seen.len());
@@ -376,7 +410,9 @@ async fn cover_pool_deduplicates_repeated_urls_across_issues() {
 async fn cover_pool_owner_isolation_against_second_reader() {
     let (state, token, owner, _guard) = setup_user("isolation").await;
     let conn = state.pool.get().await.unwrap();
-    let stranger = stranger(&conn, "isolation").await;
+    // A real second reader: registered through the API so both directions of
+    // isolation are proven (owner cannot see theirs, they cannot see owner's).
+    let (stranger_token, stranger) = register(&state, "isolation-stranger").await;
 
     let thread_id = thread(&conn, owner, "Owner Series", 1).await;
     let foreign_thread = thread(&conn, stranger, "Foreign Series", 1).await;
@@ -398,12 +434,12 @@ async fn cover_pool_owner_isolation_against_second_reader() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["image_url"], "https://cdn.test/mine.jpg");
 
-    // Stranger registers and gets their own pool, not the owner's.
-    let (stranger_token, _) = register(&state, "isolation-stranger").await;
+    // The second reader gets their own pool, not the owner's.
     let (status, body) = get(&state, &stranger_token, "/api/v2/ambientCovers").await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
-    assert_eq!(items.len(), 0);
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["image_url"], "https://cdn.test/theirs.jpg");
 }
 
 #[tokio::test]
@@ -422,15 +458,8 @@ async fn cover_pool_clamps_limit_and_rejects_bad_cursor() {
     let thread_id = thread(&conn, owner, "Limits", 1).await;
 
     for n in 1..=10 {
-        let issue_id = issue(&conn, thread_id, &n.to_string(), "unread", n).await;
-        mark_read(&conn, issue_id).await;
-        let identity_id = identity(
-            &conn,
-            &format!("{n}"),
-            cover_metadata(&format!("https://cdn.test/{n}.jpg")),
-        )
-        .await;
-        mapping(&conn, issue_id, identity_id, "confirmed").await;
+        let url = format!("https://cdn.test/{n}.jpg");
+        read_with_cover(&conn, thread_id, n, &url).await;
     }
 
     // Requested more than the max: page is capped at 64 (here only 10 exist).
