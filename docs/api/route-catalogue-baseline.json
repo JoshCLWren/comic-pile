@@ -143,36 +143,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v2/reading-sessions",
-      "runtime": "native-rust",
-      "status": "transitional",
-      "owning_issue": 4335,
-      "consumers": [
-        "frontend/src/services/rollBootstrapApi.ts"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/reading-sessions/{session_id}/details",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4839,
-      "consumers": [
-        "frontend/src/services/api-sessions.ts"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/reading-sessions/{session_id}/snapshots",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4839,
-      "consumers": [
-        "frontend/src/services/api-sessions.ts"
-      ]
-    },
-    {
-      "method": "POST",
       "path": "/api/v2/roll/dice-command",
       "runtime": "native-rust",
       "status": "transitional",
@@ -366,7 +336,24 @@
   "v1_dispositions": {
     "families": [],
     "overrides": {},
-    "retired_cross_references": [],
+    "retired_cross_references": [
+      {
+        "issue": 4343,
+        "method": "GET",
+        "path": "/api/v1/sessions/current/",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "Event-derived v2 state supersedes the legacy current-session resource."
+      },
+      {
+        "issue": 5708,
+        "method": "GET",
+        "path": "/api/v1/sessions/{session_id}",
+        "status": "not-live",
+        "disposition": "retire-without-replacement",
+        "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route. #5886 later retired the v2 read-only replacements too; history is GET /api/v2/activity."
+      }
+    ],
     "known_unowned_baseline": [],
     "known_stale_callers": []
   }

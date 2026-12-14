@@ -69,6 +69,36 @@ test('standalone route debt baselines are eliminated', () => {
   assert.equal(existsSync(path.join(repoRoot, 'docs/api/v1-route-dispositions.json')), false);
 });
 
+test('conflicting stale-caller redeclarations fail instead of keeping the first', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'route-debt-callers-'));
+  try {
+    const fragmentDir = path.join(root, 'docs/api/route-fragments');
+    mkdirSync(fragmentDir, {recursive: true});
+    const caller = {
+      method: 'GET',
+      path: '/api/v1/legacy-read',
+      owner_issue: 5708,
+      notes: 'owned by the sessions migration',
+    };
+    writeJson(path.join(fragmentDir, 'a.json'), {
+      v1_dispositions: {known_stale_callers: [caller]},
+    });
+    writeJson(path.join(fragmentDir, 'b.json'), {
+      v1_dispositions: {known_stale_callers: [{...caller, owner_issue: 4343}]},
+    });
+    assert.throws(
+      () => deriveDispositions(root),
+      /conflicting duplicate known_stale_caller GET \/api\/v1\/legacy-read/,
+    );
+    writeJson(path.join(fragmentDir, 'b.json'), {
+      v1_dispositions: {known_stale_callers: [caller]},
+    });
+    assert.equal(deriveDispositions(root).known_stale_callers.length, 1);
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
 test('two branches resolving debt in different families merge without manual resolution', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'route-debt-merge-'));
   try {

@@ -40,6 +40,17 @@ function readJson(file) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
+function stableJson(value) {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(',')}]`;
+  }
+  if (isObject(value)) {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
 function fragmentFiles(root) {
   const directory = path.join(root, FRAGMENTS_DIR);
   if (!existsSync(directory)) return [];
@@ -214,6 +225,17 @@ function mergeDispositions(target, document, source) {
     if (!isObject(caller) || !isString(caller.method) || !isString(caller.path)) {
       throw new Error(`${source}.v1_dispositions.known_stale_callers entries need method and path`);
     }
+    const key = `${caller.method.toUpperCase()} ${caller.path}`;
+    const existing = target.known_stale_callers.find(candidate =>
+      `${candidate.method.toUpperCase()} ${candidate.path}` === key);
+    if (existing !== undefined) {
+      if (stableJson(existing) !== stableJson(caller)) {
+        // A redeclaration with different bytes would otherwise be dropped
+        // silently, hiding an owner or payload change.
+        throw new Error(`${source}: conflicting duplicate known_stale_caller ${key}`);
+      }
+      continue;
+    }
     target.known_stale_callers.push(caller);
   }
 }
@@ -242,12 +264,7 @@ export function deriveDispositions(root = DEFAULT_ROOT) {
     Object.entries(result.overrides).sort(([left], [right]) => left.localeCompare(right)),
   );
   result.known_unowned_baseline = [...new Set(result.known_unowned_baseline)].sort();
-  result.known_stale_callers = [...new Map(
-    result.known_stale_callers.map(caller => [
-      `${caller.method} ${caller.path}`,
-      caller,
-    ]),
-  ).values()].sort((left, right) =>
+  result.known_stale_callers.sort((left, right) =>
     `${left.path} ${left.method}`.localeCompare(`${right.path} ${right.method}`));
   return result;
 }

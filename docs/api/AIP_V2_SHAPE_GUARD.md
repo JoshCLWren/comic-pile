@@ -12,13 +12,14 @@ retire or otherwise change any live route. Existing debt is recorded, per
 operation, in the owning per-family route fragment's `aip_shapes_baseline`
 array (derived at check time) with the issue that owns its removal.
 
-Declare debt in the fragment that owns the operation's family: the fragment
-whose `owned_path_patterns` cover the path, or the matching sub-resource
-fragment when a family is split (for example `threads-issues.json`). Debt for an
-operation that has no fragment yet stays in
-[route-catalogue-baseline.json](route-catalogue-baseline.json). The v1
-disposition matrix follows the same rule under the `v1_dispositions` key, so
-unrelated families never edit one shared baseline file (#6893).
+Declare debt in the nearest owning family fragment: the fragment whose
+`owned_path_patterns` cover the path, or the matching sub-resource fragment when
+a family is split (for example `threads-issues.json`). An operation that is
+still a residual catalogue entry is declared by its nearest family fragment,
+not by the shared catalogue; [route-catalogue-baseline.json](route-catalogue-baseline.json)
+only declares debt for a family that has no fragment at all. The v1 disposition
+matrix follows the same rule under the `v1_dispositions` key, so unrelated
+families never edit one shared baseline file (#6893).
 
 ## Rules enforced
 
