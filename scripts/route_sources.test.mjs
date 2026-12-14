@@ -250,6 +250,9 @@ function runBuildRs(bin, root) {
   return {status: res.status, stderr: res.stderr ?? '', generated};
 }
 
+const families = (generated, name) =>
+  new RegExp(`macro_rules! ${name} \\{[\\s\\S]*?\\n    \\};`).exec(generated)?.[0] ?? '';
+
 test('build.rs registers a new family file without editing routes/mod.rs and drops it when removed', t => {
   const bin = compileBuildRs(t);
   const axumRlib = compileAxumStub(t);
@@ -261,9 +264,9 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   let run = runBuildRs(bin, root);
   assert.equal(run.status, 0, `build.rs failed:\n${run.stderr}`);
   for (const family of ['widgets', 'gadgets']) {
-    assert.match(run.generated, new RegExp(`#\\[path = "[^"]*/${family}\\.rs"\\]\\npub\\(crate\\) mod ${family};`));
-    assert.match(run.generated, new RegExp(`${family}::mount\\(router\\)`));
-    assert.match(run.generated, new RegExp(`${family}::ingress\\(router, native_dispatch\\.clone\\(\\)\\)`));
+    const registration = new RegExp(`\\$callback!\\(${family}, "${family}\\.rs"`);
+    assert.match(families(run.generated, 'for_each_mounted_route_family'), registration);
+    assert.match(families(run.generated, 'for_each_ingress_route_family'), registration);
   }
   // The generated registration compiles through the real include path.
   compileScratchCrate(root, axumRlib);
@@ -277,10 +280,19 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   run = runBuildRs(bin, root);
   assert.equal(run.status, 0, `build.rs failed after removal:\n${run.stderr}`);
   assert.doesNotMatch(run.generated, /gadgets/);
-  assert.match(run.generated, /widgets::mount\(router\)/);
-  assert.match(run.generated, /widgets::ingress\(router, native_dispatch\.clone\(\)\)/);
   // And the shrunk registration still compiles (no stale gadgets module).
   compileScratchCrate(root, axumRlib);
+});
+
+test('build.rs output is checkout-independent and embeds no absolute path', t => {
+  const bin = compileBuildRs(t);
+  const first = stageBuildCrate(t, {'widgets.rs': familySource('widgets')});
+  const second = stageBuildCrate(t, {'widgets.rs': familySource('widgets')});
+  const [a, b] = [runBuildRs(bin, first), runBuildRs(bin, second)];
+  assert.deepEqual([a.status, b.status], [0, 0], `${a.stderr}\n${b.stderr}`);
+  assert.equal(a.generated, b.generated, 'checkout path leaked into generated registration');
+  for (const literal of [...a.generated.matchAll(/"([^"]*)"/g)].map(m => m[1]))
+    assert.ok(!path.isAbsolute(literal) && !/^[A-Za-z]:[\\/]/.test(literal), `absolute: ${literal}`);
 });
 
 test('build.rs rejects invalid family names and private, nested, or commented-out mounts', t => {
@@ -370,13 +382,11 @@ test('build.rs rejects invalid family names and private, nested, or commented-ou
     assert.match(run.stderr, /not a\s+valid Rust module identifier/);
   }
 
-  // A raw keyword stem is a valid Rust module identifier, generated
-  // verbatim as `mod r#type;`.
+  // A raw keyword stem stays raw and compiles through the real include path.
   const rawType = stageBuildCrate(t, {'r#type.rs': familySource('type')});
   run = runBuildRs(bin, rawType);
   assert.equal(run.status, 0, `build.rs rejected r#type.rs:\n${run.stderr}`);
-  assert.match(run.generated, /pub\(crate\) mod r#type;/);
-  assert.match(run.generated, /r#type::mount\(router\)/);
+  assert.match(run.generated, /\$callback!\(r#type, "r#type\.rs"/);
   // And the raw-keyword registration actually compiles through the
   // real include path, not just looks right as text.
   compileScratchCrate(rawType, compileAxumStub(t));
@@ -421,8 +431,7 @@ test('build.rs rejects raw-identifier twins that normalize to the same module', 
   const rawAlone = stageBuildCrate(t, {'r#foo.rs': familySource('foo')});
   run = runBuildRs(bin, rawAlone);
   assert.equal(run.status, 0, `build.rs rejected r#foo.rs alone:\n${run.stderr}`);
-  assert.match(run.generated, /pub\(crate\) mod r#foo;/);
-  assert.match(run.generated, /r#foo::mount\(router\)/);
+  assert.match(run.generated, /\$callback!\(r#foo, "r#foo\.rs"/);
   compileScratchCrate(rawAlone, compileAxumStub(t));
 
   // Distinct Rust identifiers are not over-rejected: normalization
@@ -434,9 +443,8 @@ test('build.rs rejects raw-identifier twins that normalize to the same module', 
   });
   run = runBuildRs(bin, distinct);
   assert.equal(run.status, 0, `build.rs rejected distinct foo/_foo/Foo modules:\n${run.stderr}`);
-  assert.match(run.generated, /pub\(crate\) mod foo;/);
-  assert.match(run.generated, /pub\(crate\) mod _foo;/);
-  assert.match(run.generated, /pub\(crate\) mod Foo;/);
+  for (const family of ['foo', '_foo', 'Foo'])
+    assert.match(run.generated, new RegExp(`\\$callback!\\(${family}, "${family}\\.rs"`));
   compileScratchCrate(distinct, compileAxumStub(t));
 });
 
