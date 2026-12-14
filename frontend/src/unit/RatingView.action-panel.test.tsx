@@ -73,7 +73,6 @@ function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingView
     errorMessage: '',
     rateIsPending: false,
     rerollIsPending: false,
-    dismissIsPending: false,
     onUpdateRating: vi.fn(),
     onSubmitRating: vi.fn(),
     onReroll: vi.fn().mockResolvedValue(undefined),
@@ -247,10 +246,12 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(reroll).toBeDisabled()
   })
 
-  it('cancel button is disabled while dismissIsPending', () => {
-    render(ratingView({ dismissIsPending: true }))
+  it('cancel stays enabled while a rating save is pending outside manual mode', () => {
+    // Cancel is a local browser-selection clear (#6493/#4340): no server
+    // dismissal is ever in flight, so nothing disables it in the roll flow.
+    render(ratingView({ rateIsPending: true }))
     const cancel = screen.getByRole('button', { name: /cancel roll/i })
-    expect(cancel).toBeDisabled()
+    expect(cancel).toBeEnabled()
   })
 
   it('invokes callbacks on save, roll again, and cancel', async () => {

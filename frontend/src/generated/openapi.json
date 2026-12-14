@@ -6910,6 +6910,17 @@
         ],
         "type": "object"
       },
+      "ErrorBody": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "type": "object"
+      },
       "FacetGroup": {
         "description": "A single facet group. Groups are always present, even when empty.",
         "properties": {
@@ -12738,10 +12749,24 @@
             "format": "int32",
             "type": "integer"
           },
+          "rated_at": {
+            "description": "When the effective rating shown was recorded (RFC 3339 UTC).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rating": {
             "format": "double",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "read_at": {
+            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -12773,10 +12798,24 @@
           "issue_number": {
             "type": "string"
           },
+          "rated_at": {
+            "description": "When the effective rating shown was recorded (RFC 3339 UTC).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rating": {
             "format": "double",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "read_at": {
+            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -12797,15 +12836,27 @@
           "issue_number": {
             "type": "string"
           },
+          "rated_at": {
+            "description": "When this effective rating was recorded (RFC 3339 UTC).",
+            "type": "string"
+          },
           "rating": {
             "format": "double",
             "type": "number"
+          },
+          "read_at": {
+            "description": "When the reader marked this issue read (RFC 3339 UTC), if recorded.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "issue_id",
           "issue_number",
-          "rating"
+          "rating",
+          "rated_at"
         ],
         "type": "object"
       },
@@ -16847,7 +16898,7 @@
         "additionalProperties": false,
         "properties": {
           "expected_pending_thread_id": {
-            "description": "A Queue action may only reroll the exact pending thread shown to the user.",
+            "description": "Roll Again and Queue actions name the exact pending thread they pass;\nonly a named offer is snoozed. Omit it for a fresh Roll.",
             "format": "int32",
             "type": [
               "integer",
@@ -19889,7 +19940,8 @@
         },
         "required": [
           "id",
-          "title"
+          "title",
+          "series_cover_image_url"
         ],
         "type": "object"
       },
@@ -30967,25 +31019,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v2/roll/dismiss-pending": {
-      "post": {
-        "operationId": "dismiss_pending_documentation",
-        "responses": {
-          "204": {
-            "description": "No Content. Pending thread cleared."
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "roll"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v2/roll/eligible-issue-ids": {
       "get": {
         "description": "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does.",
@@ -33136,9 +33169,23 @@
             "description": "Owned thread summaries in requested-ID order"
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "thread_ids is empty or exceeds the 200-ID bound"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           }
         },
@@ -33147,7 +33194,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the batch summary custom method.",
+        "summary": "`POST /api/v2/threads:batchGet` — bounded exact-ID thread summaries.",
         "tags": [
           "threads"
         ],

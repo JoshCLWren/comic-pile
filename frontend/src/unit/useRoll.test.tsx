@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import {
-  useDismissPending,
   useReroll,
   useRoll,
   useSetDie,
@@ -25,9 +24,8 @@ type RollOffer = Awaited<ReturnType<RollApi['roll']>>
 
 const roll = vi.fn<RollApi['roll']>()
 const reroll = vi.fn<RollApi['reroll']>()
-const dismissPending = vi.fn<RollApi['dismissPending']>()
 const setDie = vi.fn<RollApi['setDie']>()
-const fakeRollApi: RollApi = { ...rollApi, roll, reroll, dismissPending, setDie }
+const fakeRollApi: RollApi = { ...rollApi, roll, reroll, setDie }
 
 let invalidateSpy: MockInstance<typeof queryClient.invalidateQueries>
 
@@ -77,7 +75,6 @@ beforeEach(() => {
   queryClient.clear()
   roll.mockReset().mockResolvedValue(offer())
   reroll.mockReset().mockResolvedValue(offer())
-  dismissPending.mockReset().mockResolvedValue(undefined)
   setDie.mockReset().mockResolvedValue(undefined)
   invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 })
@@ -90,11 +87,6 @@ afterEach(() => {
 it('calls roll mutation', async () => {
   await setupMutation(() => useRoll(fakeRollApi), undefined)
   expect(roll).toHaveBeenCalled()
-})
-
-it('calls dismiss pending mutation', async () => {
-  await setupMutation(() => useDismissPending(fakeRollApi), undefined)
-  expect(dismissPending).toHaveBeenCalled()
 })
 
 it('calls set die mutation', async () => {
