@@ -44,7 +44,12 @@ version change automatically invalidates stale browser caches.
 These are the required Chromium paths that must continue to run:
 
 - Rendered UI audit: `pnpm run audit:ui` (root) → `scripts/run_ui_audit.sh` →
-  `pnpm --filter frontend exec playwright test --config=playwright.audit.config.ts`.
+  `pnpm --filter frontend exec playwright test --config=playwright.audit.config.ts`,
+  followed by the inventory P0 regression scope against the same stack via
+  `scripts/e2e-regression.mjs --scope p0` (the same selector the scheduled
+  regression lane uses). The audit build sets `BUILD_DICE_PLAYGROUND=1` so
+  inventory specs that navigate to the dice playground page can run; production
+  builds never set it.
   CI: the `ui-audit` job installs only the pinned Chromium binaries via
   `pnpm --filter frontend exec playwright install chromium`. It deliberately does
   **not** use `--with-deps`: that path runs `apt-get install` for fonts/xfonts from
