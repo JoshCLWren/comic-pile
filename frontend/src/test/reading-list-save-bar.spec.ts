@@ -110,6 +110,10 @@ async function installMockApi(page: Page) {
       [`GET /api/v2/reading-lists/${LIST_ID}/reader`, reader(list)],
       ['POST /api/v2/issues/cards', { items: [] }],
       ['POST /api/v2/queue-exclusions/status:check', { excluded_thread_ids: [], active_thread_ids: [] }],
+      // The editor mounts the New releases section, which reads both of these:
+      // an empty object here would crash it on `candidates.length`.
+      ['GET /api/v2/releases/sources', []],
+      ['GET /api/v2/releases/sources/candidates', { candidates: [] }],
     ])
     const answer = answers.get(key)
     if (answer !== undefined) {

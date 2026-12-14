@@ -24,7 +24,6 @@ export type RecoveryKind =
   | 'review-reading-order'
   | 'map-exact-issue'
   | 'fix-number-alias'
-  | 'resolve-duplicate'
   | 'undo-bulk-action'
   | 'edit-blocked-prerequisite'
 
@@ -56,7 +55,6 @@ export interface RecoveryContext {
   blockers?: readonly RecoveryBlocker[]
   reasons?: readonly string[]
   undoAvailable?: boolean
-  duplicateAdvisory?: boolean
 }
 
 // Server-generated labels start with these origins. Anchor the match so a
@@ -71,7 +69,6 @@ export const RECOVERY_LABELS: Readonly<Record<RecoveryKind, string>> = {
   'review-reading-order': 'Review reading order',
   'map-exact-issue': 'Map exact issue',
   'fix-number-alias': 'Compare issue numbers',
-  'resolve-duplicate': 'Resolve duplicate',
   'undo-bulk-action': 'Undo last bulk action',
   'edit-blocked-prerequisite': 'Edit blocked prerequisite',
 }
@@ -84,7 +81,6 @@ export const RECOVERY_LABELS: Readonly<Record<RecoveryKind, string>> = {
 export function recoveryActionForReason(reason: string): RecoveryKind | null {
   if (PREREQUISITE_REASON_PATTERN.test(reason)) return 'edit-blocked-prerequisite'
   if (ORDER_REASON_PATTERN.test(reason)) return 'review-reading-order'
-  if (/duplicate/i.test(reason)) return 'resolve-duplicate'
   if (/number alias|story number|overall number|numbering/i.test(reason)) return 'fix-number-alias'
   if (/not mapped|missing mapping|identity/i.test(reason)) return 'map-exact-issue'
   if (/bulk|accidental|undo/i.test(reason)) return 'undo-bulk-action'
@@ -172,10 +168,6 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
     (provider !== '' && authored !== '' && provider.toLowerCase() !== authored.toLowerCase())
   if (hasNumberConflict || reasonKinds.has('fix-number-alias')) {
     links.push(link('fix-number-alias', issueTarget(ctx)))
-  }
-
-  if (ctx.duplicateAdvisory || reasonKinds.has('resolve-duplicate')) {
-    links.push(link('resolve-duplicate', '/duplicate-reconciliation'))
   }
 
   if (ctx.undoAvailable || reasonKinds.has('undo-bulk-action')) {

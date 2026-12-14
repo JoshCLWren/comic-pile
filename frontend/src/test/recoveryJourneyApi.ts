@@ -194,25 +194,6 @@ function recoveryResponse(
       },
     }
   }
-  if (path.endsWith('/v2/issue-duplicate-reconciliation/detect') && method === 'GET') {
-    return { status: 200, body: { groups: state.duplicateGroups } }
-  }
-  if (path.endsWith('/v2/issue-duplicate-reconciliation/preview') && method === 'POST') {
-    // The reader's explicit reviewed choices are what make the resolution
-    // applicable, so the reported decision set drives the apply affordance.
-    const decisions = body?.decisions
-    const decided = decisions != null && Object.keys(decisions).length > 0
-    const preview = state.duplicatePreview
-    return { status: 200, body: preview ? { ...preview, can_apply: decided } : { can_apply: decided } }
-  }
-  if (path.endsWith('/v2/issue-duplicate-reconciliation/apply') && method === 'POST') {
-    state.duplicateApplies += 1
-    return { status: 200, body: { reconciliation_id: 4242, undo_snapshot_id: 777, merged_issue_ids: [] } }
-  }
-  if (path.endsWith('/v2/issue-duplicate-reconciliation/undo') && method === 'POST') {
-    state.duplicateUndos += 1
-    return { status: 200, body: {} }
-  }
   const operationMatch = /\/v2\/issue-read-operations\/(\d+)(\/undo)?$/.exec(path)
   if (operationMatch) {
     const operationId = Number(operationMatch[1])

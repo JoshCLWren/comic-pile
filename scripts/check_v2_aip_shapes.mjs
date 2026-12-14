@@ -18,162 +18,28 @@
  *   with a lowerCamelCase verb; the method is the final path segment.
  * - AIP-185: one explicit major version in the path (`/api/v2`).
  *
- * Existing noncompliance is not repaired here. It is recorded in
- * `docs/api/v2-aip-shapes-baseline.json`, one entry per `METHOD path` with the
- * owner issue that will retire it. Any violating operation that is not in that
- * baseline fails the check, so new debt cannot be added silently. A baseline
- * entry that is no longer a violation is reported as stale (not an error) so
- * PRs that remove or rename noncompliant routes are never blocked.
+ * Existing noncompliance is not repaired here. It is recorded in the owning
+ * per-family route fragment's `aip_shapes_baseline`, one entry per
+ * `METHOD path` with the owner issue that will retire it. Any violating
+ * operation that is not declared there fails the check, so new debt cannot be
+ * added silently. An entry that is no longer a violation is reported as stale
+ * (not an error) so PRs that remove or rename noncompliant routes are never
+ * blocked.
  *
  * Usage:
  *   node scripts/check_v2_aip_shapes.mjs
- *   node scripts/check_v2_aip_shapes.mjs --fragments DIR --baseline FILE
+ *   node scripts/check_v2_aip_shapes.mjs --fragments DIR --catalogue-baseline FILE
  *   node scripts/check_v2_aip_shapes.mjs --print-baseline
  */
 import {readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-
-export const V2_PREFIX = '/api/v2';
-export const FRAGMENTS_DIR = 'docs/api/route-fragments';
-export const CATALOGUE_BASELINE_PATH = 'docs/api/route-catalogue-baseline.json';
-export const BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
-
-/** Methods the API may accept at all. */
-const KNOWN_METHODS = new Set(['GET', 'POST', 'PATCH', 'DELETE', 'PUT']);
-/** AIP-136 custom methods read with GET or mutate with POST; nothing else. */
-const CUSTOM_METHOD_METHODS = new Set(['GET', 'POST']);
-/** Bare verbs that belong in `:verbNoun` custom methods, not subpaths. */
-const ACTION_VERBS = new Set([
-  'activate',
-  'apply',
-  'approve',
-  'archive',
-  'cancel',
-  'check',
-  'compare',
-  'confirm',
-  'correct',
-  'deactivate',
-  'delete',
-  'detect',
-  'dismiss',
-  'download',
-  'export',
-  'import',
-  'merge',
-  'preview',
-  'project',
-  'promote',
-  'publish',
-  'refresh',
-  'reject',
-  'replace',
-  'reset',
-  'resolve',
-  'restore',
-  'retry',
-  'revert',
-  'search',
-  'sync',
-  'switch',
-  'undo',
-  'upload',
-  'verify',
-]);
-
-const LOWER_CAMEL_CASE = /^[a-z][A-Za-z0-9]*$/;
-const REASON_TRAILING_SLASH = 'trailing-slash';
-const REASON_EMPTY_PATH = 'empty-resource-path';
-const REASON_SEGMENT = 'non-lowercamelcase-segment';
-const REASON_ACTION = 'action-shaped-subpath';
-const REASON_CUSTOM_NOT_FINAL = 'custom-method-not-final';
-const REASON_CUSTOM_MALFORMED = 'custom-method-malformed';
-const REASON_CUSTOM_VERB_CASE = 'custom-method-not-lowercamelcase';
-const REASON_CUSTOM_METHOD_VERB = 'custom-method-verb';
-const REASON_PUT = 'put-mutation';
-const REASON_UNKNOWN_METHOD = 'unsupported-verb';
-
-function isParameterSegment(segment) {
-  return segment.startsWith('{') && segment.endsWith('}') && segment.length > 2;
-}
-
-function staticSegments(apiPath) {
-  return apiPath.slice(V2_PREFIX.length).split('/').filter(Boolean);
-}
-
-/**
- * Classify one operation against the AIP v2 URL-shape contract.
- *
- * @param {string} method HTTP method as written in the fragment.
- * @param {string} apiPath Absolute request path, e.g. `/api/v2/readingLists/{list_id}`.
- * @returns {string[]} Stable reason codes; empty when the shape conforms.
- */
-export function classifyV2Path(method, apiPath) {
-  const verb = String(method ?? '').toUpperCase();
-  const rawPath = String(apiPath ?? '');
-  /** @type {string[]} */
-  const reasons = [];
-
-  if (!rawPath.startsWith(V2_PREFIX)) {
-    // v1 and unversioned operations are retired through the cutover issues, not
-    // through this v2 shape contract.
-    return [];
-  }
-  if (!KNOWN_METHODS.has(verb)) {
-    reasons.push(REASON_UNKNOWN_METHOD);
-  }
-  if (verb === 'PUT') {
-    // AIP-134 partial updates are PATCH + update_mask; there is no PUT resource
-    // method in the contract this repository targets.
-    reasons.push(REASON_PUT);
-  }
-  if (rawPath === V2_PREFIX || rawPath === `${V2_PREFIX}/`) {
-    return [...reasons, REASON_EMPTY_PATH];
-  }
-  if (rawPath.endsWith('/')) {
-    reasons.push(REASON_TRAILING_SLASH);
-  }
-
-  const segments = staticSegments(rawPath);
-  segments.forEach((segment, index) => {
-    if (isParameterSegment(segment)) {
-      return;
-    }
-    const isFinal = index === segments.length - 1;
-    if (segment.includes(':')) {
-      const parts = segment.split(':');
-      if (parts.length !== 2 || parts[0] === '' || parts[1] === '') {
-        reasons.push(REASON_CUSTOM_MALFORMED);
-        return;
-      }
-      // AIP-136 attaches a custom method to a lowerCamelCase collection or a
-      // parameter segment. The resource half is still subject to AIP-122: an
-      // `:verbNoun` suffix must not hide a hyphenated collection from the guard.
-      if (!isParameterSegment(parts[0]) && !LOWER_CAMEL_CASE.test(parts[0])) {
-        reasons.push(REASON_SEGMENT);
-      }
-      if (!isFinal) {
-        reasons.push(REASON_CUSTOM_NOT_FINAL);
-      }
-      if (!LOWER_CAMEL_CASE.test(parts[1])) {
-        reasons.push(REASON_CUSTOM_VERB_CASE);
-      }
-      if (!CUSTOM_METHOD_METHODS.has(verb)) {
-        reasons.push(REASON_CUSTOM_METHOD_VERB);
-      }
-      return;
-    }
-    if (!LOWER_CAMEL_CASE.test(segment)) {
-      reasons.push(REASON_SEGMENT);
-    }
-    if (ACTION_VERBS.has(segment.toLowerCase())) {
-      reasons.push(REASON_ACTION);
-    }
-  });
-
-  return [...new Set(reasons)];
-}
+import {KNOWN_METHODS, V2_PREFIX, classifyV2Path} from './aip_v2_shape_classifier.mjs';
+import {
+  CATALOGUE_BASELINE_PATH,
+  FRAGMENTS_DIR,
+  loadAipDebt,
+} from './route_debt.mjs';
 
 /**
  * Read the contributor-editable route fragments.
@@ -343,9 +209,10 @@ export function renderBaseline(violations, fallbackIssue) {
   return `{\n  "schema_version": 1,\n  "description": ${JSON.stringify(
     'Accepted pre-existing noncompliance with the AIP v2 URL-shape contract in'
       + ' docs/api/AIP_V2_SHAPE_GUARD.md. Entries are METHOD path pairs with the'
-      + ' issue that retires them. scripts/check_v2_aip_shapes.mjs fails any'
-      + ' violation that is not listed here. Remove an entry when its route is'
-      + ' renamed or retired.',
+      + ' issue that retires them, declared in the owning route fragment\'s'
+      + ' aip_shapes_baseline. scripts/check_v2_aip_shapes.mjs fails any'
+      + ' violation that is not declared there. Remove an entry when its route'
+      + ' is renamed or retired.',
   )},\n  "generated_from": "docs/api/route-fragments/*.json + docs/api/route-catalogue-baseline.json",\n  "entries": [\n${rows}\n  ]\n}\n`;
 }
 
@@ -353,7 +220,6 @@ function parseArgs(argv) {
   const options = {
     fragments: FRAGMENTS_DIR,
     catalogueBaseline: CATALOGUE_BASELINE_PATH,
-    baseline: BASELINE_PATH,
     printBaseline: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -363,9 +229,6 @@ function parseArgs(argv) {
       index += 1;
     } else if (argument === '--catalogue-baseline') {
       options.catalogueBaseline = argv[index + 1];
-      index += 1;
-    } else if (argument === '--baseline') {
-      options.baseline = argv[index + 1];
       index += 1;
     } else if (argument === '--print-baseline') {
       options.printBaseline = true;
@@ -386,7 +249,7 @@ function main(argv) {
   if (options.help) {
     console.log(
       'usage: node scripts/check_v2_aip_shapes.mjs [--fragments DIR]'
-        + ' [--catalogue-baseline FILE] [--baseline FILE] [--print-baseline]'
+        + ' [--catalogue-baseline FILE] [--print-baseline]'
         + ' [--fallback-issue N]',
     );
     return 0;
@@ -402,15 +265,18 @@ function main(argv) {
     return 0;
   }
 
-  const baseline = loadBaseline(options.baseline);
-  const {violations, unexpected, stale} = evaluateOperations(operations, baseline);
+  const baseline = loadAipDebt(options.fragments, options.catalogueBaseline);
+  const baselineByKey = new Map(
+    baseline.entries.map(entry => [`${entry.method} ${entry.path}`, entry]),
+  );
+  const {violations, unexpected, stale} = evaluateOperations(operations, baselineByKey);
 
   const v2Count = operations.filter(operation =>
     operation.path.startsWith(V2_PREFIX),
   ).length;
   console.log(
     `v2 URL-shape guard: ${v2Count} v2 operations, ${violations.length} accepted`
-      + ` noncompliant (baseline ${baseline.size}), ${unexpected.length} new violation(s)`,
+      + ` noncompliant (baseline ${baselineByKey.size}), ${unexpected.length} new violation(s)`,
   );
   for (const violation of unexpected) {
     console.error(

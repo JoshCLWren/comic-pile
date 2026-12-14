@@ -55,11 +55,11 @@ impl utoipa::Modify for GlobalCblSecurityAddon {
     get,
     path = "/api/v2/globalCblDefinitions",
     tag = "globalCblDefinitions",
-    description = "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated.",
+    description = "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
     params(GlobalCblDefinitionListQuery),
     responses(
         (status = 200, description = "Shared definitions", body = GlobalCblDefinitionList),
-        (status = 400, description = "Invalid pagination"),
+        (status = 400, description = "Invalid pagination, search, or page token for this query"),
         (status = 401, description = "Not authenticated"),
         (status = 503, description = "Database temporarily unavailable")
     ),
