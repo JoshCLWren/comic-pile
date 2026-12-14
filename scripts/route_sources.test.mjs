@@ -463,3 +463,30 @@ test('only registered annotated handlers count as mounted operations', t => {
   writeFileSync(domain, source.replace('routes!(batch)', 'routes!(missing)'));
   assert.throws(() => readInnerRouterSource(root), /Missing operation for summary::missing/);
 });
+
+test('a shared path can register a sibling module handler', t => {
+  const root = stage(t);
+  writeFileSync(path.join(root, ROUTES_DIR, 'widgets.rs'), [
+    'fn mount(router: R) -> R {',
+    '    router.merge(summary::contract_routes().split_for_parts().0)',
+    '}', '',
+  ].join('\n'));
+  const src = path.join(root, ROUTES_DIR, '..');
+  writeFileSync(path.join(src, 'summary.rs'), [
+    '#[utoipa::path(delete, path = "/api/v2/widgets/{id}")]',
+    'pub async fn remove() {}',
+    'pub(crate) fn contract_routes() -> OpenApiRouter<S> {',
+    '    OpenApiRouter::new().routes(utoipa_axum::routes!(',
+    '        remove,',
+    '        crate::legacy::read',
+    '    ))',
+    '}', '',
+  ].join('\n'));
+  const legacy = '#[utoipa::path(get, path = "/api/v2/widgets/{id}")]\npub async fn read() {}\n';
+  writeFileSync(path.join(src, 'legacy.rs'), legacy);
+  const routes = parseRegisteredRoutes(readInnerRouterSource(root));
+  assert.deepEqual(routes.map(r => r.method + ' ' + r.path).sort(),
+    ['DELETE /api/v2/widgets/{id}', 'GET /api/v2/widgets/{id}']);
+  writeFileSync(path.join(src, 'legacy.rs'), legacy.replace('fn read', 'fn other'));
+  assert.throws(() => readInnerRouterSource(root), /Missing operation for summary::crate::legacy::read/);
+});

@@ -83,8 +83,9 @@ test('derived catalogue preserves the pre-change operation counts and retired re
   // +1: PUT /api/v2/issues/{issue_id}/on-sale-date (#6656); -2: GET /api/v2/roll/bootstrap
   // and POST /api/v2/readingSessions retired (#4299); -1: POST /api/v2/roll/dismiss-pending (#4340);
   // -8: the five read-only session/snapshot reads and three stale kebab-case
-  // reading-session records retired (#5886); -19: the Reading Plan operations retired (#3678).
-  assert.equal(inventory.operations.length, 182);
+  // reading-session records retired (#5886); +2: queue-exclusions stopReadingSeries and
+  // resumeReadingSeries (#6744); -19: the Reading Plan operations retired (#3678).
+  assert.equal(inventory.operations.length, 184);
   assert.equal(inventory.v1_operations.length, 7); // -1: retired v1 project-preview baseline row removed (#3678)
   assert.equal(inventory.unversioned_operations.length, 0);
   assert.equal(inventory.retired_legacy_operations.length, 6);
