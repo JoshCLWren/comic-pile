@@ -100,7 +100,7 @@ async function assertOnlyControlsFocusable(page: import('@playwright/test').Page
 }
 
 test.describe('Creator showcase strip (#6514)', () => {
-  test('renders on More and Reader Stats with one showcase request per visit and no ComicVine polling', async ({
+  test('More and Reading Stats use scoped artwork without polling', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -136,15 +136,14 @@ test.describe('Creator showcase strip (#6514)', () => {
     await assertOnlyControlsFocusable(page)
     await expect.poll(() => showcaseRequests.length).toBe(1)
 
-    // Visit 2: Reader Stats (desktop) - full navigation counts as a visit
+    // Reading Stats uses bounded reader artwork, never a creator strip.
+    const beforeStats = showcaseRequests.length
     await page.goto('/reader-stats')
     await expect(page.getByRole('heading', { name: 'Reading Stats' })).toBeVisible()
-    const statsStrip = page.getByTestId('creator-showcase-strip')
-    await expect(statsStrip).toBeVisible()
-    await expect(statsStrip.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
+    await expect(page.getByTestId('ambient-cover-canvas')).toBeAttached()
+    await expect(page.getByTestId('creator-showcase-strip')).toHaveCount(0)
     await assertNoHorizontalOverflow(page)
-    await assertOnlyControlsFocusable(page)
-    await expect.poll(() => showcaseRequests.length).toBe(2)
+    expect(showcaseRequests.length).toBe(beforeStats)
 
     // Mobile widths
     await page.setViewportSize({ width: 390, height: 844 })
@@ -154,16 +153,18 @@ test.describe('Creator showcase strip (#6514)', () => {
     await assertOnlyControlsFocusable(page)
     await assertCompactLayout(page)
 
+    await expect.poll(() => showcaseRequests.length).toBe(beforeStats + 1)
+    const beforeMobileStats = showcaseRequests.length
     await page.goto('/reader-stats')
-    await expect(page.getByTestId('creator-showcase-strip')).toBeVisible()
+    await expect(page.getByTestId('ambient-cover-canvas')).toBeAttached()
+    await expect(page.getByTestId('creator-showcase-strip')).toHaveCount(0)
     await assertNoHorizontalOverflow(page)
-    await assertOnlyControlsFocusable(page)
-    await assertCompactLayout(page)
+    expect(showcaseRequests.length).toBe(beforeMobileStats)
 
     // No polling / no ComicVine API requests.
+    const requestsAfterVisits = showcaseRequests.length
     await page.waitForTimeout(1500)
-    // 4 visits => 4 showcase requests (one per full page visit/load)
-    expect(showcaseRequests.length).toBe(4)
+    expect(showcaseRequests.length).toBe(requestsAfterVisits)
     expect(comicVineRequests).toEqual([])
   })
 })
