@@ -7,7 +7,7 @@ import ReadingListSaveBar from '../components/ReadingListSaveBar'
 import { issueCardsApi } from '../services/issueCardsApi'
 import type { LedgerResponse } from '../test/network-budget/requestLedger'
 import { existingList } from './fixtures/customCblFixture'
-import { installReadingListTransport, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
+import { installReadingListTransport, jsonBody, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
 const PUT = 'PUT /api/v2/reading-lists/9'
 let transport: ReadingListTransport
@@ -99,6 +99,15 @@ describe('Reading List viewport save bar', () => {
       save.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     await waitFor(() => expect(transport.calls(PUT)).toHaveLength(1))
+    expect(jsonBody(transport.calls(PUT)[0]!)).toMatchObject({
+      name: existingList.name,
+      issue_ids: [26360, 30001],
+      entry_intents: {
+        26360: { gate: 'none', skipped: true },
+        30001: { gate: 'none', skipped: false },
+      },
+      expected_updated_at: existingList.updated_at,
+    })
     expect(screen.getByText('Saving changes…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
 
