@@ -28241,10 +28241,11 @@
     },
     "/api/v2/readerStats": {
       "get": {
-        "operationId": "reader_stats_documentation",
+        "description": "Bounded, owner-scoped reading statistics for one reader-local date range. Read-only.",
+        "operationId": "reader_stats",
         "parameters": [
           {
-            "description": "Inclusive reader-local start date (YYYY-MM-DD)",
+            "description": "Inclusive reader-local start date (`YYYY-MM-DD`).",
             "in": "query",
             "name": "from",
             "required": false,
@@ -28253,7 +28254,7 @@
             }
           },
           {
-            "description": "Inclusive reader-local end date (YYYY-MM-DD)",
+            "description": "Inclusive reader-local end date (`YYYY-MM-DD`).",
             "in": "query",
             "name": "to",
             "required": false,
@@ -28262,7 +28263,7 @@
             }
           },
           {
-            "description": "Days ending today when no range is supplied",
+            "description": "Number of days ending today when no explicit range is supplied.",
             "in": "query",
             "name": "days",
             "required": false,
@@ -28272,7 +28273,7 @@
             }
           },
           {
-            "description": "IANA time zone for all day boundaries",
+            "description": "IANA time zone used for every day boundary. Defaults to `UTC`.",
             "in": "query",
             "name": "timezone",
             "required": false,
@@ -28293,10 +28294,27 @@
             "description": "Owner-scoped reader statistics"
           },
           "400": {
-            "description": "Invalid date range, days or time zone"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid date range, days or time zone; a malformed query string is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -28304,6 +28322,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/readerStats` — bounded, owner-scoped reader reflections.",
         "tags": [
           "reader-stats"
         ],
