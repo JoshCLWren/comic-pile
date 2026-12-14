@@ -383,6 +383,64 @@ test('build.rs rejects invalid family names and private, nested, or commented-ou
   compileScratchCrate(rawType, compileAxumStub(t));
 });
 
+test('build.rs rejects raw-identifier twins that normalize to the same module', t => {
+  const bin = compileBuildRs(t);
+
+  // `r#foo` is the same Rust module as `foo`: each stem is valid on
+  // its own, but emitting both would declare the module twice.
+  const twins = stageBuildCrate(t, {
+    'foo.rs': familySource('foo'),
+    'r#foo.rs': familySource('foo'),
+  });
+  let run = runBuildRs(bin, twins);
+  assert.notEqual(run.status, 0, 'build.rs accepted foo.rs plus r#foo.rs');
+  assert.match(run.stderr, /both\s+normalize to the same Rust module identifier `foo`/);
+  assert.match(run.stderr, /`r#foo`/);
+  assert.equal(run.generated, '', 'build.rs emitted a registration for duplicate modules');
+
+  // The underscore spelling is the same normalization class.
+  const underscoredTwins = stageBuildCrate(t, {
+    '_foo.rs': familySource('_foo'),
+    'r#_foo.rs': familySource('_foo'),
+  });
+  run = runBuildRs(bin, underscoredTwins);
+  assert.notEqual(run.status, 0, 'build.rs accepted _foo.rs plus r#_foo.rs');
+  assert.match(run.stderr, /both\s+normalize to the same Rust module identifier `_foo`/);
+
+  // A repeated `.rs` suffix trims to the same stem, so it is the
+  // same duplicate-module collision by another spelling.
+  const repeatedSuffix = stageBuildCrate(t, {
+    'foo.rs': familySource('foo'),
+    'foo.rs.rs': familySource('foo'),
+  });
+  run = runBuildRs(bin, repeatedSuffix);
+  assert.notEqual(run.status, 0, 'build.rs accepted foo.rs plus foo.rs.rs');
+  assert.match(run.stderr, /both\s+normalize to the same Rust module identifier `foo`/);
+
+  // `r#foo` alone was accepted before this check and stays accepted,
+  // generated verbatim and compiling through the real include path.
+  const rawAlone = stageBuildCrate(t, {'r#foo.rs': familySource('foo')});
+  run = runBuildRs(bin, rawAlone);
+  assert.equal(run.status, 0, `build.rs rejected r#foo.rs alone:\n${run.stderr}`);
+  assert.match(run.generated, /pub\(crate\) mod r#foo;/);
+  assert.match(run.generated, /r#foo::mount\(router\)/);
+  compileScratchCrate(rawAlone, compileAxumStub(t));
+
+  // Distinct Rust identifiers are not over-rejected: normalization
+  // strips only the raw prefix, never case or a leading underscore.
+  const distinct = stageBuildCrate(t, {
+    'foo.rs': familySource('foo'),
+    '_foo.rs': familySource('_foo'),
+    'Foo.rs': familySource('Foo'),
+  });
+  run = runBuildRs(bin, distinct);
+  assert.equal(run.status, 0, `build.rs rejected distinct foo/_foo/Foo modules:\n${run.stderr}`);
+  assert.match(run.generated, /pub\(crate\) mod foo;/);
+  assert.match(run.generated, /pub\(crate\) mod _foo;/);
+  assert.match(run.generated, /pub\(crate\) mod Foo;/);
+  compileScratchCrate(distinct, compileAxumStub(t));
+});
+
 test('only registered annotated handlers count as mounted operations', t => {
   const root = stage(t);
   writeFileSync(path.join(root, ROUTES_DIR, 'widgets.rs'), [

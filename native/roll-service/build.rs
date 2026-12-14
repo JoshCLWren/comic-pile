@@ -16,7 +16,7 @@
 //! build-script convention allows expect/unwrap here (see the root build.rs).
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use std::{env, fs, path::Path};
+use std::{collections::BTreeMap, env, fs, path::Path};
 
 /// One lexical token of a route-family source file. Comments, string and
 /// char literals produce no tokens, so text inside them can never satisfy
@@ -330,6 +330,24 @@ fn is_valid_family_name(family: &str) -> bool {
     )
 }
 
+/// The semantic Rust module name for `family`: the identifier Rust
+/// actually registers, i.e. with any raw-identifier `r#` prefix
+/// stripped. Emitting both `foo` and `r#foo` therefore declares the
+/// same module twice and fails compilation, even though each stem
+/// passes `is_valid_family_name` on its own. Uniqueness is checked on
+/// exactly this normalized name -- and on nothing coarser: Rust
+/// identifiers are case-sensitive and `_foo` is not `foo`, so `Foo`
+/// and `foo`, or `foo` and `_foo`, remain legitimately distinct
+/// modules and are never rejected here. (This ASCII-only contract
+/// also leaves no Unicode-normalization twins to consider, and
+/// duplicate stems from a repeated `.rs` suffix, e.g. `foo.rs.rs`,
+/// normalize to the same name and are rejected by the same check.)
+/// Generation otherwise emits `family` verbatim, because a raw
+/// keyword family such as `r#type` needs its `r#` to be usable.
+fn normalized_family_name(family: &str) -> &str {
+    family.strip_prefix("r#").unwrap_or(family)
+}
+
 fn main() {
     let routes_dir = Path::new("src/routes");
     let crate_root =
@@ -372,6 +390,25 @@ fn main() {
         })
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
+
+    // Reject semantic duplicates before emitting any `mod` line: two
+    // family files whose stems normalize to the same Rust module
+    // identifier (see `normalized_family_name`) would generate the
+    // same `pub(crate) mod` twice.
+    let mut seen_normalized: BTreeMap<&str, &str> = BTreeMap::new();
+    for (family, _, _) in &families {
+        let normalized = normalized_family_name(family);
+        if let Some(previous) = seen_normalized.get(normalized) {
+            panic!(
+                "route family files with stems `{previous}` and `{family}` both \
+                 normalize to the same Rust module identifier `{normalized}`; a \
+                 raw `r#` prefix (or a repeated `.rs` suffix) does not create a \
+                 distinct module, so generating both would emit the module \
+                 twice. Rename or remove one of the family files"
+            );
+        }
+        seen_normalized.insert(normalized, family.as_str());
+    }
 
     let out_dir = env::var("OUT_DIR").expect("Cargo sets OUT_DIR for build scripts");
     let dest = Path::new(&out_dir).join("routes_generated.rs");
