@@ -56,6 +56,7 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // module's raw-`Value` emission (#5932). This mirrors the order the former
     // central list used.
     let mut doc = crate::threads_v2::ThreadsV2Api::openapi();
+    doc = doc.merge_from(crate::threads_v2::contract_routes().into_openapi());
     doc = doc.merge_from(crate::threads::ThreadsApi::openapi());
     doc = doc.merge_from(crate::thread_summaries::contract_routes().into_openapi());
     doc

@@ -84,13 +84,24 @@ function roleButton(tagName: string, role: 'Off' | 'Include' | 'Exclude') {
   return within(screen.getByRole('group', { name: `${tagName} filter` })).getByRole('button', { name: role })
 }
 
+/** The one Filters trigger (#6938); its name gains the active count when filters are saved. */
+async function filtersTrigger() {
+  return screen.findByRole('button', { name: /^Filters/ })
+}
+
+async function openFilters() {
+  fireEvent.click(await filtersTrigger())
+  return screen.findByRole('dialog', { name: 'Roll filters' })
+}
+
 describe('RollTagFiltersBar (#6512)', () => {
   it('saves include tags, ALL mode and excludes once and refetches die-state and eligible ids once each', async () => {
     const { dieState, eligible, cleanup } = renderWithRollResources(<RollTagFiltersBar />)
-    await screen.findByText('No tag filters')
+    await filtersTrigger()
     await waitFor(() => expect(dieState).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(eligible).toHaveBeenCalledTimes(1))
 
+    await openFilters()
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tag' }))
     await screen.findByRole('group', { name: 'Horror filter' })
     fireEvent.click(roleButton('Horror', 'Include'))
@@ -101,7 +112,7 @@ describe('RollTagFiltersBar (#6512)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save tag filters' }))
 
-    const active = await screen.findByRole('list', { name: 'Active Roll tag filters' })
+    const active = await screen.findByRole('list', { name: 'Active Roll filters' })
     expect(active).toHaveTextContent('All of')
     expect(active).toHaveTextContent('Horror')
     expect(active).toHaveTextContent('Capes')
@@ -117,18 +128,20 @@ describe('RollTagFiltersBar (#6512)', () => {
 
   it('moving a tag from include to exclude keeps it in one role only', async () => {
     renderWithRollResources(<RollTagFiltersBar />)
+    await openFilters()
     fireEvent.click(await screen.findByRole('button', { name: 'Filter by tag' }))
     await screen.findByRole('group', { name: 'Horror filter' })
     fireEvent.click(roleButton('Horror', 'Include'))
     fireEvent.click(roleButton('Horror', 'Exclude'))
     fireEvent.click(screen.getByRole('button', { name: 'Save tag filters' }))
-    await screen.findByRole('list', { name: 'Active Roll tag filters' })
+    await screen.findByRole('list', { name: 'Active Roll filters' })
     expect(saveFilters).toHaveBeenCalledWith({ include_tag_ids: [], exclude_tag_ids: [1], include_mode: 'any' })
   })
 
   it('Reset returns the draft to the saved filters and Cancel writes nothing', async () => {
     saved = savedFrom({ include_tag_ids: [1], exclude_tag_ids: [], include_mode: 'any' })
     renderWithRollResources(<RollTagFiltersBar />)
+    await openFilters()
     fireEvent.click(await screen.findByRole('button', { name: 'Edit tag filters' }))
     await screen.findByRole('group', { name: 'Capes filter' })
     expect(screen.getByRole('button', { name: 'Save tag filters' })).toBeDisabled()
@@ -142,15 +155,17 @@ describe('RollTagFiltersBar (#6512)', () => {
     fireEvent.click(roleButton('Noir', 'Exclude'))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByTestId('roll-tag-filters-editor')).not.toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Active Roll tag filters' })).not.toHaveTextContent('Noir')
+    expect(screen.getByRole('list', { name: 'Active Roll filters' })).not.toHaveTextContent('Noir')
     expect(saveFilters).not.toHaveBeenCalled()
   })
 
   it('Clear removes the saved filters in one write', async () => {
     saved = savedFrom({ include_tag_ids: [], exclude_tag_ids: [3], include_mode: 'any' })
     renderWithRollResources(<RollTagFiltersBar />)
+    await openFilters()
     fireEvent.click(await screen.findByRole('button', { name: 'Clear tag filters' }))
     await screen.findByText('No tag filters')
+    expect(screen.queryByRole('list', { name: 'Active Roll filters' })).not.toBeInTheDocument()
     expect(saveFilters).toHaveBeenCalledTimes(1)
     expect(saveFilters).toHaveBeenCalledWith({ include_tag_ids: [], exclude_tag_ids: [], include_mode: 'any' })
   })
@@ -158,6 +173,7 @@ describe('RollTagFiltersBar (#6512)', () => {
   it('a failed save keeps the draft open and reports the failure', async () => {
     saveFilters.mockRejectedValueOnce(new Error('offline'))
     renderWithRollResources(<RollTagFiltersBar />)
+    await openFilters()
     fireEvent.click(await screen.findByRole('button', { name: 'Filter by tag' }))
     await screen.findByRole('group', { name: 'Horror filter' })
     fireEvent.click(roleButton('Horror', 'Exclude'))
@@ -187,12 +203,67 @@ describe('RollTagFiltersBar (#6512)', () => {
     )
     expect(screen.getByText(/every series is filtered out/i)).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
-    const active = await screen.findByRole('list', { name: 'Active Roll tag filters' })
+    const active = await screen.findByRole('list', { name: 'Active Roll filters' })
     expect(active).toHaveTextContent('Excluding')
 
-    const clearButtons = screen.getAllByRole('button', { name: 'Clear tag filters' })
-    fireEvent.click(clearButtons[clearButtons.length - 1])
-    await screen.findByText('No tag filters')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear tag filters' }))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Active Roll filters' })).not.toBeInTheDocument())
     expect(saveFilters).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Roll Filters control (#6938)', () => {
+  it('shows only the Filters trigger in the neutral state', async () => {
+    renderWithRollResources(<RollTagFiltersBar />)
+    const trigger = await filtersTrigger()
+    expect(trigger).toHaveAccessibleName('Filters')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('No tag filters')).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Active Roll filters' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Filter by tag' })).not.toBeInTheDocument()
+  })
+
+  it('counts active filters on the trigger and removes one chip in one write', async () => {
+    saved = savedFrom({ include_tag_ids: [1, 2], exclude_tag_ids: [3], include_mode: 'any' })
+    renderWithRollResources(<RollTagFiltersBar />)
+    expect(await screen.findByRole('button', { name: 'Filters, 3 active' })).toBeInTheDocument()
+    const active = screen.getByRole('list', { name: 'Active Roll filters' })
+    expect(active).toHaveTextContent('Any of')
+    expect(active).toHaveTextContent('Excluding')
+
+    fireEvent.click(within(active).getByRole('button', { name: 'Remove Capes filter' }))
+    await screen.findByRole('button', { name: 'Filters, 2 active' })
+    expect(saveFilters).toHaveBeenCalledTimes(1)
+    expect(saveFilters).toHaveBeenCalledWith({ include_tag_ids: [1], exclude_tag_ids: [3], include_mode: 'any' })
+  })
+
+  it('closing the panel discards an open draft and returns focus to the trigger', async () => {
+    saved = savedFrom({ include_tag_ids: [1], exclude_tag_ids: [], include_mode: 'any' })
+    renderWithRollResources(<RollTagFiltersBar />)
+    const trigger = await filtersTrigger()
+    const dialog = await openFilters()
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit tag filters' }))
+    await screen.findByRole('group', { name: 'Noir filter' })
+    fireEvent.click(roleButton('Noir', 'Exclude'))
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Roll filters' })).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(saveFilters).not.toHaveBeenCalled()
+
+    await openFilters()
+    expect(screen.queryByTestId('roll-tag-filters-editor')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit tag filters' })).toBeInTheDocument()
+  })
+
+  it('a failed chip removal stays visible with the panel closed', async () => {
+    saved = savedFrom({ include_tag_ids: [1], exclude_tag_ids: [], include_mode: 'any' })
+    saveFilters.mockRejectedValueOnce(new Error('offline'))
+    renderWithRollResources(<RollTagFiltersBar />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Horror filter' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tag filters were not saved')
+    expect(screen.getByRole('list', { name: 'Active Roll filters' })).toHaveTextContent('Horror')
   })
 })

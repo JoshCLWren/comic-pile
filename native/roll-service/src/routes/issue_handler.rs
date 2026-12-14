@@ -14,10 +14,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             patch(issue_handler::read_rate_issue),
         )
         .route("/api/v2/issues/cards", post(issue_handler::issue_cards))
-        .route(
-            "/api/v2/issues/{issue_id}/onSaleDate",
-            patch(issue_on_sale_date::patch_on_sale_date),
-        )
+        .merge(issue_on_sale_date::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -33,18 +30,8 @@ where
         )
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::issue_on_sale_date::patch_on_sale_date_documentation,),
-    components(schemas(
-        crate::issue_on_sale_date::IssueOnSaleDateRequest,
-        crate::issue_on_sale_date::IssueOnSaleDateResponse,
-    ))
-)]
-struct IssueOnSaleDateDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     let mut doc = crate::issue_service::IssueApi::openapi();
-    doc = doc.merge_from(<IssueOnSaleDateDoc as utoipa::OpenApi>::openapi());
+    doc = doc.merge_from(crate::issue_on_sale_date::contract_routes().into_openapi());
     doc
 }

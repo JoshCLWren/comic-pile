@@ -7,7 +7,7 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/readerStats", get(reader_stats::reader_stats))
+    router.merge(reader_stats::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -18,10 +18,8 @@ where
     router.route("/api/v2/readerStats", get(native_dispatch.clone()))
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(paths(crate::reader_stats::reader_stats_documentation,))]
-struct ReaderStatsDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <ReaderStatsDoc as utoipa::OpenApi>::openapi()
+    // Handler-derived contract: the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::reader_stats::contract_routes().into_openapi()
 }

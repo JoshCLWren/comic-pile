@@ -13,20 +13,9 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         .route(
             "/api/v2/threads/{thread_id}/issues",
-            post(issue_mutation::create_issues).get(issue_read::list_thread_issues),
+            get(issue_read::list_thread_issues),
         )
-        .route(
-            "/api/v2/threads/{thread_id}/issues/preview",
-            post(issue_mutation::preview_issue_create),
-        )
-        .route(
-            "/api/v2/threads/{thread_id}/issues/structure-preview",
-            post(issue_mutation::preview_issue_structure),
-        )
-        .route(
-            "/api/v2/threads/{thread_id}/issue-order",
-            put(issue_mutation::reorder_issues),
-        )
+        .merge(issue_mutation::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -67,29 +56,8 @@ where
         )
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        crate::issue_mutation::create_issues_documentation,
-        crate::issue_mutation::issue_order_documentation,
-        crate::issue_mutation::preview_issue_create_documentation,
-        crate::issue_mutation::preview_issue_structure_documentation,
-    ),
-    components(schemas(
-        crate::issue_mutation::CreateIssuesRequest,
-        crate::issue_mutation::IssueMutationItem,
-        crate::issue_mutation::IssueListResponse,
-        crate::issue_mutation::IssueOrderRequest,
-        crate::issue_mutation::PreviewIssuesRequest,
-        crate::issue_mutation::PreviewIssueItem,
-        crate::issue_mutation::IssueEditPreviewOutcome,
-        crate::issue_mutation::IssueEditPreviewResponse,
-        crate::issue_mutation::IssueEditAliasOffer,
-        crate::issue_mutation::IssuePlacementStrategy,
-    ))
-)]
-struct IssueMutationDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <IssueMutationDoc as utoipa::OpenApi>::openapi()
+    // Handler-derived contract: the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::issue_mutation::contract_routes().into_openapi()
 }
