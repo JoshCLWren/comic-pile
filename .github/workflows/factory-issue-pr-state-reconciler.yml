@@ -17,7 +17,11 @@ permissions:
   pull-requests: write
 concurrency:
   group: ${{ (github.event_name == 'pull_request_review' || github.event_name == 'pull_request_review_comment' || github.event_name == 'issue_comment' || (github.event_name == 'pull_request_target' && github.event.action == 'edited')) && format('factory-greptile-routing-pr-{0}', github.event.pull_request.number || github.event.issue.number) || 'factory-issue-pr-state-reconciler' }}
-  cancel-in-progress: false
+  # The reconciler sweep is idempotent over canonical PR/issue state: a newer
+  # run redoes any half-applied label/state step, so superseded sweeps cancel.
+  # The Greptile routing path ingests a durable review-failure cooldown, so it
+  # keeps its runs and never cancels in progress.
+  cancel-in-progress: ${{ !(github.event_name == 'pull_request_review' || github.event_name == 'pull_request_review_comment' || github.event_name == 'issue_comment' || (github.event_name == 'pull_request_target' && github.event.action == 'edited')) }}
 jobs:
   rotisserie:
     cache-mode: read
