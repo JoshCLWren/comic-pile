@@ -152,5 +152,19 @@
       "status": "target",
       "owning_issue": 4335
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "POST",
+      "path": "/api/v2/tags/{tag_id}/assignment-batches",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/tags/{tag_id}/unassignment-batches",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }
