@@ -2,6 +2,13 @@
 //!
 //! Kept apart from the loader so the canonical statement stays readable and
 //! the loader module does not grow past its ratcheted size.
+use crate::reading_constraints::{
+    GRAPH_BUDGET_EXCEEDED_MESSAGE, MAX_SNAPSHOT_ENTRIES, MAX_SNAPSHOT_EVIDENCE,
+    MAX_SNAPSHOT_EXCLUSIONS, MAX_SNAPSHOT_ISSUES, MAX_SNAPSHOT_ISSUE_VOLUMES, MAX_SNAPSHOT_LISTS,
+    MAX_SNAPSHOT_OVERLAPS, MAX_SNAPSHOT_PREREQUISITES, MAX_SNAPSHOT_ROWS, MAX_SNAPSHOT_TAG_HITS,
+    MAX_SNAPSHOT_THREADS,
+};
+use serde::Deserialize;
 
 /// Raw `store_date` of the issue (aliased `i`) from its highest-confidence
 /// confirmed ComicVine exact-issue mapping (#6660), mirroring the identity
@@ -27,8 +34,10 @@ pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT COALESCE(
 // Collect independent, owner-scoped datasets without multiplying list entries by
 // issues or prerequisites: one PostgreSQL statement, not nine round trips, with
 // eligibility still exclusively in the Rust Reading List evaluator.
-// MEMORY: the JSONB aggregation can grow with a reader's library; add pagination
-// or a LIMIT if production payload sizes become a problem.
+// BOUNDED: every JSONB aggregation below is fed by a `LIMIT` subquery at the
+// canonical snapshot caps (see `snapshot_projection`), and the projection
+// carries DB-side `count(*)` totals so the loader rejects over-budget
+// snapshots instead of ever materializing the full graph unboundedly.
 // The statement is split into its CTE body and JSON projection so the same
 // constraints can use different owner-id sources: every owned row filters by the
 // single `me` CTE the caller declares (verified owner id, or folded authentication
@@ -203,42 +212,168 @@ release_context AS (
            'America/Chicago'::text AS timezone
 )"#;
 
+/// DB-side per-collection totals carried inside the snapshot JSON. The
+/// loader compares them (checked arithmetic) against the same canonical
+/// caps the SQL `LIMIT`s enforce, so a truncated aggregation is a named
+/// contract rejection, never a silently partial snapshot.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+pub(crate) struct SnapshotCounts {
+    #[serde(default)]
+    pub threads: i64,
+    #[serde(default)]
+    pub issues: i64,
+    #[serde(default)]
+    pub lists: i64,
+    #[serde(default)]
+    pub entries: i64,
+    #[serde(default)]
+    pub prerequisites: i64,
+    #[serde(default)]
+    pub evidence: i64,
+    #[serde(default)]
+    pub overlaps: i64,
+    #[serde(default)]
+    pub exclusions: i64,
+    #[serde(default)]
+    pub issue_volumes: i64,
+    #[serde(default)]
+    pub roll_filter_issue_tag_hits: i64,
+}
+impl SnapshotCounts {
+    fn values(&self) -> [i64; 10] {
+        [
+            self.threads,
+            self.issues,
+            self.lists,
+            self.entries,
+            self.prerequisites,
+            self.evidence,
+            self.overlaps,
+            self.exclusions,
+            self.issue_volumes,
+            self.roll_filter_issue_tag_hits,
+        ]
+    }
+    /// Checked total row count; `None` on a negative or overflowing count.
+    pub(crate) fn total(&self) -> Option<usize> {
+        let mut total = 0usize;
+        for value in self.values() {
+            total = total.checked_add(usize::try_from(value).ok()?)?;
+        }
+        Some(total)
+    }
+}
+/// Outcome of checking DB-side snapshot counts against the canonical caps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SnapshotCountCheck {
+    Ok,
+    OverBudget,
+    Invalid,
+}
+pub(crate) fn check_snapshot_counts(counts: &SnapshotCounts) -> SnapshotCountCheck {
+    let caps = [
+        MAX_SNAPSHOT_THREADS as i64,
+        MAX_SNAPSHOT_ISSUES as i64,
+        MAX_SNAPSHOT_LISTS as i64,
+        MAX_SNAPSHOT_ENTRIES as i64,
+        MAX_SNAPSHOT_PREREQUISITES as i64,
+        MAX_SNAPSHOT_EVIDENCE as i64,
+        MAX_SNAPSHOT_OVERLAPS as i64,
+        MAX_SNAPSHOT_EXCLUSIONS as i64,
+        MAX_SNAPSHOT_ISSUE_VOLUMES as i64,
+        MAX_SNAPSHOT_TAG_HITS as i64,
+    ];
+    for (value, cap) in counts.values().iter().zip(caps.iter()) {
+        if *value < 0 {
+            return SnapshotCountCheck::Invalid;
+        }
+        if value > cap {
+            return SnapshotCountCheck::OverBudget;
+        }
+    }
+    match counts.total() {
+        Some(total) if total <= MAX_SNAPSHOT_ROWS => SnapshotCountCheck::Ok,
+        Some(_) => SnapshotCountCheck::OverBudget,
+        None => SnapshotCountCheck::Invalid,
+    }
+}
+/// Loader-facing error for a failed snapshot budget check: over-budget is
+/// a named contract rejection (422), malformed counts stay internal.
+pub(crate) fn snapshot_budget_api_error(check: SnapshotCountCheck) -> crate::ApiError {
+    match check {
+        SnapshotCountCheck::OverBudget => {
+            crate::ApiError::Unprocessable(GRAPH_BUDGET_EXCEEDED_MESSAGE.to_string())
+        }
+        _ => crate::ApiError::Internal("Invalid reading snapshot".to_string()),
+    }
+}
+
 /// The snapshot JSON projection over [`SNAPSHOT_CTES`].
 ///
 /// The projection is a CTE rather than the statement's final `SELECT` so one
 /// caller can embed the snapshot inside a larger single-statement response
 /// instead of issuing a second statement for the same owner-scoped data.
-pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
+/// Every aggregation is fed by an `ORDER BY … LIMIT <cap>` subquery at the
+/// canonical snapshot constant, so the full graph is never materialized
+/// unbounded in PostgreSQL before the Rust recovery budgets apply; the
+/// `snapshot_counts` totals name any truncation for the loader to reject.
+pub(crate) fn snapshot_projection() -> String {
+    format!(
+        r#"snapshot AS (
     SELECT jsonb_build_object(
         'threads', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)
-                             FROM owned_threads t), '[]'::jsonb),
+                             FROM (SELECT * FROM owned_threads ORDER BY id LIMIT {threads_cap}) t), '[]'::jsonb),
         'issues', COALESCE((SELECT jsonb_agg(to_jsonb(i)
                              ORDER BY i.thread_id, i.position, i.id)
-                            FROM owned_issues i), '[]'::jsonb),
+                            FROM (SELECT * FROM owned_issues ORDER BY thread_id, position, id LIMIT {issues_cap}) i), '[]'::jsonb),
         'lists', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id)
-                           FROM owned_lists l), '[]'::jsonb),
+                           FROM (SELECT * FROM owned_lists ORDER BY id LIMIT {lists_cap}) l), '[]'::jsonb),
         'entries', COALESCE((SELECT jsonb_agg(to_jsonb(e)
                              ORDER BY e.list_id, e.position, e.id)
-                             FROM owned_entries e), '[]'::jsonb),
+                             FROM (SELECT * FROM owned_entries ORDER BY list_id, position, id LIMIT {entries_cap}) e), '[]'::jsonb),
         'prerequisites', COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id)
-                                  FROM enforced_prerequisites p), '[]'::jsonb),
-        'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v))
-                             FROM volume_evidence v), '[]'::jsonb),
+                                  FROM (SELECT * FROM enforced_prerequisites ORDER BY id LIMIT {prerequisites_cap}) p), '[]'::jsonb),
+        'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
+                             FROM (SELECT * FROM volume_evidence ORDER BY thread_id, provider, external_id, entity_type LIMIT {evidence_cap}) v), '[]'::jsonb),
         'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
-                             FROM overlap_rows o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x))
-                               FROM exclusion_rows x), '[]'::jsonb),
-        'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v))
-                                  FROM issue_volume_rows v), '[]'::jsonb),
+                             FROM (SELECT * FROM overlap_rows ORDER BY id LIMIT {overlaps_cap}) o), '[]'::jsonb),
+        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
+                               FROM (SELECT * FROM exclusion_rows ORDER BY issue_id, thread_id, provider, external_volume_id LIMIT {exclusions_cap}) x), '[]'::jsonb),
+        'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.issue_id, v.provider, v.external_id)
+                                  FROM (SELECT * FROM issue_volume_rows ORDER BY issue_id, provider, external_id LIMIT {issue_volumes_cap}) v), '[]'::jsonb),
         'roll_tag_filter', (SELECT to_jsonb(r) FROM (
             SELECT include_mode, include_tag_ids, exclude_tag_ids
             FROM roll_tag_filter_row
         ) r),
-        'roll_filter_issue_tag_hits', COALESCE((SELECT jsonb_agg(to_jsonb(h))
-            FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id) h), '[]'::jsonb),
+        'roll_filter_issue_tag_hits', COALESCE((SELECT jsonb_agg(to_jsonb(h) ORDER BY h.issue_id, h.tag_id)
+            FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id LIMIT {tag_hits_cap}) h), '[]'::jsonb),
+        'snapshot_counts', jsonb_build_object(
+            'threads', (SELECT count(*) FROM owned_threads),
+            'issues', (SELECT count(*) FROM owned_issues),
+            'lists', (SELECT count(*) FROM owned_lists),
+            'entries', (SELECT count(*) FROM owned_entries),
+            'prerequisites', (SELECT count(*) FROM enforced_prerequisites),
+            'evidence', (SELECT count(*) FROM volume_evidence),
+            'overlaps', (SELECT count(*) FROM overlap_rows),
+            'exclusions', (SELECT count(*) FROM exclusion_rows),
+            'issue_volumes', (SELECT count(*) FROM issue_volume_rows),
+            'roll_filter_issue_tag_hits', (SELECT count(*) FROM roll_filter_issue_tag_hits)
+        ),
         'release_context', (SELECT to_jsonb(r) FROM release_context r)
     ) AS value
-)"#;
+)"#,
+        threads_cap = MAX_SNAPSHOT_THREADS,
+        issues_cap = MAX_SNAPSHOT_ISSUES,
+        lists_cap = MAX_SNAPSHOT_LISTS,
+        entries_cap = MAX_SNAPSHOT_ENTRIES,
+        prerequisites_cap = MAX_SNAPSHOT_PREREQUISITES,
+        evidence_cap = MAX_SNAPSHOT_EVIDENCE,
+        overlaps_cap = MAX_SNAPSHOT_OVERLAPS,
+        exclusions_cap = MAX_SNAPSHOT_EXCLUSIONS,
+        issue_volumes_cap = MAX_SNAPSHOT_ISSUE_VOLUMES,
+        tag_hits_cap = MAX_SNAPSHOT_TAG_HITS,
+    )
+}
 
 #[cfg(test)]
 mod tests;

@@ -38,6 +38,41 @@ pub(crate) const MAX_ANALYSIS_NODES_VISITED: usize = 8192;
 pub(crate) const MAX_ANALYSIS_EDGES_FOLLOWED: usize = 32768;
 /// Hard cap on edge examinations while searching for one concrete cycle.
 pub(crate) const MAX_CYCLE_PATH_STEPS: usize = 4096;
+/// Upstream snapshot materialization budgets (SQL `LIMIT`s + loader counts).
+/// Derived from the analysis budgets above with checked arithmetic in const
+/// form, so the snapshot cap, graph materialization cap and recovery caps
+/// cannot drift apart: a snapshot at these bounds is the largest graph the
+/// canonical validator may materialize, and the SCC recovery caps remain
+/// the smaller diagnostic-traversal budgets inside it.
+pub(crate) const MAX_SNAPSHOT_ISSUES: usize = MAX_ANALYSIS_NODES_VISITED.saturating_mul(4);
+pub(crate) const MAX_SNAPSHOT_THREADS: usize = MAX_SNAPSHOT_ISSUES;
+pub(crate) const MAX_SNAPSHOT_LISTS: usize = MAX_ANALYSIS_NODES_VISITED;
+pub(crate) const MAX_SNAPSHOT_ENTRIES: usize = MAX_ANALYSIS_EDGES_FOLLOWED;
+pub(crate) const MAX_SNAPSHOT_PREREQUISITES: usize = MAX_ANALYSIS_EDGES_FOLLOWED;
+pub(crate) const MAX_SNAPSHOT_EVIDENCE: usize = MAX_ANALYSIS_EDGES_FOLLOWED;
+pub(crate) const MAX_SNAPSHOT_OVERLAPS: usize = MAX_ANALYSIS_NODES_VISITED;
+pub(crate) const MAX_SNAPSHOT_EXCLUSIONS: usize = MAX_ANALYSIS_EDGES_FOLLOWED;
+pub(crate) const MAX_SNAPSHOT_ISSUE_VOLUMES: usize = MAX_ANALYSIS_EDGES_FOLLOWED;
+pub(crate) const MAX_SNAPSHOT_TAG_HITS: usize = MAX_ANALYSIS_EDGES_FOLLOWED;
+/// Checked total of every per-collection snapshot cap above.
+pub(crate) const MAX_SNAPSHOT_ROWS: usize = MAX_SNAPSHOT_THREADS
+    .saturating_add(MAX_SNAPSHOT_ISSUES)
+    .saturating_add(MAX_SNAPSHOT_LISTS)
+    .saturating_add(MAX_SNAPSHOT_ENTRIES)
+    .saturating_add(MAX_SNAPSHOT_PREREQUISITES)
+    .saturating_add(MAX_SNAPSHOT_EVIDENCE)
+    .saturating_add(MAX_SNAPSHOT_OVERLAPS)
+    .saturating_add(MAX_SNAPSHOT_EXCLUSIONS)
+    .saturating_add(MAX_SNAPSHOT_ISSUE_VOLUMES)
+    .saturating_add(MAX_SNAPSHOT_TAG_HITS);
+/// Largest issue set the canonical validator may materialize.
+pub(crate) const MAX_GRAPH_ISSUES: usize = MAX_SNAPSHOT_ISSUES;
+/// Largest edge set constraint construction / canonical validation may
+/// materialize before the bounded recovery analysis runs.
+pub(crate) const MAX_GRAPH_EDGES: usize = MAX_ANALYSIS_EDGES_FOLLOWED.saturating_mul(4);
+/// Contract message for an over-budget graph/snapshot (never a silent load).
+pub(crate) const GRAPH_BUDGET_EXCEEDED_MESSAGE: &str =
+    "Reading graph exceeds the bounded analysis budget";
 
 /// Checked work counters for one recovery analysis. Each increment is
 /// bounds-checked before the caller allocates or loops further, so a
@@ -73,7 +108,40 @@ impl AnalysisBudget {
     }
 }
 
-fn bounded_capacity(len: usize, cap: usize) -> usize {
+/// Checked counters for upstream graph materialization (snapshot-derived
+/// edge construction and canonical validation). Charges are taken before
+/// the caller allocates or inserts further, at [`MAX_GRAPH_ISSUES`] nodes
+/// and [`MAX_GRAPH_EDGES`] edges; exhaustion is reported to the caller,
+/// which rejects (strict writes) or degrades fail-closed (read containment)
+/// instead of materializing the full graph first.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct GraphMaterializationBudget {
+    pub(crate) nodes_examined: usize,
+    pub(crate) edges_examined: usize,
+    pub(crate) truncated: bool,
+}
+
+impl GraphMaterializationBudget {
+    pub(crate) fn visit_node(&mut self) -> bool {
+        if self.nodes_examined >= MAX_GRAPH_ISSUES {
+            self.truncated = true;
+            return false;
+        }
+        self.nodes_examined = self.nodes_examined.saturating_add(1);
+        true
+    }
+
+    pub(crate) fn follow_edge(&mut self) -> bool {
+        if self.edges_examined >= MAX_GRAPH_EDGES {
+            self.truncated = true;
+            return false;
+        }
+        self.edges_examined = self.edges_examined.saturating_add(1);
+        true
+    }
+}
+
+pub(crate) fn bounded_capacity(len: usize, cap: usize) -> usize {
     len.min(cap)
 }
 

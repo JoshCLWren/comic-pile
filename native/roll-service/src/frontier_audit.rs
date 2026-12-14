@@ -27,7 +27,7 @@ use crate::{
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Fixed recommendation carried by every finding: a human decides, not Roll.
 pub const RECOMMEND_MANUAL_REVIEW: &str = "manual_review";
@@ -261,6 +261,88 @@ fn index_legacy_evidence(
     (by_target, examined)
 }
 
+/// Index list memberships only for candidate frontier issues, in one
+/// bounded pass over list entries. The previous per-finding
+/// `list.entries.iter().find(...)` rescanned every entry of every list for
+/// every finding (worst case the full entry lists times the findings).
+/// Here entries are examined once, examinations stop at the canonical
+/// snapshot-entries budget, and per-issue memberships stop at
+/// [`MAX_MEMBERSHIPS_PER_FINDING`]; membership lookup per finding is then
+/// O(1) against this index. Returns the index and examinations made.
+fn index_list_memberships(
+    inputs: &OptionInputs,
+    candidate_issue_ids: &HashSet<i32>,
+) -> (HashMap<i32, Vec<AuditListMembership>>, usize) {
+    let mut by_issue: HashMap<i32, Vec<AuditListMembership>> =
+        HashMap::with_capacity(candidate_issue_ids.len().min(MAX_REPORTED_FINDINGS));
+    let mut examined = 0usize;
+    'lists: for list in &inputs.lists {
+        for entry in &list.entries {
+            if examined >= crate::reading_constraints::MAX_SNAPSHOT_ENTRIES {
+                break 'lists;
+            }
+            examined = examined.saturating_add(1);
+            if !candidate_issue_ids.contains(&entry.issue_id) {
+                continue;
+            }
+            let memberships = by_issue.entry(entry.issue_id).or_default();
+            if memberships.len() < MAX_MEMBERSHIPS_PER_FINDING {
+                memberships.push(AuditListMembership {
+                    list_id: list.list_id,
+                    list_name: list.name.clone(),
+                    mode: list.mode.clone(),
+                    gate: entry.gate.clone(),
+                    skipped: entry.skipped,
+                });
+            }
+        }
+    }
+    (by_issue, examined)
+}
+
+/// Bounded title/issue lookups: materialize maps only for the issue/thread
+/// ids the capped findings actually need (frontier ids plus evidence
+/// source ids), instead of cloning a map of every owned thread and issue
+/// before the 40-finding cap applies. The scans stop at the canonical
+/// snapshot issue/thread budgets combined; returns maps and the number of
+/// rows examined before stopping.
+fn bounded_lookups<'a>(
+    inputs: &'a OptionInputs,
+    needed_issue_ids: &HashSet<i32>,
+    needed_thread_ids: &HashSet<i32>,
+) -> (
+    BTreeMap<i32, String>,
+    BTreeMap<i32, &'a crate::reading_inputs::ReadingIssue>,
+    usize,
+) {
+    let scan_cap = crate::reading_constraints::MAX_SNAPSHOT_ISSUES
+        .saturating_add(crate::reading_constraints::MAX_SNAPSHOT_THREADS);
+    let mut examined = 0usize;
+    let mut issues: BTreeMap<i32, &crate::reading_inputs::ReadingIssue> = BTreeMap::new();
+    let mut thread_ids: HashSet<i32> = needed_thread_ids.clone();
+    for issue in &inputs.core.issues {
+        if examined >= scan_cap {
+            break;
+        }
+        examined = examined.saturating_add(1);
+        if needed_issue_ids.contains(&issue.id) {
+            thread_ids.insert(issue.thread_id);
+            issues.insert(issue.id, issue);
+        }
+    }
+    let mut titles: BTreeMap<i32, String> = BTreeMap::new();
+    for thread in &inputs.core.threads {
+        if examined >= scan_cap {
+            break;
+        }
+        examined = examined.saturating_add(1);
+        if thread_ids.contains(&thread.id) {
+            titles.insert(thread.id, thread.title.clone());
+        }
+    }
+    (titles, issues, examined)
+}
+
 fn unknown_provenance_fingerprint(rows: &[UnknownProvenancePrerequisite]) -> String {
     let mut hasher = Sha256::new();
     for row in rows {
@@ -327,18 +409,37 @@ pub fn audit_frontiers(
         };
     };
 
-    let titles: BTreeMap<i32, String> = inputs
-        .core
-        .threads
-        .iter()
-        .map(|thread| (thread.id, thread.title.clone()))
-        .collect();
-    let issues: BTreeMap<i32, &crate::reading_inputs::ReadingIssue> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| (issue.id, issue))
-        .collect();
+    // Upstream bounds for the capped findings: candidate frontiers are the
+    // first [`MAX_REPORTED_FINDINGS`] unprotected frontiers with evidence
+    // (the same gap condition the counting loop below applies), and only
+    // their issue/thread ids plus evidence-source ids are materialized.
+    let mut candidate_issue_ids: HashSet<i32> = HashSet::new();
+    let mut needed_issue_ids: HashSet<i32> = HashSet::new();
+    let mut needed_thread_ids: HashSet<i32> = HashSet::new();
+    for frontier in &frontiers {
+        if candidate_issue_ids.len() >= MAX_REPORTED_FINDINGS {
+            break;
+        }
+        if !frontier.unsatisfied.is_empty() {
+            continue;
+        }
+        let Some(evidence) = evidence_by_target
+            .get(&frontier.issue_id)
+            .filter(|rows| !rows.is_empty())
+        else {
+            continue;
+        };
+        candidate_issue_ids.insert(frontier.issue_id);
+        needed_issue_ids.insert(frontier.issue_id);
+        needed_thread_ids.insert(frontier.thread_id);
+        for row in evidence.iter().take(MAX_EVIDENCE_PER_FINDING) {
+            needed_issue_ids.insert(row.source_issue_id);
+        }
+    }
+    let (memberships_by_issue, _memberships_examined) =
+        index_list_memberships(inputs, &candidate_issue_ids);
+    let (titles, issues, _lookup_examined) =
+        bounded_lookups(inputs, &needed_issue_ids, &needed_thread_ids);
 
     let mut findings = Vec::with_capacity(MAX_REPORTED_FINDINGS);
     let mut findings_omitted = 0usize;
@@ -357,37 +458,23 @@ pub fn audit_frontiers(
             continue;
         };
         gaps += 1;
-        let Some(frontier_issue) = issues.get(&frontier.issue_id) else {
-            continue;
-        };
         // Findings past the reporting cap are counted, never built: past
-        // this point the loop only counts protected/gap frontiers.
+        // this point the loop only counts protected/gap frontiers. The
+        // bounded lookups intentionally hold only the capped candidates'
+        // issues, so this check must precede the lookup.
         if findings.len() >= MAX_REPORTED_FINDINGS {
             findings_omitted += 1;
             continue;
         }
-        // Stop scanning lists as soon as the membership cap is filled;
-        // the cap bounds collection before any further list is examined
-        // for this finding.
-        let mut list_memberships = Vec::new();
-        for list in &inputs.lists {
-            if list_memberships.len() >= MAX_MEMBERSHIPS_PER_FINDING {
-                break;
-            }
-            if let Some(entry) = list
-                .entries
-                .iter()
-                .find(|entry| entry.issue_id == frontier.issue_id)
-            {
-                list_memberships.push(AuditListMembership {
-                    list_id: list.list_id,
-                    list_name: list.name.clone(),
-                    mode: list.mode.clone(),
-                    gate: entry.gate.clone(),
-                    skipped: entry.skipped,
-                });
-            }
-        }
+        let Some(frontier_issue) = issues.get(&frontier.issue_id) else {
+            continue;
+        };
+        // O(1) index lookup: the bounded index above already stopped at
+        // the per-finding membership cap during its single pass.
+        let list_memberships = memberships_by_issue
+            .get(&frontier.issue_id)
+            .cloned()
+            .unwrap_or_default();
         let legacy_evidence = evidence
             .iter()
             .copied()
@@ -455,5 +542,7 @@ fn count_classes(legacy: &[LegacyDependencyRow]) -> BTreeMap<String, usize> {
     counts
 }
 
+#[cfg(test)]
+mod index_tests;
 #[cfg(test)]
 mod tests;

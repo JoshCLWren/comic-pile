@@ -32,7 +32,7 @@ fn snapshot_statement() -> String {
     format!(
         "WITH me AS (SELECT $1::int AS user_id),\n{},\n{}\nSELECT value::text FROM snapshot",
         super::SNAPSHOT_CTES,
-        super::SNAPSHOT_PROJECTION
+        super::snapshot_projection()
     )
 }
 

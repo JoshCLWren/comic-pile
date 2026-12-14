@@ -119,7 +119,7 @@ fn volume_key(provider: &str, external_id: &str) -> Option<String> {
     (provider == "comicvine").then(|| format!("comicvine:{value}"))
 }
 
-pub(crate) use crate::reading_snapshot_sql::{SNAPSHOT_CTES, SNAPSHOT_PROJECTION};
+pub(crate) use crate::reading_snapshot_sql::SNAPSHOT_CTES;
 
 /// The owner-scoped snapshot statement for an already authenticated owner.
 ///
@@ -128,8 +128,9 @@ pub(crate) use crate::reading_snapshot_sql::{SNAPSHOT_CTES, SNAPSHOT_PROJECTION}
 fn preauthenticated_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
+        let projection = crate::reading_snapshot_sql::snapshot_projection();
         format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION}\nSELECT value::text FROM snapshot"
+            "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{projection}\nSELECT value::text FROM snapshot"
         )
     })
 }
@@ -143,27 +144,9 @@ fn frontier_diagnostics_statement() -> &'static str {
         // Capped in SQL before materialization; `count(*)` reports the
         // true total so truncation is named, not guessed after the fact.
         let legacy_cap = crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
+        let projection = crate::reading_snapshot_sql::snapshot_projection();
         format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n\
-             legacy_dependency_rows AS (\n\
-             \x20 SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin,\n\
-             \x20        d.classification, d.provenance, d.note,\n\
-             \x20        (si.id IS NOT NULL) AS source_owned\n\
-             \x20 FROM dependencies d\n\
-             \x20 JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread'\n\
-             \x20 LEFT JOIN owned_issues si ON si.id = d.source_issue_id\n\
-             \x20 WHERE (d.origin = 'converted'\n\
-             \x20        OR (d.origin IS NULL\n\
-             \x20            AND d.note IS NOT NULL\n\
-             \x20            AND (d.note LIKE 'cbl-order:%'\n\
-             \x20                 OR d.note LIKE 'canonical:rule:%')))\n\
-             \x20   AND (si.id IS NULL OR si.status <> 'read')\n\
-             )\n\
-             SELECT snapshot.value::text,\n\
-                    COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id)\n\
-                              FROM (SELECT * FROM legacy_dependency_rows ORDER BY id LIMIT {legacy_cap}) x), '[]'::jsonb)::text,\n\
-                    (SELECT count(*) FROM legacy_dependency_rows)\n\
-             FROM snapshot"
+            "WITH me AS (SELECT $1::int AS user_id),\n{SNAPSHOT_CTES},\n{projection},\nlegacy_dependency_rows AS (SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin, d.classification, d.provenance, d.note, (si.id IS NOT NULL) AS source_owned FROM dependencies d JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread' LEFT JOIN owned_issues si ON si.id = d.source_issue_id WHERE (d.origin = 'converted' OR (d.origin IS NULL AND d.note IS NOT NULL AND (d.note LIKE 'cbl-order:%' OR d.note LIKE 'canonical:rule:%'))) AND (si.id IS NULL OR si.status <> 'read')) SELECT snapshot.value::text, COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM (SELECT * FROM legacy_dependency_rows ORDER BY id LIMIT {legacy_cap}) x), '[]'::jsonb)::text, (SELECT count(*) FROM legacy_dependency_rows) FROM snapshot"
         )
     })
 }
@@ -210,6 +193,8 @@ pub(crate) struct SnapshotRows {
     roll_tag_filter: Option<RollTagFilterRow>,
     #[serde(default)]
     roll_filter_issue_tag_hits: Vec<RollFilterIssueTagHitRow>,
+    #[serde(default)]
+    snapshot_counts: Option<crate::reading_snapshot_sql::SnapshotCounts>,
     #[serde(default)]
     release_context: Option<ReleaseContextRow>,
 }
@@ -388,6 +373,20 @@ async fn load_frontier_diagnostics_transaction(
 /// the owner-scoped rows into the evaluator's inputs and fails closed on a
 /// row that references data the reader does not own.
 pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, ApiError> {
+    // Upstream budget gate: DB-side counts over the canonical caps reject
+    // before any row is assembled (never evaluate a SQL-truncated graph).
+    match snapshot
+        .snapshot_counts
+        .as_ref()
+        .map(crate::reading_snapshot_sql::check_snapshot_counts)
+    {
+        Some(crate::reading_snapshot_sql::SnapshotCountCheck::Ok) | None => {}
+        Some(check) => {
+            return Err(crate::reading_snapshot_sql::snapshot_budget_api_error(
+                check,
+            ))
+        }
+    }
     let core = CoreReadingInputs {
         threads: snapshot
             .threads

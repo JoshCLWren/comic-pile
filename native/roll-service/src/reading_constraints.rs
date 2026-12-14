@@ -2,9 +2,15 @@
 use crate::option_inputs::OptionInputs;
 use serde::{Deserialize, Serialize};
 
+mod edge_build;
 pub(crate) mod recovery_bounds;
+use edge_build::{constraint_edges_bounded, inputs_exceed_graph_budget, EdgeBuildError};
 pub(crate) use recovery_bounds::{
-    MAX_REPAIR_OPTIONS, MAX_REPORTED_CYCLES, MAX_REPORTED_EDGES, MAX_REPORTED_IDS,
+    GRAPH_BUDGET_EXCEEDED_MESSAGE, MAX_GRAPH_EDGES, MAX_GRAPH_ISSUES, MAX_REPAIR_OPTIONS,
+    MAX_REPORTED_CYCLES, MAX_REPORTED_EDGES, MAX_REPORTED_IDS, MAX_SNAPSHOT_ENTRIES,
+    MAX_SNAPSHOT_EVIDENCE, MAX_SNAPSHOT_EXCLUSIONS, MAX_SNAPSHOT_ISSUES,
+    MAX_SNAPSHOT_ISSUE_VOLUMES, MAX_SNAPSHOT_LISTS, MAX_SNAPSHOT_OVERLAPS,
+    MAX_SNAPSHOT_PREREQUISITES, MAX_SNAPSHOT_ROWS, MAX_SNAPSHOT_TAG_HITS, MAX_SNAPSHOT_THREADS,
 };
 use std::{
     cmp::Reverse,
@@ -331,167 +337,21 @@ fn label(name: &str, id: i32) -> String {
         name.trim().into()
     }
 }
-fn strict_covers(
-    index: usize,
-    volumes: &[Option<&str>],
-    waiting: &HashMap<&str, HashSet<&str>>,
-) -> Vec<usize> {
-    let empty = HashSet::new();
-    let target_waiting = volumes[index]
-        .and_then(|v| waiting.get(v))
-        .unwrap_or(&empty);
-    let mut covers = vec![];
-    let mut intersection: Option<HashSet<&str>> = None;
-    for position in (0..index).rev() {
-        let volume = volumes[position];
-        if volume.is_some_and(|v| target_waiting.contains(v)) {
-            continue;
-        }
-        if intersection
-            .as_ref()
-            .is_none_or(|set| volume.is_some_and(|v| set.contains(v)))
-        {
-            covers.push(position);
-        }
-        let wait_for = volume.and_then(|v| waiting.get(v)).unwrap_or(&empty);
-        intersection = Some(match intersection {
-            None => wait_for.clone(),
-            Some(set) => set.intersection(wait_for).copied().collect(),
-        });
-        let Some(current) = intersection.as_ref() else {
-            continue;
-        };
-        if current.difference(target_waiting).next().is_none() {
-            break;
-        }
-    }
-    covers
-}
 /// Exact Python ordering rules with iterative topological sort and cycle traversal.
+///
+/// The edge set is materialized under [`recovery_bounds::GraphMaterializationBudget`]:
+/// lengths are pre-checked before any allocation, and every issue/entry/edge
+/// examination is charged before the corresponding insert, so an over-budget
+/// graph stops at the cap instead of building the full adjacency first.
 pub(crate) fn constraint_edges(
     snapshot: &Snapshot,
 ) -> Result<BTreeSet<ConstraintEdge>, ValidationError> {
-    snapshot.check_references()?;
-    let mut edges = BTreeSet::new();
-    let threads: HashMap<_, _> = snapshot.threads.iter().map(|t| (t.thread_id, t)).collect();
-    let mut by_thread: BTreeMap<i32, Vec<(i32, i32)>> = BTreeMap::new();
-    let mut volumes = HashMap::new();
-    for i in &snapshot.issues {
-        by_thread
-            .entry(i.thread_id)
-            .or_default()
-            .push((i.position, i.issue_id));
-        volumes.insert(
-            i.issue_id,
-            threads[&i.thread_id].comicvine_volume_id.as_deref(),
-        );
-    }
-    for (id, mut issues) in by_thread {
-        issues.sort_unstable();
-        let origin = format!("Thread {} series order", label(&threads[&id].name, id));
-        for pair in issues.windows(2) {
-            edges.insert(ConstraintEdge::new(pair[0].1, pair[1].1, &origin));
-        }
-    }
-    for l in &snapshot.lists {
-        let entries: Vec<_> = l.entries.iter().filter(|e| !e.skipped).collect();
-        let name = label(&l.name, l.list_id);
-        if l.mode == "strict" {
-            let origin = format!("list {name} strict order");
-            let mut waiting: HashMap<&str, HashSet<&str>> = HashMap::new();
-            for d in &l.overlap_decisions {
-                waiting
-                    .entry(&d.continuing_volume_id)
-                    .or_default()
-                    .insert(&d.waiting_volume_id);
-            }
-            if waiting.is_empty() {
-                for pair in entries.windows(2) {
-                    edges.insert(ConstraintEdge::in_list(
-                        pair[0].issue_id,
-                        pair[1].issue_id,
-                        &origin,
-                        l.list_id,
-                    ));
-                }
-            } else {
-                let entry_volumes: Vec<_> = entries.iter().map(|e| volumes[&e.issue_id]).collect();
-                for index in 1..entries.len() {
-                    for cover in strict_covers(index, &entry_volumes, &waiting) {
-                        edges.insert(ConstraintEdge::in_list(
-                            entries[cover].issue_id,
-                            entries[index].issue_id,
-                            &origin,
-                            l.list_id,
-                        ));
-                    }
-                }
-            }
-        }
-        let mut previous_hold = None;
-        let mut since_hold = vec![];
-        for (index, entry) in entries.iter().enumerate() {
-            let origin = format!("list {name} hold");
-            if let Some(previous) = previous_hold {
-                edges.insert(ConstraintEdge::in_list(
-                    previous,
-                    entry.issue_id,
-                    &origin,
-                    l.list_id,
-                ));
-            }
-            if entry.gate == "after_previous" && index > 0 {
-                // Skip excluded entries when finding the predecessor for after_previous.
-                if let Some(pred_entry) = entries[..index]
-                    .iter()
-                    .rev()
-                    .find(|e| !snapshot.excluded_issue_ids.contains(&e.issue_id))
-                {
-                    edges.insert(ConstraintEdge::in_list(
-                        pred_entry.issue_id,
-                        entry.issue_id,
-                        &format!("list {name} after_previous"),
-                        l.list_id,
-                    ));
-                }
-            }
-            if entry.gate == "hold" {
-                for source in since_hold.drain(..) {
-                    edges.insert(ConstraintEdge::in_list(
-                        source,
-                        entry.issue_id,
-                        &origin,
-                        l.list_id,
-                    ));
-                }
-                previous_hold = Some(entry.issue_id);
-            } else {
-                since_hold.push(entry.issue_id);
-            }
-        }
-    }
-    for p in authoritative_prerequisites(snapshot) {
-        let suffix = if p
-            .provenance
-            .iter()
-            .any(|v| v == "historical classification unknown")
-        {
-            "; historical classification unknown"
-        } else {
-            ""
-        };
-        edges.insert(ConstraintEdge {
-            source_issue_id: p.source_issue_id,
-            target_issue_id: p.target_issue_id,
-            origin: format!("prerequisite {} ({}{suffix})", p.prerequisite_id, p.origin),
-            prerequisite_origin: Some(p.origin.clone()),
-            provenance: p.provenance.clone(),
-            list_id: None,
-        });
-    }
-    Ok(edges)
+    let mut budget = recovery_bounds::GraphMaterializationBudget::default();
+    constraint_edges_bounded(snapshot, &mut budget).map_err(|error| match error {
+        EdgeBuildError::Budget(_) => invalid(GRAPH_BUDGET_EXCEEDED_MESSAGE),
+        EdgeBuildError::Invalid(error) => error,
+    })
 }
-
 pub fn validate(snapshot: &Snapshot) -> Result<Vec<i32>, ValidationError> {
     let edges = constraint_edges(snapshot)?;
     validate_with_edges(snapshot, &edges)
@@ -499,10 +359,20 @@ pub fn validate(snapshot: &Snapshot) -> Result<Vec<i32>, ValidationError> {
 
 /// [`validate`] over an already-built edge set, so read-path containment
 /// does not materialize the same constraint edges twice in one request.
+///
+/// Bounded before allocation: issue/edge counts are pre-checked against
+/// the canonical graph budgets (checked lengths, O(1)) and every adjacency
+/// build, Kahn and residual-DFS examination is charged with saturating
+/// arithmetic, so an over-budget graph is a contract rejection here —
+/// never a full adjacency/indegree/residual materialization first.
 fn validate_with_edges(
     snapshot: &Snapshot,
     edges: &BTreeSet<ConstraintEdge>,
 ) -> Result<Vec<i32>, ValidationError> {
+    if snapshot.issues.len() > MAX_GRAPH_ISSUES || edges.len() > MAX_GRAPH_EDGES {
+        return Err(invalid(GRAPH_BUDGET_EXCEEDED_MESSAGE));
+    }
+    let mut examined_edges = 0usize;
     let mut adjacency: BTreeMap<i32, Vec<ConstraintEdge>> = snapshot
         .issues
         .iter()
@@ -511,6 +381,10 @@ fn validate_with_edges(
     let mut indegree: HashMap<i32, usize> =
         snapshot.issues.iter().map(|i| (i.issue_id, 0)).collect();
     for edge in edges.iter().cloned() {
+        examined_edges = examined_edges.saturating_add(1);
+        if examined_edges > MAX_GRAPH_EDGES {
+            return Err(invalid(GRAPH_BUDGET_EXCEEDED_MESSAGE));
+        }
         let Some(degree) = indegree.get_mut(&edge.target_issue_id) else {
             return Err(invalid("Constraint edge targets an unknown issue"));
         };
@@ -525,10 +399,17 @@ fn validate_with_edges(
         .filter(|(_, d)| **d == 0)
         .map(|(&id, _)| Reverse(id))
         .collect();
-    let mut ordered = Vec::with_capacity(adjacency.len());
+    let mut ordered = Vec::with_capacity(recovery_bounds::bounded_capacity(
+        adjacency.len(),
+        MAX_GRAPH_ISSUES,
+    ));
     while let Some(Reverse(id)) = ready.pop() {
         ordered.push(id);
         for edge in &adjacency[&id] {
+            examined_edges = examined_edges.saturating_add(1);
+            if examined_edges > MAX_GRAPH_EDGES.saturating_mul(2) {
+                return Err(invalid(GRAPH_BUDGET_EXCEEDED_MESSAGE));
+            }
             let Some(degree) = indegree.get_mut(&edge.target_issue_id) else {
                 return Err(invalid("Constraint edge targets an unknown issue"));
             };
@@ -547,6 +428,8 @@ fn validate_with_edges(
         .map(|(&id, _)| id)
         .collect();
     let mut visited = HashSet::new();
+    let mut residual_steps = 0usize;
+    let residual_step_cap = MAX_GRAPH_EDGES.saturating_add(MAX_GRAPH_ISSUES);
     for &start in &residual {
         if visited.contains(&start) {
             continue;
@@ -557,6 +440,10 @@ fn validate_with_edges(
         while let Some((node, index)) = stack.last_mut() {
             if let Some(edge) = adjacency[node].get(*index) {
                 *index += 1;
+                residual_steps = residual_steps.saturating_add(1);
+                if residual_steps > residual_step_cap {
+                    return Err(invalid(GRAPH_BUDGET_EXCEEDED_MESSAGE));
+                }
                 let target = edge.target_issue_id;
                 if !residual.contains(&target) {
                     continue;
@@ -775,6 +662,9 @@ impl ValidatedReadingInputs {
         inputs: OptionInputs,
         names: &BTreeMap<i32, String>,
     ) -> Result<Self, ValidationError> {
+        if inputs_exceed_graph_budget(&inputs) {
+            return Err(invalid(GRAPH_BUDGET_EXCEEDED_MESSAGE));
+        }
         inputs.require_resolved().map_err(|e| {
             tracing::debug!(
                 error_kind = crate::error_kind(&e),
@@ -804,6 +694,19 @@ impl ValidatedReadingInputs {
         inputs: OptionInputs,
         names: &BTreeMap<i32, String>,
     ) -> Result<Self, ValidationError> {
+        if inputs_exceed_graph_budget(&inputs) {
+            let mut problem = GraphProblem::default();
+            problem.analysis_truncated = true;
+            return Ok(Self {
+                inputs,
+                topological_order: Vec::new(),
+                edges: BTreeSet::new(),
+                graph_problem: Some(problem),
+                cyclic_issue_ids: BTreeSet::new(),
+                affected_thread_ids: BTreeSet::new(),
+                graph_analysis_truncated: true,
+            });
+        }
         inputs.require_resolved().map_err(|e| {
             tracing::debug!(
                 error_kind = crate::error_kind(&e),
@@ -812,14 +715,39 @@ impl ValidatedReadingInputs {
             invalid("Unresolved reading reference")
         })?;
         let snapshot = Snapshot::from_inputs(&inputs, names);
-        let edges = constraint_edges(&snapshot)?;
+        // Upstream stop first: edge materialization runs under the checked
+        // graph budget. Over-budget degrades fail-closed here — no canonical
+        // adjacency/residual scan and no recovery traversal run at all —
+        // while strict `new` above rejects the same condition as a contract
+        // error via `constraint_edges`.
+        let mut graph_budget = recovery_bounds::GraphMaterializationBudget::default();
+        let edges = match constraint_edges_bounded(&snapshot, &mut graph_budget) {
+            Ok(edges) => edges,
+            Err(EdgeBuildError::Budget(budget)) => {
+                let mut problem = GraphProblem::default();
+                problem.analysis_truncated = true;
+                problem.analysis_nodes_visited = budget.nodes_examined;
+                problem.analysis_edges_followed = budget.edges_examined;
+                return Ok(Self {
+                    inputs,
+                    topological_order: Vec::new(),
+                    edges: BTreeSet::new(),
+                    graph_problem: Some(problem),
+                    cyclic_issue_ids: BTreeSet::new(),
+                    affected_thread_ids: BTreeSet::new(),
+                    graph_analysis_truncated: true,
+                });
+            }
+            Err(EdgeBuildError::Invalid(error)) => return Err(error),
+        };
         // Acyclic data must be byte-for-byte identical to the strict result.
         // Only run cycle analysis after the canonical validator reports one.
-        // The canonical validator is the pre-existing exact authority over
-        // the already-materialized owner snapshot; the recovery-specific
-        // work after it (cycle analysis and the containment topological
-        // order) is budget-bounded below and degrades fail-closed instead
-        // of rescanning the full snapshot when a budget is exhausted.
+        // The canonical validator is now budget-bounded upstream (checked
+        // length pre-checks before allocation, charged examinations), and
+        // the recovery-specific work after it (cycle analysis and the
+        // containment topological order) is budget-bounded below and
+        // degrades fail-closed instead of rescanning the full snapshot
+        // when a budget is exhausted.
         match validate_with_edges(&snapshot, &edges) {
             Ok(topological_order) => Ok(Self {
                 inputs,
@@ -1080,6 +1008,17 @@ impl ValidatedReadingInputs {
             return Ok(Vec::new());
         }
         let edges = self.unsatisfied_edges()?;
+        // Group blockers by target once (bounded by the unsatisfied set
+        // itself) instead of rescanning every edge for every frontier.
+        let mut edges_by_target: HashMap<i32, Vec<ConstraintEdge>> = HashMap::with_capacity(
+            recovery_bounds::bounded_capacity(edges.len(), MAX_GRAPH_EDGES),
+        );
+        for edge in edges {
+            edges_by_target
+                .entry(edge.target_issue_id)
+                .or_default()
+                .push(edge);
+        }
         let excluded = &self.inputs.excluded_issue_ids;
         let as_of_date = self.inputs.as_of_date;
         let on_sale_by_issue: HashMap<i32, Option<String>> = self
@@ -1121,11 +1060,7 @@ impl ValidatedReadingInputs {
             .filter(|stored| !self.affected_thread_ids.contains(&stored.thread_id))
             .filter_map(|stored| {
                 let (_, issue_id) = next_unread.get(&stored.thread_id)?;
-                let unsatisfied = edges
-                    .iter()
-                    .filter(|edge| edge.target_issue_id == *issue_id)
-                    .cloned()
-                    .collect();
+                let unsatisfied = edges_by_target.get(issue_id).cloned().unwrap_or_default();
                 let on_sale = on_sale_by_issue
                     .get(issue_id)
                     .and_then(|date| date.as_deref());
@@ -1146,6 +1081,8 @@ impl ValidatedReadingInputs {
     }
 }
 
+#[cfg(test)]
+mod bounded_validation_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

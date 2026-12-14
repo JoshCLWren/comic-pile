@@ -236,7 +236,7 @@ fn eligible_statement() -> &'static str {
         format!(
             "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n{LATEST_DIE_CTE}\n{ELIGIBLE_SELECT}",
             SNAPSHOT_CTES = option_inputs::SNAPSHOT_CTES,
-            SNAPSHOT_PROJECTION = option_inputs::SNAPSHOT_PROJECTION,
+            SNAPSHOT_PROJECTION = crate::reading_snapshot_sql::snapshot_projection(),
         )
     })
 }
