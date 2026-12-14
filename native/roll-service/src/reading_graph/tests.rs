@@ -196,7 +196,13 @@ fn reading_graph_response_carries_the_frontier_audit() {
         note: None,
         source_owned: true,
     }];
-    let graph = project(&source, &validated, Some(&legacy));
+    let graph = project(
+        &source,
+        &validated,
+        Some(&crate::option_inputs::LegacyDependencyEvidence::from_rows(
+            legacy,
+        )),
+    );
     let audit = graph.frontier_audit.expect("audit present");
     assert_eq!(audit.frontiers_examined, 1);
     assert_eq!(audit.findings.len(), 1);
@@ -401,4 +407,43 @@ async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres()
         .collect();
     assert!(!eligible.contains(&9029), "UXM #361 must stay blocked");
     assert!(eligible.contains(&9201), "X-Men #80 must remain eligible");
+}
+
+#[test]
+fn projection_lookups_materialize_only_the_referenced_ids() {
+    // Round-5 upstream bound: with 2005 owned issues/threads/lists, the
+    // projection lookups materialize only the referenced ids. Restoring
+    // the unbounded full maps makes these key sets grow and fails here.
+    let mut source = inputs();
+    for offset in 0..2000i32 {
+        source.core.threads.push(ReadingThread {
+            id: 10_000 + offset,
+            status: "active".into(),
+            title: format!("Filler {offset}"),
+        });
+        source.core.issues.push(ReadingIssue {
+            id: 800_000 + offset,
+            thread_id: 10_000 + offset,
+            position: 1,
+            status: "unread".into(),
+            issue_number: "1".into(),
+            on_sale_date: None,
+        });
+        source.lists.push(ReadingList {
+            list_id: 20_000 + offset,
+            mode: "loose".into(),
+            name: format!("Filler List {offset}"),
+            entries: vec![],
+            overlap_decisions: vec![],
+        });
+    }
+    let (issues, titles) = issue_lookup(
+        &source,
+        &std::collections::HashSet::from([11]),
+        &std::collections::HashSet::new(),
+    );
+    assert_eq!(issues.keys().copied().collect::<Vec<_>>(), vec![11]);
+    assert_eq!(titles.keys().copied().collect::<Vec<_>>(), vec![8]);
+    let lists = list_lookup(&source, &std::collections::HashSet::from([21_999]));
+    assert_eq!(lists.keys().copied().collect::<Vec<_>>(), vec![21_999]);
 }
