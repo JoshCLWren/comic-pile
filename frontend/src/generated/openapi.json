@@ -24868,7 +24868,7 @@
     "/api/v2/issues/{issue_id}/onSaleDate": {
       "patch": {
         "description": "Set, correct or clear (null) the reader-entered on-sale date of one owned canonical Issue. Date-only, independent of ComicVine; changes nothing else on the Issue.",
-        "operationId": "patch_on_sale_date_documentation",
+        "operationId": "patch_on_sale_date",
         "parameters": [
           {
             "description": "Owned canonical Issue identifier",
@@ -24920,7 +24920,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted on-sale date resource.",
+        "summary": "Set, correct or clear the on-sale date of one owned Issue.",
         "tags": [
           "issues"
         ],
@@ -30237,7 +30237,7 @@
     "/api/v2/threads/{thread_id}/issue-order": {
       "put": {
         "description": "Replace the complete issue order atomically. The projected Reading List graph is validated before commit, so a manual reorder cannot introduce a strict-list/series-order cycle.",
-        "operationId": "issue_order_documentation",
+        "operationId": "issue_order",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30285,7 +30285,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-order resource.",
+        "summary": "Replace the full issue order of an owned thread.",
         "tags": [
           "issues"
         ],
@@ -30424,7 +30424,7 @@
       },
       "post": {
         "description": "Create issue labels atomically. Natural numeric placement never re-sorts previously persisted issues; a non-monotonic series appends without changing existing relative order. The complete reading graph is validated before commit.",
-        "operationId": "create_issues_documentation",
+        "operationId": "create_issues",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30482,7 +30482,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-create resource.",
+        "summary": "Add new issues to an owned thread in one atomic edit.",
         "tags": [
           "issues"
         ],
@@ -30492,7 +30492,7 @@
     "/api/v2/threads/{thread_id}/issues/preview": {
       "post": {
         "description": "Preview an issue-create edit before commit. Returns the safe default outcome and, when relevant, a numeric-resort outcome with exact before/after order and graph validation.",
-        "operationId": "preview_issue_create_documentation",
+        "operationId": "preview_issue_create",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30544,7 +30544,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-create preview resource.",
+        "summary": "Preview an issue-create edit before it is committed.",
         "tags": [
           "issues"
         ],
@@ -30554,7 +30554,7 @@
     "/api/v2/threads/{thread_id}/issues/structure-preview": {
       "post": {
         "description": "Preview a delete or reorder edit before commit. Returns exact before/after issues, list memberships, read/rating/identity state, affected Queue/Roll frontier, duplicate risk and projected graph conflicts.",
-        "operationId": "preview_issue_structure_documentation",
+        "operationId": "preview_issue_structure",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30606,7 +30606,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the delete/reorder structure preview.",
+        "summary": "Preview a delete or reorder edit before it is committed.",
         "tags": [
           "issues"
         ],
