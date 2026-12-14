@@ -127,7 +127,8 @@ by the Rust refinery runner. Alembic is retired; do not recreate an `alembic/`
 tree.
 
 ```bash
-# Append a migration: native/migrate/migrations/V<n>__description.sql
+# Append a migration: native/migrate/migrations/U<unix-seconds>__description.sql
+# (`date +%s`; do not add new V<n> files — see native/migrate/README.md)
 
 # Apply migrations
 set -a; . ./.env; set +a

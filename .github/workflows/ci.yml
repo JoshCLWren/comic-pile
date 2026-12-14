@@ -249,11 +249,16 @@ jobs:
         run: node scripts/check_final_legacy_route_guard.mjs
       # generate_openapi_types tests need the generated contracts and run in
       # rust-ingress. The API artifact pipeline tests use a fake cargo and
-      # generator, so they run here with Node only (#6751).
+      # generator, so they run here with Node only (#6751). The one exception
+      # is route_sources.test.mjs: its #6895 proof compiles and runs the real
+      # roll-service build.rs against a scratch routes directory, so this job
+      # installs the pinned Rust toolchain (as rust-ingress does) for it.
       - name: Test the API snapshot pipeline and drift guard
         run: node --test scripts/generate_api_artifacts.test.mjs
       - name: Test standalone prebuilt deployment guard
         run: node --test scripts/check_vercel_prebuilt.test.mjs
+      - name: Install pinned Rust toolchain for the build.rs route proof
+        run: rustup show active-toolchain
       - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
 
   build:
@@ -674,7 +679,9 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [build, build-fork, rust-ingress]
     if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
-    timeout-minutes: 20
+    # The audit run also executes the inventory P0 regression scope against
+    # the same stack (see run_ui_audit.sh), so allow the extra browser time.
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -699,8 +706,29 @@ jobs:
         # binaries are downloaded (from the Playwright CDN) here.
         run: pnpm --filter frontend exec playwright install chromium
 
-      - name: Run self-contained rendered UI audit
+      # The inventory selector (scripts/e2e_regression_select.py) needs PyYAML.
+      # The PR lane and the scheduled regression lane both resolve the P0
+      # scope through this one selector; uv provides the locked environment.
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          python-version: '3.14'
+          enable-cache: true
+
+      - name: Install locked Python dependencies
+        run: uv sync --locked
+
+      # One-selector proof: drive the shared runner's selection path and
+      # compare its artifact against a direct selector run and an independent
+      # inventory oracle, before spending browser time on the audit.
+      - name: Prove PR lane and regression lane share one selector
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_test_lane_unification.py
+
+      - name: Run self-contained rendered UI audit and inventory P0 regression
         run: pnpm run audit:ui
+        env:
+          # Absolute: the shared runner spawns the selector with cwd=frontend/,
+          # so a relative ".venv/bin/python" would ENOENT under frontend/.
+          E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
 
       - name: Upload rendered audit evidence
         if: always()
@@ -708,6 +736,15 @@ jobs:
         with:
           name: rendered-ui-audit-${{ github.sha }}
           path: frontend/test-results/ui-audit/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload P0 regression evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-audit-p0-regression-${{ github.sha }}
+          path: frontend/test-results/regression/
           if-no-files-found: ignore
           retention-days: 7
 
