@@ -6,6 +6,12 @@ interface ReadingListSaveBarProps {
   saveFailed: boolean
   saved: boolean
   disabled?: boolean
+  /** A wait-change confirmation is open for this save; the draft stays unsaved until it is answered. */
+  confirming?: boolean
+  /** The last save's failure text (cycle, stale write or transport), shown beside the actions. */
+  error?: string | null
+  /** Offered with a stale-write error: reloads the authoritative list without dropping the draft. */
+  onRefresh?: () => void
   onSave: () => void
   onDiscard: () => void
 }
@@ -26,6 +32,9 @@ export default function ReadingListSaveBar({
   saveFailed,
   saved,
   disabled = false,
+  confirming = false,
+  error = null,
+  onRefresh,
   onSave,
   onDiscard,
 }: ReadingListSaveBarProps) {
@@ -34,16 +43,18 @@ export default function ReadingListSaveBar({
   const saveDisabled = !dirty || !name.trim() || saving || disabled
   const status = saving
     ? 'Saving changes…'
-    : saveFailed
+    : confirming
+      ? 'Confirm the waiting changes to save'
+      : saveFailed
       ? 'Save failed'
       : dirty
         ? 'Unsaved changes'
         : saved
           ? 'Changes saved'
           : 'No unsaved changes'
-  const statusClass = saveFailed
+  const statusClass = saveFailed && !confirming
     ? 'text-[var(--theme-error)]'
-    : dirty
+    : dirty || confirming
       ? 'text-[var(--theme-warning)]'
       : saved && !saving
         ? 'text-[var(--theme-success)]'
@@ -57,7 +68,7 @@ export default function ReadingListSaveBar({
         className="fixed inset-x-0 bottom-[calc(var(--mobile-nav-height)+env(safe-area-inset-bottom))] z-30 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 shadow-[0_-4px_16px_color-mix(in_srgb,var(--theme-bg-page)_70%,transparent)] md:inset-x-auto md:bottom-4 md:right-4 md:w-[min(30rem,calc(100vw-2rem))] md:rounded-xl md:border md:px-4 md:py-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p aria-live={saveFailed ? 'assertive' : 'polite'} aria-atomic="true" className={`text-xs font-bold ${statusClass}`}>
+          <p aria-live={saveFailed && !confirming ? 'assertive' : 'polite'} aria-atomic="true" className={`text-xs font-bold ${statusClass}`}>
             {status}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -79,6 +90,20 @@ export default function ReadingListSaveBar({
             </button>
           </div>
         </div>
+        {error && (
+          <div role="alert" data-testid="reading-list-save-bar-error" className="mt-2 space-y-2 text-sm text-[var(--theme-error)]">
+            <p>{error}</p>
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              >
+                Refresh latest list
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div aria-hidden="true" data-testid="reading-list-save-bar-spacer" className="h-28 md:h-20" />
     </>

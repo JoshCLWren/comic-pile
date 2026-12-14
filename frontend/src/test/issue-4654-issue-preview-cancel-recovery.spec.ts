@@ -210,9 +210,9 @@ test('committed Edit Series add offers browser Undo of the pre-edit snapshot', a
     })
   })
   let undoCalls = 0
-  await page.route('**/api/v2/undo/123/snapshots/456/restore', async (route) => {
+  await page.route('**/api/v2/undo/snapshots/456/restore', async (route) => {
     undoCalls += 1
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    await route.fulfill({ status: 204 })
   })
 
   await page.goto(`/thread/${thread.id}`)
