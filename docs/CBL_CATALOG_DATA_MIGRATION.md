@@ -7,6 +7,15 @@ contains the pinned source snapshot, not a mutable GitHub URL, external script
 invocation, cron, or network request. Fresh installs and incremental upgrades
 execute the same SQL. The original migration must never be edited after apply.
 
+The committed initial migration (`U1797252303__seed_cbl_catalog.sql`) was
+generated from [JoshCLWren/CBL-ReadingLists](https://github.com/JoshCLWren/CBL-ReadingLists)
+at commit `310f3a19d8347fc29a936c38fb1531200b1554b4` (1,714 CBL files,
+338,585 entries). Fetch that exact revision with:
+
+    git clone https://github.com/JoshCLWren/CBL-ReadingLists /path/to/CBL-ReadingLists
+    git -C /path/to/CBL-ReadingLists fetch origin 310f3a19d8347fc29a936c38fb1531200b1554b4
+    git -C /path/to/CBL-ReadingLists checkout 310f3a19d8347fc29a936c38fb1531200b1554b4
+
 For a subsequent fork change, fetch the public mirror and use its full commit
 SHA. The generator reads the committed Git blobs directly (not a dirty working
 tree), reuses the Rust CBL parser, accounts for every tracked CBL file, and fails

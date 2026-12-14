@@ -1872,4 +1872,3 @@ BEGIN
     THEN RAISE EXCEPTION 'CBL catalog verification failed'; END IF;
     RAISE NOTICE 'Verified complete CBL catalog: % files, % occurrences', actual_files, actual_entries;
 END $$;
-

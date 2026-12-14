@@ -79,7 +79,7 @@ fn render(out: &mut impl Write, revision: &str, lists: &[CBLList]) -> Result<(),
             sql_literal(&serde_json::to_string(&payload)?)
         )?;
     }
-    writeln!(out, "{RECONCILE_SQL}")?;
+    writeln!(out, "{}", RECONCILE_SQL.trim_end_matches('\n'))?;
     Ok(())
 }
 
@@ -153,9 +153,144 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use comicpile_roll_service::cbl_ingest::CBLBook;
+    use std::path::PathBuf;
+
+    const PINNED_REVISION: &str = "310f3a19d8347fc29a936c38fb1531200b1554b4";
+    // FNV-1a (64-bit) of the fixture render below; pins byte-stable output.
+    const FIXTURE_RENDER_FNV1A: u64 = 0x2ecf_0115_e53e_22ae;
+
+    fn fixture_lists() -> Vec<CBLList> {
+        vec![
+            CBLList {
+                source_path: "DC/World's Finest.cbl".into(),
+                content_hash: "a".repeat(64),
+                name: "World's Finest".into(),
+                declared_issue_count: Some(2),
+                books: vec![
+                    CBLBook {
+                        position: 1,
+                        series: "World's Finest".into(),
+                        issue_number: "1".into(),
+                        volume_year: Some(1941),
+                        publication_year: Some(1941),
+                        comicvine_series_id: Some("18006".into()),
+                        comicvine_issue_id: Some("115234".into()),
+                    },
+                    CBLBook {
+                        position: 2,
+                        series: "Batman".into(),
+                        issue_number: "1".into(),
+                        volume_year: Some(1940),
+                        publication_year: None,
+                        comicvine_series_id: None,
+                        comicvine_issue_id: None,
+                    },
+                ],
+            },
+            CBLList {
+                source_path: "Marvel/Example.cbl".into(),
+                content_hash: "b".repeat(64),
+                name: "Example".into(),
+                declared_issue_count: None,
+                books: vec![CBLBook {
+                    position: 1,
+                    series: "Example Series".into(),
+                    issue_number: "0".into(),
+                    volume_year: None,
+                    publication_year: Some(1993),
+                    comicvine_series_id: Some("1".into()),
+                    comicvine_issue_id: None,
+                }],
+            },
+        ]
+    }
+
+    fn render_fixture() -> Result<String, Box<dyn Error>> {
+        let mut out = Vec::new();
+        render(&mut out, PINNED_REVISION, &fixture_lists())?;
+        Ok(String::from_utf8(out)?)
+    }
+
+    fn fnv1a_64(bytes: &[u8]) -> u64 {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in bytes {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash
+    }
 
     #[test]
     fn sql_literals_preserve_apostrophes_and_backslashes() {
         assert_eq!(sql_literal("a'b\\c"), "'a''b\\c'");
+    }
+
+    #[test]
+    fn render_is_deterministic_with_pinned_fixture_counts() -> Result<(), Box<dyn Error>> {
+        let first = render_fixture()?;
+        let second = render_fixture()?;
+        assert_eq!(first, second, "same fixture must render byte-identically");
+        eprintln!("FIXTURE_RENDER_FNV1A={:#018x}", fnv1a_64(first.as_bytes()));
+        assert_eq!(fnv1a_64(first.as_bytes()), FIXTURE_RENDER_FNV1A);
+        assert!(
+            first.contains(&format!(
+                "INSERT INTO pg_temp.cbl_seed_metadata VALUES ('{PINNED_REVISION}', 2, 3);"
+            )),
+            "metadata must pin fixture file/entry counts (2 files, 3 entries)"
+        );
+        assert_eq!(
+            first
+                .matches("INSERT INTO pg_temp.cbl_seed_input VALUES")
+                .count(),
+            2,
+            "one seed-input insert per fixture file"
+        );
+        assert!(
+            first.contains("World''s Finest"),
+            "apostrophes are SQL-escaped"
+        );
+        assert!(
+            first.ends_with('\n') && !first.ends_with("\n\n"),
+            "single trailing newline"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_reconcile_matches_committed_file_and_render_tail() -> Result<(), Box<dyn Error>> {
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let committed =
+            std::fs::read_to_string(manifest.join("../../scripts/cbl_catalog_reconcile.sql"))?;
+        assert_eq!(
+            committed, RECONCILE_SQL,
+            "embedded copy must match the committed file"
+        );
+
+        let rendered = render_fixture()?;
+        let expected_tail = format!("{}\n", RECONCILE_SQL.trim_end_matches('\n'));
+        assert!(
+            rendered.ends_with(&expected_tail),
+            "rendered migration must end with the embedded reconcile body"
+        );
+        assert_eq!(rendered.matches(RECONCILE_SQL.trim_end()).count(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn reconcile_sql_text_pins_replay_idempotency_guards() {
+        for needle in [
+            "pg_advisory_xact_lock",
+            "ON CONFLICT (provider, entity_type, external_id) DO NOTHING",
+            "IS DISTINCT FROM",
+            "WHERE NOT EXISTS",
+            "RAISE EXCEPTION 'CBL catalog verification failed'",
+            "RAISE EXCEPTION 'CBL migration input is incomplete'",
+        ] {
+            assert!(
+                RECONCILE_SQL.contains(needle),
+                "missing idempotency guard: {needle}"
+            );
+        }
     }
 }
