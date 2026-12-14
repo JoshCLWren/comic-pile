@@ -20,8 +20,6 @@ const POOL: RollPoolThread[] = [
 function renderHeader(overrides: Partial<React.ComponentProps<typeof RollHeader>> = {}) {
   const props = {
     currentDie: 6,
-    dieSize: 6,
-    snoozedThreads: [],
     pool: POOL,
     isRatingView: false,
     setDiePending: false,

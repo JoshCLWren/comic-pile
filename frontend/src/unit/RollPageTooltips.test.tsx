@@ -144,18 +144,18 @@ it('renders tooltip for offset indicator when snoozed threads exist', async () =
     </ToastProvider>
   )
 
-   // Check that the offset indicator is rendered with tooltip
-   expect(await screen.findByText('+2')).toBeInTheDocument()
+   // The offset is one entry in the Roll status line (#6940), with a tooltip
+   expect(await screen.findByText('+2 snoozed offset')).toBeInTheDocument()
 
    // Check that the offset indicator has the cursor-help class (indicating tooltip)
-   const offsetIndicator = screen.getByText('+2')
+   const offsetIndicator = screen.getByText('+2 snoozed offset')
    expect(offsetIndicator).toHaveClass('cursor-help')
    expect(offsetIndicator).toHaveClass('border-b')
    expect(offsetIndicator).toHaveClass('border-dashed')
    expect(offsetIndicator).toHaveClass('border-[var(--theme-border)]')
 })
 
-  it('renders tooltips for snoozed offset active text', async () => {
+  it('keeps the snoozed offset in the single Roll status line (#6940)', async () => {
     render(
       <ToastProvider>
         <BugReportRestoreProvider>
@@ -164,19 +164,11 @@ it('renders tooltip for offset indicator when snoozed threads exist', async () =
       </ToastProvider>
     )
 
-    const snoozedIndicator = await screen.findByText('+2')
-    expect(snoozedIndicator).toBeInTheDocument()
-    expect(snoozedIndicator).toHaveClass('cursor-help')
-    expect(snoozedIndicator).toHaveClass('border-b')
-    expect(snoozedIndicator).toHaveClass('border-dashed')
-    expect(snoozedIndicator).toHaveClass('border-[var(--theme-border)]')
-
-    const offsetActiveText = screen.getByText('offset active')
-    expect(offsetActiveText).toBeInTheDocument()
-    expect(offsetActiveText).toHaveClass('cursor-help')
-    expect(offsetActiveText).toHaveClass('border-b')
-    expect(offsetActiveText).toHaveClass('border-dashed')
-    expect(offsetActiveText).toHaveClass('border-[var(--theme-border)]')
+    const statusLine = await screen.findByTestId('roll-status-line')
+    expect(statusLine).toContainElement(await screen.findByText('+2 snoozed offset'))
+    // The header no longer repeats the offset as a separate label.
+    expect(screen.getByTestId('roll-header')).not.toHaveTextContent('offset')
+    expect(screen.queryByText('offset active')).not.toBeInTheDocument()
   })
 
 it('renders die help as the compact size trigger description', async () => {
@@ -212,6 +204,6 @@ it('does not render snoozed indicators when no snoozed threads', async () => {
   )
 
   // Should not show the offset indicator or snoozed text
-  expect(screen.queryByText('+0')).not.toBeInTheDocument()
-  expect(screen.queryByText('snoozed offset active')).not.toBeInTheDocument()
+  expect(screen.queryByText(/snoozed offset/)).not.toBeInTheDocument()
+  expect(screen.queryByTestId('roll-status-snoozed-offset')).not.toBeInTheDocument()
 })

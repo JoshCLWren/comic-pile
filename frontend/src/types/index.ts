@@ -35,6 +35,9 @@ export type BulkQueueRestoreResponse = components['schemas']['BulkQueueRestoreRe
 // field at the frontend boundary so no consumer can reintroduce it.
 export type Thread = Omit<components['schemas']['ThreadResponse'], 'format'>
 
+/** Thread returned by `POST /api/v2/threads/{thread_id}:reactivate` (#6756). */
+export type ReactivatedThread = components['schemas']['NativeThreadResponse']
+
 /**
  * Thread response with roll reconciliation (formerly from POST /v1/rate/ #2720,
  * now from PATCH /api/v2/issues/{issue_id} via native Rust).
