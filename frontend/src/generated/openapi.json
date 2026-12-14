@@ -7286,12 +7286,14 @@
             ]
           },
           "source_path": {
+            "description": "Shared-catalog path of the linked source list, when source-backed.",
             "type": [
               "string",
               "null"
             ]
           },
           "source_repository": {
+            "description": "Repository the linked source came from, when source-backed.",
             "type": [
               "string",
               "null"
