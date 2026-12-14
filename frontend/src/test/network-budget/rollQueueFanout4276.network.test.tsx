@@ -101,9 +101,6 @@ function handlers(overrides: HandlerMap = {}): HandlerMap {
       }
     },
     'POST /api/v2/reading-boundaries': () => ({ data: BOUNDARIES }),
-    'POST /api/v2/reading-order-groups:resolveMemberships': () => ({
-      data: { '44': [{ id: 5, name: 'Fixture Crossover' }], '45': [] },
-    }),
     ...overrides,
   }
 }
@@ -278,13 +275,11 @@ describe('#4276 Roll and Queue request budget', () => {
       `GET /api/v2/threads?page_size=${QUEUE_PAGE_SIZE}&sort=position x1`,
       'POST /api/v2/issues/cards x1',
       'POST /api/v2/reading-boundaries x1',
-      'POST /api/v2/reading-order-groups:resolveMemberships x1',
     ])
     expectNoForbiddenRows(queueRows)
     // The batches ask only about the visible rows (the blocked row's one recovery
     // issue is the sole card asked for), far under the server 200-id ceilings.
     expectBody(queueRequests, 'POST /api/v2/reading-boundaries', { thread_ids: [44, 45] })
-    expectBody(queueRequests, 'POST /api/v2/reading-order-groups:resolveMemberships', { thread_ids: [44, 45] })
     expectBody(queueRequests, 'POST /api/v2/issues/cards', { issue_ids: [401] })
     expect(responseBytesByRow(queueRequests)).toEqual({
       'GET /api/v2/reading-graph': 157,
@@ -293,9 +288,8 @@ describe('#4276 Roll and Queue request budget', () => {
       [`GET /api/v2/threads?page_size=${QUEUE_PAGE_SIZE}&sort=position`]: 1281,
       'POST /api/v2/issues/cards': 472,
       'POST /api/v2/reading-boundaries': 917,
-      'POST /api/v2/reading-order-groups:resolveMemberships': 52,
     })
-    expect(totalResponseBytes(queueRequests)).toBe(3801)
+    expect(totalResponseBytes(queueRequests)).toBe(3749)
 
     // Active rows keep server cursor order and carry their counts and covers.
     const activeCards = screen.getAllByTestId('queue-thread-item')
@@ -341,8 +335,8 @@ describe('#4276 Roll and Queue request budget', () => {
     // Its partial mapping surfaces the Map-series repair entry.
     expect(within(paperCard).getByTestId('queue-mapping-health-indicator')).toHaveTextContent('1 of 3 mapped')
     expect(within(paperCard).getByRole('button', { name: 'Map series' })).toBeInTheDocument()
-    // The batched crossover membership names Saga's group.
-    expect(within(sagaCard).getByText('Fixture Crossover')).toBeInTheDocument()
+    // Reading Plan crossover memberships were retired with #6958, so Queue asks for none.
+    expect(app.rows().some((row) => row.includes('resolveMemberships'))).toBe(false)
 
     // Finished series: a bounded first page, then one cursor continuation.
     expect(screen.getByText('Finished Series')).toBeInTheDocument()
