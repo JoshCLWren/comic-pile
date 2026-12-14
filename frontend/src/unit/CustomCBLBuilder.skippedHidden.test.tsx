@@ -79,7 +79,7 @@ const ultimateList = { ...existingList, name: 'Ultimate Universe', issue_count: 
 
 function renderBuilder() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: false } } })
-  render(<QueryClientProvider client={client}><MemoryRouter><CustomCBLBuilder /></MemoryRouter></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><MemoryRouter><CustomCBLBuilder planId={18} /></MemoryRouter></QueryClientProvider>)
 }
 
 async function openUltimate() {
@@ -166,7 +166,7 @@ describe('#6735 skipped series are hidden from the saved-list editor', () => {
     // Saving after an exact-entry restore persists exactly the stored 130
     // members; the outside issue gains no membership or skip intent.
     fireEvent.click(screen.getByRole('button', { name: 'Restore Ultimate Black Panther #13' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => expect(listUpdates()).toHaveLength(1))
     // SAFETY: the save above sends the CustomCBLBuilder write payload as the PUT body.
     const payload = listUpdates()[0]!.body as { issue_ids: number[]; entry_intents: Record<number, { skipped: boolean }> }
@@ -186,7 +186,7 @@ describe('#6735 skipped series are hidden from the saved-list editor', () => {
     expect(screen.getByText('Ordered issues (108 of 130)')).toBeInTheDocument()
     expect(screen.getByLabelText('Skip Ultimate Black Panther series in this list')).toHaveProperty('indeterminate', true)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => expect(listUpdates()).toHaveLength(1))
     // SAFETY: the save above sends the CustomCBLBuilder write payload as the PUT body.
     const payload = listUpdates()[0]!.body as { issue_ids: number[]; entry_intents: Record<number, { skipped: boolean }> }

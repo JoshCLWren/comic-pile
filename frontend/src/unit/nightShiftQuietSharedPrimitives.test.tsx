@@ -5,6 +5,8 @@
  * router links use the canonical quiet/focus roles instead of local filled or
  * outline-free dialects. Destructive confirmations keep danger semantics.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -12,6 +14,9 @@ import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
 import { HistorySecondaryButton } from '../pages/HistoryFilters'
 import type { ThreadListItem } from '../types'
 
+function readSource(relativePath: string): string {
+  return readFileSync(resolve(process.cwd(), relativePath), 'utf8')
+}
 
 // SAFETY: the dialog fixtures only read these five ThreadListItem fields, so the literal satisfies the full type.
 const thread = {
@@ -92,4 +97,11 @@ describe('quiet secondary controls outside dialogs (#6043)', () => {
     expect(button).toBeDisabled()
   })
 
+  it('does not reintroduce filled or panel-hover secondary links on Crossover detail', () => {
+    const crossover = readSource('src/pages/CrossoverDetailPage.tsx')
+    expect(crossover.match(/action-quiet rounded-lg px-4 py-2 text-sm font-medium/g)).toHaveLength(2)
+    expect(crossover).not.toContain(
+      'bg-[var(--theme-bg-panel)] px-4 py-2 text-sm font-medium text-[var(--theme-text-muted)]',
+    )
+  })
 })

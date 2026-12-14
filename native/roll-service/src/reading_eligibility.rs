@@ -269,13 +269,13 @@ pub fn evaluate(
     // A persisted cycle is isolated to its own Threads. Healthy Threads above
     // keep their normal frontiers; affected Threads are blocked with the exact
     // cyclic Issues so Queue/Roll can name a repair instead of returning 500.
-    if validated.graph_problem().is_some() {
+    if let Some(problem) = validated.graph_problem() {
         for thread in &inputs.core.threads {
-            if thread.status != "active" || !validated.affected_thread_ids().contains(&thread.id) {
+            if thread.status != "active" || !problem.affected_thread_ids.contains(&thread.id) {
                 continue;
             }
-            let mut cyclic_here: Vec<i32> = validated
-                .cyclic_issue_ids()
+            let mut cyclic_here: Vec<i32> = problem
+                .cyclic_issue_ids
                 .iter()
                 .filter(|issue_id| issue_thread.get(issue_id) == Some(&thread.id))
                 .copied()
@@ -286,7 +286,7 @@ pub fn evaluate(
                 .issues
                 .iter()
                 .filter(|issue| {
-                    issue.thread_id == thread.id && validated.cyclic_issue_ids().contains(&issue.id)
+                    issue.thread_id == thread.id && problem.cyclic_issue_ids.contains(&issue.id)
                 })
                 .min_by_key(|issue| (issue.position, issue.id))
                 .map(|issue| issue.id);

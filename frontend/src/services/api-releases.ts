@@ -1,6 +1,5 @@
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import { typedOperation } from './typedOperation'
 
 export type Release = components['schemas']['PublicReleaseResponse']
 export type ReleaseListResponse = components['schemas']['ReleaseListResponse']
@@ -13,8 +12,10 @@ export type ReleaseListResponse = components['schemas']['ReleaseListResponse']
  */
 export function createReleasesApi(client: HttpClient) {
   return {
-    list: (limit = 20, offset = 0): Promise<ReleaseListResponse> =>
-      typedOperation(client, 'get', '/api/v2/releases', { query: { limit, offset } }),
+    list: (limit = 20, offset = 0) =>
+      client.get<ReleaseListResponse>('/v2/releases', {
+        params: { limit, offset },
+      }),
   }
 }
 

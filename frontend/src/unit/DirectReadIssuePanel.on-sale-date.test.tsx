@@ -133,7 +133,7 @@ describe('manual on-sale date editing', () => {
     const client = setup()
     const queueKey = queryKeys.queue.pages()
     const rollKey = queryKeys.roll.eligibleIssueIdsAll()
-    const listKey = queryKeys.customCBLs.list()
+    const listKey = queryKeys.readingPlans.all
     client.setQueryData(queueKey, { marker: 'queue' })
     client.setQueryData(rollKey, { marker: 'roll' })
     client.setQueryData(listKey, { marker: 'list' })

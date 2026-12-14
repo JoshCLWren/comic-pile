@@ -341,19 +341,25 @@ pub(crate) async fn reseat_positions(
 /// existing `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`
 /// deletes the created issues and restores the captured pre-edit issue positions
 /// and thread counters (#4026/#4027 reused by Edit Series). No separate
-/// importer or new HTTP resource is introduced. Evidence is unconditional and
-/// keyed by owner + the `issues_created` event, expiring after 90 days
-/// (#3230): no session row is looked up, created, or required here. The
-/// compat restore route's `session_id` path segment is resolved by the caller
-/// for the response routing field only, until #5886 deletes that route.
+/// importer or new HTTP resource is introduced.
 async fn insert_edit_undo_snapshot(
     tx: &Transaction<'_>,
     user_id: i32,
-    event_id: i32,
     thread_id: i32,
     issue_changes: Vec<Value>,
     created_ids: &[i32],
-) -> Result<i32, ApiError> {
+) -> Result<Option<(i32, i32)>, ApiError> {
+    let session = tx
+        .query_opt(
+            "SELECT id FROM sessions WHERE user_id=$1 ORDER BY started_at DESC, id DESC LIMIT 1",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(session) = session else {
+        return Ok(None);
+    };
+    let session_id: i32 = session.get(0);
     let thread = tx
         .query_one(
             "SELECT total_issues, next_unread_issue_id, reading_progress,
@@ -395,17 +401,16 @@ async fn insert_edit_undo_snapshot(
     let snapshot = tx
         .query_one(
             "INSERT INTO snapshots
-                (user_id, event_id, thread_states, session_state, created_at, expires_at,
+                (session_id, event_id, thread_states, session_state, created_at,
                  description, snapshot_kind, schema_version)
-             VALUES ($1, $2, $3::text::json, '{}'::text::json, NOW(),
-                     NOW() + interval '90 days',
+             VALUES ($1, NULL, $2::text::json, '{}'::text::json, NOW(),
                      'Before Edit Series add', 'delta', 2)
              RETURNING id",
-            &[&user_id, &event_id, &states],
+            &[&session_id, &states],
         )
         .await
         .map_err(db::query_error)?;
-    Ok(snapshot.get(0))
+    Ok(Some((session_id, snapshot.get(0))))
 }
 
 /// `POST /api/v2/threads/{thread_id}/issues`
@@ -678,39 +683,17 @@ pub async fn create_issues(
 
     recreate_tracking_state(&tx, thread_id, user.id()).await?;
     graph_preflight(&tx, user).await?;
-    let created_event_id: i32 = tx
-        .query_one(
-            "INSERT INTO events (type, user_id, thread_id, timestamp)
-             VALUES ('issues_created',$1,$2,NOW()) RETURNING id",
-            &[&user.id(), &thread_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
+    tx.execute(
+        "INSERT INTO events (type, user_id, thread_id, timestamp)
+         VALUES ('issues_created',$1,$2,NOW())",
+        &[&user.id(), &thread_id],
+    )
+    .await
+    .map_err(db::query_error)?;
     let created_ids: Vec<i32> = created.iter().map(|item| item.id).collect();
     issue_on_sale_date::stamp_created(&tx, &created_ids, on_sale_date).await?;
-    let undo_snapshot_id = insert_edit_undo_snapshot(
-        &tx,
-        user.id(),
-        created_event_id,
-        thread_id,
-        issue_changes,
-        &created_ids,
-    )
-    .await?;
-    // Compat routing field only (#3230): the restore route still takes a
-    // `session_id` path segment until #5886 deletes it, so the response names
-    // the reader's latest session when one exists. This lookup never gates
-    // the evidence above: with no session row the snapshot is still written
-    // (session_id NULL) and only this routing hint is absent.
-    let undo_session_id: Option<i32> = tx
-        .query_opt(
-            "SELECT id FROM sessions WHERE user_id=$1 ORDER BY started_at DESC, id DESC LIMIT 1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
+    let undo_point =
+        insert_edit_undo_snapshot(&tx, user.id(), thread_id, issue_changes, &created_ids).await?;
     let total: i32 = tx
         .query_one(
             "SELECT count(*)::int FROM issues WHERE thread_id=$1 AND merged_into_issue_id IS NULL",
@@ -728,8 +711,8 @@ pub async fn create_issues(
             total_count: total,
             page_size,
             next_page_token: None,
-            undo_session_id,
-            undo_snapshot_id: Some(undo_snapshot_id),
+            undo_session_id: undo_point.map(|(session_id, _)| session_id),
+            undo_snapshot_id: undo_point.map(|(_, snapshot_id)| snapshot_id),
         }),
     ))
 }

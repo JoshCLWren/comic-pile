@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import Modal from './Modal'
 import DependencyFlowchart from './DependencyFlowchart'
 import ReadingOrderTimeline from './ReadingOrderTimeline'
+import DependencyCrossoverControls from './DependencyCrossoverControls'
 import {
   useThreadDependencies,
   useBlockedThreadIds,
@@ -674,6 +675,14 @@ export default function DependencyBuilder({
              </div>
            )}
 
+           {selectedThread && !selectedThreadNeedsMigration && (
+             <DependencyCrossoverControls
+               sourceIssueId={sourceIssueId}
+               targetIssueId={targetIssueId}
+               disabled={isLoadingSourceIssues || isLoadingTargetIssues}
+               onMembershipChanged={onChanged}
+             />
+            )}
 
             <button
               type="button"
