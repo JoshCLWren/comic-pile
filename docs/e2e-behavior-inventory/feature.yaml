@@ -72,26 +72,12 @@ behaviors:
     specs: ["reading-mode-acceptance.spec.ts", "reading-mode-quiz.spec.ts"]
 
   # ---- Secondary features (P2) ----
-  - id: CONT-001
-    area: feature
-    behavior: "User can create and modify continuity plans with parallel lanes"
-    priority: P2
-    status: covered
-    specs: ["continuity-parallel-lanes.spec.ts", "continuity-checkpoint-convergence.spec.ts"]
-
   - id: CONT-002
     area: feature
     behavior: "Continuity lists reflow with the page instead of nested scrollers at tablet widths"
     priority: P2
     status: covered
     specs: ["issue-2297-story-arcs-nested-scroll.spec.ts", "issue-2298-crossover-reading-order.spec.ts"]
-
-  - id: CONT-003
-    area: feature
-    behavior: "Planner selections and dialogs stay visible and reachable at tablet widths"
-    priority: P2
-    status: covered
-    specs: ["issue-2299-planner-selected-title.spec.ts"]
 
   - id: THEME-001
     area: feature
