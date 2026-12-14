@@ -287,7 +287,8 @@ export default function OverflowMenu({
                   itemRefs.current[index] = element
                 }}
                 type="button"
-                role="menuitem"
+                role={item.checked !== undefined ? 'menuitemradio' : 'menuitem'}
+                aria-checked={item.checked !== undefined ? item.checked : undefined}
                 onClick={() => handleItemClick(item)}
                 aria-label={item.ariaLabel}
                 aria-disabled={item.disabled ? true : undefined}
@@ -295,9 +296,12 @@ export default function OverflowMenu({
                   item.disabled
                     ? 'cursor-not-allowed text-[var(--theme-text-dim)]'
                     : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:bg-[var(--theme-bg-hover)]'
-                }`}
+                }${item.checked ? ' bg-[var(--theme-primary-action)]/15' : ''}`}
               >
-                <span className="text-sm font-semibold">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                  {item.checked ? (
+                    <CheckIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  ) : null}
                   {item.label}
                 </span>
                 {item.description ? (
