@@ -14,8 +14,7 @@ use crate::{
     comicvine_limits::ComicVineLimits,
     comicvine_provider,
     issue_identity::{
-        cbl_adoption_commit, cbl_targeted_adoption_commit, CblAdoptionCommitRequest,
-        CblAdoptionCommitResponseWire,
+        cbl_adoption_commit, CblAdoptionCommitRequest, CblAdoptionCommitResponseWire,
     },
     outbound::OutboundHttp,
     AppState,
@@ -341,58 +340,10 @@ pub async fn cbl_adoption_commit_with_cover(
     result
 }
 
-/// Adopt CBL issues into an existing owned Reading Plan.
-///
-/// Runs the same shared cover hydration as the new-plan commit.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
-    tag = "issue-identity",
-    operation_id = "cbl_targeted_adoption_commit",
-    params(
-        ("list_id" = i32, Path, description = "CBL source list identifier"),
-        ("plan_id" = i32, Path, description = "Owned continuity plan identifier"),
-    ),
-    request_body = CblAdoptionCommitRequest,
-    responses(
-        (status = 200, description = "Reading Plan updated with adopted CBL issues", body = CblAdoptionCommitResponseWire),
-        (status = 409, description = "Stale source fingerprint"),
-        (status = 422, description = "Request failed validation or plan not found"),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub async fn cbl_targeted_adoption_commit_with_cover(
-    State(state): State<Arc<AppState>>,
-    auth: AuthenticatedUser,
-    Path((list_id, plan_id)): Path<(i32, i32)>,
-    Json(request): Json<CblAdoptionCommitRequest>,
-) -> CommitResult {
-    let result = cbl_targeted_adoption_commit(
-        State(state.clone()),
-        auth,
-        Path((list_id, plan_id)),
-        Json(request),
-    )
-    .await;
-    if let Ok((_, response)) = &result {
-        hydrate_adopted_covers(
-            &state,
-            auth.id(),
-            &adopted_issue_ids(response.selections.as_ref()),
-        )
-        .await;
-    }
-    result
-}
-
-/// The two v2 adoption commits, registered from the handlers that serve them.
-pub(crate) fn adoption_contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+/// The v2 adoption commit, registered from the handler that serves it.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(cbl_adoption_commit_with_cover))
-        .routes(utoipa_axum::routes!(
-            cbl_targeted_adoption_commit_with_cover
-        ))
 }
 
 #[cfg(test)]

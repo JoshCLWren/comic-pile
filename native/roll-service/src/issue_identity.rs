@@ -1330,24 +1330,6 @@ pub(crate) async fn load_active_cbl_list_meta<E: DbExec>(
     })
 }
 
-#[instrument(skip(state, auth))]
-pub async fn cbl_adoption_preview(
-    State(state): State<Arc<AppState>>,
-    auth: AuthenticatedUser,
-    Path(list_id): Path<i32>,
-) -> Result<Json<CblAdoptionPreviewResponse>, IdentityError> {
-    let pool = checkout(&state).await?;
-    let list_meta = load_active_cbl_list_meta(&pool, list_id).await?;
-    // Build reconciliation entries (faithful port of core fields used by adoption plan).
-    let report_entries = reconcile_entries_for_adoption(&pool, auth.id(), &list_meta).await?;
-    let planned = calculate_adoption_plan_entries(
-        &report_entries,
-        &std::collections::HashMap::new(),
-        &std::collections::HashMap::new(),
-    );
-    Ok(Json(build_adoption_preview_response(&list_meta, &planned)))
-}
-
 #[instrument(skip(state, auth, request))]
 pub async fn cbl_adoption_plan(
     State(state): State<Arc<AppState>>,
@@ -2249,20 +2231,6 @@ pub struct CblAdoptionCommitRequest {
     pub overlap_decisions: Option<JsonValue>,
 }
 
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ContinuityPlanResponseWire {
-    pub id: i32,
-    pub user_id: i32,
-    pub name: String,
-    pub ordering_mode: String,
-    #[schema(value_type = Object)]
-    pub lanes: JsonValue,
-    #[schema(value_type = Object)]
-    pub nodes: JsonValue,
-    pub created_at: String,
-    pub updated_at: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CblAdoptionCommitResponseWire {
     pub id: i32,
@@ -2333,22 +2301,6 @@ pub async fn cbl_adoption_commit(
     }
     match do_cbl_adoption_commit(&state, auth.id(), list_id, None, request).await {
         Ok((status, resp)) => Ok((status, Json(resp))),
-        Err(e) => Err(map_commit_error(e)),
-    }
-}
-
-#[instrument(skip(state, auth, request))]
-pub async fn cbl_targeted_adoption_commit(
-    State(state): State<Arc<AppState>>,
-    auth: AuthenticatedUser,
-    Path((list_id, plan_id)): Path<(i32, i32)>,
-    Json(request): Json<CblAdoptionCommitRequest>,
-) -> Result<(StatusCode, Json<CblAdoptionCommitResponseWire>), (StatusCode, Json<JsonValue>)> {
-    if let Some(err) = validate_commit_request(&request) {
-        return Err(err);
-    }
-    match do_cbl_adoption_commit(&state, auth.id(), list_id, Some(plan_id), request).await {
-        Ok((_, resp)) => Ok((StatusCode::OK, Json(resp))),
         Err(e) => Err(map_commit_error(e)),
     }
 }
@@ -4475,7 +4427,7 @@ async fn merge_adoption_nodes_tx(
         let label = format!(
             "{} #{}",
             series_name,
-            crate::reading_plan_reader::normalize_issue_number_display(
+            crate::issue_number_display::normalize_issue_number_display(
                 raw_issue_number,
                 series_name,
             )
@@ -5257,7 +5209,6 @@ async fn materialize_missing_issue_tx(
         CommitSeriesDecision,
         CommitEntryOverride,
         CblAdoptionCommitRequest,
-        ContinuityPlanResponseWire,
         CblAdoptionCommitResponseWire,
     )),
     modifiers(&IssueIdentitySecurityAddon)
@@ -5266,8 +5217,8 @@ pub(crate) struct IssueIdentityApi;
 
 /// Mounts the three CBL source reads from their annotated handlers, so the
 /// served route and the published same-path contract are one declaration
-/// (#6761). The two v2 adoption commits register from their handlers in
-/// `issue_cover::adoption_contract_routes`.
+/// (#6761). The v2 adoption commit registers from its handler in
+/// `issue_cover::contract_routes`.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(discover_cbl_source_lists))

@@ -17,8 +17,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // POST /api/v2/cblSources:compare (#6499) and
         // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
         //
-        // The two v2 adoption commits mount from their annotated handlers too.
-        .merge(issue_cover::adoption_contract_routes().split_for_parts().0)
+        // The v2 adoption commit mounts from its annotated handler too.
+        .merge(issue_cover::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -29,10 +29,6 @@ where
     router
         .route(
             "/api/v2/reading-lists/{list_id}/adoption-commits",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
             post(native_dispatch.clone()),
         )
         // #5958: the v1 issue-comicvine alias is retired; the v2 scoped read

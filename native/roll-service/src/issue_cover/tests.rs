@@ -127,7 +127,7 @@ async fn batched_cover_fetch_uses_one_bounded_request_per_chunk() {
 
 #[test]
 fn adoption_commits_are_registered_from_their_handlers() {
-    let doc = serde_json::to_value(super::adoption_contract_routes().into_openapi()).unwrap();
+    let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
     let mut operations = Vec::new();
     for (path, item) in doc["paths"].as_object().unwrap() {
         for (method, operation) in item.as_object().unwrap() {
@@ -142,9 +142,6 @@ fn adoption_commits_are_registered_from_their_handlers() {
     operations.sort();
     assert_eq!(
         operations,
-        [
-            "post /api/v2/reading-lists/{list_id}/adoption-commits cbl_adoption_commit",
-            "post /api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits cbl_targeted_adoption_commit",
-        ]
+        ["post /api/v2/reading-lists/{list_id}/adoption-commits cbl_adoption_commit"]
     );
 }

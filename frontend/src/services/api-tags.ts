@@ -34,6 +34,8 @@ export interface UpdateTagPayload {
   color?: string
 }
 
+// `ContinuityPlan` remains a wire value for historical rows only; it has no
+// current product surface.
 export type TagTargetType = 'Issue' | 'Thread' | 'ContinuityPlan'
 
 export interface AssignTagPayload {
@@ -234,8 +236,6 @@ export function createTagsApi(client: HttpClient) {
       client.get<ThreadIssuesEffectiveTagsResponse>(
         `/v2/tags/effective/threads/${threadId}/issues`,
       ),
-    effectiveForPlan: (planId: number) =>
-      client.get<EffectiveTagsResponse>(`/v2/tags/effective/plans/${planId}`),
   }
 }
 
