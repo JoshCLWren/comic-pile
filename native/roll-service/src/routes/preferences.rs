@@ -8,13 +8,6 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/users/me/preferences",
-            get(preferences::get_user_preferences),
-        )
-        .route(
-            "/api/v2/users/me/preferences",
-            patch(preferences::patch_user_preferences),
-        )
+    // #6764: handler-coupled registration shared with the canonical contract.
+    router.merge(preferences::contract_routes().split_for_parts().0)
 }

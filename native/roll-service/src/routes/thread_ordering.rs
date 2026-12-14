@@ -24,15 +24,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #5958: all v1 issue-list, creator, reorder, validation and
         // reading-order Thread slices are retired; their v2 resources are the
         // only live surface.
-        .route(
-            "/api/v2/threads/{thread_id}/readingOrders",
-            get(thread_ordering::get_thread_reading_orders_v2),
-        )
+        // #6756: both are registered from their documented handlers.
+        .merge(thread_ordering::contract_routes().split_for_parts().0)
         // #5977: canonical AIP-122 spelling of the related-thread read.
-        .route(
-            "/api/v2/threads/{thread_id}/connections",
-            get(threads_v2::get_thread_connections_v2),
-        )
+        .merge(threads_v2::contract_routes().split_for_parts().0)
         // #5976: canonical v2 thread reading-eligibility reads.
         .route(
             "/api/v2/threads/{thread_id}/eligibility",

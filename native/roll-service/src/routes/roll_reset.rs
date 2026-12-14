@@ -8,5 +8,6 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/roll/reset", post(roll_reset::reset))
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(roll_reset::contract_routes().split_for_parts().0)
 }

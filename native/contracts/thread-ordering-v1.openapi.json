@@ -236,6 +236,7 @@
           "thread_id",
           "thread_title",
           "position",
+          "issue_number",
           "is_read"
         ],
         "properties": {
@@ -246,7 +247,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Always present on the wire; `null` when the item has no issue number."
           },
           "position": {
             "type": "integer",
@@ -267,6 +269,7 @@
         "required": [
           "id",
           "name",
+          "description",
           "total_items",
           "completed_items",
           "items"
@@ -280,7 +283,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Always present on the wire; `null` when the order has no description."
           },
           "id": {
             "type": "integer",

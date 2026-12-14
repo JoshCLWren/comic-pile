@@ -14,18 +14,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         .route(
             "/api/v2/threads/{thread_id}/issues",
-            post(issue_mutation::create_issues).get(issue_read::list_thread_issues),
+            get(issue_read::list_thread_issues),
         )
-        .route(
-            "/api/v2/threads/{thread_id}/issues/preview",
-            post(issue_mutation::preview_issue_create),
-        )
-        .route(
-            "/api/v2/threads/{thread_id}/issues/structure-preview",
-            post(issue_mutation::preview_issue_structure),
-        )
-        .route(
-            "/api/v2/threads/{thread_id}/issue-order",
-            put(issue_mutation::reorder_issues),
-        )
+        .merge(issue_mutation::contract_routes().split_for_parts().0)
 }

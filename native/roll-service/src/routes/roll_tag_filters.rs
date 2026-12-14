@@ -7,8 +7,6 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/roll/tagFilters",
-        get(roll_tag_filters::get_tag_filters).put(roll_tag_filters::put_tag_filters),
-    )
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(roll_tag_filters::contract_routes().split_for_parts().0)
 }

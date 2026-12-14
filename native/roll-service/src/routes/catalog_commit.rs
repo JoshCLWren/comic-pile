@@ -12,8 +12,5 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #4549: the former /api/v1/auth/* and /api/auth/* aliases are retired.
         // Canonical /api/v2/auth/* is the only live auth surface; both routers
         // and the CSRF exemption list must stay in sync with this decision.
-        .route(
-            "/api/v2/series-mapping-commits",
-            post(catalog_commit::commit_series_mapping_handler),
-        )
+        .merge(catalog_commit::contract_routes().split_for_parts().0)
 }

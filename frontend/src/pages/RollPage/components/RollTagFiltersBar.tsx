@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { FunnelIcon } from '@heroicons/react/24/outline'
+import Modal from '../../../components/Modal'
 import { useDebounce } from '../../../hooks/useDebounce'
 import { useTags } from '../../../hooks/useTags'
 import {
@@ -9,68 +10,15 @@ import {
   useRollTagFilters,
   type RollTagFilterDraft,
 } from '../../../hooks/useRollTagFilters'
-import type { RollTagIncludeMode } from '../../../services/api-roll'
 import type { Tag } from '../../../services/api-tags'
 import { isPhysicalTag } from '../rollReadingFormat'
+import { activeFilterChips, RollActiveFilterChips } from './RollActiveFilterChips'
 import { RollReadingFormatControl } from './RollReadingFormatControl'
-
-type TagRole = 'off' | 'include' | 'exclude'
-
-const ROLE_LABELS: Record<TagRole, string> = { off: 'Off', include: 'Include', exclude: 'Exclude' }
-const MODE_LABELS: Record<RollTagIncludeMode, string> = { any: 'Match any', all: 'Match all' }
-
-function roleOf(draft: RollTagFilterDraft, tagId: number): TagRole {
-  if (draft.excludeTagIds.includes(tagId)) return 'exclude'
-  return draft.includeTagIds.includes(tagId) ? 'include' : 'off'
-}
-
-function withRole(draft: RollTagFilterDraft, tagId: number, role: TagRole): RollTagFilterDraft {
-  const includeTagIds = draft.includeTagIds.filter((id) => id !== tagId)
-  const excludeTagIds = draft.excludeTagIds.filter((id) => id !== tagId)
-  if (role === 'include') includeTagIds.push(tagId)
-  if (role === 'exclude') excludeTagIds.push(tagId)
-  return { ...draft, includeTagIds, excludeTagIds }
-}
+import { RollTagFilterEditor } from './RollTagFilterEditor'
 
 const PHYSICAL_SEARCH = 'physical'
 
-function TagRoleRow({ tagId, name, draft, onChange }: {
-  tagId: number
-  name: string
-  draft: RollTagFilterDraft
-  onChange: (next: RollTagFilterDraft) => void
-}) {
-  const role = roleOf(draft, tagId)
-  return (
-    <li className="flex flex-wrap items-center gap-2">
-      <span className="min-w-0 flex-1 truncate text-sm text-[var(--theme-text-primary)]">{name}</span>
-      <div role="group" aria-label={`${name} filter`} className="flex gap-1">
-        {(['off', 'include', 'exclude'] as const).map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={role === option}
-            onClick={() => onChange(withRole(draft, tagId, option))}
-            className={segmentClass(role === option)}
-          >
-            {ROLE_LABELS[option]}
-          </button>
-        ))}
-      </div>
-    </li>
-  )
-}
-
-const chipClass =
-  'inline-flex items-center rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-xs font-semibold text-[var(--theme-text-primary)]'
-const segmentClass = (active: boolean) =>
-  `min-h-11 rounded-lg px-3 text-xs font-semibold border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] ${
-    active
-      ? 'border-[var(--theme-primary-action)] bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)]'
-      : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)]'
-  }`
-
-/** Clear-saved-filters action shared by the bar and the filtered-out empty state. */
+/** Clear-saved-filters action shared by the filters panel and the filtered-out empty state. */
 export function RollTagFiltersClearButton() {
   const { clear, isSaving } = useRollTagFilters()
   return (
@@ -86,15 +34,24 @@ export function RollTagFiltersClearButton() {
 }
 
 /**
- * Roll tag filter bar (#6512): the saved include tags with their explicit
- * ANY/ALL mode and the separate exclude tags stay visible; Edit opens a draft
- * that only Save writes. Reset returns the draft to the saved filters, Cancel
- * discards it, and Clear removes the saved filters in one write.
+ * Roll filters (#6938): one Filters trigger opens a dialog with the reading
+ * format and the tag filters, a bottom sheet below `md` and a centered panel
+ * above it. With nothing saved only the trigger shows. Saved filters show as
+ * removable chips beside it, so they stay evident without opening the panel.
+ *
+ * Inside the panel the #6512 semantics hold: a format choice saves in one
+ * click until the tag editor is open, and then it edits the draft. Edit opens
+ * a draft that only Save writes, Reset returns it to the saved filters, and
+ * Cancel (or closing the panel) discards it. Clear removes every saved filter
+ * in one write.
  */
 export function RollTagFiltersBar() {
   const { saved, isLoading, loadError, save, clear, isSaving, saveError } = useRollTagFilters()
+  const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<RollTagFilterDraft | null>(null)
   const [search, setSearch] = useState('')
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelId = useId()
   const query = useDebounce(search.trim(), 250)
   const editing = draft !== null
   const catalog = useTags(undefined, editing)
@@ -116,6 +73,7 @@ export function RollTagFiltersBar() {
   }
 
   const active = saved?.active ?? false
+  const chips = active && saved ? activeFilterChips(saved, physicalTag?.id) : []
   const includeMode = parseRollTagIncludeMode(saved?.include_mode ?? 'any')
   const unchanged = draft === null || draftMatchesSaved(draft, saved)
 
@@ -130,17 +88,24 @@ export function RollTagFiltersBar() {
   const unselected = listed.filter((tag) => !selectedIds.includes(tag.id))
   const listLoading = query !== '' ? results.isLoading : catalog.isLoading
 
+  const write = (next: RollTagFilterDraft) => void save(next).catch(() => undefined)
+
   const applyFormat = (next: RollTagFilterDraft) => {
     if (draft !== null) {
       setDraft(next)
       return
     }
-    void save(next).catch(() => undefined)
+    write(next)
   }
 
   const closeEditor = () => {
     setDraft(null)
     setSearch('')
+  }
+
+  const closePanel = () => {
+    closeEditor()
+    setOpen(false)
   }
 
   const handleSave = async () => {
@@ -149,151 +114,122 @@ export function RollTagFiltersBar() {
       await save(draft)
       closeEditor()
     } catch {
-      // saveError renders below; the draft stays open for another attempt.
+      // saveError renders in the editor; the draft stays open for another attempt.
     }
   }
 
   return (
-    <section aria-label="Roll tag filters" className="mb-3 shrink-0 space-y-2" data-testid="roll-tag-filters">
-      <div className="flex flex-wrap items-center gap-2">
-        <FunnelIcon className="h-4 w-4 text-[var(--theme-text-muted)]" aria-hidden="true" />
-        {active && saved ? (
-          <ul className="flex flex-wrap items-center gap-1.5" aria-label="Active Roll tag filters">
-            {saved.include_tags.length > 0 && (
-              <li className="text-xs text-[var(--theme-text-muted)]">
-                {includeMode === 'all' ? 'All of' : 'Any of'}
-              </li>
-            )}
-            {saved.include_tags.map((tag) => (
-              <li key={`include-${tag.id}`} className={chipClass}>{tag.name}</li>
-            ))}
-            {saved.exclude_tags.length > 0 && (
-              <li className="text-xs text-[var(--theme-text-muted)]">Excluding</li>
-            )}
-            {saved.exclude_tags.map((tag) => (
-              <li key={`exclude-${tag.id}`} className={`${chipClass} line-through`}>{tag.name}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-xs text-[var(--theme-text-muted)]">No tag filters</p>
+    <section aria-label="Roll tag filters" className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center gap-2" data-testid="roll-tag-filters">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        aria-label={chips.length > 0 ? `Filters, ${chips.length} active` : 'Filters'}
+        className="action-quiet inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold"
+      >
+        <FunnelIcon className="h-4 w-4" aria-hidden="true" />
+        Filters
+        {chips.length > 0 && (
+          <span aria-hidden="true" className="rounded-full bg-[var(--theme-primary-action)] px-2 text-xs text-[var(--theme-primary-action-text)]">
+            {chips.length}
+          </span>
         )}
-        <div className="ml-auto flex gap-2">
-          {draft === null && (
-            <button
-              type="button"
-              onClick={() => setDraft(draftFromSavedFilters(saved))}
-              className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
-            >
-              {active ? 'Edit tag filters' : 'Filter by tag'}
-            </button>
-          )}
-          {active && draft === null && (
-            <button
-              type="button"
-              onClick={() => void clear().catch(() => undefined)}
-              disabled={isSaving}
-              className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
-            >
-              Clear tag filters
-            </button>
-          )}
-        </div>
-      </div>
-
-      {physicalTag && (
-        <RollReadingFormatControl
-          physicalId={physicalTag.id}
-          filters={draft ?? draftFromSavedFilters(saved)}
-          editorOpen={draft !== null}
-          disabled={isSaving}
-          onChange={applyFormat}
-        />
+      </button>
+      {saved && chips.length > 0 && (
+        <RollActiveFilterChips saved={saved} chips={chips} disabled={isSaving} onRemove={write} />
       )}
-      {draft === null && saveError && (
-        <p role="alert" className="text-xs font-semibold text-[var(--theme-error)]">
+      {!open && saveError && (
+        <p role="alert" className="w-full text-xs font-semibold text-[var(--theme-error)]">
           Tag filters were not saved.
         </p>
       )}
 
-      {draft !== null && (
-        <div className="surface-panel space-y-3 rounded-xl border border-[var(--theme-border)] p-3" data-testid="roll-tag-filters-editor">
-          <fieldset className="flex flex-wrap items-center gap-2">
-            <legend className="mb-1 text-xs font-semibold text-[var(--theme-text-muted)]">Include tags</legend>
-            {(['any', 'all'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={draft.includeMode === mode}
-                onClick={() => setDraft({ ...draft, includeMode: mode })}
-                className={segmentClass(draft.includeMode === mode)}
-              >
-                {MODE_LABELS[mode]}
-              </button>
-            ))}
-          </fieldset>
-          <label className="block text-xs font-semibold text-[var(--theme-text-muted)]">
-            Search tags
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Find a tag, like physical"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-base text-[var(--theme-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] md:text-sm"
-            />
-          </label>
-          {selected.length > 0 && (
-            <ul className="space-y-2" aria-label="Selected tags">
-              {selected.map((tagId) => (
-                <TagRoleRow key={tagId} tagId={tagId} name={nameOf(tagId)} draft={draft} onChange={setDraft} />
-              ))}
-            </ul>
-          )}
-          {listLoading ? (
-            <p className="text-xs text-[var(--theme-text-muted)]">Loading tags…</p>
-          ) : unselected.length === 0 ? (
-            <p className="text-xs text-[var(--theme-text-muted)]">
-              {query !== '' ? `No other tags match "${query}".` : selected.length > 0 ? 'No other tags.' : 'You have no tags yet.'}
-            </p>
-          ) : (
-            <ul className="max-h-64 space-y-2 overflow-y-auto" aria-label="Tags">
-              {unselected.map((tag) => (
-                <TagRoleRow key={tag.id} tagId={tag.id} name={tag.name} draft={draft} onChange={setDraft} />
-              ))}
-            </ul>
-          )}
-          {saveError && (
-            <p role="alert" className="text-xs font-semibold text-[var(--theme-error)]">
-              Tag filters were not saved. Your draft is still here.
-            </p>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setDraft(draftFromSavedFilters(saved))}
-              disabled={unchanged || isSaving}
-              className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
-            >
-              Reset
-            </button>
-            <button
-              type="button"
-              onClick={closeEditor}
+      <Modal
+        isOpen={open}
+        title="Roll filters"
+        onClose={closePanel}
+        id={panelId}
+        returnFocusRef={triggerRef}
+        data-testid="roll-filters-panel"
+      >
+        <div className="space-y-4">
+          {physicalTag && (
+            <RollReadingFormatControl
+              physicalId={physicalTag.id}
+              filters={draft ?? draftFromSavedFilters(saved)}
+              editorOpen={draft !== null}
               disabled={isSaving}
-              className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSave()}
-              disabled={unchanged || isSaving}
-              className="min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-semibold text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50"
-            >
-              Save tag filters
-            </button>
-          </div>
+              onChange={applyFormat}
+            />
+          )}
+          {draft === null ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[var(--theme-text-muted)]">Tags</p>
+              {active && saved && (saved.include_tags.length > 0 || saved.exclude_tags.length > 0) ? (
+                <ul className="flex flex-wrap items-center gap-1.5 text-xs" aria-label="Active Roll tag filters">
+                  {saved.include_tags.length > 0 && (
+                    <li className="text-[var(--theme-text-muted)]">{includeMode === 'all' ? 'All of' : 'Any of'}</li>
+                  )}
+                  {saved.include_tags.map((tag) => (
+                    <li key={`include-${tag.id}`} className="font-semibold text-[var(--theme-text-primary)]">{tag.name}</li>
+                  ))}
+                  {saved.exclude_tags.length > 0 && <li className="text-[var(--theme-text-muted)]">Excluding</li>}
+                  {saved.exclude_tags.map((tag) => (
+                    <li key={`exclude-${tag.id}`} className="font-semibold text-[var(--theme-text-primary)] line-through">{tag.name}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-[var(--theme-text-muted)]">No tag filters</p>
+              )}
+              {saveError && (
+                <p role="alert" className="text-xs font-semibold text-[var(--theme-error)]">
+                  Tag filters were not saved.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDraft(draftFromSavedFilters(saved))}
+                  className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
+                >
+                  {active ? 'Edit tag filters' : 'Filter by tag'}
+                </button>
+                {active && (
+                  <button
+                    type="button"
+                    onClick={() => void clear().catch(() => undefined)}
+                    disabled={isSaving}
+                    className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
+                  >
+                    Clear tag filters
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <RollTagFilterEditor
+              draft={draft}
+              onChange={setDraft}
+              search={search}
+              onSearch={setSearch}
+              query={query}
+              selected={selected}
+              nameOf={nameOf}
+              unselected={unselected}
+              listLoading={listLoading}
+              saveFailed={Boolean(saveError)}
+              unchanged={unchanged}
+              isSaving={isSaving}
+              onReset={() => setDraft(draftFromSavedFilters(saved))}
+              onCancel={closeEditor}
+              onSave={() => void handleSave()}
+            />
+          )}
         </div>
-      )}
+      </Modal>
     </section>
   )
 }

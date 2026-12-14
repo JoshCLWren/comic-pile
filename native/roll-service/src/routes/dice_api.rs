@@ -8,5 +8,6 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/roll/dice-command", post(dice_api::manual_die))
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(dice_api::contract_routes().split_for_parts().0)
 }

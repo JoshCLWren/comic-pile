@@ -8,5 +8,5 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/readerStats", get(reader_stats::reader_stats))
+    router.merge(reader_stats::contract_routes().split_for_parts().0)
 }

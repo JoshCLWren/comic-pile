@@ -8,15 +8,6 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/reading-mode", get(reading_mode::get_reading_mode))
-        .route("/api/v2/reading-mode", put(reading_mode::set_reading_mode))
-        .route(
-            "/api/v2/reading-mode/suggestion-dismissals",
-            post(reading_mode::dismiss_reading_mode_suggestion),
-        )
-        .route(
-            "/api/v2/reading-mode/suggestions",
-            post(reading_mode::suggest_reading_mode),
-        )
+    // #6764: handler-coupled registration shared with the canonical contract.
+    router.merge(reading_mode::contract_routes().split_for_parts().0)
 }

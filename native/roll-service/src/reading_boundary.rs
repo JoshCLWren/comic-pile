@@ -909,6 +909,23 @@ fn build_eligibility_snapshot(
     })
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-boundaries",
+    tag = "reading-boundaries",
+    operation_id = "reading_boundary_batch",
+    request_body = ReadingBoundaryBatchRequest,
+    responses(
+        (status = 200, description = "Explanation projection for the requested owned threads", body = ReadingBoundaryBatchResponseV2),
+        (status = 400, description = "Body is not valid JSON (plain text)"),
+        (status = 415, description = "Body is not application/json (plain text)"),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "A requested thread is not owned by the reader", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Batch must contain between 1 and 200 thread ids, or the JSON body does not match the request schema (plain text)", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn reading_boundary_batch_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -919,23 +936,12 @@ pub async fn reading_boundary_batch_v2(
         .map(Json)
 }
 
-/// Documentation-only operation for the mounted v2 reading-boundaries batch.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-boundaries",
-    tag = "reading-boundaries",
-    request_body = ReadingBoundaryBatchRequest,
-    responses(
-        (status = 200, description = "Explanation projection for the requested owned threads", body = ReadingBoundaryBatchResponseV2),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "A requested thread is not owned by the reader"),
-        (status = 422, description = "Batch must contain between 1 and 200 thread ids"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn reading_boundary_batch_documentation() {}
+/// The documented operations in this module, registered from their handlers
+/// for both the application router and the canonical OpenAPI document (#6758).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(reading_boundary_batch_v2))
+}
 
 #[cfg(test)]
 mod tests;

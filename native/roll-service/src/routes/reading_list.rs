@@ -43,4 +43,17 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/sharedDefinition",
             get(crate::global_cbl::api::get_reading_list_shared_definition),
         )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonment-previews",
+            post(reading_abandonment::preview_abandonment),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments",
+            get(reading_abandonment::list_abandonments)
+                .post(reading_abandonment::commit_abandonment),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+            delete(reading_abandonment::restore_abandonment),
+        )
 }
