@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 
 interface ReadingListSaveBarProps {
   dirty: boolean
@@ -30,18 +29,9 @@ export default function ReadingListSaveBar({
   onSave,
   onDiscard,
 }: ReadingListSaveBarProps) {
-  // React state is not synchronous: a same-tick second activation still sees
-  // the pre-render props. This ref is the actual duplicate-submit guard.
-  const saveLock = useRef(false)
-  useEffect(() => {
-    if (!saving) saveLock.current = false
-  }, [saving])
+  // The owning editor guards same-tick duplicate submissions: this surface
+  // only reflects the draft and in-flight state it is given.
   const saveDisabled = !dirty || !name.trim() || saving || disabled
-  const requestSave = () => {
-    if (saveLock.current || saveDisabled) return
-    saveLock.current = true
-    onSave()
-  }
   const status = saving
     ? 'Saving changes…'
     : saveFailed
@@ -75,15 +65,15 @@ export default function ReadingListSaveBar({
               type="button"
               onClick={onDiscard}
               disabled={!dirty || saving || disabled}
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
+              className="min-h-11 rounded-xl border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
             >
               Discard changes
             </button>
             <button
               type="button"
-              onClick={requestSave}
+              onClick={onSave}
               disabled={saveDisabled}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
+              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
             >
               Save changes
             </button>

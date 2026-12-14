@@ -104,6 +104,10 @@ export default function CustomCBLBuilder({
   const pendingNavigationFocusRef = useRef<number | null>(null)
   /** DOM elements of rendered list rows, keyed by issue id. */
   const entryElementsRef = useRef(new Map<number, HTMLLIElement>())
+  // Same-tick duplicate-submit guard. React state is not synchronous, so two
+  // activations before a re-render both see the old `isPending`; this ref is
+  // released exactly when the mutation settles.
+  const saveLockRef = useRef(false)
   // Issue id whose row must be scrolled to and focused. Kept in state so a
   // reveal request re-runs the reveal effect even when no other input changed.
   const [pendingRevealIssueId, setPendingRevealIssueId] = useState<number | null>(null)
@@ -249,6 +253,9 @@ export default function CustomCBLBuilder({
         selectedId,
         buildWritePayload(name, description, mode, entries, confirmed, null, persisted?.updated_at ?? null),
       )
+    },
+    onSettled: () => {
+      saveLockRef.current = false
     },
     onSuccess: async (saved, variables) => {
       await applyUpdatedCustomCBL(queryClient, saved)
@@ -429,7 +436,11 @@ export default function CustomCBLBuilder({
       !sameEntries(entries, persisted.entries)
     )
   }, [description, entries, mode, name, persisted])
-  const saveDraft = () => saveMutation.mutate({ confirmed: null, undo: persisted })
+  const saveDraft = () => {
+    if (saveLockRef.current || saveMutation.isPending) return
+    saveLockRef.current = true
+    saveMutation.mutate({ confirmed: null, undo: persisted })
+  }
   const discardDraft = () => { saveMutation.reset(); setMessage(null); setLoadedListId(null) }
   const entryNames = useMemo(() => {
     const names = new Map<number, string>()
@@ -1282,8 +1293,6 @@ export default function CustomCBLBuilder({
               </div>
               {semanticPreview && semanticPreview.totalChanged > 0 && <CustomCBLChangePreview preview={semanticPreview} />}
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={saveDraft} disabled={!dirty || !name.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save custom CBL'}</button>
-                <button type="button" onClick={discardDraft} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
                 {planId && (<button type="button" onClick={() => applyMutation.mutate()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-continuity-accent)] disabled:opacity-50">{applyMutation.isPending ? 'Applying…' : 'Apply to this Reading Plan'}</button>)}
                 <button type="button" onClick={() => void exportList()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Export .cbl</button>
                 <button type="button" onClick={() => { deleteMutation.reset(); deleteReturnFocusRef.current = null; setConfirmDeleteOpen(true) }} disabled={disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-danger)] px-4 text-sm font-bold text-[var(--theme-danger)] disabled:opacity-50">Delete</button>
