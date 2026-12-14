@@ -58,6 +58,7 @@ describe('canonical route indexability table', () => {
       '/creators/x-men',
       '/creators/compare',
       '/history',
+      '/sessions/abc',
       '/crossovers',
       '/crossovers/age-of-apocalypse',
       '/continuity-plans',

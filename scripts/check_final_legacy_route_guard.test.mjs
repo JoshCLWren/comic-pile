@@ -34,7 +34,7 @@ function makeRoot(t) {
   );
   writeFileSync(
     path.join(root, INGRESS_ROUTER),
-    'pub fn ingress_app_with_dispatch<D, T>() {\n  Router::new().route("/api/v1/creators", get(dispatch))\n}\n',
+    'fn app() {\n  Router::new().route("/api/v1/creators", get(dispatch))\n}\n',
   );
   writeFileSync(
     path.join(root, FRAGMENT_DIR, 'creators.json'),

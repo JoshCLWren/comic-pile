@@ -1,5 +1,5 @@
 //! Pure global stored-constraint validation, including read and excluded issues.
-use crate::{excluded_bypass::bypass_excluded_edges, option_inputs::OptionInputs};
+use crate::option_inputs::OptionInputs;
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Reverse,
@@ -19,8 +19,6 @@ pub struct Issue {
     pub issue_id: i32,
     pub thread_id: i32,
     pub position: i32,
-    #[serde(default)]
-    pub status: String,
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Entry {
@@ -150,8 +148,12 @@ fn invalid(message: impl Into<String>) -> ValidationError {
     }
 }
 
-/// Reader-authored and unknown-historical prerequisites carry execution authority. Converted rows stay in the database as audit data, but they must never enter the canonical evaluator or its cycle validator.
-/// Unknown historical prerequisites (origin NULL in storage, represented as "unknown") stay enforced without fabricated reader origins.
+/// Reader-authored and unknown-historical prerequisites carry execution authority.
+///
+/// Converted rows stay in the database as audit data, but they must never enter
+/// the canonical evaluator or its cycle validator. Unknown historical
+/// prerequisites (origin NULL in storage, represented as "unknown") stay enforced
+/// without fabricated reader origins.
 fn authoritative_prerequisites(snapshot: &Snapshot) -> impl Iterator<Item = &Prerequisite> + '_ {
     snapshot
         .prerequisites
@@ -183,7 +185,6 @@ impl Snapshot {
                     issue_id: i.id,
                     thread_id: i.thread_id,
                     position: i.position,
-                    status: i.status.clone(),
                 })
                 .collect(),
             lists: inputs
@@ -308,7 +309,13 @@ impl Snapshot {
                 "Snapshot is missing referenced issues: {missing:?}"
             )));
         }
-        // Excluded prerequisite sources no longer strand the snapshot: #6744 bypasses abandoned unread nodes in `constraint_edges`.
+        if authoritative_prerequisites(self)
+            .any(|p| self.excluded_issue_ids.contains(&p.source_issue_id))
+        {
+            return Err(invalid(
+                "Collection exclusion strands an explicit prerequisite",
+            ));
+        }
         Ok(())
     }
 }
@@ -477,11 +484,7 @@ pub(crate) fn constraint_edges(
             list_id: None,
         });
     }
-    Ok(bypass_excluded_edges(
-        edges,
-        &snapshot.issues,
-        &snapshot.excluded_issue_ids,
-    ))
+    Ok(edges)
 }
 
 pub fn validate(snapshot: &Snapshot) -> Result<Vec<i32>, ValidationError> {
@@ -1407,13 +1410,11 @@ mod tests {
                     issue_id: 10,
                     thread_id: 1,
                     position: 1,
-                    status: "unread".into(),
                 },
                 Issue {
                     issue_id: 11,
                     thread_id: 1,
                     position: 2,
-                    status: "unread".into(),
                 },
             ],
             lists: vec![],
@@ -1469,13 +1470,11 @@ mod tests {
                     issue_id: 10,
                     thread_id: 1,
                     position: 1,
-                    status: "unread".into(),
                 },
                 Issue {
                     issue_id: 11,
                     thread_id: 1,
                     position: 2,
-                    status: "unread".into(),
                 },
             ],
             lists: vec![],

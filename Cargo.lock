@@ -280,7 +280,6 @@ dependencies = [
  "hmac",
  "html-escape",
  "http",
- "http-body",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -308,7 +307,6 @@ dependencies = [
  "utoipa-axum",
  "uuid",
  "validator",
- "vercel_runtime",
 ]
 
 [[package]]

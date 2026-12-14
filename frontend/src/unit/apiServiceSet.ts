@@ -7,6 +7,7 @@ import { createCreatorsApi } from '../services/api-creators'
 import { createDependenciesApi } from '../services/api-dependencies'
 import { createQueueApi } from '../services/api-queue'
 import { createRollApi } from '../services/api-roll'
+import { createSessionApi } from '../services/api-sessions'
 import { createThreadsApi } from '../services/api-threads'
 import { createUndoApi } from '../services/api-undo'
 
@@ -26,6 +27,7 @@ export function createApiServiceSet(client: HttpClient) {
     preferencesApi: createPreferencesApi(client),
     queueApi: createQueueApi(client),
     rollApi: createRollApi(client),
+    sessionApi: createSessionApi(client),
     threadsApi: createThreadsApi(client),
     undoApi: createUndoApi(client),
   }

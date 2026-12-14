@@ -28,7 +28,7 @@ Issue/Thread IDs, read states, notes, and ratings.
 The tables and links are part of `native/migrate/migrations/V1__baseline.sql`.
 The change is additive: it does not scan or backfill personal rows, delete data,
 or make provider network calls. Alembic is retired; append new changes as
-`native/migrate/migrations/U<unix-seconds>__*.sql` files.
+`native/migrate/migrations/V<n>__*.sql` files.
 
 ## Identity authority
 

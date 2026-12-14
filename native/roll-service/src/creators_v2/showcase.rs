@@ -1,19 +1,14 @@
 //! Bounded read-only creator showcase projection: `GET /api/v2/creators/showcase`.
 //!
-//! Returns up to four creator scenes (up to eight rated issues each, at most
-//! 32 distinct issues total) plus an unranked mixed-collection fallback scene
-//! capped at six issues. Creators come in a seed-stable shuffled order, four
-//! scenes a page: `seed` repeats an order and `next_page_token` walks it until
-//! every creator with usable art has exhibited once (#6867). Scenes are
-//! independent exhibitions:
+//! Returns up to four ranked creator scenes (up to eight rated issues each, at
+//! most 32 distinct issues total) plus an unranked mixed-collection fallback
+//! scene capped at six issues. Ranked scenes are independent exhibitions:
 //! a shared issue or cover may appear in more than one creator's scene, and
 //! issue/cover distinctness applies only within a single scene (#6862). A
 //! ranked scene shows only issues with a usable stored cover: missing and
 //! repeated art is skipped and later issues fill the slot, and a creator with
-//! no usable art gives its place to the next eligible creator (#6864). Any
-//! creator credited as a headline creator or cover artist on a rated issue
-//! may exhibit, and a sample below the reliability threshold shows a null
-//! average (#6866). The fallback still draws from issues and covers not shown in any ranked scene.
+//! no usable art gives its place to the next eligible creator (#6864). The
+//! fallback still draws from issues and covers not shown in any ranked scene.
 //! Reuses the canonical creator aggregations in `creators_v2.rs` (headline-role
 //! population, latest effective personal ratings, stable creator keys, the
 //! five-rated-issue reliability threshold, coverage semantics). Never computes
@@ -25,29 +20,13 @@ use crate::{
     db::{checkout, query_error},
     issue_cover, ApiError, AppState,
 };
-use axum::{
-    extract::{rejection::QueryRejection, Query, State},
-    Json,
-};
+use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
-use utoipa::{IntoParams, ToSchema};
-
-mod order;
-
-/// Paging for the shuffled exhibition (#6867). Send `seed` to repeat an
-/// order; send the previous response's `next_page_token` for the next page.
-#[derive(Debug, Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct CreatorShowcaseQuery {
-    /// Shuffle seed; the server picks one when neither this nor a token is sent.
-    pub seed: Option<u32>,
-    /// Opaque cursor from a previous response's `next_page_token`.
-    pub page_token: Option<String>,
-}
+use utoipa::ToSchema;
 
 /// A creator scene issue: display identity, personal rating and stored cover.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -85,10 +64,6 @@ pub struct CreatorShowcaseFallback {
 pub struct CreatorShowcaseResponse {
     pub scenes: Vec<CreatorShowcaseScene>,
     pub fallback: CreatorShowcaseFallback,
-    /// The seed this page's order came from.
-    pub seed: u32,
-    /// Cursor for the next page; `null` once every eligible creator was reached.
-    pub next_page_token: Option<String>,
 }
 
 const MAX_SCENES: usize = 4;
@@ -199,22 +174,13 @@ fn scene_issues(
     issues
 }
 
-/// Credit roles that make a rated issue part of a creator's exhibition: the
-/// canonical headline roles plus cover artists (#6866). Only the headline
-/// roles count toward the creator's average and rating count.
-fn exhibits_issue(role: &str) -> bool {
-    role == "cover" || super::HEADLINE_ROLES.contains(&role)
-}
-
-/// Build the creator pools from the library (#6866). Any creator credited,
-/// as a headline creator or cover artist, on at least one rated issue may
-/// exhibit; the cover backfill then skips creators with no usable art.
-/// Statistics stay canonical: `ratings_count` is the summary endpoint's
-/// headline-rated count, and `average_rating` is its headline average only
-/// once that count meets the five-rated-issue reliability threshold
-/// (`creators_v2::MIN_RATED_FOR_RELIABLE`). A smaller sample, including a
-/// cover-only creator with no headline ratings, shows a null average, so a
-/// thin sample never reads as a reliable score.
+/// Build the ranked creator pools from the library, mirroring the summary
+/// endpoint's headline-rated average so averages and counts agree. Only
+/// creators meeting the canonical five-rated-issue reliability threshold
+/// (`creators_v2::MIN_RATED_FOR_RELIABLE`) are ranked: a smaller sample is
+/// insufficient (the compare endpoint flags it `insufficient_data` while the
+/// summary contract still reports the raw average/count), so its issues
+/// surface unranked in the mixed fallback instead of a ranked scene.
 fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
     let mut pools: Vec<CreatorPool> = Vec::new();
     for creator_id in super::all_creator_ids(library) {
@@ -222,8 +188,10 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
             continue;
         };
         let ratings = super::creator_headline_ratings(library, creator_id, &attr.issue_ids);
-        let average = (ratings.len() >= super::MIN_RATED_FOR_RELIABLE)
-            .then(|| super::round2(super::mean(&ratings)));
+        if ratings.len() < super::MIN_RATED_FOR_RELIABLE {
+            continue;
+        }
+        let average = Some(super::round2(super::mean(&ratings)));
         let mut rated_ids: Vec<i64> = attr
             .issue_ids
             .iter()
@@ -232,13 +200,13 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
                 library.ratings.contains_key(id)
                     && library.credits.get(id).into_iter().flatten().any(|credit| {
                         credit.external_id == creator_id
-                            && credit.roles.iter().any(|role| exhibits_issue(role))
+                            && credit
+                                .roles
+                                .iter()
+                                .any(|role| super::HEADLINE_ROLES.contains(&role.as_str()))
                     })
             })
             .collect();
-        if rated_ids.is_empty() {
-            continue;
-        }
         rated_ids.sort_by(|a, b| {
             library
                 .ratings
@@ -256,13 +224,14 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
             rated_issue_ids: rated_ids,
         });
     }
+    // Rank by average rating desc, deterministic ties by creator key.
+    pools.sort_by(|a, b| {
+        b.average_rating
+            .partial_cmp(&a.average_rating)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.key.cmp(&b.key))
+    });
     pools
-}
-
-/// Order the pools for one seed (#6867): a stable hash of seed and creator
-/// key, ties broken by key, so one seed always walks creators the same way.
-fn shuffle_pools(pools: &mut [CreatorPool], seed: u32) {
-    pools.sort_by_cached_key(|pool| (order::shuffle_key(seed, &pool.key), pool.key.clone()));
 }
 
 /// All issue IDs attributed to any creator (for the mixed fallback), deduplicated.
@@ -279,16 +248,10 @@ fn all_attributed_issue_ids(library: &super::CreatorLibrary) -> Vec<i64> {
 pub async fn get_showcase(
     State(state): State<Arc<AppState>>,
     claims: crate::auth::VerifiedAccessClaims,
-    query: Result<Query<CreatorShowcaseQuery>, QueryRejection>,
 ) -> Result<Json<CreatorShowcaseResponse>, ApiError> {
-    let Query(query) = query.map_err(|_| super::validation_failed())?;
-    let cursor = order::resolve(query.seed, query.page_token.as_deref(), rand::random::<u32>)?;
     let user_id = super::resolve_user_id(&state, &claims).await?;
     let library = super::load_library(&state, user_id, super::LibraryScope::Full, false).await?;
-    let mut pools = build_pools(&library);
-    shuffle_pools(&mut pools, cursor.seed);
-    let start = cursor.offset.min(pools.len());
-    let mut next_offset = start;
+    let pools = build_pools(&library);
 
     // Fill ranked scenes creator by creator (#6864). Covers load in one
     // set-based query per batch of candidate creators, so the next eligible
@@ -296,7 +259,7 @@ pub async fn get_showcase(
     // usual case of four well-covered creators costs one query.
     let mut covers: HashMap<i64, Option<String>> = HashMap::new();
     let mut scenes: Vec<CreatorShowcaseScene> = Vec::new();
-    for batch in pools[start..].chunks(COVER_BATCH_POOLS) {
+    for batch in pools.chunks(COVER_BATCH_POOLS) {
         if scenes.len() >= MAX_SCENES {
             break;
         }
@@ -312,7 +275,6 @@ pub async fn get_showcase(
             if scenes.len() >= MAX_SCENES {
                 break;
             }
-            next_offset += 1;
             let issues = scene_issues(pool, &library, &covers);
             if issues.is_empty() {
                 continue;
@@ -400,19 +362,11 @@ pub async fn get_showcase(
         total -= 1;
     }
 
-    let next_page_token = (next_offset < pools.len()).then(|| {
-        order::encode(order::Cursor {
-            seed: cursor.seed,
-            offset: next_offset,
-        })
-    });
     Ok(Json(CreatorShowcaseResponse {
         scenes,
         fallback: CreatorShowcaseFallback {
             issues: fallback_issues,
         },
-        seed: cursor.seed,
-        next_page_token,
     }))
 }
 
@@ -421,10 +375,8 @@ pub async fn get_showcase(
 // ---------------------------------------------------------------------------
 
 #[utoipa::path(get, path = "/api/v2/creators/showcase", tag = "creators",
-    operation_id = "creators_showcase", params(CreatorShowcaseQuery),
+    operation_id = "creators_showcase",
     responses((status = 200, description = "Creator showcase", body = CreatorShowcaseResponse),
-        (status = 400, description = "Invalid page_token, or a seed that does not match it"),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")),
+        (status = 401, description = "Not authenticated")),
     security(("HTTPBearer" = [])))]
 pub fn showcase_documentation() {}

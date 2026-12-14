@@ -21,13 +21,11 @@
 
 use crate::{db, AppState};
 
-mod migration_order;
-
 /// Load the canonical Alembic head schema only when a test actually needs it.
 ///
 /// `V1__baseline.sql` is the original Alembic baseline fixture; later SQL
-/// migrations (legacy `V<n>` and unversioned `U<epoch-seconds>`) advance it to
-/// the current head. Loading in version order keeps tests aligned with `up`.
+/// migrations advance it to the current Alembic head. Loading every migration
+/// in version order keeps tests aligned with `comicpile-migrate up`.
 fn canonical_schema() -> String {
     let migrations_dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../migrate/migrations");
@@ -44,7 +42,9 @@ fn canonical_schema() -> String {
     paths.sort_by_key(|path| {
         path.file_name()
             .and_then(|name| name.to_str())
-            .and_then(migration_order::migration_sort_key)
+            .and_then(|name| name.strip_prefix('V'))
+            .and_then(|name| name.split("__").next())
+            .and_then(|version| version.parse::<u32>().ok())
             .unwrap_or_else(|| panic!("invalid migration filename: {}", path.display()))
     });
     assert!(

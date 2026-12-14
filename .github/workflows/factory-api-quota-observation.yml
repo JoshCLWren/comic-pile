@@ -11,5 +11,3 @@ concurrency:
 jobs:
   rotisserie:
     uses: JoshCLWren/rotisserie/.github/workflows/factory-api-quota-observation.yml@main
-    secrets:
-      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}

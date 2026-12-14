@@ -1,7 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
-import { clearComicVineIssueIntelligenceMany } from './cacheEffects'
-import { invalidateIssueCards } from './issueCardsCacheEffects'
+import {
+  clearComicVineIssueIntelligenceMany,
+  invalidateIssueCards,
+} from './cacheEffects'
 
 /**
  * Reconcile the surfaces a successful series-mapping commit changes (#6346).

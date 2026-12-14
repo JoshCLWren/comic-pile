@@ -14,10 +14,6 @@ import {canonicalNativeDest, previousNativeDest, RUST_DEST} from './vercel_build
 // retired. The one exception is a bot-owned previous manifest whose Rust build
 // source still names the retired entrypoint: its matching route destinations
 // are migrated at the input boundary, never treated as a valid new fragment.
-// The Rust service stamps `x-comicpile-api-runtime` on every response itself,
-// so this ingress must NOT re-add it: a second add_header would surface to
-// browsers as "rust, rust" and break the acceptance contract of the native
-// runtime header check.
 function auditRoutes(config) {
   const staleDest = previousNativeDest(config);
   return config.routes.map(route => {
@@ -82,11 +78,13 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
+        add_header X-ComicPile-API-Runtime $audit_api_runtime always;
     }
     location = /api {
         proxy_pass $audit_api_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
+        add_header X-ComicPile-API-Runtime $audit_api_runtime always;
     }
     location = /health {
         proxy_pass http://127.0.0.1:8010/health;

@@ -189,10 +189,6 @@ jobs:
           cp Cargo.toml Cargo.lock build.rs "$bundle/"
           cp api/native_api.rs "$bundle/api/"
           cp native/roll-service/Cargo.toml "$bundle/native/roll-service/"
-          # The crate declares build.rs, which generates route registration from
-          # src/routes; a bundle without it fails with "couldn't find file
-          # native/roll-service/build.rs" before compiling a single route.
-          cp native/roll-service/build.rs "$bundle/native/roll-service/"
           cp -R native/roll-service/src "$bundle/native/roll-service/src"
           test ! -e "$bundle/native/roll-service/tests"
           # Cargo loads every declared workspace member's manifest (and needs

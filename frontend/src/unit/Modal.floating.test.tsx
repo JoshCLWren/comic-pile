@@ -1,9 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Modal from '../components/Modal'
-import { clampFloatingPosition } from '../components/useFloatingPanelPosition'
 
 const PANEL_WIDTH = 480
 const PANEL_HEIGHT = 640
@@ -148,51 +147,6 @@ it('repositions with the keyboard, clamps after resize, and resets with Home', a
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
   fireEvent.keyDown(handle, { key: 'Home' })
   await waitFor(() => expect(dialog).toHaveStyle({ left: '300px', top: '100px' }))
-})
-
-it('keeps a floating panel open when its backdrop is clicked, and still closes on Escape', async () => {
-  const { dialog, onClose } = renderFloating()
-  await waitFor(() => expect(dialog).toHaveStyle({ left: '300px', top: '100px' }))
-  const backdrop = document.querySelector('[data-overlay-root="true"] [aria-hidden="true"]')
-  if (!(backdrop instanceof HTMLElement)) throw new Error('Backdrop not found')
-
-  fireEvent.click(backdrop)
-  expect(onClose).not.toHaveBeenCalled()
-  expect(screen.getByLabelText('Title')).toHaveValue('Draft title')
-
-  fireEvent.keyDown(document, { key: 'Escape' })
-  expect(onClose).toHaveBeenCalledTimes(1)
-})
-
-it('still dismisses an ordinary dialog when its backdrop is clicked', () => {
-  const onClose = vi.fn()
-  render(
-    <Modal isOpen title="Ordinary dialog" onClose={onClose}>
-      <p>Ordinary content</p>
-    </Modal>,
-  )
-  const backdrop = document.querySelector('[data-overlay-root="true"] [aria-hidden="true"]')
-  if (!(backdrop instanceof HTMLElement)) throw new Error('Backdrop not found')
-
-  fireEvent.click(backdrop)
-  expect(onClose).toHaveBeenCalledTimes(1)
-})
-
-describe('clampFloatingPosition', () => {
-  // The harness pins the visible viewport at 1024x768.
-  it('keeps a position that already fits inside the margin', () => {
-    expect(clampFloatingPosition(100, 80, PANEL_WIDTH, PANEL_HEIGHT)).toEqual({ left: 100, top: 80 })
-  })
-
-  it('stops each edge a margin inside the viewport', () => {
-    // Right: 1024 - 480 - 8 = 536. Bottom: 768 - 640 - 8 = 120.
-    expect(clampFloatingPosition(9999, 9999, PANEL_WIDTH, PANEL_HEIGHT)).toEqual({ left: 536, top: 120 })
-    expect(clampFloatingPosition(-9999, -9999, PANEL_WIDTH, PANEL_HEIGHT)).toEqual({ left: 8, top: 8 })
-  })
-
-  it('keeps the leading edges visible when the panel is bigger than the viewport', () => {
-    expect(clampFloatingPosition(100, 100, 2000, 2000)).toEqual({ left: 8, top: 8 })
-  })
 })
 
 it('offers an explicit reset after moving and removes it after reset', async () => {

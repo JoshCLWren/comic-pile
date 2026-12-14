@@ -1,24 +1,23 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
-import type { Thread, Issue } from '../types'
+import type { Thread, ThreadListResponse, Issue } from '../types'
 import type { IssueListResponse } from '../services/api-issues'
+import type { ContinuityPlan } from '../services/api-continuity-plans'
+import type { CustomCBL, CustomCBLListItem, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
 import { isTransientQueryFailure } from './outageRetryBudget'
-import { applyEditedThreadToQueuePages } from './creatorsCacheEffects'
-import { invalidateIssueCards } from './issueCardsCacheEffects'
+import { notifyReadingPlansChanged } from './crossTabDataSync'
 
 /**
  * Centralized cache effects for all React Query mutations in ComicPile.
  * 
  * ALL cache writes, invalidations, and optimistic updates must use these helpers
  * or the sibling domain effect files in this directory (`rollCacheEffects.ts`,
- * `tagCacheEffects.ts`, `coversCacheEffects.ts`, `readingPlansCacheEffects.ts`,
- * `customCblCacheEffects.ts`, `tagsCacheEffects.ts`, `crossoverCacheEffects.ts`,
- * `creatorsCacheEffects.ts`, `comicVineCacheEffects.ts`, `issueCardsCacheEffects.ts`, ...; #6897). Direct calls to `setQueryData`,
+ * `tagCacheEffects.ts`, ...; #6897). Direct calls to `setQueryData`,
  * `invalidateQueries`, or `removeQueries` outside the query layer are
  * prohibited in production code.
  * 
@@ -35,15 +34,25 @@ export function clearSessionCache(client: QueryClient): void {
   client.clear()
 }
 
-// Re-export from domain-specific files
-export * from './coversCacheEffects'
-export * from './readingPlansCacheEffects'
-export * from './customCblCacheEffects'
-export * from './tagsCacheEffects'
-export * from './crossoverCacheEffects'
-export * from './creatorsCacheEffects'
-export * from './comicVineCacheEffects'
-export * from './issueCardsCacheEffects'
+/**
+ * Remember one exact provider cover URL for an issue (#6111).
+ *
+ * Any card projection that already loaded the cover can seed this cache-only
+ * entry; later compact surfaces read it instead of re-requesting the card.
+ * An absent URL never overwrites a cover loaded earlier in the session.
+ *
+ * @param client - The app QueryClient.
+ * @param issueId - Canonical owned issue id.
+ * @param coverUrl - Exact provider URL carried by the loaded card.
+ */
+export function rememberIssueCover(
+  client: QueryClient,
+  issueId: number,
+  coverUrl: string | null | undefined,
+): void {
+  if (!Number.isInteger(issueId) || issueId <= 0 || !coverUrl) return
+  client.setQueryData(queryKeys.covers.issue(issueId), coverUrl)
+}
 
 /** Remember the deployment-wide boundary authority for later route loads. */
 export function recordReadingBoundaryEvaluator(
@@ -328,6 +337,28 @@ export async function invalidatePotentialDuplicates(
 }
 
 /**
+ * Drop the cached "is this ComicVine volume imported?" answer for one volume
+ * after an import (#3854).
+ *
+ * The add-series dialog reads that status to decide between "this will create a
+ * new series" and "already in your queue". The queue-movement refresh above
+ * deliberately touches only the retained Queue/Session resources, so a cached
+ * `imported: false` would otherwise survive a successful import and let a
+ * re-selection inside the query's `staleTime` window promise a brand-new series
+ * for a series the user just added. Marking the key stale forces the next
+ * confirm step to ask the server again.
+ */
+export async function invalidateComicVineImportStatus(
+  client: QueryClient,
+  volumeId: number,
+): Promise<void> {
+  await client.invalidateQueries({
+    queryKey: queryKeys.comicVine.importStatus(volumeId),
+    exact: true,
+  })
+}
+
+/**
  * Refresh open views after a thread rename (#5264).
  *
  * Queue rows and thread detail/summary are patched in place by the caller, so
@@ -351,6 +382,29 @@ export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Pr
     // reading-boundary and blocking projections (#5486).
     client.invalidateQueries({ queryKey: queryKeys.dependencies.readingBoundariesAll() }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.blockingBatchAll() }),
+  ])
+}
+
+/**
+ * Refresh surfaces that show thread-level ComicVine mapping health after an
+ * issue mapping confirm, replace, sibling mapping, or removal (#5264).
+ *
+ * Queue rows display "mapped N of M" counts from thread list data, and the
+ * Roll manual picker reads mapping health from the scoped pool. Order does
+ * not change, so queue pages are invalidated (not reset) to keep cursors
+ * intact. Batched issue-card projections are refreshed so mapped badges and
+ * confirmed covers stay current on every appearance.
+ */
+export async function invalidateAfterIssueMappingChange(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+    }),
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.issueCardsAll(),
+    }),
+    invalidateIssueCards(client),
   ])
 }
 
@@ -388,6 +442,309 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
+  ])
+}
+
+export async function invalidateReadingPlans(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.readingPlans.all })
+  // Plan create/update/delete recompiles eligibility rules that Roll/Queue/session consume.
+  await invalidateAfterQueueMovement(client)
+}
+
+/**
+ * Refresh the plan surfaces after another tab committed a plan create,
+ * update, or delete (#5686).
+ *
+ * Scoped to the plan queries this tab left stale: the writing tab already ran
+ * the full eligibility refresh in its own mutation path, and a reader who is
+ * only looking at the plans list must not pay Queue/Roll/session refetches for
+ * a write it did not make.
+ */
+export async function invalidateReadingPlansAfterCrossTabChange(
+  client: QueryClient,
+): Promise<void> {
+  // Invalidation alone can reuse a data-less initial request that started before
+  // the remote commit. Cancel it first so every notice causes a fresh request.
+  await client.cancelQueries({ queryKey: queryKeys.readingPlans.all })
+  await client.invalidateQueries({ queryKey: queryKeys.readingPlans.all })
+}
+
+/**
+ * Refresh Reading List surfaces after another tab renames or re-formats a
+ * Thread (#5862).
+ *
+ * The editor seeds its draft from `customCBLs.detail` and the guide reader
+ * renders `customCBLs.reader`. Issue rows additionally prefer the cached
+ * batched IssueCard `thread_title` over the list entry's `series_name`
+ * (`ComicIssueCard`, `ReadingListEntryCard`), so the card projection must be
+ * refreshed too or the old title survives on every row even after the list
+ * itself is current. Cancel in-flight reads first so a request that started
+ * before the remote rename cannot be reused as fresh data.
+ */
+export async function invalidateReadingListsAfterCrossTabChange(
+  client: QueryClient,
+): Promise<void> {
+  await Promise.all([
+    client.cancelQueries({ queryKey: queryKeys.customCBLs.all }),
+    client.cancelQueries({ queryKey: queryKeys.issueCards.all }),
+  ])
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.all })
+  await invalidateIssueCards(client)
+}
+
+/**
+ * Refresh every surface a release-source follow or toggle rewrites.
+ *
+ * Both the create (follow) and enable/disable mutations invalidate the same
+ * reader-view and release-source list prefixes, so they share this helper
+ * instead of duplicating `invalidateQueries` calls in each hook.
+ */
+export async function invalidateReadingPlanReleaseSources(
+  client: QueryClient,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({
+      queryKey: queryKeys.readingPlans.reader(0).slice(0, 2),
+    }),
+    client.invalidateQueries({
+      queryKey: queryKeys.readingPlans.releaseSources(0).slice(0, 2),
+    }),
+  ])
+}
+
+export async function invalidateReadingPlanReader(
+  client: QueryClient,
+  planId: number,
+): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.readingPlans.reader(planId) })
+}
+
+/**
+ * Apply a committed reading plan to the cache and refresh dependent queries.
+ * Centralizes the pattern used in useReadingPlans.ts useSaveReadingPlan and
+ * CustomCBLBuilder.tsx apply mutation.
+ */
+export async function applyCommittedReadingPlan(
+  client: QueryClient,
+  plan: ContinuityPlan,
+): Promise<void> {
+  client.setQueryData(queryKeys.readingPlans.detail(plan.id), plan)
+  // Other open tabs hold their own plan-list cache. Publish before awaiting
+  // local refetches so a slow request cannot delay their reconciliation.
+  notifyReadingPlansChanged()
+  await client.invalidateQueries({
+    queryKey: queryKeys.readingPlans.list(),
+    exact: true,
+  })
+  await client.invalidateQueries({
+    queryKey: queryKeys.readingPlans.reader(plan.id),
+  })
+  await invalidateAfterQueueMovement(client)
+}
+
+/**
+ * Apply a successful source-linked CBL adoption to the cache (#4023).
+ *
+ * The commit writes the canonical Reading List and its entries in one
+ * transaction; the compatibility plan projection is deliberately not treated
+ * as the destination and is not seeded into the plan cache.
+ */
+export async function applyCommittedCblAdoption(
+  client: QueryClient,
+  listId: number,
+): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(listId) })
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
+  await client.invalidateQueries({ queryKey: queryKeys.readingPlans.all })
+  await invalidateAfterQueueMovement(client)
+}
+
+/**
+ * @deprecated Use `applyCommittedReadingPlan` instead.
+ */
+export async function applyCommittedReadingPlanUpdate(
+  client: QueryClient,
+  plan: ContinuityPlan,
+): Promise<void> {
+  return applyCommittedReadingPlan(client, plan)
+}
+
+/**
+ * Invalidate only the `comicVine.issueIntelligence(issueId)` cache bucket after
+ * a ComicVine identity correction/replacement so the rating view refetches the
+ * freshly confirmed issue metadata without clearing unrelated caches.
+ */
+export async function invalidateComicVineIssueIntelligence(
+  client: QueryClient,
+  issueId: number,
+): Promise<void> {
+  await client.invalidateQueries({
+    queryKey: queryKeys.comicVine.issueIntelligence(issueId),
+    exact: true,
+  })
+}
+
+/**
+ * Drop provider details for an issue whose mapping was removed, then refetch.
+ * Clearing first prevents stale cover/creator data from surviving a failed
+ * post-removal refresh.
+ */
+export async function clearComicVineIssueIntelligence(
+  client: QueryClient,
+  issueId: number,
+): Promise<void> {
+  const filter = { queryKey: queryKeys.comicVine.issueIntelligence(issueId), exact: true }
+  // Active queries are not removed by removeQueries. Cancel the old identity's
+  // request before clearing its data, then refetch the same owned-issue key so
+  // a late response cannot restore stale cover or creator credits (#5695).
+  await client.cancelQueries(filter)
+  client.setQueryData(filter.queryKey, null)
+  await client.invalidateQueries(filter)
+}
+
+/**
+ * Invalidate the `comicVine.issueIntelligence(issueId)` cache bucket for every
+ * issue a series-mapping commit confirmed. The sibling mapping offer confirms
+ * several issues in one request, so each confirmed issue needs its own bucket
+ * invalidated without clearing unrelated caches.
+ */
+export async function invalidateComicVineIssueIntelligenceMany(
+  client: QueryClient,
+  issueIds: readonly number[],
+): Promise<void> {
+  await Promise.all(issueIds.map((issueId) => invalidateComicVineIssueIntelligence(client, issueId)))
+}
+
+/**
+ * Drop identity-bound provider details before refetching every issue a series
+ * mapping commit confirmed. Keeping a previous identity's cached creators or
+ * cover visible during the refetch would show the wrong data for an unchanged
+ * canonical Issue (#5695).
+ */
+export async function clearComicVineIssueIntelligenceMany(
+  client: QueryClient,
+  issueIds: readonly number[],
+): Promise<void> {
+  await Promise.all(issueIds.map((issueId) => clearComicVineIssueIntelligence(client, issueId)))
+}
+
+/**
+ * Reconcile the projections an exact ComicVine hydration rewrites: batched
+ * issue cards (confirmed cover), per-thread creator credits, and Queue pages
+ * whose maintenance counts/filtered membership derive from the same cover
+ * (#6666) — without the Queue pass a repaired row would linger in Missing
+ * covers until an unrelated refetch. The ambient creator showcase samples the
+ * same stored covers and creator attribution, so it is refreshed here too
+ * (#6267). The scoped issue-intelligence read is refetched by the hydration
+ * owner directly, so it stays absent here.
+ */
+export async function invalidateComicVineHydrationProjections(
+  client: QueryClient,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+    invalidateIssueCards(client),
+    client.invalidateQueries({ queryKey: queryKeys.thread.all }),
+    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+    // The ambient cover gallery samples stored provider covers, so a repaired
+    // or removed cover must invalidate it too instead of surviving the
+    // session-long showcase cache (#6267).
+    client.invalidateQueries({ queryKey: queryKeys.creators.showcase(), exact: true }),
+  ])
+}
+
+/**
+ * Invalidate the `comicVine.issueIdentity(issueId)` cache bucket after an
+ * identity confirm/replace/remove so every card for the same canonical Issue
+ * re-reads the new mapping state without a full-page refresh.
+ */
+export async function invalidateComicVineIssueIdentity(
+  client: QueryClient,
+  issueId: number,
+): Promise<void> {
+  await client.invalidateQueries({
+    queryKey: queryKeys.comicVine.issueIdentity(issueId),
+    exact: true,
+  })
+}
+
+/**
+ * Update the cached `image_url` for an issue's ComicVine intelligence in-place
+ * so the newly selected cover renders immediately after a correction. The
+ * subsequent invalidation/refetch confirms the optimistic value from the server.
+ */
+export function applyComicVineCorrectionOptimistically(
+  client: QueryClient,
+  issueId: number,
+  imageUrl: string | null,
+): void {
+  if (imageUrl === undefined) return
+  client.setQueryData(queryKeys.comicVine.issueIntelligence(issueId), (old: unknown) => {
+    if (!old || !isObject(old)) {
+      // SAFETY: non-object cache values are intentionally discarded unchanged; the never widen preserves the cache value type.
+      return old as never
+    }
+    // SAFETY: isObject(old) above narrows the cache value to a record shape that supports the 'in' probe.
+    const record = old as Record<string, string | null>
+    if (!('image_url' in record)) {
+      // SAFETY: the 'in' check above confirms the record already has the image_url key before reading it.
+      return old as never
+    }
+    // SAFETY: isObject(old) and the 'in' probe guarantee the spread source is an assignable object.
+    return { ...(old as object), image_url: imageUrl } as never
+  })
+}
+
+/**
+ * Update a single thread's metadata in every loaded Queue infinite-query page
+ * in-place. Use this for mutations that change thread metadata (title, notes,
+ * issues_remaining, rating) without changing queue ordering or membership.
+ *
+ * Returns immediately — no network refetch is triggered for the Queue list.
+ */
+export function applyEditedThreadToQueuePages(
+  client: QueryClient,
+  updatedThread: Thread,
+): void {
+  const patchLoadedPages = (old: InfiniteData<ThreadListResponse> | undefined) => {
+    if (!old) return old
+    return {
+      ...old,
+      pages: old.pages.map((page) => ({
+        ...page,
+        threads: page.threads.map((t) =>
+          t.id === updatedThread.id ? { ...t, ...updatedThread } : t,
+        ),
+      })),
+    }
+  }
+
+  client.setQueriesData<InfiniteData<ThreadListResponse>>(
+    { queryKey: queryKeys.queue.pages() },
+    patchLoadedPages,
+  )
+  // Finished Series has a separate cursor/cache from the active Queue.
+  // Renames must update already-loaded completed rows too.
+  client.setQueriesData<InfiniteData<ThreadListResponse>>(
+    { queryKey: queryKeys.completed.pages() },
+    patchLoadedPages,
+  )
+
+  client.setQueryData(queryKeys.thread.detail(updatedThread.id), updatedThread)
+  client.setQueryData(queryKeys.thread.summary(updatedThread.id), updatedThread)
+}
+
+/**
+ * Refresh creator analytics after a series' manual creator credits change so
+ * add/edit/remove shows up on the Creators pages without a full page reload
+ * (#3461). The creator browse list, detail, summaries, comparison, team
+ * chemistry, and metric drilldowns are all server-derived from those credits,
+ * so every `creators`/`creator` query prefix is invalidated.
+ */
+export async function invalidateAfterCreatorCreditChange(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.creators.all }),
+    client.invalidateQueries({ queryKey: queryKeys.creator.all }),
   ])
 }
 
@@ -465,7 +822,59 @@ export async function invalidateAfterDependencyChange(
   ])
 }
 
+/**
+ * Apply a created custom CBL to the cache and refresh the list view.
+ * Mirrors the pattern used in CustomCBLBuilder.tsx create mutation.
+ */
+export async function applyCreatedCustomCBL(
+  client: QueryClient,
+  created: CustomCBL,
+): Promise<void> {
+  client.setQueryData(queryKeys.customCBLs.detail(created.id), created)
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
+  await invalidateReadingEligibility(client)
+}
 
+/**
+ * Apply an updated custom CBL to the cache and refresh the list view.
+ * Mirrors the pattern used in CustomCBLBuilder.tsx save mutation.
+ */
+export async function applyUpdatedCustomCBL(
+  client: QueryClient,
+  saved: CustomCBL,
+): Promise<void> {
+  client.setQueryData(queryKeys.customCBLs.detail(saved.id), saved)
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definitions })
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
+  await client.invalidateQueries({
+    queryKey: queryKeys.cblSources.readingListCandidates(saved.id),
+    exact: true,
+  })
+  await invalidateReadingEligibility(client)
+}
+
+/** Cache (or clear with an explicit null) one exact list's replacement Undo token. */
+export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
+  const key = queryKeys.customCBLs.replacementUndo(listId)
+  client.setQueryData(key, snapshot)
+  if (snapshot === null) {
+    // Revalidate so mounted hooks converge on the server's cleared state.
+    void client.invalidateQueries({ queryKey: key, exact: true })
+  }
+}
+
+/**
+ * Remove a custom CBL from the cache and refresh the list view.
+ * Mirrors the pattern used in CustomCBLBuilder.tsx delete mutation.
+ */
+export async function applyDeletedCustomCBL(
+  client: QueryClient,
+  deletedId: number,
+): Promise<void> {
+  client.removeQueries({ queryKey: queryKeys.customCBLs.detail(deletedId), exact: true })
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
+  await invalidateReadingEligibility(client)
+}
 
 /**
  * Invalidate all queries affected by session recovery in ResumeRecovery.
@@ -545,6 +954,32 @@ export function optimisticallyReorderIssues(
 }
 
 /**
+ * Invalidate crossover group caches after a mutation that changes group
+ * membership or metadata (create, rename, delete, addMember, addIssueRange,
+ * removeMember). The list query is invalidated so the CrossoversPage refetches
+ * the full group list with updated membership counts.
+ */
+export async function invalidateAfterCrossoverMutation(
+  client: QueryClient,
+): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.crossover.all })
+}
+
+/**
+ * Refresh the batched crossover-membership lookup for a specific thread set.
+ * Used to retry a failed overlap check without invalidating unrelated caches.
+ */
+export async function invalidateCrossoverGroupsForThreads(
+  client: QueryClient,
+  threadIds: number[],
+): Promise<void> {
+  if (threadIds.length === 0) return
+  await client.invalidateQueries({
+    queryKey: queryKeys.crossover.groups(threadIds),
+  })
+}
+
+/**
  * Apply a migrated thread to the cache and invalidate thread list.
  * Used after a thread is migrated to issue tracking.
  */
@@ -555,6 +990,25 @@ export async function applyMigratedThreadCache(
   client.setQueryData(queryKeys.thread.detail(thread.id), thread)
   client.setQueryData(queryKeys.thread.summary(thread.id), thread)
   await client.invalidateQueries({ queryKey: queryKeys.thread.list() })
+}
+
+/**
+ * Refresh every surface a tag mutation rewrites (issue #3032).
+ *
+ * Tag creates/updates/deletes and (bulk) assignment changes rewrite the tag
+ * list, usage counts, and the effective tags of every touched target. Other
+ * entity caches (queue pages, thread detail) do not embed tags and stay
+ * untouched.
+ *
+ * TanStack Query refetches invalidated active queries — callers must not also
+ * call `refetch()` for a key this helper already refreshes.
+ */
+export async function invalidateAfterTagMutation(
+  client: QueryClient,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.tags.all }),
+  ])
 }
 
 interface ReadingEligibilityInvalidationOptions {
@@ -569,7 +1023,7 @@ interface ReadingEligibilityInvalidationOptions {
 }
 
 /** A global read can release requirements in other series and overlapping lists. */
-export async function invalidateReadingEligibility(
+async function invalidateReadingEligibility(
   client: QueryClient,
   options: ReadingEligibilityInvalidationOptions = {},
 ): Promise<void> {
@@ -635,6 +1089,11 @@ export async function invalidateReadingEligibility(
   ])
 }
 
+/** Refetch one shared Reading List definition, e.g. after discarding a stale draft (#6291). */
+export async function refreshSharedDefinition(client: QueryClient, definitionId: number): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definition(definitionId), exact: true })
+}
+
 export async function invalidateAfterReaderProgress(
   client: QueryClient,
   options: { resetQueue?: boolean } = {},
@@ -643,6 +1102,16 @@ export async function invalidateAfterReaderProgress(
     includeAuthoringLists: true,
     resetQueue: options.resetQueue,
   })
+}
+
+/**
+ * Refresh every batched issue-card projection after the mapping state of one
+ * issue changes, so the confirmed mapping, provider CDN cover and mapped
+ * badge re-render on every appearance of the same canonical issue without a
+ * full-page reload (#4444/#4450).
+ */
+export async function invalidateIssueCards(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.issueCards.all })
 }
 
 /** Replace one card in every cached issue-card list that already holds it. */
