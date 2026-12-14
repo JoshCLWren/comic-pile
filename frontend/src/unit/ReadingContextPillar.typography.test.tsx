@@ -15,7 +15,6 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => navigateSpy }
 })
 
-vi.mock('../components/ContinuityCorrectionDialog', () => ({ default: () => null }))
 vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
   ReadingOrderGroups: () => <div data-testid="series-progress-stub">2 / 5</div>,
 }))

@@ -6,8 +6,8 @@ import { isObject, isString } from '../utils/runtimeChecks'
  * The auth `BroadcastChannel` (`comic-pile-auth`) carries credential events
  * only. This channel carries committed product-data changes, so an already
  * open view in another tab can invalidate the affected queries instead of
- * serving a stale cache until the reader manually reloads. Plan writes (#5686)
- * and Thread title edits (#5862) both announce themselves here.
+ * serving a stale cache until the reader manually reloads. Reading List
+ * writes and Thread title edits (#5862) both announce themselves here.
  *
  * Delivery is best-effort: when `BroadcastChannel` is unavailable or blocked,
  * publishers and subscribers are no-ops and each view falls back to its own
@@ -21,14 +21,12 @@ const TAB_ID: string =
 
 export type CrossTabDataChange = {
   readonly type:
-    | 'reading-plans-changed'
     | 'thread-metadata-changed'
     | 'reader-progress-changed'
   readonly senderId: string
 }
 
 const CROSS_TAB_CHANGE_TYPES: readonly string[] = [
-  'reading-plans-changed',
   'thread-metadata-changed',
   'reader-progress-changed',
 ]
@@ -70,11 +68,6 @@ export function broadcastCrossTabChange(
   } finally {
     channel.close()
   }
-}
-
-/** Announce a committed plan create, update, or delete. */
-export function notifyReadingPlansChanged(): void {
-  broadcastCrossTabChange({ type: 'reading-plans-changed' })
 }
 
 /** Announce a committed Thread title edit (#5862). */

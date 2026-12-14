@@ -2738,393 +2738,6 @@
         ],
         "type": "object"
       },
-      "ContinuityPlanLane": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "inferred_gate_kind": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "migration_contract": {},
-          "name": {
-            "type": "string"
-          },
-          "order": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "order"
-        ],
-        "type": "object"
-      },
-      "ContinuityPlanListItem": {
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "lane_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "ordering_mode": {
-            "type": "string"
-          },
-          "source_names": {},
-          "source_paths": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "step_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "updated_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "ordering_mode",
-          "lane_count",
-          "step_count",
-          "source_paths",
-          "source_names",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "ContinuityPlanNode": {
-        "additionalProperties": false,
-        "properties": {
-          "checkpoint_target_ref_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "checkpoint_target_ref_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "convergence_gate": {
-            "items": {},
-            "type": "array"
-          },
-          "id": {
-            "type": "string"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
-          },
-          "label": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lane_id": {
-            "type": "string"
-          },
-          "node_type": {
-            "type": "string"
-          },
-          "position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "reader_optional": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "reader_role": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "ref_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_cbl_placements": {
-            "items": {},
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "source_confidence": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_explanation": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_paths": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "source_role": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_story_arc_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "source_target_story_arc_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "node_type",
-          "ref_id",
-          "lane_id",
-          "position",
-          "label",
-          "source_role",
-          "source_confidence",
-          "source_explanation",
-          "source_paths",
-          "source_cbl_placements",
-          "source_story_arc_ids",
-          "source_target_story_arc_id",
-          "reader_role",
-          "reader_optional",
-          "convergence_gate"
-        ],
-        "type": "object"
-      },
-      "ContinuityPlanResponse": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "lanes": {
-            "items": {
-              "$ref": "#/components/schemas/ContinuityPlanLane"
-            },
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          },
-          "nodes": {
-            "items": {
-              "$ref": "#/components/schemas/ContinuityPlanNode"
-            },
-            "type": "array"
-          },
-          "ordering_mode": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "user_id",
-          "name",
-          "ordering_mode",
-          "lanes",
-          "nodes",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "ContinuityPlanResponseWire": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "lanes": {
-            "type": "object"
-          },
-          "name": {
-            "type": "string"
-          },
-          "nodes": {
-            "type": "object"
-          },
-          "ordering_mode": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "user_id",
-          "name",
-          "ordering_mode",
-          "lanes",
-          "nodes",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "ContinuityPlanWrite": {
-        "additionalProperties": false,
-        "properties": {
-          "expected_updated_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lanes": {
-            "items": {
-              "$ref": "#/components/schemas/ContinuityPlanLane"
-            },
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          },
-          "nodes": {
-            "items": {
-              "$ref": "#/components/schemas/ContinuityPlanNode"
-            },
-            "type": "array"
-          },
-          "ordering_mode": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "ContinuityReleaseSourceResponse": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "custom_cbl_list_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "external_identity_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "last_synced_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "provider": {
-            "type": "string"
-          },
-          "provider_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_volume_id": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "updated_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "plan_id",
-          "thread_id",
-          "external_identity_id",
-          "provider",
-          "provider_volume_id",
-          "enabled",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
       "ContinuityRuleRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5386,82 +4999,6 @@
         ],
         "type": "object"
       },
-      "CustomCBLApplyRequest": {
-        "properties": {
-          "expected_updated_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lane_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "CustomCBLApplyResponse": {
-        "properties": {
-          "added_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "lanes": {
-            "items": {},
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          },
-          "nodes": {
-            "items": {},
-            "type": "array"
-          },
-          "ordering_mode": {
-            "type": "string"
-          },
-          "skipped_existing_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "user_id",
-          "name",
-          "ordering_mode",
-          "lanes",
-          "nodes",
-          "created_at",
-          "updated_at",
-          "added_issue_ids",
-          "skipped_existing_issue_ids"
-        ],
-        "type": "object"
-      },
       "CustomCBLEntryIntent": {
         "properties": {
           "gate": {
@@ -7186,10 +6723,19 @@
             },
             "type": "object"
           },
-          "inert_evidence_rows": {
-            "description": "Inert dependency rows examined (owned unread target, incomplete source).",
+          "inert_evidence_omitted": {
+            "description": "Stored inert rows beyond the examined budget\n(`total - inert_evidence_rows`, saturating).",
             "minimum": 0,
             "type": "integer"
+          },
+          "inert_evidence_rows": {
+            "description": "Inert dependency rows examined (owned unread target, incomplete source).\nBounded at [`MAX_LEGACY_EVIDENCE_ROWS`]; see `inert_evidence_omitted`.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "inert_evidence_truncated": {
+            "description": "True when the stored evidence set exceeded the examined budget and\nrows were omitted from this report.",
+            "type": "boolean"
           },
           "note": {
             "description": "Report-only disclaimer; the audit is never an execution input.",
@@ -7220,6 +6766,8 @@
           "findings_omitted",
           "actionable_reader_prerequisites",
           "inert_evidence_rows",
+          "inert_evidence_truncated",
+          "inert_evidence_omitted",
           "inert_evidence_counts",
           "note"
         ],
@@ -7716,76 +7264,6 @@
             ]
           }
         },
-        "type": "object"
-      },
-      "GlobalCblParticipationApplyRequest": {
-        "additionalProperties": false,
-        "description": "Request payload for applying a global CBL participation to a reading plan.",
-        "properties": {
-          "expected_updated_at": {
-            "description": "Optimistic concurrency token from the plan's `updated_at`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lane_id": {
-            "description": "Optional target lane id within the plan. Defaults to the first lane.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "GlobalCblParticipationApplyResponse": {
-        "description": "Response from applying a global CBL participation to a reading plan.",
-        "properties": {
-          "added_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "adoption_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "custom_cbl_list_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "definition_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "nodes": {
-            "items": {},
-            "type": "array"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "skipped_existing_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "definition_id",
-          "adoption_id",
-          "custom_cbl_list_id",
-          "plan_id",
-          "added_issue_ids",
-          "skipped_existing_issue_ids",
-          "nodes"
-        ],
         "type": "object"
       },
       "GlobalCblUnresolvedReference": {
@@ -9360,27 +8838,6 @@
         ],
         "type": "object"
       },
-      "LinkedList": {
-        "description": "A Reading List linked as authoritative to this Plan, owner-scoped.",
-        "properties": {
-          "list_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "list_updated_at": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "list_id",
-          "name",
-          "list_updated_at"
-        ],
-        "type": "object"
-      },
       "ListCblOccurrencesResponse": {
         "description": "One bounded page of exact Comic Vine occurrences in the shared catalog.",
         "properties": {
@@ -9723,83 +9180,6 @@
           "issue_number"
         ],
         "title": "MigrateToIssuesSimpleRequest",
-        "type": "object"
-      },
-      "MinimalReleaseResponse": {
-        "description": "Minimal release data for reconciliation endpoints (no body).",
-        "properties": {
-          "category": {
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "merged_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "provenance_json": {},
-          "released_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "sort_order": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_merge_sha": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_pr_number": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "source_repository": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "visibility": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "source_repository",
-          "merged_at",
-          "released_at",
-          "category",
-          "title",
-          "summary",
-          "visibility",
-          "status",
-          "sort_order",
-          "provenance_json",
-          "created_at",
-          "updated_at"
-        ],
         "type": "object"
       },
       "NativeComicVineMappingHealth": {
@@ -10595,141 +9975,6 @@
         ],
         "type": "object"
       },
-      "NativeReadingOrderProjectionConflict": {
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "existing_positions": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "node_id": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "node_id",
-          "existing_positions"
-        ],
-        "type": "object"
-      },
-      "NativeReadingOrderProjectionEntry": {
-        "properties": {
-          "position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source": {
-            "type": "string"
-          },
-          "source_node_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "thread_id",
-          "position",
-          "source"
-        ],
-        "type": "object"
-      },
-      "NativeReadingOrderProjectionPreview": {
-        "properties": {
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/NativeReadingOrderProjectionConflict"
-            },
-            "type": "array"
-          },
-          "dropped_node_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/NativeReadingOrderProjectionEntry"
-            },
-            "type": "array"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "plan_name": {
-            "type": "string"
-          },
-          "plan_ordering_mode": {
-            "type": "string"
-          },
-          "reading_order_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "reading_order_name": {
-            "type": "string"
-          },
-          "total_positions": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "plan_id",
-          "plan_name",
-          "plan_ordering_mode",
-          "reading_order_id",
-          "reading_order_name",
-          "entries",
-          "conflicts",
-          "total_positions",
-          "dropped_node_ids"
-        ],
-        "type": "object"
-      },
-      "NativeReadingOrderProjectionRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "reading_order_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reading_order_id"
-        ],
-        "type": "object"
-      },
       "NativeSeriesMappingPreviewCounts": {
         "properties": {
           "already_confirmed": {
@@ -11350,509 +10595,6 @@
         },
         "required": [
           "message"
-        ],
-        "type": "object"
-      },
-      "PlanReaderBlocker": {
-        "properties": {
-          "explanation": {
-            "type": "string"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "issue_id",
-          "thread_id",
-          "thread_title",
-          "issue_number",
-          "explanation"
-        ],
-        "type": "object"
-      },
-      "PlanReaderIssue": {
-        "properties": {
-          "availability": {
-            "type": "string"
-          },
-          "blockers": {
-            "items": {
-              "$ref": "#/components/schemas/PlanReaderBlocker"
-            },
-            "type": "array"
-          },
-          "display_position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "lane_id": {
-            "type": "string"
-          },
-          "occurrence_id": {
-            "type": "string"
-          },
-          "source_paths": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "status": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "occurrence_id",
-          "issue_id",
-          "lane_id",
-          "display_position",
-          "issue_number",
-          "thread_id",
-          "thread_title",
-          "status",
-          "is_checkpoint",
-          "availability",
-          "blockers",
-          "source_paths"
-        ],
-        "type": "object"
-      },
-      "PlanReaderLane": {
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/PlanReaderIssue"
-            },
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          },
-          "order": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "order",
-          "issues"
-        ],
-        "type": "object"
-      },
-      "PlanReaderProgress": {
-        "properties": {
-          "read_issues": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total_issues": {
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "total_issues",
-          "read_issues"
-        ],
-        "type": "object"
-      },
-      "PlanReaderResponse": {
-        "properties": {
-          "available_now": {
-            "items": {
-              "$ref": "#/components/schemas/PlanReaderIssue"
-            },
-            "type": "array"
-          },
-          "blocked_next": {
-            "items": {
-              "$ref": "#/components/schemas/PlanReaderIssue"
-            },
-            "type": "array"
-          },
-          "lanes": {
-            "items": {
-              "$ref": "#/components/schemas/PlanReaderLane"
-            },
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          },
-          "ordering_mode": {
-            "type": "string"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "progress": {
-            "$ref": "#/components/schemas/PlanReaderProgress"
-          },
-          "reading_list_id": {
-            "description": "The single authoritative Reading List this Plan follows; `null` for a\nPlan that never had one and stays editable in the Plan editor.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "release_candidates": {
-            "items": {
-              "$ref": "#/components/schemas/PlanReleaseCandidate"
-            },
-            "type": "array"
-          },
-          "release_sources": {
-            "items": {
-              "$ref": "#/components/schemas/PlanReleaseSourceStatus"
-            },
-            "type": "array"
-          },
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/PlanReaderSource"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "plan_id",
-          "name",
-          "ordering_mode",
-          "progress",
-          "available_now",
-          "blocked_next",
-          "lanes",
-          "sources",
-          "release_sources",
-          "release_candidates"
-        ],
-        "type": "object"
-      },
-      "PlanReaderSource": {
-        "properties": {
-          "adopted_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "content_hash": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "display_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "raw_source_path": {
-            "type": "string"
-          },
-          "recorded_at": {
-            "type": "string"
-          },
-          "repository": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "revision_sha": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_path": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "raw_source_path",
-          "recorded_at"
-        ],
-        "type": "object"
-      },
-      "PlanRecoveryPreview": {
-        "properties": {
-          "candidates": {
-            "items": {
-              "$ref": "#/components/schemas/RecoveryCandidate"
-            },
-            "type": "array"
-          },
-          "linked_list_id": {
-            "description": "Populated only when exactly one list is linked; never inferred by name.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "linked_lists": {
-            "items": {
-              "$ref": "#/components/schemas/LinkedList"
-            },
-            "type": "array"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "plan_name": {
-            "type": "string"
-          },
-          "plan_updated_at": {
-            "type": "string"
-          },
-          "retained_steps": {
-            "items": {
-              "$ref": "#/components/schemas/RecoveryStep"
-            },
-            "type": "array"
-          },
-          "status": {
-            "description": "A linked plan is not eligible for destructive association changes.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "plan_id",
-          "plan_name",
-          "plan_updated_at",
-          "status",
-          "linked_lists",
-          "retained_steps",
-          "candidates"
-        ],
-        "type": "object"
-      },
-      "PlanReleaseCandidate": {
-        "properties": {
-          "enableable": {
-            "type": "boolean"
-          },
-          "external_identity_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "followed": {
-            "type": "boolean"
-          },
-          "mapping_state": {
-            "type": "string"
-          },
-          "mapping_status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_issue_count": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "provider_publisher": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_start_year": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "provider_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_volume_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "thread_id",
-          "thread_title",
-          "mapping_state",
-          "enableable",
-          "followed"
-        ],
-        "type": "object"
-      },
-      "PlanReleaseSourceStatus": {
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "external_identity_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "last_synced_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_issue_count": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "provider_publisher": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_start_year": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "provider_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_volume_id": {
-            "type": "string"
-          },
-          "source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "source_id",
-          "thread_id",
-          "external_identity_id",
-          "provider_volume_id",
-          "enabled"
-        ],
-        "type": "object"
-      },
-      "PlanRelinkRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "confirm": {
-            "description": "Explicit confirmation of the candidate's membership and order differences.",
-            "type": "boolean"
-          },
-          "expected_list_updated_at": {
-            "type": "string"
-          },
-          "expected_plan_updated_at": {
-            "type": "string"
-          },
-          "list_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "list_id",
-          "expected_plan_updated_at",
-          "expected_list_updated_at",
-          "confirm"
-        ],
-        "type": "object"
-      },
-      "PlanRelinkResult": {
-        "properties": {
-          "list_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "plan_id",
-          "list_id",
-          "status"
         ],
         "type": "object"
       },
@@ -14507,6 +13249,158 @@
         ],
         "type": "object"
       },
+      "ReadingListReleaseCandidate": {
+        "properties": {
+          "enableable": {
+            "type": "boolean"
+          },
+          "external_identity_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "provider_issue_count": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "provider_publisher": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_start_year": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "provider_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_volume_id": {
+            "type": "string"
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "thread_title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "thread_title",
+          "external_identity_id",
+          "provider_volume_id",
+          "enableable"
+        ],
+        "type": "object"
+      },
+      "ReadingListReleaseCandidatesResponse": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingListReleaseCandidate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "ReadingListReleaseSource": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "external_identity_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "last_synced_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "provider_issue_count": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "provider_publisher": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_start_year": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "provider_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_volume_id": {
+            "type": "string"
+          },
+          "source_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_id",
+          "list_id",
+          "thread_id",
+          "external_identity_id",
+          "provider_volume_id",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "ReadingListSharedDefinition": {
+        "description": "Exact-ID resolution of the shared definition linked to one owned Reading\nList participation (#6943). `definition` is null when the owned list has\nno adoption row; a list owned by another reader is a 404, never this body.",
+        "properties": {
+          "definition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GlobalCblDefinitionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "ReadingListSummary": {
         "properties": {
           "active_count": {
@@ -14711,37 +13605,6 @@
         ],
         "type": "object"
       },
-      "ReadingOrderAdoptRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "lane_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lane_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "plan_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reading_order_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reading_order_id"
-        ],
-        "type": "object"
-      },
       "ReadingOrderItemResponse": {
         "description": "Python `ReadingOrderItemResponse`.",
         "properties": {
@@ -14749,7 +13612,6 @@
             "type": "boolean"
           },
           "issue_number": {
-            "description": "Always present on the wire; `null` when the item has no issue number.",
             "type": [
               "string",
               "null"
@@ -14771,7 +13633,6 @@
           "thread_id",
           "thread_title",
           "position",
-          "issue_number",
           "is_read"
         ],
         "type": "object"
@@ -14788,140 +13649,6 @@
         },
         "required": [
           "reading_orders"
-        ],
-        "type": "object"
-      },
-      "ReadingOrderProjectPreviewConflict": {
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "existing_positions": {
-            "items": {
-              "format": "int64",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "node_id": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "node_id",
-          "existing_positions"
-        ],
-        "type": "object"
-      },
-      "ReadingOrderProjectPreviewEntry": {
-        "properties": {
-          "position": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "source": {
-            "type": "string"
-          },
-          "source_node_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "thread_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "thread_id",
-          "position",
-          "source"
-        ],
-        "type": "object"
-      },
-      "ReadingOrderProjectPreviewRequest": {
-        "properties": {
-          "reading_order_id": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reading_order_id"
-        ],
-        "type": "object"
-      },
-      "ReadingOrderProjectPreviewResponse": {
-        "properties": {
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingOrderProjectPreviewConflict"
-            },
-            "type": "array"
-          },
-          "dropped_node_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingOrderProjectPreviewEntry"
-            },
-            "type": "array"
-          },
-          "plan_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "plan_name": {
-            "type": "string"
-          },
-          "plan_ordering_mode": {
-            "type": "string"
-          },
-          "reading_order_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "reading_order_name": {
-            "type": "string"
-          },
-          "total_positions": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "plan_id",
-          "plan_name",
-          "plan_ordering_mode",
-          "reading_order_id",
-          "reading_order_name",
-          "entries",
-          "conflicts",
-          "total_positions",
-          "dropped_node_ids"
         ],
         "type": "object"
       },
@@ -15018,122 +13745,6 @@
         "title": "ReadingOrderProjectionEntry",
         "type": "object"
       },
-      "ReadingOrderProjectionPreview": {
-        "description": "Response contract for the preview endpoint.",
-        "properties": {
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingOrderProjectionConflict"
-            },
-            "title": "Conflicts",
-            "type": "array"
-          },
-          "dropped_node_ids": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Dropped Node Ids",
-            "type": "array"
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingOrderProjectionEntry"
-            },
-            "title": "Entries",
-            "type": "array"
-          },
-          "plan_id": {
-            "title": "Plan Id",
-            "type": "integer"
-          },
-          "plan_name": {
-            "title": "Plan Name",
-            "type": "string"
-          },
-          "plan_ordering_mode": {
-            "title": "Plan Ordering Mode",
-            "type": "string"
-          },
-          "reading_order_id": {
-            "title": "Reading Order Id",
-            "type": "integer"
-          },
-          "reading_order_name": {
-            "title": "Reading Order Name",
-            "type": "string"
-          },
-          "total_positions": {
-            "minimum": 0.0,
-            "title": "Total Positions",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "plan_id",
-          "plan_name",
-          "plan_ordering_mode",
-          "reading_order_id",
-          "reading_order_name",
-          "entries",
-          "conflicts",
-          "total_positions"
-        ],
-        "title": "ReadingOrderProjectionPreview",
-        "type": "object"
-      },
-      "ReadingOrderProjectionRequest": {
-        "description": "Request contract for the Python preview; confirmation is served by Rust.",
-        "properties": {
-          "reading_order_id": {
-            "exclusiveMinimum": 0.0,
-            "title": "Reading Order Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reading_order_id"
-        ],
-        "title": "ReadingOrderProjectionRequest",
-        "type": "object"
-      },
-      "ReadingOrderProjectionResult": {
-        "properties": {
-          "added_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "kept_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "reading_order_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "total_positions": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "updated_count": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "plan_id",
-          "reading_order_id",
-          "added_count",
-          "updated_count",
-          "kept_count",
-          "total_positions"
-        ],
-        "type": "object"
-      },
       "ReadingOrderResponse": {
         "description": "Python `ReadingOrderResponse`.",
         "properties": {
@@ -15142,7 +13753,6 @@
             "type": "integer"
           },
           "description": {
-            "description": "Always present on the wire; `null` when the order has no description.",
             "type": [
               "string",
               "null"
@@ -15169,7 +13779,6 @@
         "required": [
           "id",
           "name",
-          "description",
           "total_items",
           "completed_items",
           "items"
@@ -15201,302 +13810,6 @@
           "id",
           "name",
           "total_items"
-        ],
-        "type": "object"
-      },
-      "ReadingPlanDependencyLink": {
-        "properties": {
-          "dependency_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "explanation": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "dependency_id",
-          "source_issue_id",
-          "target_issue_id"
-        ],
-        "type": "object"
-      },
-      "ReadingPlanDependencyLinkRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "explanation": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "ReadingPlanMemberIssue": {
-        "properties": {
-          "display_position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "label": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lane_id": {
-            "type": "string"
-          },
-          "occurrence_id": {
-            "type": "string"
-          },
-          "reader_optional": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "reader_role": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_metadata": {}
-        },
-        "required": [
-          "occurrence_id",
-          "issue_id",
-          "lane_id",
-          "display_position",
-          "is_checkpoint"
-        ],
-        "type": "object"
-      },
-      "ReadingPlanMembershipResponse": {
-        "description": "Mirrors Python `app/schemas/reading_plan_membership.py::ReadingPlanMembershipResponse`.",
-        "properties": {
-          "dependencies": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingPlanDependencyLink"
-            },
-            "type": "array"
-          },
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingPlanMemberIssue"
-            },
-            "type": "array"
-          },
-          "placements": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingPlanSourcePlacementView"
-            },
-            "type": "array"
-          },
-          "plan_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "progress": {
-            "$ref": "#/components/schemas/ReadingPlanProgress"
-          },
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/ReadingPlanSourceSnapshot"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "plan_id",
-          "issues",
-          "dependencies",
-          "sources",
-          "placements",
-          "progress"
-        ],
-        "type": "object"
-      },
-      "ReadingPlanProgress": {
-        "properties": {
-          "read_issues": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "total_issues": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "total_issues",
-          "read_issues"
-        ],
-        "type": "object"
-      },
-      "ReadingPlanReleaseSourceStatus": {
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "external_identity_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "last_synced_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_issue_count": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "provider_publisher": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_start_year": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "provider_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_volume_id": {
-            "type": "string"
-          },
-          "source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "source_id",
-          "thread_id",
-          "external_identity_id",
-          "provider_volume_id",
-          "enabled"
-        ],
-        "type": "object"
-      },
-      "ReadingPlanSourcePlacementView": {
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "occurrence_id": {
-            "type": "string"
-          },
-          "plan_source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_position": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "occurrence_id",
-          "plan_source_id"
-        ],
-        "type": "object"
-      },
-      "ReadingPlanSourceSnapshot": {
-        "properties": {
-          "adopted_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "content_hash": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "display_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "raw_source_path": {
-            "type": "string"
-          },
-          "recorded_at": {
-            "type": "string"
-          },
-          "repository": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "revision_sha": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_path": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "raw_source_path",
-          "recorded_at"
         ],
         "type": "object"
       },
@@ -15746,76 +14059,6 @@
         ],
         "type": "object"
       },
-      "RecoveryCandidate": {
-        "properties": {
-          "added_steps": {
-            "items": {
-              "$ref": "#/components/schemas/RecoveryStep"
-            },
-            "type": "array"
-          },
-          "is_linked": {
-            "description": "True only when this exact owner-owned list is linked to the Plan.",
-            "type": "boolean"
-          },
-          "list_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "list_updated_at": {
-            "type": "string"
-          },
-          "mode": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "order_changed": {
-            "type": "boolean"
-          },
-          "removed_steps": {
-            "items": {
-              "$ref": "#/components/schemas/RecoveryStep"
-            },
-            "type": "array"
-          },
-          "steps": {
-            "items": {
-              "$ref": "#/components/schemas/RecoveryStep"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "list_id",
-          "name",
-          "mode",
-          "list_updated_at",
-          "steps",
-          "added_steps",
-          "removed_steps",
-          "order_changed",
-          "is_linked"
-        ],
-        "type": "object"
-      },
-      "RecoveryStep": {
-        "properties": {
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "label": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "issue_id",
-          "label"
-        ],
-        "type": "object"
-      },
       "RefreshTokenRequest": {
         "description": "Optional request body for token refresh; the refresh cookie is also accepted.",
         "properties": {
@@ -16002,104 +14245,13 @@
         ],
         "type": "object"
       },
-      "ReleaseResponse": {
-        "description": "One complete release ledger record returned to trusted automation.",
+      "ReleaseSourceCreateRequest": {
         "properties": {
-          "body": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "category": {
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "merged_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "provenance_json": {},
-          "released_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "sort_order": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_merge_sha": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_pr_number": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "source_repository": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "visibility": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "source_repository",
-          "merged_at",
-          "released_at",
-          "category",
-          "title",
-          "summary",
-          "visibility",
-          "status",
-          "sort_order",
-          "provenance_json",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "ReleaseSourceCreate": {
-        "additionalProperties": false,
-        "properties": {
-          "custom_cbl_list_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
           "external_identity_id": {
             "format": "int32",
             "type": "integer"
           },
-          "plan_id": {
+          "list_id": {
             "format": "int32",
             "type": "integer"
           },
@@ -16109,36 +14261,13 @@
           }
         },
         "required": [
-          "plan_id",
+          "list_id",
           "thread_id",
           "external_identity_id"
         ],
         "type": "object"
       },
-      "ReleaseSourceResponse": {
-        "description": "Result of reconciling a GitHub source identity with the ledger.",
-        "properties": {
-          "exists": {
-            "type": "boolean"
-          },
-          "release": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MinimalReleaseResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "exists"
-        ],
-        "type": "object"
-      },
-      "ReleaseSourceUpdate": {
-        "additionalProperties": false,
+      "ReleaseSourceUpdateRequest": {
         "properties": {
           "enabled": {
             "type": "boolean"
@@ -16146,69 +14275,6 @@
         },
         "required": [
           "enabled"
-        ],
-        "type": "object"
-      },
-      "ReleaseUpsertRequest": {
-        "description": "Idempotent release publication payload from trusted automation.",
-        "properties": {
-          "body": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "category": {
-            "type": "string"
-          },
-          "merged_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "provenance_json": {},
-          "released_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "sort_order": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_merge_sha": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_pr_number": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "source_repository": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "visibility": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_repository",
-          "released_at",
-          "category",
-          "title",
-          "summary"
         ],
         "type": "object"
       },
@@ -18089,9 +16155,12 @@
           "error": {
             "type": "string"
           },
-          "plan_id": {
+          "reading_list_id": {
             "format": "int32",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "source_id": {
             "format": "int32",
@@ -18108,7 +16177,6 @@
         },
         "required": [
           "source_id",
-          "plan_id",
           "thread_id",
           "volume_id",
           "error"
@@ -18686,9 +16754,12 @@
           "provider_volume_id": {
             "type": "string"
           },
-          "reading_plan_id": {
+          "reading_list_id": {
             "format": "int32",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "thread_id": {
             "format": "int32",
@@ -18697,7 +16768,6 @@
         },
         "required": [
           "id",
-          "reading_plan_id",
           "thread_id",
           "external_identity_id",
           "provider_volume_id",
@@ -20847,65 +18917,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview": {
-      "post": {
-        "operationId": "preview_plan_projection_api_v1_continuity_plans__plan_id__reading_orders_project_preview_post",
-        "parameters": [
-          {
-            "description": "Continuity plan id",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReadingOrderProjectPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingOrderProjectPreviewResponse"
-                }
-              }
-            },
-            "description": "Deterministic projection preview"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Plan or reading order not found"
-          },
-          "409": {
-            "description": "Malformed plan"
-          },
-          "422": {
-            "description": "Validation failed"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "crate::continuity_plans_project_preview"
-        ]
-      }
-    },
     "/api/v1/continuity-rules/": {
       "get": {
         "operationId": "continuity_rules_list",
@@ -22089,214 +20100,6 @@
         "tags": [
           "reading-order-groups"
         ]
-      }
-    },
-    "/api/v1/releases/": {
-      "put": {
-        "operationId": "releases_publish",
-        "parameters": [
-          {
-            "description": "Server-only release-writer credential",
-            "in": "header",
-            "name": "x-release-writer-token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReleaseUpsertRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid release writer credential"
-          },
-          "409": {
-            "description": "Source identities conflict"
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "503": {
-            "description": "Release writer authorization is not configured"
-          }
-        },
-        "summary": "Documentation-only operation for the mounted releases publish handler.",
-        "tags": [
-          "releases"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/releases/source": {
-      "get": {
-        "operationId": "releases_reconcile",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "source_repository",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "source_pr_number",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "source_merge_sha",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Server-only release-writer credential",
-            "in": "header",
-            "name": "x-release-writer-token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseSourceResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid release writer credential"
-          },
-          "409": {
-            "description": "Source identities identify different records"
-          },
-          "422": {
-            "description": "Missing source identity or invalid query"
-          },
-          "503": {
-            "description": "Release writer authorization is not configured"
-          }
-        },
-        "summary": "Documentation-only operation for the mounted releases source handler.",
-        "tags": [
-          "releases"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/releases/{release_id}": {
-      "get": {
-        "operationId": "releases_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "release_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicReleaseResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Release not found"
-          }
-        },
-        "summary": "Documentation-only operation for the mounted releases get handler.",
-        "tags": [
-          "releases"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/releases/{release_id}/retract": {
-      "post": {
-        "operationId": "releases_retract",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "release_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Server-only release-writer credential",
-            "in": "header",
-            "name": "x-release-writer-token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid release writer credential"
-          },
-          "404": {
-            "description": "Release not found"
-          },
-          "503": {
-            "description": "Release writer authorization is not configured"
-          }
-        },
-        "summary": "Documentation-only operation for the mounted releases retract handler.",
-        "tags": [
-          "releases"
-        ],
-        "x-comicpile-native-v2": true
       }
     },
     "/api/v1/threads/": {
@@ -25141,785 +22944,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v2/continuity-plans/": {
-      "get": {
-        "operationId": "continuity_plans_list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ContinuityPlanListItem"
-                  },
-                  "type": "array"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "post": {
-        "operationId": "continuity_plans_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContinuityPlanWrite"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityPlanResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/from-reading-order": {
-      "post": {
-        "operationId": "continuity_plans_adopt_reading_order",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReadingOrderAdoptRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityPlanResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/release-sources/": {
-      "post": {
-        "operationId": "release_sources_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReleaseSourceCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityReleaseSourceResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/release-sources/{source_id}": {
-      "delete": {
-        "operationId": "release_sources_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "source_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Release source deleted"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "patch": {
-        "operationId": "release_sources_update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "source_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReleaseSourceUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityReleaseSourceResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/{plan_id}": {
-      "delete": {
-        "operationId": "continuity_plans_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Plan deleted"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "get": {
-        "operationId": "continuity_plans_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityPlanResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "put": {
-        "operationId": "continuity_plans_update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContinuityPlanWrite"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityPlanResponse"
-                }
-              }
-            },
-            "description": "Updated continuity plan"
-          },
-          "409": {
-            "description": "Stale expected_updated_at: detail.code is plan_version_conflict and detail.expected_updated_at is the current version; reload before retrying"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}": {
-      "delete": {
-        "operationId": "continuity_plans_unlink_dependency",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "dependency_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Dependency unlinked"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "post": {
-        "operationId": "continuity_plans_link_dependency",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "dependency_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReadingPlanDependencyLinkRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingPlanDependencyLink"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/{plan_id}/membership": {
-      "get": {
-        "operationId": "continuity_plans_membership",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingPlanMembershipResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/{plan_id}/reader": {
-      "get": {
-        "operationId": "read_documentation",
-        "parameters": [
-          {
-            "description": "Owned Reading Plan identifier",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlanReaderResponse"
-                }
-              }
-            },
-            "description": "Reading List plan projected from its authoritative Reading List"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Reading Plan not found"
-          },
-          "409": {
-            "description": "Plan missing its authoritative Reading List"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/{plan_id}/reading-orders/project": {
-      "post": {
-        "operationId": "continuity_plans_project_to_reading_order",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NativeReadingOrderProjectionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingOrderProjectionResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "reading-orders"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/{plan_id}/recovery": {
-      "get": {
-        "operationId": "preview_documentation",
-        "parameters": [
-          {
-            "description": "Owned Reading Plan identifier",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlanRecoveryPreview"
-                }
-              }
-            },
-            "description": "Owner-scoped recovery preview"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Plan not found"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "post": {
-        "operationId": "relink_documentation",
-        "parameters": [
-          {
-            "description": "Owned Reading Plan identifier",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlanRelinkRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlanRelinkResult"
-                }
-              }
-            },
-            "description": "Relinked or idempotently already linked"
-          },
-          "400": {
-            "description": "Confirmation required"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Plan or list not found"
-          },
-          "409": {
-            "description": "Stale preview token"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/{plan_id}/release-sources/": {
-      "get": {
-        "operationId": "release_sources_list",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ContinuityReleaseSourceResponse"
-                  },
-                  "type": "array"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuity-plans/{plan_id}/release-sources/reader": {
-      "get": {
-        "operationId": "release_sources_list_reader",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ReadingPlanReleaseSourceStatus"
-                  },
-                  "type": "array"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity-plans"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection": {
-      "post": {
-        "description": "Stateless AIP-136 custom method: deterministically preview how a continuity plan would project into a reading order. No plan, reading order or item is written; confirmation is a separate durable v2 operation that revalidates the plan.",
-        "operationId": "preview_reading_order_projection",
-        "parameters": [
-          {
-            "description": "Continuity plan id",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReadingOrderProjectPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingOrderProjectPreviewResponse"
-                }
-              }
-            },
-            "description": "Deterministic projection preview"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Plan or reading order not found"
-          },
-          "409": {
-            "description": "Malformed plan"
-          },
-          "422": {
-            "description": "Validation failed"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "reading-orders"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v2/creators": {
       "get": {
         "operationId": "creators_list",
@@ -26670,7 +23694,7 @@
         ],
         "summary": "Documentation-only operation for the secret-gated scheduled cron moved to\ncanonical v2 by #5958. The handler and `CRON_SECRET` gate are unchanged.",
         "tags": [
-          "reading-plan-sync"
+          "release-subscriptions"
         ],
         "x-comicpile-native-v2": true
       }
@@ -27316,93 +24340,6 @@
           },
           "404": {
             "description": "Definition or caller's adoption not found"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "globalCblDefinitions"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications": {
-      "post": {
-        "description": "Apply the caller's participation in a shared definition to a continuity plan. The participation's issues are merged into the plan's target lane (defaulting to the first lane). Cross-lane source issues are reused in place, not duplicated. Personal skipped/overlap state on the participation is preserved. Does not compile plan-owned continuity rules.",
-        "operationId": "apply_global_cbl_participation_docs",
-        "parameters": [
-          {
-            "description": "Shared definition identifier",
-            "in": "path",
-            "name": "definition_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The caller's adoption identifier",
-            "in": "path",
-            "name": "adoption_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Continuity plan identifier",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GlobalCblParticipationApplyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GlobalCblParticipationApplyResponse"
-                }
-              }
-            },
-            "description": "Participation applied to plan"
-          },
-          "400": {
-            "description": "Invalid authored fields or entries"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Definition, adoption, or plan not found"
-          },
-          "409": {
-            "description": "Stale expected_updated_at or participation would cycle the reader's graph"
-          },
-          "422": {
-            "description": "Validation failed (empty CBL, unknown lane, duplicate plan issue)"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -29693,148 +26630,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits": {
-      "post": {
-        "operationId": "cbl_targeted_adoption_commit_documentation",
-        "parameters": [
-          {
-            "description": "CBL source list identifier",
-            "in": "path",
-            "name": "list_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Owned continuity plan identifier",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CblAdoptionCommitRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CblAdoptionCommitResponseWire"
-                }
-              }
-            },
-            "description": "Reading Plan updated with adopted CBL issues"
-          },
-          "409": {
-            "description": "Stale source fingerprint"
-          },
-          "422": {
-            "description": "Request failed validation or plan not found"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for targeted adoption into an existing plan.",
-        "tags": [
-          "issue-identity"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications": {
-      "post": {
-        "operationId": "apply_custom_cbl_documentation",
-        "parameters": [
-          {
-            "description": "Owned custom CBL identifier",
-            "in": "path",
-            "name": "list_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Continuity plan identifier",
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CustomCBLApplyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CustomCBLApplyResponse"
-                }
-              }
-            },
-            "description": "Reading Plan updated with the custom CBL merged into one lane"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Reading List not found"
-          },
-          "409": {
-            "description": "Stale plan version token"
-          },
-          "422": {
-            "description": "Empty list, unknown lane, or cycle conflict"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for Reading Plan application.",
-        "tags": [
-          "reading-lists"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest": {
       "get": {
         "description": "Returns the newest un-undone replacement snapshot only when it still applies\nto the list's current version. A later save, completed Undo, missing list, or\nforeign owner all resolve to 404.",
@@ -30049,6 +26844,54 @@
           }
         ],
         "summary": "`POST /api/v2/reading-lists/{list_id}/replacements:undo`",
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/sharedDefinition": {
+      "get": {
+        "description": "Resolve the shared definition linked to one owned Reading List participation by exact list id. Returns an explicit null definition for an owned list with no adoption; another reader's list returns 404.",
+        "operationId": "get_reading_list_shared_definition_docs",
+        "parameters": [
+          {
+            "description": "Owned Reading List (participation) identifier",
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingListSharedDefinition"
+                }
+              }
+            },
+            "description": "Linked shared definition summary, or explicit null when unlinked"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Reading List not found for this reader"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "tags": [
           "reading-lists"
         ],
@@ -30373,60 +27216,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v2/reading-order-groups/{group_id}/reading-plans": {
-      "get": {
-        "operationId": "dependency_groups_v2_list_reading_plans",
-        "parameters": [
-          {
-            "description": "Owned group identifier",
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NativeDependencyGroupSummary"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Linked continuity plans"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Group not found"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for listing linked continuity plans (v2).",
-        "tags": [
-          "reading-order-groups"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v2/reading-order-groups:resolveMemberships": {
       "post": {
         "description": "Resolve group memberships for several owned threads in one bounded response (AIP-136).",
@@ -30572,83 +27361,6 @@
         "summary": "Documentation-only operation for the insert handler.",
         "tags": [
           "reading-orders"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/reading-plan-sync/runs": {
-      "post": {
-        "operationId": "reading_plan_sync",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SyncRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncResponse"
-                }
-              }
-            },
-            "description": "User-triggered sync report"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "422": {
-            "description": "Invalid request"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "reading-plan-sync"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/reading-plan-sync/status": {
-      "get": {
-        "operationId": "reading_plan_sync_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncStatusResponse"
-                }
-              }
-            },
-            "description": "Sync state for every release source owned by the caller"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "reading-plan-sync"
         ],
         "x-comicpile-native-v2": true
       }
@@ -30894,6 +27606,7 @@
     },
     "/api/v2/releases": {
       "get": {
+        "description": "Public list of published release notes, newest first. No reader credential is needed.",
         "operationId": "releases_list",
         "parameters": [
           {
@@ -30925,15 +27638,285 @@
                   "$ref": "#/components/schemas/ReleaseListResponse"
                 }
               }
-            }
+            },
+            "description": "Published releases"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid pagination"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted releases list handler.",
+        "summary": "`GET /api/v2/releases` — public, newest-first published release notes.",
         "tags": [
           "releases"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/releases/sources": {
+      "get": {
+        "operationId": "release_subscriptions_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReadingListReleaseSource"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
+        ],
+        "x-comicpile-native-v2": true
+      },
+      "post": {
+        "operationId": "release_subscriptions_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseSourceCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingListReleaseSource"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/releases/sources/candidates": {
+      "get": {
+        "operationId": "release_subscriptions_candidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingListReleaseCandidatesResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/releases/sources/{source_id}": {
+      "delete": {
+        "operationId": "release_subscriptions_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Release source deleted"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
+        ],
+        "x-comicpile-native-v2": true
+      },
+      "patch": {
+        "operationId": "release_subscriptions_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseSourceUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingListReleaseSource"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/releases/sync/runs": {
+      "post": {
+        "operationId": "release_sync",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResponse"
+                }
+              }
+            },
+            "description": "User-triggered sync report"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "422": {
+            "description": "Invalid request"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/releases/sync/status": {
+      "get": {
+        "operationId": "release_sync_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStatusResponse"
+                }
+              }
+            },
+            "description": "Sync state for every release source owned by the caller"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
         ],
         "x-comicpile-native-v2": true
       }
@@ -31628,44 +28611,6 @@
             "description": "Issue id",
             "in": "path",
             "name": "issue_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EffectiveTagsResponse"
-                }
-              }
-            },
-            "description": "ok"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "tags"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/tags/effective/plans/{plan_id}": {
-      "get": {
-        "operationId": "effective_plan_documentation",
-        "parameters": [
-          {
-            "description": "Plan id",
-            "in": "path",
-            "name": "plan_id",
             "required": true,
             "schema": {
               "format": "int32",
@@ -32416,43 +29361,15 @@
             "description": "Related threads connected through dependencies"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
             "description": "Not authenticated"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
             "description": "Thread not found"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Thread id is not an integer"
+            "description": "Request validation failed"
           },
           "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -32461,7 +29378,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Serve `GET /api/v2/threads/{thread_id}/connections` (#5977).",
         "tags": [
           "dependencies"
         ],
@@ -33119,33 +30035,12 @@
             "description": "Owned reading orders containing the thread"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
             "description": "Not authenticated"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Thread id is not an integer"
+            "description": "Request validation failed"
           },
           "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -33154,7 +30049,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Serve `GET /api/v2/threads/{thread_id}/readingOrders`.",
         "tags": [
           "reading-orders"
         ],
@@ -33163,7 +30057,6 @@
     },
     "/api/v2/threads/{thread_id}:reactivate": {
       "post": {
-        "description": "Serves `POST /api/v2/threads/{thread_id}:{action}` and dispatches on the\nsuffix; `:reactivate` is the only action. Unknown actions (and a bare\n`POST /api/v2/threads/{id}`) are a JSON 404, exactly like any other\nunrouted path.",
         "operationId": "reactivate_thread_v2",
         "parameters": [
           {
@@ -33199,62 +30092,15 @@
             "description": "Completed thread reactivated with the requested unread issues"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Thread is not completed, or the path is malformed"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Not authenticated"
+            "description": "Thread is not completed"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Thread not found for this reader, or an unknown custom method"
+            "description": "Thread not found for this reader"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
             "description": "Validation failed"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Database temporarily unavailable"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Reactivate a completed thread with new unread issues.",
         "tags": [
           "threads"
         ],
