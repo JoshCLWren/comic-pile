@@ -143,7 +143,7 @@ describe('CustomCBLBuilder', () => {
     fireEvent.click(within(last).getByRole('button', { name: 'Move here' }))
     expect(screen.getAllByTestId('reading-list-entry')).toHaveLength(30)
     expect(screen.getAllByTestId('reading-list-entry')[1]).toHaveTextContent(label)
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
       expect(server.update).toHaveBeenCalledWith(9, expect.objectContaining({
         issue_ids: expect.arrayContaining([80000, 80064, 80063]),
@@ -287,7 +287,7 @@ describe('CustomCBLBuilder', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Find issues' }))
     fireEvent.click(await screen.findByRole('button', { name: /JSA #1/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
       expect(server.update).toHaveBeenCalledWith(9, {
         expected_updated_at: '2026-09-14T03:00:00Z',
@@ -361,7 +361,7 @@ describe('CustomCBLBuilder', () => {
     expandEntry('Starman #55'); fireEvent.click(screen.getByRole('button', { name: 'Remove Starman #55 from this list' }))
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: '   ' } })
     expect(screen.getByText('Save this custom CBL before applying or exporting it.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
       expect(server.update).toHaveBeenCalledWith(9, {
         expected_updated_at: '2026-09-14T03:00:00Z',
@@ -430,7 +430,7 @@ describe('CustomCBLBuilder', () => {
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expandEntry('Starman #55'); fireEvent.click(screen.getByRole('button', { name: 'Mark Starman #55 as crossover checkpoint' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
       expect(server.update).toHaveBeenCalledWith(9, {
         expected_updated_at: '2026-09-14T03:00:00Z',
@@ -463,7 +463,7 @@ describe('CustomCBLBuilder', () => {
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), { target: { value: 'after_previous' } })
     expandEntry('Starman #55'); fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
     expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument(); expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
       expect(server.update).toHaveBeenCalledWith(9, {
         expected_updated_at: '2026-09-14T03:00:00Z',
@@ -506,7 +506,7 @@ describe('CustomCBLBuilder', () => {
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
       target: { value: 'after_previous' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(dialog).toHaveTextContent('Review new waits in Starman into JSA?')
     expect(dialog).toHaveTextContent('1 other issue will gain new waits.')
@@ -551,7 +551,7 @@ describe('CustomCBLBuilder', () => {
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
       target: { value: 'after_previous' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     const confirmDialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirm waiting changes' })).not.toBeInTheDocument())
@@ -593,7 +593,7 @@ describe('CustomCBLBuilder', () => {
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
       target: { value: 'after_previous' },
     })
-    const saveButton = screen.getByRole('button', { name: 'Save custom CBL' })
+    const saveButton = screen.getByRole('button', { name: 'Save changes' })
     expect(saveButton).toBeEnabled()
     fireEvent.click(saveButton)
     await waitFor(() => expect(server.update).toHaveBeenCalled())
@@ -623,7 +623,7 @@ describe('CustomCBLBuilder', () => {
     expandEntry('All-Star Comics #1'); expect(screen.getByLabelText('Wait behavior for All-Star Comics #1')).toHaveValue('after_previous')
     expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
     expect(screen.getByRole('button', { name: /Manage skipped issues \(1\)/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
   })
   it('clears a stale cycle error when switching to another custom CBL', async () => {
     const otherList = {
@@ -697,7 +697,7 @@ describe('CustomCBLBuilder', () => {
       target: { value: 'after_previous' },
     })
     expect(screen.getByLabelText('Wait behavior for All-Star Comics #1')).toHaveValue('after_previous')
-    const saveButton = screen.getByRole('button', { name: 'Save custom CBL' })
+    const saveButton = screen.getByRole('button', { name: 'Save changes' })
     expect(saveButton).toBeEnabled()
     fireEvent.click(saveButton)
     expect(await screen.findByRole('alert')).toHaveTextContent('create a reading cycle')
@@ -718,7 +718,7 @@ describe('CustomCBLBuilder', () => {
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(await screen.findByText('Coverage warnings')).toBeInTheDocument()
     expect(
       screen.getByText('Strict list omits 2 unread Issues from Golden Path Series: #2, #3'),
