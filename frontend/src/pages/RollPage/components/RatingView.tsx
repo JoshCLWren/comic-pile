@@ -28,7 +28,6 @@ export function RatingView({ data, coverUrl, manual = false, alreadyRead = false
     predictedDie,
     errorMessage,
     rateIsPending,
-    dismissIsPending,
     onUpdateRating,
     onSubmitRating,
     onReroll,
@@ -76,7 +75,6 @@ export function RatingView({ data, coverUrl, manual = false, alreadyRead = false
             predictedDie={predictedDie}
             errorMessage={errorMessage}
             rateIsPending={rateIsPending}
-            dismissIsPending={dismissIsPending}
             onUpdateRating={onUpdateRating}
             onSubmitRating={onSubmitRating}
             onReroll={onReroll}

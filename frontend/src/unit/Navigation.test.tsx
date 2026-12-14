@@ -327,8 +327,41 @@ test('renders desktop navigation sections on a desktop viewport', async () => {
   expect(within(desktopNav).getByRole('link', { name: /creators page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /search page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /settings page/i })).toBeInTheDocument()
-  expect(within(desktopNav).getByRole('link', { name: /more page/i })).toBeInTheDocument()
   expect(within(desktopNav).queryByRole('button', { name: /more pages/i })).not.toBeInTheDocument()
+})
+
+test('puts every secondary destination directly in the desktop sidebar with no More entry (#6886)', async () => {
+  setDesktopViewport()
+  renderWithAuth()
+
+  const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
+  await waitFor(() => {
+    expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
+  })
+  const expected: Array<[RegExp, string]> = [
+    [/duplicate reconciliation page/i, '/duplicate-reconciliation'],
+    [/cbl sources page/i, '/cbl-sources'],
+    [/reading plans page/i, '/continuity-plans'],
+    [/settings page/i, '/settings'],
+    [/what's new page/i, '/whats-new'],
+    [/glossary page/i, '/glossary'],
+    [/public demo page/i, '/demo'],
+  ]
+  for (const [name, href] of expected) {
+    expect(within(desktopNav).getByRole('link', { name })).toHaveAttribute('href', href)
+  }
+  expect(within(desktopNav).queryByRole('link', { name: /^more page$/i })).not.toBeInTheDocument()
+  expect(within(desktopNav).queryByText(/^more$/i)).not.toBeInTheDocument()
+})
+
+test('marks the management destination itself active in the desktop sidebar (#6886)', async () => {
+  setDesktopViewport()
+  renderWithAuth('/cbl-sources')
+
+  const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
+  const cblLink = await within(desktopNav).findByRole('link', { name: /cbl sources page/i })
+  expect(cblLink).toHaveAttribute('aria-current', 'page')
+  expect(desktopNav.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
 })
 
 test('keeps What’s New directly reachable from the desktop toolbar', async () => {
@@ -349,8 +382,9 @@ test('More menu exposes duplicate reconciliation without an inbox badge request'
   const user = userEvent.setup()
 
   await user.click(await screen.findByRole('button', { name: /more pages/i }))
+  const tray = await screen.findByRole('navigation', { name: /more pages/i })
   await waitFor(() => {
-    expect(screen.getByRole('link', { name: /duplicate reconciliation page/i })).toBeInTheDocument()
+    expect(within(tray).getByRole('link', { name: /duplicate reconciliation page/i })).toBeInTheDocument()
   })
   expect(screen.queryByRole('link', { name: /identity inbox/i })).not.toBeInTheDocument()
 })

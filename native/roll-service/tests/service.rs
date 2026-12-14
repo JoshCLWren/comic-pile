@@ -138,6 +138,13 @@ async fn health_and_error_envelopes_work_without_database_checkout() {
             StatusCode::NOT_FOUND,
             serde_json::json!({"detail": "Not Found"}),
         ),
+        // #4340: Cancel is a browser-only clear; the server route is gone.
+        (
+            "POST",
+            "/api/v2/roll/dismiss-pending",
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"detail": "Not Found"}),
+        ),
         (
             "POST",
             "/health",
