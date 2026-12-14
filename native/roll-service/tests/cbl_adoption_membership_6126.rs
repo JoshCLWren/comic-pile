@@ -315,4 +315,44 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         Some(2),
         "reader must project both adopted issues: {reader_body}"
     );
+    drop(conn);
+
+    // An explicit canonical update (version-guarded) excludes the second
+    // position. It must reconcile only this source's canonical entries and
+    // still leave every legacy Plan row untouched.
+    let (update_status, updated) = authed_json(
+        &state,
+        "POST",
+        "/api/v2/reading-lists/650901/adoption-commits",
+        &token,
+        &csrf,
+        Some(json!({
+            "entry_decisions": {},
+            "series_decisions": [],
+            "series_overrides": [{"cbl_position": 1, "decision": "exclude"}],
+            "content_hash": "h-6509",
+            "revision_sha": "rev-6509",
+            "list_version": 1,
+            "idempotency_key": "explicit-update"
+        })),
+    )
+    .await;
+    assert_eq!(update_status, StatusCode::OK, "{update_status} {updated}");
+    assert_eq!(updated["custom_cbl_list_id"], list_id, "{updated}");
+    assert_eq!(updated["list_version"], 2, "{updated}");
+    let conn = db::checkout(&state).await.expect("verify update");
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        before,
+        "an explicit canonical update must not touch legacy Plan storage"
+    );
+    let remaining: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .expect("updated entries")
+        .get(0);
+    assert_eq!(remaining, 1, "the excluded source entry must be removed");
 }
