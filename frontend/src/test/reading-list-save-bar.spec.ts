@@ -80,8 +80,8 @@ async function installMockApi(page: Page) {
 
   await page.addInitScript(() => {
     localStorage.setItem('auth_token', 'mock-access-token')
-    // SAFETY: the api client reads this global token slot, which the test sets directly.
-    ;(window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = 'mock-access-token'
+    // The api client reads this global token slot, which the test sets directly.
+    Object.assign(window, { __COMIC_PILE_ACCESS_TOKEN: 'mock-access-token' })
   })
 
   await page.route('**/api/**', async (route) => {
@@ -91,28 +91,29 @@ async function installMockApi(page: Page) {
     const method = request.method()
     const key = `${method} ${path}`
     if (method === 'PUT' && path === `/api/v2/reading-lists/${LIST_ID}`) {
-      const body = request.postDataJSON()
+      const body: { name?: string } = request.postDataJSON()
       writes.push({ path, body })
       if (failNextSave) {
         failNextSave = false
         await route.fulfill({ status: 500, json: { detail: 'Save exploded' } })
         return
       }
-      const name = (body as { name?: string }).name ?? list.name
+      const name = body.name ?? list.name
       await route.fulfill({ json: { ...list, name, updated_at: '2026-09-14T05:00:00Z' } })
       return
     }
-    const answers: Record<string, unknown> = {
-      'GET /api/v2/auth/me': { id: 1, username: 'reader', email: 'reader@example.test', is_admin: false },
-      'GET /api/v2/auth/csrf': { csrf_token: 'mock-csrf' },
-      'GET /api/v2/reading-lists': [summary(list)],
-      [`GET /api/v2/reading-lists/${LIST_ID}`]: list,
-      [`GET /api/v2/reading-lists/${LIST_ID}/reader`]: reader(list),
-      'POST /api/v2/issues/cards': { items: [] },
-      'POST /api/v2/queue-exclusions/status:check': { excluded_thread_ids: [], active_thread_ids: [] },
-    }
-    if (key in answers) {
-      await route.fulfill({ json: answers[key] })
+    const answers = new Map<string, object>([
+      ['GET /api/v2/auth/me', { id: 1, username: 'reader', email: 'reader@example.test', is_admin: false }],
+      ['GET /api/v2/auth/csrf', { csrf_token: 'mock-csrf' }],
+      ['GET /api/v2/reading-lists', [summary(list)]],
+      [`GET /api/v2/reading-lists/${LIST_ID}`, list],
+      [`GET /api/v2/reading-lists/${LIST_ID}/reader`, reader(list)],
+      ['POST /api/v2/issues/cards', { items: [] }],
+      ['POST /api/v2/queue-exclusions/status:check', { excluded_thread_ids: [], active_thread_ids: [] }],
+    ])
+    const answer = answers.get(key)
+    if (answer !== undefined) {
+      await route.fulfill({ json: answer })
       return
     }
     if (path.endsWith('/replacement-snapshots/latest')) {
