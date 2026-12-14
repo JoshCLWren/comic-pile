@@ -51,8 +51,12 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = crate::threads::ThreadsApi::openapi();
-    doc = doc.merge_from(crate::threads_v2::ThreadsV2Api::openapi());
+    // Merge order is part of the contract: utoipa keeps the first schema for a
+    // name, so the typed v2 `ThreadResponse` must land before the lifecycle
+    // module's raw-`Value` emission (#5932). This mirrors the order the former
+    // central list used.
+    let mut doc = crate::threads_v2::ThreadsV2Api::openapi();
+    doc = doc.merge_from(crate::threads::ThreadsApi::openapi());
     doc = doc.merge_from(crate::thread_summaries::contract_routes().into_openapi());
     doc
 }

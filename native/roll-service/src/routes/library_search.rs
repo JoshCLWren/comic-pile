@@ -26,6 +26,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::library_search::LibrarySearchApi::openapi();
-    doc
+    crate::library_search::LibrarySearchApi::openapi()
 }

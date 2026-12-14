@@ -44,6 +44,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::reading_plan_sync::ReadingPlanSyncApi::openapi();
-    doc
+    crate::reading_plan_sync::ReadingPlanSyncApi::openapi()
 }

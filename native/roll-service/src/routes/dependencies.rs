@@ -5,7 +5,6 @@
 //! registry is edited.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // Also serves the legacy blocked list and note read/update (#6762).
@@ -32,6 +31,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::dependencies::contract_routes().into_openapi();
-    doc
+    crate::dependencies::contract_routes().into_openapi()
 }

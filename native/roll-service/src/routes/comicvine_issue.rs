@@ -26,6 +26,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::comicvine_issue::ComicVineIssueApi::openapi();
-    doc
+    crate::comicvine_issue::ComicVineIssueApi::openapi()
 }

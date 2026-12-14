@@ -38,6 +38,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::queue::QueueApi::openapi();
-    doc
+    crate::queue::QueueApi::openapi()
 }

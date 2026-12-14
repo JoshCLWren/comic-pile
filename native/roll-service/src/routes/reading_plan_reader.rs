@@ -5,7 +5,6 @@
 //! registry is edited.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route(

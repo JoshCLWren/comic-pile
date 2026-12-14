@@ -133,6 +133,22 @@ mod tests {
             .cloned()
             .collect();
 
+        // Operations published by the retained same-path contract instead of
+        // the canonical v2 document (for example a family that keeps its
+        // pre-cutover wire contract and therefore contributes nothing here).
+        // They are registered, just not as native-v2 operations, so they
+        // satisfy the mounted-without-registration check below. This is
+        // derived from the contracts, not a hand-maintained skip list.
+        let same_path_doc = serde_json::to_value(crate::same_path_openapi::same_path_openapi())
+            .expect("same-path OpenAPI document");
+        let same_path_only: BTreeSet<String> = same_path_doc["paths"]
+            .as_object()
+            .expect("same-path paths")
+            .keys()
+            .filter(|p| p.starts_with("/api/v2/") && !openapi_paths.contains(*p))
+            .cloned()
+            .collect();
+
         // Collect mounted /api/v2 paths from route family sources.
         let mut mounted: BTreeSet<String> = BTreeSet::new();
         let routes_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes");
@@ -212,6 +228,7 @@ mod tests {
         .collect();
         let undocumented: Vec<_> = mounted
             .difference(&openapi_paths)
+            .filter(|p| !same_path_only.contains(p.as_str()))
             .filter(|p| !allowed_undocumented.contains(p.as_str()))
             .filter(|p| !p.contains("{*"))
             .cloned()

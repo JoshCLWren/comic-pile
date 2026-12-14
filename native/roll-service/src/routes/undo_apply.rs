@@ -26,6 +26,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::undo_apply::UndoApplyApi::openapi();
-    doc
+    crate::undo_apply::UndoApplyApi::openapi()
 }

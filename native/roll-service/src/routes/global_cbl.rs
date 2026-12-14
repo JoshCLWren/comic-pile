@@ -66,6 +66,10 @@ where
         )
 }
 
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,9 +110,4 @@ mod tests {
             assert_eq!(response.status(), StatusCode::NO_CONTENT, "{method} {uri}");
         }
     }
-}
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi();
-    doc
 }

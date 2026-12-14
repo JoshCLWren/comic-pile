@@ -5,7 +5,6 @@
 //! registry is edited.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // `dependencies::contract_routes()` mounts these handlers with the shared

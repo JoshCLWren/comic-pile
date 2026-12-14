@@ -4,7 +4,6 @@
 //! together so adding or changing a route touches only this file; no shared
 //! registry is edited.
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route(

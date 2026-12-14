@@ -68,6 +68,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::issue_read_state::IssueReadStateApi::openapi();
-    doc
+    crate::issue_read_state::IssueReadStateApi::openapi()
 }

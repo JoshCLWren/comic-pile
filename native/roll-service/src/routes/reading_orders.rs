@@ -33,6 +33,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::reading_orders::ReadingOrdersApi::openapi();
-    doc
+    crate::reading_orders::ReadingOrdersApi::openapi()
 }

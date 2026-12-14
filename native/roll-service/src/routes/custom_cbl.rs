@@ -68,6 +68,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::custom_cbl::CustomCblApi::openapi();
-    doc
+    crate::custom_cbl::CustomCblApi::openapi()
 }

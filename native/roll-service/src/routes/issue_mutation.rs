@@ -5,7 +5,6 @@
 //! registry is edited.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // #6742: destructive issue delete is retired (it erased the issue with its

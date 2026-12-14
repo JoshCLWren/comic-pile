@@ -5,7 +5,6 @@
 //! registry is edited.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -52,6 +51,10 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::issue_duplicate_reconciliation::IssueDuplicateReconciliationApi::openapi();
-    doc
+    // Same-path-only family: these operations retain their pre-cutover wire
+    // contract and are published by `same_path_openapi()` (which merges
+    // `IssueDuplicateReconciliationApi`), not by the canonical v2 document.
+    // Contributing them here would mark them `x-comicpile-native-v2` in the
+    // client snapshot and change the retained same-path publication.
+    utoipa::openapi::OpenApi::default()
 }

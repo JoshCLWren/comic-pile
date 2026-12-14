@@ -36,6 +36,5 @@ where
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::story_arc_groups::StoryArcGroupsApi::openapi();
-    doc
+    crate::story_arc_groups::StoryArcGroupsApi::openapi()
 }

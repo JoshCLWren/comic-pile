@@ -5,7 +5,6 @@
 //! registry is edited.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -23,6 +22,10 @@ where
     // The Vercel entry has its own route table; without this outer
     // registration a deployed POST would terminate at the Rust JSON 404.
     router.route("/api/v2/bugReports", post(native_dispatch))
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::bug_reports_create::bug_reports_v2_openapi()
 }
 
 #[cfg(test)]
@@ -66,9 +69,4 @@ mod tests {
             );
         }
     }
-}
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let doc = crate::bug_reports_create::bug_reports_v2_openapi();
-    doc
 }
