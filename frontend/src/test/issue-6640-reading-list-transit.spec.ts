@@ -236,15 +236,8 @@ async function mockApis(page: Page) {
         { id: 9, name: 'Ultimate Universe', mode: 'loose', issue_count: 130, updated_at: '2026-12-11T00:00:00Z' },
       ])
     }
-    if (path.endsWith('/shared-definition')) {
-      // Exact-ID lookup (#6943): these owned lists have no shared definition.
-      return json({ definition: null })
-    }
-    if (path.endsWith('/globalCblDefinitions')) {
-      // The reader scans the shared-definition catalog for adoption; an
-      // empty page keeps it from treating these owned lists as adoptions.
-      return json({ definitions: [], next_page_token: null })
-    }
+    // Exact-ID lookup (#6943): these owned lists have no shared definition.
+    if (path.endsWith('/shared-definition')) return json({ definition: null })
     if (path.endsWith('/reading-graph')) {
       return json({
         status: 'ok',
