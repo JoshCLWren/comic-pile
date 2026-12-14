@@ -33,6 +33,7 @@ impl utoipa::Modify for AmbientCoverPoolSecurityAddon {
     description = "Bounded, reader-owned cover reference pool: one compact stored cover reference per issue the viewer has read or rated, with distinct IDs and URLs.",
     params(
         ("limit" = Option<i64>, Query, description = "Maximum references per page (1-64)"),
+        ("seed" = Option<u64>, Query, description = "Stable shuffle seed. Defaults to 0; must match the cursor when supplied."),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor from an earlier page")
     ),
     responses(

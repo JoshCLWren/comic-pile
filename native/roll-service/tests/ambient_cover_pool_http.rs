@@ -1,8 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! PostgreSQL-backed HTTP regressions for #6863: bounded reader-owned cover
-//! pool. Every request travels through the mounted native router against the
-//! canonical disposable schema; no provider socket is opened and no bytes are
-//! downloaded. Requires `RUST_ROLL_TEST_DATABASE_URL`.
+//! PostgreSQL-backed HTTP regressions for #6863: bounded reader-owned covers.
 
 use axum::{
     body::{to_bytes, Body},
@@ -16,6 +13,9 @@ use std::sync::{
 };
 use tokio_postgres::Client;
 use tower::ServiceExt;
+
+#[path = "ambient_cover_pool_http/traversal.rs"]
+mod traversal;
 
 static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
@@ -208,7 +208,7 @@ async fn get(state: &Arc<AppState>, token: &str, path: &str) -> (StatusCode, Val
 
 /// All items on every page, walking continuation until exhaustion.
 async fn walk_all(state: &Arc<AppState>, token: &str, page: &str) -> Vec<Value> {
-    let mut seen = Vec::new();
+    let mut seen: Vec<Value> = Vec::new();
     let mut page_token: Option<String> = None;
     for _ in 0..100 {
         let mut path = page.to_owned();
@@ -221,17 +221,17 @@ async fn walk_all(state: &Arc<AppState>, token: &str, page: &str) -> Vec<Value> 
         for item in &items {
             let id = item["issue_id"].as_i64().unwrap();
             assert!(
-                !seen.iter().any(|s| s == id),
+                !seen.iter().any(|s| s["issue_id"] == id),
                 "duplicate issue {id} across pages"
             );
             seen.push(item.clone());
         }
         page_token = body["next_page_token"].as_str().map(str::to_owned);
         if page_token.is_none() {
-            break;
+            return seen;
         }
     }
-    seen
+    panic!("cover pagination never exhausted");
 }
 
 #[tokio::test]

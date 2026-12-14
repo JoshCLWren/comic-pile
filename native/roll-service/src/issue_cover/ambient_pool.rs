@@ -33,6 +33,8 @@ pub const DEFAULT_PAGE: i64 = 24;
 pub struct CoverPoolQuery {
     /// Maximum references per page, clamped to `1..=64`.
     pub limit: Option<i64>,
+    /// Stable shuffle seed. Defaults to zero; continuation inherits its seed.
+    pub seed: Option<u64>,
     /// Opaque continuation cursor from an earlier page.
     pub page_token: Option<String>,
 }
@@ -67,7 +69,12 @@ pub async fn cover_pool(
     let rows = connection
         .query(
             &*sql::COVER_POOL_SQL,
-            &[&user.id(), &normalized.after_id, &fetch_limit],
+            &[
+                &user.id(),
+                &normalized.after_id,
+                &fetch_limit,
+                &normalized.seed.to_string(),
+            ],
         )
         .await
         .map_err(db::query_error)?;
@@ -83,7 +90,10 @@ pub async fn cover_pool(
         })
         .collect();
     let next_page_token = if has_more && !items.is_empty() {
-        Some(encode_cursor(items[items.len() - 1].issue_id))
+        Some(encode_cursor(
+            normalized.seed,
+            items[items.len() - 1].issue_id,
+        ))
     } else {
         None
     };

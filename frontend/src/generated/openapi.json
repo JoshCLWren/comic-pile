@@ -21426,6 +21426,17 @@
             }
           },
           {
+            "description": "Stable shuffle seed. Defaults to 0; must match the cursor when supplied.",
+            "in": "query",
+            "name": "seed",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "description": "Opaque continuation cursor from an earlier page",
             "in": "query",
             "name": "page_token",

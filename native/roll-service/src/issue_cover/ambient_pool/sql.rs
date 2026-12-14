@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-/// `$1` viewer id, `$2` keyset cursor (`issue_id > $2`), `$3` fetch limit.
+/// `$1` viewer id, `$2` keyset cursor issue id, `$3` fetch limit, `$4` seed.
 ///
 /// Every row is an issue the viewer has read or rated, carrying one usable
 /// stored cover URL. Issue IDs and URLs are deduplicated so a traversal never
@@ -36,9 +36,15 @@ cover_rows AS (
   -- Rank usable art first, then pick one row per issue. An issue whose
   -- lowest-id identity lacks cover metadata still yields a usable row when
   -- any confirmed identity carries art.
-  SELECT DISTINCT ON (issue_id) issue_id, issue_number, image_url
+  -- Normalize the direct URL actually displayed by coverUrlForDisplay(..., 'compact')
+  -- before deduplication. Preserve other providers, crops and query strings.
+  SELECT DISTINCT ON (issue_id) issue_id, issue_number,
+         regexp_replace(image_url,
+            '^(https?://comicvine[.]gamespot[.]com/(?:[^/?#]+/)*uploads/)(?:original|scale_large|scale_medium)/',
+            '\1scale_small/') AS image_url
   FROM cover_candidates
   WHERE image_url IS NOT NULL
+    AND image_url ~* '^https?://[^/?#[:space:]]+/[^[:space:]]+$'
   ORDER BY issue_id, identity_id
 ),
 deduped AS (
@@ -49,8 +55,10 @@ deduped AS (
 )
 SELECT issue_id, issue_number, image_url
 FROM deduped
-WHERE issue_id > $2::bigint
-ORDER BY issue_id
+WHERE $2::bigint = 0
+   OR (md5($4::text || ':' || issue_id::text), issue_id) >
+      (md5($4::text || ':' || $2::bigint::text), $2::bigint)
+ORDER BY md5($4::text || ':' || issue_id::text), issue_id
 LIMIT $3::bigint
 "#
     )
@@ -93,7 +101,7 @@ mod tests {
             "per-issue identity ranking missing"
         );
         assert!(
-            sql.contains("issue_id > $2::bigint"),
+            sql.contains("ORDER BY md5($4::text || ':' || issue_id::text), issue_id"),
             "keyset cursor missing"
         );
         assert!(sql.contains("LIMIT $3::bigint"), "unbounded page");
