@@ -191,7 +191,6 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {first}");
     let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
-    let plan_id = first["id"].as_i64().unwrap() as i32;
     let before = adoption_fingerprints(&conn, user_id).await;
 
     // A distinct idempotency key makes this a second add rather than an exact
@@ -215,20 +214,21 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
         "{error}"
     );
 
-    // No new list, plan, or source link; the existing plan keeps its authority.
+    // No new list, Plan, or source link; the canonical link is unchanged.
     assert_eq!(adoption_fingerprints(&conn, user_id).await, before);
-    let authority = conn
+    let linked_list_id: i32 = conn
         .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL",
-            &[&plan_id],
+            "SELECT custom_cbl_list_id FROM custom_cbl_source_links
+             WHERE user_id = $1 AND cbl_source_list_id = 663401",
+            &[&user_id],
         )
         .await
-        .unwrap();
-    assert_eq!(authority.get::<_, i32>(0), list_id);
+        .unwrap()
+        .get(0);
+    assert_eq!(linked_list_id, list_id);
 
     // A versioned update of the list the reader already has still works: the
-    // guard only refuses a fresh add that would silently reuse the old plan.
+    // guard only refuses a fresh add that would silently reuse the old list.
     let mut update = first_body;
     update["idempotency_key"] = json!("update");
     update["list_version"] = json!(1);

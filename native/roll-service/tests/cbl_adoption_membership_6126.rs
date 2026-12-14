@@ -257,6 +257,7 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     assert!(body.get("nodes").is_none(), "no legacy Plan nodes: {body}");
 
     // Verify custom_cbl_entries has both issues (canonical list is the authority).
+    let conn = db::checkout(&state).await.expect("verify db");
     let entries: Vec<(i32, i32)> = conn
         .query(
             "SELECT issue_id, position FROM custom_cbl_entries
