@@ -52,7 +52,7 @@ behaviors:
 
   - id: CREATOR-003
     area: feature
-    behavior: "The creator showcase strip renders on More and Reader Stats at desktop and phone widths without horizontal overflow, exposes only slideshow controls to focus, and makes one showcase request per visit with no polling or ComicVine request"
+    behavior: "Reader Stats renders scoped artwork on desktop and phone widths without horizontal overflow, focusable decorative images, polling or ComicVine requests"
     priority: P1
     status: covered
     specs: ["issue-6267-cover-showcase.spec.ts"]
@@ -112,3 +112,12 @@ behaviors:
     status: covered
     specs: ["issue-6865-ambient-cover-canvas.spec.ts"]
     mobile: "At 390px the tiles still cover the full viewport (gutters excepted) with the foreground action reachable and no horizontal overflow"
+
+
+  - id: AMBIENT-002
+    area: feature
+    behavior: "The More menu overlays bounded reader artwork without an in-flow creator strip or showcase request, preserving keyboard navigation and low-priority images"
+    priority: P1
+    status: covered
+    specs: ["issue-6267-cover-showcase.spec.ts", "issue-6724-ambient-priority.spec.ts"]
+    mobile: "Menu links remain reachable and cover tiles stay within the content width at 390px"
