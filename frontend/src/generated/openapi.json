@@ -2770,154 +2770,6 @@
         ],
         "type": "object"
       },
-      "ContinuityRuleRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "checkpoint_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "convergence_targets": {
-            "items": {
-              "$ref": "#/components/schemas/ConvergenceTarget"
-            },
-            "type": "array"
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "satisfaction_type": {
-            "type": "string"
-          },
-          "selected_member_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "target_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_type",
-          "source_id",
-          "target_type",
-          "target_id",
-          "satisfaction_type"
-        ],
-        "type": "object"
-      },
-      "ContinuityRuleResponse": {
-        "properties": {
-          "checkpoint_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "convergence_targets": {
-            "items": {
-              "$ref": "#/components/schemas/ConvergenceTarget"
-            },
-            "type": "array"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "satisfaction_type": {
-            "type": "string"
-          },
-          "selected_member_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "source_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "target_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_type": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "user_id",
-          "source_type",
-          "source_id",
-          "target_type",
-          "target_id",
-          "satisfaction_type",
-          "convergence_targets",
-          "selected_member_issue_ids",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "ConvergenceTarget": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "id"
-        ],
-        "type": "object"
-      },
       "CoverOutcome": {
         "description": "Per-row cover outcome returned beside the durable commit receipt.",
         "properties": {
@@ -19062,173 +18914,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v1/continuity-rules/": {
-      "get": {
-        "operationId": "continuity_rules_list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ContinuityRuleResponse"
-                  },
-                  "type": "array"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "post": {
-        "operationId": "continuity_rules_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContinuityRuleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/continuity-rules/{rule_id}": {
-      "delete": {
-        "operationId": "continuity_rules_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {}
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "get": {
-        "operationId": "continuity_rules_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      },
-      "put": {
-        "operationId": "continuity_rules_update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContinuityRuleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContinuityRuleResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "continuity"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v1/creators": {
       "get": {
         "operationId": "list_creators_documentation",
@@ -25187,7 +24872,7 @@
     "/api/v2/issues/{issue_id}/onSaleDate": {
       "patch": {
         "description": "Set, correct or clear (null) the reader-entered on-sale date of one owned canonical Issue. Date-only, independent of ComicVine; changes nothing else on the Issue.",
-        "operationId": "patch_on_sale_date_documentation",
+        "operationId": "patch_on_sale_date",
         "parameters": [
           {
             "description": "Owned canonical Issue identifier",
@@ -25239,7 +24924,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted on-sale date resource.",
+        "summary": "Set, correct or clear the on-sale date of one owned Issue.",
         "tags": [
           "issues"
         ],
@@ -26908,7 +26593,8 @@
     },
     "/api/v2/reading-lists/{list_id}/cblCandidates": {
       "get": {
-        "operationId": "get_reading_list_cbl_candidates_documentation",
+        "description": "AIP-132 bounded, paginated collection; reuses the v1 comparison logic from\n`issue_identity`.",
+        "operationId": "get_reading_list_cbl_candidates",
         "parameters": [
           {
             "description": "Owned Reading List identifier",
@@ -26968,7 +26654,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Reading List CBL source candidates.",
+        "summary": "List ranked CBL source candidates for an owned Reading List.",
         "tags": [
           "reading-lists"
         ],
@@ -29324,7 +29010,8 @@
     },
     "/api/v2/series-mapping-commits": {
       "post": {
-        "operationId": "commit_documentation",
+        "description": "A repeated idempotency key replays the stored result.",
+        "operationId": "commit_series_mapping",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29361,7 +29048,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "OpenAPI path documentation for the series-mapping commit endpoint.",
+        "summary": "Commit an approved series-mapping preview.",
         "tags": [
           "catalog"
         ],
@@ -30583,7 +30270,7 @@
     "/api/v2/threads/{thread_id}/issue-order": {
       "put": {
         "description": "Replace the complete issue order atomically. The projected Reading List graph is validated before commit, so a manual reorder cannot introduce a strict-list/series-order cycle.",
-        "operationId": "issue_order_documentation",
+        "operationId": "issue_order",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30631,7 +30318,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-order resource.",
+        "summary": "Replace the full issue order of an owned thread.",
         "tags": [
           "issues"
         ],
@@ -30770,7 +30457,7 @@
       },
       "post": {
         "description": "Create issue labels atomically. Natural numeric placement never re-sorts previously persisted issues; a non-monotonic series appends without changing existing relative order. The complete reading graph is validated before commit.",
-        "operationId": "create_issues_documentation",
+        "operationId": "create_issues",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30828,7 +30515,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-create resource.",
+        "summary": "Add new issues to an owned thread in one atomic edit.",
         "tags": [
           "issues"
         ],
@@ -30838,7 +30525,7 @@
     "/api/v2/threads/{thread_id}/issues/preview": {
       "post": {
         "description": "Preview an issue-create edit before commit. Returns the safe default outcome and, when relevant, a numeric-resort outcome with exact before/after order and graph validation.",
-        "operationId": "preview_issue_create_documentation",
+        "operationId": "preview_issue_create",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30890,7 +30577,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-create preview resource.",
+        "summary": "Preview an issue-create edit before it is committed.",
         "tags": [
           "issues"
         ],
@@ -30900,7 +30587,7 @@
     "/api/v2/threads/{thread_id}/issues/structure-preview": {
       "post": {
         "description": "Preview a delete or reorder edit before commit. Returns exact before/after issues, list memberships, read/rating/identity state, affected Queue/Roll frontier, duplicate risk and projected graph conflicts.",
-        "operationId": "preview_issue_structure_documentation",
+        "operationId": "preview_issue_structure",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30952,7 +30639,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the delete/reorder structure preview.",
+        "summary": "Preview a delete or reorder edit before it is committed.",
         "tags": [
           "issues"
         ],

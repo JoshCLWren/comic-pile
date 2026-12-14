@@ -26,5 +26,13 @@
         "basis": "Static guest fixture; native ingress bypasses application state and PostgreSQL"
       }
     }
+  ],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/demo-roll",
+      "owning_issue": 4855,
+      "reason": "non-lowercamelcase-segment"
+    }
   ]
 }

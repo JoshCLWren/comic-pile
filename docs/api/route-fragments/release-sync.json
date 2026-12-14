@@ -1,4 +1,12 @@
 {
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/cron/release-sync",
+      "owning_issue": 5958,
+      "reason": "non-lowercamelcase-segment"
+    }
+  ],
   "family": "release-sync",
   "owned_path_patterns": [
     "^/api/v2/cron/release\\-sync$"
