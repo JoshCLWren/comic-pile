@@ -41,9 +41,7 @@ interface ThreadPoolProps {
   onThreadClick: (thread: RollPoolThread) => void
   onUnsnooze: (threadId: number) => void
   onToggleSnoozed: () => void
-  onShuffle: () => void
   unsnoozeIsPending: boolean
-  shuffleIsPending: boolean
   eligibleThreadIds?: number[] | null
   issueCards?: IssueCardsResponse | null
   browserSnoozedThreadIds?: number[] | null
@@ -83,9 +81,7 @@ export function ThreadPool({
   onThreadClick,
   onUnsnooze,
   onToggleSnoozed,
-  onShuffle,
   unsnoozeIsPending,
-  shuffleIsPending,
   eligibleThreadIds,
   issueCards,
   browserSnoozedThreadIds,
@@ -175,16 +171,6 @@ export function ThreadPool({
             </details>
           )}
         </div>
-        <button
-          type="button"
-          onClick={onShuffle}
-          disabled={shuffleIsPending || displayPool.length < 2}
-          aria-describedby="shuffle-queue-description"
-          className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
-        >
-          Shuffle queue
-        </button>
-        <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
       {/* overflow-hidden keeps the stage (and its minimum-size die) inside this
