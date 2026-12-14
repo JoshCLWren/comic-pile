@@ -7,13 +7,12 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        // #5958: the v1 and bare /api recommendation-explanation aliases are
-        // retired. The explanation is part of the scoped v2 Roll resources.
-        .route(
-            "/api/v2/roll/switch-prerequisite",
-            post(roll_switch_prerequisite::switch_prerequisite),
-        )
+    // Each operation is registered from its documented handler (#6758).
+    router.merge(
+        roll_switch_prerequisite::contract_routes()
+            .split_for_parts()
+            .0,
+    )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
