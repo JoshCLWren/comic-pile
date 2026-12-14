@@ -71,7 +71,15 @@
         "required": [
           "event_id",
           "type",
-          "timestamp"
+          "timestamp",
+          "die_before",
+          "die_after",
+          "rating",
+          "issue_id",
+          "thread_id",
+          "thread_title",
+          "issue_number",
+          "session_id"
         ],
         "type": "object"
       },
@@ -111,7 +119,9 @@
         "required": [
           "activities",
           "events",
-          "items"
+          "items",
+          "next_page_token",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -19223,7 +19233,7 @@
     },
     "/api/v1/issue-identity/cbl-sources": {
       "get": {
-        "operationId": "discover_cbl_source_lists",
+        "operationId": "discover_cbl_source_lists_documentation",
         "parameters": [
           {
             "description": "Case-insensitive list-name filter, max 200 characters",
@@ -19275,7 +19285,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List active CBL source lists, optionally filtered by name.",
+        "summary": "Documentation-only operation for CBL source discovery.",
         "tags": [
           "issue-identity"
         ]
@@ -19385,7 +19395,7 @@
     },
     "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}": {
       "get": {
-        "operationId": "find_cbl_sources_by_comicvine_issue",
+        "operationId": "find_cbl_sources_by_comicvine_issue_documentation",
         "parameters": [
           {
             "description": "Comic Vine issue identifier, max 100 characters",
@@ -19447,7 +19457,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Find shared-catalog CBL occurrences of one Comic Vine issue.",
+        "summary": "Documentation-only operation for Comic Vine occurrence lookup.",
         "tags": [
           "issue-identity"
         ]
@@ -19524,7 +19534,7 @@
     },
     "/api/v1/issue-identity/cbl-sources/{list_id}": {
       "get": {
-        "operationId": "get_cbl_source_list",
+        "operationId": "get_cbl_source_list_documentation",
         "parameters": [
           {
             "description": "CBL source list identifier",
@@ -19590,7 +19600,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Read one CBL source list with a bounded page of its entries.",
+        "summary": "Documentation-only operation for one CBL source list.",
         "tags": [
           "issue-identity"
         ]
@@ -21262,10 +21272,11 @@
     },
     "/api/v2/activity": {
       "get": {
-        "operationId": "list_activity_documentation",
+        "description": "Bounded, owner-scoped logical actions in causal order with stable cursor\npagination.",
+        "operationId": "list_activity",
         "parameters": [
           {
-            "description": "Maximum number of activity rows",
+            "description": "Maximum number of activity rows (1 to 100, default 50)",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -21275,7 +21286,7 @@
             }
           },
           {
-            "description": "Opaque continuation cursor",
+            "description": "Opaque continuation cursor from the previous page",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -21350,10 +21361,27 @@
             "description": "Owner-scoped activity history"
           },
           "400": {
-            "description": "Malformed page token or invalid activity filter"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Malformed page token, invalid activity filter or unknown time zone. A query string that does not deserialize is rejected as plain text."
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -21361,6 +21389,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the authenticated reader's activity stream.",
         "tags": [
           "activity"
         ],
@@ -26014,7 +26043,7 @@
     },
     "/api/v2/reading-lists/issue-candidates": {
       "get": {
-        "operationId": "search_custom_cbl_issues",
+        "operationId": "search_custom_cbl_issues_documentation",
         "parameters": [
           {
             "description": "Case-insensitive title or issue-number filter, max 200 characters",
@@ -26072,7 +26101,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Search the reader's owned issues to add to a custom Reading List.",
+        "summary": "Documentation-only operation for custom CBL issue search.",
         "tags": [
           "reading-lists"
         ],
@@ -26353,7 +26382,7 @@
     },
     "/api/v2/reading-lists/{list_id}/export": {
       "get": {
-        "operationId": "export_custom_cbl",
+        "operationId": "export_custom_cbl_documentation",
         "parameters": [
           {
             "description": "Owned custom CBL identifier",
@@ -26392,7 +26421,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Export an owned custom Reading List as a portable .cbl XML document.",
+        "summary": "Documentation-only operation for custom CBL export.",
         "tags": [
           "reading-lists"
         ],
@@ -26401,7 +26430,7 @@
     },
     "/api/v2/reading-lists/{list_id}/overlap-decisions": {
       "get": {
-        "operationId": "get_overlap_decisions",
+        "operationId": "get_overlap_decisions_documentation",
         "parameters": [
           {
             "description": "Owned custom CBL identifier",
@@ -26440,14 +26469,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Read the saved overlap decisions for a Reading List with their version token.",
+        "summary": "Documentation-only operation for overlap decisions read.",
         "tags": [
           "reading-lists"
         ],
         "x-comicpile-native-v2": true
       },
       "put": {
-        "operationId": "save_overlap_decision",
+        "operationId": "save_overlap_decision_documentation",
         "parameters": [
           {
             "description": "Owned custom CBL identifier",
@@ -26502,7 +26531,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Save one overlap decision against the version token the client last read.",
+        "summary": "Documentation-only operation for overlap decision save.",
         "tags": [
           "reading-lists"
         ],
@@ -26511,7 +26540,7 @@
     },
     "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}": {
       "delete": {
-        "operationId": "delete_overlap_decision",
+        "operationId": "delete_overlap_decision_documentation",
         "parameters": [
           {
             "description": "Owned custom CBL identifier",
@@ -26575,7 +26604,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Remove one overlap decision against the version token the client last read.",
+        "summary": "Documentation-only operation for overlap decision removal.",
         "tags": [
           "reading-lists"
         ],
