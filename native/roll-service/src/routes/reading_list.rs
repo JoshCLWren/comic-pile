@@ -38,6 +38,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/reader",
             get(reading_list::read_reading_list),
         )
+        .route(
+            "/api/v2/reading-lists/{list_id}/shared-definition",
+            get(crate::global_cbl::api::get_reading_list_shared_definition),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -68,4 +72,36 @@ where
             "/api/v2/reading-lists/{list_id}/reader",
             get(native_dispatch.clone()),
         )
+        .route(
+            "/api/v2/reading-lists/{list_id}/shared-definition",
+            get(native_dispatch),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    /// The Vercel entry has its own route table; prove the exact-ID shared
+    /// lookup reaches `native_dispatch` instead of the Rust JSON 404 (#6943).
+    #[tokio::test]
+    async fn ingress_dispatches_shared_definition_lookup() {
+        let router = ingress(Router::new(), || async { StatusCode::NO_CONTENT });
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v2/reading-lists/7/shared-definition")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
 }
