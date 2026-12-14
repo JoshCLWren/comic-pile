@@ -89,6 +89,8 @@ pub(crate) mod reading_snapshot_sql;
 pub mod recommendation_explanation;
 pub mod releases;
 mod request_timeout;
+#[cfg(test)]
+mod roll_contract_tests;
 pub mod roll_exclusions;
 pub mod roll_faces;
 pub mod roll_offer;

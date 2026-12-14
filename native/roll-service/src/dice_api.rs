@@ -58,7 +58,7 @@ impl Pending {
     post,
     path = "/api/v2/roll/dice-command",
     tag = "roll",
-    operation_id = "roll_manual_die",
+    operation_id = "manual_die",
     request_body = ManualDieRequest,
     responses(
         (status = 200, description = "Manual die command receipt", body = DiceCommandReceipt),

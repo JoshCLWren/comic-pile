@@ -417,7 +417,7 @@ fn select_eligible(
     get,
     path = "/api/v2/roll/die-state",
     tag = "roll",
-    operation_id = "roll_die_state",
+    operation_id = "die_state",
     description = "The published response is the actual handler DTO, so the current logical die, approved d2-d20 ladder, default die and last roll stay in the live contract.",
     responses(
         (status = 200, description = "Current logical die, approved ladder and last roll", body = RollDieStateResponse),
@@ -445,7 +445,7 @@ pub async fn die_state(
     get,
     path = "/api/v2/roll/eligible-issue-ids",
     tag = "roll",
-    operation_id = "roll_eligible_issue_ids",
+    operation_id = "eligible_issue_ids",
     description = "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does.",
     params(EligibleIssueIdsQuery),
     responses(

@@ -17128,7 +17128,16 @@
           "resolving_face",
           "direct_face",
           "offset",
-          "snoozed_count"
+          "snoozed_count",
+          "issue_id",
+          "issue_number",
+          "next_issue_id",
+          "next_issue_number",
+          "total_issues",
+          "reading_progress",
+          "explanation",
+          "last_rolled_result",
+          "snoozed_thread_id"
         ],
         "type": "object"
       },
@@ -20520,6 +20529,15 @@
           "die_size",
           "result",
           "offset",
+          "issue_id",
+          "issue_number",
+          "next_issue_id",
+          "next_issue_number",
+          "total_issues",
+          "reading_progress",
+          "explanation",
+          "last_rolled_result",
+          "unsnoozed_thread_id",
           "restored"
         ],
         "type": "object"
@@ -28850,7 +28868,7 @@
     },
     "/api/v2/reading-boundaries": {
       "post": {
-        "operationId": "reading_boundary_batch_documentation",
+        "operationId": "reading_boundary_batch",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28872,16 +28890,50 @@
             },
             "description": "Explanation projection for the requested owned threads"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "A requested thread is not owned by the reader"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Batch must contain between 1 and 200 thread ids"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Batch must contain between 1 and 200 thread ids, or the JSON body does not match the request schema (plain text)"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28890,7 +28942,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 reading-boundaries batch.",
         "tags": [
           "reading-boundaries"
         ],
@@ -30936,7 +30987,7 @@
     },
     "/api/v2/roll/dice-command": {
       "post": {
-        "operationId": "manual_die_documentation",
+        "operationId": "manual_die",
         "requestBody": {
           "content": {
             "application/json": {
@@ -30958,13 +31009,40 @@
             },
             "description": "Manual die command receipt"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Invalid die or idempotency key"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid die or idempotency key, or the JSON body does not match the request schema (plain text)"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -30973,7 +31051,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 manual-die command.",
         "tags": [
           "roll"
         ],
@@ -30983,7 +31060,7 @@
     "/api/v2/roll/die-state": {
       "get": {
         "description": "The published response is the actual handler DTO, so the current logical die, approved d2-d20 ladder, default die and last roll stay in the live contract.",
-        "operationId": "die_state_documentation",
+        "operationId": "die_state",
         "responses": {
           "200": {
             "content": {
@@ -30996,12 +31073,33 @@
             "description": "Current logical die, approved ladder and last roll"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid native Roll projection"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31010,7 +31108,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll die-state read.",
+        "summary": "Read the reader's current logical die, the ladder and the last roll.",
         "tags": [
           "roll"
         ],
@@ -31020,10 +31118,10 @@
     "/api/v2/roll/eligible-issue-ids": {
       "get": {
         "description": "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does.",
-        "operationId": "eligible_issue_ids_documentation",
+        "operationId": "eligible_issue_ids",
         "parameters": [
           {
-            "description": "Comma-separated browser-owned temporary snoozed thread identifiers",
+            "description": "Browser-owned temporary snoozed thread identifiers, comma separated.",
             "in": "query",
             "name": "snoozed",
             "required": false,
@@ -31043,16 +31141,47 @@
             },
             "description": "Ordered eligible issue identifiers for the current die"
           },
+          "400": {
+            "description": "Query string cannot be parsed (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid temporary snooze identifiers"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid native Roll projection"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31061,7 +31190,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 eligible-identifier read.",
+        "summary": "Read the ordered eligible issue identifiers for the current die.",
         "tags": [
           "roll"
         ],
@@ -31070,7 +31199,7 @@
     },
     "/api/v2/roll/offer": {
       "post": {
-        "operationId": "offer_documentation",
+        "operationId": "offer",
         "requestBody": {
           "content": {
             "application/json": {
@@ -31093,21 +31222,66 @@
             "description": "Recorded Roll offer for the active session"
           },
           "400": {
-            "description": "No eligible thread remains for this roll"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No eligible thread remains for this roll; a body that is not valid JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Reading session changed during the offer"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Invalid idempotency key or too many temporary snoozes"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid idempotency key or too many temporary snoozes, or the JSON body does not match the request schema (plain text)"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Roll offer projection unavailable"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31116,7 +31290,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll offer command.",
         "tags": [
           "roll"
         ],
@@ -31125,7 +31298,7 @@
     },
     "/api/v2/roll/reset": {
       "post": {
-        "operationId": "reset_documentation",
+        "operationId": "reset",
         "requestBody": {
           "content": {
             "application/json": {
@@ -31147,16 +31320,50 @@
             },
             "description": "Reset die command receipt"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Reading session changed during the reset"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Invalid idempotency key"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid idempotency key, or the JSON body does not match the request schema (plain text)"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31165,7 +31372,6 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll reset command.",
         "tags": [
           "roll"
         ],
@@ -31174,7 +31380,7 @@
     },
     "/api/v2/roll/switch-prerequisite": {
       "post": {
-        "operationId": "switch_prerequisite_documentation",
+        "operationId": "switch_prerequisite",
         "requestBody": {
           "content": {
             "application/json": {
@@ -31196,17 +31402,71 @@
             },
             "description": "Durable active target after accepting the prerequisite"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Selected issue was not found for this reader"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "No pending roll, or the guidance is stale"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Unsupported continuity-node type"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unsupported continuity-node type, or the JSON body does not match the request schema (plain text)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid reading constraints"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -31214,7 +31474,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 prerequisite switch.",
+        "summary": "Accept one current blocked-roll prerequisite and move the session pointer.",
         "tags": [
           "roll"
         ],
@@ -31224,7 +31484,7 @@
     "/api/v2/roll/tagFilters": {
       "get": {
         "description": "The reader's persistent Roll include/exclude tag constraint. An absent setting is neutral.",
-        "operationId": "get_tag_filters_documentation",
+        "operationId": "get_tag_filters",
         "responses": {
           "200": {
             "content": {
@@ -31237,12 +31497,33 @@
             "description": "Current persistent Roll tag constraint"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid native Roll projection"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31251,7 +31532,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll tag-filter read.",
+        "summary": "GET /api/v2/roll/tagFilters",
         "tags": [
           "roll"
         ],
@@ -31259,7 +31540,7 @@
       },
       "put": {
         "description": "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
-        "operationId": "put_tag_filters_documentation",
+        "operationId": "put_tag_filters",
         "requestBody": {
           "content": {
             "application/json": {
@@ -31281,16 +31562,50 @@
             },
             "description": "Saved persistent Roll tag constraint"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Invalid bound, mode, duplicate or unavailable tag"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid bound, mode, duplicate or unavailable tag, or the JSON body does not match the request schema (plain text)"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid native Roll projection"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31299,7 +31614,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll tag-filter write.",
+        "summary": "PUT /api/v2/roll/tagFilters",
         "tags": [
           "roll"
         ],
@@ -31308,7 +31623,7 @@
     },
     "/api/v2/roll/unsnooze": {
       "post": {
-        "operationId": "unsnooze_documentation",
+        "operationId": "unsnooze",
         "requestBody": {
           "content": {
             "application/json": {
@@ -31330,19 +31645,63 @@
             },
             "description": "Restored the previously snoozed roll"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Reading session changed"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "The JSON body does not match the request schema (plain text)"
+          },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Unsnooze projection unavailable"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31351,7 +31710,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 Roll unsnooze command.",
+        "summary": "Remove a temporary snooze. When it is the latest snooze and no later die\naction exists, also restore it as the pending roll and revert the die.",
         "tags": [
           "roll"
         ],

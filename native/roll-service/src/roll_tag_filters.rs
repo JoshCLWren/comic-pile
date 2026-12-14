@@ -226,7 +226,7 @@ async fn response_for(
     get,
     path = "/api/v2/roll/tagFilters",
     tag = "roll",
-    operation_id = "get_roll_tag_filters",
+    operation_id = "get_tag_filters",
     description = "The reader's persistent Roll include/exclude tag constraint. An absent setting is neutral.",
     responses(
         (status = 200, description = "Current persistent Roll tag constraint", body = RollTagFiltersResponse),
@@ -251,7 +251,7 @@ pub async fn get_tag_filters(
     put,
     path = "/api/v2/roll/tagFilters",
     tag = "roll",
-    operation_id = "put_roll_tag_filters",
+    operation_id = "put_tag_filters",
     description = "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
     request_body = UpdateRollTagFiltersRequest,
     responses(

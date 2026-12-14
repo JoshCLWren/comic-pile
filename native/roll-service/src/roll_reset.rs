@@ -72,7 +72,7 @@ pub(crate) async fn persist_reset(
     post,
     path = "/api/v2/roll/reset",
     tag = "roll",
-    operation_id = "roll_reset",
+    operation_id = "reset",
     request_body = ResetDiceRequest,
     responses(
         (status = 200, description = "Reset die command receipt", body = ResetDiceResponse),

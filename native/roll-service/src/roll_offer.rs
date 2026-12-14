@@ -62,15 +62,24 @@ pub struct RollOfferResponse {
     pub direct_face: usize,
     pub offset: i32,
     pub snoozed_count: i32,
+    #[schema(required)]
     pub issue_id: Option<i32>,
+    #[schema(required)]
     pub issue_number: Option<String>,
+    #[schema(required)]
     pub next_issue_id: Option<i32>,
+    #[schema(required)]
     pub next_issue_number: Option<String>,
+    #[schema(required)]
     pub total_issues: Option<i32>,
+    #[schema(required)]
     pub reading_progress: Option<String>,
+    #[schema(required)]
     pub explanation: Option<String>,
+    #[schema(required)]
     pub last_rolled_result: Option<i32>,
     /// Thread snoozed by this request so the browser can extend its cookie.
+    #[schema(required)]
     pub snoozed_thread_id: Option<i32>,
 }
 
@@ -225,7 +234,7 @@ fn draw_offer(
     post,
     path = "/api/v2/roll/offer",
     tag = "roll",
-    operation_id = "roll_offer",
+    operation_id = "offer",
     request_body = RollOfferRequest,
     responses(
         (status = 200, description = "Recorded Roll offer for the active session", body = RollOfferResponse),
@@ -446,14 +455,23 @@ pub struct UnsnoozeResponse {
     pub die_size: i32,
     pub result: i32,
     pub offset: i32,
+    #[schema(required)]
     pub issue_id: Option<i32>,
+    #[schema(required)]
     pub issue_number: Option<String>,
+    #[schema(required)]
     pub next_issue_id: Option<i32>,
+    #[schema(required)]
     pub next_issue_number: Option<String>,
+    #[schema(required)]
     pub total_issues: Option<i32>,
+    #[schema(required)]
     pub reading_progress: Option<String>,
+    #[schema(required)]
     pub explanation: Option<String>,
+    #[schema(required)]
     pub last_rolled_result: Option<i32>,
+    #[schema(required)]
     pub unsnoozed_thread_id: Option<i32>,
     /// True when the pending roll and die were restored; false when only the
     /// snooze was removed (older snooze, later die choice, or an already-removed
@@ -467,7 +485,7 @@ pub struct UnsnoozeResponse {
     post,
     path = "/api/v2/roll/unsnooze",
     tag = "roll",
-    operation_id = "roll_unsnooze",
+    operation_id = "unsnooze",
     request_body = UnsnoozeRequest,
     responses(
         (status = 200, description = "Restored the previously snoozed roll", body = UnsnoozeResponse),
