@@ -294,10 +294,9 @@ async fn showcase_averages_match_summary_endpoint() {
         "creator 300 is below the reliability threshold: {scenes:?}"
     );
 
-    // Creators 100 and 200 tie at average 4.5; the deterministic tie-break is
-    // the stable creator key (100 < 200).
-    let top = &scenes[0];
-    assert_eq!(top["canonical_creator_key"], "creator:100");
+    // Creators 100 and 200 tie at average 4.5; scene order is a seeded
+    // shuffle (#6867), so look creator 100 up by key.
+    let top = scene_for(&showcase, "creator:100");
     assert_eq!(top["average_rating"], 4.5);
     assert_eq!(top["ratings_count"], 6);
     // Ranked scenes exclude unrated issues and rank by personal rating desc,

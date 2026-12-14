@@ -137,7 +137,8 @@ React components live in `frontend/src/` as TypeScript/TSX. Style with Tailwind 
 ### Database Migrations
 
 ```bash
-# Create a new migration: append native/migrate/migrations/V<n>__description.sql
+# Create a new migration: append native/migrate/migrations/U<unix-seconds>__description.sql
+# (`date +%s`; unique per migration — do not add new V<n> files, see native/migrate/README.md)
 # (append-only; never edit an applied migration)
 
 # Run migrations (refinery runner, comicpile-migrate)

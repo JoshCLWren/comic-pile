@@ -112,8 +112,17 @@ behaviors:
   # Movable feedback inspection panel (#6874).
   - id: FEEDBACK-001
     area: feature
-    behavior: "The feedback panel keeps the page it describes identifiable behind a lightly translucent backdrop, moves by pointer and keyboard within the viewport without losing the draft, report type or diagnostics, keeps Escape and receipt/error behavior, and stays compact and scrollable without horizontal overflow on phones"
+    behavior: "The feedback panel keeps the page it describes identifiable behind a lightly translucent backdrop that does not dismiss on click, moves by pointer and keyboard within the viewport without losing the draft, report type or diagnostics, stays clamped when its content grows at the top edge, keeps Escape and receipt/error behavior, and stays compact and scrollable without horizontal overflow on phones"
     priority: P1
     status: covered
     specs: ["issue-6874-feedback-panel.spec.ts"]
     mobile: "At 390px the panel keeps a bounded height with internal scrolling on short viewports and leaves the underlying page visible where space allows."
+
+  # Ambient cover canvas fixture (#6865).
+  - id: AMBIENT-001
+    area: feature
+    behavior: "The ambient cover canvas tiles a continuous decorative cover wall (at most 64 bounded lazy low-priority images, pointer-inert and aria-hidden) behind a clickable foreground with no blank banks, no horizontal overflow and no layout shift as art arrives, and quietly falls back to the theme background when there is no cover data"
+    priority: P1
+    status: covered
+    specs: ["issue-6865-ambient-cover-canvas.spec.ts"]
+    mobile: "At 390px the tiles still cover the full viewport (gutters excepted) with the foreground action reachable and no horizontal overflow"
