@@ -3252,6 +3252,49 @@
         ],
         "type": "string"
       },
+      "CoverPoolResponse": {
+        "description": "Response for `GET /api/v2/ambientCovers`.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CoverRef"
+            },
+            "type": "array"
+          },
+          "next_page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CoverRef": {
+        "description": "One compact cover reference: a distinct owned issue and its normalized URL.",
+        "properties": {
+          "image_url": {
+            "description": "Stored provider cover URL, normalized by the shared cover projection.",
+            "type": "string"
+          },
+          "issue_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "issue_number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "issue_number",
+          "image_url"
+        ],
+        "type": "object"
+      },
       "CreateIssuesRequest": {
         "additionalProperties": false,
         "properties": {
@@ -23626,6 +23669,63 @@
         ],
         "tags": [
           "activity"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/ambientCovers": {
+      "get": {
+        "description": "Bounded, reader-owned cover reference pool: one compact stored cover reference per issue the viewer has read or rated, with distinct IDs and URLs.",
+        "operationId": "cover_pool_documentation",
+        "parameters": [
+          {
+            "description": "Maximum references per page (1-64)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque continuation cursor from an earlier page",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverPoolResponse"
+                }
+              }
+            },
+            "description": "Bounded page of owner-scoped cover references"
+          },
+          "400": {
+            "description": "Invalid page token"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "ambient"
         ],
         "x-comicpile-native-v2": true
       }

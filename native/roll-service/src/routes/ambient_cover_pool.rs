@@ -8,8 +8,8 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route(
-        "/api/v2/ambient/cover-pool",
-        get(ambient_cover_pool::cover_pool),
+        "/api/v2/ambientCovers",
+        get(issue_cover::ambient_pool::cover_pool),
     )
 }
 
@@ -18,5 +18,5 @@ where
     D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
     T: 'static,
 {
-    router.route("/api/v2/ambient/cover-pool", get(native_dispatch.clone()))
+    router.route("/api/v2/ambientCovers", get(native_dispatch.clone()))
 }

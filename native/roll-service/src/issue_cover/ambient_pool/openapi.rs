@@ -28,7 +28,7 @@ impl utoipa::Modify for AmbientCoverPoolSecurityAddon {
 
 #[utoipa::path(
     get,
-    path = "/api/v2/ambient/cover-pool",
+    path = "/api/v2/ambientCovers",
     tag = "ambient",
     description = "Bounded, reader-owned cover reference pool: one compact stored cover reference per issue the viewer has read or rated, with distinct IDs and URLs.",
     params(

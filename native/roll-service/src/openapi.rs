@@ -408,7 +408,7 @@ impl utoipa::Modify for NativeSecurityAddon {
 /// scheme. Merge order is deterministic and the surfaces are disjoint.
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     NativeSurfaceApi::openapi()
-        .merge_from(crate::ambient_cover_pool::AmbientCoverPoolApi::openapi())
+        .merge_from(crate::issue_cover::ambient_pool::AmbientCoverPoolApi::openapi())
         .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())

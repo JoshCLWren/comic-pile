@@ -1,6 +1,6 @@
 //! Ambient gallery: bounded, reader-owned cover reference pool.
 //!
-//! `GET /api/v2/ambient/cover-pool` returns a bounded page of stored cover
+//! `GET /api/v2/ambientCovers` returns a bounded page of stored cover
 //! references for issues the viewer has read or rated. It is read-only, owner
 //! scoped by construction, independent of the creator leaderboard, and needs
 //! no migrations, provider calls, per-issue reads, or cover binary downloads.
@@ -28,7 +28,7 @@ pub const MAX_PAGE: i64 = 64;
 /// Default references returned on one page.
 pub const DEFAULT_PAGE: i64 = 24;
 
-/// Query contract for `GET /api/v2/ambient/cover-pool`.
+/// Query contract for `GET /api/v2/ambientCovers`.
 #[derive(Debug, Default, Deserialize)]
 pub struct CoverPoolQuery {
     /// Maximum references per page, clamped to `1..=64`.
@@ -46,14 +46,14 @@ pub struct CoverRef {
     pub image_url: String,
 }
 
-/// Response for `GET /api/v2/ambient/cover-pool`.
+/// Response for `GET /api/v2/ambientCovers`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct CoverPoolResponse {
     pub items: Vec<CoverRef>,
     pub next_page_token: Option<String>,
 }
 
-/// `GET /api/v2/ambient/cover-pool` — bounded page of owner-scoped cover refs.
+/// `GET /api/v2/ambientCovers` — bounded page of owner-scoped cover refs.
 pub async fn cover_pool(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
