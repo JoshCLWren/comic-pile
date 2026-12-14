@@ -4,7 +4,7 @@
 //! This module does not re-declare handlers or payloads by hand. Each
 //! documentation-only operation is generated from the same Rust request and
 //! response types the mounted handlers use, and the aggregate merges the
-//! existing per-domain [`utoipa::OpenApi`] documents (`QueueApi`, `ThreadsApi`,
+//! existing per-domain [`utoipa::OpenApi`] documents (`ThreadsApi`,
 //! `IssueApi`) with the v2 auth, dice, offer, reset
 //! and reading-boundary declarations.
 //!
@@ -15,7 +15,7 @@ use utoipa::OpenApi;
 /// The native `/api/v2` operations that are declared in the auth,
 /// dice, offer, reset and reading-boundary modules.
 ///
-/// `QueueApi`, `ThreadsApi` and `IssueApi` already publish the
+/// `ThreadsApi` and `IssueApi` already publish the
 /// remaining deployed operations and are merged in [`canonical_openapi`].
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -395,8 +395,8 @@ impl utoipa::Modify for NativeSecurityAddon {
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     NativeSurfaceApi::openapi()
         .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
-        .merge_from(crate::queue::QueueApi::openapi())
-        .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
+        .merge_from(crate::queue::contract_routes().into_openapi())
+        .merge_from(crate::queue_exclusions::contract_routes().into_openapi())
         .merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi())
         // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())

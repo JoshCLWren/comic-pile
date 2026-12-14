@@ -704,6 +704,38 @@
         ],
         "type": "object"
       },
+      "BulkQueueRestoreRequest": {
+        "description": "Bulk restore request for an explicit set of threads.",
+        "properties": {
+          "thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_ids"
+        ],
+        "type": "object"
+      },
+      "BulkQueueRestoreResponse": {
+        "description": "Bulk restore response.",
+        "properties": {
+          "restored_thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "restored_thread_ids"
+        ],
+        "type": "object"
+      },
       "CBLBreadcrumb": {
         "properties": {
           "name": {
@@ -7010,6 +7042,48 @@
         },
         "required": [
           "detail"
+        ],
+        "type": "object"
+      },
+      "ExcludedStatusCheckRequest": {
+        "description": "Scoped excluded-status check for a set of threads.",
+        "properties": {
+          "thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_ids"
+        ],
+        "type": "object"
+      },
+      "ExcludedStatusCheckResponse": {
+        "description": "Scoped excluded-status check response.",
+        "properties": {
+          "active_thread_ids": {
+            "description": "Requested thread IDs currently active in the queue for the reader.\n\nUsed by container bulk actions to exclude completed/inactive series from\nremovable selections without per-thread lookups.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_thread_ids": {
+            "description": "Requested thread IDs currently excluded for the reader.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "excluded_thread_ids",
+          "active_thread_ids"
         ],
         "type": "object"
       },
@@ -28468,7 +28542,7 @@
     },
     "/api/v2/queue-entries/{thread_id}": {
       "get": {
-        "operationId": "get_queue_entry_documentation",
+        "operationId": "get_queue_entry",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -28492,11 +28566,38 @@
             },
             "description": "Queue entry"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Queue entry not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -28504,14 +28605,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Read one owned queue entry.",
         "tags": [
           "queue-entries"
         ],
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "operationId": "update_queue_entry_documentation",
+        "operationId": "update_queue_entry",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -28546,13 +28647,50 @@
             "description": "Updated queue entry"
           },
           "400": {
-            "description": "Invalid target position"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid target position; a malformed path id or JSON body is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Queue entry not found"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -28560,16 +28698,86 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Move one owned queue entry to the requested reader-visible ordinal.",
         "tags": [
           "queue-entries"
         ],
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/queue-exclusion-groups/{group_id}/restore": {
+      "post": {
+        "description": "Member selection and restore run in one locked transaction with the group\nconstraint enforced on selection/write to avoid restoring threads re-excluded\ninto a different group between selection and restore.",
+        "operationId": "restore_group",
+        "parameters": [
+          {
+            "description": "Owned queue exclusion group identifier",
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkQueueRestoreResponse"
+                }
+              }
+            },
+            "description": "Thread ids restored from the exclusion group"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Non-positive group id; a malformed path id is plain text"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "`POST /api/v2/queue-exclusion-groups/{group_id}/restore` — restore a whole group.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/queue-exclusions": {
       "post": {
-        "description": "`source` is optional in the published request schema: omitting it selects\nthe strict single-thread removal contract rather than a container bulk\nexclusion (#5704).",
+        "description": "With a `source`, this is a container bulk action: missing, foreign,\nalready-excluded and non-active ids remain tolerated stale selections and a\nprovenance group is created when anything was excluded. With `source`\nomitted, this is a direct per-thread removal: every id must be owned and\nvalid before the write, and no provenance group is invented.",
         "operationId": "bulk_exclude",
         "requestBody": {
           "content": {
@@ -28593,13 +28801,50 @@
             "description": "Excluded thread ids and optional provenance group"
           },
           "400": {
-            "description": "Invalid input or non-active requested thread"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid input or non-active requested thread; malformed JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Requested thread not found for this reader"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -28607,7 +28852,154 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical queue-exclusion Create path.",
+        "summary": "Exclude active threads from the queue in one set-based write.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/queue-exclusions/restore": {
+      "post": {
+        "operationId": "bulk_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkQueueRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkQueueRestoreResponse"
+                }
+              }
+            },
+            "description": "Restored thread ids"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Empty or oversized id list; malformed JSON is plain text"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "`POST /api/v2/queue-exclusions/restore` — restore an explicit set of threads.",
+        "tags": [
+          "queue-exclusions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/queue-exclusions/status:check": {
+      "post": {
+        "description": "Returns which of the requested thread IDs are currently excluded for the\nreader. Read-only and owner-scoped; used by container bulk actions instead of\nscanning the excluded library.",
+        "operationId": "check_excluded_status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExcludedStatusCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcludedStatusCheckResponse"
+                }
+              }
+            },
+            "description": "Excluded and active ids among the requested owned threads"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Empty, oversized or non-positive id list; malformed JSON is plain text"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "`POST /api/v2/queue-exclusions/status:check` — scoped excluded-status lookup.",
         "tags": [
           "queue-exclusions"
         ],
@@ -28726,7 +29118,7 @@
     },
     "/api/v2/queue-orders": {
       "post": {
-        "operationId": "create_queue_order_documentation",
+        "operationId": "create_queue_order",
         "requestBody": {
           "content": {
             "application/json": {
@@ -28759,10 +29151,40 @@
             "description": "Queue-order revision created"
           },
           "400": {
-            "description": "Invalid idempotency key"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid idempotency key; malformed JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
           }
         },
         "security": [
@@ -28770,7 +29192,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Create one durable queue-order revision by shuffling the reader's queue.",
         "tags": [
           "queue-orders"
         ],

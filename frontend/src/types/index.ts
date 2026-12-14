@@ -22,20 +22,11 @@ export interface BulkQueueExclusionRequest {
   }
 }
 
-export interface BulkQueueExclusionResponse {
-  group: {
-    id: number
-    source_kind: 'reading_list' | 'reading_plan' | 'crossover'
-    source_id: number
-    source_name: string
-    created_at: string
-  } | null
-  excluded_thread_ids: number[]
-}
+/** Bulk exclusion result, as published by the handler-registered contract (#6756). */
+export type BulkQueueExclusionResponse = components['schemas']['BulkQueueExclusionResponse']
 
-export interface BulkQueueRestoreResponse {
-  restored_thread_ids: number[]
-}
+/** Bulk restore result, as published by the handler-registered contract (#6756). */
+export type BulkQueueRestoreResponse = components['schemas']['BulkQueueRestoreResponse']
 
 /**
  * Represents a comic thread/series
