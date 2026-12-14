@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReadingOrderGroups } from '../pages/RollPage/components/ReadingOrderGroups'
-import { useDependencyGroups } from '../hooks/useDependencyGroups'
 import {
   readRollPendingSelection,
   useRollPendingSelection,
@@ -16,9 +15,6 @@ import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 
-vi.mock('../hooks/useDependencyGroups', () => ({
-  useDependencyGroups: vi.fn(),
-}))
 vi.mock('../state/rollPendingSelection', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../state/rollPendingSelection')>()
   return { ...actual, useRollPendingSelection: vi.fn() }
@@ -38,7 +34,6 @@ vi.mock('../hooks/rollMutationReconciliation', async (importOriginal) => {
   return { ...actual, isAmbiguousNetworkFailure: vi.fn() }
 })
 
-const mockedUseDependencyGroups = vi.mocked(useDependencyGroups)
 const mockedUseRollPendingSelection = vi.mocked(useRollPendingSelection)
 const mockedGetIssueDependencies = vi.mocked(dependenciesApi.getIssueDependencies)
 const mockedListBlockedThreadIds = vi.mocked(dependenciesApi.listBlockedThreadIds)
@@ -105,7 +100,6 @@ describe('ReadingOrderGroups', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
     mockedUseRollPendingSelection.mockReturnValue(null)
     mockedGetIssueDependencies.mockResolvedValue({ issue_id: 55, incoming: [], outgoing: [] })
     mockedListBlockedThreadIds.mockResolvedValue([])
@@ -117,54 +111,11 @@ describe('ReadingOrderGroups', () => {
     const { container } = renderGroups(null)
 
     expect(container).toBeEmptyDOMElement()
-    expect(mockedUseDependencyGroups).toHaveBeenCalledWith(null)
   })
 
-  it('announces crossover loading without showing stale names', () => {
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: true, error: null })
-
-    renderGroups(17)
-
-    expect(screen.getByRole('status')).toHaveTextContent('Loading crossovers')
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
-  })
-
-  it('renders an accessible crossover error state', () => {
-    mockedUseDependencyGroups.mockReturnValue({
-      groups: [],
-      isLoading: false,
-      error: new Error('network failed'),
-    })
-
-    renderGroups(17)
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load crossovers.')
-  })
-
-  it('does not add an empty section for threads without crossovers', () => {
+  it('renders no empty legacy membership section for a thread without recovery', () => {
     const { container } = renderGroups(17)
-
     expect(container).toBeEmptyDOMElement()
-  })
-
-  it('renders every owned crossover name and preserves long-name wrapping', () => {
-    mockedUseDependencyGroups.mockReturnValue({
-      groups: [
-        { id: 1, name: 'Bwa Haha-era Justice League' },
-        { id: 2, name: 'A deliberately long crossover name for narrow mobile screens' },
-      ],
-      isLoading: false,
-      error: null,
-    })
-
-    renderGroups(17)
-
-    expect(screen.getByRole('heading', { name: 'Crossover events' })).toBeInTheDocument()
-    expect(screen.getByRole('list')).toBeInTheDocument()
-    expect(screen.getByText('Bwa Haha-era Justice League')).toBeInTheDocument()
-    expect(
-      screen.getByText('A deliberately long crossover name for narrow mobile screens'),
-    ).toHaveClass('break-words')
   })
 
   it('renders direct blockers and readable prerequisites from dependency diagnostics', async () => {
