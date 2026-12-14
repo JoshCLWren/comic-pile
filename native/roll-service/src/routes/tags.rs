@@ -23,10 +23,6 @@ where
             get(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/tags/effective/plans/{plan_id}",
-            get(native_dispatch.clone()),
-        )
-        .route(
             "/api/v2/tags/effective/threads/{thread_id}",
             get(native_dispatch.clone()),
         )

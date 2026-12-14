@@ -44,12 +44,6 @@ fn handler_registration_is_the_tags_contract() {
         ),
         (
             "get",
-            "/api/v2/tags/effective/plans/{plan_id}",
-            "effective_tags_for_plan",
-            reads,
-        ),
-        (
-            "get",
             "/api/v2/tags/effective/threads/{thread_id}",
             "effective_tags_for_thread",
             reads,

@@ -1664,52 +1664,6 @@ pub async fn effective_for_thread(
     Ok(Json(resp))
 }
 
-/// Read a Reading Plan's direct and inherited tags.
-#[utoipa::path(
-    get,
-    path = "/api/v2/tags/effective/plans/{plan_id}",
-    tag = "tags",
-    operation_id = "effective_tags_for_plan",
-    params(("plan_id" = i32, Path, description = "Reading Plan id")),
-    responses(
-        (status = 200, description = "Direct and effective tags", body = EffectiveTagsResponse),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub async fn effective_for_plan(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(plan_id): Path<i32>,
-) -> Result<Json<EffectiveTagsResponse>, ApiError> {
-    let conn = db::checkout(&state).await?;
-    let user_id = user.id();
-    let plan_row = conn
-        .query_opt(
-            "SELECT name FROM continuity_plans WHERE id=$1 AND user_id=$2",
-            &[&plan_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let plan_name: String = match plan_row {
-        Some(r) => r.get(0),
-        None => return Err(not_found(&format!("Reading Plan {plan_id} does not exist"))),
-    };
-
-    let targets = vec![("ContinuityPlan".to_string(), plan_id)];
-    let assignments = visible_assignments_conn(&conn, user_id, &targets).await?;
-
-    let mut rows: Vec<(Tag, String, i32, String)> = Vec::new();
-    for (tag, tt, tid) in assignments {
-        rows.push((tag, tt, tid, plan_name.clone()));
-    }
-    let resp = combine_assignments("ContinuityPlan", plan_id, rows);
-    Ok(Json(resp))
-}
-
 /// Read effective tags for every issue in one thread.
 #[utoipa::path(
     get,
@@ -1859,7 +1813,6 @@ pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(utoipa_axum::routes!(list_tags, create_tag))
         .routes(utoipa_axum::routes!(effective_for_issue))
-        .routes(utoipa_axum::routes!(effective_for_plan))
         .routes(utoipa_axum::routes!(effective_for_thread))
         .routes(utoipa_axum::routes!(thread_issues_effective))
         .routes(utoipa_axum::routes!(get_tag, update_tag, delete_tag))

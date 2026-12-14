@@ -161,8 +161,6 @@ export function createTagsApi(client: HttpClient) {
       typedOperation(client, 'get', '/api/v2/tags/effective/threads/{thread_id}/issues', {
         path: { thread_id: threadId },
       }),
-    effectiveForPlan: (planId: number) =>
-      typedOperation(client, 'get', '/api/v2/tags/effective/plans/{plan_id}', { path: { plan_id: planId } }),
   }
 }
 
