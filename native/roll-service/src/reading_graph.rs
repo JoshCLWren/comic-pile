@@ -28,6 +28,16 @@ pub use status::ReadingGraphStatus;
 const MAX_REPORTED_CYCLES: usize = 8;
 const MAX_REPORTED_EDGES: usize = 40;
 const MAX_REPAIR_OPTIONS: usize = 16;
+/// Every other reported collection shares the reported-edge budget, so the
+/// response stays bounded by a constant however large the stored graph is:
+/// affected lists, affected threads and cyclic issue ids each stop at 40.
+const MAX_AFFECTED_LISTS: usize = MAX_REPORTED_EDGES;
+const MAX_AFFECTED_THREADS: usize = MAX_REPORTED_EDGES;
+const MAX_CYCLIC_ISSUE_IDS: usize = MAX_REPORTED_EDGES;
+/// Repair derivation scans at most this many stored affected edges. Edges
+/// past the reported-edge budget cannot name a repair the reader could act
+/// on in the reported context, so deriving repairs from them is wasted work.
+const MAX_AFFECTED_EDGES_SCANNED_FOR_REPAIRS: usize = MAX_REPORTED_EDGES;
 
 /// One issue endpoint as a reader sees it, never a bare database identifier.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -460,12 +470,22 @@ pub(crate) fn project(
     let mut cycles = vec![];
     let mut edge_count = 0usize;
     if let Some(problem) = validated.graph_problem() {
-        for edge in &problem.affected_edges {
+        // Bound the scan before iterating: at most the reported-edge budget
+        // of stored affected edges is ever examined for repairs, and the
+        // scan stops as soon as the repair cap is filled.
+        for edge in problem
+            .affected_edges
+            .iter()
+            .take(MAX_AFFECTED_EDGES_SCANNED_FOR_REPAIRS)
+        {
+            if repairs.len() >= MAX_REPAIR_OPTIONS {
+                break;
+            }
             push_repairs(edge, &issues, &lists, &mut repairs, &mut repair_keys);
         }
         for cycle in problem.cycles.iter().take(MAX_REPORTED_CYCLES) {
             let mut edges = vec![];
-            for edge in &cycle.edges {
+            for edge in cycle.edges.iter().take(MAX_REPORTED_EDGES) {
                 let (Some(source), Some(target)) = (
                     issues.get(&edge.source_issue_id),
                     issues.get(&edge.target_issue_id),
@@ -502,16 +522,24 @@ pub(crate) fn project(
         }
     }
     repairs.truncate(MAX_REPAIR_OPTIONS);
+    // Take before mapping/collecting so traversal and allocation of every
+    // reported collection stop at its cap instead of after processing the
+    // whole stored graph problem.
     let affected_lists = validated
         .graph_problem()
         .into_iter()
-        .flat_map(|problem| problem.affected_list_ids.iter())
+        .flat_map(|problem| problem.affected_list_ids.iter().take(MAX_AFFECTED_LISTS))
         .filter_map(|list_id| lists.get(list_id).cloned())
         .collect();
     let affected_threads = validated
         .graph_problem()
         .into_iter()
-        .flat_map(|problem| problem.affected_thread_ids.iter())
+        .flat_map(|problem| {
+            problem
+                .affected_thread_ids
+                .iter()
+                .take(MAX_AFFECTED_THREADS)
+        })
         .filter_map(|thread_id| {
             titles.get(thread_id).map(|title| ReadingGraphThread {
                 thread_id: *thread_id,
@@ -521,7 +549,14 @@ pub(crate) fn project(
         .collect();
     let cyclic_issue_ids = validated
         .graph_problem()
-        .map(|problem| problem.cyclic_issue_ids.iter().copied().collect())
+        .map(|problem| {
+            problem
+                .cyclic_issue_ids
+                .iter()
+                .take(MAX_CYCLIC_ISSUE_IDS)
+                .copied()
+                .collect()
+        })
         .unwrap_or_default();
     ReadingGraphResponse {
         status: ReadingGraphStatus::of(inputs, Some(validated)),

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { fireEvent, screen, within } from '@testing-library/react'
+import { COMPLETED_PAGE_SIZE } from '../../hooks/useCompletedThreads'
+import { EXCLUDED_PAGE_SIZE, QUEUE_PAGE_SIZE } from '../../hooks/useQueue'
 import { setAccessToken } from '../../services/api'
 import { writeRollSnoozes } from '../../services/api-roll'
 import { writeRollPendingSelection } from '../../state/rollPendingSelection'
@@ -264,11 +266,13 @@ describe('#4276 Roll and Queue request budget', () => {
     await app.navigate('/queue')
     const queueRequests = app.ledger.since(toQueue)
     const queueRows = app.rows(queueRequests)
+    // Page sizes come from the hooks that issue the requests (the single
+    // frontend owner of each value), not from literals duplicated here.
     expect(queueRows).toEqual([
       'GET /api/v2/reading-graph x1',
-      'GET /api/v2/threads?collection=completed&page_size=50&sort=created x1',
-      'GET /api/v2/threads?collection=excluded&page_size=50&sort=created x1',
-      'GET /api/v2/threads?page_size=50&sort=position x1',
+      `GET /api/v2/threads?collection=completed&page_size=${COMPLETED_PAGE_SIZE}&sort=created x1`,
+      `GET /api/v2/threads?collection=excluded&page_size=${EXCLUDED_PAGE_SIZE}&sort=created x1`,
+      `GET /api/v2/threads?page_size=${QUEUE_PAGE_SIZE}&sort=position x1`,
       'POST /api/v2/issues/cards x1',
       'POST /api/v2/reading-boundaries x1',
       'POST /api/v2/reading-order-groups:resolveMemberships x1',
@@ -281,9 +285,9 @@ describe('#4276 Roll and Queue request budget', () => {
     expect(bodyOf(queueRequests, 'POST /api/v2/issues/cards')).toEqual({ issue_ids: [401] })
     expect(responseBytesByRow(queueRequests)).toEqual({
       'GET /api/v2/reading-graph': 157,
-      'GET /api/v2/threads?collection=completed&page_size=50&sort=created': 413,
-      'GET /api/v2/threads?collection=excluded&page_size=50&sort=created': 509,
-      'GET /api/v2/threads?page_size=50&sort=position': 1281,
+      [`GET /api/v2/threads?collection=completed&page_size=${COMPLETED_PAGE_SIZE}&sort=created`]: 413,
+      [`GET /api/v2/threads?collection=excluded&page_size=${EXCLUDED_PAGE_SIZE}&sort=created`]: 509,
+      [`GET /api/v2/threads?page_size=${QUEUE_PAGE_SIZE}&sort=position`]: 1281,
       'POST /api/v2/issues/cards': 472,
       'POST /api/v2/reading-boundaries': 917,
       'POST /api/v2/reading-order-groups:resolveMemberships': 52,
@@ -350,10 +354,10 @@ describe('#4276 Roll and Queue request budget', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Load more finished series' }))
     })
     expect(app.rows(app.ledger.since(loadMore))).toEqual([
-      'GET /api/v2/threads?collection=completed&page_size=50&page_token=completed-cursor-1&sort=created x1',
+      `GET /api/v2/threads?collection=completed&page_size=${COMPLETED_PAGE_SIZE}&page_token=completed-cursor-1&sort=created x1`,
     ])
     expect(responseBytesByRow(app.ledger.since(loadMore))).toEqual({
-      'GET /api/v2/threads?collection=completed&page_size=50&page_token=completed-cursor-1&sort=created': 404,
+      [`GET /api/v2/threads?collection=completed&page_size=${COMPLETED_PAGE_SIZE}&page_token=completed-cursor-1&sort=created`]: 404,
     })
     expect(screen.getByText('2 finished series loaded')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Load more finished series' })).not.toBeInTheDocument()

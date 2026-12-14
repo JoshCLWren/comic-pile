@@ -47,7 +47,9 @@ response size: **354 bytes**.
 **Unhealthy graph (cycle) recovery:** the healthy mount without
 `threads:batchGet`, plus one `GET /api/v2/reading-graph x1` diagnostic read
 (879 bytes for the one-cycle fixture) and a second bounded
-`POST /api/v2/issues/cards` batch for the cycle's exact issues. The card
+`POST /api/v2/issues/cards` batch for the cycle's exact issues (at most 80
+ids: the browser scans at most the first 40 reported cycle edges for card
+ids, matching the server's reported-edge budget below). The card
 renders the loop, the waiting-on edge and the server's repair option;
 previewing that repair is exactly one
 `POST /api/v2/reading-graph/repairs x1` (268 bytes) whose body carries
@@ -102,9 +104,17 @@ outside them before any SQL. Each bound is pinned at its literal limit
 (at-limit accepted, over-limit rejected) in the named tests:
 
 - `GET /api/v2/threads` page size defaults to 50 and must be 1–200
-  (`validated_page_size` in `native/roll-service/src/threads.rs`; the 201
-  rejection is also covered over HTTP in
-  `native/roll-service/tests/threads_lifecycle_http.rs`).
+  (`validated_page_size` in `native/roll-service/src/threads.rs`; the
+  active-queue bound is pinned over HTTP at the literal limits — 200
+  accepted, 201 and 0 rejected with 422 — in
+  `native/roll-service/tests/request_budget_bounds_http.rs`, alongside the
+  stale and searched-collection rejections in
+  `native/roll-service/tests/threads_lifecycle_http.rs`). The frontend
+  sends its own page sizes from single owners (`QUEUE_PAGE_SIZE`,
+  `COMPLETED_PAGE_SIZE`, `EXCLUDED_PAGE_SIZE` in
+  `frontend/src/hooks/useQueue.ts` and
+  `frontend/src/hooks/useCompletedThreads.ts`), which the network-budget
+  spec imports instead of duplicating as literals.
 - `POST /api/v2/issues/cards` accepts 1–200 issue ids
   (`validate_cards` in `native/roll-service/src/issue_service.rs`).
 - `POST /api/v2/threads:batchGet` accepts at most 200 distinct thread ids
@@ -117,9 +127,21 @@ outside them before any SQL. Each bound is pinned at its literal limit
   `native/roll-service/tests/threads_lifecycle_http.rs`).
 - Roll snooze hints (`snoozed` query, offer body) accept at most 200 ids
   (`parse_snoozed` in `native/roll-service/src/roll_resources.rs`).
-- `GET /api/v2/reading-graph` reports at most 8 cycles, 40 cycle edges and
-  16 repair options, however large the stored graph is
-  (`project` in `native/roll-service/src/reading_graph.rs`).
+- `GET /api/v2/reading-graph` reports at most 8 cycles, 40 cycle edges, 16
+  repair options, 40 affected lists, 40 affected threads and 40 cyclic issue
+  ids, however large the stored graph is, and repair derivation scans at
+  most 40 stored affected edges before it starts (`project` in
+  `native/roll-service/src/reading_graph.rs`). These caps are truncate-with-
+  the-existing-report contract, not a reject: the diagnostic still renders.
+  Handler-path DB tests pin them at the literal bounds over HTTP — 41 seeded
+  cycles for the affected collections and one 50-issue ring for the edge cap —
+  in `native/roll-service/tests/request_budget_bounds_http.rs`, beside the
+  `project()` unit tests in
+  `native/roll-service/src/reading_graph/cap_tests.rs`. The browser recovery
+  card reconciles with the edge cap: it scans at most 40 cycle edges for
+  card ids (80 issues at most, under the 200-id cards ceiling, which
+  `fetchCards` also chunks), pinned in
+  `frontend/src/unit/ReadingGraphProblemCard.test.tsx`.
 
 ## What the test forbids
 

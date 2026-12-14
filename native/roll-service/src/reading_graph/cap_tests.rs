@@ -173,3 +173,54 @@ fn projection_caps_reported_edges_at_the_literal_bound() {
     let reported_edges: usize = graph.cycles.iter().map(|cycle| cycle.edges.len()).sum();
     assert_eq!(reported_edges, 40, "reported edges cap at 40");
 }
+
+#[test]
+fn projection_caps_affected_collections_at_the_literal_bounds() {
+    // 41 independent cycles put one list, one thread and two cyclic issues
+    // past the 40-entry reported-collection budget each.
+    let (source, names) = cyclic_inputs(41, 0);
+    let validated =
+        crate::reading_constraints::ValidatedReadingInputs::contained(source.clone(), &names)
+            .unwrap();
+    let problem = validated.graph_problem().expect("cycles are contained");
+    assert_eq!(problem.cycles.len(), 41, "construction precondition");
+    assert_eq!(
+        problem.affected_edges.len(),
+        123,
+        "construction precondition: three stored edges per pair"
+    );
+    assert_eq!(
+        problem.affected_list_ids.len(),
+        41,
+        "construction precondition"
+    );
+    assert_eq!(
+        problem.affected_thread_ids.len(),
+        41,
+        "construction precondition"
+    );
+    assert_eq!(
+        problem.cyclic_issue_ids.len(),
+        82,
+        "construction precondition"
+    );
+
+    let graph = project(&source, &validated, None);
+    assert_eq!(graph.cycles.len(), 8, "reported cycles cap at 8");
+    assert_eq!(
+        graph.affected_lists.len(),
+        40,
+        "affected lists cap at the literal bound"
+    );
+    assert_eq!(
+        graph.affected_threads.len(),
+        40,
+        "affected threads cap at the literal bound"
+    );
+    assert_eq!(
+        graph.cyclic_issue_ids.len(),
+        40,
+        "cyclic issue ids cap at the literal bound"
+    );
+    assert_eq!(graph.repairs.len(), 16, "repair options cap at 16");
+}

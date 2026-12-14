@@ -249,4 +249,43 @@ describe('ReadingGraphProblemCard', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Delete Reading List/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not repair the reading order')
   })
+
+  it('bounds the recovery cards batch for an oversized cycle payload', async () => {
+    // Six cycles of 60 edges each with entirely distinct issue ids: far past
+    // the server's reported-edge budget. The card renders only the first 8
+    // edges per cycle and scans at most 40 edges in total for card ids, so
+    // the one cards batch carries exactly the first 8 edges of the first 5
+    // cycles: 40 edges, 80 issues.
+    const edge = (n: number) => ({
+      source: { issue_id: 1000 + n * 2, issue_number: `${n}`, thread_id: 8, series_title: 'B.P.R.D.' },
+      target: { issue_id: 1001 + n * 2, issue_number: `${n}`, thread_id: 8, series_title: 'B.P.R.D.' },
+      origin: 'list Julix strict order',
+      kind: 'strict_order',
+      list_id: 7,
+      list_name: 'Julix',
+      prerequisite_id: null,
+    })
+    graphReplies = [{
+      ...graphWithCycle,
+      cycles: Array.from({ length: 6 }, (_, cycle) => ({
+        message: `oversized cycle ${cycle}`,
+        edges: Array.from({ length: 60 }, (_, index) => edge(cycle * 60 + index)),
+      })),
+    }]
+
+    renderCard()
+
+    expect(await screen.findByText('Reading order needs repair')).toBeInTheDocument()
+    await waitFor(() => expect(ledger.summary()[CARDS]).toBe(1))
+    const cardRequests = ledger.requests().filter((request) => request.url === CARDS)
+    expect(cardRequests).toHaveLength(1)
+    const body = JSON.parse(cardRequests[0].body!) as { issue_ids: number[] }
+    const expectedIds = Array.from({ length: 5 }, (_, cycle) =>
+      Array.from({ length: 8 }, (_, index) => {
+        const n = cycle * 60 + index
+        return [1000 + n * 2, 1001 + n * 2]
+      }),
+    ).flat(2).sort((a, b) => a - b)
+    expect(body.issue_ids).toEqual(expectedIds)
+  })
 })
