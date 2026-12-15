@@ -2054,7 +2054,7 @@ mod db_tests {
         .await;
         assert_eq!(
             ApiError::status(&foreign.expect_err("foreign list must be hidden")),
-            StatusCode::NOT_FOUND
+            axum::http::StatusCode::NOT_FOUND
         );
 
         let Json(effective) = effective_for_issue(
