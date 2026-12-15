@@ -1031,7 +1031,7 @@ async fn load_library(
     // Fold those copies onto one canonical issue before auditing or projecting
     // credits and ratings, so a single comic never counts twice for a creator.
     let dedupe =
-        creators_v2_identity::load_dedupe(&**connection, user_id, issue_filter.as_deref()).await?;
+        creators_v2_identity::load_dedupe(&connection, user_id, issue_filter.as_deref()).await?;
     creators_v2_identity::apply(
         &dedupe,
         &mut issues,

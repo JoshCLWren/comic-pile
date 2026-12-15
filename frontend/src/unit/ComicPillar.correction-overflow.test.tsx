@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import { affinityInsufficientHistory } from './affinityFixtures'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
 import type { ReactNode } from 'react'
 import type { RatingThread } from '../pages/RollPage/types'
@@ -30,7 +29,6 @@ beforeEach(() => {
   transport = installReadingListTransport({
     'GET /api/v2/comicvine/issues/77/identity': () => ({ data: servedIdentity }),
     'GET /api/v2/issues/77/comicvine': () => ({ data: servedIntelligence }),
-    'GET /api/v2/issues/77/affinity': () => ({ data: affinityInsufficientHistory(77) }),
     'GET /api/v2/comicvine/search/series': () => ({
       data: { query: '', results: [mockSeries], total_available: 1 },
     }),

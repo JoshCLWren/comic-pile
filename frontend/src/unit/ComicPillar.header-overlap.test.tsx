@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import { affinityInsufficientHistory } from './affinityFixtures'
 
 let transport: ReadingListTransport
 
@@ -20,7 +19,6 @@ beforeEach(() => {
       },
     }),
     'GET /api/v2/issues/43/comicvine': () => ({ data: null }),
-    'GET /api/v2/issues/43/affinity': () => ({ data: affinityInsufficientHistory(43) }),
     'GET /api/v2/tags': () => ({ data: { tags: [] } }),
     'GET /api/v2/tags/effective/issues/43': () => ({
       data: { target_type: 'Issue', target_id: 43, direct_tags: [], effective_tags: [] },

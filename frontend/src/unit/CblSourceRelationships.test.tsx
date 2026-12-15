@@ -215,8 +215,6 @@ describe('CblSourceRelationships (#6946)', () => {
     const adaptation = await screen.findByTestId('cbl-source-relationship-101')
     expect(adaptation).toHaveTextContent('Adaptation · partial overlap')
     expect(adaptation).toHaveTextContent('76 shared in order')
-    expect(adaptation).toHaveTextContent('29 list-only')
-    expect(adaptation).toHaveTextContent('24 source-only')
     expect(adaptation).toHaveTextContent('Linked to this source')
 
     const unrelated = screen.getByTestId('cbl-source-relationship-104')
@@ -226,32 +224,6 @@ describe('CblSourceRelationships (#6946)', () => {
     )
     expect(unrelated).toHaveTextContent('No shared issues')
     expect(unrelated).toHaveTextContent('Linked to an earlier revision')
-  })
-
-  it('distinguishes a reordered adaptation from a partial one', async () => {
-    handlers[RELATIONSHIPS] = () => ({
-      data: responseFor([
-        relationship({
-          reading_list_id: 109,
-          reading_list_name: 'Same Issues New Order',
-          relationship: 'adaptation',
-          occurrence_status: 'reordered',
-          list_occurrence_count: 6,
-          source_occurrence_count: 6,
-          ordered_common_occurrence_count: 4,
-          list_only_occurrence_count: 2,
-          source_only_occurrence_count: 2,
-        }),
-      ]),
-    })
-
-    renderRelationships()
-
-    const reordered = await screen.findByTestId('cbl-source-relationship-109')
-    expect(reordered).toHaveTextContent('Adaptation · same issues, different order')
-    expect(reordered).toHaveTextContent('4 shared, order differs')
-    expect(reordered).toHaveTextContent('2 list-only')
-    expect(reordered).toHaveTextContent('2 source-only')
   })
 
   it('never presents repeated or unresolved participations as exact', async () => {

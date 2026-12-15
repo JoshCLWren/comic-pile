@@ -8,11 +8,12 @@ import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { queryClient } from '../query/queryClient'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
-import { affinityInsufficientHistory } from './affinityFixtures'
 
 const toast = createToastSpy()
 
-function ToastWrapper({ children }: { children: ReactNode }) { return <ToastContextSpy value={toast}>{children}</ToastContextSpy> }
+function ToastWrapper({ children }: { children: ReactNode }) {
+  return <ToastContextSpy value={toast}>{children}</ToastContextSpy>
+}
 
 function renderWithToast(ui: ReactElement) {
   return render(ui, { wrapper: ToastWrapper })
@@ -52,7 +53,6 @@ beforeEach(() => {
         : intelligenceQueue.length > 0 ? intelligenceQueue.shift()! : { data: servedIntelligence })
     handlers[`POST /api/v2/comicvine/issues/${id}/metadata:refresh`] = () =>
       (refreshQueue.length > 0 ? refreshQueue.shift()! : refreshFallback)
-    handlers[`GET /api/v2/issues/${id}/affinity`] = () => ({ data: affinityInsufficientHistory(id) })
   }
   transport = installReadingListTransport(handlers)
 })
@@ -1261,7 +1261,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     // A completed refresh is terminal success, not a retryable failure: the
     // Retry control is retired and its truthful success copy is shown instead.
     await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: /^Retry(?! estimate)/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Retry/ })).not.toBeInTheDocument()
   })
 
   it.each([

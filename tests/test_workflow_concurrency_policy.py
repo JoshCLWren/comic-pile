@@ -24,7 +24,7 @@ def _workflow(name: str) -> dict:
 
 @pytest.mark.parametrize(
     "name",
-    ["docs.yml", "factory-cli-contract.yml"],
+    ["native-vercel-rust.yml", "docs.yml", "factory-cli-contract.yml"],
 )
 def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     """A newer push to a PR supersedes its older test run; main runs stay."""

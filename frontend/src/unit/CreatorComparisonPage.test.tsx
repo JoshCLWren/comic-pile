@@ -1,18 +1,30 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { PropsWithChildren } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CreatorComparisonPage from '../pages/CreatorComparisonPage'
-import type { useCreatorComparison } from '../hooks/useCreatorComparison'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { useCreatorComparison } from '../hooks/useCreatorComparison'
+import { creatorMetricDrilldownApi } from '../services/creatorMetricDrilldownApi'
 import type {
   CreatorComparisonItem,
   CreatorComparisonResponse,
   CreatorMetricDrilldown,
 } from '../types/index'
+
+vi.mock('../hooks/useCreatorComparison', () => ({
+  useCreatorComparison: vi.fn(),
+}))
+
+vi.mock('../services/creatorMetricDrilldownApi', () => ({
+  creatorMetricDrilldownApi: {
+    getMetricDrilldown: vi.fn(),
+  },
+}))
+
+const mockedHook = vi.mocked(useCreatorComparison)
+const mockedGetMetricDrilldown = vi.mocked(creatorMetricDrilldownApi.getMetricDrilldown)
+
 type HookResult = ReturnType<typeof useCreatorComparison>
+
 const COMPLETE_COVERAGE = {
   rated_issues_total: 9,
   rated_issues_with_creator_metadata: 9,
@@ -24,6 +36,7 @@ const COMPLETE_COVERAGE = {
   unread_issues_with_creator_metadata: 2,
   upcoming_complete: true,
 }
+
 function makeItem(overrides: Partial<CreatorComparisonItem> & { canonical_creator_key: string }): CreatorComparisonItem {
   return {
     display_name: 'A Creator',
@@ -47,6 +60,7 @@ function makeItem(overrides: Partial<CreatorComparisonItem> & { canonical_creato
     ...overrides,
   }
 }
+
 function makeResponse(overrides: Partial<CreatorComparisonResponse> = {}): CreatorComparisonResponse {
   return {
     comparisons: {},
@@ -55,20 +69,7 @@ function makeResponse(overrides: Partial<CreatorComparisonResponse> = {}): Creat
     ...overrides,
   }
 }
-let transport: ReadingListTransport
-let servedComparison: CreatorComparisonResponse | undefined
-let comparisonQueue: Array<LedgerResponse | Promise<LedgerResponse>>
-function serveHook(state: HookResult) {
-  servedComparison = state.data
-  if (state.isPending) comparisonQueue.push(new Promise(() => undefined))
-  else if (state.isError) {
-    // SAFETY: test error fixtures carry an optional axios-style response status
-    const status = (state.error as { response?: { status?: number } } | undefined)?.response?.status ?? 500
-    comparisonQueue.push({ status, data: { detail: 'down' } })
-  }
-}
-function comparisonCalls() { return transport.calls('GET /api/v2/creators/compare') }
-function drilldownCalls() { return transport.ledger.requests().filter((r) => r.path.includes('/metrics/')) }
+
 function baseHook(overrides: Partial<HookResult> = {}): HookResult {
   return {
     data: undefined,
@@ -78,69 +79,70 @@ function baseHook(overrides: Partial<HookResult> = {}): HookResult {
     ...overrides,
   }
 }
-async function settleComparison() { await waitFor(() => expect(screen.queryByLabelText('Loading creator comparison')).not.toBeInTheDocument(), { timeout: 3000 }).catch(() => undefined) }
-function wrapper({ children }: PropsWithChildren) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider> }
-async function renderAt(keysQuery: string | null) {
+
+function renderAt(keysQuery: string | null) {
   const entry = keysQuery == null ? '/creators/compare' : `/creators/compare?keys=${keysQuery}`
-  const result = render(<MemoryRouter initialEntries={[entry]}><Routes><Route path="/creators/compare" element={<CreatorComparisonPage />} /></Routes></MemoryRouter>, { wrapper })
-  await settleComparison()
-  return result
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/creators/compare" element={<CreatorComparisonPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
 }
+
 /** Surfaces the live URL so tests can assert the durable `keys` contract. */
 function LocationProbe() {
   const location = useLocation()
   return <div data-testid="location-search">{location.search}</div>
 }
+
 /** Renders compare together with the real `/creators` list destination. */
-async function renderWithCreatorsList(keysQuery: string) {
-  const result = render(<MemoryRouter initialEntries={[`/creators/compare?keys=${keysQuery}`]}><LocationProbe /><Routes><Route path="/creators" element={<div>Creators list</div>} /><Route path="/creators/compare" element={<CreatorComparisonPage />} /></Routes></MemoryRouter>, { wrapper })
-  await settleComparison()
-  return result
+function renderWithCreatorsList(keysQuery: string) {
+  return render(
+    <MemoryRouter initialEntries={[`/creators/compare?keys=${keysQuery}`]}>
+      <LocationProbe />
+      <Routes>
+        <Route path="/creators" element={<div>Creators list</div>} />
+        <Route path="/creators/compare" element={<CreatorComparisonPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
 }
+
 function currentKeysParam(): string | null {
   const search = screen.getByTestId('location-search').textContent ?? ''
   return new URLSearchParams(search).get('keys')
 }
+
 beforeEach(() => {
-  servedComparison = undefined
-  comparisonQueue = []
-  const handlers: HandlerMap = {
-    'GET /api/v2/creators/compare': () => (comparisonQueue.length > 0 ? comparisonQueue.shift()! : { data: servedComparison }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-  }
-  for (const key of ['creator:7', 'creator:12'])
-    for (const metric of ['average-rating', 'median-rating', 'rating-distribution', 'role-stats', 'series-stats'])
-      handlers[`GET /api/v2/creators/${key}/metrics/${metric}`] = () => ({ data: makeDrilldown(metric, key) })
-  transport = installReadingListTransport(handlers)
+  vi.clearAllMocks()
+  mockedHook.mockReturnValue(baseHook())
 })
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled(); transport.restore(); expect(unhandled).toEqual([])
-})
+
 describe('CreatorComparisonPage', () => {
-  it('prompts for a 2-4 creator selection instead of fetching', async () => {
+  it('prompts for a 2-4 creator selection instead of fetching', () => {
     for (const keys of [null, 'creator:7', 'creator:1,creator:2,creator:3,creator:4,creator:5']) {
-      const { unmount } = await renderAt(keys)
+      const { unmount } = renderAt(keys)
       expect(screen.getByRole('heading', { name: 'Creator Comparison' })).toBeInTheDocument()
       expect(screen.getByText(/Select 2 to 4 creators from the/)).toBeInTheDocument()
       unmount()
     }
-    expect(comparisonCalls()).toEqual([])
+    expect(mockedHook).toHaveBeenCalledWith(null)
   })
 
-  it('renders loading skeletons while the comparison is pending', async () => {
-    serveHook(baseHook({ isPending: true }))
+  it('renders loading skeletons while the comparison is pending', () => {
+    mockedHook.mockReturnValue(baseHook({ isPending: true }))
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     expect(screen.getByLabelText('Loading creator comparison')).toBeInTheDocument()
   })
 
-  it('renders a recoverable error that preserves library state', async () => {
-    serveHook(baseHook({ isError: true, error: new Error('boom') }))
+  it('renders a recoverable error that preserves library state', () => {
+    mockedHook.mockReturnValue(baseHook({ isError: true, error: new Error('boom') }))
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     expect(screen.getByRole('heading', { name: 'Could not load comparison' })).toBeInTheDocument()
     expect(screen.getByText('The comparison failed to load. Your data is unchanged.')).toBeInTheDocument()
@@ -148,19 +150,19 @@ describe('CreatorComparisonPage', () => {
     expect(screen.getByRole('link', { name: 'Back to Creators' })).toBeInTheDocument()
   })
 
-  it('explains unknown creators without offering a retry', async () => {
+  it('explains unknown creators without offering a retry', () => {
     const notFound = Object.assign(new Error('missing'), { response: { status: 404 } })
-    serveHook(baseHook({ isError: true, error: notFound }))
+    mockedHook.mockReturnValue(baseHook({ isError: true, error: notFound }))
 
-    await renderAt('creator:7,creator:999')
+    renderAt('creator:7,creator:999')
 
     expect(screen.getByRole('heading', { name: 'Creators not found' })).toBeInTheDocument()
     expect(screen.getByText('One or more creators are not in your library.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   })
 
-  it('renders side-by-side personal metrics with sample sizes and navigable series', async () => {
-    serveHook(
+  it('renders side-by-side personal metrics with sample sizes and navigable series', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -193,7 +195,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     expect(screen.getByText('Comparing 2 creators')).toBeInTheDocument()
     expect(screen.getByLabelText('Average rating 4.5 out of 5 from 4 ratings')).toBeInTheDocument()
@@ -216,8 +218,8 @@ describe('CreatorComparisonPage', () => {
     expect(vaughanBars).toContainEqual(expect.objectContaining({ ariaLabel: '4★: 1 rating, 25.0%' }))
   })
 
-  it('marks thin samples and partial metadata explicitly instead of implying totals', async () => {
-    serveHook(
+  it('marks thin samples and partial metadata explicitly instead of implying totals', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -234,7 +236,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     expect(screen.getByText('Comparing 1 creator')).toBeInTheDocument()
     expect(screen.getByText('Small sample')).toBeInTheDocument()
@@ -248,8 +250,8 @@ describe('CreatorComparisonPage', () => {
     expect(screen.getByRole('note')).toHaveTextContent('Counts shown are lower bounds.')
   })
 
-  it('labels unread work truthfully and drills into the supporting issues', async () => {
-    serveHook(
+  it('labels unread work truthfully and drills into the supporting issues', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -271,7 +273,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     // No label may imply queue/upcoming semantics for a plain unread count.
     expect(screen.queryByText(/Upcoming in ComicPile/)).not.toBeInTheDocument()
@@ -299,8 +301,8 @@ describe('CreatorComparisonPage', () => {
     )
   })
 
-  it('quantifies partial rated and unread coverage as lower bounds', async () => {
-    serveHook(
+  it('quantifies partial rated and unread coverage as lower bounds', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -319,7 +321,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     const note = screen.getByRole('note')
     expect(note).toHaveTextContent('7 of 9 rated issues')
@@ -328,8 +330,8 @@ describe('CreatorComparisonPage', () => {
     expect(note).toHaveTextContent(/cannot be attributed to any creator/)
   })
 
-  it('quantifies partial read-without-rating coverage as a lower bound', async () => {
-    serveHook(
+  it('quantifies partial read-without-rating coverage as a lower bound', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -345,14 +347,14 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     const note = screen.getByRole('note')
     expect(note).toHaveTextContent('2 of 3 read issues with no stored rating')
     expect(note).toHaveTextContent('Counts shown are lower bounds.')
   })
 
-  it('truncates a large read-without-rating drilldown with a bounded sample', async () => {
+  it('truncates a large read-without-rating drilldown with a bounded sample', () => {
     const refs = [1, 2, 3, 4, 5].map((n) => ({
       issue_id: 100 + n,
       thread_id: 9,
@@ -360,7 +362,7 @@ describe('CreatorComparisonPage', () => {
       issue_number: String(n),
       status: 'read',
     }))
-    serveHook(
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -375,7 +377,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     expect(screen.getByText('Read with no stored rating')).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /Prolific Run #/ })).toHaveLength(5)
@@ -385,8 +387,8 @@ describe('CreatorComparisonPage', () => {
     ).toHaveAttribute('href', '/creators/creator%3A7')
   })
 
-  it('does not attach a small-sample warning to creators that are not in the comparison', async () => {
-    serveHook(
+  it('does not attach a small-sample warning to creators that are not in the comparison', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {},
@@ -395,7 +397,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:404,creator:405')
+    renderAt('creator:404,creator:405')
 
     expect(
       screen.getByText(/None of the selected creators are available in your library/),
@@ -403,8 +405,8 @@ describe('CreatorComparisonPage', () => {
     expect(screen.queryByText(/Small sample/)).not.toBeInTheDocument()
   })
 
-  it('renders unrated creators without manufacturing equivalence', async () => {
-    serveHook(
+  it('renders unrated creators without manufacturing equivalence', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -428,7 +430,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:333')
+    renderAt('creator:7,creator:333')
 
     // A creator resolved under a canonical key links to its detail page; the
     // card never manufactures a heading-level identity in its place.
@@ -444,8 +446,8 @@ describe('CreatorComparisonPage', () => {
     expect(screen.getByText(/No series has 5 rated issues yet/)).toBeInTheDocument()
   })
 
-  it('shows the rated sample beside each strongest series and ranks by rating strength', async () => {
-    serveHook(
+  it('shows the rated sample beside each strongest series and ranks by rating strength', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -466,15 +468,15 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     expect(screen.getByText('4 issues')).toBeInTheDocument()
     expect(screen.getByText('3 rated')).toBeInTheDocument()
     expect(screen.getByLabelText('Average 4.7 out of 5')).toBeInTheDocument()
   })
 
-  it('pairs each role average with its rated denominator instead of the credited total', async () => {
-    serveHook(
+  it('pairs each role average with its rated denominator instead of the credited total', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -491,7 +493,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     // A partially rated role shows credited and rated counts side by side, so
     // 4.5 cannot be read as an average over all 4 credited issues.
@@ -514,10 +516,10 @@ describe('CreatorComparisonPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('explains an empty comparison instead of rendering empty cards', async () => {
-    serveHook(baseHook({ data: makeResponse() }))
+  it('explains an empty comparison instead of rendering empty cards', () => {
+    mockedHook.mockReturnValue(baseHook({ data: makeResponse() }))
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     expect(screen.getByText('Comparing 0 creators')).toBeInTheDocument()
     expect(
@@ -525,8 +527,8 @@ describe('CreatorComparisonPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('accepts comma-separated keys with surrounding whitespace because the hook trims them (#3462)', async () => {
-    serveHook(
+  it('accepts comma-separated keys with surrounding whitespace because the hook trims them (#3462)', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -539,15 +541,15 @@ describe('CreatorComparisonPage', () => {
 
     // %20 decodes to a space after the comma; normalizeKeys trims it, so the
     // page must not reject the same link as malformed.
-    await renderAt('creator:7,%20creator:12')
+    renderAt('creator:7,%20creator:12')
 
     expect(screen.getByText('Comparing 2 creators')).toBeInTheDocument()
     expect(screen.queryByText(/Invalid creator key format/)).not.toBeInTheDocument()
-    expect(comparisonCalls()[0]?.query.keys).toEqual(['creator:12,creator:7'])
+    expect(mockedHook).toHaveBeenCalledWith(['creator:7', 'creator:12'])
   })
 
-  it('shows the mixed-result notice with a warning-tinted background the browser accepts (#3462)', async () => {
-    serveHook(
+  it('shows the mixed-result notice with a warning-tinted background the browser accepts (#3462)', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -557,7 +559,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:99999')
+    renderAt('creator:7,creator:99999')
 
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('One or more requested creators could not be included')
@@ -568,9 +570,9 @@ describe('CreatorComparisonPage', () => {
     )
   })
 
-  it('keeps role chips on one clipped line instead of breaking words mid-word (#3237)', async () => {
+  it('keeps role chips on one clipped line instead of breaking words mid-word (#3237)', () => {
     const longRole = 'interior pencils and inks'
-    serveHook(
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -586,7 +588,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
 
     const shortChip = screen.getByText('colorist')
     expect(shortChip).toHaveClass('truncate')
@@ -597,8 +599,8 @@ describe('CreatorComparisonPage', () => {
     expect(longChip).toHaveAttribute('title', longRole)
   })
 
-  it('normalizes distribution bars to a shared 0-100% scale (count / ratings_count)', async () => {
-    serveHook(
+  it('normalizes distribution bars to a shared 0-100% scale (count / ratings_count)', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -621,7 +623,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:100,creator:101')
+    renderAt('creator:100,creator:101')
 
     // Each bar is bucket_count / creator_ratings_count, so bars are directly
     // comparable regardless of sample size.
@@ -635,8 +637,8 @@ describe('CreatorComparisonPage', () => {
     expect(smallRows[0]).toHaveAttribute('aria-label', '5★: 4 ratings, 100.0%')
   })
 
-  it('prevents unequal sample sizes from rendering visually equivalent bars', async () => {
-    serveHook(
+  it('prevents unequal sample sizes from rendering visually equivalent bars', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -659,7 +661,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:100,creator:101')
+    renderAt('creator:100,creator:101')
 
     const distributions = screen.getAllByTestId('rating-distribution')
     const largeDistribution = distributions[1]
@@ -667,8 +669,8 @@ describe('CreatorComparisonPage', () => {
     expect(largeDistribution).toHaveTextContent('1 · 1.0%')
   })
 
-  it('renders ties correctly: identical counts with different totals yield different percentages', async () => {
-    serveHook(
+  it('renders ties correctly: identical counts with different totals yield different percentages', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -691,7 +693,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:200,creator:201')
+    renderAt('creator:200,creator:201')
 
     const distributions = screen.getAllByTestId('rating-distribution')
     const aDistribution = distributions[0]
@@ -701,8 +703,8 @@ describe('CreatorComparisonPage', () => {
     expect(bDistribution).toHaveTextContent('2 · 2.0%')
   })
 
-  it('handles zero ratings without percentage artifacts', async () => {
-    serveHook(
+  it('handles zero ratings without percentage artifacts', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -733,7 +735,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:202,creator:203')
+    renderAt('creator:202,creator:203')
 
     const distributions = screen.getAllByTestId('rating-distribution')
     const noneDistribution = distributions[0]
@@ -743,8 +745,8 @@ describe('CreatorComparisonPage', () => {
     expect(within(noneDistribution).queryByRole('listitem')).not.toBeInTheDocument()
   })
 
-  it('keeps half-star buckets intact and computes their percentages from the headline sample', async () => {
-    serveHook(
+  it('keeps half-star buckets intact and computes their percentages from the headline sample', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -759,7 +761,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:204,creator:203')
+    renderAt('creator:204,creator:203')
 
     const distributions = screen.getAllByTestId('rating-distribution')
     const distribution = distributions[0]
@@ -777,8 +779,8 @@ describe('CreatorComparisonPage', () => {
     expect(rows[3]).toHaveAttribute('aria-label', '3★: 1 rating, 25.0%')
   })
 
-  it('labels distribution rows with bucket, count, percentage and the region the sample size', async () => {
-    serveHook(
+  it('labels distribution rows with bucket, count, percentage and the region the sample size', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -797,7 +799,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:801,creator:802')
+    renderAt('creator:801,creator:802')
 
     const distributions = screen.getAllByTestId('rating-distribution')
     expect(distributions).toHaveLength(2)
@@ -812,8 +814,8 @@ describe('CreatorComparisonPage', () => {
     expect(rows[1]).toHaveAttribute('aria-label', '4★: 4 ratings, 50.0%')
   })
 
-  it('renders only rated steps on a low-data card instead of empty rows (#3329)', async () => {
-    serveHook(
+  it('renders only rated steps on a low-data card instead of empty rows (#3329)', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -836,7 +838,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:803,creator:804')
+    renderAt('creator:803,creator:804')
 
     const distributions = screen.getAllByTestId('rating-distribution')
     const thinDistribution = distributions[0]
@@ -848,8 +850,8 @@ describe('CreatorComparisonPage', () => {
     expect(thinDistribution).not.toHaveTextContent('5★')
   })
 
-  it('renders the 0.5 bucket when it holds ratings instead of dropping it (#3329)', async () => {
-    serveHook(
+  it('renders the 0.5 bucket when it holds ratings instead of dropping it (#3329)', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -871,7 +873,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:805,creator:806')
+    renderAt('creator:805,creator:806')
 
     const distributions = screen.getAllByTestId('rating-distribution')
     const rows = within(distributions[0]).getAllByRole('listitem')
@@ -880,8 +882,8 @@ describe('CreatorComparisonPage', () => {
     expect(rows[1]).toHaveAttribute('aria-label', '0.5★: 1 rating, 50.0%')
   })
 
-  it('renders four creators and keeps each detail cell span-full so it cannot force an overflow column (#3459)', async () => {
-    serveHook(
+  it('renders four creators and keeps each detail cell span-full so it cannot force an overflow column (#3459)', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -894,7 +896,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:1,creator:2,creator:3,creator:4')
+    renderAt('creator:1,creator:2,creator:3,creator:4')
 
     expect(screen.getByText('Comparing 4 creators')).toBeInTheDocument()
     const cards = screen.getAllByTestId('creator-comparison-card')
@@ -910,8 +912,8 @@ describe('CreatorComparisonPage', () => {
     expect(cards[0].querySelector('.sm\\:col-span-2')).toBeNull()
   })
 
-  it('renders a three-creator comparison', async () => {
-    serveHook(
+  it('renders a three-creator comparison', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -923,7 +925,7 @@ describe('CreatorComparisonPage', () => {
       }),
     )
 
-    await renderAt('creator:1,creator:2,creator:3')
+    renderAt('creator:1,creator:2,creator:3')
 
     expect(screen.getByText('Comparing 3 creators')).toBeInTheDocument()
     expect(screen.getAllByTestId('creator-comparison-card')).toHaveLength(3)
@@ -965,8 +967,11 @@ function makeDrilldown(metricType: string, creatorKey: string): CreatorMetricDri
 // click one control of each type and prove the drilldown fetch is bound to the
 // right creator, metric type and filter parameters.
 describe('CreatorComparisonPage metric evidence views (#3460)', () => {
-  beforeEach(async () => {
-    serveHook(
+  beforeEach(() => {
+    mockedGetMetricDrilldown.mockImplementation(async (creatorKey, metricType) =>
+      makeDrilldown(metricType, creatorKey),
+    )
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -992,21 +997,21 @@ describe('CreatorComparisonPage metric evidence views (#3460)', () => {
         }),
       }),
     )
-    await renderAt('creator:7,creator:12')
+    renderAt('creator:7,creator:12')
   })
 
   it('opens the average rating evidence view', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Average 4.5 out of 5 from 4 ratings' }))
 
     expect(await screen.findByText('average-rating evidence adds up')).toBeInTheDocument()
-    expect(drilldownCalls().at(-1)?.path).toContain('/creators/creator:7/metrics/average-rating')
+    expect(mockedGetMetricDrilldown).toHaveBeenLastCalledWith('creator:7', 'average-rating', {})
   })
 
   it('opens the median rating evidence view', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Median 4.5 out of 5' }))
 
     expect(await screen.findByText('median-rating evidence adds up')).toBeInTheDocument()
-    expect(drilldownCalls().at(-1)?.path).toContain('/creators/creator:7/metrics/median-rating')
+    expect(mockedGetMetricDrilldown).toHaveBeenLastCalledWith('creator:7', 'median-rating', {})
   })
 
   it('opens the distribution bucket evidence view with the bucket filter', async () => {
@@ -1014,7 +1019,9 @@ describe('CreatorComparisonPage metric evidence views (#3460)', () => {
 
     expect(await screen.findByText('rating-distribution evidence adds up')).toBeInTheDocument()
     await waitFor(() =>
-      expect(drilldownCalls().at(-1)?.query.rating_value).toEqual(['5']),
+      expect(mockedGetMetricDrilldown).toHaveBeenLastCalledWith('creator:7', 'rating-distribution', {
+        ratingValue: '5',
+      }),
     )
   })
 
@@ -1023,7 +1030,9 @@ describe('CreatorComparisonPage metric evidence views (#3460)', () => {
 
     expect(await screen.findByText('role-stats evidence adds up')).toBeInTheDocument()
     await waitFor(() =>
-      expect(drilldownCalls().at(-1)?.query.role).toEqual(['writer']),
+      expect(mockedGetMetricDrilldown).toHaveBeenLastCalledWith('creator:7', 'role-stats', {
+        role: 'writer',
+      }),
     )
   })
 
@@ -1032,14 +1041,16 @@ describe('CreatorComparisonPage metric evidence views (#3460)', () => {
 
     expect(await screen.findByText('series-stats evidence adds up')).toBeInTheDocument()
     await waitFor(() =>
-      expect(drilldownCalls().at(-1)?.query.series_key).toEqual(['thread:1']),
+      expect(mockedGetMetricDrilldown).toHaveBeenLastCalledWith('creator:7', 'series-stats', {
+        seriesKey: 'thread:1',
+      }),
     )
   })
 })
 
 describe('CreatorComparisonPage duplicate and unknown keys (#4208)', () => {
-  async function renderTwoResolved(keysQuery: string) {
-    serveHook(
+  function renderTwoResolved(keysQuery: string) {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -1049,19 +1060,19 @@ describe('CreatorComparisonPage duplicate and unknown keys (#4208)', () => {
         }),
       }),
     )
-    return await renderWithCreatorsList(keysQuery)
+    return renderWithCreatorsList(keysQuery)
   }
 
-  it('collapses duplicate keys before fetching so a repeated identity still compares', async () => {
-    await renderTwoResolved('creator:7,creator:7,creator:12,creator:12')
+  it('collapses duplicate keys before fetching so a repeated identity still compares', () => {
+    renderTwoResolved('creator:7,creator:7,creator:12,creator:12')
 
-    expect(comparisonCalls()[0]?.query.keys).toEqual(['creator:12,creator:7'])
+    expect(mockedHook).toHaveBeenCalledWith(['creator:7', 'creator:12'])
     expect(screen.getByText('Comparing 2 creators')).toBeInTheDocument()
     expect(screen.queryByText(/Select 2 to 4 creators/)).not.toBeInTheDocument()
   })
 
-  it('compares the valid creators and names the unknown key instead of blanking', async () => {
-    serveHook(
+  it('compares the valid creators and names the unknown key instead of blanking', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -1071,19 +1082,19 @@ describe('CreatorComparisonPage duplicate and unknown keys (#4208)', () => {
       }),
     )
 
-    await renderAt('creator:7,creator:7,creator:99999999')
+    renderAt('creator:7,creator:7,creator:99999999')
 
-    expect(new Set((comparisonCalls()[0]?.query.keys?.[0] ?? '').split(','))).toEqual(new Set(['creator:7', 'creator:99999999']))
+    expect(mockedHook).toHaveBeenCalledWith(['creator:7', 'creator:99999999'])
     expect(screen.getByText('Comparing 1 creator')).toBeInTheDocument()
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('One or more requested creators could not be included')
     expect(alert).toHaveTextContent('Unknown or unavailable creator keys: creator:99999999.')
   })
 
-  it('names every unknown key when none of them resolve', async () => {
-    serveHook(baseHook({ data: makeResponse() }))
+  it('names every unknown key when none of them resolve', () => {
+    mockedHook.mockReturnValue(baseHook({ data: makeResponse() }))
 
-    await renderAt('creator:99999999,creator:88888888')
+    renderAt('creator:99999999,creator:88888888')
 
     expect(
       screen.getByText(/None of the selected creators are available in your library/),
@@ -1093,8 +1104,8 @@ describe('CreatorComparisonPage duplicate and unknown keys (#4208)', () => {
     ).toBeInTheDocument()
   })
 
-  it('drops the unknown key from the Change selection round trip', async () => {
-    serveHook(
+  it('drops the unknown key from the Change selection round trip', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -1103,7 +1114,7 @@ describe('CreatorComparisonPage duplicate and unknown keys (#4208)', () => {
         }),
       }),
     )
-    await renderWithCreatorsList('creator:7,creator:99999999')
+    renderWithCreatorsList('creator:7,creator:99999999')
 
     expect(screen.getByRole('link', { name: 'Change selection' })).toHaveAttribute(
       'href',
@@ -1116,8 +1127,8 @@ describe('CreatorComparisonPage duplicate and unknown keys (#4208)', () => {
     expect(currentKeysParam()).toBe('creator:7')
   })
 
-  it('drops the unknown key from the Creators breadcrumb', async () => {
-    serveHook(
+  it('drops the unknown key from the Creators breadcrumb', () => {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -1126,7 +1137,7 @@ describe('CreatorComparisonPage duplicate and unknown keys (#4208)', () => {
         }),
       }),
     )
-    await renderWithCreatorsList('creator:7,creator:99999999')
+    renderWithCreatorsList('creator:7,creator:99999999')
 
     fireEvent.click(screen.getByRole('link', { name: 'Creators' }))
 
@@ -1135,8 +1146,8 @@ describe('CreatorComparisonPage duplicate and unknown keys (#4208)', () => {
 })
 
 describe('CreatorComparisonPage return paths', () => {
-  async function renderResolvedComparison() {
-    serveHook(
+  function renderResolvedComparison() {
+    mockedHook.mockReturnValue(
       baseHook({
         data: makeResponse({
           comparisons: {
@@ -1146,11 +1157,11 @@ describe('CreatorComparisonPage return paths', () => {
         }),
       }),
     )
-    return await renderWithCreatorsList('creator:7,creator:12')
+    return renderWithCreatorsList('creator:7,creator:12')
   }
 
-  it('carries the current identities back through Change selection', async () => {
-    await renderResolvedComparison()
+  it('carries the current identities back through Change selection', () => {
+    renderResolvedComparison()
 
     expect(screen.getByRole('link', { name: 'Change selection' })).toHaveAttribute(
       'href',
@@ -1163,9 +1174,9 @@ describe('CreatorComparisonPage return paths', () => {
     expect(currentKeysParam()).toBe('creator:7,creator:12')
   })
 
-  it('carries the current identities back through Back to Creators when nothing resolved', async () => {
-    serveHook(baseHook({ data: makeResponse() }))
-    await renderWithCreatorsList('creator:7,creator:12')
+  it('carries the current identities back through Back to Creators when nothing resolved', () => {
+    mockedHook.mockReturnValue(baseHook({ data: makeResponse() }))
+    renderWithCreatorsList('creator:7,creator:12')
 
     fireEvent.click(screen.getByRole('link', { name: 'Back to Creators' }))
 
@@ -1173,8 +1184,8 @@ describe('CreatorComparisonPage return paths', () => {
     expect(currentKeysParam()).toBe('creator:7,creator:12')
   })
 
-  it('carries the current identities back through the Creators breadcrumb', async () => {
-    await renderResolvedComparison()
+  it('carries the current identities back through the Creators breadcrumb', () => {
+    renderResolvedComparison()
 
     fireEvent.click(screen.getByRole('link', { name: 'Creators' }))
 
@@ -1182,8 +1193,8 @@ describe('CreatorComparisonPage return paths', () => {
     expect(currentKeysParam()).toBe('creator:7,creator:12')
   })
 
-  it('keeps the requested identities on the invalid-input return path', async () => {
-    await renderWithCreatorsList('creator:7')
+  it('keeps the requested identities on the invalid-input return path', () => {
+    renderWithCreatorsList('creator:7')
 
     fireEvent.click(screen.getByRole('link', { name: 'Back to Creators' }))
 
@@ -1191,10 +1202,10 @@ describe('CreatorComparisonPage return paths', () => {
     expect(currentKeysParam()).toBe('creator:7')
   })
 
-  it('offers Change selection alongside Back to Creators when the comparison fails', async () => {
-    serveHook(baseHook({ isError: true, error: new Error('boom') }))
+  it('offers Change selection alongside Back to Creators when the comparison fails', () => {
+    mockedHook.mockReturnValue(baseHook({ isError: true, error: new Error('boom') }))
 
-    await renderWithCreatorsList('creator:7,creator:12')
+    renderWithCreatorsList('creator:7,creator:12')
 
     fireEvent.click(screen.getByRole('link', { name: 'Change selection' }))
 

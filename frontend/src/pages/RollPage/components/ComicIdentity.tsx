@@ -12,7 +12,6 @@ import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import ImageWithLoading from '../../../components/ImageWithLoading'
 import Modal from '../../../components/Modal'
 import { CreatorRollAnalytics } from './CreatorRollAnalytics'
-import { IssueAffinityPanel } from './IssueAffinityPanel'
 import { useResponsive } from '../../../utils/responsive'
 
 interface ComicIdentityProps {
@@ -447,7 +446,6 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
           </button>
         </div>
       )}
-      {issueId != null && <IssueAffinityPanel issueId={issueId} />}
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>

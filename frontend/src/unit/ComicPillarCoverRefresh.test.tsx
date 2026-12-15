@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
+
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
@@ -62,22 +63,6 @@ beforeEach(() => {
       data: { target_type: 'Thread', target_id: 7, direct_tags: [], effective_tags: [] },
     }),
     'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    // Affinity panel (#7023): no rated history in these fixtures.
-    'GET /api/v2/issues/77/affinity': () => ({
-      data: {
-        issue_id: 77, status: 'insufficient_history', estimate: null, personal_mean: null,
-        model: 'fallback_equal_namespaces', single_namespace: null,
-        history_rows: 0, ignored_rows: 0, matching_evidence_issues: 0,
-        known_feature_count: 0, target_feature_count: 0, coverage: 0,
-        matched_display_labels: [], coefficients: [], contributions: [],
-        backtest: {
-          status: 'insufficient_history', model: 'fallback_equal_namespaces',
-          single_namespace: null, validation_mae: null, validation_rmse: null,
-          test_mae: null, test_rmse: null, train_rows: 0, validation_rows: 0,
-          test_rows: 0, usable_rows: 0,
-        },
-      },
-    }),
   }
   transport = installReadingListTransport(handlers)
 })
@@ -180,6 +165,10 @@ function freshIntelligence(imageUrl: string | null) {
 }
 
 describe('ComicPillar cover refresh after ComicVine correction', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   it('replacing one confirmed identity with another updates the cover without remount even though issueId is unchanged', async () => {
     // First call renders stale cover, second call after invalidation returns fresh cover
     intelligenceResponses.push(

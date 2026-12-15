@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import { affinityInsufficientHistory } from './affinityFixtures'
 
 let transport: ReadingListTransport
 
@@ -39,7 +38,6 @@ beforeEach(() => {
   const handlers: HandlerMap = {
     'GET /api/v2/comicvine/issues/43/identity': () => ({ data: servedIdentity }),
     'GET /api/v2/issues/43/comicvine': () => ({ data: null }),
-    'GET /api/v2/issues/43/affinity': () => ({ data: affinityInsufficientHistory(43) }),
     'GET /api/v2/comicvine/search/series': () => ({
       data: { query: '', results: [mockSeries], total_available: 1 },
     }),
