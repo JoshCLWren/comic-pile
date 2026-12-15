@@ -39,9 +39,12 @@ interface DisplayScene {
 
 const DESKTOP_LIMIT = 12
 const MOBILE_LIMIT = 6
-/** The Roll wall fills two tight 2×2 banks: four covers per side. */
-const WALL_LIMIT = 8
-const WALL_BANK_SIZE = 4
+/**
+ * Covers one scene may prioritize on the Roll wall. The connected canvas fills
+ * the rest of the wall from the reader's ambient pool, so this is a priority
+ * bound, never a same-creator-only requirement (#6870).
+ */
+const WALL_SPOTLIGHT_LIMIT = 8
 /** The compact strip shows fewer covers than the background mosaic. */
 const STRIP_DESKTOP_LIMIT = 6
 const STRIP_MOBILE_LIMIT = 3
