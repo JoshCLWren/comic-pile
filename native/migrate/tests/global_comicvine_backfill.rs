@@ -236,9 +236,8 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
 
 #[tokio::test]
 async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
-    let db = Scratch::create().await;
-    // First run applies everything on an empty database so the runner records
-    // the real embedded checksums; then rewind to the pre-V15 state: drop
+    // Start from a fully migrated clone so the runner records/history
+    // hold the real embedded checksums; then rewind to the pre-V15 state: drop
     // V15/V16 history and the global rows, seed the colliding identities, and
     // pre-insert a legacy row whose edition_key collides with the corrected
     // V15's winner for a DIFFERENT identity. V15's `ON CONFLICT
@@ -246,7 +245,7 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     // V15 fails on uq_global_comicvine_series_edition_key through the runner's
     // real error path -- the operator must see the database's own message, not
     // refinery's opaque `db error`.
-    run(&mut db.client().await).await.unwrap();
+    let db = Scratch::create_migrated().await;
     let client = db.client().await;
     client
         .batch_execute(

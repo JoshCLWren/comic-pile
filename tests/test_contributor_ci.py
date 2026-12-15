@@ -28,18 +28,10 @@ FULL_PATH_REQUIRED_JOBS = (
     "build-fork",
     "native-rust-roll",
     "rust-ingress",
-    "route-fragment-guard",
-    "conflict-markers",
-    "dependency-integrity",
+    "workflow-guards",
     "docs-code-paths",
-    "script-checks",
+    "script-guards",
     "anti-slop",
-    "factory-actionlint",
-    "factory-shellcheck",
-    "native-route-db-test-guard",
-    "native-db-resilience-guard",
-    "file-size-ratchet",
-    "actions-policy-lint",
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",
@@ -87,9 +79,7 @@ def test_fork_build_is_read_only_and_cannot_publish() -> None:
     assert "github.event.pull_request.head.repo.full_name != github.repository" in fork_if
     assert fork["permissions"] == {"contents": "read"}
     fork_builds = [
-        step
-        for step in _steps(fork)
-        if "build-push-action" in str(step.get("uses", ""))
+        step for step in _steps(fork) if "build-push-action" in str(step.get("uses", ""))
     ]
     assert len(fork_builds) == 1
     assert fork_builds[0]["with"]["push"] is False
@@ -104,9 +94,7 @@ def test_fork_build_is_read_only_and_cannot_publish() -> None:
     assert "github.event.pull_request.head.repo.full_name == github.repository" in trusted_if
     assert trusted["permissions"]["packages"] == "write"
     trusted_builds = [
-        step
-        for step in _steps(trusted)
-        if "build-push-action" in str(step.get("uses", ""))
+        step for step in _steps(trusted) if "build-push-action" in str(step.get("uses", ""))
     ]
     assert any(step.get("with", {}).get("push") is True for step in trusted_builds)
     assert "${{ github.sha }}" in str(trusted_builds[0]["with"]["tags"])
@@ -139,11 +127,7 @@ def test_build_dependent_jobs_run_for_a_fork_image(name: str) -> None:
     condition = str(job["if"])
     assert "always()" in condition
     assert "needs.build-fork.result == 'success'" in condition
-    checkouts = [
-        step
-        for step in _steps(job)
-        if "actions/checkout" in str(step.get("uses", ""))
-    ]
+    checkouts = [step for step in _steps(job) if "actions/checkout" in str(step.get("uses", ""))]
     assert checkouts
     assert all(step.get("with", {}).get("persist-credentials") is False for step in checkouts)
 
@@ -155,9 +139,7 @@ def test_fork_container_jobs_install_their_own_toolchain(name: str) -> None:
     image = str(job["container"]["image"])
     assert "needs.build.outputs.image-ref ||" in image
     toolchains = [
-        step
-        for step in _steps(job)
-        if step.get("uses") == "./.github/actions/fork-ci-toolchain"
+        step for step in _steps(job) if step.get("uses") == "./.github/actions/fork-ci-toolchain"
     ]
     assert len(toolchains) == 1
     toolchain_if = str(toolchains[0]["if"])
@@ -251,9 +233,7 @@ def test_rust_backend_checks_run_on_fork_pull_requests() -> None:
         assert "head.repo.full_name" not in str(job.get("if", "")), name
         assert "secrets." not in str(job), name
         checkouts = [
-            step
-            for step in _steps(job)
-            if "actions/checkout" in str(step.get("uses", ""))
+            step for step in _steps(job) if "actions/checkout" in str(step.get("uses", ""))
         ]
         assert checkouts, name
         assert all(
@@ -279,9 +259,27 @@ def test_ci_summary_covers_every_full_path_job() -> None:
     assert jobs == expected
 
 
+def test_every_ci_runner_job_has_an_explicit_timeout() -> None:
+    """Every runner job bounds itself instead of GitHub's 360-minute default.
+
+    A reusable-workflow caller job (``uses:``) cannot carry
+    ``timeout-minutes`` at all, so the called workflow's runner jobs are
+    pinned instead: the bound lives where the runner is.
+    """
+    jobs = _workflow(CI_WORKFLOW)["jobs"]
+    for name, job in jobs.items():
+        if "uses" in job:
+            continue
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and timeout > 0, name
+    for name, job in _workflow(RUST_WORKFLOW)["jobs"].items():
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and timeout > 0, name
+
+
 def test_contributor_ci_guards_are_executed_by_ci() -> None:
     """The guard suite itself must gate CI, not just be linted or type-checked."""
-    job = _workflow(CI_WORKFLOW)["jobs"]["factory-actionlint"]
+    job = _workflow(CI_WORKFLOW)["jobs"]["workflow-guards"]
     commands = _run_commands(job)
     assert "uv run --frozen python -m pytest" in commands
     assert "tests/test_contributor_ci.py" in commands
