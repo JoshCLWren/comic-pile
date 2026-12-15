@@ -14,13 +14,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # One group per pull request (main pushes and other dispatches key on
-  # their ref and queue instead of cancelling): a newer PR head supersedes
-  # and cancels its older still-running run, so only the newest head's test
-  # run survives per PR. Post-merge main runs are never cancelled mid-flight
-  # by a newer merge.
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # One group per head: a PR supersedes its older runs, and a newer main commit
+  # supersedes an older queued or running main run (push or dispatch). Other
+  # refs, such as a debug dispatch on a feature branch, keep their runs.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
 
 permissions:
   # Pull-request CI is untrusted: no job receives an Actions write token.

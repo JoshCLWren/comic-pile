@@ -24,7 +24,7 @@ def _workflow(name: str) -> dict:
 
 @pytest.mark.parametrize(
     "name",
-    ["ci.yml", "docs.yml", "factory-cli-contract.yml"],
+    ["docs.yml", "factory-cli-contract.yml"],
 )
 def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     """A newer push to a PR supersedes its older test run; main runs stay."""
@@ -34,6 +34,26 @@ def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
         in concurrency["group"]
     )
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+def test_ci_cancels_superseded_pr_and_main_heads_per_ref() -> None:
+    """CI cancels stale PR heads and older main runs; other refs keep runs.
+
+    This is the rotisserie adopter contract for the CI workflow: the group
+    keys on the workflow plus PR number (falling back to ref), and
+    cancellation applies to pull_request events and to main-ref runs, so a
+    newer main commit supersedes an older main run instead of queueing
+    behind it. Deploy/release workflows are separate and never cancel.
+    """
+    concurrency = _workflow("ci.yml")["concurrency"]
+    assert concurrency["group"] == (
+        "ci-${{ github.workflow }}-"
+        "${{ github.event.pull_request.number || github.ref }}"
+    )
+    assert concurrency["cancel-in-progress"] == (
+        "${{ github.event_name == 'pull_request' "
+        "|| github.ref == 'refs/heads/main' }}"
+    )
 
 
 def test_deploy_production_never_cancels_an_in_flight_deploy() -> None:
