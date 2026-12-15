@@ -598,11 +598,29 @@ jobs:
       - name: Render generated API artifacts from the snapshot
         run: pnpm --filter frontend run ensure:api-types
 
+      # Duration-aware sharding: vitest --shard splits files equally by count,
+      # so shard wall times diverge (CI run 49507344285: 187 files per shard
+      # but recorded durations summed to 84s/166s/119s). Assign files by the
+      # checked-in per-file duration baseline instead; the assignment test
+      # proves every discovered file lands in exactly one shard. Shard count,
+      # blob report names and the aggregator job are unchanged.
+      - name: Verify duration-shard assignment
+        run: node --test scripts/vitest_shard_assignment.test.mjs
+
+      # Container jobs run steps under `sh -e` (dash), which has no
+      # `mapfile` builtin and no arrays: the previous bash form exited 127
+      # (`mapfile: not found`) before vitest ever started (run 49587988969,
+      # all three shards). Collect the shard files into the positional
+      # parameters instead, which is POSIX-sh portable.
       - name: Run vitest shard
-        run: >-
-          pnpm --filter frontend exec vitest run
-          --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob
-          --outputFile=.vitest-reports/blob-${{ matrix.shard }}.json
+        run: |
+          shard_files_file="$(mktemp)"
+          node scripts/vitest_shard_assignment.mjs --shard ${{ matrix.shard }} --shard-count 3 > "$shard_files_file"
+          while IFS= read -r shard_file; do
+            set -- "$@" "$shard_file"
+          done < "$shard_files_file"
+          test "$#" -gt 0
+          pnpm --filter frontend exec vitest run "$@" --reporter=default --reporter=blob --outputFile=.vitest-reports/blob-${{ matrix.shard }}.json
 
       - name: Upload shard report
         if: always()
@@ -783,6 +801,13 @@ jobs:
           COMPOSE_BAKE: "true"
           UI_AUDIT_BAKE_CACHE_FROM: type=gha,scope=ui-audit-rust
           UI_AUDIT_BAKE_CACHE_TO: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
+          # The P0 regression specs register a fresh user per test and run
+          # fullyParallel, so they are independent across workers. The
+          # regression config's non-CI default is already 4; the CI default
+          # of 2 leaves half the runner's cores idle during the P0 segment
+          # (~126s of the audit step in run 49542377221). The rendered audit
+          # is unaffected: it hardcodes --workers=1 in run_ui_audit.sh.
+          REGRESSION_WORKERS: "4"
 
       - name: Upload rendered audit evidence
         if: always()
