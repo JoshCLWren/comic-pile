@@ -2,11 +2,9 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
-import { BREAKPOINTS, useMatchMedia } from '../../../utils/responsive'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
 import { computeHeroDieSize } from '../rollStageLayout'
-import { hasShowcaseSpace, SHOWCASE_BANK_WIDTH } from '../rollStageLayout'
 
 interface RollStageProps {
   /** Authoritative ordered pool; never reordered here. */
@@ -58,7 +56,6 @@ export function RollStage({
   const [size, setSize] = useState(0)
   const [stageBox, setStageBox] = useState({ width: 0, height: 0 })
   const [candidatesOpen, setCandidatesOpen] = useState(false)
-  const isDesktop = useMatchMedia(`(min-width: ${BREAKPOINTS.md}px)`)
 
   const measure = useCallback(() => {
     const node = stageRef.current
