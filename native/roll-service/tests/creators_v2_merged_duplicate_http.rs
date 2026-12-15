@@ -27,39 +27,10 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-async fn setup_user(
-    prefix: &str,
-) -> (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
-    let url = comicpile_roll_service::test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username).await;
-    (state, token, csrf, user_id, guard)
-}
+#[path = "creators_v2_merged_duplicate_http/support.rs"]
+mod support;
 
-async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
-}
-
-async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    register_user(state, &username).await
-}
+use support::{register_extra_user, setup_user};
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();

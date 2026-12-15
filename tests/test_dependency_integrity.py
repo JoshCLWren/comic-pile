@@ -322,8 +322,8 @@ class DependencyIntegrityGuardTests(unittest.TestCase):
     def test_required_ci_gate_covers_fast_path_summary_and_exact_head(self) -> None:
         """The required job runs on every event and CI Summary rejects every non-success result."""
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        job_block = workflow.split("  dependency-integrity:\n", 1)[1].split(
-            "\n  check-all-jobs:\n", 1
+        job_block = workflow.split("  workflow-guards:\n", 1)[1].split(
+            "\n  anti-slop:\n", 1
         )[0]
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)
@@ -345,11 +345,11 @@ class DependencyIntegrityGuardTests(unittest.TestCase):
             'python3 scripts/check_dependency_integrity.py --root "$head_tree"',
             job_block,
         )
-        self.assertIn("dependency-integrity", needs_line)
-        self.assertIn('"${{ needs.dependency-integrity.result }}"', summary)
-        self.assertGreaterEqual(summary.count('"${{ needs.dependency-integrity.result }}"'), 2)
+        self.assertIn("workflow-guards", needs_line)
+        self.assertIn('"${{ needs.workflow-guards.result }}"', summary)
+        self.assertGreaterEqual(summary.count('"${{ needs.workflow-guards.result }}"'), 2)
         self.assertIn(
-            '[ "${{ needs.dependency-integrity.result }}" != "success" ]',
+            '[ "${{ needs.workflow-guards.result }}" != "success" ]',
             summary,
         )
 

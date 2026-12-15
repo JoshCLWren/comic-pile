@@ -720,11 +720,16 @@ pub fn test_app_state_with_recycling(
     state
 }
 
-fn state_from_url(url: &str, pool_size: usize) -> AppState {
+fn state_from_url(url: &str, pool_size: usize, register_budget: bool) -> AppState {
     let config = crate::config::Config::from_lookup(|name| match name {
         "RUST_ROLL_DATABASE_URL" => Some(url.to_string()),
         "RUST_ROLL_JWT_SECRET" => Some(TEST_JWT_SECRET.into()),
         "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_string()),
+        // Fixture-only budget (cf. #7068/#7090): register runs a debug-build
+        // bcrypt hash inside the request budget, which can exceed the
+        // production timeouts under CI parallel load.
+        "RUST_ROLL_POOL_TIMEOUT_MS" if register_budget => Some("10000".into()),
+        "RUST_ROLL_REQUEST_TIMEOUT_MS" if register_budget => Some("30000".into()),
         _ => None,
     })
     .expect("canonical test config");
@@ -744,7 +749,9 @@ const ADMIN_POOL_SIZE: usize = 1;
 async fn admin_state() -> Option<std::sync::Arc<AppState>> {
     let url = admin_url()?;
     let state = ADMIN_STATE
-        .get_or_init(|| async move { std::sync::Arc::new(state_from_url(&url, ADMIN_POOL_SIZE)) })
+        .get_or_init(
+            || async move { std::sync::Arc::new(state_from_url(&url, ADMIN_POOL_SIZE, false)) },
+        )
         .await;
     Some(state.clone())
 }
@@ -848,7 +855,18 @@ pub(crate) static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_ne
 pub async fn test_state(pool_size: usize) -> Option<std::sync::Arc<AppState>> {
     admin_url()?;
     let url = database_url().await;
-    Some(std::sync::Arc::new(state_from_url(&url, pool_size)))
+    Some(std::sync::Arc::new(state_from_url(&url, pool_size, false)))
+}
+
+/// [`test_state`] with the fixture register budget (#7090 pattern): the
+/// request/pool timeouts rise to 30s/10s for this state only, so a fixture
+/// that registers a reader through the real HTTP handler (debug-build
+/// bcrypt, cost 12) does not trip the production 10s/2s timeouts under CI
+/// parallel load. Production defaults are untouched.
+pub async fn test_state_with_register_budget(pool_size: usize) -> Option<std::sync::Arc<AppState>> {
+    admin_url()?;
+    let url = database_url().await;
+    Some(std::sync::Arc::new(state_from_url(&url, pool_size, true)))
 }
 
 /// Lock and reset the canonical schema, returning the guard for the test body.
@@ -862,52 +880,10 @@ pub async fn reset_for_test(state: &AppState) -> tokio::sync::MutexGuard<'static
     guard
 }
 
-/// Test scaffolding: synthetic provider volume rosters.
-///
-/// The live ComicVine roster is an HTTP dependency, so a handler test that
-/// needs a deterministic roster installs one here instead. `catalog_volume_roster`
-/// returns the installed fixture for a matching external id before touching the
-/// network. Entries are keyed by volume id, never globally toggled, so parallel
-/// tests cannot leak a fixture into each other; tests must use unique volume
-/// ids and clear the fixture when done. Nothing here runs unless a test calls
-/// [`install_test_volume_roster`].
-type TestVolumeRosterFixture = (serde_json::Value, Vec<serde_json::Value>);
+mod volume_roster;
 
-static TEST_VOLUME_ROSTERS: std::sync::Mutex<
-    Option<std::collections::HashMap<String, TestVolumeRosterFixture>>,
-> = std::sync::Mutex::new(None);
-
-/// Install a synthetic `(series_info, roster)` returned for `external_id`.
-///
-/// Overwrites any previous fixture for the same volume id.
-pub fn install_test_volume_roster(
-    external_id: &str,
-    series: serde_json::Value,
-    roster: Vec<serde_json::Value>,
-) {
-    let mut guard = TEST_VOLUME_ROSTERS
-        .lock()
-        .expect("test volume roster registry poisoned");
-    guard
-        .get_or_insert_with(std::collections::HashMap::new)
-        .insert(external_id.to_owned(), (series, roster));
-}
-
-/// Remove the fixture for `external_id`, if any.
-pub fn clear_test_volume_roster(external_id: &str) {
-    let mut guard = TEST_VOLUME_ROSTERS
-        .lock()
-        .expect("test volume roster registry poisoned");
-    if let Some(map) = guard.as_mut() {
-        map.remove(external_id);
-    }
-}
-
-/// Look up an installed fixture. `None` outside tests and when unset.
-pub(crate) fn lookup_test_volume_roster(external_id: &str) -> Option<TestVolumeRosterFixture> {
-    let guard = TEST_VOLUME_ROSTERS.lock().ok()?;
-    guard.as_ref().and_then(|map| map.get(external_id).cloned())
-}
+pub(crate) use volume_roster::lookup_test_volume_roster;
+pub use volume_roster::{clear_test_volume_roster, install_test_volume_roster};
 
 #[cfg(test)]
 mod tests {

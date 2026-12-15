@@ -30,7 +30,7 @@
 
 mod scoped;
 
-use super::{normalize_manual_role, CreatorCredit, CreatorLibrary};
+use super::{normalize_manual_role, query_error, CreatorCredit, CreatorLibrary};
 use crate::{
     affinity::{predict_affinity, AffinityConfig, AffinityFeature, AffinityPrediction, RatedIssue},
     db::checkout,
@@ -162,9 +162,23 @@ pub async fn load_creator_affinity_input(
     user_id: i32,
     target_issue_id: i64,
 ) -> Result<CreatorAffinityInput, ApiError> {
-    let connection = checkout(state).await?;
+    let mut connection = checkout(state).await?;
+    // #7023 bullet 6: the loader's set-based statements run as unnamed
+    // extended-protocol statements, so PostgreSQL re-JIT-compiles them on
+    // every request. At 3,400 ratings the population query's
+    // `context->>` expression alone cost ~0.65s of JIT compile per call
+    // (12.5ms with jit=off; I33 evidence). These bounded read queries are
+    // far too short-lived for JIT to pay off, so disable it for this
+    // transaction only: `SET LOCAL` dies with the transaction and can
+    // never leak a session setting onto the pooled connection.
+    let transaction = connection.transaction().await.map_err(query_error)?;
+    transaction
+        .batch_execute("SET LOCAL jit = off")
+        .await
+        .map_err(query_error)?;
     let (library, canonical_by_issue) =
-        scoped::load_scoped_library(&connection, user_id, target_issue_id).await?;
+        scoped::load_scoped_library(&*transaction, user_id, target_issue_id).await?;
+    transaction.commit().await.map_err(query_error)?;
     let history = rated_history(&library);
     let (target_issue_id, target_features, target_owned) =
         resolve_target(&library, &canonical_by_issue, target_issue_id);
@@ -396,6 +410,59 @@ mod tests {
         let foreign_pred = foreign.predict(config);
         assert_eq!(foreign_pred.status, AffinityStatus::InsufficientEvidence);
         assert_eq!(foreign_pred.estimate, None);
+    }
+
+    #[tokio::test]
+    async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
+        // The loader disables JIT with `SET LOCAL` inside its read
+        // transaction (#7023 bullet 6). A one-connection pool makes the
+        // leak check deterministic: the connection handed back after the
+        // load is the same session the loader ran on, so a session-level
+        // `SET` (instead of `SET LOCAL`) would show up here. No
+        // wall-clock assertion: timing varies by host, the transaction
+        // scope of the setting does not.
+        let state = crate::test_support::test_state(1)
+            .await
+            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let connection = checkout(&state).await.expect("seed connection");
+        connection
+            .batch_execute(
+                "INSERT INTO users (id, username) VALUES (9101, 'affinity-jit');
+                 INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues)
+                 VALUES (9305, 9101, 'Series A', 0, 1, 'active', 2);
+                 INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
+                     (9028, 9305, '1', 'read', NOW(), 1),
+                     (9032, 9305, '2', 'unread', NOW(), 2);
+                 INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
+                     (9501, 'comicvine', 'issue', 'cv-9028', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
+                 INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json)
+                 VALUES (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json);
+                 INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) VALUES
+                     ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101);",
+            )
+            .await
+            .expect("seed affinity jit fixture");
+        let jit_before: String = connection
+            .query_one("SELECT current_setting('jit')", &[])
+            .await
+            .expect("jit setting before load")
+            .get(0);
+        drop(connection);
+
+        let input = load_creator_affinity_input(&state, 9101, 9032)
+            .await
+            .expect("load affinity input");
+        assert!(input.target_owned);
+        assert_eq!(input.history.len(), 1);
+
+        let connection = checkout(&state).await.expect("post-load connection");
+        let jit_after: String = connection
+            .query_one("SELECT current_setting('jit')", &[])
+            .await
+            .expect("jit setting after load")
+            .get(0);
+        assert_eq!(jit_before, jit_after);
     }
 
     fn approx_coverage(prediction: &AffinityPrediction) {

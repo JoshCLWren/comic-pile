@@ -1,34 +1,17 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useQueueThreadCards } from '../pages/QueuePage/useQueueThreadCards'
-import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
-import { issueCardsApi } from '../services/issueCardsApi'
 import { createMockThread } from './queueThreadCardTestUtils'
+import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
+import { ToastProvider } from '../contexts/ToastProvider'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { ThreadListItem } from '../types'
 
-vi.mock('../components/Tooltip', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
-vi.mock('../components/MarqueeTitle', () => ({ MarqueeTitle: ({ title }: { title: string }) => <span>{title}</span> }))
-vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({ default: () => null }))
-vi.mock('../components/QueueMapSeriesDialog', () => ({ default: () => null }))
-vi.mock('../components/PositionMenu', () => ({
-  default: ({ snoozeIcon, snoozeLabel }: { snoozeIcon?: string; snoozeLabel?: string }) => (
-    <div
-      data-testid="mock-position-menu"
-      data-snooze-icon={snoozeIcon ?? ''}
-      data-snooze-label={snoozeLabel ?? ''}
-    />
-  ),
-}))
-vi.mock('../hooks/useReadingBoundaries', () => ({ useReadingBoundaries: vi.fn() }))
-vi.mock('../services/issueCardsApi', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../services/issueCardsApi')>()),
-  issueCardsApi: { fetchCards: vi.fn() },
-}))
-
-const mockedUseReadingBoundaries = vi.mocked(useReadingBoundaries)
-const mockedFetchCards = vi.mocked(issueCardsApi.fetchCards)
+let transport: ReadingListTransport
 
 type QueueThreadCardsParams = Parameters<typeof useQueueThreadCards>[0]
 
@@ -95,18 +78,20 @@ function renderQueue() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <Harness />
-      </MemoryRouter>
+      <ToastProvider>
+        <PositionMenuProvider>
+          <MemoryRouter>
+            <Harness />
+          </MemoryRouter>
+        </PositionMenuProvider>
+      </ToastProvider>
     </QueryClientProvider>,
   )
 }
 
-describe('Queue recovery links batch their cards (#6158)', () => {
-  beforeEach(() => {
-    mockedUseReadingBoundaries.mockReset()
-    // SAFETY: this harness reads only data, isPending, isError and refetch
-    mockedUseReadingBoundaries.mockReturnValue({
+beforeEach(() => {
+  const handlers: HandlerMap = {
+    'POST /api/v2/reading-boundaries': () => ({
       data: {
         evaluator: 'enabled',
         threads: {
@@ -114,34 +99,47 @@ describe('Queue recovery links batch their cards (#6158)', () => {
           2: boundaryFor(2, 90, 'Potential duplicate issue detected'),
         },
       },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    } as never)
-    mockedFetchCards.mockReset()
-    // SAFETY: partial card payloads carry only the fields the derivation reads
-    mockedFetchCards.mockResolvedValue([
-      { issue_id: 56, mapping_state: 'unmapped', has_confirmed_identity: false, issue_number: '56', status: 'unread' },
-      { issue_id: 90, mapping_state: 'confirmed', has_confirmed_identity: true, issue_number: '90', status: 'unread' },
-    ] as never)
-  })
+    }),
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      const owned = [
+        { issue_id: 56, thread_id: 1, thread_title: 'Saga', issue_number: '56', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null },
+        { issue_id: 90, thread_id: 2, thread_title: 'Other', issue_number: '90', status: 'unread', mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: null },
+      ]
+      return { data: { items: owned.filter((card) => body.issue_ids.includes(card.issue_id)) } }
+    },
+  }
+  transport = installReadingListTransport(handlers)
+})
 
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
+
+describe('Queue recovery links batch their cards (#6158)', () => {
   it('issues one bounded cards request for every visible blocked row', async () => {
     renderQueue()
 
-    await waitFor(() => expect(mockedFetchCards).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1))
     // Both blocked rows share a single batch; the unblocked row adds no id.
-    expect(mockedFetchCards).toHaveBeenCalledWith([56, 90])
+    expect(jsonBody<{ issue_ids: number[] }>(transport.calls('POST /api/v2/issues/cards')[0]!).issue_ids).toEqual([56, 90])
   })
 
   it('renders the snooze action with its plain label and no emoji icon', async () => {
+    const user = userEvent.setup()
     renderQueue()
 
-    const menus = await screen.findAllByTestId('mock-position-menu')
-    expect(menus).toHaveLength(threads.length)
-    for (const menu of menus) {
-      expect(menu).toHaveAttribute('data-snooze-label', 'Snooze')
-      expect(menu).toHaveAttribute('data-snooze-icon', '')
+    const triggers = await screen.findAllByRole('button', { name: /series actions/i })
+    expect(triggers).toHaveLength(threads.length)
+    for (const trigger of triggers) {
+      await user.click(trigger)
+      const snooze = await screen.findByRole('menuitem', { name: /^snooze$/i })
+      // Plain text label only: no emoji glyph rides along with the word.
+      expect(snooze.textContent?.trim()).toBe('Snooze')
+      await user.keyboard('{Escape}')
     }
   })
 

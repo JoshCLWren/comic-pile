@@ -28,33 +28,10 @@ type Session = (
     tokio::sync::MutexGuard<'static, ()>,
 );
 
-async fn setup_user(prefix: &str) -> Session {
-    let url = test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("3".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = test_support::reset_for_test(&state).await;
-    let (token, owner) = register(&state, prefix).await;
-    (state, token, owner, guard)
-}
+#[path = "ambient_cover_pool_http/support.rs"]
+mod support;
 
-/// Register one more reader in the already-reset test database.
-///
-/// A second `setup_user` would deadlock on the suite-wide `DB_LOCK` (it is not
-/// reentrant) and truncate the rows the first reader's pool depends on, so
-/// multi-reader tests register against the state they already hold.
-async fn register(state: &Arc<AppState>, prefix: &str) -> (String, i32) {
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, _csrf, id) =
-        comicpile_roll_service::test_support::seeded_user::seed_user(state, &username).await;
-    (token, id)
-}
+use support::{register, setup_user};
 
 async fn stranger(conn: &Client, prefix: &str) -> i32 {
     conn.query_one(

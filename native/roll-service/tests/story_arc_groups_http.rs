@@ -21,6 +21,11 @@ fn state(url: &str) -> Arc<AppState> {
             "RUST_ROLL_DATABASE_URL" => Some(url.into()),
             "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
             "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .expect("story arc test config"),
@@ -34,36 +39,10 @@ async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value, Vec<String>) {
-    let response = router(state.clone()).oneshot(request).await.unwrap();
-    let status = response.status();
-    let cookies = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok().map(str::to_owned))
-        .collect::<Vec<_>>();
-    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (status, body, cookies)
-}
+#[path = "story_arc_groups_http/support.rs"]
+mod support;
 
-struct Reader {
-    token: String,
-    csrf: String,
-    id: i32,
-}
-
-async fn register(state: &Arc<AppState>, label: &str) -> Reader {
-    let suffix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let username = format!("{label}-{suffix}");
-    let (token, csrf, id) =
-        comicpile_roll_service::test_support::seeded_user::seed_user(state, &username).await;
-    Reader { token, csrf, id }
-}
+use support::{register, send, Reader};
 
 async fn authed(
     state: &Arc<AppState>,
