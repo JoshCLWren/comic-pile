@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, waitFor, act, fireEvent } from '@testing-library/react'
-import ImageWithLoading from '../components/ImageWithLoading'
+import ImageWithLoading, { WarmCoverImage } from '../components/ImageWithLoading'
 import { resetCoverImageCacheForTests } from '../utils/coverImageSource'
 
 function getImage(container: HTMLElement): HTMLImageElement {

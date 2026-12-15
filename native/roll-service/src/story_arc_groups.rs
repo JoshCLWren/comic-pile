@@ -277,7 +277,9 @@ fn project_group(wire: WireGroup) -> StoryArcGroup {
             let key = order_key(&member);
             StoryArcGroupMember {
                 comicvine_issue_id: member.comicvine_issue_id,
-                comicvine_url: member.comicvine_url,
+                comicvine_url: member
+                    .comicvine_url
+                    .filter(|url| crate::issue_cover::is_safe_external_link(url)),
                 issue_id: member.issue_id,
                 thread_id: member.thread_id,
                 thread_title: member.thread_title,
@@ -320,7 +322,9 @@ fn project_group(wire: WireGroup) -> StoryArcGroup {
         comicvine_arc_id: wire.comicvine_arc_id,
         name: trimmed(wire.name)
             .unwrap_or_else(|| format!("ComicVine arc {}", wire.comicvine_arc_id)),
-        comicvine_url: wire.comicvine_url,
+        comicvine_url: wire
+            .comicvine_url
+            .filter(|url| crate::issue_cover::is_safe_external_link(url)),
         members,
         total_reference_count: wire.total_reference_count,
         owned_reference_count,

@@ -56,18 +56,93 @@ fn nonempty(value: &Value) -> Option<&str> {
     value.as_str().map(str::trim).filter(|s| !s.is_empty())
 }
 
+/// The scheme of an absolute URL, mirroring the frontend guard: ASCII letters
+/// followed by letters/digits/`+`/`-`/`.` and then `:`. A value with no such
+/// prefix is a relative path, never a scheme.
+fn url_scheme(url: &str) -> Option<&str> {
+    let mut chars = url.char_indices();
+    let (_, first) = chars.next()?;
+    if !first.is_ascii_alphabetic() {
+        return None;
+    }
+    for (index, ch) in chars {
+        if ch == ':' {
+            return Some(&url[..index]);
+        }
+        if !(ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.')) {
+            return None;
+        }
+    }
+    None
+}
+
+/// Whether a stored cover URL may leave the server for the browser to load
+/// (#7128). Only `http(s)`, `blob:`, intended `data:image/…`, and relative
+/// paths qualify; a `file:///…` (or any other scheme) value is treated as
+/// missing art so the client never attempts a blocked local-file load.
+pub(crate) fn is_safe_cover_url(value: &str) -> bool {
+    let url = value.trim();
+    if url.is_empty() || url.bytes().any(|byte| byte <= b' ' || byte == 0x7f) {
+        return false;
+    }
+    match url_scheme(url) {
+        None => !url.starts_with('\\'),
+        Some(scheme) => match scheme.to_ascii_lowercase().as_str() {
+            "http" | "https" | "blob" => true,
+            "data" => {
+                let rest = url[scheme.len() + 1..].to_ascii_lowercase();
+                let Some(subtype) = rest.strip_prefix("image/") else {
+                    return false;
+                };
+                let end = subtype
+                    .find([';', ','])
+                    .unwrap_or(subtype.len());
+                let mime = &subtype[..end];
+                !mime.is_empty()
+                    && mime
+                        .bytes()
+                        .next()
+                        .map(|byte| byte.is_ascii_alphanumeric())
+                        .unwrap_or(false)
+                    && mime
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'+' | b'-'))
+            }
+            _ => false,
+        },
+    }
+}
+
+/// Whether a stored provider link may be emitted as a clickable anchor
+/// (#7128): `http(s)` only, plus same-origin relative paths. A `file:///…`
+/// or script-bearing value is dropped instead of linked.
+pub(crate) fn is_safe_external_link(value: &str) -> bool {
+    let url = value.trim();
+    if url.is_empty() || url.bytes().any(|byte| byte <= b' ' || byte == 0x7f) {
+        return false;
+    }
+    match url_scheme(url) {
+        None => !url.starts_with('\\'),
+        Some(scheme) => matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https"),
+    }
+}
+
+fn nonempty_safe(value: &Value) -> Option<&str> {
+    nonempty(value).filter(|candidate| is_safe_cover_url(candidate))
+}
+
 /// Extract the single canonical provider cover URL from a stored identity's
 /// metadata. The order matches the SQL projection below exactly, so a cover
 /// resolved on one surface is the cover every other surface renders.
 pub(crate) fn cover_from_metadata(metadata: &Value) -> Option<&str> {
     for key in ["image_url", "primary_image"] {
-        if let Some(found) = metadata.get(key).and_then(nonempty) {
+        if let Some(found) = metadata.get(key).and_then(nonempty_safe) {
             return Some(found);
         }
     }
     if let Some(image) = metadata.get("image").and_then(Value::as_object) {
         for key in COVER_SIZES {
-            if let Some(found) = image.get(key).and_then(nonempty) {
+            if let Some(found) = image.get(key).and_then(nonempty_safe) {
                 return Some(found);
             }
         }
@@ -75,17 +150,38 @@ pub(crate) fn cover_from_metadata(metadata: &Value) -> Option<&str> {
     let raw = metadata.get("raw_provider_payload");
     if let Some(image) = raw.and_then(|r| r.get("image")).and_then(Value::as_object) {
         for key in COVER_SIZES {
-            if let Some(found) = image.get(key).and_then(nonempty) {
+            if let Some(found) = image.get(key).and_then(nonempty_safe) {
                 return Some(found);
             }
         }
     }
     for key in ["image_url", "primary_image"] {
-        if let Some(found) = raw.and_then(|r| r.get(key)).and_then(nonempty) {
+        if let Some(found) = raw.and_then(|r| r.get(key)).and_then(nonempty_safe) {
             return Some(found);
         }
     }
-    metadata.get("cover_image_url").and_then(nonempty)
+    metadata.get("cover_image_url").and_then(nonempty_safe)
+}
+
+/// One SQL candidate guarded by the same safe-scheme rule as
+/// [`is_safe_cover_url`]. Postgres has no scheme allowlist function, so the
+/// guard is expressed over the trimmed text: a relative path (no `:` before
+/// the first `/`, `?`, or `#`) passes; an absolute URL passes only for
+/// `http:`, `https:`, `blob:`, or an image `data:` type. This is a prefix
+/// check on the stored value, applied per candidate, so an unsafe first
+/// candidate falls through to the next safe one exactly like the Rust
+/// extraction (#7128). It uses no bind parameters.
+fn safe_sql_candidate(expression: &str) -> String {
+    format!(
+        "CASE WHEN {expression} IS NULL THEN NULL \
+         WHEN {expression} ~* '^https?://' THEN {expression} \
+         WHEN {expression} ~* '^blob:' THEN {expression} \
+         WHEN {expression} ~* '(?i)^data:image/[a-z0-9][a-z0-9.+-]*[;,]' THEN {expression} \
+         WHEN {expression} !~* '^[a-z][a-z0-9+.-]*:' \
+           AND {expression} !~* '[\\s\\x00-\\x1f\\x7f]' \
+           AND left({expression}, 1) <> '\\' THEN {expression} \
+         ELSE NULL END"
+    )
 }
 
 /// The SQL form of [`cover_from_metadata`] for one `metadata_json` expression.
@@ -110,7 +206,8 @@ pub(crate) fn cover_sql(metadata: &str) -> String {
         ));
     }
     parts.push(format!("NULLIF(BTRIM({metadata}->>'cover_image_url'), '')"));
-    format!("COALESCE(\n    {}\n  )", parts.join(",\n    "))
+    let guarded: Vec<String> = parts.iter().map(|part| safe_sql_candidate(part)).collect();
+    format!("COALESCE(\n    {}\n  )", guarded.join(",\n    "))
 }
 
 /// Extract an identity metadata patch carrying only the cover. A null or
@@ -120,7 +217,7 @@ pub(crate) fn cover_patch_from_provider_row(row: &Value) -> Option<Value> {
     let image = row.get("image").and_then(Value::as_object)?;
     let cover = COVER_SIZES
         .iter()
-        .filter_map(|key| image.get(*key).and_then(nonempty))
+        .filter_map(|key| image.get(*key).and_then(nonempty_safe))
         .next()?;
     Some(json!({"primary_image": cover}))
 }

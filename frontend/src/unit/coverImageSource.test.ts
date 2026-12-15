@@ -5,6 +5,8 @@ import {
   coverUrlForDisplay,
   getCoverImage,
   isCoverImageWarm,
+  isSafeCoverUrl,
+  isSafeExternalLink,
   preloadCoverImage,
   rememberLoadedCoverImage,
   resetCoverImageCacheForTests,
@@ -64,6 +66,78 @@ describe('Comic Vine cover display variants', () => {
     expect(coverUrlForDisplay(avatar, 'compact')).toBe(avatar)
     expect(coverUrlForDisplay(avatar, 'hero')).toBe(avatar)
     expect(coverUrlForDisplay(null, 'compact')).toBeNull()
+  })
+
+  it('treats local-file and other unsafe schemes as missing art (#7128)', () => {
+    for (const unsafe of [
+      'file:///home/reader/cover.jpg',
+      'file://host/share/cover.jpg',
+      'FILE:///C:/covers/x.jpg',
+      ' file:///covers/x.jpg ',
+      'java\tscript:alert(1)',
+      'javascript:alert(1)',
+      'vbscript:msgbox(1)',
+      'ftp://example.test/cover.jpg',
+      'data:text/html,<script>alert(1)</script>',
+      'data:image/png;base64,iVBORw0KGgo=,extra',
+    ]) {
+      expect(isSafeCoverUrl(unsafe), unsafe).toBe(false)
+      expect(coverUrlForDisplay(unsafe, 'compact'), unsafe).toBeNull()
+      expect(coverUrlForDisplay(unsafe, 'full'), unsafe).toBeNull()
+    }
+    // A data URL whose payload smuggles a separator is still an image data
+    // URL as far as the scheme guard is concerned; the executable case above
+    // (`data:text/html`) is the one that must never render.
+    expect(isSafeCoverUrl('data:image/png;base64,iVBORw0KGgo=')).toBe(true)
+  })
+
+  it('preserves valid neighboring cover URLs', () => {
+    for (const valid of [
+      'https://images.example.test/cover.jpg',
+      'http://images.example.test/cover.jpg',
+      '/covers/local.jpg',
+      'covers/relative.jpg',
+      '//cdn.example.test/cover.jpg',
+      'blob:https://comic-pile.vercel.app/9c0ffee0-1234-5678-9abc-def012345678',
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',
+      'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>',
+    ]) {
+      expect(isSafeCoverUrl(valid), valid).toBe(true)
+      expect(coverUrlForDisplay(valid, 'compact'), valid).toBe(valid)
+    }
+    expect(isSafeCoverUrl('')).toBe(false)
+    expect(isSafeCoverUrl('   ')).toBe(false)
+    expect(isSafeCoverUrl(null)).toBe(false)
+    expect(isSafeCoverUrl(undefined)).toBe(false)
+  })
+
+  it('only allows http(s) and relative provider links', () => {
+    expect(isSafeExternalLink('https://comicvine.gamespot.com/issues/1')).toBe(true)
+    expect(isSafeExternalLink('http://comicvine.gamespot.com/issues/1')).toBe(true)
+    expect(isSafeExternalLink('/thread/1')).toBe(true)
+    expect(isSafeExternalLink('file:///etc/passwd')).toBe(false)
+    expect(isSafeExternalLink('javascript:alert(1)')).toBe(false)
+    expect(isSafeExternalLink('data:image/png;base64,AAAA')).toBe(false)
+    expect(isSafeExternalLink('blob:https://example.test/x')).toBe(false)
+    expect(isSafeExternalLink('')).toBe(false)
+    expect(isSafeExternalLink(null)).toBe(false)
+  })
+
+  it('never starts a preload or remembers an unsafe URL', async () => {
+    const spy = spyOnImages()
+    try {
+      expect(getCoverImage('file:///covers/x.jpg')).toBeNull()
+      await expect(preloadCoverImage('file:///covers/x.jpg')).resolves.toBeUndefined()
+      expect(spy.created).toHaveLength(0)
+      const image = loadedImage()
+      rememberLoadedCoverImage('file:///covers/x.jpg', image)
+      expect(isCoverImageWarm('file:///covers/x.jpg')).toBe(false)
+      // Repeated attempts stay inert: no element is ever created for the value.
+      expect(getCoverImage('FILE:///covers/x.jpg')).toBeNull()
+      expect(spy.created).toHaveLength(0)
+    } finally {
+      spy.restore()
+    }
   })
 })
 
