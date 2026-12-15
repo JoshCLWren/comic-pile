@@ -267,8 +267,6 @@ struct ActivityItem {
     thread_title: Option<String>,
     #[schema(required)]
     issue_number: Option<String>,
-    #[schema(required)]
-    session_id: Option<i32>,
 }
 
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
@@ -378,7 +376,7 @@ snooze_rolls AS (
 primaries AS (
     SELECT e.id, e.type, e.timestamp, e.die, e.die_after, e.rating, e.issue_id,
            e.issue_number, COALESCE(e.thread_id, e.selected_thread_id) AS thread_id,
-           e.session_id, e.context, rp.dice_id AS rating_dice_id,
+           e.context, rp.dice_id AS rating_dice_id,
            sr.roll_id AS linked_roll_id
       FROM events e
       LEFT JOIN threads t ON t.id = COALESCE(e.thread_id, e.selected_thread_id)
@@ -437,7 +435,6 @@ SELECT p.id, p.type,
        to_char(r.timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
        r.die, r.die_after, r.rating, r.issue_id, r.issue_number,
        COALESCE(r.thread_id, r.selected_thread_id), rt.title,
-       p.session_id, r.session_id,
        ($7::text IS NULL
         OR (CASE WHEN p.rating_dice_id IS NOT NULL THEN 'rate' ELSE p.type END) = $7),
        ($7::text IS NULL OR ($7 = 'roll' AND p.linked_roll_id IS NOT NULL))
@@ -487,13 +484,12 @@ fn logical_items(row: &tokio_postgres::Row) -> Vec<(StreamKey, ActivityItem)> {
         issue_number: row.get(8),
         thread_id: row.get(9),
         thread_title: row.get(10),
-        session_id: row.get(24),
     };
     // Type filtering decides on the reader-visible action, not on the raw row.
     // A snooze whose roll is selected emits only its companion; a coalesced
     // rating still emits its (possibly `issue_command`) primary as `rate`.
-    let include_primary: bool = row.get(26);
-    let include_companion: bool = row.get(27);
+    let include_primary: bool = row.get(24);
+    let include_companion: bool = row.get(25);
     let mut items = Vec::with_capacity(2);
     if include_primary {
         items.push((
@@ -524,7 +520,6 @@ fn logical_items(row: &tokio_postgres::Row) -> Vec<(StreamKey, ActivityItem)> {
                     issue_number: row.get(21),
                     thread_id: row.get(22),
                     thread_title: row.get(23),
-                    session_id: row.get(25),
                 },
             ));
         }
@@ -702,7 +697,6 @@ mod tests {
             thread_id: None,
             thread_title: None,
             issue_number: None,
-            session_id: None,
         }
     }
 
@@ -1113,6 +1107,31 @@ mod tests {
             ]
         );
         assert!(all_pages(&state, 3, 10).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn activity_items_do_not_expose_session_id() {
+        // #4350 bridge retirement: the response shape carries no session_id
+        // even for legacy events stamped with one, and reads create no row.
+        let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
+        let conn = db::checkout(&state).await.expect("test connection");
+        let before = conn
+            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .await
+            .unwrap()
+            .get::<_, i32>(0);
+        let items = all_pages(&state, 1, 10).await;
+        assert!(!items.is_empty());
+        for item in &items {
+            let value = serde_json::to_value(item).unwrap();
+            assert!(value.get("session_id").is_none(), "{value}");
+        }
+        let after = conn
+            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .await
+            .unwrap()
+            .get::<_, i32>(0);
+        assert_eq!(before, after);
     }
 
     #[tokio::test]
