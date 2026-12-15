@@ -66,29 +66,23 @@ fn unsafe_cover_schemes_are_missing_art_and_fall_through_by_candidate() {
         cover_patch_from_provider_row(&patch),
         Some(json!({"primary_image": "https://example.test/super.jpg"}))
     );
-    assert_eq!(is_safe_cover_url("https://example.test/cover.jpg"), true);
-    assert_eq!(is_safe_cover_url("http://example.test/cover.jpg"), true);
-    assert_eq!(is_safe_cover_url("/covers/local.jpg"), true);
-    assert_eq!(is_safe_cover_url("covers/relative.jpg"), true);
-    assert_eq!(is_safe_cover_url("//cdn.example.test/cover.jpg"), true);
-    assert_eq!(is_safe_cover_url("blob:https://example.test/uuid"), true);
-    assert_eq!(is_safe_cover_url("data:image/png;base64,AAAA"), true);
-    assert_eq!(
-        is_safe_cover_url("data:text/html,<script>1</script>"),
-        false
-    );
-    assert_eq!(is_safe_cover_url("file:///covers/x.jpg"), false);
-    assert_eq!(is_safe_cover_url("FILE:///covers/x.jpg"), false);
-    assert_eq!(is_safe_cover_url("javascript:alert(1)"), false);
-    assert_eq!(is_safe_cover_url("java\tscript:alert(1)"), false);
-    assert_eq!(is_safe_cover_url(""), false);
-    assert_eq!(
-        is_safe_external_link("https://comicvine.gamespot.com/1"),
-        true
-    );
-    assert_eq!(is_safe_external_link("/thread/1"), true);
-    assert_eq!(is_safe_external_link("file:///etc/passwd"), false);
-    assert_eq!(is_safe_external_link("data:image/png;base64,AAAA"), false);
+    assert!(is_safe_cover_url("https://example.test/cover.jpg"));
+    assert!(is_safe_cover_url("http://example.test/cover.jpg"));
+    assert!(is_safe_cover_url("/covers/local.jpg"));
+    assert!(is_safe_cover_url("covers/relative.jpg"));
+    assert!(is_safe_cover_url("//cdn.example.test/cover.jpg"));
+    assert!(is_safe_cover_url("blob:https://example.test/uuid"));
+    assert!(is_safe_cover_url("data:image/png;base64,AAAA"));
+    assert!(!is_safe_cover_url("data:text/html,<script>1</script>"));
+    assert!(!is_safe_cover_url("file:///covers/x.jpg"));
+    assert!(!is_safe_cover_url("FILE:///covers/x.jpg"));
+    assert!(!is_safe_cover_url("javascript:alert(1)"));
+    assert!(!is_safe_cover_url("java\tscript:alert(1)"));
+    assert!(!is_safe_cover_url(""));
+    assert!(is_safe_external_link("https://comicvine.gamespot.com/1"));
+    assert!(is_safe_external_link("/thread/1"));
+    assert!(!is_safe_external_link("file:///etc/passwd"));
+    assert!(!is_safe_external_link("data:image/png;base64,AAAA"));
 }
 
 #[test]
