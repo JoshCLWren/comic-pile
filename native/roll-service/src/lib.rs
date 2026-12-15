@@ -102,7 +102,6 @@ pub mod roll_tag_filters;
 pub mod roll_v1_openapi;
 pub mod routes;
 pub mod same_path_openapi;
-mod session_bandwidth;
 pub mod stop_reading_series;
 pub mod stop_reading_support;
 pub mod story_arc_groups;
