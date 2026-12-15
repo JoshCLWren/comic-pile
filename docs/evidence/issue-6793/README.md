@@ -1,10 +1,12 @@
 # Issue #6793 Roll landing-sequence evidence (post-#6860)
 
+**Status:** Point-in-time local verification at `bbc5875` (2026-12-15). Production acceptance remains open.
+
 This note records what was verified locally at the merged head (`bbc5875c4df702c07691309043c4597206ad4347`, which includes PR #6860, the first slice of this issue) and what remains outstanding. It is not a claim of deployed production acceptance.
 
 ## What #6860 delivered (merged)
 
-- Authoritative authoritative-landing playback on RollPage: the typed face plan (#6791) is snapshotted at command time, the landing sequence from the offer response is played step by step (Roll Again announces on the existing lower-third, repeated action faces repeat), and the exact winning comic is revealed on Rate only after the sequence settles.
+- Authoritative landing playback on RollPage: the typed face plan (#6791) is snapshotted at command time, the landing sequence from the offer response is played step by step (Roll Again announces on the existing lower-third, repeated action faces repeat), and the exact winning comic is revealed on Rate only after the sequence settles.
 - Frozen-snapshot resolver with fail-safe identity matching (`frontend/src/pages/RollPage/rollSpin.ts`): the numeric face never settles a face whose comic matches neither supplied identifier; stale/changed compositions fail safe instead of retargeting.
 - Chromium actual-path spec `frontend/src/test/issue-6793-roll-landings.spec.ts`, inventoried as ROLL-022 (P1) in `docs/e2e-behavior-inventory/roll.yaml`.
 
@@ -47,7 +49,7 @@ The ROLL-022 selection is present in the `p1-p2` regression selection (`node fro
 
 ## Not recorded — remains outstanding
 
-- **Deployed authenticated Roll Again evidence on the production deployment is not recorded here.** It cannot be produced from this environment: no production credentials are available to this factory run, and mutating the owner's production library to perform a roll is out of scope. This remains the open acceptance item for #6793. It must be recorded from an authorized authenticated session on the deployed app (record the request/response, the settled face, and the revealed comic), and #6793 must stay open until that evidence is attached.
+- **Deployed authenticated Roll Again evidence on the production deployment is not recorded here.** It cannot be produced from this environment: no production credentials are available to this factory run, and mutating the owner's production library to perform a roll is out of scope. This remains the open acceptance item for #6793. It must be recorded from an authorized authenticated session on the deployed app (record only the redacted offer count, commanded sequence, settled face and revealed comic, never credentials or raw payloads), and #6793 must stay open until that evidence is attached.
 - No claim is made that Deep Cut or Finish Him are shipped or ranked here; those are populated by later issues.
 
 ## Scope note
