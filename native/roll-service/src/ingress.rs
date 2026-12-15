@@ -122,6 +122,12 @@ const RETIRED_AT_INGRESS: &[(&str, &str)] = &[
     ("HEAD", "/api/v2/readingSessions/{session_id}/snapshots"),
     ("GET", "/api/v2/undo/{session_id}/snapshots"),
     ("HEAD", "/api/v2/undo/{session_id}/snapshots"),
+    // #3230: the session-keyed undo restore is deleted; the event-keyed
+    // correction (POST /api/v2/undo/snapshots/{snapshot_id}/restore) remains.
+    (
+        "POST",
+        "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
+    ),
     ("POST", "/api/v2/roll/dismiss-pending"),
 ];
 
@@ -133,15 +139,22 @@ fn retired_at_ingress(method: &Method, path: &str) -> bool {
             if method.as_str() != *retired_method {
                 return false;
             }
-            // Match one nonempty segment, never a subtree: snapshot
-            // restoration remains a live authenticated write.
-            match retired_path.split_once("{session_id}") {
-                None => path == *retired_path,
-                Some((prefix, suffix)) => path
-                    .strip_prefix(prefix)
-                    .and_then(|tail| tail.strip_suffix(suffix))
-                    .is_some_and(|id| !id.is_empty() && !id.contains('/')),
-            }
+            // Match segment-wise, never a subtree: each `{placeholder}`
+            // covers exactly one nonempty segment, so the live event-keyed
+            // correction beside a retired session-keyed path stays shipped.
+            let retired_segments: Vec<&str> = retired_path.split('/').collect();
+            let path_segments: Vec<&str> = path.split('/').collect();
+            retired_segments.len() == path_segments.len()
+                && retired_segments
+                    .iter()
+                    .zip(path_segments.iter())
+                    .all(|(retired, actual)| {
+                        if retired.starts_with('{') && retired.ends_with('}') {
+                            !actual.is_empty()
+                        } else {
+                            retired == actual
+                        }
+                    })
         })
 }
 
