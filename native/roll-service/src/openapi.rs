@@ -283,6 +283,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::library_search::contract_routes().into_openapi())
         .merge_from(crate::creators_v2::contract_routes().into_openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
+        .merge_from(crate::custom_cbl::contract_routes().into_openapi())
         .merge_from(crate::cbl_candidates_v2::CblCandidatesApi::openapi())
         .merge_from(crate::cbl_candidates_v2::contract_routes().into_openapi())
         .merge_from(crate::catalog_commit::contract_routes().into_openapi())

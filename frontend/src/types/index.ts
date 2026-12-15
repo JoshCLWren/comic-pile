@@ -44,7 +44,7 @@ export type ReactivatedThread = components['schemas']['NativeThreadResponse']
  * Optional because list rows and older cached copies never carry it.
  */
 export type ThreadDetail = Thread &
-  Partial<Pick<components['schemas']['NativeThreadDetailResponse'], 'publishing_run_complete'>>
+  Partial<Pick<components['schemas']['ThreadDetailResponse'], 'publishing_run_complete'>>
 
 /**
  * Thread response with roll reconciliation (formerly from POST /v1/rate/ #2720,

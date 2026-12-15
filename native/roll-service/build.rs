@@ -2,10 +2,11 @@
 //! `src/routes/`.
 //!
 //! Adding a route family means adding one file under `src/routes/`; this build
-//! script derives the `mod` declarations and the `mount_all`/`ingress_all`
-//! registration lists from the files present there. `src/routes/mod.rs` never
-//! needs editing, so parallel family work cannot collide on a shared
-//! registration list (issue #6895).
+//! script derives the `mod` declarations and the `mount_all` registration
+//! list from the files present there. `src/routes/mod.rs` never needs editing,
+//! so parallel family work cannot collide on a shared registration list (issue
+//! #6895). The Vercel ingress delegates to that one router (#6754), so a family
+//! that declares a second, per-family `ingress` registration fails the build.
 //!
 //! The generated file is written into `OUT_DIR` and included by
 //! `src/routes/mod.rs` via `include!(env!("ROUTES_GENERATED_SRC"))`. It holds
@@ -199,7 +200,7 @@ fn tokenize(source: &str) -> Vec<Tok> {
 /// no tokens -- and only a `pub [ ( crate ) ] fn name (|<` token
 /// sequence at brace/paren/bracket depth zero counts. Private
 /// declarations, nested declarations (any indentation) and similarly
-/// named helpers (`pub fn ingress_dispatches_...`) never count.
+/// named helpers (`pub fn mount_with_...`) never count.
 fn declares_fn(source: &str, name: &str) -> bool {
     let toks = tokenize(source);
     let ident_at = |index: usize| -> Option<&str> {
@@ -358,7 +359,7 @@ fn main() {
     let routes_dir = Path::new("src/routes");
     let crate_root =
         env::current_dir().expect("Cargo sets the current directory to the crate root");
-    let mut families: Vec<(String, String, bool)> = fs::read_dir(routes_dir)
+    let mut families: Vec<(String, String)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
         .filter_map(|entry| {
             let entry = entry.expect("read an entry in src/routes");
@@ -378,21 +379,27 @@ fn main() {
             );
             let source = fs::read_to_string(&path)
                 .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-            // Every family mounts inner-router routes. Not every family exposes
-            // a separate Vercel ingress allowlist, so `ingress` is optional but
-            // must be declared exactly, never inferred from a comment/helper.
+            // Every family mounts its routes into the one application router.
             assert!(
                 declares_fn(&source, "mount"),
                 "route family {} must declare a top-level \
                  `pub(crate) fn mount`",
                 path.display()
             );
-            let has_ingress = declares_fn(&source, "ingress");
+            // The Vercel ingress delegates to that router (#6754); a family
+            // ingress allowlist would be a second registry that can drift.
+            assert!(
+                !declares_fn(&source, "ingress"),
+                "route family {} declares a top-level `ingress` registration; \
+                 the Vercel ingress delegates to the application router \
+                 (#6754), so register the route in `mount` only",
+                path.display()
+            );
             // Only the file name is emitted. It is resolved by `mod.rs`
             // relative to `src/routes/`, so it must never grow a checkout
             // prefix.
             let file = name.replace('\\', "\\\\").replace('"', "\\\"");
-            Some((family, file, has_ingress))
+            Some((family, file))
         })
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
@@ -402,7 +409,7 @@ fn main() {
     // identifier (see `normalized_family_name`) would generate the
     // same `pub(crate) mod` twice.
     let mut seen_normalized: BTreeMap<&str, &str> = BTreeMap::new();
-    for (family, _, _) in &families {
+    for (family, _) in &families {
         let normalized = normalized_family_name(family);
         if let Some(previous) = seen_normalized.get(normalized) {
             panic!(
@@ -427,19 +434,7 @@ fn main() {
     out.push_str(
         "macro_rules! for_each_mounted_route_family {\n    ($callback:ident $(, $arg:ident)*) => {\n",
     );
-    for (family, file, _) in &families {
-        out.push_str(&format!(
-            "        $callback!({family}, \"{file}\" $(, $arg)*);\n"
-        ));
-    }
-    out.push_str("    };\n}\n\n");
-    out.push_str(
-        "macro_rules! for_each_ingress_route_family {\n    ($callback:ident $(, $arg:ident)*) => {\n",
-    );
-    for (family, file, has_ingress) in &families {
-        if !*has_ingress {
-            continue;
-        }
+    for (family, file) in &families {
         out.push_str(&format!(
             "        $callback!({family}, \"{file}\" $(, $arg)*);\n"
         ));
