@@ -4,7 +4,8 @@
  * jsdom has no layout engine, so the viewport placement is asserted through the
  * bar's responsive classes; the browser spec covers the real geometry. The
  * accessible name, the live status that describes Save, tab order, the
- * measured spacer and the no-network guarantee are asserted directly.
+ * measured spacer, the shell-published height that clears content after the
+ * editor, and the no-network guarantee are asserted directly.
  */
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -85,6 +86,32 @@ describe('ReadingListSaveBar layout and accessibility (#6926)', () => {
     Object.defineProperty(region, 'offsetHeight', { configurable: true, value: 164 })
     act(() => observers.forEach((notify) => notify()))
     expect(spacer.style.height).toBe('calc(164px + 1rem)')
+  })
+
+  it('publishes its measured height on the shell and removes it on unmount', () => {
+    const observers: Array<() => void> = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { observers.push(callback) }
+      observe() {}
+      disconnect() {}
+    })
+    const shell = document.createElement('div')
+    shell.dataset.appShellReady = 'true'
+    document.body.appendChild(shell)
+    try {
+      const { unmount } = renderBar()
+      const region = screen.getByRole('region', { name: 'Reading List save actions' })
+      Object.defineProperty(region, 'offsetHeight', { configurable: true, value: 96 })
+      act(() => observers.forEach((notify) => notify()))
+      expect(shell.dataset.savingBarHeight).toBe('true')
+      expect(shell.style.getPropertyValue('--reading-list-save-bar-height')).toBe('96px')
+
+      unmount()
+      expect(shell.dataset.savingBarHeight).toBeUndefined()
+      expect(shell.style.getPropertyValue('--reading-list-save-bar-height')).toBe('')
+    } finally {
+      shell.remove()
+    }
   })
 
   it('makes no network request while rendering or using the actions', async () => {
