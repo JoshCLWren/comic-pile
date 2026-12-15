@@ -1,0 +1,232 @@
+//! Unified personalized namespace affinity core (#7023, slice 1).
+//!
+//! Pure, deterministic statistical core shared by every feature producer:
+//! creator-role namespaces now, semantic-tag and metadata namespaces in
+//! follow-up slices (#7025). The core knows nothing about creators, tags or
+//! SQL. It accepts one reader's deduplicated typed features per canonical
+//! issue plus one authoritative rating per issue, fits shrunken per-entity
+//! effects, learns nonnegative per-namespace coefficients with chronological
+//! validation-based model selection, and predicts a target issue from its
+//! own features. Persistence, feature loading and the API belong to later
+//! slices; nothing here reads a database, a clock or the network.
+//!
+//! Identity is `(namespace, stable_id)` only. Display labels are provenance
+//! for presentation and never identity: two namespaces may reuse a label
+//! without merging, and a repeated identical feature votes once. Unknown
+//! features are missing evidence, not zero taste: they are excluded from
+//! pooling means and reported through coverage instead of being invented.
+
+#![forbid(unsafe_code)]
+
+mod engine;
+mod selection;
+
+#[cfg(test)]
+mod tests;
+
+pub use engine::predict_affinity;
+pub use selection::affinity_backtest;
+
+pub const MIN_RATING: f64 = 0.5;
+pub const MAX_RATING: f64 = 5.0;
+/// Default per-entity shrinkage denominator offset (`n + k`). A generic
+/// regularizer, not a taste weight: model quality does not depend on any
+/// particular namespace being important.
+pub const DEFAULT_SHRINKAGE: f64 = 8.0;
+pub const DEFAULT_RIDGE: f64 = 1.0;
+pub const DEFAULT_MIN_MATCHING_EVIDENCE: usize = 3;
+/// Smallest history that can be split chronologically into train,
+/// validation and test without empty sections.
+pub const MIN_BACKTEST_ROWS: usize = 15;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AffinityConfig {
+    pub shrinkage: f64,
+    pub ridge: f64,
+    pub min_matching_evidence: usize,
+    pub min_rating: f64,
+    pub max_rating: f64,
+}
+
+impl Default for AffinityConfig {
+    fn default() -> Self {
+        Self {
+            shrinkage: DEFAULT_SHRINKAGE,
+            ridge: DEFAULT_RIDGE,
+            min_matching_evidence: DEFAULT_MIN_MATCHING_EVIDENCE,
+            min_rating: MIN_RATING,
+            max_rating: MAX_RATING,
+        }
+    }
+}
+
+impl AffinityConfig {
+    /// Replace non-finite or nonsensical knobs with defaults so a bad
+    /// caller-supplied value can never produce NaN estimates.
+    pub(crate) fn sanitized(&self) -> Self {
+        let d = Self::default();
+        Self {
+            shrinkage: if self.shrinkage.is_finite() && self.shrinkage > 0.0 {
+                self.shrinkage
+            } else {
+                d.shrinkage
+            },
+            ridge: if self.ridge.is_finite() && self.ridge >= 0.0 {
+                self.ridge
+            } else {
+                d.ridge
+            },
+            min_matching_evidence: self.min_matching_evidence.max(1),
+            min_rating: if self.min_rating.is_finite()
+                && self.max_rating.is_finite()
+                && self.min_rating < self.max_rating
+            {
+                self.min_rating
+            } else {
+                d.min_rating
+            },
+            max_rating: if self.min_rating.is_finite()
+                && self.max_rating.is_finite()
+                && self.min_rating < self.max_rating
+            {
+                self.max_rating
+            } else {
+                d.max_rating
+            },
+        }
+    }
+}
+
+/// One typed feature of an issue. `(namespace, stable_id)` is the identity;
+/// `display_label` and `source` are provenance only.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AffinityFeature {
+    pub namespace: String,
+    pub stable_id: String,
+    pub display_label: String,
+    pub source: String,
+}
+
+impl AffinityFeature {
+    pub fn new(
+        namespace: impl Into<String>,
+        stable_id: impl Into<String>,
+        display_label: impl Into<String>,
+        source: impl Into<String>,
+    ) -> Self {
+        Self {
+            namespace: namespace.into().trim().to_string(),
+            stable_id: stable_id.into().trim().to_string(),
+            display_label: display_label.into(),
+            source: source.into(),
+        }
+    }
+
+    pub(crate) fn key(&self) -> (String, String) {
+        (self.namespace.clone(), self.stable_id.clone())
+    }
+
+    pub(crate) fn usable(&self) -> bool {
+        !self.namespace.trim().is_empty() && !self.stable_id.trim().is_empty()
+    }
+}
+
+/// One canonical issue with its single authoritative rating and its
+/// deduplicated-by-identity features. Rating timestamps drive the
+/// chronological split; rows sharing a timestamp (and import batch, when
+/// present) are never split across sections.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RatedIssue {
+    pub issue_id: String,
+    pub rating: f64,
+    pub rated_at: i64,
+    pub batch_id: Option<String>,
+    /// Carried for provenance and the later series-grouped sensitivity
+    /// check; the chronological core does not group by series.
+    pub series_id: Option<String>,
+    pub features: Vec<AffinityFeature>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AffinityStatus {
+    Ready,
+    /// History exists but the target has no known features, or fewer than
+    /// `min_matching_evidence` distinct matching rated issues.
+    InsufficientEvidence,
+    /// No usable rated history at all.
+    InsufficientHistory,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BacktestStatus {
+    Completed,
+    InsufficientHistory,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SelectedModel {
+    PersonalMean,
+    EqualNamespaces,
+    SingleNamespace(String),
+    LearnedNamespaces,
+    /// Too little history for chronological selection: shrunken effects
+    /// with equal namespace coefficients, the regularized simple model.
+    FallbackEqualNamespaces,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BacktestReport {
+    pub status: BacktestStatus,
+    pub selected_model: SelectedModel,
+    pub validation_mae: Option<f64>,
+    pub validation_rmse: Option<f64>,
+    pub test_mae: Option<f64>,
+    pub test_rmse: Option<f64>,
+    pub train_rows: usize,
+    pub validation_rows: usize,
+    pub test_rows: usize,
+    pub usable_rows: usize,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamespaceCoefficient {
+    pub namespace: String,
+    /// Learned predictive association, not confidence and not a percentage
+    /// of enjoyment.
+    pub coefficient: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FeatureContribution {
+    pub namespace: String,
+    pub stable_id: String,
+    pub display_label: String,
+    /// Shrunken deviation this entity adds in the reader's history.
+    pub effect: f64,
+    pub coefficient: f64,
+    /// `coefficient * effect / known-features-in-namespace`; signed.
+    pub contribution: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AffinityPrediction {
+    pub status: AffinityStatus,
+    /// Clamped to the rating range; never rounded for storage (this core
+    /// stores nothing) and never a default such as 3.0.
+    pub estimate: Option<f64>,
+    pub personal_mean: Option<f64>,
+    pub history_rows: usize,
+    pub ignored_rows: usize,
+    pub matching_evidence_issues: usize,
+    pub known_feature_count: usize,
+    pub target_feature_count: usize,
+    /// Known distinct target features / all distinct target features.
+    pub coverage: f64,
+    pub matched_display_labels: Vec<String>,
+    pub coefficients: Vec<NamespaceCoefficient>,
+    pub contributions: Vec<FeatureContribution>,
+    pub selected_model: SelectedModel,
+    pub backtest: BacktestReport,
+}
+
+pub(crate) type FeatureKey = (String, String);
