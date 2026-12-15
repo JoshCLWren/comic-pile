@@ -25,9 +25,14 @@
  * then run
  *   node scripts/vitest_shard_assignment.mjs --update-baseline \
  *     --source "CI run <run-id> (<sha>)" --logs shard-1.log shard-2.log shard-3.log
- * which parses the default reporter's per-file duration lines, rewrites the
- * baseline in sorted order, and fails if any file is seen twice. Commit the
- * refreshed baseline with the change that observed the drift.
+ * which parses the default reporter's per-file duration lines and rewrites
+ * the baseline in sorted order. Update mode is fail-closed: it rejects
+ * empty logs and any log whose file set does not exactly match the
+ * discovered test files (missing/extra counts in the error), and only
+ * replaces the baseline via a same-directory temp file + rename after
+ * validation passes, so a bad regeneration can never truncate a good
+ * baseline. Commit the refreshed baseline with the change that observed
+ * the drift.
  *
  * Usage (assignment mode, one file per line on stdout, summary on stderr):
  *   node scripts/vitest_shard_assignment.mjs --shard 1 --shard-count 3
@@ -174,6 +179,9 @@ export function loadBaseline(baselinePath) {
   if (!durationsMs || typeof durationsMs !== 'object' || Array.isArray(durationsMs)) {
     throw new Error(`${baselinePath}: missing durations_ms object`);
   }
+  if (!Object.keys(durationsMs).length) {
+    throw new Error(`${baselinePath}: durations_ms is empty; regenerate it with --update-baseline`);
+  }
   for (const [file, value] of Object.entries(durationsMs)) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
       throw new Error(`${baselinePath}: duration for ${file} must be a positive number`);
@@ -204,6 +212,67 @@ export function parseVitestLogDurations(text) {
     durations[file] = Math.round(parseFloat(amount) * (unit === 's' ? 1000 : 1));
   }
   return durations;
+}
+
+/**
+ * Validate durations parsed from CI logs against the discovered test file
+ * set before they may replace the checked-in baseline. The sets must match
+ * exactly: zero durations, files missing from the logs, and files in the
+ * logs that discovery no longer finds are all fatal, so an empty or
+ * unrelated log can never degrade the baseline into count-equal fallback
+ * weights. Throws with missing/extra counts; writes nothing itself.
+ */
+export function assertLogDurationsMatchDiscovery(durationsMs, discoveredFiles) {
+  const logged = Object.keys(durationsMs);
+  if (!logged.length) {
+    throw new Error(
+      'no parseable per-file durations in the supplied logs (zero durations); baseline not written',
+    );
+  }
+  const loggedSet = new Set(logged);
+  const discoveredSet = new Set(discoveredFiles);
+  const missing = discoveredFiles.filter(f => !loggedSet.has(f));
+  const extra = logged.filter(f => !discoveredSet.has(f));
+  if (missing.length || extra.length) {
+    throw new Error(
+      `log file set does not match discovered test files: missing=${missing.length} extra=${extra.length}`
+      + ` (first missing: ${missing[0] ?? 'none'}; first extra: ${extra[0] ?? 'none'}); baseline not written`,
+    );
+  }
+}
+
+/**
+ * Require at least `minFraction` of discovered files to carry a measured
+ * baseline duration. Guards the balance assertion against an empty or
+ * near-empty baseline silently passing as count-equal (all-fallback)
+ * weights. Throws naming the measured/discovered counts.
+ */
+export function assertMeasuredCoverage(files, durationsMs, minFraction = 0.9) {
+  const known = files.filter(f => durationsMs[f] !== undefined).length;
+  const required = Math.ceil(files.length * minFraction);
+  if (!files.length || known < required) {
+    throw new Error(
+      `only ${known}/${files.length} discovered files have measured durations (minimum ${required} at ${minFraction} coverage); `
+      + 'regenerate the baseline with --update-baseline',
+    );
+  }
+  return known;
+}
+
+/** Write `contents` to `filePath` atomically via a same-directory temp file + rename. */
+export function writeFileAtomic(filePath, contents) {
+  const tempPath = `${filePath}.tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tempPath, contents);
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    try {
+      fs.unlinkSync(tempPath);
+    } catch {
+      // Temp file may not exist if the write itself failed.
+    }
+    throw error;
+  }
 }
 
 function parseArgs(argv) {
@@ -237,13 +306,19 @@ function main(argv) {
         durationsMs[file] = value;
       }
     }
+    // Validate before touching the existing baseline: empty or mismatched
+    // logs fail here and leave the checked-in file byte-identical.
+    assertLogDurationsMatchDiscovery(
+      durationsMs,
+      discoverTestFiles(path.join(REPO_ROOT, 'frontend')),
+    );
     const sorted = Object.fromEntries(Object.entries(durationsMs).sort(([a], [b]) => (a < b ? -1 : 1)));
     const baseline = {
       source: args.source ?? 'recorded vitest durations (see header of scripts/vitest_shard_assignment.mjs)',
       unit: 'milliseconds per test file (vitest default-reporter per-file duration)',
       durations_ms: sorted,
     };
-    fs.writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`);
+    writeFileAtomic(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`);
     process.stdout.write(`wrote ${Object.keys(sorted).length} durations to ${baselinePath}\n`);
     return;
   }
