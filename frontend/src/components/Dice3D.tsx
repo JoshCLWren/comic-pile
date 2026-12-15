@@ -7,7 +7,7 @@ import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
 import { DiceArtLayer, buildFaceFramesForDie } from './diceArtLayer'
 import type { FaceFrame } from './diceArtProjection'
-import { getShowcaseFrame, getFocusedFace, getShowcaseOrder } from './diceShowcase'
+import { advanceCarriedPose, getShowcaseFrame, getFocusedFace, getShowcaseOrder, type CarriedPose } from './diceShowcase'
 import {
   buildNumberNormals,
   createComicTextureAtlas,
@@ -693,6 +693,7 @@ export default function Dice3D({
   const tumbleElapsedRef = useRef(0)
   // Pose and clock of the current idle tour; cleared whenever another phase moves the die (#6964).
   const idleTourRef = useRef<{ base: FaceRotation; elapsed: number } | null>(null)
+  const showcaseCarryRef = useRef<CarriedPose | 'done' | null>(null)
   const spinRef = useRef<ActiveSpin | null>(null)
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
@@ -858,6 +859,8 @@ export default function Dice3D({
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
     idleElapsedRef.current = 0
+    // A warm switch restarts the idle tour and the showcase entry blend from the carried pose (#6965).
+    idleTourRef.current = null; showcaseCarryRef.current = null
     previewFaceRef.current = null
     const artGeneration = ++artGenerationRef.current
     setArtReady(false)
@@ -1028,6 +1031,7 @@ export default function Dice3D({
           isStable = settledTokenRef.current != null;
         }
       } else if (freeze || lockMotion || reduced || hiddenRef.current || idlePausedRef.current) {
+        showcaseCarryRef.current = null; idleTourRef.current = null
         isStable = true;
       } else {
         setPhase('idle')
@@ -1036,9 +1040,14 @@ export default function Dice3D({
         const flipCoin = sides === 2 && showcaseOrderRef.current.length === 2
         if (!flipCoin && onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
           const frame = getShowcaseFrame(idleElapsedRef.current, showcaseOrderRef.current, sides, numberNormalsRef.current, faceFramesRef.current)
-          currentMesh.rotation.x = frame.rotation.x
-          currentMesh.rotation.y = frame.rotation.y
-          currentMesh.rotation.z = frame.rotation.z
+          // Entering the showcase eases from the presented pose instead of snapping to its frame (#6965).
+          const carry = showcaseCarryRef.current ?? (showcaseCarryRef.current = { from: { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z }, elapsed: 0 })
+          const carried = carry === 'done' ? null : advanceCarriedPose(carry, frame.rotation, deltaMs)
+          if (!carried) showcaseCarryRef.current = 'done'
+          const pose = carried ?? frame.rotation
+          currentMesh.rotation.x = pose.x
+          currentMesh.rotation.y = pose.y
+          currentMesh.rotation.z = pose.z
           idleTourRef.current = null
         } else {
           // Clock-driven tour from the pose idle started at: every face shows, d2 included (#6964).
@@ -1049,7 +1058,7 @@ export default function Dice3D({
           currentMesh.rotation.set(pose.x, pose.y, pose.z)
         }
       }
-      if (phaseRef.current !== 'idle') idleTourRef.current = null
+      if (phaseRef.current !== 'idle') { idleTourRef.current = null; showcaseCarryRef.current = null }
 
       if (onPreviewFaceRef.current && !isRollingRef.current && phaseRef.current !== 'spin') {
         const focused = getFocusedFace(showcaseOrderRef.current, sides, numberNormalsRef.current, currentMesh.rotation)

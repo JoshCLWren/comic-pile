@@ -14,8 +14,11 @@ on:
   workflow_dispatch:
 
 concurrency:
+  # One group per head: a PR supersedes its older runs, and a newer main commit
+  # supersedes an older queued or running main run (push or dispatch). Other
+  # refs, such as a debug dispatch on a feature branch, keep their runs.
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
 
 permissions:
   # Pull-request CI is untrusted: no job receives an Actions write token.
@@ -114,8 +117,9 @@ jobs:
           python-version: '3.12'
       # #6751: the one committed API file is the snapshot
       # frontend/src/generated/openapi.json. This job is its exact-head drift
-      # guard: it regenerates the snapshot from Rust into a temporary directory
-      # and fails unless the committed file matches. Frontend jobs render the
+      # guard: it regenerates the snapshot from Rust exactly once, then every
+      # later step compares or reads those outputs, so the Rust examples build
+      # and run once per job instead of once per step. Frontend jobs render the
       # TypeScript types and client from the snapshot with Node only, so they
       # download no API files.
       - name: Install pinned Rust toolchain
@@ -125,29 +129,26 @@ jobs:
           workspaces: native/roll-service -> target
           shared-key: rust-api-contracts
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Generate the API snapshot candidate and Rust contracts once
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
+        run: node scripts/generate_api_artifacts.mjs --generate-candidate "$RUNNER_TEMP/openapi.candidate.json"
       - name: Exact-head API snapshot drift guard
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
-        run: node scripts/generate_api_artifacts.mjs --check-contract
+        run: node scripts/generate_api_artifacts.mjs --compare-candidate "$RUNNER_TEMP/openapi.candidate.json"
       - name: Drift guard rejects an intentionally stale snapshot
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
         run: |
           set -euo pipefail
-          snapshot=frontend/src/generated/openapi.json
-          cp "$snapshot" "$RUNNER_TEMP/openapi.json"
-          printf '\n' >> "$snapshot"
-          if node scripts/generate_api_artifacts.mjs --check-contract > "$RUNNER_TEMP/drift.log" 2>&1; then
+          candidate="$RUNNER_TEMP/openapi.candidate.json"
+          tampered="$RUNNER_TEMP/openapi.tampered.json"
+          cp "$candidate" "$tampered"
+          printf '\n' >> "$tampered"
+          if node scripts/generate_api_artifacts.mjs --compare-candidate "$tampered" > "$RUNNER_TEMP/drift.log" 2>&1; then
             echo "::error::the drift guard accepted a stale snapshot"
             exit 1
           fi
           grep -Fx 'pnpm run generate:api-contract' "$RUNNER_TEMP/drift.log"
-          cp "$RUNNER_TEMP/openapi.json" "$snapshot"
-          git diff --exit-code -- "$snapshot"
-      - name: Generate the Rust contracts the route checks read
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
-        run: node scripts/generate_api_artifacts.mjs --contracts
+          # The self-test tampers a copy only: the committed snapshot must stay untouched.
+          git diff --exit-code -- frontend/src/generated/openapi.json
 
       - name: Validate static Vercel routing contract
         env:
@@ -259,7 +260,7 @@ jobs:
         run: node --test scripts/check_vercel_prebuilt.test.mjs
       - name: Install pinned Rust toolchain for the build.rs route proof
         run: rustup show active-toolchain
-      - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/route_debt.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
+      - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/route_debt.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs scripts/route_sources_children.test.mjs
 
   build:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
@@ -475,8 +476,16 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+      - name: Check out Rotisserie overlay manifest
+        uses: actions/checkout@v7
+        with:
+          repository: JoshCLWren/rotisserie
+          ref: 6e5cdcbf1621ce7115e24a3bff51d65bedfe5bb1
+          path: .rotisserie/runtime
+          persist-credentials: false
+          fetch-depth: 1
       - name: Rotisserie adopter contract
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py tests/test_rotisserie_factory_boundary.py
       # The contributor fork CI guards must actually gate CI, not merely be
       # linted/type-checked. This job is required on both the full and the
       # factory-only fast path, so the assertions run for every pull request.
@@ -697,10 +706,30 @@ jobs:
       - name: Enable repository pnpm version
         run: corepack enable
 
+      - name: Resolve pnpm store path
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm store
+        uses: actions/cache@v5
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-
+
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Restore Chromium browser binaries
+        id: playwright-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
       - name: Install Chromium browser binaries
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         # No --with-deps: that path runs apt-get against security.ubuntu.com,
         # whose 503s for fonts-*/xfonts-* broke every PR. Only the browser
         # binaries are downloaded (from the Playwright CDN) here.
@@ -723,12 +752,33 @@ jobs:
       - name: Prove PR lane and regression lane share one selector
         run: uv run --frozen python -m pytest -q --no-cov tests/test_test_lane_unification.py
 
+      - name: Set up Docker Buildx for the audit image cache
+        uses: docker/setup-buildx-action@v4
+
+      # run_ui_audit.sh starts the stack with `docker compose up --build`, so a
+      # fresh runner recompiles the Rust audit image from scratch (186s of the
+      # 495s ui-audit job in run 49272443569). Build the same image through
+      # Buildx first: compose uses the current Buildx builder, so its build hits
+      # these imported layers. Cache is restored on every run and written back
+      # only from main, keeping PR scopes out of the repository cache budget.
+      - name: Warm the audit image layer cache
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: native/roll-service/Dockerfile.audit
+          push: false
+          cache-from: type=gha,scope=ui-audit-rust
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
+
       - name: Run self-contained rendered UI audit and inventory P0 regression
         run: pnpm run audit:ui
         env:
           # Absolute: the shared runner spawns the selector with cwd=frontend/,
           # so a relative ".venv/bin/python" would ENOENT under frontend/.
           E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
+          # Route compose builds through the current Buildx builder so the
+          # warmed layer cache above is the one the audit stack builds against.
+          COMPOSE_BAKE: "true"
 
       - name: Upload rendered audit evidence
         if: always()
