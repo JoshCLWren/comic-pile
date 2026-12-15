@@ -1,89 +1,100 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import api from '../services/api'
-import { installNetworkLedger } from '../test/network-budget/requestLedger'
+import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const originalAdapter = api.defaults.adapter
+let transport: ReadingListTransport
+let identityResponses: LedgerResponse[]
+let intelligenceResponses: LedgerResponse[]
+let seriesIssuesResponse: LedgerResponse
 
-const { searchSeriesSpy, getSeriesIssuesSpy, getIssueIdentitySpy, confirmIdentitySpy, replaceIdentitySpy, removeIdentitySpy, getIntelligenceSpy } =
-  vi.hoisted(() => ({
-    searchSeriesSpy: vi.fn(),
-    getSeriesIssuesSpy: vi.fn(),
-    getIssueIdentitySpy: vi.fn(),
-    // SAFETY: mock payload supplies only the fields this test asserts
-    confirmIdentitySpy: vi.fn().mockResolvedValue({} as never),
-    // SAFETY: mock payload supplies only the fields this test asserts
-    replaceIdentitySpy: vi.fn().mockResolvedValue({} as never),
-    removeIdentitySpy: vi.fn().mockResolvedValue({
-      issue_id: 77,
-      thread_id: 7,
-      thread_title: 'Stormwatch Vol. 1',
-      has_confirmed_identity: false,
-      comicvine_issue_id: null,
-      confirmed_mappings: [],
-      candidate_mappings: [],
-      has_unresolved: false,
-    }),
-    getIntelligenceSpy: vi.fn(),
-  }))
-
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    searchSeries: searchSeriesSpy,
-    getSeriesIssues: getSeriesIssuesSpy,
-    getIssueIntelligence: getIntelligenceSpy,
-    getIssueIdentity: getIssueIdentitySpy,
-    confirmIdentity: confirmIdentitySpy,
-    replaceIdentity: replaceIdentitySpy,
-    removeIdentity: removeIdentitySpy,
-    refreshMetadata: vi.fn(),
-    applyCorrection: vi.fn(),
-    listCorrections: vi.fn(),
-    revertCorrection: vi.fn(),
+const defaultIdentity = {
+  data: {
+    has_confirmed_identity: true,
+    comicvine_issue_id: null,
+    confirmed_mappings: [{ comicvine_id: 111 }],
+    candidate_mappings: [],
+    has_unresolved: false,
+    issue_id: 77,
+    thread_id: 7,
+    thread_title: 'Stormwatch Vol. 1',
   },
-}))
+}
 
-vi.mock('../components/Modal', () => ({
-  default: ({ isOpen, title, children }: { isOpen: boolean; title: string; children: ReactNode }) =>
-    isOpen ? <div role="dialog"><h2>{title}</h2>{children}</div> : null,
-}))
-
-vi.mock('../components/IssueCorrectionDialog', () => ({
-  default: () => null,
-}))
-
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn().mockResolvedValue({ tags: [] }),
-      effectiveForIssue: vi.fn().mockResolvedValue({
-        target_type: 'Issue',
-        target_id: 43,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForThread: vi.fn().mockResolvedValue({
-        target_type: 'Thread',
-        target_id: 7,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForPlan: vi.fn().mockResolvedValue({
-        target_type: 'ContinuityPlan',
-        target_id: 0,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-    },
+beforeEach(() => {
+  queryClient.clear()
+  identityResponses = []
+  intelligenceResponses = []
+  seriesIssuesResponse = {
+    data: { comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [] },
   }
+  const handlers: HandlerMap = {
+    'GET /api/v2/comicvine/issues/77/identity': () =>
+      (identityResponses.length > 0 ? identityResponses.shift()! : defaultIdentity),
+    'GET /api/v2/issues/77/comicvine': () =>
+      (intelligenceResponses.length > 0 ? intelligenceResponses.shift()! : { data: null }),
+    'GET /api/v2/comicvine/search/series': () => ({
+      data: { query: '', results: [mockSeries], total_available: 1 },
+    }),
+    'GET /api/v2/comicvine/series/42/issues': () => seriesIssuesResponse,
+    'POST /api/v2/comicvine/issues/77/identity:confirm': () => ({ data: {} }),
+    'POST /api/v2/comicvine/issues/77/identity:replace': () => ({ data: {} }),
+    'DELETE /api/v2/comicvine/issues/77/identity': () => ({
+      data: {
+        issue_id: 77,
+        thread_id: 7,
+        thread_title: 'Stormwatch Vol. 1',
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
+    }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/tags/effective/issues/77': () => ({
+      data: { target_type: 'Issue', target_id: 77, direct_tags: [], effective_tags: [] },
+    }),
+    'GET /api/v2/tags/effective/threads/7': () => ({
+      data: { target_type: 'Thread', target_id: 7, direct_tags: [], effective_tags: [] },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    // Affinity panel (#7023): no rated history in these fixtures.
+    'GET /api/v2/issues/77/affinity': () => ({
+      data: {
+        issue_id: 77, status: 'insufficient_history', estimate: null, personal_mean: null,
+        model: 'fallback_equal_namespaces', single_namespace: null,
+        history_rows: 0, ignored_rows: 0, matching_evidence_issues: 0,
+        known_feature_count: 0, target_feature_count: 0, coverage: 0,
+        matched_display_labels: [], coefficients: [], contributions: [],
+        backtest: {
+          status: 'insufficient_history', model: 'fallback_equal_namespaces',
+          single_namespace: null, validation_mae: null, validation_rmse: null,
+          test_mae: null, test_rmse: null, train_rows: 0, validation_rows: 0,
+          test_rows: 0, usable_rows: 0,
+        },
+      },
+    }),
+  }
+  transport = installReadingListTransport(handlers)
 })
 
-import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
+
+function intelligenceCalls(): number {
+  return transport.calls('GET /api/v2/issues/77/comicvine').length
+}
+
+function searchCallsFor(q: string) {
+  return transport.calls('GET /api/v2/comicvine/search/series').filter((r) => r.query.q?.[0] === q)
+}
 
 /** Issue #4450: mapping is a visible control; cover refresh flows use Change mapping. */
 async function openReplaceMapping(): Promise<HTMLElement> {
@@ -169,57 +180,15 @@ function freshIntelligence(imageUrl: string | null) {
 }
 
 describe('ComicPillar cover refresh after ComicVine correction', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    queryClient.clear()
-    getIssueIdentitySpy.mockResolvedValue({
-      has_confirmed_identity: true,
-      comicvine_issue_id: null,
-      confirmed_mappings: [{ comicvine_id: 111 }],
-      candidate_mappings: [],
-      has_unresolved: false,
-      issue_id: 77,
-      thread_id: 7,
-      thread_title: 'Stormwatch Vol. 1',
-    })
-    searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1 })
-    // Affinity panel (#7023) transport: no rated history in these fixtures.
-    installNetworkLedger(api, {
-      handlers: {
-        'GET /api/v2/issues/77/affinity': () => ({
-          data: {
-            issue_id: 77, status: 'insufficient_history', estimate: null, personal_mean: null,
-            model: 'fallback_equal_namespaces', single_namespace: null,
-            history_rows: 0, ignored_rows: 0, matching_evidence_issues: 0,
-            known_feature_count: 0, target_feature_count: 0, coverage: 0,
-            matched_display_labels: [], coefficients: [], contributions: [],
-            backtest: {
-              status: 'insufficient_history', model: 'fallback_equal_namespaces',
-              single_namespace: null, validation_mae: null, validation_rmse: null,
-              test_mae: null, test_rmse: null, train_rows: 0, validation_rows: 0,
-              test_rows: 0, usable_rows: 0,
-            },
-          },
-        }),
-      },
-    })
-  })
-
-  afterEach(() => {
-    api.defaults.adapter = originalAdapter
-  })
-
   it('replacing one confirmed identity with another updates the cover without remount even though issueId is unchanged', async () => {
     // First call renders stale cover, second call after invalidation returns fresh cover
-    getIntelligenceSpy
-      .mockResolvedValueOnce(staleIntelligence('https://images.example/old-cover.jpg'))
-      .mockResolvedValueOnce(freshIntelligence('https://images.example/new-cover.jpg'))
-
-    getSeriesIssuesSpy.mockResolvedValue({
-      comicvine_volume_id: 42,
-      series_name: 'Stormwatch',
-      issues: [mockIssueWithCover],
-    })
+    intelligenceResponses.push(
+      { data: staleIntelligence('https://images.example/old-cover.jpg') },
+      { data: freshIntelligence('https://images.example/new-cover.jpg') },
+    )
+    seriesIssuesResponse = {
+      data: { comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssueWithCover] },
+    }
 
     const onRefreshThread = vi.fn()
     const { container } = render(<ComicPillar activeRatingThread={confirmedThread} onRefreshThread={onRefreshThread} />)
@@ -227,8 +196,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     // initial stale cover should appear
     const staleImg = await screen.findByAltText('')
     expect(staleImg.getAttribute('src')).toBe('https://images.example/old-cover.jpg')
-    expect(getIntelligenceSpy).toHaveBeenCalledTimes(1)
-    expect(getIntelligenceSpy).toHaveBeenCalledWith(77)
+    expect(intelligenceCalls()).toBe(1)
 
     // sanity: cache holds stale data
     // SAFETY: the cached entry was seeded by this test with the image_url it asserts
@@ -242,17 +210,25 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     fireEvent.change(screen.getByPlaceholderText('Search series title or paste a ComicVine URL'), {
       target: { value: 'Stormwatch' },
     })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0, 77))
+    await waitFor(() => expect(searchCallsFor('Stormwatch')).not.toEqual([]))
+    expect(searchCallsFor('Stormwatch').at(-1)?.query).toMatchObject({
+      limit: ['10'],
+      offset: ['0'],
+      issue_id: ['77'],
+    })
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#1'))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
-    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(77, 99999))
+    await waitFor(() => expect(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')).toHaveLength(1))
+    expect(jsonBody(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')[0]!)).toEqual({
+      comicvine_issue_id: 99999,
+    })
 
     // After confirmation, the specific comicVine query should have been invalidated and refetched
     // Do not require remount - same container should now show new cover
-    await waitFor(() => expect(getIntelligenceSpy).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(intelligenceCalls()).toBe(2))
     await waitFor(() => expect(onRefreshThread).toHaveBeenCalled())
 
     // Optimistic update makes new image appear immediately, refetch confirms it
@@ -273,32 +249,36 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
   })
 
   it('removing a mapping clears cached provider details even when refresh fails', async () => {
-    getIssueIdentitySpy
-      .mockResolvedValueOnce({
-        has_confirmed_identity: true,
-        comicvine_issue_id: '111',
-        confirmed_mappings: [{ comicvine_id: 111 }],
-        candidate_mappings: [],
-        has_unresolved: false,
-        issue_id: 77,
-        thread_id: 7,
-        thread_title: 'Stormwatch Vol. 1',
-      })
-      .mockResolvedValue({
-        has_confirmed_identity: false,
-        comicvine_issue_id: null,
-        confirmed_mappings: [],
-        candidate_mappings: [],
-        has_unresolved: false,
-        issue_id: 77,
-        thread_id: 7,
-        thread_title: 'Stormwatch Vol. 1',
-      })
-    getIntelligenceSpy
-      .mockResolvedValueOnce(staleIntelligence('https://images.example/stale-cover.jpg'))
-      .mockRejectedValueOnce(Object.assign(new Error('metadata refresh unavailable'), {
-        response: { status: 400 },
-      }))
+    identityResponses.push(
+      {
+        data: {
+          has_confirmed_identity: true,
+          comicvine_issue_id: '111',
+          confirmed_mappings: [{ comicvine_id: 111 }],
+          candidate_mappings: [],
+          has_unresolved: false,
+          issue_id: 77,
+          thread_id: 7,
+          thread_title: 'Stormwatch Vol. 1',
+        },
+      },
+      {
+        data: {
+          has_confirmed_identity: false,
+          comicvine_issue_id: null,
+          confirmed_mappings: [],
+          candidate_mappings: [],
+          has_unresolved: false,
+          issue_id: 77,
+          thread_id: 7,
+          thread_title: 'Stormwatch Vol. 1',
+        },
+      },
+    )
+    intelligenceResponses.push(
+      { data: staleIntelligence('https://images.example/stale-cover.jpg') },
+      { status: 400, data: { detail: 'metadata refresh unavailable' } },
+    )
 
     render(<ComicPillar activeRatingThread={confirmedThread} onRefreshThread={vi.fn()} />)
     expect((await screen.findByAltText('')).getAttribute('src')).toBe(
@@ -308,28 +288,26 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     fireEvent.click(screen.getByTestId('comic-mapping-remove'))
     fireEvent.click(await screen.findByRole('button', { name: 'Remove mapping' }))
 
-    await waitFor(() => expect(removeIdentitySpy).toHaveBeenCalledWith(77))
-    await waitFor(() => expect(getIntelligenceSpy).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(transport.calls('DELETE /api/v2/comicvine/issues/77/identity')).toHaveLength(1))
+    await waitFor(() => expect(intelligenceCalls()).toBe(2))
     await waitFor(() => expect(
       queryClient.getQueryData(queryKeys.comicVine.issueIntelligence(77)),
     ).toBeNull())
     expect(screen.queryByAltText('')).not.toBeInTheDocument()
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not load comic details: metadata refresh unavailable',
+      'Could not load comic details: Request failed with status code 400',
     )
     expect(await screen.findByText('Not mapped')).toBeInTheDocument()
   })
 
   it('correction to an issue with no cover shows placeholder and does not spin forever', async () => {
-    getIntelligenceSpy
-      .mockResolvedValueOnce(staleIntelligence('https://images.example/old-cover.jpg'))
-      .mockResolvedValueOnce(freshIntelligence(null))
-
-    getSeriesIssuesSpy.mockResolvedValue({
-      comicvine_volume_id: 42,
-      series_name: 'Stormwatch',
-      issues: [mockIssueWithoutCover],
-    })
+    intelligenceResponses.push(
+      { data: staleIntelligence('https://images.example/old-cover.jpg') },
+      { data: freshIntelligence(null) },
+    )
+    seriesIssuesResponse = {
+      data: { comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssueWithoutCover] },
+    }
 
     render(<ComicPillar activeRatingThread={confirmedThread} onRefreshThread={vi.fn()} />)
     await screen.findByAltText('')
@@ -339,14 +317,22 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     fireEvent.change(screen.getByPlaceholderText('Search series title or paste a ComicVine URL'), {
       target: { value: 'Stormwatch' },
     })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0, 77))
+    await waitFor(() => expect(searchCallsFor('Stormwatch')).not.toEqual([]))
+    expect(searchCallsFor('Stormwatch').at(-1)?.query).toMatchObject({
+      limit: ['10'],
+      offset: ['0'],
+      issue_id: ['77'],
+    })
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#2')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#2'))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
-    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(77, 88888))
-    await waitFor(() => expect(getIntelligenceSpy).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')).toHaveLength(1))
+    expect(jsonBody(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')[0]!)).toEqual({
+      comicvine_issue_id: 88888,
+    })
+    await waitFor(() => expect(intelligenceCalls()).toBe(2))
 
     // Should show placeholder, not spinner, not stale image
     await waitFor(() => expect(screen.getByTestId('cover-placeholder')).toBeInTheDocument())
@@ -362,15 +348,13 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     // SAFETY: the query is seeded with an empty page set before the assertion runs
     queryClient.setQueryData(queryKeys.queue.pages(), { pages: [], pageParams: [] } as never)
 
-    getIntelligenceSpy.mockResolvedValueOnce(staleIntelligence('https://images.example/old.jpg'))
-    // after invalidation fresh
-    getIntelligenceSpy.mockResolvedValueOnce(freshIntelligence('https://images.example/new.jpg'))
-
-    getSeriesIssuesSpy.mockResolvedValue({
-      comicvine_volume_id: 42,
-      series_name: 'Stormwatch',
-      issues: [mockIssueWithCover],
-    })
+    intelligenceResponses.push(
+      { data: staleIntelligence('https://images.example/old.jpg') },
+      { data: freshIntelligence('https://images.example/new.jpg') },
+    )
+    seriesIssuesResponse = {
+      data: { comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssueWithCover] },
+    }
 
     render(<ComicPillar activeRatingThread={confirmedThread} onRefreshThread={vi.fn()} />)
     await screen.findByAltText('')
@@ -383,15 +367,20 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     })
     // #3448: changing the query clears the previous results, so wait for the debounced
     // search for the new term to land instead of matching the auto-search call.
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0, 77))
+    await waitFor(() => expect(searchCallsFor('Stormwatch')).not.toEqual([]))
+    expect(searchCallsFor('Stormwatch').at(-1)?.query).toMatchObject({
+      limit: ['10'],
+      offset: ['0'],
+      issue_id: ['77'],
+    })
     fireEvent.click(await screen.findByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#1'))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
-    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalled())
+    await waitFor(() => expect(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')).toHaveLength(1))
 
     // unrelated comicVine query must still be present (not cleared)
-    await waitFor(() => expect(getIntelligenceSpy).toHaveBeenCalledWith(77))
+    await waitFor(() => expect(intelligenceCalls()).toBeGreaterThanOrEqual(1))
     // SAFETY: the cached entry was seeded by this test with the image_url it asserts
     const other = queryClient.getQueryData(queryKeys.comicVine.issueIntelligence(unrelatedIssueId)) as { image_url: string } | undefined
     expect(other?.image_url).toBe('https://images.example/other.jpg')
