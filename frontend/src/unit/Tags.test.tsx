@@ -370,9 +370,7 @@ describe('inheritance source navigation (issue #3032)', () => {
     expect(sourceRoute({ target_type: 'Thread', target_id: 3, display_name: 'Saga' })).toBe(
       '/thread/3',
     )
-    expect(
-      sourceRoute({ target_type: 'ReadingList', target_id: 7, display_name: 'Ultimate' }),
-    ).toBe('/reading-lists/7')
+    expect(sourceRoute({ target_type: 'ReadingList', target_id: 7, display_name: 'Ultimate' })).toBe('/reading-lists/7')
     expect(
       sourceRoute({ target_type: 'ContinuityPlan', target_id: 9, display_name: 'Plan' }),
     ).toBeNull()
@@ -388,13 +386,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
     expect(
       sourceLabel({ target_type: 'Thread', target_id: 3, display_name: 'Saga' }),
     ).toBe('Thread: Saga')
-    expect(
-      sourceLabel({
-        target_type: 'ReadingList',
-        target_id: 9,
-        display_name: 'Mignolaverse',
-      }),
-    ).toBe('Reading list: Mignolaverse')
+    expect(sourceLabel({ target_type: 'ReadingList', target_id: 9, display_name: 'Mignolaverse' })).toBe('Reading list: Mignolaverse')
     expect(
       sourceLabel({
         target_type: 'ContinuityPlan',
