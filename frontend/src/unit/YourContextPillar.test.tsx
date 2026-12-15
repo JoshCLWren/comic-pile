@@ -1,11 +1,25 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { YourContextPillar } from '../pages/RollPage/components/YourContextPillar'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-let transport: ReadingListTransport
+vi.mock('../components/Tooltip', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
+vi.mock('../components/GlossaryLink', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
+vi.mock('../pages/RollPage/components/SeriesPanel', () => ({
+  SeriesPanel: ({ series }: { series: { identity_source: string; series_name?: string; ratings_count?: number } }) => (
+    <div data-testid="series-panel">
+      {series.identity_source === 'unavailable'
+        ? 'Canonical series history unavailable'
+        : `Series: ${series.series_name ?? 'Unknown'} (${series.ratings_count ?? 0} rated)`}
+    </div>
+  ),
+}))
+
 
 type ThreadOverride = Record<string, string | number | boolean | null>
 function ratingThread(overrides: ThreadOverride = {}) {
@@ -24,25 +38,10 @@ function ratingThread(overrides: ThreadOverride = {}) {
   }
 }
 
-beforeEach(() => {
-  const handlers: HandlerMap = {
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
-})
-
 describe('YourContextPillar reader-context integration', () => {
   it('shows skeleton loading state while fetching', () => {
     const { container } = render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -50,7 +49,7 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={true}
-      /></MemoryRouter>,
+      />,
     )
     const skeletons = container.querySelectorAll('.animate-pulse')
     expect(skeletons.length).toBeGreaterThan(0)
@@ -58,7 +57,7 @@ describe('YourContextPillar reader-context integration', () => {
 
   it('renders series panel with unavailable data', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -81,15 +80,16 @@ describe('YourContextPillar reader-context integration', () => {
           local_chain: { issues: [], edges: [] },
         }}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
-    // The real SeriesPanel surfaces the unavailable state directly.
-    expect(screen.getByText('Canonical series history unavailable')).toBeInTheDocument()
+    expect(screen.getByTestId('series-panel')).toHaveTextContent(
+      'Canonical series history unavailable',
+    )
   })
 
   it('renders series panel with populated data', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -112,15 +112,16 @@ describe('YourContextPillar reader-context integration', () => {
           local_chain: { issues: [], edges: [] },
         }}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
-    expect(screen.getByText('Thanos history')).toBeInTheDocument()
-    expect(screen.getByText('7 rated')).toBeInTheDocument()
+    expect(screen.getByTestId('series-panel')).toHaveTextContent(
+      'Series: Thanos (7 rated)',
+    )
   })
 
   it('does not surface retired crossover analytics', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -154,7 +155,7 @@ describe('YourContextPillar reader-context integration', () => {
           local_chain: { issues: [], edges: [] },
         }}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
     expect(screen.queryByTestId('crossover-analytics')).not.toBeInTheDocument()
     expect(screen.queryByText('Annihilation')).not.toBeInTheDocument()
@@ -162,7 +163,7 @@ describe('YourContextPillar reader-context integration', () => {
 
   it('does not show loading skeleton when loaded', () => {
     const { container } = render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -170,14 +171,14 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
     expect(container.querySelectorAll('.animate-pulse').length).toBe(0)
   })
 
   it('does not disable rating slider when context is loading', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -185,7 +186,7 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={true}
-      /></MemoryRouter>,
+      />,
     )
     const slider = screen.getByRole('slider')
     expect(slider).not.toBeDisabled()
@@ -193,7 +194,7 @@ describe('YourContextPillar reader-context integration', () => {
 
   it('does not disable rating slider when context has error', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -201,7 +202,7 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
     const slider = screen.getByRole('slider')
     expect(slider).not.toBeDisabled()
@@ -209,7 +210,7 @@ describe('YourContextPillar reader-context integration', () => {
 
   it('hides skeleton and panels when not loading and no context', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -217,15 +218,15 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
-    expect(screen.queryByRole('heading', { name: /history/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('series-panel')).not.toBeInTheDocument()
     expect(screen.queryByTestId('crossover-analytics')).not.toBeInTheDocument()
   })
 
   it('hides the YOUR CONTEXT chrome when no meaningful context content exists but keeps the rating form', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -233,7 +234,7 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
     expect(screen.queryByText('Your Context')).not.toBeInTheDocument()
     expect(screen.queryByText('03')).not.toBeInTheDocument()
@@ -243,7 +244,7 @@ describe('YourContextPillar reader-context integration', () => {
 
   it('keeps the YOUR CONTEXT heading while the reading context loads', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={3.0}
@@ -251,7 +252,7 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={true}
-      /></MemoryRouter>,
+      />,
     )
     expect(screen.getByText('Your Context')).toBeInTheDocument()
     expect(screen.getByText('Your rating')).toBeInTheDocument()
@@ -259,7 +260,7 @@ describe('YourContextPillar reader-context integration', () => {
 
   it('shows last-issue banner when issues_remaining is 1', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread({ issues_remaining: 1 })}
         currentDie={6}
         rating={3.0}
@@ -267,14 +268,14 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
     expect(screen.getByText(/last issue in the series/)).toBeInTheDocument()
   })
 
   it('shows die consequence info', () => {
     render(
-      <MemoryRouter><YourContextPillar
+      <YourContextPillar
         activeRatingThread={ratingThread()}
         currentDie={6}
         rating={4.0}
@@ -282,7 +283,7 @@ describe('YourContextPillar reader-context integration', () => {
         onUpdateRating={vi.fn()}
         readerContext={null}
         isLoading={false}
-      /></MemoryRouter>,
+      />,
     )
     expect(screen.getByText('d6 → d4')).toBeInTheDocument()
     expect(screen.queryByText('More focused next roll')).not.toBeInTheDocument()

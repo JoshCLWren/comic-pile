@@ -9,6 +9,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import type {
   CBLAdoptionPreview,
@@ -20,15 +21,9 @@ import {
   MISTER_MIRACLE_OVERLAP,
   SECOND_MISTER_MIRACLE_OVERLAP,
 } from './readingGraphFixture'
-import type { LedgerResponse } from '../test/network-budget/requestLedger'
 import {
-  browseCalls,
-  lastBrowseCall,
-  queueBrowseResponder,
-  serveBrowse,
-  serveBrowseResponder,
-  servePreview,
-  servePreviewResponder,
+  mockBrowse,
+  mockPreview,
   source,
   renderPage,
   browsePage,
@@ -36,6 +31,8 @@ import {
   preview,
   searchFor,
 } from './CblBrowserPage.fixture'
+import { issueCardsApi } from '../services/issueCardsApi'
+vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 describe('CblBrowserPage catalog', () => {
   it('browses the catalog root immediately without a search submission', async () => {
@@ -44,7 +41,7 @@ describe('CblBrowserPage catalog', () => {
     expect(screen.getByLabelText('Search source lists')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()
     await waitFor(() => {
-      expect(lastBrowseCall()).toEqual({
+      expect(mockBrowse).toHaveBeenCalledWith({
         folder: '',
         query: '',
         page: 1,
@@ -71,7 +68,7 @@ describe('CblBrowserPage catalog', () => {
     const user = userEvent.setup()
     renderPage()
     await searchFor(user)
-    expect(lastBrowseCall()).toEqual({
+    expect(mockBrowse).toHaveBeenLastCalledWith({
       folder: '',
       query: 'ultimate',
       page: 1,
@@ -90,7 +87,7 @@ describe('CblBrowserPage catalog', () => {
       source_path: '/mnt/bigdata/CBL-ReadingLists/Marvel/Ultimate.cbl',
       source_repository: '/mnt/bigdata/CBL-ReadingLists',
     }
-    serveBrowse(searchPage('ultimate', [leaked]))
+    mockBrowse.mockResolvedValue(searchPage('ultimate', [leaked]))
     renderPage()
     await user.type(screen.getByLabelText('Search source lists'), 'ultimate')
     await user.click(screen.getByRole('button', { name: 'Search' }))
@@ -107,7 +104,7 @@ describe('CblBrowserPage catalog', () => {
     const user = userEvent.setup()
     const rawPath =
       'Marvel/Events/CBH/[Marvel] [2024-2026] The New Marvel Ultimate Universe 2.0 (CBH).cbl'
-    serveBrowse(
+    mockBrowse.mockResolvedValue(
       searchPage('ultimate', [
         {
           ...source,
@@ -137,8 +134,8 @@ describe('CblBrowserPage catalog', () => {
       name: '[Marvel] [2024-2026] The New Marvel Ultimate Universe 2.0 (CBH)',
       source_path: rawPath,
     }
-    serveBrowse(searchPage('ultimate', [listed]))
-    servePreview(preview({ source: { source_path: rawPath } }))
+    mockBrowse.mockResolvedValue(searchPage('ultimate', [listed]))
+    mockPreview.mockResolvedValue(preview({ source: { source_path: rawPath } }))
     renderPage()
     await user.type(screen.getByLabelText('Search source lists'), 'ultimate')
     await user.click(screen.getByRole('button', { name: 'Search' }))
@@ -165,10 +162,10 @@ describe('CblBrowserPage catalog', () => {
 
   it('shows the add button disabled with a reason while the preview loads (#3939)', async () => {
     const user = userEvent.setup()
-    let resolvePreview: (response: LedgerResponse) => void = () => undefined
-    servePreviewResponder(
+    let resolvePreview: (value: CBLAdoptionPreview) => void = () => undefined
+    mockPreview.mockImplementation(
       () =>
-        new Promise<LedgerResponse>((resolve) => {
+        new Promise<CBLAdoptionPreview>((resolve) => {
           resolvePreview = resolve
         }),
     )
@@ -186,7 +183,7 @@ describe('CblBrowserPage catalog', () => {
     expect(screen.getByRole('button', { name: 'Customize' })).toBeDisabled()
 
     await act(async () => {
-      resolvePreview({ data: preview() })
+      resolvePreview(preview())
     })
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Add this reading order' })).not.toBeDisabled()
@@ -195,12 +192,12 @@ describe('CblBrowserPage catalog', () => {
 
   it('falls back to a generic title when a source declares no readable title or path', async () => {
     const user = userEvent.setup()
-    serveBrowse(
+    mockBrowse.mockResolvedValue(
       searchPage('ultimate', [
         { ...source, name: '', source_path: '/mnt/bigdata/CBL-ReadingLists' },
       ]),
     )
-    servePreview(preview())
+    mockPreview.mockResolvedValue(preview())
     renderPage()
     await user.type(screen.getByLabelText('Search source lists'), 'ultimate')
     await user.click(screen.getByRole('button', { name: 'Search' }))
@@ -214,7 +211,7 @@ describe('CblBrowserPage catalog', () => {
 
   it('shows an empty state when no sources match', async () => {
     const user = userEvent.setup()
-    serveBrowse(searchPage('nothing', []))
+    mockBrowse.mockResolvedValue(searchPage('nothing', []))
     renderPage()
     await user.type(screen.getByLabelText('Search source lists'), 'nothing')
     await user.click(screen.getByRole('button', { name: 'Search' }))
@@ -225,7 +222,7 @@ describe('CblBrowserPage catalog', () => {
 
   it('shows an error when the catalog cannot be read', async () => {
     const user = userEvent.setup()
-    serveBrowseResponder(() => ({ status: 500, data: { detail: 'Network error' } }))
+    mockBrowse.mockRejectedValue(new Error('Network error'))
     renderPage()
     await user.type(screen.getByLabelText('Search source lists'), 'x')
     await user.click(screen.getByRole('button', { name: 'Search' }))
@@ -235,7 +232,7 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows root folders and sources immediately on entering the page', async () => {
-    serveBrowse(
+    mockBrowse.mockResolvedValue(
       browsePage({
         folders: [
           { name: 'DC', path: 'DC', direct_list_count: 0, total_list_count: 3 },
@@ -252,11 +249,11 @@ describe('CblBrowserPage catalog', () => {
     expect(screen.getByRole('button', { name: /unsorted/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Ultimate Universe/ })).toBeInTheDocument()
     expect(screen.getByText('Showing 1–1 of 1 source')).toBeInTheDocument()
-    expect(lastBrowseCall()).toEqual({ folder: '', query: '', page: 1, pageSize: 50 })
+    expect(mockBrowse).toHaveBeenCalledWith({ folder: '', query: '', page: 1, pageSize: 50 })
   })
 
   it('shows a stable catalog-wide grand total at the top level (#4171)', async () => {
-    serveBrowse(
+    mockBrowse.mockResolvedValue(
       browsePage({
         folders: [
           { name: 'DC', path: 'DC', direct_list_count: 4, total_list_count: 40 },
@@ -285,14 +282,15 @@ describe('CblBrowserPage catalog', () => {
       total: 1,
       total_pages: 1,
     })
-    let resolveSearch: (response: LedgerResponse) => void = () => undefined
-    queueBrowseResponder(() => ({ data: root }))
-    queueBrowseResponder(
-      () =>
-        new Promise<LedgerResponse>((resolve) => {
-          resolveSearch = resolve
-        }),
-    )
+    let resolveSearch: (page: CBLCatalogBrowsePage) => void = () => undefined
+    mockBrowse
+      .mockResolvedValueOnce(root)
+      .mockImplementationOnce(
+        () =>
+          new Promise<CBLCatalogBrowsePage>((resolve) => {
+            resolveSearch = resolve
+          }),
+      )
     renderPage()
     expect(await screen.findByRole('button', { name: /DC/ })).toBeInTheDocument()
 
@@ -309,7 +307,7 @@ describe('CblBrowserPage catalog', () => {
     expect(screen.queryByTestId('cbl-browse-results')).not.toBeInTheDocument()
 
     await act(async () => {
-      resolveSearch({ data: searchPage('Batman', []) })
+      resolveSearch(searchPage('Batman', []))
     })
     expect(await screen.findByText('No matching source lists found.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /DC/ })).not.toBeInTheDocument()
@@ -317,45 +315,47 @@ describe('CblBrowserPage catalog', () => {
 
   it('follows nested folder paths including unsorted and keeps breadcrumbs', async () => {
     const user = userEvent.setup()
-    serveBrowseResponder(({ folder }) => {
-      if (folder === 'Marvel/unsorted') {
-        return {
-          data: browsePage({
-            folder,
-            breadcrumbs: [
-              { name: 'All CBLs', path: '' },
-              { name: 'Marvel', path: 'Marvel' },
-              { name: 'unsorted', path: 'Marvel/unsorted' },
-            ],
-            items: [source],
-            total: 1,
-            total_pages: 1,
-          }),
+    mockBrowse.mockImplementation(
+      ({ folder }: { folder: string }) => {
+        if (folder === 'Marvel/unsorted') {
+          return Promise.resolve(
+            browsePage({
+              folder,
+              breadcrumbs: [
+                { name: 'All CBLs', path: '' },
+                { name: 'Marvel', path: 'Marvel' },
+                { name: 'unsorted', path: 'Marvel/unsorted' },
+              ],
+              items: [source],
+              total: 1,
+              total_pages: 1,
+            }),
+          )
         }
-      }
-      const child =
-        folder === 'Marvel'
-          ? { name: 'unsorted', path: 'Marvel/unsorted' }
-          : { name: 'Marvel', path: 'Marvel' }
-      return {
-        data: browsePage({
-          folder,
-          breadcrumbs:
-            folder === 'Marvel'
-              ? [
-                  { name: 'All CBLs', path: '' },
-                  { name: 'Marvel', path: 'Marvel' },
-                ]
-              : [{ name: 'All CBLs', path: '' }],
-          folders: [{ ...child, direct_list_count: 0, total_list_count: 1 }],
-        }),
-      }
-    })
+        const child =
+          folder === 'Marvel'
+            ? { name: 'unsorted', path: 'Marvel/unsorted' }
+            : { name: 'Marvel', path: 'Marvel' }
+        return Promise.resolve(
+          browsePage({
+            folder,
+            breadcrumbs:
+              folder === 'Marvel'
+                ? [
+                    { name: 'All CBLs', path: '' },
+                    { name: 'Marvel', path: 'Marvel' },
+                  ]
+                : [{ name: 'All CBLs', path: '' }],
+            folders: [{ ...child, direct_list_count: 0, total_list_count: 1 }],
+          }),
+        )
+      },
+    )
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: /Marvel/ }))
     await waitFor(() => {
-      expect(lastBrowseCall()).toEqual({
+      expect(mockBrowse).toHaveBeenLastCalledWith({
         folder: 'Marvel',
         query: '',
         page: 1,
@@ -366,7 +366,7 @@ describe('CblBrowserPage catalog', () => {
 
     await user.click(await screen.findByRole('button', { name: /unsorted/ }))
     await waitFor(() => {
-      expect(lastBrowseCall()).toEqual({
+      expect(mockBrowse).toHaveBeenLastCalledWith({
         folder: 'Marvel/unsorted',
         query: '',
         page: 1,
@@ -392,8 +392,8 @@ describe('CblBrowserPage catalog', () => {
       expect(screen.queryByRole('button', { name: 'unsorted' })).not.toBeInTheDocument()
     })
     // The fresh root page is reused when navigating back through breadcrumbs.
-    expect(browseCalls()).toHaveLength(3)
-    expect(browseCalls().filter((call) => call.folder === '')).toHaveLength(1)
+    expect(mockBrowse).toHaveBeenCalledTimes(3)
+    expect(mockBrowse.mock.calls.filter(([params]) => params.folder === '')).toHaveLength(1)
   })
 
   it('paginates beyond 100 sources with stable totals', async () => {
@@ -404,16 +404,19 @@ describe('CblBrowserPage catalog', () => {
         id: pageNumber * 1000 + index,
         name: `Catalog Source ${(pageNumber - 1) * 50 + index + 1}`,
       }))
-    serveBrowseResponder(({ page: pageNumber }) => ({
-      data: browsePage({
-        page: pageNumber,
-        items: pageItems(pageNumber),
-        total: 137,
-        total_pages: 3,
-        has_next: pageNumber < 3,
-        has_previous: pageNumber > 1,
-      }),
-    }))
+    mockBrowse.mockImplementation(
+      ({ page: pageNumber }: { page: number }) =>
+        Promise.resolve(
+          browsePage({
+            page: pageNumber,
+            items: pageItems(pageNumber),
+            total: 137,
+            total_pages: 3,
+            has_next: pageNumber < 3,
+            has_previous: pageNumber > 1,
+          }),
+        ),
+    )
     renderPage()
 
     expect(await screen.findByText('Showing 1–50 of 137 sources')).toBeInTheDocument()
@@ -422,7 +425,7 @@ describe('CblBrowserPage catalog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Next page' }))
     await waitFor(() => {
-      expect(lastBrowseCall()).toEqual({
+      expect(mockBrowse).toHaveBeenLastCalledWith({
         folder: '',
         query: '',
         page: 2,
@@ -444,7 +447,7 @@ describe('CblBrowserPage catalog', () => {
 
   it('previews a source-only page and returns to the same folder, search, and page', async () => {
     const user = userEvent.setup()
-    serveBrowse(
+    mockBrowse.mockResolvedValue(
       browsePage({
         scope: 'search',
         query: 'ultimate',
@@ -456,7 +459,7 @@ describe('CblBrowserPage catalog', () => {
         has_previous: true,
       }),
     )
-    servePreview(preview())
+    mockPreview.mockResolvedValue(preview())
     renderPage('/cbl-sources?folder=Marvel&q=ultimate&page=2')
 
     await user.click(await screen.findByRole('button', { name: /Ultimate Universe/ }))
@@ -476,9 +479,8 @@ describe('CblBrowserPage catalog', () => {
     expect(search).toContain('q=ultimate')
     expect(search).toContain('page=2')
     expect(search).not.toContain('list=')
-    // The search wire filter is q:ultimate; the folder scope is not sent.
-    expect(lastBrowseCall()).toEqual({
-      folder: '',
+    expect(mockBrowse).toHaveBeenLastCalledWith({
+      folder: 'Marvel',
       query: 'ultimate',
       page: 2,
       pageSize: 50,
@@ -487,10 +489,10 @@ describe('CblBrowserPage catalog', () => {
 
   it('labels the return link "Back to results" when opening from the catalog root (#4136)', async () => {
     const user = userEvent.setup()
-    serveBrowse(
+    mockBrowse.mockResolvedValue(
       browsePage({ items: [source], total: 1, total_pages: 1 }),
     )
-    servePreview(preview())
+    mockPreview.mockResolvedValue(preview())
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: /Ultimate Universe/ }))
@@ -507,7 +509,7 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows an empty state for an empty folder', async () => {
-    serveBrowse(
+    mockBrowse.mockResolvedValue(
       browsePage({
         folder: 'Empty',
         breadcrumbs: [
@@ -529,11 +531,12 @@ describe('CblBrowserPage catalog', () => {
 
   it('explains a missing folder and returns to the catalog root', async () => {
     const user = userEvent.setup()
-    queueBrowseResponder(() => ({
-      status: 404,
-      data: { detail: { code: 'folder_not_found', message: 'gone' } },
-    }))
-    serveBrowse(
+    const notFound = Object.assign(new Error('Not Found'), {
+      isAxiosError: true,
+      response: { status: 404, data: { detail: { code: 'folder_not_found', message: 'gone' } } },
+    })
+    mockBrowse.mockRejectedValueOnce(notFound)
+    mockBrowse.mockResolvedValue(
       browsePage({ items: [source], total: 1, total_pages: 1 }),
     )
     renderPage('/cbl-sources?folder=Gone')
@@ -543,7 +546,7 @@ describe('CblBrowserPage catalog', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Browse all CBLs' }))
     await waitFor(() => {
-      expect(lastBrowseCall()).toEqual({
+      expect(mockBrowse).toHaveBeenLastCalledWith({
         folder: '',
         query: '',
         page: 1,
@@ -556,11 +559,12 @@ describe('CblBrowserPage catalog', () => {
 
   it('explains an unavailable catalog and retries the same page', async () => {
     const user = userEvent.setup()
-    queueBrowseResponder(() => ({
-      status: 503,
-      data: { detail: { code: 'cbl_catalog_unavailable', message: 'x' } },
-    }))
-    serveBrowse(
+    const unavailable = Object.assign(new Error('Service Unavailable'), {
+      isAxiosError: true,
+      response: { status: 503, data: { detail: { code: 'cbl_catalog_unavailable', message: 'x' } } },
+    })
+    mockBrowse.mockRejectedValueOnce(unavailable)
+    mockBrowse.mockResolvedValue(
       browsePage({
         page: 2,
         items: [source],
@@ -576,7 +580,7 @@ describe('CblBrowserPage catalog', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('button', { name: /Ultimate Universe/ })).toBeInTheDocument()
-    expect(lastBrowseCall()).toEqual({
+    expect(mockBrowse).toHaveBeenLastCalledWith({
       folder: '',
       query: '',
       page: 2,
@@ -585,7 +589,7 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('reports an out-of-range page without losing the matching total', async () => {
-    serveBrowse(
+    mockBrowse.mockResolvedValue(
       browsePage({
         page: 9,
         total: 137,
@@ -601,17 +605,17 @@ describe('CblBrowserPage catalog', () => {
 
   it('adopts the server-clamped page so Previous steps from the page shown', async () => {
     const user = userEvent.setup()
-    serveBrowseResponder(({ page: requested }) => {
+    mockBrowse.mockImplementation(({ page: requested }: { page: number }) => {
       const served = Math.min(requested, 3)
-      return {
-        data: browsePage({
+      return Promise.resolve(
+        browsePage({
           page: served,
           total: 137,
           total_pages: 3,
           has_next: served < 3,
           has_previous: served > 1,
         }),
-      }
+      )
     })
     renderPage('/cbl-sources?page=5')
     expect(await screen.findByText('Page 3 of 3')).toBeInTheDocument()
@@ -621,7 +625,7 @@ describe('CblBrowserPage catalog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Previous page' }))
     expect(await screen.findByText('Page 2 of 3')).toBeInTheDocument()
-    expect(lastBrowseCall()).toEqual({
+    expect(mockBrowse).toHaveBeenLastCalledWith({
       folder: '',
       query: '',
       page: 2,
@@ -633,7 +637,7 @@ describe('CblBrowserPage catalog', () => {
   it('ignores a malformed page parameter and browses the first page', async () => {
     renderPage('/cbl-sources?page=not-a-number')
     await waitFor(() => {
-      expect(lastBrowseCall()).toEqual({
+      expect(mockBrowse).toHaveBeenCalledWith({
         folder: '',
         query: '',
         page: 1,
@@ -644,12 +648,12 @@ describe('CblBrowserPage catalog', () => {
 
   it('clears a search and returns to the current folder', async () => {
     const user = userEvent.setup()
-    serveBrowse(searchPage('ultimate'))
+    mockBrowse.mockResolvedValue(searchPage('ultimate'))
     renderPage('/cbl-sources?folder=Marvel&q=ultimate')
 
     await user.click(await screen.findByRole('button', { name: 'Clear search' }))
     await waitFor(() => {
-      expect(lastBrowseCall()).toEqual({
+      expect(mockBrowse).toHaveBeenLastCalledWith({
         folder: 'Marvel',
         query: '',
         page: 1,

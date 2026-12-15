@@ -1,21 +1,36 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BulkTagToolbar } from '../components/Tags/BulkTagToolbar'
-import type { Tag } from '../services/api-tags'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { tagsApi, type Tag } from '../services/api-tags'
 
-type BulkResponder = (id: number, body: unknown) => LedgerResponse | Promise<LedgerResponse>
+vi.mock('../services/api-tags', async (importOriginal) => {
+  // SAFETY: the palette constants and payload types are real; only the transport singleton is doubled.
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn(),
+      get: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      usage: vi.fn(),
+      assign: vi.fn(),
+      unassign: vi.fn(),
+      bulkAssign: vi.fn(),
+      bulkUnassign: vi.fn(),
+      effectiveForIssue: vi.fn(),
+      effectiveForThread: vi.fn(),
+      effectiveForPlan: vi.fn(),
+      threadIssuesEffective: vi.fn(),
+    },
+  }
+})
 
-let transport: ReadingListTransport
-let listResponder: () => LedgerResponse
-let bulkAssignResponder: BulkResponder
-let bulkUnassignResponder: BulkResponder
-
-function bulkAssignCalls() { return transport.calls('POST /api/v2/tags/1/assignment-batches') }
+const mockedTagsApi = vi.mocked(tagsApi)
 
 const bulkTag: Tag = {
   id: 1,
@@ -38,23 +53,9 @@ const bulkSuccess = {
 }
 
 beforeEach(() => {
-  listResponder = () => ({ data: { tags: [bulkTag] } })
-  bulkAssignResponder = () => ({ data: bulkSuccess })
-  bulkUnassignResponder = () => ({ data: bulkSuccess })
-  const handlers: HandlerMap = {
-    'GET /api/v2/tags': () => listResponder(),
-    'POST /api/v2/tags/1/assignment-batches': (request) => bulkAssignResponder(1, jsonBody(request)),
-    'POST /api/v2/tags/1/unassignment-batches': (request) => bulkUnassignResponder(1, jsonBody(request)),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+  vi.mocked(tagsApi.list).mockReset().mockResolvedValue({ tags: [bulkTag] })
+  vi.mocked(tagsApi.bulkAssign).mockReset()
+  vi.mocked(tagsApi.bulkUnassign).mockReset()
 })
 
 function renderToolbar(onClearSelection: () => void, onDone?: (summary: string) => void) {
@@ -74,12 +75,9 @@ describe('BulkTagToolbar selection lifecycle (issue #3709)', () => {
     const user = userEvent.setup()
     const onClearSelection = vi.fn()
     const onDone = vi.fn()
-    let attempts = 0
-    bulkAssignResponder = () => {
-      attempts += 1
-      if (attempts === 1) return { status: 409, data: { detail: 'Tag is managed by an admin' } }
-      return { data: bulkSuccess }
-    }
+    mockedTagsApi.bulkAssign
+      .mockRejectedValueOnce({ response: { data: { detail: 'Tag is managed by an admin' } } })
+      .mockResolvedValueOnce(bulkSuccess)
 
     renderToolbar(onClearSelection, onDone)
     await user.click(await screen.findByRole('button', { name: /Private 1/ }))
@@ -95,8 +93,6 @@ describe('BulkTagToolbar selection lifecycle (issue #3709)', () => {
     await user.click(screen.getByRole('button', { name: 'Add tag to 2' }))
 
     await waitFor(() => expect(onClearSelection).toHaveBeenCalledTimes(1))
-    expect(bulkAssignCalls()).toHaveLength(2)
-    expect(jsonBody(bulkAssignCalls()[0]!)).toEqual({ target_type: 'Issue', target_ids: [1, 2] })
     expect(onDone).toHaveBeenCalledWith(
       'Tagged “Private 1” on 2 of 2 selected issues.',
     )

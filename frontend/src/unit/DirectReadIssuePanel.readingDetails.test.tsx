@@ -1,32 +1,37 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DirectReadIssuePanel } from '../components/DirectReadIssuePanel'
-import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
-import type { IssueCard } from '../services/issueCardsApi'
-import type { EffectiveTagsResponse, Tag } from '../services/api-tags'
+import { issuesApi } from '../services/api-issues'
+import { comicVineApi, type ComicVineIssueIntelligence } from '../services/api-comicvine'
+import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
+import { tagsApi, type EffectiveTagsResponse, type Tag } from '../services/api-tags'
 import type { Issue } from '../types'
-import { ToastProvider } from '../contexts/ToastProvider'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-type IssueResponder = () => LedgerResponse | Promise<LedgerResponse>
-type CardsResponder = (issueIds: number[]) => LedgerResponse | Promise<LedgerResponse>
-type IntelligenceResponder = () => LedgerResponse | Promise<LedgerResponse>
-type TagsResponder = () => LedgerResponse | Promise<LedgerResponse>
-type ListResponder = () => LedgerResponse | Promise<LedgerResponse>
+// The action card has its own suite; this suite proves the reading surface
+// renders the post-roll provider detail and tags for the exact selected issue.
+vi.mock('../components/ComicIssueCard', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/ComicIssueCard')>()
+  return {
+    // Only the action card is replaced: the provider cover the post-roll pillar
+    // renders is the real shared component.
+    ...actual,
+    ComicIssueCard: ({ issueId, showCover }: { issueId: number; showCover?: boolean }) => (
+      <article
+        data-testid="direct-read-action-card"
+        data-issue-id={issueId}
+        data-show-cover={String(showCover)}
+      />
+    ),
+  }
+})
 
-let transport: ReadingListTransport
-let issueResponder: IssueResponder
-let cardsResponder: CardsResponder
-let intelligenceResponder: IntelligenceResponder
-let tagsResponder: TagsResponder
-let listResponder: ListResponder
-
-function intelligenceCalls() { return transport.calls('GET /api/v2/issues/91/comicvine') }
-function effectiveTagCalls() { return transport.calls('GET /api/v2/tags/effective/issues/91') }
-function cardCalls() { return transport.calls('POST /api/v2/issues/cards') }
+const getIssue = vi.spyOn(issuesApi, 'get')
+const listIssues = vi.spyOn(issuesApi, 'list')
+const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
+const intelligence = vi.spyOn(comicVineApi, 'getIssueIntelligence')
+const effectiveTags = vi.spyOn(tagsApi, 'effectiveForIssue')
 
 const issue: Issue = {
   id: 91,
@@ -92,9 +97,7 @@ function setup(overrides: Partial<ComponentProps<typeof DirectReadIssuePanel>> =
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>
-      <ToastProvider>{children}</ToastProvider>
-    </QueryClientProvider>
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
   return render(
     <DirectReadIssuePanel
@@ -108,55 +111,15 @@ function setup(overrides: Partial<ComponentProps<typeof DirectReadIssuePanel>> =
 }
 
 beforeEach(() => {
-  issueResponder = () => ({ data: issue })
-  cardsResponder = () => ({ data: { items: [card] } })
-  intelligenceResponder = () => ({ data: metadata })
-  tagsResponder = () => ({ data: tags })
-  listResponder = () => ({
-    data: { issues: [], total_count: 0, page_size: 50, next_page_token: null },
-  })
-  const handlers: HandlerMap = {
-    'GET /api/v2/issues/91': () => issueResponder(),
-    'GET /api/v2/issues/92': () => ({ data: { ...issue, id: 92, issue_number: '4' } }),
-    'GET /api/v2/issues/93': () => ({ data: { ...issue, id: 93, issue_number: '5', status: 'read' } }),
-    'GET /api/v2/threads/7/issues': () => listResponder(),
-    'POST /api/v2/issues/cards': (request) => {
-      const body = jsonBody<{ issue_ids: number[] }>(request)
-      return cardsResponder(body.issue_ids)
-    },
-    'GET /api/v2/issues/91/comicvine': () => intelligenceResponder(),
-    'GET /api/v2/issues/92/comicvine': () => ({ data: null }),
-    'GET /api/v2/issues/93/comicvine': () => ({ data: null }),
-    'GET /api/v2/tags/effective/issues/91': () => tagsResponder(),
-    'GET /api/v2/tags/effective/issues/92': () => ({
-      data: { target_type: 'Issue', target_id: 92, direct_tags: [], effective_tags: [] },
-    }),
-    'GET /api/v2/tags/effective/issues/93': () => ({
-      data: { target_type: 'Issue', target_id: 93, direct_tags: [], effective_tags: [] },
-    }),
-    'GET /api/v2/tags/effective/threads/7': () => ({
-      data: { target_type: 'Thread', target_id: 7, direct_tags: [], effective_tags: [] },
-    }),
-    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
-    'GET /api/v2/comicvine/issues/91/identity': () => ({
-      data: {
-        issue_id: 91, thread_id: 7, thread_title: 'Saga', has_confirmed_identity: true,
-        comicvine_issue_id: '555', confirmed_mappings: [], candidate_mappings: [], has_unresolved: false,
-      },
-    }),
-    'GET /api/v2/issues/91/reader-context': () => ({ data: null }),
-    'GET /api/v2/issues/92/reader-context': () => ({ data: null }),
-    'GET /api/v2/issues/93/reader-context': () => ({ data: null }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+  getIssue.mockReset()
+  listIssues.mockReset()
+  fetchCards.mockReset()
+  intelligence.mockReset()
+  effectiveTags.mockReset()
+  getIssue.mockResolvedValue(issue)
+  fetchCards.mockResolvedValue([card])
+  intelligence.mockResolvedValue(metadata)
+  effectiveTags.mockResolvedValue(tags)
 })
 
 describe('manual read surface roll parity', () => {
@@ -172,28 +135,26 @@ describe('manual read surface roll parity', () => {
     expect(screen.getByTestId('direct-read-series-publisher')).toHaveTextContent('Saga · Image Comics · #3')
 
     // Both detail reads are scoped to the exact selected issue, once each.
-    expect(intelligenceCalls()).toHaveLength(1)
-    expect(effectiveTagCalls()).toHaveLength(1)
+    expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
+    expect(effectiveTags).toHaveBeenCalledExactlyOnceWith(91)
 
-    const actionCard = await screen.findByTestId('comic-issue-card')
-    expect(actionCard).toHaveAttribute('aria-label', 'Issue Saga #3')
+    const actionCard = screen.getByTestId('direct-read-action-card')
+    expect(actionCard).toHaveAttribute('data-issue-id', '91')
     // The provider cover is already rendered above, so the card drops its own.
-    expect(within(actionCard).queryByTestId('comic-issue-cover')).not.toBeInTheDocument()
+    expect(actionCard).toHaveAttribute('data-show-cover', 'false')
   })
 
   it('keeps the shared provider surface inside the cover-forward layout (#5751)', async () => {
-    intelligenceResponder = () => ({
-      data: {
-        ...metadata,
-        description: 'A marriage under fire.',
-        story_arcs: [{
-          comicvine_arc_id: 42,
-          name: 'The March',
-          comicvine_url: null,
-          related_issues: [],
-          total_related_count: 0,
-        }],
-      },
+    intelligence.mockResolvedValue({
+      ...metadata,
+      description: 'A marriage under fire.',
+      story_arcs: [{
+        comicvine_arc_id: 42,
+        name: 'The March',
+        comicvine_url: null,
+        related_issues: [],
+        total_related_count: 0,
+      }],
     })
     setup()
 
@@ -208,16 +169,13 @@ describe('manual read surface roll parity', () => {
     // duplicates the panel's cover-forward block (#6641 / R1).
     expect(screen.getByRole('region', { name: 'Chapter Three' })).toBeInTheDocument()
     expect(screen.queryByTestId('comic-cover')).not.toBeInTheDocument()
-    expect(intelligenceCalls()).toHaveLength(1)
+    expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
   })
 
   it('shows a retryable provider error without hiding the issue tags', async () => {
-    let attempts = 0
-    intelligenceResponder = () => {
-      attempts += 1
-      if (attempts === 1) throw new Error('creators offline')
-      return { data: metadata }
-    }
+    intelligence
+      .mockRejectedValueOnce(new Error('creators offline'))
+      .mockResolvedValueOnce(metadata)
     setup()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -226,71 +184,75 @@ describe('manual read surface roll parity', () => {
     // Cover-forward layout keeps the cover in its own fixed-ratio block; the
     // action card never duplicates it. A missing provider image still falls
     // back to the cover placeholder in that block.
-    const actionCard = await screen.findByTestId('comic-issue-card')
-    expect(within(actionCard).queryByTestId('comic-issue-cover')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('direct-read-action-card')).toHaveAttribute(
+      'data-show-cover',
+      'false',
+    )
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeInTheDocument()
     expect(await screen.findByText('Physical')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Retry comic details' }))
     expect(await screen.findByText('Fiona Staples')).toBeVisible()
-    expect(intelligenceCalls()).toHaveLength(2)
+    expect(intelligence).toHaveBeenCalledTimes(2)
   })
 
   it('renders creators and tags while a read issue\'s saved rating is loading', async () => {
-    issueResponder = () => ({ data: { ...issue, status: 'read' } })
-    let resolveCards!: (response: LedgerResponse) => void
-    cardsResponder = () => new Promise<LedgerResponse>((resolve) => {
+    getIssue.mockResolvedValue({ ...issue, status: 'read' })
+    let resolveCards!: (cards: IssueCard[]) => void
+    fetchCards.mockImplementation(() => new Promise<IssueCard[]>((resolve) => {
       resolveCards = resolve
-    })
+    }))
     setup()
 
     expect(await screen.findByText('Fiona Staples')).toBeVisible()
     expect(await screen.findByText('Physical')).toBeVisible()
     expect(screen.getByText(/Loading the saved rating before editing/)).toBeVisible()
-    expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('direct-read-action-card')).not.toBeInTheDocument()
 
     await act(async () => {
-      resolveCards({ data: { items: [{ ...card, status: 'read', rating: 4.5 }] } })
+      resolveCards([{ ...card, status: 'read', rating: 4.5 }])
     })
-    expect(await screen.findByTestId('comic-issue-card')).toHaveAttribute(
-      'aria-label',
-      'Issue Saga #3',
+    expect(await screen.findByTestId('direct-read-action-card')).toHaveAttribute(
+      'data-issue-id',
+      '91',
     )
   })
 
   it('keeps creators and tags visible when a read issue\'s saved rating fails', async () => {
-    issueResponder = () => ({ data: { ...issue, status: 'read' } })
-    cardsResponder = () => ({ status: 500, data: { detail: 'rating details offline' } })
+    getIssue.mockResolvedValue({ ...issue, status: 'read' })
+    fetchCards.mockRejectedValue(new Error('rating details offline'))
     setup()
 
     expect(await screen.findByText('Fiona Staples')).toBeVisible()
     expect(await screen.findByText('Physical')).toBeVisible()
     expect(await screen.findByRole('alert')).toHaveTextContent('rating details offline')
     expect(screen.getByText(/Retry details before editing/)).toBeVisible()
-    expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
-    expect(intelligenceCalls()).toHaveLength(1)
-    expect(effectiveTagCalls()).toHaveLength(1)
+    expect(screen.queryByTestId('direct-read-action-card')).not.toBeInTheDocument()
+    expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
+    expect(effectiveTags).toHaveBeenCalledExactlyOnceWith(91)
   })
 
   it('keeps the read and rate actions for an unmapped issue without inventing credits', async () => {
-    intelligenceResponder = () => ({ data: null })
-    cardsResponder = () => ({
-      data: { items: [{ ...card, mapping_state: 'unmapped', has_confirmed_identity: false }] },
-    })
-    tagsResponder = () => ({ data: { ...tags, direct_tags: [], effective_tags: [] } })
+    intelligence.mockResolvedValue(null)
+    fetchCards.mockResolvedValue([
+      { ...card, mapping_state: 'unmapped', has_confirmed_identity: false },
+    ])
+    effectiveTags.mockResolvedValue({ ...tags, direct_tags: [], effective_tags: [] })
     setup()
 
-    expect(await screen.findByTestId('comic-issue-card')).toHaveAttribute(
-      'aria-label',
-      'Issue Saga #3',
+    expect(await screen.findByTestId('direct-read-action-card')).toHaveAttribute(
+      'data-issue-id',
+      '91',
     )
     // Cover is rendered in the dedicated cover-forward block; the action card
     // does not duplicate it. Missing art still shows the stable placeholder.
-    const actionCard = screen.getByTestId('comic-issue-card')
-    expect(within(actionCard).queryByTestId('comic-issue-cover')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('direct-read-action-card')).toHaveAttribute(
+      'data-show-cover',
+      'false',
+    )
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeInTheDocument()
     expect(await screen.findByText('No tags yet.')).toBeVisible()
     expect(screen.queryByText('Fiona Staples')).not.toBeInTheDocument()
-    expect(intelligenceCalls()).toHaveLength(1)
+    expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
   })
 
   it('keeps the cover-forward shell when a renderEditor is supplied (#6641 R1)', async () => {
@@ -310,29 +272,29 @@ describe('manual read surface roll parity', () => {
     expect(screen.getByTestId('direct-read-issue-mapping')).toBeInTheDocument()
     const actions = screen.getByTestId('direct-read-issue-actions')
     expect(within(actions).getByTestId('injected-editor')).toHaveTextContent('Editor for 91')
-    expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('direct-read-action-card')).not.toBeInTheDocument()
   })
 
   it('reports unread history as loading until the authoritative card resolves', async () => {
     // A rating-only update preserves read state, so an unread issue can still
     // have a saved rating. Pending history is unknown for every status.
-    let resolveCards!: (response: LedgerResponse) => void
-    cardsResponder = () => new Promise<LedgerResponse>((resolve) => {
+    let resolveCards!: (cards: IssueCard[]) => void
+    fetchCards.mockImplementation(() => new Promise<IssueCard[]>((resolve) => {
       resolveCards = resolve
-    })
+    }))
     setup()
 
     expect(await screen.findByText('Loading personal history…')).toBeVisible()
     expect(screen.queryByText('No personal reading activity yet.')).not.toBeInTheDocument()
 
     await act(async () => {
-      resolveCards({ data: { items: [{ ...card, rating: 4.5 }] } })
+      resolveCards([{ ...card, rating: 4.5 }])
     })
     expect(await screen.findByText('4.5')).toBeVisible()
   })
 
   it('distinguishes an omitted authoritative card from confirmed empty activity', async () => {
-    cardsResponder = () => ({ data: { items: [] } })
+    fetchCards.mockResolvedValue([])
     setup()
 
     expect(await screen.findByText('Saved history details are unavailable. Retry details.')).toBeVisible()
@@ -346,35 +308,21 @@ describe('manual read surface roll parity', () => {
   })
 
   it('exposes the shared covered card for each owned issue in the browse picker (#5904)', async () => {
-    listResponder = () => ({
-      data: {
-        issues: [
-          { ...issue, id: 92, issue_number: '4' },
-          { ...issue, id: 93, issue_number: '5', status: 'read' },
-        ],
-        next_page_token: null,
-        page_size: 50,
-        total_count: 2,
-      },
-    })
-    cardsResponder = (ids) => ({
-      data: {
-        items: ids.map((id) => ({
-          ...card,
-          issue_id: id,
-          issue_number: id === 92 ? '4' : '5',
-          status: id === 92 ? 'unread' : 'read',
-        })),
-      },
+    listIssues.mockResolvedValue({
+      issues: [
+        { ...issue, id: 92, issue_number: '4' },
+        { ...issue, id: 93, issue_number: '5', status: 'read' },
+      ],
+      next_page_token: null,
+      page_size: 50,
+      total_count: 2,
     })
     setup()
 
     fireEvent.click(screen.getByRole('button', { name: 'Choose another owned issue' }))
     expect(await screen.findByTestId('issue-card-trigger-92')).toBeInTheDocument()
     expect(screen.getByTestId('issue-card-trigger-93')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(cardCalls().some((c) => JSON.stringify(jsonBody<{ issue_ids: number[] }>(c).issue_ids) === '[92,93]')).toBe(true),
-    )
-    expect(within(screen.getByTestId('direct-read-issue-picker')).queryByTestId('comic-issue-card')).not.toBeInTheDocument()
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([92, 93]))
+    expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
   })
 })

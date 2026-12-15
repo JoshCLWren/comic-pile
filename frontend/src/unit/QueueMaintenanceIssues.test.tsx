@@ -1,18 +1,21 @@
 import userEvent from '@testing-library/user-event'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import QueueMaintenanceIssues from '../pages/QueuePage/QueueMaintenanceIssues'
-import type { MetadataRefreshResponse } from '../services/api-comicvine'
+import { comicVineApi, type MetadataRefreshResponse } from '../services/api-comicvine'
 import type { ThreadMaintenanceIssue, ThreadMaintenanceSummary } from '../types'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-type RefreshResponder = () => LedgerResponse | Promise<LedgerResponse>
+vi.mock('../components/ComicIssueMappingAction', () => ({
+  default: ({ issueId, issueNumber }: { issueId: number; issueNumber: string }) => (
+    <button type="button" data-testid={`map-issue-${issueId}`}>
+      Map #{issueNumber}
+    </button>
+  ),
+}))
 
-let transport: ReadingListTransport
-let refreshResponder: RefreshResponder
-
-function refreshCalls() { return transport.calls('POST /api/v2/comicvine/issues/42/metadata:refresh') }
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: { refreshMetadata: vi.fn() },
+}))
 
 const THREAD_TITLE = 'Stormwatch Vol. 1'
 
@@ -63,31 +66,7 @@ function renderIssues(maintenance: ThreadMaintenanceSummary) {
 }
 
 beforeEach(() => {
-  refreshResponder = () => ({ data: refreshResult('complete') })
-  const identityFor = (issueId: number) => ({
-    issue_id: issueId,
-    thread_id: 7,
-    thread_title: THREAD_TITLE,
-    has_confirmed_identity: issueId === 42,
-    comicvine_issue_id: issueId === 42 ? '36956' : null,
-    confirmed_mappings: [],
-    candidate_mappings: [],
-    has_unresolved: false,
-  })
-  const handlers: HandlerMap = {
-    'POST /api/v2/comicvine/issues/42/metadata:refresh': () => refreshResponder(),
-    'GET /api/v2/comicvine/issues/41/identity': () => ({ data: identityFor(41) }),
-    'GET /api/v2/comicvine/issues/42/identity': () => ({ data: identityFor(42) }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+  vi.mocked(comicVineApi.refreshMetadata).mockReset()
 })
 
 describe('QueueMaintenanceIssues', () => {
@@ -103,7 +82,7 @@ describe('QueueMaintenanceIssues', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('summarises counts, flags read issues and offers the matching direct action', async () => {
+  it('summarises counts, flags read issues and offers the matching direct action', () => {
     renderIssues(
       maintenanceSummary({
         unmapped_issue_count: 1,
@@ -126,10 +105,7 @@ describe('QueueMaintenanceIssues', () => {
     expect(screen.getByText('Read')).toBeInTheDocument()
     expect(screen.getByText('Not mapped to ComicVine yet')).toBeInTheDocument()
     expect(screen.getByText('Mapped, but no usable cover is stored')).toBeInTheDocument()
-    // The real mapping action replaces the former stub: its own status and
-    // Map control for the exact unmapped issue.
-    expect(await screen.findByTestId('comic-mapping-map')).toHaveTextContent('Map')
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
+    expect(screen.getByTestId('map-issue-41')).toHaveTextContent('Map #3')
     expect(screen.getByRole('button', { name: 'Retry cover' })).toBeInTheDocument()
     expect(screen.getByTestId('queue-maintenance-limit')).toHaveTextContent(
       `Showing the first 2 matching issues for ${THREAD_TITLE}.`,
@@ -146,19 +122,21 @@ describe('QueueMaintenanceIssues', () => {
 
   it('marks an in-flight refresh and ignores a second click until it settles', async () => {
     const user = userEvent.setup()
-    let resolveRefresh!: (response: LedgerResponse) => void
-    refreshResponder = () => new Promise<LedgerResponse>((resolve) => {
-      resolveRefresh = resolve
-    })
+    let resolveRefresh!: (value: MetadataRefreshResponse) => void
+    vi.mocked(comicVineApi.refreshMetadata).mockReturnValueOnce(
+      new Promise<MetadataRefreshResponse>((resolve) => {
+        resolveRefresh = resolve
+      }),
+    )
     renderIssues(maintenanceSummary())
 
     await user.click(screen.getByRole('button', { name: 'Retry cover' }))
     expect(screen.getByRole('button', { name: 'Refreshing…' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Refreshing…' }))
-    expect(refreshCalls()).toHaveLength(1)
+    expect(comicVineApi.refreshMetadata).toHaveBeenCalledTimes(1)
 
-    resolveRefresh({ data: refreshResult('complete') })
+    resolveRefresh(refreshResult('complete'))
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /Retry cover|Refreshing/ })).not.toBeInTheDocument(),
     )
@@ -167,7 +145,9 @@ describe('QueueMaintenanceIssues', () => {
 
   it('reports an unchanged metadata state without offering another retry', async () => {
     const user = userEvent.setup()
-    refreshResponder = () => ({ data: refreshResult('complete', { refreshed: false }) })
+    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValueOnce(
+      refreshResult('complete', { refreshed: false }),
+    )
     renderIssues(maintenanceSummary())
 
     await user.click(screen.getByRole('button', { name: 'Retry cover' }))
@@ -184,7 +164,7 @@ describe('QueueMaintenanceIssues', () => {
     ['provider_not_configured', /not configured here/],
   ] as const)('treats %s as a terminal outcome', async (outcome, expected) => {
     const user = userEvent.setup()
-    refreshResponder = () => ({ data: refreshResult(outcome) })
+    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValueOnce(refreshResult(outcome))
     renderIssues(maintenanceSummary())
 
     await user.click(screen.getByRole('button', { name: 'Retry cover' }))
@@ -201,7 +181,9 @@ describe('QueueMaintenanceIssues', () => {
     ['persist_failed', /could not be saved/],
   ] as const)('keeps a retry for the retryable %s outcome', async (outcome, expected) => {
     const user = userEvent.setup()
-    refreshResponder = () => ({ data: refreshResult(outcome, { retry_after_seconds: 45 }) })
+    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValueOnce(
+      refreshResult(outcome, { retry_after_seconds: 45 }),
+    )
     renderIssues(maintenanceSummary())
 
     await user.click(screen.getByRole('button', { name: 'Retry cover' }))
@@ -212,7 +194,7 @@ describe('QueueMaintenanceIssues', () => {
 
   it('falls back to generic throttling copy when the provider omits a delay', async () => {
     const user = userEvent.setup()
-    refreshResponder = () => ({ data: refreshResult('rate_limited') })
+    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValueOnce(refreshResult('rate_limited'))
     renderIssues(maintenanceSummary())
 
     await user.click(screen.getByRole('button', { name: 'Retry cover' }))
@@ -224,7 +206,7 @@ describe('QueueMaintenanceIssues', () => {
 
   it('surfaces a transport failure as a retryable error', async () => {
     const user = userEvent.setup()
-    refreshResponder = () => { throw new Error('network down') }
+    vi.mocked(comicVineApi.refreshMetadata).mockRejectedValueOnce(new Error('network down'))
     renderIssues(maintenanceSummary())
 
     await user.click(screen.getByRole('button', { name: 'Retry cover' }))

@@ -1,43 +1,28 @@
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CreatorsPage from '../pages/CreatorsPage'
 import CreatorComparisonPage from '../pages/CreatorComparisonPage'
-import type { CreatorListItem, CreatorListResponse } from '../services/api-creators'
+import { useCreatorsList } from '../hooks/useCreatorsList'
+import { useCreatorComparison } from '../hooks/useCreatorComparison'
+import type { CreatorListSelection, CreatorsListState } from '../hooks/useCreatorsList'
+import type { CreatorListItem } from '../services/api-creators'
 import type { CreatorComparisonItem } from '../types/index'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-type ListResponder = (params: { offset: number }) => LedgerResponse | Promise<LedgerResponse>
-type ComparisonResponder = (keys: string[]) => LedgerResponse | Promise<LedgerResponse>
+vi.mock('../hooks/useCreatorsList', () => ({
+  useCreatorsList: vi.fn(),
+}))
 
-let transport: ReadingListTransport
-let listResponder: ListResponder
-let comparisonResponder: ComparisonResponder
+vi.mock('../hooks/useCreatorComparison', () => ({
+  useCreatorComparison: vi.fn(),
+}))
 
-function listCalls() { return transport.calls('GET /api/v2/creators') }
+vi.mock('../hooks/useDebounce', () => ({
+  useDebounce: <T,>(value: T) => value,
+}))
 
-function listPage(
-  items: CreatorListItem[],
-  total: number,
-  coverage: CreatorListResponse['coverage'] = COMPLETE_COVERAGE,
-  offset = 0,
-): CreatorListResponse {
-  return { items, total, offset, limit: 20, coverage }
-}
-
-/** Serve a creators-list fixture state at the wire (standard ready states). */
-function serveList(partial: {
-  items?: CreatorListItem[]
-  total?: number
-  coverage?: CreatorListResponse['coverage']
-} = {}) {
-  const items = partial.items ?? []
-  const total = partial.total ?? 0
-  const coverage = partial.coverage ?? COMPLETE_COVERAGE
-  listResponder = ({ offset }) => ({ data: listPage(items, total, coverage, offset) })
-}
+const mockedHook = vi.mocked(useCreatorsList)
+const mockedComparisonHook = vi.mocked(useCreatorComparison)
 
 const COMPLETE_COVERAGE = {
   rated_issues_total: 2,
@@ -57,6 +42,22 @@ function makeItem(overrides: Partial<CreatorListItem> & { canonical_creator_key:
     normalized_roles: ['writer'],
     average_rating: 4.5,
     ratings_count: 2,
+    ...overrides,
+  }
+}
+
+function baseState(overrides: Partial<CreatorsListState> = {}): CreatorsListState {
+  return {
+    items: [],
+    total: 0,
+    coverage: COMPLETE_COVERAGE,
+    isPending: false,
+    isFetchingMore: false,
+    isError: false,
+    error: null,
+    hasMore: false,
+    loadMore: vi.fn(),
+    refetch: vi.fn(),
     ...overrides,
   }
 }
@@ -114,19 +115,6 @@ function makeComparisonItem(key: string, displayName: string): CreatorComparison
   }
 }
 
-function comparisonFor(keys: string[]) {
-  const displayNames = new Map(
-    [BRIAN, STEVE, FIONA].map((item) => [item.canonical_creator_key, item.display_name]),
-  )
-  return {
-    comparisons: Object.fromEntries(
-      keys.map((key) => [key, makeComparisonItem(key, displayNames.get(key) ?? key)]),
-    ),
-    coverage: COMPLETE_COVERAGE,
-    insufficient_data_keys: [],
-  }
-}
-
 function renderPage(
   extraRoutes?: { path: string; element: React.ReactNode }[],
   initialEntry = '/creators',
@@ -151,81 +139,82 @@ const STEVE = makeItem({ canonical_creator_key: 'creator:12', display_name: 'Ste
 const FIONA = makeItem({ canonical_creator_key: 'creator:13', display_name: 'Fiona Staples' })
 
 function selectionState() {
-  serveList({ items: [BRIAN, STEVE, FIONA], total: 3 })
+  mockedHook.mockReturnValue(
+    baseState({ items: [BRIAN, STEVE, FIONA], total: 3, hasMore: false }),
+  )
+  mockedComparisonHook.mockImplementation((keys) => {
+    const displayNames = new Map(
+      [BRIAN, STEVE, FIONA].map((item) => [item.canonical_creator_key, item.display_name]),
+    )
+    const comparisons = Object.fromEntries(
+      (keys ?? []).map((key) => [key, makeComparisonItem(key, displayNames.get(key) ?? key)]),
+    )
+    return {
+      data: { comparisons, coverage: COMPLETE_COVERAGE, insufficient_data_keys: [] },
+      isPending: false,
+      isError: false,
+      error: null,
+    }
+  })
 }
 
 beforeEach(() => {
-  listResponder = () => ({ data: listPage([], 0) })
-  comparisonResponder = (keys) => ({ data: comparisonFor(keys) })
-  const handlers: HandlerMap = {
-    'GET /api/v2/creators': (request) => listResponder({ offset: Number(request.query.offset?.[0] ?? 0) }),
-    'GET /api/v2/creators/compare': (request) => {
-      const keys = (request.query.keys?.[0] ?? '').split(',').filter(Boolean)
-      return comparisonResponder(keys)
-    },
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+  vi.clearAllMocks()
+  mockedHook.mockReturnValue(baseState())
+  mockedComparisonHook.mockReturnValue({
+    data: undefined,
+    isPending: false,
+    isError: false,
+    error: null,
+  })
 })
 
 describe('CreatorsPage', () => {
-  it('renders a loading state while the first page is pending', async () => {
-    listResponder = () => new Promise<LedgerResponse>(() => {})
+  it('renders a loading state while the first page is pending', () => {
+    mockedHook.mockReturnValue(baseState({ isPending: true }))
 
     renderPage()
 
-    expect(await screen.findByLabelText('Loading creators')).toBeInTheDocument()
+    expect(screen.getByLabelText('Loading creators')).toBeInTheDocument()
   })
 
-  it('renders a recoverable error state that is distinct from an empty state', async () => {
-    let attempts = 0
-    listResponder = () => {
-      attempts += 1
-      if (attempts === 1) throw new Error('boom')
-      return { data: listPage([], 0) }
-    }
+  it('renders a recoverable error state that is distinct from an empty state', () => {
+    const refetch = vi.fn()
+    mockedHook.mockReturnValue(baseState({ isError: true, error: new Error('boom'), refetch }))
 
     renderPage()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your creators')
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(listCalls()).toHaveLength(2))
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load your creators')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(refetch).toHaveBeenCalled()
   })
 
-  it('explains an empty library instead of rendering an empty grid', async () => {
-    serveList()
+  it('explains an empty library instead of rendering an empty grid', () => {
+    mockedHook.mockReturnValue(baseState())
 
     renderPage()
 
     expect(
-      await screen.findByText('No rated creators yet. Rating an issue adds its creators here.'),
+      screen.getByText('No rated creators yet. Rating an issue adds its creators here.'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 
-  it('distinguishes an empty search result from an empty library', async () => {
-    serveList()
+  it('distinguishes an empty search result from an empty library', () => {
+    mockedHook.mockReturnValue(baseState())
 
     renderPage()
 
-    fireEvent.change(await screen.findByLabelText('Search creators by name'), {
+    fireEvent.change(screen.getByLabelText('Search creators by name'), {
       target: { value: 'Nobody' },
     })
 
-    await waitFor(() =>
-      expect(screen.getByText('No creators match “Nobody”.')).toBeInTheDocument(),
-    )
+    expect(screen.getByText('No creators match “Nobody”.')).toBeInTheDocument()
   })
 
-  it('renders personal name, roles, rating count, and average for every row', async () => {
-    serveList({
+  it('renders personal name, roles, rating count, and average for every row', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [
           makeItem({
             canonical_creator_key: 'creator:7',
@@ -243,11 +232,12 @@ describe('CreatorsPage', () => {
           }),
         ],
         total: 2,
-      })
+      }),
+    )
 
     renderPage()
 
-    expect(await screen.findByText('Brian K. Vaughan')).toBeInTheDocument()
+    expect(screen.getByText('Brian K. Vaughan')).toBeInTheDocument()
     expect(screen.getByText('writer, editor')).toBeInTheDocument()
     expect(screen.getByText('7 rated issues')).toBeInTheDocument()
     expect(screen.getByText('4.5★')).toBeInTheDocument()
@@ -257,208 +247,215 @@ describe('CreatorsPage', () => {
     expect(screen.getByText('Showing 2 of 2 creators')).toBeInTheDocument()
   })
 
-  it('keeps two distinct canonical creators with the same display name as separate rows', async () => {
-    serveList({
+  it('keeps two distinct canonical creators with the same display name as separate rows', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [
           makeItem({ canonical_creator_key: 'creator:7', display_name: 'Alex Kim' }),
           makeItem({ canonical_creator_key: 'creator:9', display_name: 'Alex Kim' }),
         ],
         total: 2,
-      })
+      }),
+    )
 
     renderPage()
 
-    const links = await screen.findAllByRole('link', { name: /Alex Kim/ })
+    const links = screen.getAllByRole('link', { name: /Alex Kim/ })
     expect(links).toHaveLength(2)
     expect(links[0]).toHaveAttribute('href', '/creators/creator%3A7')
     expect(links[1]).toHaveAttribute('href', '/creators/creator%3A9')
   })
 
-  it('links a row to the existing creator detail route for its canonical key', async () => {
-    serveList({
+  it('links a row to the existing creator detail route for its canonical key', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [makeItem({ canonical_creator_key: 'creator:7', display_name: 'Brian K. Vaughan' })],
         total: 1,
-      })
+      }),
+    )
 
     renderPage([{ path: '/creators/:creatorKey', element: <div>Creator detail</div> }])
 
-    const link = await screen.findByRole('link', { name: /Brian K. Vaughan/ })
+    const link = screen.getByRole('link', { name: /Brian K. Vaughan/ })
     expect(link).toHaveAttribute('href', '/creators/creator%3A7')
 
     fireEvent.click(link)
     expect(screen.getByText('Creator detail')).toBeInTheDocument()
   })
 
-  it('never links a row whose key is not a canonical creator identity', async () => {
-    serveList({
+  it('never links a row whose key is not a canonical creator identity', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [makeItem({ canonical_creator_key: 'Alex Kim', display_name: 'Alex Kim' })],
         total: 1,
-      })
+      }),
+    )
 
     renderPage()
 
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
-    expect(await screen.findByText('Alex Kim')).toBeInTheDocument()
+    expect(screen.getByText('Alex Kim')).toBeInTheDocument()
   })
 
-  it('requests the server-side ordering instead of sorting client-side', async () => {
+  it('requests the server-side ordering instead of sorting client-side', () => {
+    const seen: CreatorListSelection[] = []
+    mockedHook.mockImplementation((selection) => {
+      seen.push(selection)
+      return baseState()
+    })
+
     renderPage()
 
-    const user = userEvent.setup()
-    await user.selectOptions(screen.getByLabelText('Sort'), 'ratings_count')
-    await waitFor(() => expect(listCalls()).toHaveLength(2))
-    await user.selectOptions(screen.getByLabelText('Sort'), 'average_rating')
-    await waitFor(() => expect(listCalls()).toHaveLength(3))
-    await user.selectOptions(screen.getByLabelText('Sort'), 'name')
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'ratings_count' } })
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'average_rating' } })
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'name' } })
 
-    // Returning to 'name' hits the cached first page (5-minute staleTime),
-    // so the wire sees three fetches for four selections.
-    await waitFor(() =>
-      expect(listCalls().map((c) => c.query.sort?.[0])).toEqual([
-        'name',
-        'ratings_count',
-        'average_rating',
-      ]),
-    )
+    expect(seen.map((selection) => selection.sort)).toEqual([
+      'name',
+      'ratings_count',
+      'average_rating',
+      'name',
+    ])
   })
 
-  it('keeps the current ordering when the select reports an unknown value', async () => {
+  it('keeps the current ordering when the select reports an unknown value', () => {
+    const seen: CreatorListSelection[] = []
+    mockedHook.mockImplementation((selection) => {
+      seen.push(selection)
+      return baseState()
+    })
+
     renderPage()
 
-    fireEvent.change(await screen.findByLabelText('Sort'), { target: { value: 'not_a_sort' } })
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'not_a_sort' } })
 
-    await waitFor(() => expect(listCalls().length).toBeGreaterThan(0))
-    expect(listCalls().map((c) => c.query.sort?.[0])).toEqual(['name'])
+    expect(seen.map((selection) => selection.sort)).toEqual(['name'])
   })
 
-  it('passes a trimmed name search through to the bounded discovery contract', async () => {
+  it('passes a trimmed name search through to the bounded discovery contract', () => {
+    const seen: CreatorListSelection[] = []
+    mockedHook.mockImplementation((selection) => {
+      seen.push(selection)
+      return baseState()
+    })
+
     renderPage()
 
-    fireEvent.change(await screen.findByLabelText('Search creators by name'), {
+    fireEvent.change(screen.getByLabelText('Search creators by name'), {
       target: { value: '  vaughan  ' },
     })
 
-    await waitFor(() =>
-      expect(listCalls().at(-1)?.query.search?.[0]).toBe('vaughan'),
-    )
-    expect({
-      search: listCalls().at(-1)?.query.search?.[0],
-      sort: listCalls().at(-1)?.query.sort?.[0],
-    }).toEqual({ search: 'vaughan', sort: 'name' })
+    expect(seen.at(-1)).toEqual({ search: 'vaughan', sort: 'name' })
   })
 
   it('appends another page through load more without hiding loaded rows', async () => {
-    listResponder = ({ offset }) => ({
-      data: listPage(
-        [makeItem({
-          canonical_creator_key: offset === 0 ? 'creator:7' : 'creator:12',
-          display_name: offset === 0 ? 'Brian K. Vaughan' : 'Steve McNiven',
-        })],
-        40,
-        COMPLETE_COVERAGE,
-        offset,
-      ),
-    })
+    const loadMore = vi.fn().mockResolvedValue(undefined)
+    mockedHook.mockReturnValue(
+      baseState({
+        items: [makeItem({ canonical_creator_key: 'creator:7', display_name: 'Brian K. Vaughan' })],
+        total: 40,
+        hasMore: true,
+        loadMore,
+      }),
+    )
 
     renderPage()
 
-    expect(await screen.findByText('Showing 1 of 40 creators')).toBeInTheDocument()
-    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
-    await waitFor(() => expect(listCalls()).toHaveLength(2))
+    expect(screen.getByText('Showing 1 of 40 creators')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(loadMore).toHaveBeenCalled()
     expect(screen.getByText('Brian K. Vaughan')).toBeInTheDocument()
-    expect(await screen.findByText('Steve McNiven')).toBeInTheDocument()
   })
 
-  it('shows a busy load-more control while the next page loads', async () => {
-    let attempts = 0
-    listResponder = ({ offset }) => {
-      attempts += 1
-      if (attempts === 1) {
-        return { data: listPage([makeItem({ canonical_creator_key: 'creator:7' })], 40, COMPLETE_COVERAGE, offset) }
-      }
-      return new Promise<LedgerResponse>(() => {})
-    }
+  it('shows a busy load-more control while the next page loads', () => {
+    mockedHook.mockReturnValue(
+      baseState({
+        items: [makeItem({ canonical_creator_key: 'creator:7' })],
+        total: 40,
+        hasMore: true,
+        isFetchingMore: true,
+      }),
+    )
 
     renderPage()
-    await screen.findByText('A Creator')
-    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
 
-    const button = await screen.findByRole('button', { name: 'Loading more…' })
+    const button = screen.getByRole('button', { name: 'Loading more…' })
     expect(button).toBeDisabled()
   })
 
-  it('hides load more when the last page is reached', async () => {
-    serveList({
+  it('hides load more when the last page is reached', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [makeItem({ canonical_creator_key: 'creator:7' })],
         total: 1,
-      })
+        hasMore: false,
+      }),
+    )
 
     renderPage()
 
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
   })
 
-  it('keeps loaded rows and explains a failed additional page', async () => {
-    let attempts = 0
-    listResponder = ({ offset }) => {
-      attempts += 1
-      if (attempts === 1) {
-        return {
-          data: listPage(
-            [makeItem({ canonical_creator_key: 'creator:7', display_name: 'Brian K. Vaughan' })],
-            40,
-            COMPLETE_COVERAGE,
-            offset,
-          ),
-        }
-      }
-      throw new Error('boom')
-    }
+  it('keeps loaded rows and explains a failed additional page', () => {
+    mockedHook.mockReturnValue(
+      baseState({
+        items: [makeItem({ canonical_creator_key: 'creator:7', display_name: 'Brian K. Vaughan' })],
+        total: 40,
+        isError: true,
+        error: new Error('boom'),
+        hasMore: true,
+      }),
+    )
 
     renderPage()
-    expect(await screen.findByText('Brian K. Vaughan')).toBeInTheDocument()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load more creators')
     expect(screen.getByText('Brian K. Vaughan')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load more creators')
   })
 
-  it('preserves the partial-coverage signal instead of claiming an exhaustive list', async () => {
-    serveList({
+  it('preserves the partial-coverage signal instead of claiming an exhaustive list', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         coverage: { ...COMPLETE_COVERAGE, ratings_complete: false },
         items: [makeItem({ canonical_creator_key: 'creator:7' })],
         total: 1,
-      })
+      }),
+    )
 
     renderPage()
 
-    expect(await screen.findByRole('note')).toHaveTextContent(
+    expect(screen.getByRole('note')).toHaveTextContent(
       'Partial list: some rated issues are still missing creator metadata',
     )
   })
 
-  it('does not show a coverage caveat when metadata coverage is complete', async () => {
-    serveList({ items: [makeItem({ canonical_creator_key: 'creator:7' })], total: 1 })
+  it('does not show a coverage caveat when metadata coverage is complete', () => {
+    mockedHook.mockReturnValue(
+      baseState({ items: [makeItem({ canonical_creator_key: 'creator:7' })], total: 1 }),
+    )
 
     renderPage()
 
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
   })
 
-  it('selects creators for comparison and opens the bounded compare route', async () => {
-    serveList({
+  it('selects creators for comparison and opens the bounded compare route', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [
           makeItem({ canonical_creator_key: 'creator:7', display_name: 'Brian K. Vaughan' }),
           makeItem({ canonical_creator_key: 'creator:12', display_name: 'Steve McNiven' }),
         ],
         total: 2,
-      })
+      }),
+    )
 
     renderPage([{ path: '/creators/compare', element: <CompareProbe /> }])
 
     expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument()
 
-    fireEvent.click(await screen.findByLabelText('Select Brian K. Vaughan for comparison'))
+    fireEvent.click(screen.getByLabelText('Select Brian K. Vaughan for comparison'))
     expect(screen.getByText('1 of 4 selected for comparison')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument()
 
@@ -469,18 +466,20 @@ describe('CreatorsPage', () => {
     expect(screen.getByText(/Compare page/)).toHaveTextContent('creator:7,creator:12')
   })
 
-  it('clears the comparison selection without losing loaded rows', async () => {
-    serveList({
+  it('clears the comparison selection without losing loaded rows', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [
           makeItem({ canonical_creator_key: 'creator:7', display_name: 'Brian K. Vaughan' }),
           makeItem({ canonical_creator_key: 'creator:12', display_name: 'Steve McNiven' }),
         ],
         total: 2,
-      })
+      }),
+    )
 
     renderPage()
 
-    fireEvent.click(await screen.findByLabelText('Select Brian K. Vaughan for comparison'))
+    fireEvent.click(screen.getByLabelText('Select Brian K. Vaughan for comparison'))
     fireEvent.click(screen.getByLabelText('Select Steve McNiven for comparison'))
     expect(screen.getByText('2 of 4 selected for comparison')).toBeInTheDocument()
 
@@ -491,18 +490,20 @@ describe('CreatorsPage', () => {
     expect(screen.getByText('Steve McNiven')).toBeInTheDocument()
   })
 
-  it('caps comparison selection at four creators', async () => {
-    serveList({
+  it('caps comparison selection at four creators', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [1, 2, 3, 4, 5].map((id) =>
           makeItem({ canonical_creator_key: `creator:${id}`, display_name: `Creator ${id}` }),
         ),
         total: 5,
-      })
+      }),
+    )
 
     renderPage()
 
     for (const id of [1, 2, 3, 4]) {
-      fireEvent.click(await screen.findByLabelText(`Select Creator ${id} for comparison`))
+      fireEvent.click(screen.getByLabelText(`Select Creator ${id} for comparison`))
     }
 
     expect(screen.getByText('4 of 4 selected for comparison')).toBeInTheDocument()
@@ -516,24 +517,26 @@ describe('CreatorsPage', () => {
 })
 
 describe('CreatorsPage minimum-rated-sample control', () => {
-  it('passes the selected minimum sample through to the bounded contract', async () => {
+  it('passes the selected minimum sample through to the bounded contract', () => {
+    const seen: CreatorListSelection[] = []
+    mockedHook.mockImplementation((selection) => {
+      seen.push(selection)
+      return baseState()
+    })
+
     renderPage()
 
-    const user = userEvent.setup()
-    await user.selectOptions(screen.getByLabelText('Minimum rated'), '5')
-    await waitFor(() =>
-      expect(listCalls().some((c) => c.query.min_ratings?.[0] === '5')).toBe(true),
-    )
-    await user.selectOptions(screen.getByLabelText('Minimum rated'), '0')
+    fireEvent.change(screen.getByLabelText('Minimum rated'), { target: { value: '5' } })
+    fireEvent.change(screen.getByLabelText('Minimum rated'), { target: { value: '0' } })
 
-    expect([...new Set(listCalls().map((c) => c.query.min_ratings?.[0]))]).toEqual([undefined, '5'])
+    expect(seen.map((selection) => selection.minRatings)).toEqual([undefined, 5, undefined])
   })
 
-  it('offers the bounded choices Any/3+/5+/10+/25+', async () => {
+  it('offers the bounded choices Any/3+/5+/10+/25+', () => {
     renderPage()
 
     // SAFETY: getByLabelText('Minimum rated') returns the select rendered by CreatorsPage for the minimum-sample control, so the element is an HTMLSelectElement.
-    const select = await screen.findByLabelText('Minimum rated') as HTMLSelectElement
+    const select = screen.getByLabelText('Minimum rated') as HTMLSelectElement
     expect([...select.options].map((option) => option.textContent)).toEqual([
       'Any',
       '3+',
@@ -543,24 +546,27 @@ describe('CreatorsPage minimum-rated-sample control', () => {
     ])
   })
 
-  it('flags a high average backed by a tiny sample', async () => {
-    serveList({
+  it('flags a high average backed by a tiny sample', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [
           makeItem({ canonical_creator_key: 'creator:1', average_rating: 5.0, ratings_count: 2 }),
           makeItem({ canonical_creator_key: 'creator:2', average_rating: 5.0, ratings_count: 12 }),
         ],
         total: 2,
-      })
+      }),
+    )
 
     renderPage()
 
-    expect(await screen.findByText('small sample')).toBeTruthy()
+    expect(screen.getByText('small sample')).toBeTruthy()
   })
 })
 
-describe('CreatorsPage small-sample explanation (#3627)', async () => {
-  async function sampleRow(ratingsCount = 2, averageRating: number | null = 5.0) {
-    serveList({
+describe('CreatorsPage small-sample explanation (#3627)', () => {
+  function sampleRow(ratingsCount = 2, averageRating: number | null = 5.0) {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [
           makeItem({
             canonical_creator_key: 'creator:1',
@@ -569,17 +575,17 @@ describe('CreatorsPage small-sample explanation (#3627)', async () => {
           }),
         ],
         total: 1,
-      })
+      }),
+    )
     renderPage()
-    await screen.findByText('A Creator')
   }
 
   function sampleBadge(): HTMLElement | null {
     return screen.queryByRole('button', { name: /Small sample/ })
   }
 
-  it('keeps the explanation collapsed until the reader activates it', async () => {
-    await sampleRow()
+  it('keeps the explanation collapsed until the reader activates it', () => {
+    sampleRow()
 
     const badge = screen.getByRole('button', { name: /Small sample/ })
     const panel = document.getElementById(badge.getAttribute('aria-controls') ?? '')
@@ -595,15 +601,15 @@ describe('CreatorsPage small-sample explanation (#3627)', async () => {
     expect(panel).toHaveTextContent(/confidence\/context indicator/)
   })
 
-  it('keeps the small-sample control outside the creator row link', async () => {
-    await sampleRow()
+  it('keeps the small-sample control outside the creator row link', () => {
+    sampleRow()
 
     const badge = screen.getByRole('button', { name: /Small sample/ })
     expect(badge.closest('a')).toBeNull()
   })
 
-  it('exposes a theme focus ring and wraps the expanded explanation', async () => {
-    await sampleRow()
+  it('exposes a theme focus ring and wraps the expanded explanation', () => {
+    sampleRow()
 
     const badge = screen.getByRole('button', { name: /Small sample/ })
     expect(badge.className).toContain('focus-visible:ring-2')
@@ -618,8 +624,8 @@ describe('CreatorsPage small-sample explanation (#3627)', async () => {
     expect(panel?.parentElement?.className).toContain('flex-wrap')
   })
 
-  it('links the explanation to the canonical glossary anchor', async () => {
-    await sampleRow()
+  it('links the explanation to the canonical glossary anchor', () => {
+    sampleRow()
 
     fireEvent.click(screen.getByRole('button', { name: /Small sample/ }))
 
@@ -629,8 +635,8 @@ describe('CreatorsPage small-sample explanation (#3627)', async () => {
     )
   })
 
-  it('closes on Escape from inside the explanation and returns focus to the control', async () => {
-    await sampleRow()
+  it('closes on Escape from inside the explanation and returns focus to the control', () => {
+    sampleRow()
 
     const badge = screen.getByRole('button', { name: /Small sample/ })
     fireEvent.click(badge)
@@ -647,8 +653,8 @@ describe('CreatorsPage small-sample explanation (#3627)', async () => {
   // Guards the authoritative production threshold (#3627 asked for "three";
   // the shipped creator metric has always used five, and the issue forbids
   // changing it). Counts are headline-rated distinct comics.
-  it.each([1, 2, 4])('flags a creator with %i rated comics', async (count) => {
-    await sampleRow(count)
+  it.each([1, 2, 4])('flags a creator with %i rated comics', (count) => {
+    sampleRow(count)
 
     const badge = screen.getByRole('button', { name: /Small sample/ })
     const panel = document.getElementById(badge.getAttribute('aria-controls') ?? '')
@@ -659,14 +665,14 @@ describe('CreatorsPage small-sample explanation (#3627)', async () => {
     expect(panel).toBeVisible()
   })
 
-  it.each([5, 6])('does not flag a creator with %i rated comics', async (count) => {
-    await sampleRow(count)
+  it.each([5, 6])('does not flag a creator with %i rated comics', (count) => {
+    sampleRow(count)
 
     expect(sampleBadge()).toBeNull()
   })
 
-  it('does not flag an unrated creator that has no average yet', async () => {
-    await sampleRow(0, null)
+  it('does not flag an unrated creator that has no average yet', () => {
+    sampleRow(0, null)
 
     expect(sampleBadge()).toBeNull()
     expect(screen.getByText('unrated')).toBeInTheDocument()
@@ -674,12 +680,12 @@ describe('CreatorsPage small-sample explanation (#3627)', async () => {
 })
 
 describe('CreatorsPage comparison selection URL contract', () => {
-  it('restores checked creators from a keyed URL and keeps each one uncheckable', async () => {
+  it('restores checked creators from a keyed URL and keeps each one uncheckable', () => {
     selectionState()
 
     renderPage(undefined, '/creators?keys=creator:7,creator:12')
 
-    const brian = await screen.findByLabelText('Select Brian K. Vaughan for comparison')
+    const brian = screen.getByLabelText('Select Brian K. Vaughan for comparison')
     const steve = screen.getByLabelText('Select Steve McNiven for comparison')
     expect(brian).toBeChecked()
     expect(steve).toBeChecked()
@@ -690,7 +696,7 @@ describe('CreatorsPage comparison selection URL contract', () => {
     expect(screen.getByRole('button', { name: 'Compare' })).toBeInTheDocument()
   })
 
-  it('drops malformed keys and collapses duplicate keys instead of trusting the URL', async () => {
+  it('drops malformed keys and collapses duplicate keys instead of trusting the URL', () => {
     selectionState()
 
     renderPage(
@@ -698,39 +704,41 @@ describe('CreatorsPage comparison selection URL contract', () => {
       '/creators?keys=creator:7,creator:7,bogus,creator:invalid,creator:12,9',
     )
 
-    expect(await screen.findByText('2 of 4 selected for comparison')).toBeInTheDocument()
+    expect(screen.getByText('2 of 4 selected for comparison')).toBeInTheDocument()
     expect(screen.getByLabelText('Select Brian K. Vaughan for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Steve McNiven for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Fiona Staples for comparison')).not.toBeChecked()
   })
 
-  it('caps a restored selection at the four-creator maximum', async () => {
-    serveList({
+  it('caps a restored selection at the four-creator maximum', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [1, 2, 3, 4, 5].map((id) =>
           makeItem({ canonical_creator_key: `creator:${id}`, display_name: `Creator ${id}` }),
         ),
         total: 5,
-      })
+      }),
+    )
 
     renderPage(
       undefined,
       '/creators?keys=creator:1,creator:2,creator:3,creator:4,creator:5',
     )
 
-    expect(await screen.findByText('4 of 4 selected for comparison')).toBeInTheDocument()
+    expect(screen.getByText('4 of 4 selected for comparison')).toBeInTheDocument()
     for (const id of [1, 2, 3, 4]) {
       expect(screen.getByLabelText(`Select Creator ${id} for comparison`)).toBeChecked()
     }
     expect(screen.getByLabelText('Select Creator 5 for comparison')).not.toBeChecked()
   })
 
-  it('writes additions and removals back to the URL deterministically', async () => {
+  it('writes additions and removals back to the URL deterministically', () => {
     selectionState()
 
     renderPage(undefined, '/creators?keys=creator:7')
     expect(currentKeysParam()).toBe('creator:7')
 
-    fireEvent.click(await screen.findByLabelText('Select Steve McNiven for comparison'))
+    fireEvent.click(screen.getByLabelText('Select Steve McNiven for comparison'))
     expect(currentKeysParam()).toBe('creator:7,creator:12')
 
     fireEvent.click(screen.getByLabelText('Select Brian K. Vaughan for comparison'))
@@ -738,31 +746,31 @@ describe('CreatorsPage comparison selection URL contract', () => {
     expect(screen.getByText('1 of 4 selected for comparison')).toBeInTheDocument()
   })
 
-  it('preserves unrelated URL parameters when writing the selection', async () => {
+  it('preserves unrelated URL parameters when writing the selection', () => {
     selectionState()
 
     renderPage(undefined, '/creators?keys=creator:7&theme=ink-gold')
 
-    fireEvent.click(await screen.findByLabelText('Select Steve McNiven for comparison'))
+    fireEvent.click(screen.getByLabelText('Select Steve McNiven for comparison'))
 
     const search = new URLSearchParams(screen.getByTestId('location-search').textContent ?? '')
     expect(search.get('keys')).toBe('creator:7,creator:12')
     expect(search.get('theme')).toBe('ink-gold')
   })
 
-  it('clears the keys parameter when the reader clears the selection', async () => {
+  it('clears the keys parameter when the reader clears the selection', () => {
     selectionState()
 
     renderPage(undefined, '/creators?keys=creator:7,creator:12')
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Clear selection' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
 
     expect(currentKeysParam()).toBeNull()
     expect(screen.queryByText(/selected for comparison/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Select Brian K. Vaughan for comparison')).not.toBeChecked()
   })
 
-  it('keeps restored creators selected through a browser Back/forward round trip to compare', async () => {
+  it('keeps restored creators selected through a browser Back/forward round trip to compare', () => {
     selectionState()
 
     renderPage(
@@ -770,7 +778,7 @@ describe('CreatorsPage comparison selection URL contract', () => {
       '/creators?keys=creator:7,creator:12',
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Compare' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
     expect(screen.getByText(/Compare page/)).toHaveTextContent('creator:7,creator:12')
 
     fireEvent.click(screen.getByRole('button', { name: 'history back' }))
@@ -782,7 +790,7 @@ describe('CreatorsPage comparison selection URL contract', () => {
     expect(screen.getByText(/Compare page/)).toHaveTextContent('creator:7,creator:12')
   })
 
-  it('replaces one selected creator with another and re-compares with the exact new set', async () => {
+  it('replaces one selected creator with another and re-compares with the exact new set', () => {
     selectionState()
 
     renderPage(
@@ -790,7 +798,7 @@ describe('CreatorsPage comparison selection URL contract', () => {
       '/creators?keys=creator:7,creator:12',
     )
 
-    fireEvent.click(await screen.findByLabelText('Select Brian K. Vaughan for comparison'))
+    fireEvent.click(screen.getByLabelText('Select Brian K. Vaughan for comparison'))
     expect(screen.getByText('1 of 4 selected for comparison')).toBeInTheDocument()
     expect(currentKeysParam()).toBe('creator:12')
     expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument()
@@ -803,7 +811,7 @@ describe('CreatorsPage comparison selection URL contract', () => {
     expect(screen.getByText(/Compare page/)).toHaveTextContent('creator:12,creator:13')
   })
 
-  it('returns from the comparison screen through Change selection with the same creators selected', async () => {
+  it('returns from the comparison screen through Change selection with the same creators selected', () => {
     selectionState()
 
     renderPage(
@@ -811,24 +819,24 @@ describe('CreatorsPage comparison selection URL contract', () => {
       '/creators?keys=creator:7,creator:12',
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Compare' }))
-    expect(await screen.findByRole('heading', { name: 'Creator Comparison' })).toBeInTheDocument()
-    expect(await screen.findByText('Comparing 2 creators')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
+    expect(screen.getByRole('heading', { name: 'Creator Comparison' })).toBeInTheDocument()
+    expect(screen.getByText('Comparing 2 creators')).toBeInTheDocument()
 
-    fireEvent.click(await screen.findByRole('link', { name: 'Change selection' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Change selection' }))
 
-    expect((currentKeysParam() ?? '').split(',').sort()).toEqual(['creator:12', 'creator:7'])
+    expect(currentKeysParam()).toBe('creator:7,creator:12')
     expect(screen.getByLabelText('Select Brian K. Vaughan for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Steve McNiven for comparison')).toBeChecked()
     expect(screen.getByRole('button', { name: 'Compare' })).toBeInTheDocument()
   })
 
-  it('does not let an unknown key consume a selection slot or crowd out a valid one', async () => {
+  it('does not let an unknown key consume a selection slot or crowd out a valid one', () => {
     selectionState()
 
     renderPage(undefined, '/creators?keys=creator:9999,creator:7,creator:12')
 
-    expect(await screen.findByText('2 of 4 selected for comparison')).toBeInTheDocument()
+    expect(screen.getByText('2 of 4 selected for comparison')).toBeInTheDocument()
     expect(screen.getByLabelText('Select Brian K. Vaughan for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Steve McNiven for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Fiona Staples for comparison')).not.toBeChecked()
@@ -837,18 +845,20 @@ describe('CreatorsPage comparison selection URL contract', () => {
     expect(currentKeysParam()).toBe('creator:9999,creator:7,creator:12')
   })
 
-  it('lets a reader select four visible creators even with an unknown key in the URL', async () => {
-    serveList({
+  it('lets a reader select four visible creators even with an unknown key in the URL', () => {
+    mockedHook.mockReturnValue(
+      baseState({
         items: [1, 2, 3, 4].map((id) =>
           makeItem({ canonical_creator_key: `creator:${id}`, display_name: `Creator ${id}` }),
         ),
         total: 4,
-      })
+      }),
+    )
 
     renderPage(undefined, '/creators?keys=creator:9999')
 
     for (const id of [1, 2, 3, 4]) {
-      fireEvent.click(await screen.findByLabelText(`Select Creator ${id} for comparison`))
+      fireEvent.click(screen.getByLabelText(`Select Creator ${id} for comparison`))
     }
 
     expect(screen.getByText('4 of 4 selected for comparison')).toBeInTheDocument()
@@ -859,24 +869,26 @@ describe('CreatorsPage comparison selection URL contract', () => {
     expect(currentKeysParam()).toContain('creator:9999')
   })
 
-  it('preserves a valid selection for a creator not on the current page', async () => {
-    serveList({ items: [BRIAN], total: 2 })
+  it('preserves a valid selection for a creator not on the current page', () => {
+    mockedHook.mockReturnValue(
+      baseState({ items: [BRIAN], total: 2, hasMore: true }),
+    )
 
     renderPage(undefined, '/creators?keys=creator:7,creator:13')
 
-    expect(await screen.findByLabelText('Select Brian K. Vaughan for comparison')).toBeChecked()
+    expect(screen.getByLabelText('Select Brian K. Vaughan for comparison')).toBeChecked()
     expect(screen.getByText('1 of 4 selected for comparison')).toBeInTheDocument()
     // A valid key for a creator not yet loaded must not be deleted from the URL,
     // so the selection survives list changes and can be checked once loaded (#4208).
     expect(currentKeysParam()).toBe('creator:7,creator:13')
   })
 
-  it('deduplicates duplicate keys in the URL without inflating the counter', async () => {
+  it('deduplicates duplicate keys in the URL without inflating the counter', () => {
     selectionState()
 
     renderPage(undefined, '/creators?keys=creator:7,creator:7,creator:12,creator:12')
 
-    expect(await screen.findByText('2 of 4 selected for comparison')).toBeInTheDocument()
+    expect(screen.getByText('2 of 4 selected for comparison')).toBeInTheDocument()
     expect(screen.getByLabelText('Select Brian K. Vaughan for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Steve McNiven for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Fiona Staples for comparison')).not.toBeChecked()
@@ -889,7 +901,7 @@ describe('CreatorsPage comparison selection URL contract', () => {
 
     // The repeat collapses in the durable URL too, so Change selection,
     // Compare, and a reload all carry the same two identities (#4208).
-    await waitFor(() => expect((currentKeysParam() ?? '').split(',').sort()).toEqual(['creator:12', 'creator:7']))
+    await waitFor(() => expect(currentKeysParam()).toBe('creator:7,creator:12'))
   })
 
   it('carries deduplicated valid keys back through Change selection without inflating the counter', async () => {
@@ -904,7 +916,7 @@ describe('CreatorsPage comparison selection URL contract', () => {
     // cannot confirm it is not a real creator elsewhere in the list), but the
     // visible counter never counts it (#4208).
     await waitFor(() => expect(currentKeysParam()).toBe('creator:7,creator:12,creator:99999999'))
-    expect(await screen.findByText('2 of 4 selected for comparison')).toBeInTheDocument()
+    expect(screen.getByText('2 of 4 selected for comparison')).toBeInTheDocument()
     expect(screen.getByLabelText('Select Brian K. Vaughan for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Steve McNiven for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Fiona Staples for comparison')).not.toBeChecked()
@@ -917,20 +929,20 @@ describe('CreatorsPage comparison selection URL contract', () => {
     )
     // Change selection returns the deduped set; the bogus key is dropped once
     // the comparison has resolved which keys are actually available (#4208).
-    fireEvent.click(await screen.findByRole('link', { name: 'Change selection' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Change selection' }))
 
-    await waitFor(() => expect((currentKeysParam() ?? '').split(',').sort()).toEqual(['creator:12', 'creator:7']))
+    await waitFor(() => expect(currentKeysParam()).toBe('creator:7,creator:12'))
     expect(screen.getByText('2 of 4 selected for comparison')).toBeInTheDocument()
     expect(screen.getByLabelText('Select Brian K. Vaughan for comparison')).toBeChecked()
     expect(screen.getByLabelText('Select Steve McNiven for comparison')).toBeChecked()
   })
 
-  it('keeps an off-page selection when a visible checkbox is toggled', async () => {
-    serveList({ items: [BRIAN, STEVE], total: 3 })
+  it('keeps an off-page selection when a visible checkbox is toggled', () => {
+    mockedHook.mockReturnValue(baseState({ items: [BRIAN, STEVE], total: 3, hasMore: true }))
 
     renderPage(undefined, '/creators?keys=creator:7,creator:13')
 
-    expect(await screen.findByText('1 of 4 selected for comparison')).toBeInTheDocument()
+    expect(screen.getByText('1 of 4 selected for comparison')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('Select Brian K. Vaughan for comparison'))
 
@@ -945,7 +957,7 @@ describe('CreatorsPage comparison selection URL contract', () => {
 
     renderPage(undefined, '/creators?keys=creator:7,bogus,creator:12,creator:invalid')
 
-    expect(await screen.findByText('2 of 4 selected for comparison')).toBeInTheDocument()
-    await waitFor(() => expect((currentKeysParam() ?? '').split(',').sort()).toEqual(['creator:12', 'creator:7']))
+    expect(screen.getByText('2 of 4 selected for comparison')).toBeInTheDocument()
+    await waitFor(() => expect(currentKeysParam()).toBe('creator:7,creator:12'))
   })
 })

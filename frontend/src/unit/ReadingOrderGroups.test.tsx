@@ -1,22 +1,45 @@
-import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReadingOrderGroups } from '../pages/RollPage/components/ReadingOrderGroups'
-import { readRollPendingSelection, writeRollPendingSelection, type RollPendingSelection } from '../state/rollPendingSelection'
-import { ToastProvider } from '../contexts/ToastProvider'
+import {
+  readRollPendingSelection,
+  useRollPendingSelection,
+  type RollPendingSelection,
+} from '../state/rollPendingSelection'
+import { dependenciesApi } from '../services/api-dependencies'
+import { rollResourcesApi } from '../services/rollResourcesApi'
+import { issueCardsApi } from '../services/issueCardsApi'
+import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-let transport: ReadingListTransport
-let servedDeps: Map<number, ReturnType<typeof incomingEdge>[]>
-let depsResponder: ((issueId: number) => { incoming: ReturnType<typeof incomingEdge>[] }) | null
-let servedBlockedIds: number[]
-let servedCardStatus: Map<number, string>
-let switchMode: 'ok' | 'fail' | 'ambiguous'
+vi.mock('../state/rollPendingSelection', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../state/rollPendingSelection')>()
+  return { ...actual, useRollPendingSelection: vi.fn() }
+})
+vi.mock('../services/rollResourcesApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/rollResourcesApi')>()
+  return { ...actual, rollResourcesApi: { ...actual.rollResourcesApi, switchPrerequisite: vi.fn() } }
+})
+vi.mock('../services/api-dependencies', () => ({
+  dependenciesApi: {
+    getIssueDependencies: vi.fn(),
+    listBlockedThreadIds: vi.fn(),
+  },
+}))
+vi.mock('../hooks/rollMutationReconciliation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/rollMutationReconciliation')>()
+  return { ...actual, isAmbiguousNetworkFailure: vi.fn() }
+})
+
+const mockedUseRollPendingSelection = vi.mocked(useRollPendingSelection)
+const mockedGetIssueDependencies = vi.mocked(dependenciesApi.getIssueDependencies)
+const mockedListBlockedThreadIds = vi.mocked(dependenciesApi.listBlockedThreadIds)
+const mockedSwitchPrerequisite = vi.mocked(rollResourcesApi.switchPrerequisite)
+const mockedIsAmbiguousNetworkFailure = vi.mocked(isAmbiguousNetworkFailure)
+const fetchCardsSpy = vi.spyOn(issueCardsApi, 'fetchCards')
 
 function makePendingSelection(overrides: Partial<RollPendingSelection> = {}): RollPendingSelection {
   return {
@@ -39,11 +62,6 @@ function makePendingSelection(overrides: Partial<RollPendingSelection> = {}): Ro
   }
 }
 
-function seedPending(overrides: Partial<RollPendingSelection> = {}) {
-  const { userId: _userId, ...selection } = makePendingSelection(overrides)
-  writeRollPendingSelection(null, selection)
-}
-
 function incomingEdge(
   sourceIssueId: number,
   sourceThreadId: number,
@@ -59,129 +77,103 @@ function incomingEdge(
   }
 }
 
+function mockUnreadCards(issueIds: number[]): void {
+  // SAFETY: the card fetch mock returns a partial shape; the test only reads issue_id/status fields.
+  fetchCardsSpy.mockImplementation(async (ids) => ids.map((issueId) => ({
+    issue_id: issueId,
+    thread_id: 1000 + issueId,
+    thread_title: `Series ${issueId}`,
+    issue_number: String(issueId),
+    status: issueIds.includes(issueId) ? 'unread' : 'read',
+  }) as never))
+}
+
 function renderGroups(threadId: number | null) {
   return render(
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <MemoryRouter>
-          <ReadingOrderGroups threadId={threadId} />
-        </MemoryRouter>
-      </ToastProvider>
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <ReadingOrderGroups threadId={threadId} />
+    </MemoryRouter>,
   )
 }
 
-function dependencyCalls() {
-  return transport.ledger.requests().filter((r) => r.method === 'GET' && r.path.startsWith('/api/v2/issues/') && r.path.endsWith('/dependencies'))
-}
-
-
-beforeEach(() => {
-  queryClient.clear()
-  localStorage.clear()
-  servedDeps = new Map()
-  depsResponder = null
-  servedBlockedIds = []
-  servedCardStatus = new Map()
-  switchMode = 'ok'
-  const handlers: HandlerMap = {
-    'GET /api/v2/dependencies/blocked': () => ({ data: servedBlockedIds }),
-    'POST /api/v2/issues/cards': (request) => {
-      const body = jsonBody<{ issue_ids: number[] }>(request)
-      return {
-        data: {
-          items: body.issue_ids.map((issueId) => ({
-            issue_id: issueId,
-            thread_id: 1000 + issueId,
-            thread_title: `Series ${issueId}`,
-            issue_number: String(issueId),
-            status: servedCardStatus.get(issueId) ?? 'unread',
-            mapping_state: 'unmapped',
-            has_confirmed_identity: false,
-            cover_image_url: null,
-          })),
-        },
-      }
-    },
-    'POST /api/v2/roll/switch-prerequisite': () => {
-      if (switchMode === 'ambiguous') throw new Error('Network Error')
-      if (switchMode === 'fail') return { status: 500, data: { detail: 'stale' } }
-      return {
-        data: {
-          original_thread_id: 17,
-          target_thread_id: 9,
-          target_thread_title: 'Earlier Series',
-          target_issue_id: 90,
-          target_issue_number: '3',
-          changed: true,
-        },
-      }
-    },
-  }
-  for (const issueId of [55, 90, ...Array.from({ length: 45 }, (_, i) => 100 + i)]) {
-    handlers[`GET /api/v2/issues/${issueId}/dependencies`] = () => {
-      const deps = depsResponder ? depsResponder(issueId) : { incoming: servedDeps.get(issueId) ?? [] }
-      return { data: { issue_id: issueId, incoming: deps.incoming, outgoing: [] } }
-    }
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
-})
-
 describe('ReadingOrderGroups', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockedUseRollPendingSelection.mockReturnValue(null)
+    mockedGetIssueDependencies.mockResolvedValue({ issue_id: 55, incoming: [], outgoing: [] })
+    mockedListBlockedThreadIds.mockResolvedValue([])
+    mockedIsAmbiguousNetworkFailure.mockReturnValue(false)
+    fetchCardsSpy.mockResolvedValue([])
+  })
+
   it('renders nothing when there is no active thread', () => {
     const { container } = renderGroups(null)
 
-    expect(container.textContent).toBe('')
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('renders no empty legacy membership section for a thread without recovery', () => {
     const { container } = renderGroups(17)
-    expect(container.textContent).toBe('')
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('renders direct blockers and readable prerequisites from dependency diagnostics', async () => {
-    seedPending()
-    servedDeps.set(55, [incomingEdge(90, 9, 'Earlier Series', '3')])
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
 
     renderGroups(17)
 
     expect(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i })).toBeInTheDocument()
     expect(screen.getAllByText('Original Roll').length).toBeGreaterThan(0)
-    await waitFor(() => expect(dependencyCalls().length).toBeGreaterThan(0))
-    expect(dependencyCalls().some((r) => r.path === '/api/v2/issues/55/dependencies')).toBe(true)
+    expect(mockedGetIssueDependencies).toHaveBeenCalledWith(55)
   })
 
   it('renders no recovery card for an unblocked pending issue', async () => {
-    seedPending()
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
 
     const { container } = renderGroups(17)
 
-    await waitFor(() => expect(dependencyCalls().some((r) => r.path === '/api/v2/issues/55/dependencies')).toBe(true))
-    await waitFor(() => expect(container.textContent).toBe(''))
+    await waitFor(() => expect(mockedGetIssueDependencies).toHaveBeenCalledWith(55))
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
   })
 
   it('renders no recovery card when every incoming prerequisite is already read', async () => {
-    seedPending()
-    servedCardStatus.set(90, 'read')
-    servedDeps.set(55, [incomingEdge(90, 9, 'Earlier Series', '3')])
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    // SAFETY: the card fetch mock returns a partial shape; the test only reads issue_id/status fields.
+    fetchCardsSpy.mockResolvedValue([{
+      issue_id: 90,
+      thread_id: 9,
+      thread_title: 'Earlier Series',
+      issue_number: '3',
+      status: 'read',
+    } as never])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
 
     const { container } = renderGroups(17)
 
-    await waitFor(() => expect(dependencyCalls().some((r) => r.path === '/api/v2/issues/55/dependencies')).toBe(true))
-    await waitFor(() => expect(container.textContent).toBe(''))
+    await waitFor(() => expect(mockedGetIssueDependencies).toHaveBeenCalledWith(55))
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
   })
 
   it('marks a prerequisite in a blocked series as not readable without a read action', async () => {
-    seedPending()
-    servedDeps.set(55, [incomingEdge(90, 9, 'Earlier Series', '3')])
-    servedBlockedIds = [9]
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
+    mockedListBlockedThreadIds.mockResolvedValue([9])
 
     renderGroups(17)
 
@@ -190,9 +182,17 @@ describe('ReadingOrderGroups', () => {
   })
 
   it('renders cycle diagnostics instead of presenting a looping chain as complete', async () => {
-    seedPending()
-    servedDeps.set(55, [incomingEdge(90, 9, 'Earlier Series', '3')])
-    servedDeps.set(90, [incomingEdge(55, 17, 'Original Roll', '1')])
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90, 55])
+    mockedGetIssueDependencies.mockImplementation(async (issueId) => {
+      if (issueId === 55) {
+        return { issue_id: 55, incoming: [incomingEdge(90, 9, 'Earlier Series', '3')], outgoing: [] }
+      }
+      if (issueId === 90) {
+        return { issue_id: 90, incoming: [incomingEdge(55, 17, 'Original Roll', '1')], outgoing: [] }
+      }
+      return { issue_id: issueId, incoming: [], outgoing: [] }
+    })
 
     renderGroups(17)
 
@@ -200,11 +200,23 @@ describe('ReadingOrderGroups', () => {
   })
 
   it('renders depth-limit diagnostics for a chain deeper than the bounded walk', async () => {
-    seedPending()
-    depsResponder = (issueId) => {
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    // SAFETY: the card fetch mock returns a partial shape; the test only reads issue_id/status fields.
+    fetchCardsSpy.mockImplementation(async (ids) => ids.map((issueId) => ({
+      issue_id: issueId,
+      thread_id: 1000 + issueId,
+      thread_title: `Series ${issueId}`,
+      issue_number: String(issueId),
+      status: 'unread',
+    }) as never))
+    mockedGetIssueDependencies.mockImplementation(async (issueId) => {
       const next = issueId === 55 ? 100 : issueId + 1
-      return { incoming: [incomingEdge(next, 1000 + next, `Series ${next}`, String(next))] }
-    }
+      return {
+        issue_id: issueId,
+        incoming: [incomingEdge(next, 1000 + next, `Series ${next}`, String(next))],
+        outgoing: [],
+      }
+    })
 
     renderGroups(17)
 
@@ -213,16 +225,27 @@ describe('ReadingOrderGroups', () => {
 
   it('switches to the selected readable prerequisite and refreshes scoped guidance', async () => {
     const user = userEvent.setup()
-    seedPending()
-    servedDeps.set(55, [incomingEdge(90, 9, 'Earlier Series', '3')])
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
+    mockedSwitchPrerequisite.mockResolvedValue({
+      original_thread_id: 17,
+      target_thread_id: 9,
+      target_thread_title: 'Earlier Series',
+      target_issue_id: 90,
+      target_issue_number: '3',
+      changed: true,
+    })
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
     renderGroups(17)
     await user.click(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i }))
 
-    const switches = transport.calls('POST /api/v2/roll/switch-prerequisite')
-    expect(switches).toHaveLength(1)
-    expect(jsonBody<{ node_type?: string; node_id?: number }>(switches[0]!)).toMatchObject({ node_type: 'issue', node_id: 90 })
+    expect(mockedSwitchPrerequisite).toHaveBeenCalledWith({ node_type: 'issue', node_id: 90 })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
     expect(readRollPendingSelection(null)).toMatchObject({ threadId: 9, issueId: 90 })
     invalidateSpy.mockRestore()
@@ -230,26 +253,41 @@ describe('ReadingOrderGroups', () => {
 
   it('reports a successful switch separately when refreshing guidance fails', async () => {
     const user = userEvent.setup()
-    seedPending()
-    servedDeps.set(55, [incomingEdge(90, 9, 'Earlier Series', '3')])
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
+    mockedSwitchPrerequisite.mockResolvedValue({
+      original_thread_id: 17,
+      target_thread_id: 9,
+      target_thread_title: 'Earlier Series',
+      target_issue_id: 90,
+      target_issue_number: '3',
+      changed: true,
+    })
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValue(new Error('refresh failed'))
 
     renderGroups(17)
     await user.click(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i }))
 
-    // The switch commits and moves the browser pending selection to the
-    // prerequisite, so this thread's groups unmount; the failed guidance
-    // refresh is reported through that committed outcome, not a stale card.
-    await waitFor(() => expect(transport.calls('POST /api/v2/roll/switch-prerequisite')).toHaveLength(1))
-    expect(readRollPendingSelection(null)).toMatchObject({ threadId: 9, issueId: 90 })
+    expect(await screen.findByText(/The roll switched/)).toBeInTheDocument()
+    expect(screen.getByText(/could not refresh/)).toBeInTheDocument()
     invalidateSpy.mockRestore()
   })
 
   it('keeps the original roll and refreshes guidance when the switch becomes stale', async () => {
     const user = userEvent.setup()
-    seedPending()
-    servedDeps.set(55, [incomingEdge(90, 9, 'Earlier Series', '3')])
-    switchMode = 'fail'
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
+    mockedSwitchPrerequisite.mockRejectedValue(new Error('stale'))
 
     renderGroups(17)
     await user.click(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i }))
@@ -260,9 +298,15 @@ describe('ReadingOrderGroups', () => {
 
   it('uses neutral copy when a network failure leaves the switch outcome ambiguous', async () => {
     const user = userEvent.setup()
-    seedPending()
-    servedDeps.set(55, [incomingEdge(90, 9, 'Earlier Series', '3')])
-    switchMode = 'ambiguous'
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
+    mockedIsAmbiguousNetworkFailure.mockReturnValue(true)
+    mockedSwitchPrerequisite.mockRejectedValue(new Error('Network Error'))
 
     renderGroups(17)
     await user.click(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i }))

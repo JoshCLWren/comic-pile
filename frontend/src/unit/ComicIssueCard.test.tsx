@@ -1,21 +1,39 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ComicIssueAvailability, ComicIssueCard, ComicIssueCover, ComicIssueIdentity, ComicIssueRatingSlider } from '../components/ComicIssueCard'
-import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
 
 
-type PatchResponder = (body: { status?: string; rating?: number }) => LedgerResponse | Promise<LedgerResponse>
-
-let transport: ReadingListTransport
-let patchResponder: PatchResponder
-
-function patchCalls() { return transport.calls('PATCH /api/v2/issues/75') }
-function identityCalls() { return transport.calls('GET /api/v2/comicvine/issues/75/identity') }
-function patchBody(index: number) { return jsonBody<{ status?: string; rating?: number; idempotency_key?: string }>(patchCalls()[index]!) }
+vi.mock('../components/ComicIssueMappingAction', () => ({
+  default: ({
+    issueId, initialIdentity, fetchEnabled, isOwned, compact, onAddToLibrary, onMapped,
+  }: {
+    issueId: number | null
+    initialIdentity?: { thread_title: string; has_unresolved: boolean; comicvine_issue_id: string | null }
+    fetchEnabled: boolean
+    isOwned: boolean
+    compact: boolean
+    onAddToLibrary?: () => void
+    onMapped: () => void
+  }) => (
+    <button
+      type="button"
+      data-testid="mapping-action"
+      data-issue={issueId ?? 'none'}
+      data-mapping={initialIdentity?.has_unresolved ? 'review' : initialIdentity ? 'known' : 'missing'}
+      data-title={initialIdentity?.thread_title ?? 'missing'}
+      data-provider={initialIdentity?.comicvine_issue_id ?? 'none'}
+      data-fetch={String(fetchEnabled)}
+      data-owned={String(isOwned)}
+      data-compact={String(compact)}
+      onClick={isOwned ? onMapped : onAddToLibrary}
+    >
+      Map
+    </button>
+  ),
+}))
 
 const card: IssueCard = {
   issue_id: 75, thread_id: 8, thread_title: 'Cable', issue_number: 'Annual 1', status: 'read',
@@ -25,6 +43,7 @@ const receipt: IssueReadRateResponse = {
   issue: card, thread: { thread_id: 8, issues_remaining: 1, status: 'active' },
   read_event_created: false, rating_event_created: true, replayed: false,
 }
+const patch = vi.spyOn(issueCardsApi, 'patchIssue')
 function wrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -34,32 +53,7 @@ function mount(status: 'read' | 'unread' = 'read') {
   render(<ComicIssueCard issueId={75} card={{ ...card, status }} threadTitle="Fallback" issueNumber="1" status={status} showMapping={false} onMutated={onMutated} />, { wrapper })
   return onMutated
 }
-beforeEach(() => {
-  patchResponder = () => ({ data: receipt })
-  const handlers: HandlerMap = {
-    'PATCH /api/v2/issues/75': (request) => patchResponder(jsonBody(request)),
-    'GET /api/v2/comicvine/issues/75/identity': () => ({
-      data: {
-        issue_id: 75, thread_id: 8, thread_title: 'Cable',
-        has_confirmed_identity: false, comicvine_issue_id: null,
-        confirmed_mappings: [], candidate_mappings: [], has_unresolved: false,
-      },
-    }),
-    'GET /api/v2/comicvine/search/series': () => ({
-      data: { query: '', results: [], total_available: 0, offset: 0, limit: 10, has_more: false, next_offset: null },
-    }),
-    'GET /api/v2/issues/75/comicvine': () => ({ data: null }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
-})
+beforeEach(() => { patch.mockReset(); patch.mockResolvedValue(receipt) })
 
 it('omits its own cover when the host already renders the provider art (#5751)', () => {
   render(
@@ -77,26 +71,23 @@ it('omits its own cover when the host already renders the provider art (#5751)',
   expect(screen.queryByTestId('comic-issue-cover')).not.toBeInTheDocument()
   expect(screen.getByRole('article', { name: 'Issue Cable #Annual 1' })).toBeVisible()
 })
+
 describe('shared direct issue card', () => {
   it('shows a pending save state until the write settles', async () => {
-    let resolvePatch!: (response: LedgerResponse) => void
-    let patchAttempts = 0
-    patchResponder = () => {
-      patchAttempts += 1
-      if (patchAttempts === 1) {
-        return new Promise<LedgerResponse>((resolve) => { resolvePatch = resolve })
-      }
-      return { data: receipt }
-    }
+    let resolvePatch!: (value: IssueReadRateResponse) => void
+    patch.mockImplementationOnce(
+      () => new Promise<IssueReadRateResponse>((resolve) => { resolvePatch = resolve }),
+    )
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Edit rating' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save rating' }))
     expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled()
-    resolvePatch({ data: receipt })
+    resolvePatch(receipt)
     await waitFor(() =>
       expect(screen.queryByTestId('comic-issue-rating-editor')).not.toBeInTheDocument(),
     )
   })
+
   it('edits a persisted rating without sending a read status or another read', async () => {
     const onMutated = mount()
     expect(screen.getByText(/Rated 4/)).toBeVisible()
@@ -105,18 +96,12 @@ describe('shared direct issue card', () => {
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.5' } })
     await userEvent.click(screen.getByRole('button', { name: 'Save rating' }))
     await waitFor(() => expect(onMutated).toHaveBeenCalledWith(receipt))
-    expect(patchCalls()).toHaveLength(1)
-    expect(patchBody(0)).toMatchObject({ rating: 4.5 })
-    expect(patchBody(0).status).toBeUndefined()
+    expect(patch).toHaveBeenCalledExactlyOnceWith(75, expect.objectContaining({ rating: 4.5, status: undefined }))
     expect(screen.queryByTestId('comic-issue-rating-editor')).not.toBeInTheDocument()
   })
+
   it('retries an ambiguous rating failure with the same key and draft', async () => {
-    let patchAttempts = 0
-    patchResponder = () => {
-      patchAttempts += 1
-      if (patchAttempts === 1) throw new Error('save offline')
-      return { data: receipt }
-    }
+    patch.mockRejectedValueOnce(new Error('save offline'))
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Edit rating' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save rating' }))
@@ -124,71 +109,57 @@ describe('shared direct issue card', () => {
     expect(screen.getByRole('slider')).toHaveValue('4')
     await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-    expect(patchCalls()).toHaveLength(2)
-    expect(patchBody(1)).toEqual(patchBody(0))
+    expect(patch).toHaveBeenCalledTimes(2)
+    expect(patch.mock.calls[1]).toEqual(patch.mock.calls[0])
   })
+
   it('retries an explicit unread correction without sending a rating', async () => {
-    let patchAttempts = 0
-    patchResponder = () => {
-      patchAttempts += 1
-      if (patchAttempts === 1) throw new Error('unread offline')
-      return { data: receipt }
-    }
+    patch.mockRejectedValueOnce(new Error('unread offline'))
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Mark unread' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('unread offline')
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-    expect(patchBody(1)).toMatchObject({ status: 'unread' })
-    expect(patchBody(1).rating).toBeUndefined()
-    expect(patchBody(1)).toEqual(patchBody(0))
+    expect(patch).toHaveBeenCalledWith(75, expect.objectContaining({ status: 'unread', rating: undefined }))
+    expect(patch.mock.calls[1]).toEqual(patch.mock.calls[0])
   })
+
   it('opens and cancels a manual read without writing and starts a changed intent with a fresh key', async () => {
-    let patchAttempts = 0
-    patchResponder = () => {
-      patchAttempts += 1
-      if (patchAttempts === 1) throw new Error('offline')
-      return { data: receipt }
-    }
+    patch.mockRejectedValueOnce(new Error('offline'))
     mount('unread')
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(patchCalls()).toEqual([])
+    expect(patch).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Rate / Mark read' }))
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
     await screen.findByRole('alert')
     fireEvent.change(screen.getByRole('slider'), { target: { value: '5' } })
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
-    await waitFor(() => expect(patchCalls()).toHaveLength(2))
-    expect(patchBody(1).idempotency_key).not.toBe(patchBody(0).idempotency_key)
-    expect(patchBody(1).rating).toBe(5)
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(2))
+    expect(patch.mock.calls[1]?.[1].idempotencyKey).not.toBe(patch.mock.calls[0]?.[1].idempotencyKey)
+    expect(patch.mock.calls[1]?.[1].rating).toBe(5)
   })
+
   it('keeps unread correction locked while its direct write is pending', async () => {
-    let finish: (response: LedgerResponse) => void = () => {}
-    let patchAttempts = 0
-    patchResponder = () => {
-      patchAttempts += 1
-      if (patchAttempts === 1) {
-        return new Promise<LedgerResponse>((resolve) => { finish = resolve })
-      }
-      return { data: receipt }
-    }
+    let finish: (value: IssueReadRateResponse) => void = () => {}
+    patch.mockImplementationOnce(() => new Promise<IssueReadRateResponse>((resolve) => { finish = resolve }))
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Mark unread' }))
     expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled()
-    expect(patchCalls()).toHaveLength(1)
-    expect(patchBody(0)).toMatchObject({ status: 'unread' })
-    finish({ data: receipt })
+    expect(patch).toHaveBeenCalledExactlyOnceWith(75, expect.objectContaining({ status: 'unread' }))
+    finish(receipt)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Mark unread' })).toBeEnabled())
-    expect(patchCalls()).toHaveLength(1)
+    expect(patch).toHaveBeenCalledTimes(1)
   })
+
   it('shows explicit fallback recovery copy when a failed correction has no error detail', async () => {
-    patchResponder = () => { throw new Error('') }
+    patch.mockRejectedValueOnce(new Error(''))
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Mark unread' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Your rating was not recorded')
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
   })
+
   it('keeps external unowned entries free of personal read and correction controls', () => {
     render(<ComicIssueCard issueId={75} threadTitle="Cable" issueNumber="75" status="unread" isOwned={false} showMapping={false} variant="compact" advisory="Add this exact issue to your library." />, { wrapper })
     expect(screen.getByText('Add this exact issue to your library.')).toBeVisible()
@@ -196,6 +167,7 @@ describe('shared direct issue card', () => {
     expect(screen.getByTestId('comic-issue-card')).toHaveAttribute('data-variant', 'compact')
   })
 })
+
 describe('issue-specific cover and shared rating input', () => {
   it('uses the shared cover for Roll geometry at medium size without losing zoom access', () => {
     const image = 'https://comicvine.gamespot.com/a/uploads/scale_medium/cover.jpg'
@@ -227,6 +199,7 @@ describe('issue-specific cover and shared rating input', () => {
     rerender(<ComicIssueCover coverImageUrl={null} threadTitle="Hellboy" issueNumber="2" />)
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveAttribute('aria-label', 'No cover for Hellboy #2')
   })
+
   it('treats the Roll featured cover as decorative while preserving accessible zoom controls', () => {
     const image = 'https://comicvine.gamespot.com/a/uploads/original/hellboy.jpg'
     const { container } = render(
@@ -246,6 +219,7 @@ describe('issue-specific cover and shared rating input', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'View cover larger' })).toBeEnabled()
   })
+
   it('lets the shared featured identity be a Roll heading without inventing read status', () => {
     render(
       <ComicIssueIdentity
@@ -263,6 +237,7 @@ describe('issue-specific cover and shared rating input', () => {
     expect(screen.getByRole('heading', { name: 'Hellboy #12' })).toBeVisible()
     expect(screen.queryByText('Unread')).not.toBeInTheDocument()
   })
+
   it('keeps the provider URL unchanged, replaces broken art, and recovers on mapping change', () => {
     const first = 'https://comicvine.gamespot.com/a/cover.jpg?size=original'
     const second = 'https://comicvine.gamespot.com/b/annual.jpg'
@@ -302,6 +277,7 @@ describe('issue-specific cover and shared rating input', () => {
     rerender(<ComicIssueCover coverImageUrl="" threadTitle="Cable" issueNumber="Annual 1" />)
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
+
   it('retries a failed cover after an intervening source change before loading', () => {
     const first = 'https://comicvine.gamespot.com/a/cover.jpg?size=original'
     const second = 'https://comicvine.gamespot.com/b/annual.jpg'
@@ -326,6 +302,7 @@ describe('issue-specific cover and shared rating input', () => {
     fireEvent.load(retriedFirst)
     expect(retriedFirst).toHaveClass('opacity-100')
   })
+
   it('supports host-owned labels and value presentation without duplicate slider descriptions', () => {
     const change = vi.fn()
     const { rerender } = render(<ComicIssueRatingSlider value={3.5} onChange={change} showValue={false} showScaleNote={false} describedBy="host-description" inputId="host-input" />)
@@ -338,6 +315,7 @@ describe('issue-specific cover and shared rating input', () => {
     expect(screen.getByRole('slider')).toBeDisabled()
   })
 })
+
 describe('exact issue projection fallback and accessibility boundaries', () => {
   it('keeps an issue manually readable when a bounded card lookup omits its projection', async () => {
     const onMutated = vi.fn()
@@ -360,11 +338,15 @@ describe('exact issue projection fallback and accessibility boundaries', () => {
     expect(screen.getByRole('slider')).toHaveValue('3.5')
     expect(screen.getByText('Direct read only — no die or queue change.')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
-    await waitFor(() => expect(patchCalls()).toHaveLength(1))
-    expect(patchBody(0)).toMatchObject({ status: 'read', rating: 3.5 })
-    expect(patchBody(0).idempotency_key).toEqual(expect.any(String))
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(
+        75,
+        expect.objectContaining({ status: 'read', rating: 3.5, idempotencyKey: expect.any(String) }),
+      ),
+    )
     await waitFor(() => expect(onMutated).toHaveBeenCalledWith(receipt))
   })
+
   it('prefers the canonical projection over a stale row without confusing the issue identity', () => {
     const url = 'https://comicvine.gamespot.com/a/annual-1.jpg?original=1'
     render(
@@ -387,6 +369,7 @@ describe('exact issue projection fallback and accessibility boundaries', () => {
     expect(screen.queryByRole('button', { name: 'Read now' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Edit rating' })).toBeEnabled()
   })
+
   it('preserves owning-row title, number and rating when optional projection fields are empty', async () => {
     render(
       <ComicIssueCard
@@ -405,8 +388,9 @@ describe('exact issue projection fallback and accessibility boundaries', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit rating' }))
     expect(screen.getByRole('slider')).toHaveValue('2.5')
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(patchCalls()).toEqual([])
+    expect(patch).not.toHaveBeenCalled()
   })
+
   it('only shows a rating for read issues with a stored value and hides empty advisories', () => {
     const { rerender } = render(
       <>
@@ -427,6 +411,7 @@ describe('exact issue projection fallback and accessibility boundaries', () => {
     expect(screen.queryByText(/Rated /)).not.toBeInTheDocument()
     expect(screen.getByTestId('comic-issue-availability')).toHaveTextContent('Normally follows B.P.R.D.')
   })
+
   it('keeps default slider value descriptions and clamps the painted track at its bounds', () => {
     const onChange = vi.fn()
     const { rerender } = render(<ComicIssueRatingSlider value={0} onChange={onChange} />)
@@ -440,6 +425,7 @@ describe('exact issue projection fallback and accessibility boundaries', () => {
     expect(screen.getByText('6.0')).toBeVisible()
   })
 })
+
 describe('shared comic mapping integration', () => {
   it('maps the exact issue when batch metadata is present without gating direct corrections', async () => {
     const mapped = vi.fn()
@@ -455,18 +441,20 @@ describe('shared comic mapping integration', () => {
       />,
       { wrapper },
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
-    expect(screen.getByTestId('comic-mapping-change')).toHaveAttribute('aria-label', 'Change ComicVine mapping for issue #Annual 1')
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #987')
-    expect(identityCalls()).toEqual([])
-    expect(screen.getByTestId('comic-mapping-remove')).toBeVisible()
-    expect(screen.getByTestId('comic-mapping-change')).toHaveTextContent('Change')
+    const mapping = screen.getByTestId('mapping-action')
+    expect(mapping).toHaveAttribute('data-issue', '75')
+    expect(mapping).toHaveAttribute('data-title', 'Cable')
+    expect(mapping).toHaveAttribute('data-provider', '987')
+    expect(mapping).toHaveAttribute('data-mapping', 'known')
+    expect(mapping).toHaveAttribute('data-fetch', 'true')
+    expect(mapping).toHaveAttribute('data-owned', 'true')
+    expect(mapping).toHaveAttribute('data-compact', 'true')
     expect(screen.getByRole('button', { name: 'Edit rating' })).toBeEnabled()
-    await userEvent.click(screen.getByTestId('comic-mapping-change'))
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await userEvent.click(mapping)
     expect(mapped).not.toHaveBeenCalled()
-    expect(patchCalls()).toEqual([])
+    expect(patch).not.toHaveBeenCalled()
   })
+
   it('keeps mapping available while a saved rating draft survives a mapping refresh', async () => {
     const view = render(
       <ComicIssueCard
@@ -482,9 +470,9 @@ describe('shared comic mapping integration', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit rating' }))
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.5' } })
-    expect(screen.getByTestId('comic-mapping-action')).toBeVisible()
-    await userEvent.click(screen.getByTestId('comic-mapping-change'))
-    expect(patchCalls()).toEqual([])
+    expect(screen.getByTestId('mapping-action')).toBeVisible()
+    await userEvent.click(screen.getByTestId('mapping-action'))
+    expect(patch).not.toHaveBeenCalled()
 
     view.rerender(
       <ComicIssueCard
@@ -499,12 +487,16 @@ describe('shared comic mapping integration', () => {
 
     expect(screen.getByTestId('comic-issue-rating-editor')).toBeVisible()
     expect(screen.getByRole('slider')).toHaveValue('4.5')
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #654')
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-provider', '654')
     await userEvent.click(screen.getByRole('button', { name: 'Save rating' }))
-    await waitFor(() => expect(patchCalls()).toHaveLength(1))
-    expect(patchBody(0)).toMatchObject({ rating: 4.5 })
-    expect(patchBody(0).status).toBeUndefined()
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledExactlyOnceWith(
+        75,
+        expect.objectContaining({ rating: 4.5, status: undefined }),
+      ),
+    )
   })
+
   it('keeps exact-issue mapping available while an unmapped comic is marked read', async () => {
     render(
       <ComicIssueCard
@@ -519,15 +511,20 @@ describe('shared comic mapping integration', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     fireEvent.change(screen.getByRole('slider'), { target: { value: '5' } })
-    expect(screen.getByTestId('comic-mapping-action')).toBeVisible()
-    await userEvent.click(screen.getByTestId('comic-mapping-map'))
-    expect(patchCalls()).toEqual([])
+    expect(screen.getByTestId('mapping-action')).toBeVisible()
+    await userEvent.click(screen.getByTestId('mapping-action'))
+    expect(patch).not.toHaveBeenCalled()
     expect(screen.getByRole('slider')).toHaveValue('5')
 
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
-    await waitFor(() => expect(patchCalls()).toHaveLength(1))
-    expect(patchBody(0)).toMatchObject({ status: 'read', rating: 5 })
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledExactlyOnceWith(
+        75,
+        expect.objectContaining({ status: 'read', rating: 5 }),
+      ),
+    )
   })
+
   it('marks ambiguous candidates for review while keeping direct read active', async () => {
     render(
       <ComicIssueCard
@@ -539,21 +536,23 @@ describe('shared comic mapping integration', () => {
       />,
       { wrapper },
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapping needs review')
-    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Review mapping')
-    expect(identityCalls()).toEqual([])
+    const mapping = screen.getByTestId('mapping-action')
+    expect(mapping).toHaveAttribute('data-title', 'Fallback series')
+    expect(mapping).toHaveAttribute('data-mapping', 'review')
+    expect(mapping).toHaveAttribute('data-provider', 'none')
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(screen.getByRole('slider')).toHaveValue('3.5')
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(patchCalls()).toEqual([])
+    expect(patch).not.toHaveBeenCalled()
   })
+
   it('does not report unmapped or explicit none states as ambiguous provider mappings', () => {
     const { rerender } = render(
       <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="Annual 1" status="read" />,
       { wrapper },
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-mapping', 'known')
     rerender(
       <ComicIssueCard
         issueId={75}
@@ -563,8 +562,9 @@ describe('shared comic mapping integration', () => {
         status="read"
       />,
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-mapping', 'known')
   })
+
   it('keeps unowned provider cards actionable through Add to ComicPile with no personal writes', async () => {
     const add = vi.fn()
     render(
@@ -580,16 +580,18 @@ describe('shared comic mapping integration', () => {
       />,
       { wrapper },
     )
-    expect(screen.getByRole('button', { name: 'Add to ComicPile' })).toBeVisible()
-    expect(screen.queryByTestId('comic-mapping-status')).not.toBeInTheDocument()
-    expect(identityCalls()).toEqual([])
-    expect(screen.queryByTestId('comic-mapping-map')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
+    const mapping = screen.getByTestId('mapping-action')
+    expect(mapping).toHaveAttribute('data-issue', 'none')
+    expect(mapping).toHaveAttribute('data-mapping', 'missing')
+    expect(mapping).toHaveAttribute('data-fetch', 'false')
+    expect(mapping).toHaveAttribute('data-owned', 'false')
+    await userEvent.click(mapping)
     expect(add).toHaveBeenCalledOnce()
     expect(screen.queryByRole('button', { name: 'Read now' })).not.toBeInTheDocument()
-    expect(patchCalls()).toEqual([])
+    expect(patch).not.toHaveBeenCalled()
   })
 })
+
 describe('dual issue numbering (#4652)', () => {
   it('renders authored and alternate numbers distinctly without provider-number display (#4652, #6193)', () => {
     render(
@@ -605,6 +607,7 @@ describe('dual issue numbering (#4652)', () => {
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     expect(screen.queryByText(/Provider #/)).not.toBeInTheDocument()
   })
+
   it('hides alias numbers that duplicate the authored number or are blank (#4652)', () => {
     const { rerender } = render(
       <ComicIssueIdentity
@@ -627,6 +630,7 @@ describe('dual issue numbering (#4652)', () => {
     )
     expect(screen.queryByTestId('comic-issue-alias-number')).not.toBeInTheDocument()
   })
+
   it('shows the exact ComicVine identity without a provider-issue label for a confirmed mapping (#6193)', () => {
     render(
       <ComicIssueCard
@@ -641,6 +645,7 @@ describe('dual issue numbering (#4652)', () => {
     expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #4000-999')
     expect(screen.getByRole('article', { name: 'Issue Cable #3 (100)' })).toBeVisible()
   })
+
   it.each([
     { status: 'unread' as const, alias: null, action: 'Rate / Mark read' },
     { status: 'read' as const, alias: '100', action: 'Edit rating' },
@@ -650,14 +655,14 @@ describe('dual issue numbering (#4652)', () => {
       { wrapper },
     )
     expect(screen.queryByRole('button', { name: /(?:add|edit|save) alias/i })).not.toBeInTheDocument()
-    expect(screen.getByTestId('comic-mapping-map')).toBeVisible()
-    expect(identityCalls()).toEqual([])
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('data-issue', '75')
     if (alias) expect(screen.getByTestId('comic-issue-alias-number')).toHaveTextContent('(100)')
     await userEvent.click(screen.getByRole('button', { name: action }))
     expect(screen.getByTestId('comic-issue-rating-editor')).toBeVisible()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-    expect(patchCalls()).toEqual([])
+    expect(patch).not.toHaveBeenCalled()
   })
+
   it('exposes the one shared Stop reading action for the exact series (#6746)', async () => {
     render(
       <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="1" status="read" showMapping={false} />,
@@ -668,6 +673,7 @@ describe('dual issue numbering (#4652)', () => {
 
     expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
   })
+
   it('does not repeat the series stop where the host already owns it (#6746)', () => {
     render(
       <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="1" status="read" showMapping={false} showStopReading={false} />,

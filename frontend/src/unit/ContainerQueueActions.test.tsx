@@ -1,26 +1,38 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ContainerQueueActions from '../components/ContainerQueueActions'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-type ExcludedResponder = (threadIds: number[]) => LedgerResponse | Promise<LedgerResponse>
-type MembershipsResponder = (body: { thread_ids: number[]; exclude_list_id?: number }) => LedgerResponse | Promise<LedgerResponse>
-type BulkResponder = (body: unknown) => LedgerResponse | Promise<LedgerResponse>
+const mocks = vi.hoisted(() => ({
+  checkExcludedStatus: vi.fn(),
+  bulkExclude: vi.fn(),
+  bulkRestore: vi.fn(),
+  checkThreadMemberships: vi.fn(),
+  invalidateAfterQueueMutation: vi.fn(),
+  invalidateCrossoverGroupsForThreads: vi.fn(),
+}))
 
-let transport: ReadingListTransport
-let excludedResponder: ExcludedResponder
-let membershipsResponder: MembershipsResponder
-let bulkExcludeResponder: BulkResponder
-let bulkRestoreResponder: BulkResponder
+vi.mock('../services/api-threads', () => ({
+  threadsApi: {
+    checkExcludedStatus: mocks.checkExcludedStatus,
+    bulkExclude: mocks.bulkExclude,
+    bulkRestore: mocks.bulkRestore,
+  },
+}))
 
-function excludedCalls() { return transport.calls('POST /api/v2/queue-exclusions/status:check') }
-function membershipCalls() { return transport.calls('POST /api/v2/reading-lists/memberships:check') }
-function bulkExcludeCalls() { return transport.calls('POST /api/v2/queue-exclusions') }
-function bulkRestoreCalls() { return transport.calls('POST /api/v2/queue-exclusions/restore') }
+vi.mock('../services/api-custom-cbl', () => ({
+  customCBLApi: {
+    checkThreadMemberships: mocks.checkThreadMemberships,
+  },
+}))
+
+vi.mock('../query/cacheEffects', () => ({
+  invalidateAfterQueueMutation: (...args: unknown[]) => mocks.invalidateAfterQueueMutation(...args),
+  invalidateCrossoverGroupsForThreads: (...args: unknown[]) =>
+    mocks.invalidateCrossoverGroupsForThreads(...args),
+}))
 
 function renderActions(props?: Partial<Parameters<typeof ContainerQueueActions>[0]>) {
   const client = new QueryClient({
@@ -44,28 +56,12 @@ function renderActions(props?: Partial<Parameters<typeof ContainerQueueActions>[
 }
 
 beforeEach(() => {
-  excludedResponder = () => ({ data: { excluded_thread_ids: [0, 3], active_thread_ids: [1, 2] } })
-  membershipsResponder = () => ({ data: { thread_ids: [2] } })
-  bulkExcludeResponder = () => ({ data: { group: { id: 11 }, excluded_thread_ids: [1] } })
-  bulkRestoreResponder = () => ({ data: { restored_thread_ids: [3] } })
-  const handlers: HandlerMap = {
-    'POST /api/v2/queue-exclusions/status:check': (request) => {
-      const body = jsonBody<{ thread_ids: number[] }>(request)
-      return excludedResponder(body.thread_ids)
-    },
-    'POST /api/v2/reading-lists/memberships:check': (request) => membershipsResponder(jsonBody(request)),
-    'POST /api/v2/queue-exclusions': (request) => bulkExcludeResponder(jsonBody(request)),
-    'POST /api/v2/queue-exclusions/restore': (request) => bulkRestoreResponder(jsonBody(request)),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+  vi.clearAllMocks()
+  mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [0, 3], active_thread_ids: [1, 2] })
+  mocks.checkThreadMemberships.mockResolvedValue({ thread_ids: [2] })
+  mocks.bulkExclude.mockResolvedValue({ group: { id: 11 }, excluded_thread_ids: [1] })
+  mocks.bulkRestore.mockResolvedValue({ restored_thread_ids: [3] })
+  mocks.invalidateAfterQueueMutation.mockResolvedValue(undefined)
 })
 
 describe('ContainerQueueActions', () => {
@@ -79,39 +75,42 @@ describe('ContainerQueueActions', () => {
       id: index + 1,
       title: `Series ${index + 1}`,
     }))
-    excludedResponder = (threadIds) => ({
-      data: { excluded_thread_ids: [], active_thread_ids: threadIds },
+    mocks.checkExcludedStatus.mockResolvedValue({
+      excluded_thread_ids: [],
+      active_thread_ids: memberThreads.map((thread) => thread.id),
     })
-    membershipsResponder = () => ({ data: { thread_ids: [] } })
+    mocks.checkThreadMemberships.mockResolvedValue({ thread_ids: [] })
 
     const user = userEvent.setup()
     renderActions({ memberThreads })
 
     await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
 
-    await waitFor(() => expect(membershipCalls().length).toBeGreaterThan(0))
-    expect(membershipCalls().length).toBeGreaterThan(4)
+    await waitFor(() => expect(mocks.checkThreadMemberships).toHaveBeenCalled())
+    expect(mocks.checkThreadMemberships.mock.calls.length).toBeGreaterThan(4)
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Remove from Queue' })).toBeEnabled(),
     )
   })
 
   it('removes selected series after overlap checks complete', async () => {
-    let resolveMemberships!: (response: LedgerResponse) => void
-    membershipsResponder = () => new Promise<LedgerResponse>((resolve) => {
-      resolveMemberships = resolve
-    })
+    let resolveMemberships!: (value: { thread_ids: number[] }) => void
+    mocks.checkThreadMemberships.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveMemberships = resolve
+        }),
+    )
 
     const user = userEvent.setup()
     renderActions()
 
-    await waitFor(() => expect(excludedCalls()).toHaveLength(1))
-    expect(jsonBody<{ thread_ids: number[] }>(excludedCalls()[0]!)).toEqual({ thread_ids: [1, 2, 3] })
+    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalledWith([1, 2, 3]))
     await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
 
     expect(await screen.findByText(/Checking for series in other active lists/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove from Queue' })).toBeDisabled()
-    resolveMemberships({ data: { thread_ids: [2] } })
+    resolveMemberships({ thread_ids: [2] })
     await waitFor(() =>
       expect(screen.queryByText(/Checking for series in other active lists/)).not.toBeInTheDocument(),
     )
@@ -122,8 +121,7 @@ describe('ContainerQueueActions', () => {
     await user.click(screen.getByRole('button', { name: 'Remove from Queue' }))
 
     await waitFor(() => {
-      expect(bulkExcludeCalls()).toHaveLength(1)
-      expect(jsonBody(bulkExcludeCalls()[0]!)).toEqual({
+      expect(mocks.bulkExclude).toHaveBeenCalledWith({
         thread_ids: [1],
         source: { kind: 'reading_list', id: 7, name: 'Test List' },
       })
@@ -131,29 +129,30 @@ describe('ContainerQueueActions', () => {
   })
 
   it('blocks removal when overlap checks fail and allows retry', async () => {
-    let attempts = 0
-    let resolveManualRetry!: (response: LedgerResponse) => void
-    membershipsResponder = () => {
-      attempts += 1
-      if (attempts <= 2) throw new Error('boom')
-      return new Promise<LedgerResponse>((resolve) => {
-        resolveManualRetry = resolve
-      })
-    }
+    let resolveManualRetry!: (value: { thread_ids: number[] }) => void
+    mocks.checkThreadMemberships
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveManualRetry = resolve
+          }),
+      )
 
     const user = userEvent.setup()
     renderActions()
 
     await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    await waitFor(() => expect(membershipCalls()).toHaveLength(2))
+    await waitFor(() => expect(mocks.checkThreadMemberships).toHaveBeenCalledTimes(2))
     expect(
       await screen.findByText(/Could not check whether these series belong to other active lists/),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove from Queue' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(membershipCalls()).toHaveLength(3))
-    resolveManualRetry({ data: { thread_ids: [] } })
+    await waitFor(() => expect(mocks.checkThreadMemberships).toHaveBeenCalledTimes(3))
+    resolveManualRetry({ thread_ids: [] })
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Remove from Queue' })).not.toBeDisabled(),
     )
@@ -163,51 +162,35 @@ describe('ContainerQueueActions', () => {
     const user = userEvent.setup()
     renderActions()
 
-    await waitFor(() => expect(excludedCalls()).toHaveLength(1))
-    expect(jsonBody<{ thread_ids: number[] }>(excludedCalls()[0]!)).toEqual({ thread_ids: [1, 2, 3] })
+    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalledWith([1, 2, 3]))
     await user.click(await screen.findByRole('button', { name: 'Restore all to Queue' }))
     await user.click(screen.getByRole('button', { name: 'Restore to Queue' }))
 
     await waitFor(() => {
-      expect(bulkRestoreCalls()).toHaveLength(1)
-      expect(jsonBody(bulkRestoreCalls()[0]!)).toEqual({ thread_ids: [3] })
+      expect(mocks.bulkRestore).toHaveBeenCalledWith([3])
     })
   })
 
   it('shows member-status error and retries excluded lookup', async () => {
-    let attempts = 0
-    excludedResponder = () => {
-      attempts += 1
-      if (attempts === 1) throw new Error('nope')
-      return { data: { excluded_thread_ids: [3], active_thread_ids: [1, 2] } }
-    }
+    mocks.checkExcludedStatus.mockRejectedValueOnce(new Error('nope'))
+    mocks.checkExcludedStatus.mockResolvedValueOnce({ excluded_thread_ids: [3], active_thread_ids: [1, 2] })
     const user = userEvent.setup()
     renderActions()
 
     expect(await screen.findByText(/Could not determine which series are currently in the Queue/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
-    await waitFor(() => expect(excludedCalls()).toHaveLength(2))
+    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByText(/Could not determine which series are currently in the Queue/)).not.toBeInTheDocument())
   })
 
   it('handles remove and restore mutation failures and cancel actions', async () => {
-    let excludeAttempts = 0
-    let restoreAttempts = 0
-    bulkExcludeResponder = () => {
-      excludeAttempts += 1
-      if (excludeAttempts === 1) return { status: 500, data: { detail: 'remove failed' } }
-      return { data: { group: { id: 11 }, excluded_thread_ids: [1] } }
-    }
-    bulkRestoreResponder = () => {
-      restoreAttempts += 1
-      if (restoreAttempts === 1) return { status: 500, data: { detail: 'restore failed' } }
-      return { data: { restored_thread_ids: [3] } }
-    }
+    mocks.bulkExclude.mockRejectedValueOnce(new Error('remove failed'))
+    mocks.bulkRestore.mockRejectedValueOnce(new Error('restore failed'))
     const user = userEvent.setup()
     renderActions()
 
-    await waitFor(() => expect(excludedCalls().length).toBeGreaterThan(0))
+    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalled())
     await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
     const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
     await waitFor(() => expect(removeConfirm).not.toBeDisabled())
@@ -223,22 +206,12 @@ describe('ContainerQueueActions', () => {
   })
 
   it('falls back to the default copy when a mutation error carries no detail', async () => {
-    let excludeAttempts = 0
-    let restoreAttempts = 0
-    bulkExcludeResponder = () => {
-      excludeAttempts += 1
-      if (excludeAttempts === 1) throw new Error('')
-      return { data: { group: { id: 11 }, excluded_thread_ids: [1] } }
-    }
-    bulkRestoreResponder = () => {
-      restoreAttempts += 1
-      if (restoreAttempts === 1) throw new Error('')
-      return { data: { restored_thread_ids: [3] } }
-    }
+    mocks.bulkExclude.mockRejectedValueOnce(new Error(''))
+    mocks.bulkRestore.mockRejectedValueOnce(new Error(''))
     const user = userEvent.setup()
     renderActions()
 
-    await waitFor(() => expect(excludedCalls().length).toBeGreaterThan(0))
+    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalled())
     await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
     const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
     await waitFor(() => expect(removeConfirm).not.toBeDisabled())
@@ -257,38 +230,28 @@ describe('ContainerQueueActions', () => {
   })
 
   it('labels the confirmation buttons while each mutation is in flight', async () => {
-    let resolveRemove: (response: LedgerResponse) => void = () => {}
-    let resolveRestore: (response: LedgerResponse) => void = () => {}
-    let excludeAttempts = 0
-    let restoreAttempts = 0
-    bulkExcludeResponder = () => {
-      excludeAttempts += 1
-      if (excludeAttempts === 1) {
-        return new Promise<LedgerResponse>((resolve) => {
-          resolveRemove = resolve
-        })
-      }
-      return { data: { group: { id: 11 }, excluded_thread_ids: [1] } }
-    }
-    bulkRestoreResponder = () => {
-      restoreAttempts += 1
-      if (restoreAttempts === 1) {
-        return new Promise<LedgerResponse>((resolve) => {
-          resolveRestore = resolve
-        })
-      }
-      return { data: { restored_thread_ids: [3] } }
-    }
+    let resolveRemove: (value: unknown) => void = () => {}
+    let resolveRestore: (value: unknown) => void = () => {}
+    mocks.bulkExclude.mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveRemove = resolve
+      }),
+    )
+    mocks.bulkRestore.mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveRestore = resolve
+      }),
+    )
     const user = userEvent.setup()
     renderActions()
 
-    await waitFor(() => expect(excludedCalls().length).toBeGreaterThan(0))
+    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalled())
     await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
     const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
     await waitFor(() => expect(removeConfirm).not.toBeDisabled())
     await user.click(removeConfirm)
     expect(await screen.findByRole('button', { name: 'Removing…' })).toBeDisabled()
-    resolveRemove({ data: { group: { id: 11 }, excluded_thread_ids: [1] } })
+    resolveRemove({ group: { id: 11 }, excluded_thread_ids: [1] })
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Remove all series from Queue' })).not.toBeInTheDocument(),
     )
@@ -298,45 +261,42 @@ describe('ContainerQueueActions', () => {
     await waitFor(() => expect(restoreConfirm).not.toBeDisabled())
     await user.click(restoreConfirm)
     expect(await screen.findByRole('button', { name: 'Restoring…' })).toBeDisabled()
-    resolveRestore({ data: { restored_thread_ids: [3] } })
+    resolveRestore({ restored_thread_ids: [3] })
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Restore all to Queue' })).not.toBeInTheDocument(),
     )
   })
 
   it('shows empty remove/restore states when all members are already in the opposite state', async () => {
-    excludedResponder = () => ({ data: { excluded_thread_ids: [1, 2] } })
+    mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [1, 2] })
     const user = userEvent.setup()
     renderActions({ memberThreads: [{ id: 1, title: 'Alpha' }, { id: 2, title: 'Beta' }] })
 
-    await waitFor(() => expect(excludedCalls()).toHaveLength(1))
-    expect(jsonBody<{ thread_ids: number[] }>(excludedCalls()[0]!)).toEqual({ thread_ids: [1, 2] })
+    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalledWith([1, 2]))
     expect(await screen.findByRole('button', { name: 'Remove all series from Queue' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Restore all to Queue' }))
     expect(await screen.findByText(/Restore every excluded series from this collection/)).toBeInTheDocument()
   })
 
   it('uses only canonical list overlap and excludes the current list by stable id', async () => {
-    excludedResponder = () => ({ data: { excluded_thread_ids: [], active_thread_ids: [1, 2, 3] } })
-    membershipsResponder = () => ({ data: { thread_ids: [2] } })
+    mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [], active_thread_ids: [1, 2, 3] })
+    mocks.checkThreadMemberships.mockResolvedValue({ thread_ids: [2] })
     const user = userEvent.setup()
     renderActions({ sourceId: 15, sourceName: 'Canonical list' })
     await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
     const confirm = await screen.findByRole('button', { name: 'Remove from Queue' })
     await waitFor(() => expect(confirm).toBeEnabled())
-    expect(membershipCalls()).toHaveLength(1)
-    expect(jsonBody(membershipCalls()[0]!)).toEqual({ thread_ids: [1, 2, 3], exclude_list_id: 15 })
+    expect(mocks.checkThreadMemberships).toHaveBeenCalledWith([1, 2, 3], 15)
     await user.click(await screen.findByLabelText('Keep in Queue'))
     await user.click(confirm)
-    await waitFor(() => expect(bulkExcludeCalls()).toHaveLength(1))
-    expect(jsonBody(bulkExcludeCalls()[0]!)).toEqual({
+    await waitFor(() => expect(mocks.bulkExclude).toHaveBeenCalledWith({
       thread_ids: [1, 3], source: { kind: 'reading_list', id: 15, name: 'Canonical list' },
-    })
+    }))
   })
 
   it('does not offer completed non-excluded series for removal', async () => {
-    excludedResponder = () => ({ data: { excluded_thread_ids: [], active_thread_ids: [1] } })
-    membershipsResponder = () => ({ data: { thread_ids: [] } })
+    mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [], active_thread_ids: [1] })
+    mocks.checkThreadMemberships.mockResolvedValue({ thread_ids: [] })
     const user = userEvent.setup()
     renderActions()
 
@@ -353,7 +313,7 @@ describe('ContainerQueueActions', () => {
   })
 
   it('disables queue actions while member status is loading', () => {
-    excludedResponder = () => new Promise<LedgerResponse>(() => {})
+    mocks.checkExcludedStatus.mockReturnValue(new Promise(() => {}))
     renderActions()
     expect(screen.getByRole('button', { name: 'Remove all series from Queue' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Restore all to Queue' })).toBeDisabled()

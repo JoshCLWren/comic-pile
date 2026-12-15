@@ -1,16 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { CblAdoptionCoverStrip } from '../components/CblAdoptionCoverStrip'
 import type { CBLAdoptionPreviewEntry } from '../services/api-cbl-sources'
-import type { IssueCard } from '../services/issueCardsApi'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
 
-let transport: ReadingListTransport
-let cardsResponder: (issueIds: number[]) => LedgerResponse
-
-function cardCalls() { return transport.calls('POST /api/v2/issues/cards') }
+vi.mock('../services/issueCardsApi', () => ({ issueCardsApi: { fetchCards: vi.fn() } }))
 
 function entry(issueId: number | null, position: number): CBLAdoptionPreviewEntry {
   return {
@@ -61,37 +56,17 @@ function mount(entries: CBLAdoptionPreviewEntry[]) {
 }
 
 beforeEach(() => {
-  cardsResponder = () => ({ data: { items: [] } })
-  const handlers: HandlerMap = {
-    'POST /api/v2/issues/cards': (request) => {
-      const body = jsonBody<{ issue_ids: number[] }>(request)
-      return cardsResponder(body.issue_ids)
-    },
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+  vi.clearAllMocks()
 })
 
 it('uses one bounded batch for real canonical covers and omits unresolved rows', async () => {
-  cardsResponder = () => ({
-    data: {
-      items: [
-        card(11, 'https://comicvine.gamespot.com/issue-11.jpg'),
-        card(12, null),
-      ],
-    },
-  })
+  vi.mocked(issueCardsApi.fetchCards).mockResolvedValue([
+    card(11, 'https://comicvine.gamespot.com/issue-11.jpg'),
+    card(12, null),
+  ])
   mount([entry(11, 1), entry(12, 2), entry(null, 3)])
 
-  await waitFor(() => expect(cardCalls()).toHaveLength(1))
-  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [11, 12] })
+  await waitFor(() => expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith([11, 12]))
   expect(await screen.findByAltText('Cover for Series 11 #11')).toHaveAttribute(
     'src',
     'https://comicvine.gamespot.com/issue-11.jpg',
@@ -101,9 +76,8 @@ it('uses one bounded batch for real canonical covers and omits unresolved rows',
 })
 
 it('renders no decorative placeholder when no matched issue has real cover art', async () => {
-  cardsResponder = () => ({ data: { items: [card(11, null)] } })
+  vi.mocked(issueCardsApi.fetchCards).mockResolvedValue([card(11, null)])
   mount([entry(11, 1)])
-  await waitFor(() => expect(cardCalls()).toHaveLength(1))
-  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [11] })
+  await waitFor(() => expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith([11]))
   expect(screen.queryByTestId('cbl-adoption-cover-strip')).not.toBeInTheDocument()
 })
