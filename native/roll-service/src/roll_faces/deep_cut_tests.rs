@@ -99,7 +99,7 @@ fn no_trustworthy_candidate_falls_back_to_roll_again() {
     undated.undated_reads = 2;
     let target = rank(&pool(2), &[undated]);
     assert_eq!(target, None, "thread 2 has no history row and cannot win");
-    let plan = describe(&plan_pool(&pool(2), 4, target), 4);
+    let plan = describe(&plan_pool(&pool(2), 4, target, None), 4);
     assert!(plan.faces[2..]
         .iter()
         .all(|face| face.kind == RollFaceKind::RollAgain));
@@ -127,7 +127,7 @@ fn full_die_has_no_action_even_with_a_target() {
     let die = pool(20);
     let target = rank(&die, &[started(5, 1)]);
     assert!(target.is_some());
-    let plan = describe(&plan_pool(&die, 20, target), 20);
+    let plan = describe(&plan_pool(&die, 20, target, None), 20);
     assert!(plan
         .faces
         .iter()
@@ -140,7 +140,7 @@ fn d20_with_sixteen_comics_has_one_deep_cut_and_three_roll_again() {
     let history: Vec<_> = (1..=16).map(|id| started(id, 100 - id as i64)).collect();
     let target = rank(&die, &history);
     assert_eq!(target_thread(&target), Some(16), "oldest last read");
-    let plan = describe(&plan_pool(&die, 20, target), 20);
+    let plan = describe(&plan_pool(&die, 20, target, None), 20);
     assert_eq!(plan.faces.len(), 20);
     assert_eq!(plan.faces[16].kind, RollFaceKind::DeepCut);
     assert_eq!(plan.faces[16].thread_id, Some(16));
@@ -159,7 +159,7 @@ fn d20_with_sixteen_comics_has_one_deep_cut_and_three_roll_again() {
 fn d20_with_nineteen_comics_uses_its_one_vacancy_for_deep_cut() {
     let die = pool(19);
     let target = rank(&die, &[unstarted(4, 2)]);
-    let plan = describe(&plan_pool(&die, 20, target), 20);
+    let plan = describe(&plan_pool(&die, 20, target, None), 20);
     assert_eq!(plan.faces.len(), 20);
     assert_eq!(plan.faces[19].kind, RollFaceKind::DeepCut);
     assert_eq!(plan.faces[19].thread_id, Some(4));

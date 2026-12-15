@@ -1,6 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
-import { createTagsApi } from '../services/api-tags'
+import {
+  createTagsApi,
+  type AssignTagPayload,
+  type CreateTagPayload,
+  type Tag,
+} from '../services/api-tags'
 import { createHttpClientStub } from './httpClientStub'
 
 const client = createHttpClientStub()
@@ -18,12 +23,8 @@ describe('tagsApi routes (issue #3032)', () => {
     await tagsApi.list('  ')
     await tagsApi.list('  physical ')
 
-    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/tags', {
-      params: undefined,
-    })
-    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/tags', {
-      params: undefined,
-    })
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/tags', {})
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/tags', {})
     expect(client.get).toHaveBeenNthCalledWith(3, '/v2/tags', {
       params: { search: 'physical' },
     })
@@ -38,9 +39,9 @@ describe('tagsApi routes (issue #3032)', () => {
     await tagsApi.update(3, { name: 'Fear', color: 'blue' })
     await tagsApi.delete(3)
 
-    expect(client.get).toHaveBeenCalledWith('/v2/tags/3')
+    expect(client.get).toHaveBeenCalledWith('/v2/tags/3', {})
     expect(client.patch).toHaveBeenCalledWith('/v2/tags/3', { name: 'Fear', color: 'blue' })
-    expect(client.delete).toHaveBeenCalledWith('/v2/tags/3')
+    expect(client.delete).toHaveBeenCalledWith('/v2/tags/3', { data: undefined })
   })
 
   it('creates a tag and reads usage for the delete confirmation', async () => {
@@ -55,7 +56,7 @@ describe('tagsApi routes (issue #3032)', () => {
       color: 'red',
       include_near_matches: true,
     })
-    expect(client.get).toHaveBeenCalledWith('/v2/tags/9/usage')
+    expect(client.get).toHaveBeenCalledWith('/v2/tags/9/usage', {})
   })
 
   it('assigns and unassigns one tag on a single target', async () => {
@@ -69,7 +70,7 @@ describe('tagsApi routes (issue #3032)', () => {
       target_type: 'Issue',
       target_id: 11,
     })
-    expect(client.delete).toHaveBeenCalledWith('/v2/tags/3/assignments/Thread/4')
+    expect(client.delete).toHaveBeenCalledWith('/v2/tags/3/assignments/Thread/4', { data: undefined })
   })
 
   it('bulk assigns and bulk unassigns across many targets', async () => {
@@ -94,8 +95,8 @@ describe('tagsApi routes (issue #3032)', () => {
     await tagsApi.effectiveForIssue(11)
     await tagsApi.effectiveForThread(4)
 
-    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/tags/effective/issues/11')
-    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/tags/effective/threads/4')
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/tags/effective/issues/11', {})
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/tags/effective/threads/4', {})
   })
 
   it('reads bulk effective tags for every issue in a thread (issue #3422)', async () => {
@@ -103,6 +104,16 @@ describe('tagsApi routes (issue #3032)', () => {
 
     await tagsApi.threadIssuesEffective(4)
 
-    expect(client.get).toHaveBeenCalledWith('/v2/tags/effective/threads/4/issues')
+    expect(client.get).toHaveBeenCalledWith('/v2/tags/effective/threads/4/issues', {})
+  })
+
+  it('takes tag scope and target kinds from the server contract', () => {
+    expectTypeOf<Tag['scope']>().toEqualTypeOf<'global' | 'private'>()
+    expectTypeOf<Tag['owner_user_id']>().toEqualTypeOf<number | null>()
+    expectTypeOf<AssignTagPayload['target_type']>().toEqualTypeOf<'Issue' | 'Thread' | 'ContinuityPlan'>()
+    const minimal: CreateTagPayload = { name: 'Noir' }
+    // @ts-expect-error the server only accepts its own target kinds
+    const lowercase: AssignTagPayload = { target_type: 'thread', target_id: 1 }
+    expect([minimal.name, lowercase.target_id]).toEqual(['Noir', 1])
   })
 })
