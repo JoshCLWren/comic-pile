@@ -15,6 +15,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod affinity_handler;
 pub mod affinity_loading;
 mod creators_v2_identity;
 pub mod showcase;
@@ -4013,6 +4014,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(get_rating_distribution_drilldown))
         .routes(utoipa_axum::routes!(get_role_drilldown))
         .routes(utoipa_axum::routes!(get_series_drilldown))
+        .routes(utoipa_axum::routes!(affinity_handler::get_issue_affinity))
 }
 
 /// List the creators in the reader's library.
