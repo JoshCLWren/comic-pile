@@ -203,17 +203,28 @@ async fn set_reading_mode_persists_manual_selection_through_handler() {
     assert_eq!(body.intent.as_deref(), Some("explore"));
     assert_eq!(body.source.as_deref(), Some("manual"));
     assert!(!body.suggested);
-    let row = client
+    // Sessionless (#4350): no sessions row; the transition is an event.
+    let count = client
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(count.get::<_, i32>(0), 0);
+    let event = client
         .query_one(
-            "SELECT reading_bandwidth, reading_intent, reading_mode_source \
-             FROM sessions WHERE user_id=1",
+            "SELECT context->>'bandwidth', context->>'intent', \
+                    context->>'source', session_id \
+             FROM events WHERE type='reading_mode'",
             &[],
         )
         .await
-        .expect("persisted session");
-    assert_eq!(row.get::<_, Option<String>>(0).as_deref(), Some("deep"));
-    assert_eq!(row.get::<_, Option<String>>(1).as_deref(), Some("explore"));
-    assert_eq!(row.get::<_, Option<String>>(2).as_deref(), Some("manual"));
+        .expect("persisted mode event");
+    assert_eq!(event.get::<_, Option<String>>(0).as_deref(), Some("deep"));
+    assert_eq!(
+        event.get::<_, Option<String>>(1).as_deref(),
+        Some("explore")
+    );
+    assert_eq!(event.get::<_, Option<String>>(2).as_deref(), Some("manual"));
+    assert_eq!(event.get::<_, Option<i32>>(3), None);
 }
 
 #[tokio::test]
@@ -229,14 +240,20 @@ async fn suggest_then_dismiss_toggles_only_the_suggestion_flag() {
             .await
             .expect("dismiss must succeed");
     assert!(!dismissed.suggested);
-    let row = client
+    // Sessionless (#4350): suggest/dismiss recorded events, created no row.
+    let count = client
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(count.get::<_, i32>(0), 0);
+    let events = client
         .query_one(
-            "SELECT reading_mode_suggested FROM sessions WHERE user_id=1",
+            "SELECT count(*)::int FROM events WHERE type='reading_mode'",
             &[],
         )
         .await
-        .expect("persisted session");
-    assert!(!row.get::<_, bool>(0));
+        .unwrap();
+    assert_eq!(events.get::<_, i32>(0), 2);
 }
 
 #[tokio::test]
@@ -278,6 +295,99 @@ async fn get_reading_mode_reads_the_live_session_without_creating_another() {
         .await
         .unwrap();
     assert_eq!(count.get::<_, i32>(0), 1);
+}
+
+#[tokio::test]
+async fn put_then_get_roundtrips_sessionlessly_via_events() {
+    let (state, client, _db) = db_state().await;
+    let Json(set) = set_reading_mode(
+        State(state.clone()),
+        AuthenticatedUser::for_test(1),
+        Json(ReadingModeSetRequest {
+            bandwidth: Some("balanced".into()),
+            intent: Some("familiar".into()),
+            answers: None,
+            source: "manual".into(),
+        }),
+    )
+    .await
+    .expect("sessionless put must succeed");
+    assert!(!set.suggested);
+    let Json(body) = get_reading_mode(State(state.clone()), AuthenticatedUser::for_test(1))
+        .await
+        .expect("sessionless get must succeed");
+    assert_eq!(body.bandwidth.as_deref(), Some("balanced"));
+    assert_eq!(body.intent.as_deref(), Some("familiar"));
+    assert_eq!(body.source.as_deref(), Some("manual"));
+    let count = client
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(count.get::<_, i32>(0), 0);
+}
+
+#[tokio::test]
+async fn suggest_after_put_preserves_mode_sessionlessly() {
+    let (state, client, _db) = db_state().await;
+    set_reading_mode(
+        State(state.clone()),
+        AuthenticatedUser::for_test(1),
+        Json(ReadingModeSetRequest {
+            bandwidth: Some("deep".into()),
+            intent: Some("random".into()),
+            answers: None,
+            source: "quiz".into(),
+        }),
+    )
+    .await
+    .expect("put must succeed");
+    let Json(body) = suggest_reading_mode(State(state.clone()), AuthenticatedUser::for_test(1))
+        .await
+        .expect("suggest must succeed");
+    assert_eq!(body.bandwidth.as_deref(), Some("deep"));
+    assert_eq!(body.intent.as_deref(), Some("random"));
+    assert!(body.suggested);
+    let count = client
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(count.get::<_, i32>(0), 0);
+}
+
+#[tokio::test]
+async fn newest_mode_event_wins_over_a_stale_legacy_row() {
+    let (state, client, _db) = db_state().await;
+    client
+        .batch_execute(
+            "INSERT INTO sessions
+                 (id, user_id, started_at, start_die, reading_bandwidth,
+                  reading_intent, reading_mode_source, reading_mode_suggested)
+             VALUES (1, 1, NOW(), 6, 'deep', 'explore', 'manual', false)",
+        )
+        .await
+        .expect("seed legacy session");
+    set_reading_mode(
+        State(state.clone()),
+        AuthenticatedUser::for_test(1),
+        Json(ReadingModeSetRequest {
+            bandwidth: Some("light".into()),
+            intent: Some("momentum".into()),
+            answers: None,
+            source: "manual".into(),
+        }),
+    )
+    .await
+    .expect("bridged put must succeed");
+    // A stale legacy-only write after the event must not resurrect.
+    client
+        .batch_execute("UPDATE sessions SET reading_bandwidth='deep' WHERE id=1")
+        .await
+        .unwrap();
+    let Json(body) = get_reading_mode(State(state.clone()), AuthenticatedUser::for_test(1))
+        .await
+        .expect("get must succeed");
+    assert_eq!(body.bandwidth.as_deref(), Some("light"));
+    assert_eq!(body.intent.as_deref(), Some("momentum"));
 }
 
 #[tokio::test]

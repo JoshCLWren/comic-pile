@@ -386,6 +386,8 @@ primaries AS (
       LEFT JOIN snooze_rolls sr ON sr.snooze_id = e.id
       LEFT JOIN rating_pairs dice ON dice.dice_id = e.id
      WHERE e.user_id = $1
+       -- Internal reading-mode storage events (#4350) are not activity.
+       AND e.type <> 'reading_mode'
        AND dice.dice_id IS NULL
        -- A snoozed roll is emitted as the snooze's companion, never twice.
        AND NOT EXISTS (SELECT 1 FROM snooze_rolls sr2 WHERE sr2.roll_id = e.id)
