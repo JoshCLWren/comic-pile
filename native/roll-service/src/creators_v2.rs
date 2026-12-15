@@ -17,8 +17,11 @@
 
 pub mod affinity_handler;
 pub mod affinity_loading;
+mod creator_credits;
 mod creators_v2_identity;
 pub mod showcase;
+
+use creator_credits::{CREDIT_SOURCE_COLUMNS, CV_CREDIT_ARRAYS};
 
 use crate::{
     auth::VerifiedAccessClaims,
@@ -668,76 +671,6 @@ fn normalize_manual_role(role: &str) -> Option<String> {
     })
 }
 
-fn coerce_creator_id(value: &Value) -> Option<i64> {
-    if let Some(i) = value.as_i64() {
-        return Some(i);
-    }
-    if let Some(u) = value.as_u64() {
-        return Some(u as i64);
-    }
-    value
-        .as_str()
-        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))?
-        .parse()
-        .ok()
-}
-
-fn extract_credits(raw: Option<&str>) -> Vec<CreatorCredit> {
-    let Some(text) = raw else {
-        return vec![];
-    };
-    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
-        return vec![];
-    };
-    let mut out: Vec<CreatorCredit> = Vec::new();
-    let mut seen: HashSet<(i64, Vec<String>)> = HashSet::new();
-    for item in items {
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
-        let Some(external_id) = obj.get("id").and_then(coerce_creator_id) else {
-            continue;
-        };
-        let Some(name) = obj
-            .get("name")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|n| !n.is_empty())
-        else {
-            continue;
-        };
-        let roles_raw = match obj.get("role") {
-            Some(Value::Array(a)) => a
-                .iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect::<Vec<_>>(),
-            Some(Value::String(s)) => s.split(',').map(str::to_string).collect(),
-            _ => vec![],
-        };
-        let mut roles: BTreeSet<String> = BTreeSet::new();
-        for part in roles_raw {
-            let role = part.trim();
-            if !role.is_empty() {
-                roles.insert(role.to_string());
-            }
-        }
-        let roles: Vec<String> = roles.into_iter().collect();
-        if seen.insert((external_id, roles.clone())) {
-            out.push(CreatorCredit {
-                external_id,
-                roles,
-                display_name: name.to_string(),
-            });
-        }
-    }
-    out.sort_by(|a, b| {
-        a.external_id
-            .cmp(&b.external_id)
-            .then(a.roles.cmp(&b.roles))
-    });
-    out
-}
-
 fn extract_manual_credits(raw: Option<&str>) -> Vec<CreatorCredit> {
     let Some(text) = raw else {
         return vec![];
@@ -831,9 +764,7 @@ async fn candidate_threads(
          JOIN threads t ON t.id = i.thread_id
          JOIN issue_external_identity_mappings m ON m.issue_id = i.id
          JOIN external_identities e ON e.id = m.external_identity_id,
-         LATERAL jsonb_array_elements(
-             CASE WHEN jsonb_typeof(e.metadata_json::jsonb->'creator_credits') = 'array'
-                  THEN e.metadata_json::jsonb->'creator_credits' ELSE '[]'::jsonb END) c
+         LATERAL jsonb_array_elements({CV_CREDIT_ARRAYS}) c
          WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
                AND i.merged_into_issue_id IS NULL
                AND {CV_CREDIT_VALID}
@@ -952,25 +883,23 @@ async fn load_library(
     let mut metadata_issues: HashSet<i64> = HashSet::new();
     for row in connection
         .query(
-            "SELECT i.id::bigint, e.metadata_json->>'creator_credits'
+            &format!(
+                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}
              FROM issues i
              JOIN threads t ON t.id = i.thread_id
              JOIN issue_external_identity_mappings m ON m.issue_id = i.id
              JOIN external_identities e ON e.id = m.external_identity_id
              WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
                    AND i.merged_into_issue_id IS NULL
-                   AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))",
+                   AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))"
+            ),
             &[&user_id, &issue_filter],
         )
         .await
         .map_err(query_error)?
     {
         let issue_id: i64 = row.get(0);
-        let found = extract_credits(
-            row.try_get::<_, Option<String>>(1)
-                .map_err(query_error)?
-                .as_deref(),
-        );
+        let found = creator_credits::extract_credits_from_row(&row).map_err(query_error)?;
         if !found.is_empty() {
             metadata_issues.insert(issue_id);
             credits.entry(issue_id).or_default().extend(found);
