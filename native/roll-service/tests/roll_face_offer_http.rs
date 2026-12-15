@@ -18,7 +18,6 @@ use std::sync::{
 };
 use tower::ServiceExt;
 
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 static NEXT_KEY: AtomicUsize = AtomicUsize::new(1);
 
 struct Reader {
