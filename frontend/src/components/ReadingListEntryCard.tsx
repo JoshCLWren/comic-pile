@@ -255,6 +255,7 @@ export default function ReadingListEntryCard({
                   showCover={false}
                   hideIdentity
                   onMutated={onIssueMutated}
+                  showStopReading={false}
                 />
               </div>
             </div>

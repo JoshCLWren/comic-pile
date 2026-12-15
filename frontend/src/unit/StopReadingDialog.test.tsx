@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import StopReadingDialog from '../components/StopReadingDialog'
+import StopReadingSeriesAction from '../components/StopReadingSeriesAction'
 import { queryKeys } from '../query/queryKeys'
 import { threadsApi } from '../services/api-threads'
 
@@ -102,6 +103,46 @@ describe('StopReadingDialog', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('stop failed'),
     )
     expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
+    expect(stopReadingSeries).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('StopReadingSeriesAction', () => {
+  function renderTrigger() {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    return render(
+      <QueryClientProvider client={client}>
+        <StopReadingSeriesAction
+          threadId={7}
+          seriesTitle="Ultimate Black Panther"
+          className="min-h-11"
+        />
+      </QueryClientProvider>,
+    )
+  }
+
+  it('opens the one shared confirmation from a surface trigger', async () => {
+    const user = userEvent.setup()
+    renderTrigger()
+
+    await user.click(screen.getByRole('button', { name: 'Stop reading Ultimate Black Panther' }))
+
+    expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
+    expect(stopReadingSeries).not.toHaveBeenCalled()
+  })
+
+  it('closes the confirmation after a successful stop', async () => {
+    const user = userEvent.setup()
+    renderTrigger()
+
+    await user.click(screen.getByRole('button', { name: 'Stop reading Ultimate Black Panther' }))
+    await user.click(screen.getByRole('button', { name: 'Stop reading “Ultimate Black Panther”' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Stop reading this series' })).not.toBeInTheDocument(),
+    )
     expect(stopReadingSeries).toHaveBeenCalledTimes(1)
   })
 })

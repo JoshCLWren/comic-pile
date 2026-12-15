@@ -16,8 +16,8 @@ interface AbandonmentDialogProps {
   /** The list's entries, used to offer an anchor when abandoning a downstream branch. */
   entries: CustomCBLEntry[]
   onClose: () => void
-  /** Fired after a successful abandonment commit. */
-  onAbandoned?: () => void
+  /** Fired after a successful abandonment commit, before the dialog closes. */
+  onAbandoned?: () => void | Promise<void>
 }
 
 type DialogStage = 'anchor' | 'preview' | 'committing' | 'done'
@@ -56,7 +56,13 @@ export default function AbandonmentDialog({
       setCommitError(null)
       await invalidateAfterAbandonment(queryClient, listId)
       setStage('done')
-      onAbandoned?.()
+      // The commit is durable and idempotent: leave the confirmation instead
+      // of exposing an enabled second submit for the same operation.
+      try {
+        await onAbandoned?.()
+      } finally {
+        onClose()
+      }
     },
     onError: (reason: unknown) => {
       setCommitError(getApiErrorDetail(reason) || 'Could not abandon this list.')

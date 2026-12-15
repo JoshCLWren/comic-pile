@@ -110,8 +110,26 @@ describe('AbandonmentDialog', () => {
       }),
     )
     await waitFor(() => expect(props.onAbandoned).toHaveBeenCalledTimes(1))
+    // Success leaves the confirmation: a durable, idempotent commit must not
+    // expose an enabled second submit for the same operation.
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
     expect(commitAbandonment).toHaveBeenCalledTimes(1)
     expect(client.getQueryState(queryKeys.customCBLs.detail(9))?.isInvalidated).toBe(true)
+  })
+
+  it('stays open with the error so a failed commit can be retried', async () => {
+    commitAbandonment.mockRejectedValueOnce(new Error('commit failed'))
+    const user = userEvent.setup()
+    const { props } = renderDialog({ mode: 'whole_list' })
+
+    await waitFor(() => expect(previewAbandonment).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: 'Abandon' }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('commit failed'))
+    expect(props.onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Abandon remaining list' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Abandon' })).toBeEnabled()
+    expect(commitAbandonment).toHaveBeenCalledTimes(1)
   })
 
   it('lets the reader pick an anchor for a downstream branch', async () => {

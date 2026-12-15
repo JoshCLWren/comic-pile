@@ -106,15 +106,15 @@ export default function ReadingListEditorPage() {
             memberThreads={memberThreads}
           />
           <section
-            aria-label="Stop reading this Reading List"
+            aria-label="Abandon reading for this Reading List"
             className="surface-panel rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Stop reading</h2>
+                <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Abandon reading</h2>
                 <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-                  Drop this list's unread series from your personal reading order as one
-                  action. Reading history and ratings are kept.
+                  Stop reading this list's remaining unread series as one action, or from
+                  a selected issue onward. Reading history and ratings are kept.
                 </p>
                 {abandonError && (
                   <p role="alert" className="mt-2 text-sm text-[var(--theme-error)]">
