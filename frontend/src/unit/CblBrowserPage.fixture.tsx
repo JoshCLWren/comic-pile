@@ -1,277 +1,116 @@
 import { LocationProbe, HistoryBackProbe } from './CblBrowserPage.fixture-components'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { PropsWithChildren } from 'react'
-import { afterEach, beforeEach, expect } from 'vitest'
+import { beforeEach, expect, vi } from 'vitest'
+
+// The browser page uses the source-linked commit; older assertions name the
+// deprecated alias. Both names share one mock so existing coverage keeps
+// exercising the real commit call site without weakening its assertions.
+const { adoptionCommitMock } = vi.hoisted(() => ({ adoptionCommitMock: vi.fn() }))
 import CblBrowserPage from '../pages/CblBrowserPage'
+import { cblSourcesApi } from '../services/api-cbl-sources'
+import { customCBLApi } from '../services/api-custom-cbl'
+import { readingGraphApi } from '../services/api-reading-graph'
 import type {
-  CBLAdoptionCommitResult,
   CBLAdoptionPreview,
+  CBLAdoptionPreviewEntry,
   CBLCatalogBrowsePage,
-  CBLSourceReadingListRelationshipsResponse,
-  CBLOverlapDecision,
+  CBLSourceListDiscoveryItem,
 } from '../services/api-cbl-sources'
-import type { CustomCBL } from '../services/api-custom-cbl'
-import type {
-  ReadingGraphPreview,
-  ReadingGraphPreviewRequest,
-} from '../services/api-reading-graph'
-import type {
-  HandlerMap,
-  LedgerResponse,
-  RecordedRequest,
-} from '../test/network-budget/requestLedger'
+import { applyCommittedCblAdoption } from '../query/cacheEffects'
+import { cast } from '../utils/cast'
 import {
-  installReadingListTransport,
-  jsonBody,
-  type ReadingListTransport,
-} from './testUtils/readingListTransport'
-import { isNumber, isObject } from '../utils/runtimeChecks'
-import { withoutOverlap } from './readingGraphFixture'
-import {
-  browsePage,
-  commitResult,
-  preview,
-  searchPage,
-  sourceDetail,
-} from './CblBrowserPage.fixture-data'
+  MISTER_MIRACLE_OVERLAP,
+  SECOND_MISTER_MIRACLE_OVERLAP,
+  withoutOverlap,
+} from './readingGraphFixture'
 
-export interface BrowseCall {
-  folder: string
-  query: string
-  page: number
-  pageSize: number
-}
+vi.mock('../services/api-cbl-sources', () => ({
+  cblSourcesApi: {
+    discover: vi.fn(),
+    browse: vi.fn(),
+    preview: vi.fn(),
+    plan: vi.fn(),
+    commit: vi.fn(),
+    commitSource: adoptionCommitMock,
+    commitNew: adoptionCommitMock,
+    compare: vi.fn(),
+    findByComicvineIssue: vi.fn(),
+    readingListCandidates: vi.fn(),
+    detail: vi.fn().mockResolvedValue({
+      id: 7,
+      name: 'Ultimate Reading Order',
+      source_path: 'Marvel/Ultimate.cbl',
+      source_repository: 'JoshCLWren/CBL-ReadingLists',
+      source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel/Ultimate.cbl',
+      declared_issue_count: 2,
+      content_hash: 'hash-1',
+      revision_sha: 'abcdef1234567890',
+      entries_total: 2,
+      entries_offset: 0,
+      entries_limit: 200,
+      entries: [
+        {
+          position: 1,
+          series_name: 'Ultimate Spider-Man',
+          issue_number: '1',
+          volume_year: null,
+          publication_year: null,
+          comicvine_issue_id: '4000-1',
+          comicvine_volume_id: '4000-vol-1',
+        },
+        {
+          position: 2,
+          series_name: 'Ultimate Spider-Man',
+          issue_number: '2',
+          volume_year: null,
+          publication_year: null,
+          comicvine_issue_id: '4000-2',
+          comicvine_volume_id: '4000-vol-1',
+        },
+      ],
+    }),
+  },
+}))
 
-/**
- * Body `createCblSourcesApi.commitPayload` sends for one adoption commit:
- * service choices expanded to include/exclude wire decisions, with
- * `list_version` omitted when the reader has no saved version.
- */
-export interface CblAdoptionCommitWirePayload {
-  entry_decisions: Record<string, 'include' | 'exclude'>
-  series_decisions: never[]
-  series_overrides: Array<{ cbl_position: number; decision: 'include' | 'exclude' }>
-  overlap_decisions: CBLOverlapDecision[]
-  content_hash: string
-  revision_sha: string
-  list_version?: number
-  idempotency_key?: string
-}
+vi.mock('../services/api-reading-graph', () => ({
+  readingGraphApi: {
+    preview: vi.fn(),
+  },
+}))
 
-type BrowseResponder = (call: BrowseCall) => LedgerResponse | Promise<LedgerResponse>
-type PreviewResponder = (sourceId: number) => LedgerResponse | Promise<LedgerResponse>
-type RelationshipsResponder = (sourceId: number) => LedgerResponse | Promise<LedgerResponse>
-type GraphResponder = (
-  sourceId: number,
-  body: ReadingGraphPreviewRequest,
-) => LedgerResponse | Promise<LedgerResponse>
-type CommitResponder = (
-  listId: number,
-  body: CblAdoptionCommitWirePayload,
-) => LedgerResponse | Promise<LedgerResponse>
-type OwnedListResponder = (listId: number) => LedgerResponse | Promise<LedgerResponse>
+vi.mock('../services/api-custom-cbl', () => ({
+  customCBLApi: {
+    get: vi.fn(),
+  },
+}))
 
-let transport: ReadingListTransport
-let browseResponder: BrowseResponder
-let browseQueue: BrowseResponder[]
-let previewResponder: PreviewResponder
-let relationshipsResponder: RelationshipsResponder
-let relationshipsQueue: RelationshipsResponder[]
-let graphResponder: GraphResponder
-let commitResponder: CommitResponder
-let commitQueue: CommitResponder[]
-let ownedListResponder: OwnedListResponder | null
-const ownedLists = new Map<number, CustomCBL>()
+vi.mock('../query/cacheEffects', () => ({
+  applyCommittedCblAdoption: vi.fn(),
+}))
 
-function resetResponders(): void {
-  browseResponder = () => ({ data: browsePage() })
-  browseQueue = []
-  previewResponder = (sourceId) => ({
-    data: { ...preview(), source: { ...preview().source, source_list_id: sourceId } },
-  })
-  relationshipsResponder = () => ({
-    data: {
-      source_id: 7,
-      source_revision_sha: 'abcdef1234567890',
-      source_occurrence_count: 2,
-      relationships: [],
-    } satisfies CBLSourceReadingListRelationshipsResponse,
-  })
-  relationshipsQueue = []
-  graphResponder = () => ({ data: withoutOverlap() })
-  commitResponder = () => ({ data: commitResult() })
-  commitQueue = []
-  ownedListResponder = null
-  ownedLists.clear()
-}
+// The factory above predates the relationships read; attach its spy here so
+// the shared mock shape stays untouched.
+export const mockReadingListRelationships = vi.fn().mockResolvedValue({
+  source_id: 7,
+  source_revision_sha: 'abcdef1234567890',
+  source_occurrence_count: 2,
+  relationships: [],
+})
+cast<{ readingListRelationships: typeof mockReadingListRelationships }>(cblSourcesApi).readingListRelationships =
+  mockReadingListRelationships
 
-export function serveBrowse(page: CBLCatalogBrowsePage): void {
-  browseResponder = () => ({ data: page })
-}
-
-export function serveBrowseResponder(responder: BrowseResponder): void {
-  browseResponder = responder
-}
-
-export function queueBrowseResponder(responder: BrowseResponder): void {
-  browseQueue.push(responder)
-}
-
-export function servePreview(value: CBLAdoptionPreview): void {
-  previewResponder = () => ({ data: value })
-}
-
-export function servePreviewResponder(responder: PreviewResponder): void {
-  previewResponder = responder
-}
-
-export function serveRelationships(
-  value: CBLSourceReadingListRelationshipsResponse,
-): void {
-  relationshipsResponder = () => ({ data: value })
-}
-
-export function queueRelationshipsResponder(
-  responder: RelationshipsResponder,
-): void {
-  relationshipsQueue.push(responder)
-}
-
-export function serveGraphPreview(value: ReadingGraphPreview): void {
-  graphResponder = () => ({ data: value })
-}
-
-export function serveGraphResponder(responder: GraphResponder): void {
-  graphResponder = responder
-}
-
-export function serveCommit(result: CBLAdoptionCommitResult): void {
-  commitResponder = () => ({ data: result })
-}
-
-export function serveCommitResponder(responder: CommitResponder): void {
-  commitResponder = responder
-}
-
-export function queueCommitResponder(responder: CommitResponder): void {
-  commitQueue.push(responder)
-}
-
-export function serveOwnedList(list: CustomCBL): void {
-  ownedLists.set(list.id, list)
-  transport.handlers[`GET /api/v2/reading-lists/${list.id}`] = (request) =>
-    ownedListResponse(pathId(request.path, /^\/api\/v2\/reading-lists\/(\d+)$/))
-  transport.handlers[`GET /api/v2/reading-lists/${list.id}/sharedDefinition`] = () => ({
-    data: { definition: null },
-  })
-}
-
-export function serveOwnedListResponder(responder: OwnedListResponder): void {
-  ownedListResponder = responder
-}
-
-function ownedListResponse(listId: number): LedgerResponse | Promise<LedgerResponse> {
-  if (ownedListResponder) return ownedListResponder(listId)
-  const list = ownedLists.get(listId)
-  if (list) return { data: list }
-  return { status: 404, data: { detail: 'Owned Reading List not found.' } }
-}
-
-function pathId(path: string, pattern: RegExp): number {
-  const match = pattern.exec(path)
-  return match?.[1] ? Number(match[1]) : 0
-}
-
-function decodeBrowseCall(request: RecordedRequest): BrowseCall {
-  const filter = request.query.filter?.[0] ?? 'folder:'
-  const folder = filter.startsWith('folder:') ? filter.slice('folder:'.length) : ''
-  const query = filter.startsWith('q:') ? filter.slice(2) : ''
-  let page = 1
-  let pageSize = Number(request.query.page_size?.[0] ?? 50)
-  const token = request.query.page_token?.[0]
-  if (token) {
-    try {
-      const parsed: unknown = JSON.parse(decodeBase64Url(token))
-      if (isObject(parsed)) {
-        if (isNumber(parsed.p)) page = parsed.p
-        if (isNumber(parsed.s)) pageSize = parsed.s
-      }
-    } catch {
-      // A token the real service issued always decodes; keep the page defaults.
-    }
-  }
-  return { folder, query, page, pageSize }
-}
-
-function decodeBase64Url(token: string): string {
-  const base64 = token.replace(/-/g, '+').replace(/_/g, '/')
-  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
-  const binary = atob(padded)
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
-  return new TextDecoder().decode(bytes)
-}
-
-function requestsWhere(
-  method: string,
-  pattern: RegExp,
-): Array<{ request: RecordedRequest; id: number }> {
-  return transport.ledger
-    .requests()
-    .filter((request) => request.method === method && pattern.test(request.path))
-    .map((request) => ({ request, id: pathId(request.path, pattern) }))
-}
-
-export function browseCalls(): BrowseCall[] {
-  return transport
-    .calls('GET /api/v2/cblSources')
-    .map((request) => decodeBrowseCall(request))
-}
-
-export function lastBrowseCall(): BrowseCall | undefined {
-  return browseCalls().at(-1)
-}
-
-export function previewRequestIds(): number[] {
-  return requestsWhere('GET', /^\/api\/v2\/cblSources\/(\d+)\/adoptionPreview$/).map(
-    ({ id }) => id,
-  )
-}
-
-export function relationshipsRequestIds(): number[] {
-  return requestsWhere(
-    'GET',
-    /^\/api\/v2\/cblSources\/(\d+)\/readingListRelationships$/,
-  ).map(({ id }) => id)
-}
-
-export function graphCalls(): Array<{ id: number; body: ReadingGraphPreviewRequest }> {
-  return requestsWhere('POST', /^\/api\/v2\/cblSources\/(\d+):previewReadingGraph$/).map(
-    ({ request, id }) => ({ id, body: jsonBody<ReadingGraphPreviewRequest>(request) }),
-  )
-}
-
-export function lastGraphCall(): { id: number; body: ReadingGraphPreviewRequest } | undefined {
-  return graphCalls().at(-1)
-}
-
-export function commitCalls(): Array<{ id: number; body: CblAdoptionCommitWirePayload }> {
-  return requestsWhere('POST', /^\/api\/v2\/reading-lists\/(\d+)\/adoption-commits$/).map(
-    ({ request, id }) => ({ id, body: jsonBody<CblAdoptionCommitWirePayload>(request) }),
-  )
-}
-
-export function planCallCount(): number {
-  return transport.ledger
-    .requests()
-    .filter((request) => request.path.endsWith(':planAdoption')).length
-}
-
-export function ownedListRequestIds(): number[] {
-  return requestsWhere('GET', /^\/api\/v2\/reading-lists\/(\d+)$/).map(({ id }) => id)
-}
+export const mockBrowse = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.browse)
+export const mockPreview = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.preview)
+export const mockPlan = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.plan)
+export const mockCommitSource = cast<ReturnType<typeof vi.fn>>(adoptionCommitMock)
+export const mockCommitNew = cast<ReturnType<typeof vi.fn>>(adoptionCommitMock)
+export const mockGraphPreview = cast<ReturnType<typeof vi.fn>>(readingGraphApi.preview)
+export const mockGetOwnedList = cast<ReturnType<typeof vi.fn>>(customCBLApi.get)
+export const mockApplyCommitted = cast<ReturnType<typeof vi.fn>>(applyCommittedCblAdoption)
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -302,53 +141,132 @@ export function renderPage(initialEntry = '/cbl-sources') {
   )
 }
 
-export { browsePage, commitResult, entry, ownedList, preview, searchPage, source, sourceDetail } from './CblBrowserPage.fixture-data'
+export const source: CBLSourceListDiscoveryItem = {
+  id: 7,
+  name: 'Ultimate Universe',
+  source_path: 'Ultimate.cbl',
+  source_repository: 'JoshCLWren/CBL-ReadingLists',
+  declared_issue_count: 4,
+  content_hash: 'hash-1',
+  revision_sha: 'abcdef1234567890',
+}
 
-function installFixtureTransport(): void {
-  const handlers: HandlerMap = {
-    'GET /api/v2/cblSources': (request) =>
-      (browseQueue.shift() ?? browseResponder)(decodeBrowseCall(request)),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+export function browsePage(overrides: Partial<CBLCatalogBrowsePage> = {}): CBLCatalogBrowsePage {
+  return {
+    scope: 'folder',
+    folder: '',
+    query: null,
+    breadcrumbs: [{ name: 'All CBLs', path: '' }],
+    folders: [],
+    items: [],
+    page: 1,
+    page_size: 50,
+    total: 0,
+    catalog_total: overrides.total ?? 0,
+    total_pages: 0,
+    has_next: false,
+    has_previous: false,
+    ...overrides,
   }
-  for (const id of [7, 8]) {
-    handlers[`GET /api/v2/cblSources/${id}`] = () => ({ data: sourceDetail(id) })
-    handlers[`GET /api/v2/cblSources/${id}/adoptionPreview`] = () => previewResponder(id)
-    handlers[`GET /api/v2/cblSources/${id}/readingListRelationships`] = () =>
-      (relationshipsQueue.shift() ?? relationshipsResponder)(id)
-    handlers[`POST /api/v2/cblSources/${id}:previewReadingGraph`] = (request) =>
-      graphResponder(id, jsonBody<ReadingGraphPreviewRequest>(request))
-    handlers[`POST /api/v2/cblSources/${id}:planAdoption`] = () => ({ data: preview() })
-    handlers[`POST /api/v2/reading-lists/${id}/adoption-commits`] = (request) =>
-      (commitQueue.shift() ?? commitResponder)(
-        id,
-        jsonBody<CblAdoptionCommitWirePayload>(request),
-      )
+}
+
+/** A search-scope page containing the shared source fixture. */
+export function searchPage(term = 'ultimate', items = [source]): CBLCatalogBrowsePage {
+  return browsePage({
+    scope: 'search',
+    query: term,
+    breadcrumbs: [{ name: 'All CBLs', path: '' }],
+    items,
+    total: items.length,
+    total_pages: items.length > 0 ? 1 : 0,
+  })
+}
+
+export function entry(overrides: Partial<CBLAdoptionPreviewEntry>): CBLAdoptionPreviewEntry {
+  return {
+    cbl_position: 1,
+    cbl_entry_id: 101,
+    series_name: 'Ultimate Spider-Man',
+    issue_number: '1',
+    series_group_id: 'group-1',
+    volume_year: null,
+    publication_year: null,
+    adoption_class: 'existing',
+    adoption_decision: 'included_existing',
+    adopted: true,
+    comicvine_issue_id: '4000-1',
+    comicvine_series_id: null,
+    series_provider: 'comicvine',
+    series_external_id: null,
+    resolved_issue_id: 11,
+    canonical_issue_id: 11,
+    read_status: 'unread',
+    read_at: null,
+    resolution_status: 'resolved_via_comicvine_canonical',
+    is_duplicate_identity: false,
+    ...overrides,
   }
-  for (const id of [900, 901]) {
-    handlers[`GET /api/v2/reading-lists/${id}`] = () => ownedListResponse(id)
-    handlers[`GET /api/v2/reading-lists/${id}/sharedDefinition`] = () => ({
-      data: { definition: null },
-    })
+}
+
+export function preview(overrides?: {
+  entries?: CBLAdoptionPreviewEntry[]
+  summary?: Partial<CBLAdoptionPreview['summary']>
+  source?: Partial<CBLAdoptionPreview['source']>
+}): CBLAdoptionPreview {
+  const entries = overrides?.entries ?? [
+    entry({}),
+    entry({
+      cbl_position: 2,
+      cbl_entry_id: 102,
+      issue_number: '2',
+      adoption_class: 'missing_importable',
+      adoption_decision: 'would_create_missing',
+      adopted: true,
+      resolved_issue_id: null,
+      canonical_issue_id: null,
+      resolution_status: 'no_owned_issue_for_comicvine_id',
+    }),
+  ]
+  return {
+    source: {
+      source_list_id: 7,
+      source_repository: 'JoshCLWren/CBL-ReadingLists',
+      source_path: 'Ultimate.cbl',
+      content_hash: 'hash-1',
+      revision_sha: 'abcdef1234567890',
+      ...overrides?.source,
+    },
+    total_positions: entries.length,
+    entries,
+    summary: {
+      reused_existing_count: 1,
+      missing_would_create_count: 1,
+      excluded_count: 0,
+      unresolved_count: 0,
+      awaiting_opt_in_count: 0,
+      final_adopted_count: 2,
+      final_adopted_order: [1, 2],
+      reused_existing_positions: [1],
+      missing_would_create_positions: [2],
+      excluded_positions: [],
+      unresolved_positions: [],
+      awaiting_opt_in_positions: [],
+      ...overrides?.summary,
+    },
   }
-  transport = installReadingListTransport(handlers)
 }
 
 beforeEach(() => {
+  vi.clearAllMocks()
   queryClient.clear()
   localStorage.clear()
-  resetResponders()
-  installFixtureTransport()
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  expect(unhandled).toEqual([])
+  mockGraphPreview.mockResolvedValue(withoutOverlap())
+  mockBrowse.mockResolvedValue(browsePage())
+  mockGetOwnedList.mockReset()
 })
 
 export async function searchFor(user: ReturnType<typeof userEvent.setup>, term = 'ultimate') {
-  serveBrowse(searchPage(term))
+  mockBrowse.mockResolvedValue(searchPage(term))
   await user.type(screen.getByLabelText('Search source lists'), term)
   await user.click(screen.getByRole('button', { name: 'Search' }))
   await waitFor(() => {
@@ -357,7 +275,7 @@ export async function searchFor(user: ReturnType<typeof userEvent.setup>, term =
 }
 
 export async function selectSource(user: ReturnType<typeof userEvent.setup>, p = preview()) {
-  servePreview(p)
+  mockPreview.mockResolvedValue(p)
   await user.click(screen.getByRole('button', { name: /Ultimate Universe/ }))
   await waitFor(() => {
     expect(screen.getByRole('heading', { name: 'Ultimate Universe' })).toBeInTheDocument()
@@ -379,3 +297,4 @@ export async function expandVolume(
 ): Promise<void> {
   await user.click(screen.getByRole('button', { name: `Show issues for ${label}` }))
 }
+

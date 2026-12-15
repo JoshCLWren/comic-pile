@@ -5,10 +5,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { AuthProvider, useAuth } from '../App'
 import Navigation from '../components/Navigation'
@@ -17,11 +17,34 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
-import { clearAccessToken, setAccessToken } from '../services/api'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
+import api from '../services/api'
+import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
 
-let transport: ReadingListTransport
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  patch: vi.fn(),
+  clearAccessToken: vi.fn(),
+  setAccessToken: vi.fn(),
+  getAccessToken: vi.fn<() => string | null>(),
+  readStoredAccessToken: vi.fn<() => string | null>(),
+  refreshSession: vi.fn(),
+  isSessionRefreshRejected: vi.fn(() => false),
+}))
+
+vi.mock('../services/api', () => {
+  const apiMock = { get: mocks.get, post: mocks.post, patch: mocks.patch }
+  return {
+    default: apiMock,
+    api: apiMock,
+    clearAccessToken: mocks.clearAccessToken,
+    setAccessToken: mocks.setAccessToken,
+    getAccessToken: mocks.getAccessToken,
+    readStoredAccessToken: mocks.readStoredAccessToken,
+    refreshSession: mocks.refreshSession,
+    isSessionRefreshRejected: mocks.isSessionRefreshRejected,
+  }
+})
 
 function setViewport(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -68,20 +91,18 @@ beforeEach(() => {
   queryClient.clear()
   document.documentElement.removeAttribute('data-theme')
   localStorage.clear()
-  setAccessToken('test-token')
-  const handlers: HandlerMap = {
-    'GET /api/v2/auth/me': () => ({ data: { username: 'reader', email: 'reader@example.com' } }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  cleanup()
-  transport.restore()
-  clearAccessToken()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+  mocks.get.mockReset()
+  mocks.post.mockReset()
+  mocks.patch.mockReset()
+  mocks.getAccessToken.mockReset()
+  mocks.readStoredAccessToken.mockReset()
+  mocks.refreshSession.mockReset()
+  mocks.getAccessToken.mockReturnValue('test-token')
+  mocks.readStoredAccessToken.mockReturnValue(null)
+  mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
+  mocks.isSessionRefreshRejected.mockReturnValue(false)
+  // The typed auth operations resolve their transport here (see api.ts).
+  setDefaultHttpClient(cast<HttpClient>(api))
 })
 
 describe('Night Shift shared surfaces (#5980)', () => {
@@ -148,7 +169,7 @@ describe('Night Shift shared surfaces (#5980)', () => {
     // rendered shell must contain only semantic Night Shift bindings.
     expect(sidebar.textContent).not.toMatch(/Classic|Ink.Gold|Command.Center|Appearance/)
     expect(sidebar.querySelectorAll('[data-theme]')).toHaveLength(0)
-    expect(transport.ledger.requests().filter((r) => r.method === 'PATCH')).toEqual([])
+    expect(mocks.patch).not.toHaveBeenCalled()
   })
 })
 

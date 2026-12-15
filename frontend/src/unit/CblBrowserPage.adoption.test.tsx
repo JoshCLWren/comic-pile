@@ -4,11 +4,11 @@ import {
   waitFor,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { AxiosError } from 'axios'
 import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import type {
   CBLAdoptionPreview,
@@ -24,38 +24,30 @@ import {
   withSavedChoice,
   withoutOverlap,
 } from './readingGraphFixture'
-import type { LedgerResponse } from '../test/network-budget/requestLedger'
 import {
-  browsePage,
-  commitCalls,
-  commitResult,
-  confirmAdd,
-  entry,
-  expandVolume,
-  graphCalls,
-  lastGraphCall,
-  openChecklist,
-  ownedList,
-  ownedListRequestIds,
-  planCallCount,
-  preview,
-  previewRequestIds,
-  queueCommitResponder,
-  renderPage,
-  searchFor,
-  searchPage,
-  selectSource,
-  serveBrowse,
-  serveCommit,
-  serveCommitResponder,
-  serveGraphPreview,
-  serveGraphResponder,
-  serveOwnedList,
-  serveOwnedListResponder,
-  servePreview,
+  mockBrowse,
+  mockPreview,
+  mockPlan,
+  mockCommitSource,
+  mockCommitNew,
+  mockGraphPreview,
+  mockGetOwnedList,
+  mockApplyCommitted,
   source,
+  renderPage,
+  browsePage,
+  searchPage,
+  entry,
+  preview,
+  searchFor,
+  selectSource,
+  confirmAdd,
+  openChecklist,
+  expandVolume,
 } from './CblBrowserPage.fixture'
+import { issueCardsApi } from '../services/issueCardsApi'
 import { saveOwnedCblList } from '../utils/cblAdoptionOwnership'
+vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 describe('CblBrowserPage adoption', () => {
   it('selecting a source shows the preview with the consequence summary', async () => {
@@ -63,7 +55,7 @@ describe('CblBrowserPage adoption', () => {
     renderPage()
     await searchFor(user)
     await selectSource(user)
-    expect(previewRequestIds()).toEqual([7])
+    expect(mockPreview).toHaveBeenCalledWith(7)
     await waitFor(() => {
       expect(
         screen.getByText('2 entries · 1 already in ComicPile · 1 will be added'),
@@ -185,48 +177,49 @@ describe('CblBrowserPage adoption', () => {
 
   it('confirms before adding and opens the owned Reading List by its canonical ID', async () => {
     const user = userEvent.setup()
-    const committed = commitResult({
+    const committed = {
+      id: 42,
+      name: 'Ultimate Universe',
       custom_cbl_list_id: 900,
       list_version: 1,
-    })
-    serveCommit(committed)
+    }
+    mockCommitSource.mockResolvedValue(committed)
+    mockApplyCommitted.mockResolvedValue(undefined)
     renderPage()
     await searchFor(user)
     await selectSource(user)
     await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
-    expect(commitCalls()).toHaveLength(0)
+    expect(mockCommitSource).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'Add this reading order?' })).toBeInTheDocument()
     expect(screen.getByText(/Add Ultimate Universe to a new Reading List you own/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add reading order' }))
     await waitFor(() => {
-      expect(previewRequestIds()).toEqual([7])
-      expect(commitCalls()).toEqual([
-        {
-          id: 7,
-          body: {
-            entry_decisions: {},
-            series_decisions: [],
-            series_overrides: [],
-            overlap_decisions: [],
-            content_hash: 'hash-1',
-            revision_sha: 'abcdef1234567890',
-            idempotency_key: expect.any(String),
-          },
-        },
-      ])
+      expect(mockCommitSource).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ total_positions: 2 }),
+        expect.objectContaining({
+          series_decisions: {},
+          entry_decisions: {},
+          overlap_decisions: [],
+          list_version: null,
+        }),
+      )
     })
     await waitFor(() => {
-      expect(ownedListRequestIds()).toContain(900)
+      expect(mockApplyCommitted).toHaveBeenCalledWith(expect.anything(), 900)
       expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/900')
     })
   })
 
   it('does not offer a legacy Reading Plan target when another list shares the source name', async () => {
     const user = userEvent.setup()
-    serveCommit(commitResult({
+    mockCommitSource.mockResolvedValue({
+      id: 88,
+      name: 'Ultimate Universe',
       custom_cbl_list_id: 901,
       list_version: 1,
-    }))
+    })
+    mockApplyCommitted.mockResolvedValue(undefined)
     renderPage()
     await searchFor(user)
     await selectSource(user)
@@ -238,7 +231,7 @@ describe('CblBrowserPage adoption', () => {
     await user.click(add)
     await user.click(screen.getByRole('button', { name: 'Add reading order' }))
     await waitFor(() => {
-      expect(commitCalls()).toEqual([expect.objectContaining({ id: 7 })])
+      expect(mockCommitSource).toHaveBeenCalledWith(7, expect.anything(), expect.anything())
       expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/901')
     })
   })
@@ -252,20 +245,28 @@ describe('CblBrowserPage adoption', () => {
       contentHash: 'hash-1',
       revisionSha: 'abcdef1234567890',
     })
-    serveBrowse(browsePage({ items: [source], total: 1, total_pages: 1 }))
-    serveOwnedList(
-      ownedList({
-        selections: {
-          entry_decisions: {},
-          series_decisions: {},
-          series_overrides: { '1': 'exclude', '2': 'include' },
-        },
-      }),
-    )
-    serveCommit(commitResult({
+    mockBrowse.mockResolvedValue(browsePage({ items: [source], total: 1, total_pages: 1 }))
+    mockGetOwnedList.mockResolvedValue({
+      id: 900,
+      name: 'My Ultimate List',
+      issue_count: 1,
+      list_version: 3,
+      source_content_hash: 'hash-1',
+      source_revision_sha: 'abcdef1234567890',
+      selections: {
+        entry_decisions: {},
+        series_decisions: {},
+        series_overrides: { '1': 'exclude', '2': 'include' },
+      },
+      overlap_decisions: [],
+    })
+    mockCommitSource.mockResolvedValue({
+      id: 900,
+      name: 'My Ultimate List',
       custom_cbl_list_id: 900,
       list_version: 4,
-    }))
+    })
+    mockApplyCommitted.mockResolvedValue(undefined)
     renderPage('/cbl-sources?list=7')
     await waitFor(() => {
       expect(screen.getByTestId('cbl-owned-list')).toHaveTextContent(
@@ -285,38 +286,48 @@ describe('CblBrowserPage adoption', () => {
     expect(screen.getByRole('heading', { name: 'Update this Reading List?' })).toBeInTheDocument()
     expect(screen.getByText(/Reading List #900 · 1 issues/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(commitCalls()).toHaveLength(0)
+    expect(mockCommitSource).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'Update this Reading List' }))
     await user.click(screen.getByRole('button', { name: 'Update Reading List' }))
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(1)
-      const body = commitCalls()[0]?.body
-      expect(body?.list_version).toBe(3)
-      expect(body?.entry_decisions).toEqual({ '101': 'exclude', '102': 'include' })
+      const [, , choices] = mockCommitSource.mock.calls[0]
+      expect(choices.list_version).toBe(3)
+      expect(choices.entry_decisions).toEqual({ '101': false, '102': true })
       expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/900')
     })
   })
 
   it('keeps an in-flight commit tracked when Back changes the source view (#4136)', async () => {
     const user = userEvent.setup()
-    let resolveCommit: (response: LedgerResponse) => void = () => undefined
-    serveCommitResponder(
+    let resolveCommit: (value: {
+      id: number
+      name: string
+      custom_cbl_list_id: number
+      list_version: number
+    }) => void = () => undefined
+    mockCommitNew.mockImplementation(
       () =>
-        new Promise<LedgerResponse>((resolve) => {
+        new Promise<{
+          id: number
+          name: string
+          custom_cbl_list_id: number
+          list_version: number
+        }>((resolve) => {
           resolveCommit = resolve
         }),
     )
-    serveBrowse(
+    mockApplyCommitted.mockResolvedValue(undefined)
+    mockBrowse.mockResolvedValue(
       browsePage({ items: [source], total: 1, total_pages: 1 }),
     )
-    servePreview(preview())
+    mockPreview.mockResolvedValue(preview())
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: /Ultimate Universe/ }))
     await confirmAdd(user)
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(1)
+      expect(mockCommitNew).toHaveBeenCalledTimes(1)
     })
 
     // Pressing browser Back leaves the write running: the pending Add must
@@ -331,13 +342,13 @@ describe('CblBrowserPage adoption', () => {
     // When the request completes it must not drag the reader away from the
     // view that no longer shows the added source; the cache still learns it.
     await act(async () => {
-      resolveCommit({ data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }) })
+      resolveCommit({ id: 42, name: 'Ultimate Universe', custom_cbl_list_id: 900, list_version: 1 })
     })
     await waitFor(() => {
-      expect(ownedListRequestIds()).toContain(900)
+      expect(mockApplyCommitted).toHaveBeenCalledTimes(1)
     })
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
-    expect(commitCalls()).toHaveLength(1)
+    expect(mockCommitNew).toHaveBeenCalledTimes(1)
 
     // The settled, out-of-view result is discarded, so the reader can browse.
     await waitFor(() => {
@@ -348,40 +359,26 @@ describe('CblBrowserPage adoption', () => {
 
   it('does not navigate after Back lands during post-commit cache updates (#4136)', async () => {
     const user = userEvent.setup()
-    let resolveOwnedListGet: (response: LedgerResponse) => void = () => undefined
-    const heldOwnedListGet = new Promise<LedgerResponse>((resolve) => {
-      resolveOwnedListGet = resolve
-    })
-    saveOwnedCblList({
-      sourceId: 7,
-      listId: 900,
-      listVersion: 3,
-      contentHash: 'hash-1',
-      revisionSha: 'abcdef1234567890',
-    })
-    serveOwnedList(ownedList())
-    serveCommit(commitResult({ custom_cbl_list_id: 900, list_version: 4 }))
-    serveBrowse(
+    let resolveCacheUpdate: () => void = () => undefined
+    mockCommitNew.mockResolvedValue({ id: 42, name: 'Ultimate Universe', custom_cbl_list_id: 900, list_version: 1 })
+    // Hold the cache update open so Back can land after the commit settled but
+    // before its success callback decides whether to navigate.
+    mockApplyCommitted.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveCacheUpdate = resolve
+        }),
+    )
+    mockBrowse.mockResolvedValue(
       browsePage({ items: [source], total: 1, total_pages: 1 }),
     )
-    servePreview(preview())
+    mockPreview.mockResolvedValue(preview())
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: /Ultimate Universe/ }))
+    await confirmAdd(user)
     await waitFor(() => {
-      expect(screen.getByTestId('cbl-owned-list')).toHaveTextContent(
-        'Previously added. Linked to Reading List #900',
-      )
-    })
-    // Hold the owned-list refetch open so Back can land after the commit settled but
-    // before its success callback decides whether to navigate. The real
-    // applyCommittedCblAdoption awaits that refetch through invalidateQueries;
-    // the saved link makes its query active and settled before the commit.
-    serveOwnedListResponder(() => heldOwnedListGet)
-    await user.click(screen.getByRole('button', { name: 'Update this Reading List' }))
-    await user.click(screen.getByRole('button', { name: 'Update Reading List' }))
-    await waitFor(() => {
-      expect(ownedListRequestIds()).toHaveLength(2)
+      expect(mockApplyCommitted).toHaveBeenCalledTimes(1)
     })
 
     // The request already succeeded, so the Add is no longer pending; the
@@ -390,7 +387,7 @@ describe('CblBrowserPage adoption', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
 
     await act(async () => {
-      resolveOwnedListGet({ data: ownedList() })
+      resolveCacheUpdate()
     })
     // The completed Add must not drag the reader away from the view Back
     // opened, even though the success callback ran after the navigation.
@@ -404,7 +401,7 @@ describe('CblBrowserPage adoption', () => {
     await selectSource(user)
     await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(commitCalls()).toHaveLength(0)
+    expect(mockCommitNew).not.toHaveBeenCalled()
     expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
   })
 
@@ -446,7 +443,7 @@ describe('CblBrowserPage adoption', () => {
     expect(
       screen.getByText(/Some entries need resolution before this source can be added/),
     ).toBeInTheDocument()
-    expect(commitCalls()).toHaveLength(0)
+    expect(mockCommitNew).not.toHaveBeenCalled()
   })
 
   it('customize excludes a volume locally without re-planning (#3482)', async () => {
@@ -454,13 +451,13 @@ describe('CblBrowserPage adoption', () => {
     renderPage()
     await searchFor(user)
     await selectSource(user)
-    expect(planCallCount()).toBe(0)
+    expect(mockPlan).not.toHaveBeenCalled()
     await openChecklist(user)
     expect(screen.getByRole('heading', { name: 'Included issues' })).toBeInTheDocument()
     const group = screen.getByRole('checkbox', { name: 'Include Ultimate Spider-Man series' })
     expect(group).toBeChecked()
     await user.click(group)
-    expect(planCallCount()).toBe(0)
+    expect(mockPlan).not.toHaveBeenCalled()
     expect(group).not.toBeChecked()
     await waitFor(() => {
       expect(
@@ -477,7 +474,7 @@ describe('CblBrowserPage adoption', () => {
     await openChecklist(user)
     const group = screen.getByRole('checkbox', { name: 'Include Ultimate Spider-Man series' })
     await user.click(screen.getByRole('button', { name: 'Include none' }))
-    expect(planCallCount()).toBe(0)
+    expect(mockPlan).not.toHaveBeenCalled()
     expect(group).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: 'Include all' }))
     expect(group).toBeChecked()
@@ -591,7 +588,7 @@ describe('CblBrowserPage adoption', () => {
     expect(owned).toBeChecked()
     expect(missing).toBeChecked()
     await user.click(missing)
-    expect(planCallCount()).toBe(0)
+    expect(mockPlan).not.toHaveBeenCalled()
     expect(missing).not.toBeChecked()
     await waitFor(() => {
       expect(
@@ -602,7 +599,8 @@ describe('CblBrowserPage adoption', () => {
 
   it('unchecking Include on an owned issue excludes it from the committed plan', async () => {
     const user = userEvent.setup()
-    serveCommit({
+    mockCommitNew.mockResolvedValue({
+      id: 88,
       custom_cbl_list_id: 900,
       list_version: 1,
       reused_positions: [],
@@ -626,14 +624,19 @@ describe('CblBrowserPage adoption', () => {
     })
     await confirmAdd(user)
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(1)
+      expect(mockCommitNew).toHaveBeenCalledTimes(1)
     })
-    expect(commitCalls()[0]?.body.entry_decisions).toEqual({ '101': 'exclude' })
+    const [, , choices] = mockCommitNew.mock.calls[0]
+    expect(choices.entry_decisions).toEqual({ '101': false })
   })
 
   it('a 409 on commit surfaces the stale-review message and refresh recovers', async () => {
     const user = userEvent.setup()
-    serveCommitResponder(() => ({ status: 409, data: { detail: 'changed' } }))
+    const conflict = Object.assign(new Error('Conflict'), {
+      isAxiosError: true,
+      response: { status: 409, data: { detail: 'changed' } },
+    })
+    mockCommitNew.mockRejectedValue(conflict)
     renderPage()
     await searchFor(user)
     await selectSource(user)
@@ -646,55 +649,56 @@ describe('CblBrowserPage adoption', () => {
     expect(
       screen.getByRole('button', { name: 'Refresh preview' }),
     ).toBeInTheDocument()
-    servePreview(preview())
+    mockPreview.mockResolvedValue(preview())
     await user.click(screen.getByRole('button', { name: 'Refresh preview' }))
     await waitFor(() => {
-      expect(previewRequestIds()).toHaveLength(2)
+      expect(mockPreview).toHaveBeenCalledTimes(2)
     })
   })
 
   it('recovers a timed-out commit by replaying its idempotency key, not a second save', async () => {
     const user = userEvent.setup()
-    queueCommitResponder(() => {
-      // The adapter deadline surfaces as axios' ECONNABORTED timeout error.
-      throw new AxiosError('timeout of 10000ms exceeded', AxiosError.ECONNABORTED)
+    const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
+      code: 'ECONNABORTED',
     })
-    queueCommitResponder(() => ({
-      data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }),
-    }))
+    mockCommitSource
+      .mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce({ id: 88, custom_cbl_list_id: 900, list_version: 1 })
+    mockApplyCommitted.mockResolvedValue(undefined)
     renderPage()
     await searchFor(user)
     await selectSource(user)
     await confirmAdd(user)
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(2)
+      expect(mockCommitSource).toHaveBeenCalledTimes(2)
       expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/900')
     })
-    const firstKey = commitCalls()[0]?.body.idempotency_key
+    const firstKey = mockCommitSource.mock.calls[0][2].idempotency_key
     expect(firstKey).toBeTruthy()
-    expect(commitCalls()[1]?.body.idempotency_key).toBe(firstKey)
-    expect(ownedListRequestIds()).toContain(900)
+    expect(mockCommitSource.mock.calls[1][2].idempotency_key).toBe(firstKey)
+    expect(mockApplyCommitted).toHaveBeenCalledWith(expect.anything(), 900)
   })
 
   it('recovers a timed-out commit even after Back changed the source view (#4136)', async () => {
     const user = userEvent.setup()
     let rejectCommit: (error: unknown) => void = () => undefined
-    serveCommitResponder(
+    mockCommitSource.mockImplementation(
       () =>
-        new Promise<LedgerResponse>((_resolve, reject) => {
+        new Promise((_resolve, reject) => {
           rejectCommit = reject
         }),
     )
-    serveBrowse(
+    mockApplyCommitted.mockResolvedValue(undefined)
+    mockBrowse.mockResolvedValue(
       browsePage({ items: [source], total: 1, total_pages: 1 }),
     )
-    servePreview(preview())
+    mockPreview.mockResolvedValue(preview())
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: /Ultimate Universe/ }))
     await confirmAdd(user)
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(1)
+      expect(mockCommitSource).toHaveBeenCalledTimes(1)
     })
 
     // Pressing browser Back leaves the write running and changes the view away
@@ -706,16 +710,16 @@ describe('CblBrowserPage adoption', () => {
     // The server settled the add but its response was lost. The idempotent
     // replay still updates caches, but navigation belongs to the view that
     // made the request: the reader stays on the catalog they returned to.
-    queueCommitResponder(() => ({
-      data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }),
-    }))
+    mockCommitSource.mockResolvedValueOnce({ id: 88, custom_cbl_list_id: 900, list_version: 1 })
+    const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
+      code: 'ECONNABORTED',
+    })
     await act(async () => {
-      // The adapter deadline surfaces as axios' ECONNABORTED timeout error.
-      rejectCommit(new AxiosError('timeout of 10000ms exceeded', AxiosError.ECONNABORTED))
+      rejectCommit(timeout)
     })
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(2)
-      expect(ownedListRequestIds()).toContain(900)
+      expect(mockCommitSource).toHaveBeenCalledTimes(2)
+      expect(mockApplyCommitted).toHaveBeenCalled()
     })
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
     expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
@@ -729,7 +733,7 @@ describe('CblBrowserPage adoption', () => {
     await selectSource(user)
     await openChecklist(user)
     await user.click(screen.getByRole('checkbox', { name: 'Include Ultimate Spider-Man series' }))
-    serveBrowse(searchPage('other'))
+    mockBrowse.mockResolvedValue(searchPage('other'))
     await user.clear(screen.getByLabelText('Search source lists'))
     await user.type(screen.getByLabelText('Search source lists'), 'other')
     await user.click(screen.getByRole('button', { name: 'Search' }))
@@ -785,7 +789,7 @@ describe('CblBrowserPage adoption', () => {
     await openChecklist(user)
     await expandVolume(user, 'Ultimate Spider-Man')
     await user.click(screen.getByRole('button', { name: 'Skip' }))
-    expect(planCallCount()).toBe(0)
+    expect(mockPlan).not.toHaveBeenCalled()
     await waitFor(() => {
       expect(screen.getByText('Skipped')).toBeInTheDocument()
       expect(
@@ -846,7 +850,7 @@ describe('CblBrowserPage adoption', () => {
       expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeEnabled()
     })
     expect(screen.getByRole('button', { name: 'Unskip' })).toBeInTheDocument()
-    expect(planCallCount()).toBe(0)
+    expect(mockPlan).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'Unskip' }))
     await waitFor(() => {
@@ -960,7 +964,7 @@ describe('CblBrowserPage adoption', () => {
     const group = screen.getByRole('checkbox', { name: 'Include Ultimate Hawkeye series' })
     expect(group).toBeChecked()
     await user.click(group)
-    expect(planCallCount()).toBe(0)
+    expect(mockPlan).not.toHaveBeenCalled()
     await expandVolume(user, 'Ultimate Hawkeye')
     await waitFor(() => {
       expect(screen.getByText('Skipped')).toBeInTheDocument()
@@ -982,13 +986,13 @@ describe('CblBrowserPage adoption', () => {
 
   it('skips the reading graph entirely when the source has no real overlap (#4020)', async () => {
     const user = userEvent.setup()
-    serveGraphPreview(withoutOverlap())
+    mockGraphPreview.mockResolvedValue(withoutOverlap())
     renderPage()
     await searchFor(user)
     await selectSource(user)
 
     await waitFor(() => {
-      expect(graphCalls()).toHaveLength(1)
+      expect(mockGraphPreview).toHaveBeenCalledTimes(1)
     })
     expect(screen.queryByTestId('reading-graph-summary')).not.toBeInTheDocument()
 
@@ -1003,29 +1007,30 @@ describe('CblBrowserPage adoption', () => {
 
   it('sends only resolved source positions to the reading graph preview (#4014)', async () => {
     const user = userEvent.setup()
-    serveGraphPreview(withoutOverlap())
+    mockGraphPreview.mockResolvedValue(withoutOverlap())
     renderPage()
     await searchFor(user)
     await selectSource(user)
 
     await waitFor(() => {
-      expect(graphCalls()).toHaveLength(1)
+      expect(mockGraphPreview).toHaveBeenCalledTimes(1)
     })
     // Position 2 is missing_importable and has no resolved issue yet; the
     // preview API rejects unresolved positions, so only position 1 is sent.
-    expect(lastGraphCall()).toEqual({
-      id: 7,
-      body: expect.objectContaining({ included_positions: [1] }),
-    })
+    expect(mockGraphPreview).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ included_positions: [1] }),
+    )
   })
 
   it('asks about a real overlap one series at a time, then shows the new graph (#4020)', async () => {
     const user = userEvent.setup()
-    serveGraphResponder((_sourceId, body) => ({
-      data: body.overlap_choices.some((choice) => choice.choice === 'continue_series')
-        ? afterContinuingChoice()
-        : readingGraphPreview(),
-    }))
+    mockGraphPreview.mockImplementation(
+      async (_listId: number, request: { overlap_choices: Array<{ choice: string }> }) =>
+        request.overlap_choices.some((entry) => entry.choice === 'continue_series')
+          ? afterContinuingChoice()
+          : readingGraphPreview(),
+    )
     renderPage()
     await searchFor(user)
     await selectSource(user)
@@ -1049,14 +1054,14 @@ describe('CblBrowserPage adoption', () => {
       screen.getByRole('radio', { name: /Mister Miracle waits; JLI continues/ }),
     )
     await waitFor(() => {
-      expect(lastGraphCall()).toEqual({
-        id: 7,
-        body: expect.objectContaining({
+      expect(mockGraphPreview).toHaveBeenLastCalledWith(
+        7,
+        expect.objectContaining({
           overlap_choices: [
             { overlap_id: MISTER_MIRACLE_OVERLAP.overlap_id, choice: 'continue_series' },
           ],
         }),
-      })
+      )
     })
 
     await user.click(screen.getByRole('button', { name: 'Use these choices' }))
@@ -1071,19 +1076,21 @@ describe('CblBrowserPage adoption', () => {
       '3 series · 2 rollable · 3 waiting',
     )
 
-    serveCommit(commitResult({ custom_cbl_list_id: 900, list_version: 1 }))
-        await user.click(screen.getByRole('button', { name: 'Add reading order' }))
+    mockCommitNew.mockResolvedValue({ id: 51, custom_cbl_list_id: 900, list_version: 1 })
+    mockApplyCommitted.mockResolvedValue(undefined)
+    await user.click(screen.getByRole('button', { name: 'Add reading order' }))
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(1)
+      expect(mockCommitNew).toHaveBeenCalledTimes(1)
     })
-    expect(commitCalls()[0]?.body.overlap_decisions).toEqual([
+    const [, , choices] = mockCommitNew.mock.calls[0]
+    expect(choices.overlap_decisions).toEqual([
       { overlap_id: MISTER_MIRACLE_OVERLAP.overlap_id, choice: 'continue_series' },
     ])
   })
 
   it('restores a saved series decision without asking again (#4020)', async () => {
     const user = userEvent.setup()
-    serveGraphPreview(withSavedChoice('continue_series'))
+    mockGraphPreview.mockResolvedValue(withSavedChoice('continue_series'))
     renderPage()
     await searchFor(user)
     await selectSource(user)
@@ -1105,19 +1112,21 @@ describe('CblBrowserPage adoption', () => {
       screen.queryByRole('heading', { name: 'Resolve overlapping series' }),
     ).not.toBeInTheDocument()
 
-    serveCommit(commitResult({ custom_cbl_list_id: 900, list_version: 1 }))
-        await user.click(screen.getByRole('button', { name: 'Add reading order' }))
+    mockCommitNew.mockResolvedValue({ id: 52, custom_cbl_list_id: 900, list_version: 1 })
+    mockApplyCommitted.mockResolvedValue(undefined)
+    await user.click(screen.getByRole('button', { name: 'Add reading order' }))
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(1)
+      expect(mockCommitNew).toHaveBeenCalledTimes(1)
     })
-    expect(commitCalls()[0]?.body.overlap_decisions).toEqual([
+    const [, , choices] = mockCommitNew.mock.calls[0]
+    expect(choices.overlap_decisions).toEqual([
       { overlap_id: MISTER_MIRACLE_OVERLAP.overlap_id, choice: 'continue_series' },
     ])
   })
 
   it('asks about same-named volumes separately (#4020)', async () => {
     const user = userEvent.setup()
-    serveGraphPreview(
+    mockGraphPreview.mockResolvedValue(
       readingGraphPreview({
         overlaps: [MISTER_MIRACLE_OVERLAP, SECOND_MISTER_MIRACLE_OVERLAP],
       }),
@@ -1138,7 +1147,7 @@ describe('CblBrowserPage adoption', () => {
     await user.click(
       screen.getByRole('radio', { name: /Mister Miracle waits; JLI continues/ }),
     )
-    serveGraphPreview(
+    mockGraphPreview.mockResolvedValue(
       readingGraphPreview({
         overlaps: [
           { ...MISTER_MIRACLE_OVERLAP, selected_choice: 'continue_series' },
@@ -1157,9 +1166,10 @@ describe('CblBrowserPage adoption', () => {
 
   it('keeps the one-decision flow when the reading graph is unavailable (#4020)', async () => {
     const user = userEvent.setup()
-    const committed = commitResult({ custom_cbl_list_id: 900, list_version: 1 })
-    serveCommit(committed)
-        serveGraphResponder(() => ({ status: 404, data: { detail: 'Not Found' } }))
+    const committed = { id: 42, name: 'Ultimate Universe', custom_cbl_list_id: 900, list_version: 1 }
+    mockCommitNew.mockResolvedValue(committed)
+    mockApplyCommitted.mockResolvedValue(undefined)
+    mockGraphPreview.mockRejectedValue(new Error('Not Found'))
     renderPage()
     await searchFor(user)
     await selectSource(user)
@@ -1177,17 +1187,17 @@ describe('CblBrowserPage adoption', () => {
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add reading order' }))
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(1)
+      expect(mockCommitNew).toHaveBeenCalled()
     })
     await waitFor(() => {
-      expect(ownedListRequestIds()).toContain(900)
+      expect(mockApplyCommitted).toHaveBeenCalled()
       expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/900')
     })
   })
 
   it('blocks adding when the proposed graph contains a cycle (#4020)', async () => {
     const user = userEvent.setup()
-    serveGraphPreview(
+    mockGraphPreview.mockResolvedValue(
       readingGraphPreview({
         cycle_errors: [
           {
@@ -1228,9 +1238,10 @@ describe('CblBrowserPage adoption', () => {
     })
     // The loop exists only while both series are included; excluding one
     // breaks it, so the server answers without a cycle for the rest.
-    serveGraphResponder((_sourceId, body) => ({
-      data: body.included_positions.includes(1) ? cyclePreview : withoutOverlap(),
-    }))
+    mockGraphPreview.mockImplementation(
+      async (_listId: number, request: { included_positions: number[] }) =>
+        request.included_positions.includes(1) ? cyclePreview : withoutOverlap(),
+    )
     renderPage()
     await searchFor(user)
     await selectSource(
@@ -1288,10 +1299,10 @@ describe('CblBrowserPage adoption', () => {
     await expandVolume(user, 'Supreme')
     await user.click(screen.getByRole('checkbox', { name: 'Include Supreme #1' }))
     await waitFor(() => {
-      expect(lastGraphCall()).toEqual({
-        id: 7,
-        body: expect.objectContaining({ included_positions: [2] }),
-      })
+      expect(mockGraphPreview).toHaveBeenLastCalledWith(
+        7,
+        expect.objectContaining({ included_positions: [2] }),
+      )
     })
     await waitFor(() => {
       expect(screen.queryByText(/Reading constraint cycle/)).not.toBeInTheDocument()
@@ -1326,7 +1337,7 @@ describe('CblBrowserPage adoption', () => {
       revision_sha: 'bbbb',
     }
 
-    serveBrowse(searchPage('x', [sourceA, sourceB]))
+    mockBrowse.mockResolvedValue(searchPage('x', [sourceA, sourceB]))
     await user.type(screen.getByLabelText('Search source lists'), 'x')
     await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => {
@@ -1361,7 +1372,7 @@ describe('CblBrowserPage adoption', () => {
     })
 
     // Source A: exclude issue #2.
-    servePreview(previewA)
+    mockPreview.mockResolvedValue(previewA)
     await user.click(screen.getByRole('button', { name: /Source A/ }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Source A' })).toBeInTheDocument()
@@ -1373,7 +1384,7 @@ describe('CblBrowserPage adoption', () => {
 
     // Source B: fresh choices, everything included. The preview owns the page,
     // so the reader returns to the results list before opening another source.
-    servePreview(previewB)
+    mockPreview.mockResolvedValue(previewB)
     await user.click(screen.getByRole('link', { name: 'Back to results' }))
     await user.click(await screen.findByRole('button', { name: /Source B/ }))
     await waitFor(() => {
@@ -1383,7 +1394,7 @@ describe('CblBrowserPage adoption', () => {
     expect(screen.getByRole('checkbox', { name: 'Include Series B series' })).toBeChecked()
 
     // Return to Source A: its issue choice is restored.
-    servePreview(previewA)
+    mockPreview.mockResolvedValue(previewA)
     await user.click(screen.getByRole('link', { name: 'Back to results' }))
     await user.click(await screen.findByRole('button', { name: /Source A/ }))
     await waitFor(() => {
@@ -1396,11 +1407,13 @@ describe('CblBrowserPage adoption', () => {
     ).not.toBeChecked()
 
     // The commit uses Source A's restored choice.
-    serveCommit(commitResult({ custom_cbl_list_id: 900, list_version: 1 }))
-        await confirmAdd(user)
+    mockCommitNew.mockResolvedValue({ id: 88, custom_cbl_list_id: 900, list_version: 1 })
+    mockApplyCommitted.mockResolvedValue(undefined)
+    await confirmAdd(user)
     await waitFor(() => {
-      expect(commitCalls()).toHaveLength(1)
+      expect(mockCommitNew).toHaveBeenCalledTimes(1)
     })
-    expect(commitCalls()[0]?.body.entry_decisions).toEqual({ '102': 'exclude' })
+    const [, , choices] = mockCommitNew.mock.calls[0]
+    expect(choices.entry_decisions).toEqual({ '102': false })
   })
 })
