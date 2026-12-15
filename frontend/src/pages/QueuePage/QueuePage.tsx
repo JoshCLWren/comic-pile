@@ -98,7 +98,13 @@ export default function QueuePage() {
   const rollNudge = useRollNudge()
   const rollPendingSync = useRollPendingSync({ snoozedThreadIds: readRollSnoozes(), refetchQueue: queueLoader.refetch })
   // Row actions write the same browser-owned pending partition this page reads (#6494).
-  const actions = useQueueThreadActions({ userId: rollPendingSync.pendingUserId })
+  // Share this page's shuffle mutation with the actions hook so the pending
+  // state reaches the Shuffle button and confirmation dialog (separate
+  // useMutation observers do not share isPending).
+  const actions = useQueueThreadActions(
+    { userId: rollPendingSync.pendingUserId },
+    { shuffleHook: () => shuffleQueueMutation },
+  )
   const modals = useQueueModalsHook({
     threads,
     onCreated: rollNudge.onCreated,
