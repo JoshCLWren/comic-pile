@@ -83,19 +83,6 @@ async fn setup_user(prefix: &str) -> Session {
     (state, token, owner, guard)
 }
 
-async fn stranger(conn: &Client, prefix: &str) -> i32 {
-    conn.query_one(
-        "INSERT INTO users (username, email, password_hash) VALUES ($1, $2, 'hash') RETURNING id",
-        &[
-            &format!("{prefix}-stranger-{}", unique_suffix()),
-            &format!("{prefix}-{}@example.com", unique_suffix()),
-        ],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
 async fn get(state: &Arc<AppState>, token: &str, path: &str) -> (StatusCode, Value) {
     let response = router(state.clone())
         .oneshot(
