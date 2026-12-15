@@ -5,7 +5,7 @@ import LoadingSpinner from '../../components/LoadingSpinner'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import QueueBulkReadOperations from './QueueBulkReadOperations'
 import { useCreateThread, useReactivateThread, useUpdateThread } from '../../hooks/useThread'
-import { useExcludedThreads, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../../hooks/useQueue'
+import { useExcludedThreads, useMoveToPosition, useQueueThreads } from '../../hooks/useQueue'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSync } from './useRollPendingSync'
@@ -65,7 +65,6 @@ export default function QueuePage() {
   const updateMutation = useUpdateThread()
   const reactivateMutation = useReactivateThread()
   const moveToPositionMutation = useMoveToPosition()
-  const shuffleQueueMutation = useShuffleQueue()
   // Completed and excluded series have their own bounded, cursor-owned reads.
   // The active Queue endpoint cannot return finished rows (#5171).
   const completed = useCompletedThreads()
@@ -98,13 +97,7 @@ export default function QueuePage() {
   const rollNudge = useRollNudge()
   const rollPendingSync = useRollPendingSync({ snoozedThreadIds: readRollSnoozes(), refetchQueue: queueLoader.refetch })
   // Row actions write the same browser-owned pending partition this page reads (#6494).
-  // Share this page's shuffle mutation with the actions hook so the pending
-  // state reaches the Shuffle button and confirmation dialog (separate
-  // useMutation observers do not share isPending).
-  const actions = useQueueThreadActions(
-    { userId: rollPendingSync.pendingUserId },
-    { shuffleHook: () => shuffleQueueMutation },
-  )
+  const actions = useQueueThreadActions({ userId: rollPendingSync.pendingUserId })
   const modals = useQueueModalsHook({
     threads,
     onCreated: rollNudge.onCreated,
@@ -182,7 +175,7 @@ export default function QueuePage() {
           activeCount={authoritativeActiveCount}
           resultCountText={resultCountText}
           shuffleDisabled={shuffleDisabled}
-          shufflePending={shuffleQueueMutation.isPending}
+          shufflePending={actions.isShufflePending}
           onShuffle={actions.requestShuffle}
           onCreateThread={modals.showCreateModal}
           onAddFromComicVine={modals.showAddSeriesComicVineModal}
@@ -329,7 +322,7 @@ export default function QueuePage() {
         <QueueConfirmDialogs
           actions={actions}
           seriesCount={authoritativeActiveCount}
-          shufflePending={shuffleQueueMutation.isPending}
+          shufflePending={actions.isShufflePending}
         />
 
         <QueueBulkMapSeriesDialog {...bulkMapping.dialogProps} />
