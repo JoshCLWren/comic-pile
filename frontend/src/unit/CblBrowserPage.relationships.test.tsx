@@ -1,19 +1,19 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { CBLSourceReadingListRelationship } from '../services/api-cbl-sources'
-import { issueCardsApi } from '../services/issueCardsApi'
 import { saveOwnedCblList } from '../utils/cblAdoptionOwnership'
 import {
-  mockCommitSource,
-  mockGetOwnedList,
-  mockReadingListRelationships,
+  commitCalls,
+  ownedList,
+  queueRelationshipsResponder,
+  relationshipsRequestIds,
   renderPage,
   searchFor,
   selectSource,
+  serveOwnedList,
+  serveRelationships,
 } from './CblBrowserPage.fixture'
-
-vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 function relationship(
   overrides: Partial<CBLSourceReadingListRelationship>,
@@ -40,7 +40,7 @@ function relationship(
 }
 
 function respondWith(relationships: CBLSourceReadingListRelationship[]) {
-  mockReadingListRelationships.mockResolvedValue({
+  serveRelationships({
     source_id: 7,
     source_revision_sha: 'abcdef1234567890',
     source_occurrence_count: 130,
@@ -59,11 +59,11 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     const open = await screen.findByRole('link', { name: 'Open existing Reading List' })
     expect(open).toHaveAttribute('href', '/reading-lists/100')
     expect(screen.queryByRole('button', { name: 'Add this reading order' })).not.toBeInTheDocument()
-    expect(mockCommitSource).not.toHaveBeenCalled()
+    expect(commitCalls()).toHaveLength(0)
 
     await user.click(open)
     expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/100')
-    expect(mockCommitSource).not.toHaveBeenCalled()
+    expect(commitCalls()).toHaveLength(0)
   })
 
   it('keeps the Update review for an explicitly linked source even when the match is exact', async () => {
@@ -75,16 +75,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
       contentHash: 'hash-1',
       revisionSha: 'abcdef1234567890',
     })
-    mockGetOwnedList.mockResolvedValue({
-      id: 900,
-      name: 'My Ultimate List',
-      issue_count: 1,
-      list_version: 3,
-      source_content_hash: 'hash-1',
-      source_revision_sha: 'abcdef1234567890',
-      selections: { entry_decisions: {}, series_decisions: {}, series_overrides: {} },
-      overlap_decisions: [],
-    })
+    serveOwnedList(ownedList())
     respondWith([relationship({ reading_list_id: 100 })])
     renderPage()
     await searchFor(user)
@@ -151,7 +142,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     ).toHaveAttribute('href', '/reading-lists/101')
     // A partial adaptation is not an exact match: the explicit Add stays.
     expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
-    expect(mockCommitSource).not.toHaveBeenCalled()
+    expect(commitCalls()).toHaveLength(0)
   })
 
   it('distinguishes a reordered adaptation from a partial one', async () => {
@@ -195,19 +186,22 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     await searchFor(user)
     await selectSource(user)
 
-    await waitFor(() => expect(mockReadingListRelationships).toHaveBeenCalledWith(7))
+    await waitFor(() => expect(relationshipsRequestIds()).toContain(7))
     expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
   })
 
   it('keeps the normal explicit Add when the relationship check fails', async () => {
     const user = userEvent.setup()
-    mockReadingListRelationships.mockRejectedValueOnce(new Error('temporarily unavailable'))
+    queueRelationshipsResponder(() => ({
+      status: 503,
+      data: { detail: 'temporarily unavailable' },
+    }))
     renderPage()
     await searchFor(user)
     await selectSource(user)
 
-    await waitFor(() => expect(mockReadingListRelationships).toHaveBeenCalledWith(7))
+    await waitFor(() => expect(relationshipsRequestIds()).toContain(7))
     expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('cbl-adoption-relationships')).not.toBeInTheDocument()
@@ -220,10 +214,10 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     await searchFor(user)
     await selectSource(user)
 
-    await waitFor(() => expect(mockReadingListRelationships).toHaveBeenCalledWith(7))
+    await waitFor(() => expect(relationshipsRequestIds()).toContain(7))
     expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('cbl-adoption-relationships')).not.toBeInTheDocument()
-    expect(mockCommitSource).not.toHaveBeenCalled()
+    expect(commitCalls()).toHaveLength(0)
   })
 })
