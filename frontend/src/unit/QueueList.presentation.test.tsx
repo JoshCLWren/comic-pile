@@ -1,25 +1,35 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueList } from '../pages/QueuePage/QueueList'
 import type { ThreadListItem } from '../types'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const responsive = { isMobile: false, isTablet: false, isDesktop: false }
-let wide = false
+let transport: ReadingListTransport
 
-vi.mock('../utils/responsive', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../utils/responsive')>()
-  return {
-    ...actual,
-    useResponsive: () => responsive,
-    useMatchMedia: () => wide,
-  }
-})
+const viewport = { mobile: false, tablet: false, desktop: false, wide: false }
 
-vi.mock('../pages/QueuePage/VirtualizedThreadList', () => ({
-  default: ({ threads, columns }: { threads: unknown[]; columns: number }) => (
-    <div data-testid="virtual-list" data-columns={columns} data-count={threads.length} />
-  ),
-}))
+function stubMatchMedia() {
+  // SAFETY: the stub returns the MediaQueryList members the responsive hooks
+  // read (matches/media and listener registration); jsdom has no matchMedia.
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('max-width: 767px')
+      ? viewport.mobile
+      : query.includes('min-width: 768px) and (max-width: 1023px')
+        ? viewport.tablet
+        : query.includes('min-width: 1280px')
+          ? viewport.wide
+          : query.includes('min-width: 1024px')
+            ? viewport.desktop
+            : false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(() => false),
+  })) as typeof window.matchMedia
+}
 
 function makeThread(id: number): ThreadListItem {
   // SAFETY: the presentation states under test read only the identity fields;
@@ -44,42 +54,58 @@ function renderList(overrides: Partial<QueueListProps> = {}) {
   )
 }
 
+function galleryColumns() {
+  return screen.getByTestId('queue-gallery-row').style.gridTemplateColumns
+}
+
 beforeEach(() => {
-  responsive.isMobile = false
-  responsive.isTablet = false
-  responsive.isDesktop = false
-  wide = false
+  viewport.mobile = false
+  viewport.tablet = false
+  viewport.desktop = false
+  viewport.wide = false
+  stubMatchMedia()
+  transport = installReadingListTransport({})
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 describe('QueueList responsive columns', () => {
   it('falls back to one column when no breakpoint matches', () => {
     renderList()
-    expect(screen.getByTestId('virtual-list')).toHaveAttribute('data-columns', '1')
+    expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument()
+    expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
   })
 
   it('uses one column on mobile', () => {
-    responsive.isMobile = true
+    viewport.mobile = true
     renderList()
-    expect(screen.getByTestId('virtual-list')).toHaveAttribute('data-columns', '1')
+    expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument()
+    expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
   })
 
   it('uses two columns on tablet', () => {
-    responsive.isTablet = true
+    viewport.tablet = true
     renderList()
-    expect(screen.getByTestId('virtual-list')).toHaveAttribute('data-columns', '2')
+    expect(galleryColumns()).toBe('repeat(2, minmax(0px, 1fr))')
   })
 
   it('uses four columns on a wide desktop', () => {
-    responsive.isDesktop = true
-    wide = true
+    viewport.desktop = true
+    viewport.wide = true
     renderList()
-    expect(screen.getByTestId('virtual-list')).toHaveAttribute('data-columns', '4')
+    expect(galleryColumns()).toBe('repeat(4, minmax(0px, 1fr))')
   })
 
   it('uses three columns on a narrow desktop', () => {
-    responsive.isDesktop = true
+    viewport.desktop = true
     renderList()
-    expect(screen.getByTestId('virtual-list')).toHaveAttribute('data-columns', '3')
+    expect(galleryColumns()).toBe('repeat(3, minmax(0px, 1fr))')
   })
 })
 
@@ -181,8 +207,11 @@ describe('QueueList empty and error states', () => {
       activeThreads: [makeThread(1), makeThread(2)],
       filteredThreads: [makeThread(2)],
       hasNextPage: true,
+      renderItem: (thread) => <span>{thread.title}</span>,
     })
 
-    expect(screen.getByTestId('virtual-list')).toHaveAttribute('data-count', '1')
+    expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument()
+    expect(screen.getByText('Series 2')).toBeInTheDocument()
+    expect(screen.queryByText('Series 1')).not.toBeInTheDocument()
   })
 })
