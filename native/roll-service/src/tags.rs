@@ -2005,7 +2005,7 @@ mod db_tests {
                  VALUES (50, 100, 1, NOW()), (50, 101, 2, NOW()), (51, 100, 1, NOW()); \
                  INSERT INTO continuity_plans \
                    (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at) \
-                 VALUES (60, 1, 'Legacy plan', 'strict', \
+                 VALUES (60, 1, 'Legacy plan', 'informational', \
                          '[{\"id\":\"n1\",\"node_type\":\"issue\",\"ref_id\":100}]'::json, \
                          '[]'::json, NOW(), NOW()); \
                  INSERT INTO reading_plan_issues \
