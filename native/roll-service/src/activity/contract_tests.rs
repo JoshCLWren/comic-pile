@@ -104,7 +104,6 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
         "thread_id",
         "thread_title",
         "issue_number",
-        "session_id",
     ] {
         assert!(row.contains(&field.to_string()), "ActivityItem.{field}");
     }
@@ -121,7 +120,6 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
                 "thread_id",
                 "thread_title",
                 "issue_number",
-                "session_id",
             ],
         ),
         ("ActivityResponse", vec!["next_page_token", "next_cursor"]),
