@@ -30,7 +30,7 @@ struct Ctx {
     _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 async fn setup() -> Ctx {
-    let state = test_support::test_state(2)
+    let state = test_support::test_state_with_register_budget(2)
         .await
         .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;

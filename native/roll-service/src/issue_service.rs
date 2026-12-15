@@ -862,18 +862,12 @@ pub(crate) async fn persist(
     // otherwise it could step the die twice without any pending offer.
     // An alias-only change is a real write and must not be rejected as a stale offer.
     if source == ROLL_OFFER_SOURCE && !status_changed && !rating_changed && !alias_changed {
-        let pending = tx
-            .query_opt(
-                "SELECT 1 FROM sessions
-                 WHERE user_id=$1 AND ended_at IS NULL
-                   AND (pending_issue_id=$2
-                        OR (pending_issue_id IS NULL AND pending_thread_id=$3))
-                 FOR UPDATE",
-                &[&user.id(), &issue_id, &thread_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if pending.is_none() {
+        // Session bridge first, event-derived pending otherwise (#4350);
+        // both report whether this exact offer is still pending.
+        let pending =
+            crate::reading_session_write::roll_offer_still_pending(tx, user, issue_id, thread_id)
+                .await?;
+        if !pending {
             return Err(ApiError::Conflict(
                 "This Roll offer is no longer pending. Refresh Roll and try again.".into(),
             ));

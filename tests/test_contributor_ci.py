@@ -29,18 +29,10 @@ FULL_PATH_REQUIRED_JOBS = (
     "build-fork",
     "native-rust-roll",
     "rust-ingress",
-    "route-fragment-guard",
-    "conflict-markers",
-    "dependency-integrity",
+    "workflow-guards",
     "docs-code-paths",
-    "script-checks",
+    "script-guards",
     "anti-slop",
-    "factory-actionlint",
-    "factory-shellcheck",
-    "native-route-db-test-guard",
-    "native-db-resilience-guard",
-    "file-size-ratchet",
-    "actions-policy-lint",
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",
@@ -177,9 +169,11 @@ def test_vitest_aggregator_runs_without_the_ci_image() -> None:
     assert "secrets." not in str(job)
     assert "ghcr.io" not in str(job)
     assert "ci-assets" not in str(job)
-    assert job["needs"] == ["build", "build-fork", "frontend-unit-test-shards"]
+    assert job["needs"] == ["factory-scope", "build", "build-fork", "frontend-unit-test-shards"]
     condition = str(job["if"])
     assert "always()" in condition
+    assert "needs.factory-scope.outputs.scope != 'rust_only'" in condition
+    assert "needs.factory-scope.outputs.scope != 'docs_only'" in condition
     assert "needs.frontend-unit-test-shards.result == 'success'" in condition
     assert "needs.build.result == 'success'" in condition
     assert "needs.build-fork.result == 'success'" in condition
@@ -335,9 +329,27 @@ def test_ci_summary_covers_every_full_path_job() -> None:
     assert jobs == expected
 
 
+def test_every_ci_runner_job_has_an_explicit_timeout() -> None:
+    """Every runner job bounds itself instead of GitHub's 360-minute default.
+
+    A reusable-workflow caller job (``uses:``) cannot carry
+    ``timeout-minutes`` at all, so the called workflow's runner jobs are
+    pinned instead: the bound lives where the runner is.
+    """
+    jobs = _workflow(CI_WORKFLOW)["jobs"]
+    for name, job in jobs.items():
+        if "uses" in job:
+            continue
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and timeout > 0, name
+    for name, job in _workflow(RUST_WORKFLOW)["jobs"].items():
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and timeout > 0, name
+
+
 def test_contributor_ci_guards_are_executed_by_ci() -> None:
     """The guard suite itself must gate CI, not just be linted or type-checked."""
-    job = _workflow(CI_WORKFLOW)["jobs"]["factory-actionlint"]
+    job = _workflow(CI_WORKFLOW)["jobs"]["workflow-guards"]
     commands = _run_commands(job)
     assert "uv run --frozen python -m pytest" in commands
     assert "tests/test_contributor_ci.py" in commands
