@@ -1,15 +1,18 @@
 import axios from 'axios'
 import { FormEvent, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CblAdoptionConfirmModal } from '../components/CblAdoptionConfirmModal'
 import { CblAdoptionSummary } from '../components/CblAdoptionSummary'
+import { CblAdoptionRelationships } from '../components/CblAdoptionRelationships'
 import { CblSourceHeading } from '../components/CblSourceHeading'
 import { CblBrowsePagination } from '../components/CblBrowsePagination'
 import ReadingGraphOverlapDialog from '../components/ReadingGraphOverlapDialog'
 import ReadingGraphSummary from '../components/ReadingGraphSummary'
 import TriStateCheckbox from '../components/TriStateCheckbox'
 import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
+import { useCblSourceRelationships } from '../hooks/useCblSourceRelationships'
+import { exactReadingListMatch } from '../utils/cblSourceRelationships'
 import { applyCommittedCblAdoption } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
@@ -345,6 +348,14 @@ export default function CblBrowserPage() {
     staleTime: 10 * 60 * 1000, // 10 minutes
     gcTime: 20 * 60 * 1000, // 20 minutes
   })
+
+  // Existing Reading List relationships for the opened source. The exact
+  // ordered match is the only relationship allowed to replace the default
+  // new-list Add with an Open action (#6947).
+  const relationshipsQuery = useCblSourceRelationships(deepLinkedListId)
+  const exactRelationship = exactReadingListMatch(
+    relationshipsQuery.data?.relationships ?? [],
+  )
 
   /** Re-read the committed choices of the source-linked list on reopen. */
   const ownedListQuery = useQuery({
@@ -1002,38 +1013,64 @@ export default function CblBrowserPage() {
             />
           )}
 
+          {relationshipsQuery.isSuccess && (
+            <CblAdoptionRelationships
+              relationships={relationshipsQuery.data.relationships}
+              ownedListId={ownedLink?.listId ?? null}
+            />
+          )}
+
           <div className="flex flex-wrap items-start gap-2">
             <div className="space-y-1">
-              <button
-                type="button"
-                onClick={openConfirm}
-                disabled={commitBlocked}
-                aria-disabled={commitBlocked}
-                title={commitBlockedReason ?? undefined}
-                className={`min-h-11 rounded-xl px-4 text-sm font-black text-[var(--theme-primary-action-text)] transition-all duration-200 ${
-                  commitBlocked
-                    ? 'bg-[var(--theme-border)] border border-[var(--theme-border)] text-[var(--theme-text-muted)] cursor-not-allowed'
-                    : 'bg-[var(--theme-continuity-accent)] hover:bg-[var(--theme-continuity-accent)]/80'
-                }`}
-              >
-                {isCommitting
-                  ? 'Saving Reading List…'
-                  : ownedLink
-                    ? 'Update this Reading List'
-                    : 'Add this reading order'}
-              </button>
-              {commitBlockedReason && (
-                <p className="max-w-xs text-xs text-[var(--theme-text-muted)] flex items-center gap-1">
-                  <span className="inline-block w-2 h-2 rounded-full bg-[var(--theme-warning)]"></span>
-                  {commitBlockedReason}
-                </p>
-              )}
-              {!commitBlockedReason && pendingOverlaps.length > 0 && (
-                <p className="max-w-xs text-xs text-[var(--theme-warning)]">
-                  {pendingOverlaps.length === 1
-                    ? `Decide how ${pendingOverlapNames} should continue before adding this source.`
-                    : `Decide how ${pendingOverlaps.length} overlapping series should continue before adding this source.`}
-                </p>
+              {exactRelationship && !ownedLink ? (
+                <>
+                  <Link
+                    to={`/reading-lists/${exactRelationship.reading_list_id}`}
+                    className="inline-flex min-h-11 items-center rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] transition-all duration-200 hover:bg-[var(--theme-continuity-accent)]/80"
+                  >
+                    Open existing Reading List
+                  </Link>
+                  <p className="max-w-xs text-xs text-[var(--theme-text-muted)]">
+                    Exact match for “{exactRelationship.reading_list_name
+                      || `Reading List #${exactRelationship.reading_list_id}`}” (#
+                    {exactRelationship.reading_list_id}). Your saved customization and reading
+                    history stay in that list, so no new list is created.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={openConfirm}
+                    disabled={commitBlocked}
+                    aria-disabled={commitBlocked}
+                    title={commitBlockedReason ?? undefined}
+                    className={`min-h-11 rounded-xl px-4 text-sm font-black text-[var(--theme-primary-action-text)] transition-all duration-200 ${
+                      commitBlocked
+                        ? 'bg-[var(--theme-border)] border border-[var(--theme-border)] text-[var(--theme-text-muted)] cursor-not-allowed'
+                        : 'bg-[var(--theme-continuity-accent)] hover:bg-[var(--theme-continuity-accent)]/80'
+                    }`}
+                  >
+                    {isCommitting
+                      ? 'Saving Reading List…'
+                      : ownedLink
+                        ? 'Update this Reading List'
+                        : 'Add this reading order'}
+                  </button>
+                  {commitBlockedReason && (
+                    <p className="max-w-xs text-xs text-[var(--theme-text-muted)] flex items-center gap-1">
+                      <span className="inline-block w-2 h-2 rounded-full bg-[var(--theme-warning)]"></span>
+                      {commitBlockedReason}
+                    </p>
+                  )}
+                  {!commitBlockedReason && pendingOverlaps.length > 0 && (
+                    <p className="max-w-xs text-xs text-[var(--theme-warning)]">
+                      {pendingOverlaps.length === 1
+                        ? `Decide how ${pendingOverlapNames} should continue before adding this source.`
+                        : `Decide how ${pendingOverlaps.length} overlapping series should continue before adding this source.`}
+                    </p>
+                  )}
+                </>
               )}
               {commitError && (
                 <p role="alert" className="max-w-md text-sm text-[var(--theme-danger)] font-medium">
