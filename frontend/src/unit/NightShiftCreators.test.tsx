@@ -4,21 +4,12 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import CreatorDetailPage from '../pages/CreatorDetailPage'
 import CreatorComparisonPage from '../pages/CreatorComparisonPage'
-import { useCreatorDetail } from '../hooks/useCreatorDetail'
-import type { CreatorDetailState } from '../hooks/useCreatorDetail'
-import { useCreatorComparison } from '../hooks/useCreatorComparison'
 import type { CreatorComparisonResponse } from '../types/index'
-import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
-
-vi.mock('../hooks/useCreatorDetail', () => ({ useCreatorDetail: vi.fn() }))
-vi.mock('../hooks/useCreatorComparison', () => ({ useCreatorComparison: vi.fn() }))
-
-const detailHook = vi.mocked(useCreatorDetail)
-const comparisonHook = vi.mocked(useCreatorComparison)
-const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
+import type { IssueCard } from '../services/issueCardsApi'
 
 const COVERED_CARD: IssueCard = {
   issue_id: 11,
@@ -34,7 +25,7 @@ const COVERED_CARD: IssueCard = {
   cover_image_url: 'https://comicvine.gamespot.com/a/uploads/scale_small/saga1.jpg',
 }
 
-function detailState(): CreatorDetailState {
+function detailResponse() {
   return {
     summary: {
       canonical_creator_key: 'creator:7',
@@ -56,14 +47,15 @@ function detailState(): CreatorDetailState {
       unread_issues_with_creator_metadata: 0,
       upcoming_complete: true,
     },
-    roleStats: [],
-    ratingDistribution: null,
+    role_stats: [],
+    rating_distribution: null,
     insights: null,
-    seriesGroups: [],
-    seriesGroupsTotal: 0,
-    seriesGroupsComplete: true,
-    headlineRoles: ['writer'],
-    ratedIssues: [{
+    series_groups: [],
+    series_groups_total: 0,
+    series_groups_complete: true,
+    rated_population_scope: 'headline_roles_only' as const,
+    headline_roles: ['writer'],
+    rated_issues: [{
       issue_id: 11,
       issue_number: '1',
       thread_id: 1,
@@ -74,17 +66,15 @@ function detailState(): CreatorDetailState {
       rating_timestamp: '2026-01-02T00:00:00Z',
       sort_key: '11',
     }],
-    readUnratedIssues: [],
-    upcomingIssues: [],
-    isPending: false,
-    isFetchingMore: false,
-    isError: false,
-    error: null,
-    hasMore: false,
-    loadMore: vi.fn(),
-    refetch: vi.fn(),
+    read_unrated_issues: [],
+    upcoming_issues: [],
+    next_cursor: null,
   }
 }
+
+let transport: ReadingListTransport
+let servedDetail: ReturnType<typeof detailResponse>
+let servedCards: IssueCard[]
 
 function comparisonResponse(): CreatorComparisonResponse {
   const common = {
@@ -143,24 +133,37 @@ function renderComparison() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  fetchCards.mockReset()
-  detailHook.mockReturnValue(detailState())
-  comparisonHook.mockReturnValue({
-    data: undefined,
-    isPending: false,
-    isError: false,
-    error: null,
+  servedDetail = detailResponse()
+  servedCards = []
+  transport = installReadingListTransport({
+    'GET /api/v2/creators/creator%3A7': () => ({ data: servedDetail }),
+    'GET /api/v2/creators/compare': () => ({ data: comparisonResponse() }),
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return {
+        data: { items: servedCards.filter((card) => body.issue_ids.includes(card.issue_id)) },
+      }
+    },
   })
 })
 
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
+
+function cardCalls(): Array<{ issue_ids: number[] }> {
+  return transport.calls('POST /api/v2/issues/cards').map((request) => jsonBody<{ issue_ids: number[] }>(request))
+}
+
 describe('Night Shift creator detail cover strip (#6035)', () => {
   it('renders real owned art from the single bounded card batch', async () => {
-    fetchCards.mockResolvedValue([COVERED_CARD])
+    servedCards = [COVERED_CARD]
     renderDetail()
 
     const strip = await screen.findByTestId('creator-cover-strip')
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([11]))
+    await waitFor(() => expect(cardCalls()).toContainEqual({ issue_ids: [11] }))
     expect(within(strip).getByRole('img', { name: 'Cover for Saga #1' })).toHaveAttribute(
       'src',
       'https://comicvine.gamespot.com/a/uploads/scale_small/saga1.jpg',
@@ -169,9 +172,9 @@ describe('Night Shift creator detail cover strip (#6035)', () => {
   })
 
   it('omits the strip instead of inventing art when no real cover exists', async () => {
-    fetchCards.mockResolvedValue([])
+    servedCards = []
     renderDetail()
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([11]))
+    await waitFor(() => expect(cardCalls()).toContainEqual({ issue_ids: [11] }))
     expect(screen.queryByTestId('creator-cover-strip')).not.toBeInTheDocument()
   })
 })
@@ -189,14 +192,14 @@ describe('Night Shift creator detail cover strip (#6035)', () => {
  */
 describe('creator summary covers keep undistorted artwork (#6329)', () => {
   /** Three rated issues, so the strip renders the reported three-cover layout. */
-  function threeIssueDetail(): CreatorDetailState {
+  function threeIssueDetailResponse() {
     const issues = [
       { issue_id: 11, thread_title: 'Wolverine', issue_number: '1' },
       { issue_id: 12, thread_title: 'Hellboy', issue_number: '2' },
       { issue_id: 13, thread_title: 'B.P.R.D.', issue_number: '3' },
     ]
     return {
-      ...detailState(),
+      ...detailResponse(),
       summary: {
         canonical_creator_key: 'creator:7',
         display_name: 'Test Creator',
@@ -206,7 +209,7 @@ describe('creator summary covers keep undistorted artwork (#6329)', () => {
         read_unrated_count: 0,
         upcoming_count: 0,
       },
-      ratedIssues: issues.map((issue) => ({
+      rated_issues: issues.map((issue) => ({
         issue_id: issue.issue_id,
         issue_number: issue.issue_number,
         thread_id: issue.issue_id,
@@ -225,17 +228,17 @@ describe('creator summary covers keep undistorted artwork (#6329)', () => {
   }
 
   it('renders every mixed-ratio cover from the one card batch and starts the strip on its cross axis', async () => {
-    detailHook.mockReturnValue(threeIssueDetail())
-    fetchCards.mockResolvedValue([
+    servedDetail = threeIssueDetailResponse()
+    servedCards = [
       coveredCard({ issue_id: 11, thread_title: 'Wolverine', issue_number: '1' }),
       coveredCard({ issue_id: 12, thread_title: 'Hellboy', issue_number: '2' }),
       coveredCard({ issue_id: 13, thread_title: 'B.P.R.D.', issue_number: '3' }),
-    ])
+    ]
     renderDetail()
 
     const strip = await screen.findByTestId('creator-cover-strip')
     // One bounded batch for the visible ids, never per-cover fan-out.
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([11, 12, 13]))
+    await waitFor(() => expect(cardCalls()).toContainEqual({ issue_ids: [11, 12, 13] }))
     const covers = within(strip).getAllByTestId('creator-cover-strip-cover')
     expect(covers).toHaveLength(3)
     expect(
@@ -258,28 +261,21 @@ describe('creator summary covers keep undistorted artwork (#6329)', () => {
   })
 
   it('omits a cover with no persisted art instead of inventing artwork', async () => {
-    detailHook.mockReturnValue(threeIssueDetail())
-    fetchCards.mockResolvedValue([
+    servedDetail = threeIssueDetailResponse()
+    servedCards = [
       coveredCard({ issue_id: 11, thread_title: 'Wolverine', issue_number: '1' }),
       coveredCard({ issue_id: 12, thread_title: 'Hellboy', issue_number: '2' }, null),
-    ])
+    ]
     renderDetail()
 
     const strip = await screen.findByTestId('creator-cover-strip')
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([11, 12, 13]))
+    await waitFor(() => expect(cardCalls()).toContainEqual({ issue_ids: [11, 12, 13] }))
     expect(within(strip).getAllByTestId('creator-cover-strip-cover')).toHaveLength(1)
   })
 })
 
 describe('Night Shift creator comparison matrix (#6035)', () => {
   it('exposes aligned, labelled personal metrics from the scoped projection', async () => {
-    comparisonHook.mockReturnValue({
-      data: comparisonResponse(),
-      isPending: false,
-      isError: false,
-      error: null,
-    })
-
     renderComparison()
 
     const table = await screen.findByRole('table')
