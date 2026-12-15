@@ -445,7 +445,7 @@ for (const width of [390, 1440]) {
       if (request.method() !== 'GET') writes.push(request.method() + ' ' + url.pathname)
       if (['globalCblDefinitions', 'cblSources'].includes(key)) catalogs.push(url)
       const search = url.searchParams.get('filter') === 'q:Omega'
-      const fixtures: Record<string, unknown> = {
+      const fixtures = {
         me: { id: 1, username: 'reader' },
         'reading-lists': Array.from({ length: 20 }, (_, i) => ({
           id: i + 1, name: 'List ' + (i + 1), issue_count: 1, mode: 'loose', read_count: 0, preview_issue_ids: [],
@@ -463,7 +463,8 @@ for (const width of [390, 1440]) {
           }] : [],
         },
       }
-      return route.fulfill({ json: fixtures[key] ?? [] })
+      const body = Object.entries(fixtures).find(([entryKey]) => entryKey === key)?.[1] ?? []
+      return route.fulfill({ json: body })
     })
     await page.goto('/reading-lists')
     await page.locator('#reading-list-search').fill('List 20')
