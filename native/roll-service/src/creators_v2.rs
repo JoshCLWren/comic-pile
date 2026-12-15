@@ -15,6 +15,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod affinity_loading;
 mod creators_v2_identity;
 pub mod showcase;
 
