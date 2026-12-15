@@ -70,6 +70,7 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::cbl_catalog::CblCatalogApi::openapi())
         .merge_from(crate::issue_identity::IssueIdentityApi::openapi())
+        .merge_from(crate::issue_identity::contract_routes().into_openapi())
         // The remaining v1 thread-ordering compatibility reads run in Rust.
         // Publishing their contract here keeps the generated TS client types
         // after the shadowed Python handlers retire (#5440); #5979 retired the

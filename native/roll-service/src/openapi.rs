@@ -38,8 +38,8 @@ use utoipa::OpenApi;
         crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
         // #5715: the thread reading-order collection is registered from its
         // handler below (#6756); the retained v1 aliases stay in the same-path
-        // contract only.
-        crate::issue_identity::cbl_adoption_commit_documentation,
+        // contract only. The CBL adoption commit likewise registers from its
+        // handler via issue_cover::contract_routes below.
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
@@ -277,6 +277,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::issue_read::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
+        .merge_from(crate::issue_cover::contract_routes().into_openapi())
         .merge_from(crate::issue_mutation::contract_routes().into_openapi())
         .merge_from(crate::issue_on_sale_date::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
