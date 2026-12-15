@@ -15,7 +15,7 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
@@ -40,6 +40,11 @@ pub async fn setup(prefix: &str, url: String) -> Ctx {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-stop-series-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -65,48 +70,7 @@ pub async fn setup(prefix: &str, url: String) -> Ctx {
 }
 
 pub async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!("2001:db8::{:x}", NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({"username": username, "email": format!("{username}@example.com"), "password": "correct-horse-battery"})
-                        .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|c| c.to_str().ok())
-        .find_map(|c| c.strip_prefix("csrf_token="))
-        .and_then(|c| c.split(';').next())
-        .unwrap_or_else(|| panic!("csrf cookie missing (status {status})"))
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
+    comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
 }
 
 pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {

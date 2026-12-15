@@ -46,11 +46,14 @@ impl IdentityDedupe {
 /// `MIN(external_identity_id)` picks the confirmed ComicVine issue when a row
 /// has more than one confirmed mapping; `external_identities` is unique on
 /// `(provider, entity_type, external_id)`, so the id is the provider identity.
-pub(crate) async fn load_dedupe(
-    connection: &deadpool_postgres::Object,
+pub(crate) async fn load_dedupe<C>(
+    connection: &C,
     user_id: i32,
     issue_filter: Option<&[i64]>,
-) -> Result<IdentityDedupe, ApiError> {
+) -> Result<IdentityDedupe, ApiError>
+where
+    C: tokio_postgres::GenericClient + Sync,
+{
     let sql = "WITH live AS (
                    SELECT i.id::bigint AS id
                    FROM issues i JOIN threads t ON t.id = i.thread_id

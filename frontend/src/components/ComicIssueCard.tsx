@@ -11,6 +11,7 @@ import { getApiErrorDetail } from '../utils/apiError'
 import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 import { DIRECT_RATING_DEFAULT } from './comicIssueRatingScale'
 import { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
+import StopReadingSeriesAction from './StopReadingSeriesAction'
 
 export { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 
@@ -270,6 +271,11 @@ export interface ComicIssueCardProps {
    * once the surrounding `@container` is wide enough.
    */
   actionsFullWidth?: boolean
+  /**
+   * Host already owns the series-level Stop reading action (a Reading List
+   * entry card next to this issue card), so the shared card does not repeat it.
+   */
+  showStopReading?: boolean
 }
 
 /** Build a minimal identity projection for the mapping action from the card batch. */
@@ -318,6 +324,7 @@ export function ComicIssueCard({
   onAddToLibrary,
   isOwned = true,
   actionsFullWidth = false,
+  showStopReading = true,
 }: ComicIssueCardProps) {
   const queryClient = useQueryClient()
   // Each card instance owns stable, unique ids for its slider controls so
@@ -385,6 +392,9 @@ export function ComicIssueCard({
 
   const identityForMapping = buildIdentity(card, resolvedTitle)
   const horizontal = variant !== 'featured'
+  // The series-level stop targets the exact owned thread the batch names;
+  // without a card there is no canonical thread to stop.
+  const stopThreadId = isOwned && showStopReading ? card?.thread_id ?? null : null
 
   return (
     <article
@@ -466,6 +476,13 @@ export function ComicIssueCard({
                 {actions.isPending ? 'Saving…' : 'Mark unread'}
               </button>
             </>
+          )}
+          {stopThreadId != null && (
+            <StopReadingSeriesAction
+              threadId={stopThreadId}
+              seriesTitle={resolvedTitle}
+              className={actionButtonClass(secondaryClass)}
+            />
           )}
         </div>
       ) : (

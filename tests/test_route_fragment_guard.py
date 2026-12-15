@@ -167,7 +167,7 @@ def test_guard_is_a_job_in_ci_for_every_pull_request() -> None:
     assert isinstance(on, dict)
     assert "pull_request" in on
     assert not (on["pull_request"] or {}).get("paths")
-    job = workflow["jobs"]["route-fragment-guard"]
+    job = workflow["jobs"]["workflow-guards"]
     assert "if" not in job
     assert "needs" not in job
     text = "\n".join(str(step.get("run", "")) for step in job["steps"])
@@ -180,9 +180,9 @@ def test_guard_is_required_by_ci_summary() -> None:
     """Removing the guard from CI Summary must fail this test."""
     summary = _ci_workflow()["jobs"]["check-all-jobs"]
     assert summary["name"] == "CI Summary"
-    assert "route-fragment-guard" in summary["needs"]
+    assert "workflow-guards" in summary["needs"]
     script = "\n".join(str(step.get("run", "")) for step in summary["steps"])
-    assert 'needs.route-fragment-guard.result }}" != "success"' in script
+    assert 'needs.workflow-guards.result }}" != "success"' in script
 
 
 def test_standalone_route_debt_baselines_are_eliminated() -> None:

@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
 import { RatingView } from '../pages/RollPage/components/RatingView'
 import {
   ROLL_WORKSPACE_MAX_WIDTH,
@@ -12,63 +14,64 @@ import type { RatingViewData } from '../pages/RollPage/useRatingView'
 import type { RatingThread } from '../pages/RollPage/types'
 import type { ReaderContextResponse } from '../types'
 
-vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
-vi.mock('../components/Tooltip', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
-vi.mock('../components/IssueCorrectionDialog', () => ({ default: () => null }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn().mockResolvedValue({ tags: [] }),
-      effectiveForIssue: vi.fn().mockResolvedValue({
-        target_type: 'Issue',
-        target_id: 100,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForThread: vi.fn().mockResolvedValue({
-        target_type: 'Thread',
-        target_id: 1,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForPlan: vi.fn().mockResolvedValue({
-        target_type: 'ContinuityPlan',
-        target_id: 0,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-    },
-  }
+let transport: ReadingListTransport
+let servedIntelligence: ComicVineIssueIntelligence | null
+
+beforeEach(() => {
+  servedIntelligence = null
+  transport = installReadingListTransport({
+    'GET /api/v2/issues/100/comicvine': () => ({ data: servedIntelligence }),
+    'GET /api/v2/issues/100/reader-context': () => ({
+      data: {
+        issue_id: 100,
+        series: {
+          identity_source: 'unavailable',
+          canonical_series_id: null,
+          series_name: null,
+          average_rating: null,
+          ratings_count: 0,
+          previous_issue: null,
+          recent_ratings: [],
+          highest_rating: null,
+          lowest_rating: null,
+        },
+        crossovers: [],
+        local_chain: {
+          issues: [{
+            issue_id: 100,
+            issue_number: '3',
+            position: 1,
+            status: 'unread',
+            relation: 'current',
+            rating: null,
+            crossover_memberships: [],
+          }],
+          edges: [],
+        },
+      },
+    }),
+    'GET /api/v2/comicvine/issues/100/identity': () => ({
+      data: {
+        issue_id: 100,
+        thread_id: 1,
+        thread_title: 'Saga',
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
+    }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/tags/effective/issues/100': () => ({
+      data: { target_type: 'Issue', target_id: 100, direct_tags: [], effective_tags: [] },
+    }),
+    'GET /api/v2/tags/effective/threads/1': () => ({
+      data: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  })
 })
-vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
-  ReadingOrderGroups: () => null,
-}))
-vi.mock('../pages/RollPage/components/ReadingRouteExplanation', () => ({
-  ReadingRouteExplanation: () => null,
-}))
-
-interface HoistedComicVineModule {
-  comicvineState: {
-    metadata: unknown
-  }
-}
-
-const { comicvineState } = vi.hoisted((): HoistedComicVineModule => ({
-  comicvineState: { metadata: null },
-}))
-vi.mock('../hooks/useComicVineIssueIntelligence', () => ({
-  useComicVineIssueIntelligence: () => ({
-    metadata: comicvineState.metadata,
-    isLoading: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
-}))
 
 function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingViewData {
   return {
@@ -242,7 +245,7 @@ describe('RatingView desktop layout respects state instead of reserving fixed co
   })
 
   it('caps a heavy cover to a viewport-relative budget so actions stay above the fold', () => {
-    comicvineState.metadata = {
+    servedIntelligence = {
       comicvine_issue_id: '12345',
       comicvine_url: null,
       series_name: 'Saga',
@@ -297,5 +300,8 @@ describe('RatingView optional reading cards restored (#2764)', () => {
 })
 
 afterEach(() => {
-  comicvineState.metadata = null
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  servedIntelligence = null
+  expect(unhandled).toEqual([])
 })
