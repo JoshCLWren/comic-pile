@@ -49,26 +49,18 @@ FROM candidates
 WHERE ta.id = candidates.id
   AND candidates.rank = 1;
 
-WITH bridged AS (
-    SELECT s.plan_id,
-           min(s.custom_cbl_list_id) AS list_id
-    FROM public.reading_plan_sources s
-    JOIN public.continuity_plans cp ON cp.id = s.plan_id
-    JOIN public.custom_cbl_lists l
-      ON l.id = s.custom_cbl_list_id AND l.user_id = cp.user_id
-    WHERE s.custom_cbl_list_id IS NOT NULL
-    GROUP BY s.plan_id
-    HAVING count(DISTINCT s.custom_cbl_list_id) = 1
-),
-ranked AS (
+-- The UPDATE above already converted the earliest candidate per
+-- (tag, list); any other row that now targets the same (tag, list) is the
+-- duplicate collapsed by rule 3. This pass runs after that UPDATE, so it
+-- matches converted ReadingList rows rather than the original Plan rows.
+WITH ranked AS (
     SELECT ta.id,
            row_number() OVER (
-               PARTITION BY ta.tag_id, b.list_id
+               PARTITION BY ta.tag_id, ta.target_id
                ORDER BY ta.created_at, ta.id
            ) AS rank
     FROM public.tag_assignments ta
-    JOIN bridged b ON b.plan_id = ta.target_id
-    WHERE ta.target_type = 'ContinuityPlan'
+    WHERE ta.target_type = 'ReadingList'
 )
 DELETE FROM public.tag_assignments ta
 USING ranked
