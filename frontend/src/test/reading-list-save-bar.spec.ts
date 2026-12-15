@@ -270,48 +270,43 @@ test.describe('Reading List viewport save bar', () => {
     })
   }
 
-  // #6926 F1: from md up the bar is offset by max(1rem, env(safe-area-inset-bottom)).
-  // When the bottom inset exceeds 1rem (iPad, landscape phone) the page clearance
-  // in layout.css must reserve that same offset; a flat `height + 1rem` padding
-  // would leave trailing content covered by (inset - 1rem) at maximum scroll.
-  // Desktop Chromium emulation reports both insets as 0 (viewport-fit=cover has
-  // no device cutout to expose), so the case forces a 34px inset through the
-  // real cascade on the bar and the shell <main>: the geometry assertions then
-  // run against the shipped rules, and with the flat padding the final control
-  // would sit 18px under the bar instead of clearing it.
-  test('keeps trailing content clear of the bar when the bottom safe-area inset exceeds 1rem', async ({ page }) => {
+  // #6926 F1: from md up the bar is offset by max(1rem, env(safe-area-inset-bottom)),
+  // and the page clearance in layout.css must reserve that same offset. Chromium
+  // emulation cannot expose a real inset (iPhone 14 / iPad Mini / Pixel 7
+  // descriptors all report env(safe-area-inset-bottom) as 0px in this build, and
+  // forcing the bar's offset decouples it from the env() the padding reads), so
+  // the shipped formula is pinned by the unit source assertion in
+  // ReadingListSaveBar.a11y.test.tsx. This case proves the reachable half of the
+  // contract with the shipped rules unoverridden: <main> reserves bar height +
+  // the bar's own computed bottom offset, and the trailing control clears the
+  // bar at maximum scroll.
+  test('reserves page clearance equal to bar height plus its own bottom offset at md+', async ({ page }) => {
     await page.setViewportSize({ width: 834, height: 720 })
     const api = await installMockApi(page)
     await page.goto(`/reading-lists/${LIST_ID}`)
     const bar = page.getByTestId('reading-list-save-bar')
     await expect(bar).toBeVisible()
 
-    const inset = await page.evaluate(() => {
+    const clearance = await page.evaluate(() => {
       const shell = document.querySelector<HTMLElement>('[data-app-shell-ready]')
       const main = document.querySelector('[data-app-shell-ready] > main')
       const barEl = document.querySelector('[data-testid="reading-list-save-bar"]')
       if (!shell || !main || !barEl) throw new Error('shell, main or save bar missing')
-      const style = document.createElement('style')
-      style.id = 'reading-list-save-bar-test-safe-area'
-      style.textContent =
-        '@media (min-width: 768px){[data-testid="reading-list-save-bar"]{bottom:max(1rem,34px) !important}}' +
-        '[data-testid="reading-list-save-bar"]{bottom:max(1rem,34px) !important}' +
-        '[data-app-shell-ready] > main{padding-bottom:calc(var(--reading-list-save-bar-height, 0px) + max(1rem,34px)) !important}'
-      document.head.appendChild(style)
       const mainPadding = parseFloat(getComputedStyle(main).paddingBottom)
       // Computed `bottom` is the reliable read of where the fixed bar sits:
       // the app scroller is #root, so viewport-minus-rect mixes in scroll geometry.
-      const barInset = parseFloat(getComputedStyle(barEl).bottom)
-      return { mainPadding, barInset, shellHeight: shell.style.getPropertyValue('--reading-list-save-bar-height') }
+      const barOffset = parseFloat(getComputedStyle(barEl).bottom)
+      return { mainPadding, barOffset, shellHeight: shell.style.getPropertyValue('--reading-list-save-bar-height') }
     })
-    // The forced inset is live: the bar rides 34px off the bottom edge and the
-    // shell reserves bar height + 34px of page clearance (not bar height + 1rem).
-    expect(inset.barInset).toBeCloseTo(34, 0)
-    const barHeightPx = parseFloat(inset.shellHeight)
+    const barHeightPx = parseFloat(clearance.shellHeight)
     expect(Number.isFinite(barHeightPx)).toBe(true)
-    expect(inset.mainPadding).toBeCloseTo(barHeightPx + 34, 0)
+    // The shipped md+ rule reserves exactly bar height + the bar's bottom offset
+    // (max(1rem, env(safe-area-inset-bottom)) on both sides), so with the
+    // emulated zero inset the clearance is bar height + 16px.
+    expect(clearance.barOffset).toBeCloseTo(16, 0)
+    expect(clearance.mainPadding).toBeCloseTo(barHeightPx + clearance.barOffset, 0)
 
-    // At maximum scroll the final trailing control clears the raised bar.
+    // At maximum scroll the final trailing control clears the bar.
     await page.evaluate(() => {
       const root = document.getElementById('root')
       if (!root) throw new Error('app scroller missing')
