@@ -12,7 +12,7 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use comicpile_roll_service::{db, router, test_support, AppState};
+use comicpile_roll_service::{config::Config, db, router, test_support, AppState};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Arc;
@@ -20,10 +20,30 @@ use tower::ServiceExt;
 
 static NEXT_IP: AtomicU16 = AtomicU16::new(10);
 
+fn state(url: &str) -> Arc<AppState> {
+    Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.into()),
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            // Fixture-only budget (cf. #7068, #7090): register runs a
+            // debug-build bcrypt hash inside the request budget, which can
+            // exceed the production timeouts under CI parallel load and fail
+            // with 503 "Request timed out" before the behavior under test
+            // starts. The canonical test_support state cannot carry this
+            // conversion (its file is at its size-ratchet cap), so this
+            // fixture builds its own budgeted state.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
+            _ => None,
+        })
+        .expect("canonical test config"),
+    ))
+}
+
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let state = test_support::test_state(4)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let url = test_support::database_url().await;
+    let state = state(&url);
     let guard = test_support::reset_for_test(&state).await;
     (state, guard)
 }
