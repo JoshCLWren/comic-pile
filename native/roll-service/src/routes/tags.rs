@@ -12,7 +12,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    // #6764: the handlers own their documentation, so this family registers
-    // the same contract it mounts.
+    // Handler-derived contract (#6764): the handlers own their documentation,
+    // so this family registers the same contract it mounts.
     crate::tags::contract_routes().into_openapi()
 }

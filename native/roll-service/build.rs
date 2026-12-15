@@ -3,12 +3,15 @@
 //!
 //! Adding a route family means adding one file under `src/routes/`; this build
 //! script derives the `mod` declarations and the `mount_all` registration
-//! list from the files present there, and aggregates each family's optional
-//! `openapi` registration and `undocumented_v2_paths` exemption declarations.
-//! `src/routes/mod.rs` never needs editing,
-//! so parallel family work cannot collide on a shared registration list (issue
-//! #6895). The Vercel ingress delegates to that one router (#6754), so a family
-//! that declares a second, per-family `ingress` registration fails the build.
+//! list from the files present there, and aggregates each
+//! family's optional `openapi` registration and `undocumented_v2_paths`
+//! exemption declarations. An operation intentionally kept out of the
+//! canonical v2 contract is exempted by the family that owns it instead of by
+//! a central skip list. `src/routes/mod.rs`
+//! never needs editing, so parallel family work cannot collide on a shared
+//! registration list (issue #6895). The Vercel ingress delegates to that one
+//! router (#6754), so a family that declares a second, per-family `ingress`
+//! registration fails the build.
 //!
 //! The generated file is written into `OUT_DIR` and included by
 //! `src/routes/mod.rs` via `include!(env!("ROUTES_GENERATED_SRC"))`. It holds
@@ -202,7 +205,7 @@ fn tokenize(source: &str) -> Vec<Tok> {
 /// no tokens -- and only a `pub [ ( crate ) ] fn name (|<` token
 /// sequence at brace/paren/bracket depth zero counts. Private
 /// declarations, nested declarations (any indentation) and similarly
-/// named helpers (`pub fn mount_with_...`) never count.
+/// named helpers (`pub fn ingress_dispatches_...`) never count.
 fn declares_fn(source: &str, name: &str) -> bool {
     let toks = tokenize(source);
     let ident_at = |index: usize| -> Option<&str> {
@@ -452,8 +455,8 @@ fn main() {
     }
     out.push_str("    };\n}\n\n");
     // The OpenAPI aggregate and the v2 exemption aggregate are emitted here,
-    // beside the registration macro, and reference the family modules by
-    // identifier. `mod.rs` declares those modules through the callback above,
+    // beside the registration macros, and reference the family modules by
+    // identifier. `mod.rs` declares those modules through the callbacks above,
     // so these function bodies resolve against the compiling worktree's
     // sources even when OUT_DIR is shared. Adding or exempting an operation
     // still touches only the owning family file.

@@ -31,6 +31,43 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    /// The Vercel entry has its own route table; prove the exact-ID shared
+    /// lookup reaches `native_dispatch` instead of the Rust JSON 404 (#6943).
+    #[tokio::test]
+    async fn ingress_dispatches_shared_definition_lookup() {
+        let router = ingress::ingress_app_with_dispatch(
+            ingress::BuildInfo {
+                revision: "test",
+                compiler: "test",
+                lock_sha256: "test",
+                package: "comicpile-roll-service",
+                version: "test",
+            },
+            || async { StatusCode::NO_CONTENT },
+        );
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v2/reading-lists/7/sharedDefinition")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+}
+
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
@@ -40,16 +77,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         crate::reading_abandonment::restore_reading_list_abandonment_documentation,
     ),
     components(schemas(
-        crate::reading_list::ReadingListEntryIntent,
-        crate::reading_list::ReadingListEntry,
-        crate::reading_list::ReadingList,
-        crate::reading_list::ReadingListDependency,
-        crate::reading_list::ReadingListBlockerExplanation,
-        crate::reading_list::ReadingListReaderEntry,
-        crate::reading_list::ReadingListReader,
-        crate::reading_list::ReadingListWrite,
-        crate::reading_list::ReadingListPredecessorChange,
-        crate::reading_list_summary::ReadingListSummary,
         crate::reading_abandonment::AbandonmentRequest,
         crate::reading_abandonment::SharedCommitment,
         crate::reading_abandonment::AffectedList,
@@ -59,10 +86,23 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         crate::reading_abandonment::AbandonmentOperationList,
     ))
 )]
-struct ReadingListDoc;
+struct ReadingListAbandonmentDoc;
+
+/// Wire DTO serialized inside predecessor-confirmation error values; no
+/// handler annotation references it directly, so the schema is registered
+/// explicitly (as the former central list did) for the frontend types that
+/// derive from it.
+#[derive(utoipa::OpenApi)]
+#[openapi(components(schemas(crate::reading_list::ReadingListPredecessorChange,)))]
+struct ReadingListPredecessorChangeDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = <ReadingListDoc as utoipa::OpenApi>::openapi();
-    doc = doc.merge_from(crate::reading_list::contract_routes().into_openapi());
+    // Handler-derived contract (#6759, landed on main as #6989): the Reading
+    // List handlers own their documentation, including the memberships
+    // check, so this family registers the same contract it mounts. The
+    // abandonment operations keep their documentation operations.
+    let mut doc = crate::reading_list::contract_routes().into_openapi();
+    doc = doc.merge_from(<ReadingListAbandonmentDoc as utoipa::OpenApi>::openapi());
+    doc = doc.merge_from(<ReadingListPredecessorChangeDoc as utoipa::OpenApi>::openapi());
     doc
 }

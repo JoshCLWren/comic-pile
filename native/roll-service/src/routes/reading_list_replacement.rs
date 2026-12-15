@@ -6,6 +6,7 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -33,7 +34,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    use utoipa::OpenApi;
     let mut doc = crate::reading_list_replacement::ReadingListReplacementApi::openapi();
     doc = doc.merge_from(
         crate::reading_list_replacement_snapshot::ReadingListReplacementSnapshotApi::openapi(),

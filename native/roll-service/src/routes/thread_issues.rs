@@ -11,16 +11,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.merge(thread_issues::contract_routes().split_for_parts().0)
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(components(schemas(
-    crate::thread_issues::CreatorCredit,
-    crate::thread_issues::IssueCreatorsEntry,
-    crate::thread_issues::ThreadCreatorCreditsResponse,
-)))]
-struct ThreadIssuesDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = <ThreadIssuesDoc as utoipa::OpenApi>::openapi();
-    doc = doc.merge_from(crate::thread_issues::contract_routes().into_openapi());
-    doc
+    // Handler-derived contract (#6756): the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::thread_issues::contract_routes().into_openapi()
 }

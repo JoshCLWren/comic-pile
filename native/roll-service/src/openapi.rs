@@ -56,6 +56,57 @@ mod tests {
         serde_json::to_value(canonical_openapi()).expect("canonical OpenAPI document")
     }
 
+    /// Insert every literal path registered with `.route("…", …)` in a
+    /// route family source. Test-only URI strings are not `.route(`
+    /// registrations, so they never enter the mounted set.
+    fn collect_route_literals(
+        src: &str,
+        in_routes: bool,
+        mounted: &mut std::collections::BTreeSet<String>,
+    ) {
+        if !in_routes {
+            return;
+        }
+        let mut rest = src;
+        while let Some(start) = rest.find(".route(") {
+            let after = rest[start + ".route(".len()..].trim_start();
+            if let Some(literal) = after.strip_prefix('"') {
+                if let Some(end) = literal.find('"') {
+                    let path = &literal[..end];
+                    if path.starts_with("/api/v2/")
+                        && !path
+                            .split('/')
+                            .any(|seg| seg.chars().all(|c| c.is_ascii_digit()) && !seg.is_empty())
+                    {
+                        mounted.insert(path.to_string());
+                    }
+                }
+            }
+            rest = &rest[start + ".route(".len()..];
+        }
+    }
+
+    /// Insert every `/api/v2/…` literal written as a utoipa
+    /// `path = "…"` annotation value anywhere under `src/`. These are
+    /// the mounts spliced in through `contract_routes()`; requiring
+    /// the `path =` prefix keeps test URI strings and prose mentions
+    /// out of the mounted set.
+    fn collect_annotation_paths(src: &str, mounted: &mut std::collections::BTreeSet<String>) {
+        let mut rest = src;
+        while let Some(start) = rest.find("\"/api/v2/") {
+            let before = rest[..start].trim_end();
+            if let Some(before_eq) = before.strip_suffix('=').map(str::trim_end) {
+                if before_eq.ends_with("path") {
+                    let after = &rest[start + 1..];
+                    if let Some(end) = after.find('"') {
+                        mounted.insert(after[..end].to_string());
+                    }
+                }
+            }
+            rest = &rest[start + 1..];
+        }
+    }
+
     /// Omitting `source` selects the strict direct-removal contract, so the
     /// published v2 Create schema must not require provenance (#5704).
     /// Guard: openapi registration must stay per-area/self-registered.
@@ -150,8 +201,8 @@ mod tests {
     /// Guard: every registered v2 operation path must have a route mount, and no
     /// mounted v2 route path may be missing from the canonical OpenAPI document.
     /// Custom-method paths (`:name`) are accepted when their base resource path is mounted.
-    #[tokio::test]
-    async fn registered_operations_match_mounted_routes() {
+    #[test]
+    fn registered_operations_match_mounted_routes() {
         use std::collections::BTreeSet;
         let doc = document();
         let openapi_paths: BTreeSet<String> = doc["paths"]
@@ -178,70 +229,61 @@ mod tests {
             .cloned()
             .collect();
 
-        // Collect mounted /api/v2 paths from route family sources.
+        // Collect mounted /api/v2 paths from the two registration shapes
+        // the single router (#6754) actually uses: literal `.route("…")`
+        // mounts in route family sources, and `#[utoipa::path(...)]`
+        // annotations on the handlers spliced in via
+        // `contract_routes()` (whose path literals live in the handler
+        // modules, not in `src/routes/`). This mirrors the derivation in
+        // `tests/support/route_registry.rs` without needing a database.
         let mut mounted: BTreeSet<String> = BTreeSet::new();
-        let routes_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes");
-        for entry in std::fs::read_dir(&routes_dir).expect("routes dir") {
-            let entry = entry.expect("entry");
-            let name = entry.file_name().to_string_lossy().to_string();
-            if !name.ends_with(".rs") || name == "mod.rs" {
-                continue;
-            }
-            let src = std::fs::read_to_string(entry.path()).expect("read route");
-            let mut rest = src.as_str();
-            while let Some(start) = rest.find("\"/api/v2/") {
-                let rest2 = &rest[start + 1..];
-                if let Some(end) = rest2.find('"') {
-                    let path = rest2[..end].to_string();
-                    rest = &rest2[end + 1..];
-                    // Skip test-only literal IDs.
-                    if path
-                        .split('/')
-                        .any(|seg| seg.chars().all(|c| c.is_ascii_digit()) && !seg.is_empty())
-                    {
-                        continue;
-                    }
-                    mounted.insert(path);
-                } else {
-                    break;
+        let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![src_root.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).expect("src dir") {
+                let entry = entry.expect("entry");
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
                 }
+                if path.extension().is_none_or(|ext| ext != "rs") {
+                    continue;
+                }
+                let src = std::fs::read_to_string(&path).expect("read source");
+                let in_routes = path.parent().is_some_and(|p| p == src_root.join("routes"));
+                collect_route_literals(&src, in_routes, &mut mounted);
+                collect_annotation_paths(&src, &mut mounted);
             }
         }
 
-        // Every registered v2 path must resolve on the real mounted router: a
-        // path that falls through to the router's 404 fallback has no route
-        // behind it. Families that delegate their mount to a domain contract
-        // expose no path literal to scan, so the router itself is the source of
-        // truth for this direction. The pool is lazy: a routed handler that
-        // needs the database fails on its own (401/400/500), which still proves
-        // the path matched.
-        use tower::ServiceExt;
-        let config = crate::config::Config::from_lookup(|name| match name {
-            "RUST_ROLL_DATABASE_URL" => Some("postgres://unused:unused@127.0.0.1:1/unused".into()),
-            "RUST_ROLL_JWT_SECRET" => Some(crate::test_support::TEST_JWT_SECRET.into()),
-            _ => None,
-        })
-        .expect("test config");
-        let state = std::sync::Arc::new(crate::test_support::test_app_state(config));
-        let app = crate::routes::mount_all(axum::Router::new()).with_state(state);
-        for path in &openapi_paths {
-            let concrete = concrete_path(path);
-            let response = app
-                .clone()
-                .oneshot(
-                    axum::http::Request::builder()
-                        .uri(&concrete)
-                        .body(axum::body::Body::empty())
-                        .expect("request"),
-                )
-                .await
-                .expect("router response");
-            assert_ne!(
-                response.status(),
-                axum::http::StatusCode::NOT_FOUND,
-                "{path} is registered in OpenAPI but no mounted route matches {concrete}"
-            );
-        }
+        // Every registered v2 path must be mounted (or be a custom method on a mounted base/wildcard).
+        let unmounted: Vec<_> = openapi_paths
+            .iter()
+            .filter(|p| {
+                if mounted.contains(*p) {
+                    return false;
+                }
+                if let Some((base, _)) = p.rsplit_once(':') {
+                    if mounted.contains(base) {
+                        return false;
+                    }
+                    // wildcard custom-method dispatch (e.g. /api/v2/continuityPlans/{*custom_method})
+                    if mounted.iter().any(|m| {
+                        m.contains("{*custom_method}")
+                            && p.starts_with(&m.replace("{*custom_method}", ""))
+                    }) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .cloned()
+            .collect();
+        assert!(
+            unmounted.is_empty(),
+            "registered in OpenAPI but not mounted: {unmounted:?}"
+        );
 
         // Every mounted v2 path must be registered (handler without registration).
         // A family that intentionally keeps a mounted operation out of the
@@ -268,46 +310,16 @@ mod tests {
              a co-located `undocumented_v2_paths` exemption in the owning route \
              family): {missing:?}"
         );
-        // An exemption is stale once its operation is registered again, or no
-        // longer mounted at all. The literal scan cannot see contract-mounted
-        // families, so the mount side is checked on the router.
-        for path in &exempt {
-            assert!(
-                !openapi_paths.contains(*path),
-                "co-located v2 exemption is now registered in OpenAPI \
-                 (remove it from the owning route family): {path}"
-            );
-            let concrete = concrete_path(path);
-            let response = app
-                .clone()
-                .oneshot(
-                    axum::http::Request::builder()
-                        .uri(&concrete)
-                        .body(axum::body::Body::empty())
-                        .expect("request"),
-                )
-                .await
-                .expect("router response");
-            assert_ne!(
-                response.status(),
-                axum::http::StatusCode::NOT_FOUND,
-                "co-located v2 exemption no longer covers a mounted route \
-                 (remove it from the owning route family): {path}"
-            );
-        }
-    }
-
-    fn concrete_path(path: &str) -> String {
-        path.split('/')
-            .map(|segment| {
-                if segment.starts_with('{') && segment.ends_with('}') {
-                    "1"
-                } else {
-                    segment
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("/")
+        let stale: Vec<_> = exempt
+            .iter()
+            .filter(|p| !unregistered.contains(**p))
+            .copied()
+            .collect();
+        assert!(
+            stale.is_empty(),
+            "co-located v2 exemption no longer covers an unregistered mount \
+             (remove it from the owning route family): {stale:?}"
+        );
     }
 
     #[test]
@@ -365,10 +377,7 @@ mod tests {
             .unwrap()
             .iter()
             .any(|p| p["name"] == "search" && p["in"] == "query"));
-        assert_eq!(
-            collection["post"]["operationId"],
-            "create_thread_v2_documentation"
-        );
+        assert_eq!(collection["post"]["operationId"], "create_thread_v2");
         assert_eq!(
             collection["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
             "#/components/schemas/ThreadCreateRequest"

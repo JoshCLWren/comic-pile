@@ -31,6 +31,9 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     utoipa::openapi::OpenApi::default()
 }
 
+/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
+/// contract. Declared next to the handlers so this slice changes only its own
+/// file; `build.rs` aggregates the declarations.
 #[cfg(test)]
 pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
     &[

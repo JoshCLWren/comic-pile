@@ -20,49 +20,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(components(schemas(
-    crate::creators_v2::CreatorSummaryCoverage,
-    crate::creators_v2::CreatorSummaryItem,
-    crate::creators_v2::CreatorSummariesResponse,
-    crate::creators_v2::CreatorListItem,
-    crate::creators_v2::CreatorListResponse,
-    crate::creators_v2::CreatorRoleStat,
-    crate::creators_v2::CreatorIssueRow,
-    crate::creators_v2::CreatorRatingBucket,
-    crate::creators_v2::CreatorRatingDistribution,
-    crate::creators_v2::CreatorSeriesPopulationScope,
-    crate::creators_v2::CreatorRatedPopulationScope,
-    crate::creators_v2::CreatorSeriesGroup,
-    crate::creators_v2::CreatorSeriesIssueListResponse,
-    crate::creators_v2::CreatorIssueInsight,
-    crate::creators_v2::CreatorSeriesInsight,
-    crate::creators_v2::CreatorInsights,
-    crate::creators_v2::CreatorDetailResponse,
-    crate::creators_v2::CreatorComparisonRoleStat,
-    crate::creators_v2::CreatorComparisonSeriesAggregate,
-    crate::creators_v2::CreatorComparisonIssueRef,
-    crate::creators_v2::CreatorComparisonItem,
-    crate::creators_v2::CreatorComparisonCoverage,
-    crate::creators_v2::CreatorComparisonResponse,
-    crate::creators_v2::CreatorDiscoveryReason,
-    crate::creators_v2::CreatorDiscoveryEntry,
-    crate::creators_v2::CreatorDiscoveryView,
-    crate::creators_v2::CreatorDiscoveryCoverage,
-    crate::creators_v2::CreatorDiscoveryResponse,
-    crate::creators_v2::CreatorTeamMember,
-    crate::creators_v2::CreatorTeamIssueRef,
-    crate::creators_v2::CreatorTeamSeriesRef,
-    crate::creators_v2::CreatorTeamPair,
-    crate::creators_v2::CreatorTeamCoverage,
-    crate::creators_v2::CreatorTeamChemistryResponse,
-    crate::creators_v2::CreatorMetricCalculation,
-    crate::creators_v2::CreatorMetricIssue,
-    crate::creators_v2::CreatorMetricPagination,
-    crate::creators_v2::CreatorMetricDrilldown,
-)))]
-struct CreatorsV2Doc;
-
-#[derive(utoipa::OpenApi)]
 #[openapi(
     paths(crate::creators_v2::showcase::showcase_documentation,),
     components(schemas(
@@ -75,8 +32,10 @@ struct CreatorsV2Doc;
 struct CreatorsV2ShowcaseDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract (#6763): every creators operation but the
+    // showcase registers from its handler; the showcase keeps its
+    // documentation operation and schemas.
     let mut doc = crate::creators_v2::contract_routes().into_openapi();
-    doc = doc.merge_from(<CreatorsV2Doc as utoipa::OpenApi>::openapi());
     doc = doc.merge_from(<CreatorsV2ShowcaseDoc as utoipa::OpenApi>::openapi());
     doc
 }

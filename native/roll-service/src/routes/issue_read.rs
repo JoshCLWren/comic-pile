@@ -13,18 +13,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.merge(issue_read::contract_routes().split_for_parts().0)
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(components(schemas(
-    crate::issue_read::IssueDependencyEdge,
-    crate::issue_read::IssueDependenciesResponse,
-    crate::issue_read::ThreadIssueDependenciesResponse,
-    crate::issue_read::ThreadIssueListResponse,
-    crate::issue_read::IssueDetailResponse,
-)))]
-struct IssueReadDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::issue_read::contract_routes()
-        .into_openapi()
-        .merge_from(<IssueReadDoc as utoipa::OpenApi>::openapi())
+    // Handler-derived contract (#6960): the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::issue_read::contract_routes().into_openapi()
 }

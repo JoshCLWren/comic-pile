@@ -32,7 +32,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 struct IssueIdentityDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = <IssueIdentityDoc as utoipa::OpenApi>::openapi();
-    doc = doc.merge_from(crate::issue_cover::contract_routes().into_openapi());
+    // Handler-derived contract (#6761, landed on main as #6983): the v2
+    // adoption commit registers from its served handler in `issue_cover`;
+    // the three v1 CBL source reads stay same-path-only (see
+    // `same_path_openapi`), so they are not part of this v2 document.
+    let mut doc = crate::issue_cover::contract_routes().into_openapi();
+    doc = doc.merge_from(<IssueIdentityDoc as utoipa::OpenApi>::openapi());
     doc
 }
