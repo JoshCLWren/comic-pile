@@ -65,7 +65,7 @@ interface Props {
 export default function ReadingListEntryCard({
   entry, index, entryCount, isNextUnread, cardRef, mode, savedWait, expanded,
   moveDestination, moveTarget, disabled, insertActive, onCheckpoint, onMoveEarlier, onMoveLater,
-  onRemove, onToggleOptions, onGate, onSkip, onDestinationChange, onMoveToPosition,
+  onRemove, onToggleOptions, onGate, onSkip, onStopReading, onDestinationChange, onMoveToPosition,
   onMoveTargetChange, onMoveBeforeIssue, onMoveAfterIssue, onInsertBefore, onInsertAfter,
   card, onIssueMutated,
 }: Props) {
@@ -153,6 +153,14 @@ export default function ReadingListEntryCard({
               disabled={disabled}
               className="min-h-11 rounded-lg border border-[var(--theme-danger)] px-3 text-xs font-bold text-[var(--theme-danger)] disabled:opacity-50"
             >Remove from this list</button>
+            <button
+              type="button"
+              aria-label={`Stop reading ${label}`}
+              title="Stops reading this exact series everywhere in your personal reading order; other lists, history and ratings are kept."
+              onClick={() => onStopReading(entry.thread_id, entry.series_name)}
+              disabled={disabled}
+              className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
+            >Stop reading this series</button>
           </div>
           <p className="text-xs text-[var(--theme-text-muted)]">List edits above apply only to this Reading List. Removing membership does not remove the ComicVine mapping below or the issue from your collection.</p>
           <div className="flex flex-wrap items-end gap-3">
