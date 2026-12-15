@@ -47,6 +47,20 @@ interface ImageWithLoadingProps {
   transitionDurationMs?: number
 }
 
+/** Drop `srcset` candidates whose URL is not safe to load (#7128). */
+function safeSrcSet(srcSet: string | undefined): string | undefined {
+  if (!srcSet) return srcSet
+  const kept = srcSet
+    .split(',')
+    .map((candidate) => candidate.trim())
+    .filter((candidate) => {
+      if (!candidate) return false
+      const url = candidate.split(/\s+/)[0]
+      return url != null && isSafeCoverUrl(url)
+    })
+  return kept.length > 0 ? kept.join(', ') : undefined
+}
+
 /**
  * Image component with loading state handling.
  *
@@ -78,20 +92,6 @@ interface ImageWithLoadingProps {
  * loading. Deliberate bounded warm-ups (the Roll/Rate transition) call
  * ``preloadCoverImage`` directly at the transition that needs them.
  */
-/** Drop `srcset` candidates whose URL is not safe to load (#7128). */
-function safeSrcSet(srcSet: string | undefined): string | undefined {
-  if (!srcSet) return srcSet
-  const kept = srcSet
-    .split(',')
-    .map((candidate) => candidate.trim())
-    .filter((candidate) => {
-      if (!candidate) return false
-      const url = candidate.split(/\s+/)[0]
-      return url != null && isSafeCoverUrl(url)
-    })
-  return kept.length > 0 ? kept.join(', ') : undefined
-}
-
 export default function ImageWithLoading(props: ImageWithLoadingProps) {
   // Stored cover URLs reach this single available `<img>` boundary; an unsafe
   // scheme (`file:`, `javascript:`, …) must never be emitted as a load. Render

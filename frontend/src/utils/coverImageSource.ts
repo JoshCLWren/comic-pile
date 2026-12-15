@@ -25,10 +25,9 @@ export function isSafeCoverUrl(value: string | null | undefined): boolean {
   if (value == null) return false
   const url = value.trim()
   if (!url) return false
-  // Reject control characters and embedded whitespace outside an image data
-  // payload (`java\tscript:`, a scheme split by a space). A `data:image/…`
-  // payload may legitimately contain spaces (an inline SVG), so the
-  // whitespace ban applies only before the data marker.
+  // Reject control characters anywhere (`java\tscript:`). Embedded
+  // whitespace is rejected for schemes and relative paths below, but an
+  // image data payload may legitimately contain spaces (an inline SVG).
   if (/[\u0000-\u001f\u007f]/.test(url)) return false
   const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(url)
   if (!schemeMatch) {

@@ -94,9 +94,7 @@ pub(crate) fn is_safe_cover_url(value: &str) -> bool {
                 let Some(subtype) = rest.strip_prefix("image/") else {
                     return false;
                 };
-                let end = subtype
-                    .find([';', ','])
-                    .unwrap_or(subtype.len());
+                let end = subtype.find([';', ',']).unwrap_or(subtype.len());
                 let mime = &subtype[..end];
                 !mime.is_empty()
                     && mime
@@ -104,9 +102,9 @@ pub(crate) fn is_safe_cover_url(value: &str) -> bool {
                         .next()
                         .map(|byte| byte.is_ascii_alphanumeric())
                         .unwrap_or(false)
-                    && mime
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'+' | b'-'))
+                    && mime.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'+' | b'-')
+                    })
             }
             _ => false,
         },
@@ -129,6 +127,11 @@ pub(crate) fn is_safe_external_link(value: &str) -> bool {
 
 fn nonempty_safe(value: &Value) -> Option<&str> {
     nonempty(value).filter(|candidate| is_safe_cover_url(candidate))
+}
+
+/// [`Option<String>`] form of [`is_safe_external_link`] for wire projections.
+pub(crate) fn safe_external_link(value: Option<String>) -> Option<String> {
+    value.filter(|url| is_safe_external_link(url))
 }
 
 /// Extract the single canonical provider cover URL from a stored identity's

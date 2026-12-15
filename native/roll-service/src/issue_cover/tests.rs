@@ -73,13 +73,19 @@ fn unsafe_cover_schemes_are_missing_art_and_fall_through_by_candidate() {
     assert_eq!(is_safe_cover_url("//cdn.example.test/cover.jpg"), true);
     assert_eq!(is_safe_cover_url("blob:https://example.test/uuid"), true);
     assert_eq!(is_safe_cover_url("data:image/png;base64,AAAA"), true);
-    assert_eq!(is_safe_cover_url("data:text/html,<script>1</script>"), false);
+    assert_eq!(
+        is_safe_cover_url("data:text/html,<script>1</script>"),
+        false
+    );
     assert_eq!(is_safe_cover_url("file:///covers/x.jpg"), false);
     assert_eq!(is_safe_cover_url("FILE:///covers/x.jpg"), false);
     assert_eq!(is_safe_cover_url("javascript:alert(1)"), false);
     assert_eq!(is_safe_cover_url("java\tscript:alert(1)"), false);
     assert_eq!(is_safe_cover_url(""), false);
-    assert_eq!(is_safe_external_link("https://comicvine.gamespot.com/1"), true);
+    assert_eq!(
+        is_safe_external_link("https://comicvine.gamespot.com/1"),
+        true
+    );
     assert_eq!(is_safe_external_link("/thread/1"), true);
     assert_eq!(is_safe_external_link("file:///etc/passwd"), false);
     assert_eq!(is_safe_external_link("data:image/png;base64,AAAA"), false);
@@ -88,14 +94,23 @@ fn unsafe_cover_schemes_are_missing_art_and_fall_through_by_candidate() {
 #[test]
 fn cover_sql_guards_every_candidate_and_keeps_no_bind_slots() {
     let sql = cover_sql("x.metadata_json");
-    assert!(sql.contains("'^https?://'"), "SQL must allow http(s): {sql}");
+    assert!(
+        sql.contains("'^https?://'"),
+        "SQL must allow http(s): {sql}"
+    );
     assert!(sql.contains("'^blob:'"), "SQL must allow blob: {sql}");
-    assert!(sql.contains("data:image/"), "SQL must allow image data: {sql}");
+    assert!(
+        sql.contains("data:image/"),
+        "SQL must allow image data: {sql}"
+    );
     assert!(!sql.contains("$1"), "cover SQL must not consume bind slots");
     // Each candidate is guarded independently so COALESCE falls through to
     // the next safe size instead of returning the unsafe first value.
     let guards = sql.matches("CASE WHEN").count();
-    assert!(guards >= 20, "expected a guard per candidate, got {guards}: {sql}");
+    assert!(
+        guards >= 20,
+        "expected a guard per candidate, got {guards}: {sql}"
+    );
 }
 
 #[test]
