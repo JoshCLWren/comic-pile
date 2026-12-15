@@ -46,6 +46,7 @@ function item(overrides: Partial<ActivityItem> & Pick<ActivityItem, 'event_id' |
     thread_id: null,
     thread_title: null,
     issue_number: null,
+    session_id: null,
     ...overrides,
   }
 }

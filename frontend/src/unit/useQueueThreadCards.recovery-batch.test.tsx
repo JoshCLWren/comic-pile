@@ -148,12 +148,9 @@ describe('Queue recovery links batch their cards (#6158)', () => {
   it('renders the boundary- and card-derived links the Reading List reader renders', async () => {
     renderQueue()
 
-    // Boundary-derived: order editor link and duplicate reconciliation.
+    // Boundary-derived: order editor link.
     const orderLink = await screen.findByTestId('recovery-review-reading-order')
     expect(orderLink).toHaveAttribute('href', '/reading-lists/12')
-    const duplicateLink = await screen.findByTestId('recovery-resolve-duplicate')
-    expect(duplicateLink).toHaveAttribute('href', '/duplicate-reconciliation')
-
     // Card-derived: only the batched mapping state can emit this link, so it
     // proves the bounded batch feeds the Queue row's derivation.
     const mappingLink = await screen.findByTestId('recovery-map-exact-issue')

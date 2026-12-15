@@ -79,7 +79,7 @@ response schemas, bounds, and status codes come from the generated contracts.
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
 | Reading constraints | `POST /api/v2/reading-boundaries`; `GET`/`PUT /api/v2/reading-mode`; reading-mode suggestion/dismissal resources |
 | Dependencies | Writes and blocked-list reads under `/api/v2/dependencies...`; retained thread-dependency reads in the same-path contract |
-| Reading history | Chronological durable history is `GET /api/v2/activity`; the issue-create undo restore (`POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`) remains until #3230 migrates that writer |
+| Reading history | Chronological durable history is `GET /api/v2/activity`; exact issue-create/Edit Series correction is the sessionless `POST /api/v2/undo/snapshots/{snapshot_id}/restore` (#3230) |
 | ComicVine and CBL | Search, resolve, series import/status/roster, issue import, identity, and metadata correction resources under `/api/v2/comicvine...`; canonical shared-catalog reads are `GET /api/v2/cblSources` (`filter`, `order_by`, `page_size`, `page_token`), `GET /api/v2/cblSources/{source_id}`, and `GET /api/v2/cblOccurrences?filter=...`; retained CBL adoption previews under `/api/v1/issue-identity/...`; commits use `/api/v2/reading-lists/{list_id}/adoption-commits` |
 | Creators, tags, releases | Creator reads under `/api/v2/creators...`; tag CRUD/usage/effective tags/assignments under `/api/v2/tags...`; `GET /api/v2/releases` plus retained release operations in the same-path contract |
 | Feedback | Canonical AIP-133 Create `POST /api/v2/bugReports` (201 with AIP-122 `name` = `bugReports/<issue number>`, stable `id`, `issue_url`; no `Location` header because the collection has no Get method); #5956 retired the `/api/v1/bug-reports/` and `/api/bug-reports/` aliases, which now return the Rust JSON 404 |
@@ -137,9 +137,10 @@ An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704
 - The read-only `GET /api/v2/readingSessions` list/get/details/snapshots reads
   and `GET /api/v2/undo/{session_id}/snapshots` are retired (#5886) with no
   compatibility alias and return the Rust JSON 404; chronological history is
-  `GET /api/v2/activity`. The issue-create undo restore
-  (`POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`) remains
-  until #3230 migrates it.
+  `GET /api/v2/activity`. Exact issue-create/Edit Series correction is the
+  sessionless `POST /api/v2/undo/snapshots/{snapshot_id}/restore` (#3230).
+  The legacy `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`
+  stays mounted only until #5886 removes it with the session-only tables.
 - `POST /api/v1/rate/` and `POST /api/rate/` are retired. Direct issue read/rate
   uses `PATCH /api/v2/issues/{issue_id}`.
 - `GET /api/v1/sessions/`, `GET /api/v1/sessions/{id}`, and their unversioned
