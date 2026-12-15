@@ -6,10 +6,10 @@
  * one horizontal gutter, the footer stays free of theme-only controls, and
  * the compact rail keeps identity, bug report and logout reachable.
  */
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../App'
 import Navigation from '../components/Navigation'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
@@ -17,30 +17,11 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
-import api from '../services/api'
-import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
+import { clearAccessToken, setAccessToken } from '../services/api'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-  post: vi.fn(),
-  patch: vi.fn(),
-  getAccessToken: vi.fn<() => string | null>(),
-  readStoredAccessToken: vi.fn<() => string | null>(),
-}))
-
-vi.mock('../services/api', () => {
-  const apiMock = { get: mocks.get, post: mocks.post, patch: mocks.patch }
-  return {
-    default: apiMock,
-    api: apiMock,
-    clearAccessToken: vi.fn(),
-    setAccessToken: vi.fn(),
-    getAccessToken: mocks.getAccessToken,
-    readStoredAccessToken: mocks.readStoredAccessToken,
-    refreshSession: vi.fn(),
-    isSessionRefreshRejected: () => false,
-  }
-})
+let transport: ReadingListTransport
 
 function setViewport(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -85,17 +66,21 @@ describe('shared sidebar footer stays compact (#3011, #5980)', () => {
   beforeEach(() => {
     localStorage.clear()
     queryClient.clear()
-    mocks.get.mockReset()
-    mocks.post.mockReset()
-    mocks.patch.mockReset()
-    mocks.getAccessToken.mockReset()
-    mocks.readStoredAccessToken.mockReset()
-    mocks.getAccessToken.mockReturnValue('test-token')
-    mocks.readStoredAccessToken.mockReturnValue(null)
-    mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
-    // The typed auth operations resolve their transport here (see api.ts).
-    setDefaultHttpClient(cast<HttpClient>(api))
+    setAccessToken('test-token')
+    const handlers: HandlerMap = {
+      'GET /api/v2/auth/me': () => ({ data: { username: 'reader', email: 'reader@example.com' } }),
+    }
+    transport = installReadingListTransport(handlers)
     setViewport(1280)
+  })
+
+  afterEach(() => {
+    const unhandled = transport.ledger.unhandled()
+    cleanup()
+    transport.restore()
+    clearAccessToken()
+    vi.restoreAllMocks()
+    expect(unhandled).toEqual([])
   })
 
   it('keeps one horizontal gutter for the brand list and the sidebar footer', async () => {
