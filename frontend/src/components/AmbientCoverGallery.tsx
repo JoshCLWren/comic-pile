@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState, type FocusEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
 import ImageWithLoading from './ImageWithLoading'
+import ConnectedAmbientCoverCanvas from './ConnectedAmbientCoverCanvas'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { matchesMediaQuery, subscribeMediaQuery } from '../utils/mediaQuery'
 import type { CreatorShowcaseIssue, CreatorShowcaseResponse } from '../services/api-creators'
+import type { AmbientCoverReference } from './AmbientCoverCanvas'
 
 type GalleryVariant = 'strip' | 'mosaic' | 'wall'
 
@@ -19,6 +21,8 @@ interface AmbientCoverGalleryProps {
   enabled?: boolean
   /** Pause rotation without unmounting (e.g. Roll in progress or rating). */
   suspended?: boolean
+  /** Authenticated reader whose ambient pool fills the wall (wall variant only). */
+  ownerId?: number
 }
 
 type ShowcaseIssueWithCover = CreatorShowcaseIssue & { cover_url: string }
