@@ -19,20 +19,10 @@ use global_cbl_common::{authed, register, Reader};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let url = test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = test_support::reset_for_test(&state).await;
-    (state, guard)
-}
+#[path = "reading_list_consumer_parity/support.rs"]
+mod support;
+
+use support::setup;
 
 /// One owned Thread with three issues, plus either a legacy list (baseline)
 /// or a shared-definition participation mapped onto those issues.
