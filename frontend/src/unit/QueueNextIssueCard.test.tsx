@@ -103,7 +103,7 @@ beforeEach(() => {
     handlers[`GET /api/v2/issues/${issueId}/comicvine`] = () => ({
       data: {
         comicvine_issue_id: '9', comicvine_url: null, series_name: 'Hellboy', series_id: null,
-        issue_number: '9', name: null, description: null,
+        issue_number: '9', name: null, description: 'Hellboy summary.',
         image_url: 'https://comicvine.gamespot.com/a/hellboy9.jpg',
         cover_date: null, store_date: null,
         creators: [], story_arcs: [], related_characters: [], related_teams: [], related_creators: [],
@@ -150,10 +150,15 @@ describe('Queue exact-issue shared actions', () => {
     // (#5751: summary, story arcs, creator links, metadata status,
     // Add-to-pile) inside the cover-forward layout, plus that exact issue's
     // tag editor, so a reader can map or inspect credits without rolling first.
-    expect(screen.getByTestId('direct-read-comic-details')).toBeInTheDocument()
+    const details = screen.getByTestId('direct-read-comic-details')
+    expect(details).toBeInTheDocument()
     expect(screen.getByTestId('direct-read-issue-cover')).toBeInTheDocument()
     expect(document.querySelector('img[src="https://comicvine.gamespot.com/a/hellboy9.jpg"]')).not.toBeNull()
-    expect(screen.getByTestId('direct-read-issue-title')).toBeInTheDocument()
+    expect(within(details).getAllByTestId('comic-summary')).toHaveLength(1)
+    expect(within(details).getByTestId('direct-read-issue-title')).toHaveTextContent('Hellboy #9')
+    expect(within(details).getByRole('button', { name: 'Edit tags' })).toBeInTheDocument()
+    expect(transport.ledger.requests().some((r) => r.method === 'GET' && r.path === '/api/v2/tags/effective/issues/37')).toBe(true)
+    expect(transport.ledger.requests().some((r) => r.method === 'GET' && r.path === '/api/v2/issues/37/comicvine')).toBe(true)
   })
 
   it('chooses an alternate owned issue without altering the pending automatic Roll offer', async () => {
