@@ -172,21 +172,36 @@ export function assignShards(files, durationsMs, shardCount, defaultDurationMs) 
   return {shards, sumsMs, weights};
 }
 
-/** Load and validate the checked-in duration baseline JSON. */
-export function loadBaseline(baselinePath) {
-  const parsed = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
-  const durationsMs = parsed?.durations_ms;
-  if (!durationsMs || typeof durationsMs !== 'object' || Array.isArray(durationsMs)) {
+/** Whether a value parsed from JSON is a plain object (boundary decoder idiom). */
+function isPlainObject(value) {
+  return value !== null && Object.prototype.toString.call(value) === '[object Object]';
+}
+
+/**
+ * Decode the parsed baseline JSON into its validated durations map.
+ * All shape checks live here at the I/O boundary; callers branch only on
+ * the returned domain object.
+ */
+function parseBaselineDurations(parsed, baselinePath) {
+  const durationsMs = isPlainObject(parsed) ? parsed.durations_ms : undefined;
+  if (!isPlainObject(durationsMs)) {
     throw new Error(`${baselinePath}: missing durations_ms object`);
   }
   if (!Object.keys(durationsMs).length) {
     throw new Error(`${baselinePath}: durations_ms is empty; regenerate it with --update-baseline`);
   }
   for (const [file, value] of Object.entries(durationsMs)) {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    if (!Number.isFinite(value) || value <= 0) {
       throw new Error(`${baselinePath}: duration for ${file} must be a positive number`);
     }
   }
+  return durationsMs;
+}
+
+/** Load and validate the checked-in duration baseline JSON. */
+export function loadBaseline(baselinePath) {
+  const parsed = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+  parseBaselineDurations(parsed, baselinePath);
   return parsed;
 }
 
