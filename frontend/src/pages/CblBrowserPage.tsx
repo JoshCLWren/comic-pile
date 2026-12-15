@@ -4,12 +4,16 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CblAdoptionConfirmModal } from '../components/CblAdoptionConfirmModal'
 import { CblAdoptionSummary } from '../components/CblAdoptionSummary'
+import { CblAdoptionRelationships } from '../components/CblAdoptionRelationships'
+import { CblAdoptionActions } from '../components/CblAdoptionActions'
 import { CblSourceHeading } from '../components/CblSourceHeading'
 import { CblBrowsePagination } from '../components/CblBrowsePagination'
 import ReadingGraphOverlapDialog from '../components/ReadingGraphOverlapDialog'
 import ReadingGraphSummary from '../components/ReadingGraphSummary'
 import TriStateCheckbox from '../components/TriStateCheckbox'
 import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
+import { useCblSourceRelationships } from '../hooks/useCblSourceRelationships'
+import { exactReadingListMatch } from '../utils/cblSourceRelationships'
 import { applyCommittedCblAdoption } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
@@ -345,6 +349,14 @@ export default function CblBrowserPage() {
     staleTime: 10 * 60 * 1000, // 10 minutes
     gcTime: 20 * 60 * 1000, // 20 minutes
   })
+
+  // Existing Reading List relationships for the opened source. The exact
+  // ordered match is the only relationship allowed to replace the default
+  // new-list Add with an Open action (#6947).
+  const relationshipsQuery = useCblSourceRelationships(deepLinkedListId)
+  const exactRelationship = exactReadingListMatch(
+    relationshipsQuery.data?.relationships ?? [],
+  )
 
   /** Re-read the committed choices of the source-linked list on reopen. */
   const ownedListQuery = useQuery({
@@ -1002,55 +1014,26 @@ export default function CblBrowserPage() {
             />
           )}
 
-          <div className="flex flex-wrap items-start gap-2">
-            <div className="space-y-1">
-              <button
-                type="button"
-                onClick={openConfirm}
-                disabled={commitBlocked}
-                aria-disabled={commitBlocked}
-                title={commitBlockedReason ?? undefined}
-                className={`min-h-11 rounded-xl px-4 text-sm font-black text-[var(--theme-primary-action-text)] transition-all duration-200 ${
-                  commitBlocked
-                    ? 'bg-[var(--theme-border)] border border-[var(--theme-border)] text-[var(--theme-text-muted)] cursor-not-allowed'
-                    : 'bg-[var(--theme-continuity-accent)] hover:bg-[var(--theme-continuity-accent)]/80'
-                }`}
-              >
-                {isCommitting
-                  ? 'Saving Reading List…'
-                  : ownedLink
-                    ? 'Update this Reading List'
-                    : 'Add this reading order'}
-              </button>
-              {commitBlockedReason && (
-                <p className="max-w-xs text-xs text-[var(--theme-text-muted)] flex items-center gap-1">
-                  <span className="inline-block w-2 h-2 rounded-full bg-[var(--theme-warning)]"></span>
-                  {commitBlockedReason}
-                </p>
-              )}
-              {!commitBlockedReason && pendingOverlaps.length > 0 && (
-                <p className="max-w-xs text-xs text-[var(--theme-warning)]">
-                  {pendingOverlaps.length === 1
-                    ? `Decide how ${pendingOverlapNames} should continue before adding this source.`
-                    : `Decide how ${pendingOverlaps.length} overlapping series should continue before adding this source.`}
-                </p>
-              )}
-              {commitError && (
-                <p role="alert" className="max-w-md text-sm text-[var(--theme-danger)] font-medium">
-                  {commitError}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setCustomizing((current) => !current)}
-              disabled={isCommitting || !preview}
-              aria-expanded={customizing}
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
-            >
-              {customizing ? 'Hide customization' : 'Customize'}
-            </button>
-          </div>
+          {relationshipsQuery.isSuccess && (
+            <CblAdoptionRelationships
+              relationships={relationshipsQuery.data.relationships}
+            />
+          )}
+
+          <CblAdoptionActions
+            exactRelationship={exactRelationship}
+            ownedListId={ownedLink?.listId ?? null}
+            isCommitting={isCommitting}
+            commitBlocked={commitBlocked}
+            commitBlockedReason={commitBlockedReason}
+            pendingOverlapCount={pendingOverlaps.length}
+            pendingOverlapNames={pendingOverlapNames}
+            commitError={commitError}
+            onOpenConfirm={openConfirm}
+            customizing={customizing}
+            onToggleCustomizing={() => setCustomizing((current) => !current)}
+            previewAvailable={preview !== null}
+          />
 
           {customizing && preview && (
             <div className="space-y-3 border-t border-[var(--theme-border)] pt-4">
