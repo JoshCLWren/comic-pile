@@ -2,9 +2,12 @@
 //! Deterministic DB-backed fixture coverage for the global CBL backfill migration,
 //! exercised through the refinery migration runner (issue #6289).
 
-use comicpile_migrate::{connect, run};
+use comicpile_migrate::connect;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
+
+#[path = "support/migrated_template.rs"]
+mod migrated_template;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -67,17 +70,15 @@ struct Scratch {
 }
 
 impl Scratch {
-    async fn create() -> Scratch {
+    /// Fully-migrated clone (see `support/migrated_template.rs`); both
+    /// tests here only used `run()` as unasserted setup.
+    async fn create_migrated() -> Scratch {
         let name = format!(
             "migrate_test_{}_{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::SeqCst)
         );
-        let admin = connect(&admin_url()).await.unwrap();
-        admin
-            .batch_execute(&format!("CREATE DATABASE {name}"))
-            .await
-            .unwrap();
+        migrated_template::create_migrated(&admin_url(), &name).await;
         Scratch {
             url: with_database(&admin_url(), &name),
             name,
@@ -99,9 +100,8 @@ impl Scratch {
 
 #[tokio::test]
 async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
-    let db = Scratch::create().await;
-    let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    let db = Scratch::create_migrated().await;
+    let client = db.client().await;
     client
         .batch_execute(include_str!(
             "../../roll-service/tests/fixtures/global_cbl/equivalent_user2_first.sql"
@@ -179,9 +179,8 @@ async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
 
 #[tokio::test]
 async fn global_cbl_upgrade_reconciles_v12_keys_and_keeps_legacy_evidence() {
-    let db = Scratch::create().await;
-    let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    let db = Scratch::create_migrated().await;
+    let client = db.client().await;
     client
         .batch_execute(include_str!(
             "../../roll-service/tests/fixtures/global_cbl/equivalent_user2_first.sql"
