@@ -44,11 +44,7 @@ use utoipa::OpenApi;
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
         crate::reading_graph::repair_documentation,
-        crate::issue_read::get_issue_documentation,
-        crate::issue_read::get_issue_dependencies_documentation,
-        crate::issue_read::get_thread_issue_dependencies_documentation,
-        crate::issue_read::list_thread_issues_documentation,
-        crate::issue_read::list_thread_issues_v2_documentation,
+
         crate::thread_issues::creator_credits_documentation,
         crate::tags::list_tags_documentation,
         crate::tags::create_tag_documentation,
@@ -136,11 +132,6 @@ use utoipa::OpenApi;
         crate::reading_abandonment::AbandonmentPreview,
         crate::reading_abandonment::AbandonmentOperation,
         crate::reading_abandonment::AbandonmentOperationList,
-        crate::issue_read::IssueDependencyEdge,
-        crate::issue_read::IssueDependenciesResponse,
-        crate::issue_read::ThreadIssueDependenciesResponse,
-        crate::issue_read::ThreadIssueListResponse,
-        crate::issue_read::IssueDetailResponse,
         crate::issue_on_sale_date::IssueOnSaleDateRequest,
         crate::issue_on_sale_date::IssueOnSaleDateResponse,
         crate::thread_issues::CreatorCredit,
@@ -283,6 +274,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::roll_tag_filters::contract_routes().into_openapi())
         .merge_from(crate::roll_resources::contract_routes().into_openapi())
         .merge_from(crate::reading_boundary::contract_routes().into_openapi())
+        .merge_from(crate::issue_read::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
         .merge_from(crate::issue_mutation::contract_routes().into_openapi())
