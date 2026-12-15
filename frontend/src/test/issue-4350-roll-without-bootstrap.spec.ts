@@ -127,6 +127,11 @@ async function installFixtures(
         affected_lists: [], affected_threads: [], unresolved_reference_count: 0,
       } })
     }
+    // The creator showcase is an object page, not a bare list: the catch-all
+    // below returned [] and crashed AmbientCoverGallery on data.fallback.
+    if (path.endsWith('/v2/creators/showcase')) {
+      return route.fulfill({ json: { scenes: [], fallback: { issues: [] }, seed: 0, next_page_token: null } })
+    }
     if (path.includes('/tags')) return route.fulfill({ json: { tags: [], direct_tags: [], effective_tags: [] } })
     if (path.endsWith('/comicvine')) return route.fulfill({ json: null })
     if (path.endsWith('/reader-context')) return route.fulfill({ json: null })
