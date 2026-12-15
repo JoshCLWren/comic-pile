@@ -108,12 +108,27 @@ async function installMockApi(page: Page) {
       ['GET /api/v2/reading-lists', [summary(list)]],
       [`GET /api/v2/reading-lists/${LIST_ID}`, list],
       [`GET /api/v2/reading-lists/${LIST_ID}/reader`, reader(list)],
+      [`GET /api/v2/reading-lists/${LIST_ID}/abandonments`, { operations: [] }],
       ['POST /api/v2/issues/cards', { items: [] }],
       ['POST /api/v2/queue-exclusions/status:check', { excluded_thread_ids: [], active_thread_ids: [] }],
       // The editor mounts the New releases section, which reads both of these:
-      // an empty object here would crash it on `candidates.length`.
-      ['GET /api/v2/releases/sources', []],
-      ['GET /api/v2/releases/sources/candidates', { candidates: [] }],
+      // an empty object here would crash it on `candidates.length`. The rows
+      // also keep the trailing section tall enough for the #6926 coverage
+      // check below to prove the final follow control stays above the bar.
+      ['GET /api/v2/releases/sources', [{
+        source_id: 7, list_id: LIST_ID, thread_id: 500, external_identity_id: 'cv-1',
+        provider_volume_id: 'v1', provider_title: 'Followed Volume',
+        provider_publisher: 'Pub', provider_start_year: 2020, provider_issue_count: 40,
+        enabled: true, last_synced_at: null,
+      }]],
+      ['GET /api/v2/releases/sources/candidates', {
+        candidates: [{
+          thread_id: 501, thread_title: 'Series 02 thread', external_identity_id: 'cv-2',
+          provider_volume_id: 'v2', provider_title: 'Candidate Volume',
+          provider_publisher: 'Pub', provider_start_year: 2021, provider_issue_count: 12,
+          enableable: true,
+        }],
+      }],
     ])
     const answer = answers.get(key)
     if (answer !== undefined) {
@@ -182,6 +197,18 @@ test.describe('Reading List viewport save bar', () => {
     await expect(bar.getByRole('button', { name: 'Save changes' })).toBeEnabled()
     await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeEnabled()
 
+    // #6926: the error-grown bar keeps the final New releases control above it.
+    await page.evaluate(() => {
+      const root = document.getElementById('root')
+      if (!root) throw new Error('app scroller missing')
+      root.scrollTop = root.scrollHeight
+    })
+    const errorBarBox = (await bar.boundingBox())!
+    const errorSpacerBox = (await page.getByTestId('reading-list-save-bar-spacer').boundingBox())!
+    expect(errorSpacerBox.height).toBeGreaterThanOrEqual(errorBarBox.height)
+    const errorFollowBox = (await page.getByRole('button', { name: 'Follow Candidate Volume' }).boundingBox())!
+    expect(errorFollowBox.y + errorFollowBox.height).toBeLessThanOrEqual(errorBarBox.y + 1)
+
     // Discard returns to the saved draft from the bar.
     await bar.getByRole('button', { name: 'Discard changes' }).click()
     await expect(bar.getByText('No unsaved changes')).toBeVisible()
@@ -191,7 +218,10 @@ test.describe('Reading List viewport save bar', () => {
   })
 
   // #6926: phone widths keep the bar above the bottom nav; tablet and desktop
-  // widths keep the card clear of the expanded sidebar.
+  // widths keep the card clear of the sidebar. At 834px the sidebar is forced
+  // collapsed by the tablet portrait band, so that case proves collapsed-band
+  // clearance; expanded-sidebar clearance is guaranteed by the width math in
+  // the unit test and exercised for real at 1280px.
   for (const width of [320, 390, 834, 1280]) {
     test(`fits the layout at ${width}px without covering navigation or the last entry`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 })
@@ -224,6 +254,13 @@ test.describe('Reading List viewport save bar', () => {
       const spacerBox = (await spacer.boundingBox())!
       expect(spacerBox.height).toBeGreaterThanOrEqual(box.height)
 
+      // #6926: content after the editor (the New releases section) is not
+      // covered at maximum scroll: its final control clears the bar.
+      const follow = page.getByRole('button', { name: 'Follow Candidate Volume' })
+      await expect(follow).toBeVisible()
+      const followBox = (await follow.boundingBox())!
+      expect(followBox.y + followBox.height).toBeLessThanOrEqual(box.y + 1)
+
       // Keyboard order inside the bar reaches Discard before Save.
       await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Layout check')
       await bar.getByRole('button', { name: 'Discard changes' }).focus()
@@ -232,4 +269,54 @@ test.describe('Reading List viewport save bar', () => {
       expect(api.unmatched).toEqual([])
     })
   }
+
+  // #6926 F1: from md up the bar is offset by max(1rem, env(safe-area-inset-bottom)),
+  // and the page clearance in layout.css must reserve that same offset. Chromium
+  // emulation cannot expose a real inset (iPhone 14 / iPad Mini / Pixel 7
+  // descriptors all report env(safe-area-inset-bottom) as 0px in this build, and
+  // forcing the bar's offset decouples it from the env() the padding reads), so
+  // the shipped formula is pinned by the unit source assertion in
+  // ReadingListSaveBar.a11y.test.tsx. This case proves the reachable half of the
+  // contract with the shipped rules unoverridden: <main> reserves bar height +
+  // the bar's own computed bottom offset, and the trailing control clears the
+  // bar at maximum scroll.
+  test('reserves page clearance equal to bar height plus its own bottom offset at md+', async ({ page }) => {
+    await page.setViewportSize({ width: 834, height: 720 })
+    const api = await installMockApi(page)
+    await page.goto(`/reading-lists/${LIST_ID}`)
+    const bar = page.getByTestId('reading-list-save-bar')
+    await expect(bar).toBeVisible()
+
+    const clearance = await page.evaluate(() => {
+      const shell = document.querySelector<HTMLElement>('[data-app-shell-ready]')
+      const main = document.querySelector('[data-app-shell-ready] > main')
+      const barEl = document.querySelector('[data-testid="reading-list-save-bar"]')
+      if (!shell || !main || !barEl) throw new Error('shell, main or save bar missing')
+      const mainPadding = parseFloat(getComputedStyle(main).paddingBottom)
+      // Computed `bottom` is the reliable read of where the fixed bar sits:
+      // the app scroller is #root, so viewport-minus-rect mixes in scroll geometry.
+      const barOffset = parseFloat(getComputedStyle(barEl).bottom)
+      return { mainPadding, barOffset, shellHeight: shell.style.getPropertyValue('--reading-list-save-bar-height') }
+    })
+    const barHeightPx = parseFloat(clearance.shellHeight)
+    expect(Number.isFinite(barHeightPx)).toBe(true)
+    // The shipped md+ rule reserves exactly bar height + the bar's bottom offset
+    // (max(1rem, env(safe-area-inset-bottom)) on both sides), so with the
+    // emulated zero inset the clearance is bar height + 16px.
+    expect(clearance.barOffset).toBeCloseTo(16, 0)
+    expect(clearance.mainPadding).toBeCloseTo(barHeightPx + clearance.barOffset, 0)
+
+    // At maximum scroll the final trailing control clears the bar.
+    await page.evaluate(() => {
+      const root = document.getElementById('root')
+      if (!root) throw new Error('app scroller missing')
+      root.scrollTop = root.scrollHeight
+    })
+    const box = (await bar.boundingBox())!
+    const follow = page.getByRole('button', { name: 'Follow Candidate Volume' })
+    await expect(follow).toBeVisible()
+    const followBox = (await follow.boundingBox())!
+    expect(followBox.y + followBox.height).toBeLessThanOrEqual(box.y + 1)
+    expect(api.unmatched).toEqual([])
+  })
 })
