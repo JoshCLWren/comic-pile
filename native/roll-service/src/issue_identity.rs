@@ -2575,7 +2575,7 @@ async fn do_cbl_adoption_commit(
     request: CblAdoptionCommitRequest,
 ) -> Result<(StatusCode, CblAdoptionCommitResponseWire), CommitErr> {
     let mut client = checkout(state).await.map_err(CommitErr::Db)?;
-    let mut tx = client.build_transaction().start().await.map_err(|e| {
+    let tx = client.build_transaction().start().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
         } else {
@@ -2583,6 +2583,9 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
+    crate::queue::lock_queue(&tx, user_id)
+        .await
+        .map_err(CommitErr::Db)?;
     // Lock reader row (Python lock_reader): serialize list writes per reader.
     tx.run_execute("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", &[&user_id])
         .await
@@ -2787,7 +2790,7 @@ async fn do_cbl_adoption_commit(
     // needed) and derive this source's committed issue set. Legacy Plan nodes
     // are neither read nor written.
     let materialized = materialize_adoption_entries_tx(
-        &mut tx,
+        &tx,
         &AdoptionMaterializeCtx {
             user_id,
             planned: &planned,
@@ -3896,6 +3899,7 @@ struct AdoptionMaterializeCtx<'a> {
     series_overrides: &'a std::collections::HashMap<String, bool>,
 }
 
+#[derive(Default)]
 struct MaterializedAdoption {
     reused_positions: Vec<i32>,
     created_positions: Vec<i32>,
@@ -3904,474 +3908,8 @@ struct MaterializedAdoption {
     adopted_issue_ids: Vec<i32>,
 }
 
-/// Materialize the planned entries into owned issues/threads and return the
-/// committed issue order plus position outcomes. Canonical Reading List
-/// membership is the only authority: no continuity_plans row or nodes_json
-/// document participates in adoption.
-async fn materialize_adoption_entries_tx(
-    tx: &mut tokio_postgres::Transaction<'_>,
-    ctx: &AdoptionMaterializeCtx<'_>,
-) -> Result<MaterializedAdoption, CommitErr> {
-    let user_id = ctx.user_id;
-    let planned = ctx.planned;
-    let series_overrides = ctx.series_overrides;
-    let mut reused_positions = Vec::new();
-    let mut created_positions = Vec::new();
-    let mut excluded_positions = Vec::new();
-    let mut unresolved_positions = Vec::new();
-    let mut affected_threads: std::collections::HashSet<i32> = std::collections::HashSet::new();
-    let mut adopted_issue_ids: Vec<i32> = Vec::new();
-
-    for entry in planned {
-        let pos = entry
-            .get("cbl_position")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0) as i32;
-        let decision = entry
-            .get("adoption_decision")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        // respect series_overrides by position if present
-        let decision_eff = if let Some(b) = series_overrides.get(&pos.to_string()) {
-            if *b {
-                if entry
-                    .get("resolved_issue_id")
-                    .map(|v| !v.is_null())
-                    .unwrap_or(false)
-                {
-                    "included_existing"
-                } else {
-                    "would_create_missing"
-                }
-            } else {
-                "excluded"
-            }
-        } else {
-            decision
-        };
-        if decision_eff == "excluded" || decision_eff == "awaiting_opt_in" {
-            excluded_positions.push(pos);
-            continue;
-        }
-        if decision_eff == "unresolved" {
-            unresolved_positions.push(pos);
-            continue;
-        }
-        let resolved = entry.get("resolved_issue_id").and_then(|v| {
-            if v.is_null() {
-                None
-            } else {
-                v.as_i64().map(|x| x as i32)
-            }
-        });
-        let (issue_id, created_now, materialized_thread_id) = if let Some(id) = resolved {
-            (id, false, None)
-        } else {
-            match materialize_missing_issue_tx(tx, user_id, entry).await {
-                Ok(MaterializeOutcome::Issue {
-                    id,
-                    thread_id,
-                    created,
-                }) => (id, created, Some(thread_id)),
-                Ok(MaterializeOutcome::Excluded { reason }) => {
-                    if reason == "collection_identity_requires_review" {
-                        unresolved_positions.push(pos);
-                    } else {
-                        excluded_positions.push(pos);
-                    }
-                    continue;
-                }
-                Ok(MaterializeOutcome::Unresolved) => {
-                    unresolved_positions.push(pos);
-                    continue;
-                }
-                Err(MaterializeErr::DbUnavailable) => {
-                    return Err(CommitErr::Db(ApiError::database_unavailable()));
-                }
-                Err(MaterializeErr::Unexpected(msg)) => return Err(CommitErr::Unexpected(msg)),
-            }
-        };
-        if created_now {
-            created_positions.push(pos);
-            if let Some(tid) = materialized_thread_id {
-                affected_threads.insert(tid);
-            }
-        } else {
-            reused_positions.push(pos);
-        }
-        // A confirmed-series fallback resolves the owned issue through its
-        // thread's series mapping, not through an exact issue mapping. Confirm
-        // the entry's ComicVine issue identity on that issue so later positions
-        // or commits carrying the same issue id reuse this physical row instead
-        // of materializing a duplicate (#6419).
-        if entry.get("resolution_status").and_then(|v| v.as_str())
-            == Some("resolved_via_confirmed_series_fallback")
-        {
-            if let Some(cvid) = entry
-                .get("comicvine_issue_id")
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-            {
-                confirm_comicvine_issue_mapping_tx(tx, issue_id, cvid)
-                    .await
-                    .map_err(|err| match err {
-                        MaterializeErr::DbUnavailable => {
-                            CommitErr::Db(ApiError::database_unavailable())
-                        }
-                        MaterializeErr::Unexpected(msg) => CommitErr::Unexpected(msg),
-                    })?;
-            }
-        }
-        adopted_issue_ids.push(issue_id);
-    }
-
-    for thread_id in &affected_threads {
-        apply_thread_issue_tracking_state_tx(tx, *thread_id)
-            .await
-            .map_err(|err| match err {
-                MaterializeErr::DbUnavailable => CommitErr::Db(ApiError::database_unavailable()),
-                MaterializeErr::Unexpected(msg) => CommitErr::Unexpected(msg),
-            })?;
-    }
-
-    Ok(MaterializedAdoption {
-        reused_positions,
-        created_positions,
-        excluded_positions,
-        unresolved_positions,
-        adopted_issue_ids,
-    })
-}
-
-enum MaterializeOutcome {
-    Issue {
-        id: i32,
-        thread_id: i32,
-        created: bool,
-    },
-    Excluded {
-        reason: String,
-    },
-    Unresolved,
-}
-
-enum MaterializeErr {
-    DbUnavailable,
-    Unexpected(String),
-}
-
-fn tx_to_commit_err(error: tokio_postgres::Error, context: &str) -> MaterializeErr {
-    if crate::db::is_transport_failure(&error) {
-        MaterializeErr::DbUnavailable
-    } else if context.is_empty() {
-        MaterializeErr::Unexpected(error.to_string())
-    } else {
-        MaterializeErr::Unexpected(format!("{context}: {error}"))
-    }
-}
-
-async fn insert_issue_natural_order_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    thread_id: i32,
-    issue_number: &str,
-) -> Result<i32, MaterializeErr> {
-    let rows = tx
-        .query(
-            "SELECT id, issue_number, position FROM issues WHERE thread_id = $1 ORDER BY position, id FOR UPDATE",
-            &[&thread_id],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "lock issue rows"))?;
-    let existing: Vec<(i32, String, i32)> = rows
-        .iter()
-        .map(|r| (r.get(0), r.get::<_, String>(1), r.get(2)))
-        .collect();
-    let existing_numbers: Vec<String> = existing.iter().map(|(_, n, _)| n.clone()).collect();
-    let new_numbers = vec![issue_number.to_string()];
-
-    if let Some(order) = natural_issue_order(&existing_numbers, &new_numbers) {
-        let target_positions: std::collections::HashMap<String, i32> = order
-            .iter()
-            .enumerate()
-            .map(|(idx, n)| (n.clone(), (idx + 1) as i32))
-            .collect();
-        let mut updates: Vec<(i32, i32)> = Vec::new();
-        for (id, number, position) in &existing {
-            if let Some(&target) = target_positions.get(number) {
-                if target != *position {
-                    updates.push((*id, target));
-                }
-            }
-        }
-        if !updates.is_empty() {
-            tx.execute("SET CONSTRAINTS uq_issue_thread_position DEFERRED", &[])
-                .await
-                .map_err(|e| tx_to_commit_err(e, "defer position constraint"))?;
-            for (id, pos) in &updates {
-                tx.execute("UPDATE issues SET position = $1 WHERE id = $2", &[pos, id])
-                    .await
-                    .map_err(|e| tx_to_commit_err(e, "reposition issue"))?;
-            }
-        }
-        let pos = *target_positions.get(issue_number).ok_or_else(|| {
-            MaterializeErr::Unexpected("natural order missing inserted issue".into())
-        })?;
-        let row = tx
-            .query_one(
-                "INSERT INTO issues (thread_id, issue_number, position, status, created_at) VALUES ($1, $2, $3, 'unread', NOW()) RETURNING id",
-                &[&thread_id, &issue_number, &pos],
-            )
-            .await
-            .map_err(|e| tx_to_commit_err(e, "insert issue"))?;
-        return Ok(row.get(0));
-    }
-
-    let max_pos = existing.iter().map(|(_, _, p)| *p).max().unwrap_or(0);
-    let pos = max_pos + 1;
-    let row = tx
-        .query_one(
-            "INSERT INTO issues (thread_id, issue_number, position, status, created_at) VALUES ($1, $2, $3, 'unread', NOW()) RETURNING id",
-            &[&thread_id, &issue_number, &pos],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "insert issue"))?;
-    Ok(row.get(0))
-}
-
-async fn apply_thread_issue_tracking_state_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    thread_id: i32,
-) -> Result<(), MaterializeErr> {
-    let rows = tx
-        .query(
-            "SELECT id, status::text FROM issues WHERE thread_id = $1
-             AND merged_into_issue_id IS NULL ORDER BY position, id",
-            &[&thread_id],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "load issues for tracking"))?;
-    let total = i32::try_from(rows.len()).unwrap_or(i32::MAX);
-    let mut unread = 0i32;
-    let mut next_unread: Option<i32> = None;
-    for row in &rows {
-        let status: Option<String> = row.get(1);
-        if status.as_deref() != Some("read") {
-            unread += 1;
-            if next_unread.is_none() {
-                next_unread = Some(row.get(0));
-            }
-        }
-    }
-    let reading_progress = if unread == 0 {
-        "completed"
-    } else if unread == total {
-        "not_started"
-    } else {
-        "in_progress"
-    };
-    // Keep status active for a thread receiving materialized unread work; if no unread issues remain,
-    // derived status becomes completed. Preserve/derive conservatively like Python's apply_derived_status.
-    let status = if unread == 0 { "completed" } else { "active" };
-    tx.execute(
-        "UPDATE threads SET total_issues = $1, issues_remaining = $2, next_unread_issue_id = $3, reading_progress = $4, status = $5 WHERE id = $6",
-        &[&total, &unread, &next_unread, &reading_progress, &status, &thread_id],
-    )
-    .await
-    .map_err(|e| tx_to_commit_err(e, "update thread tracking"))?;
-    Ok(())
-}
-
-async fn confirmed_comicvine_issue_ids_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    issue_id: i32,
-) -> Result<std::collections::HashSet<String>, MaterializeErr> {
-    let rows = tx
-        .query(
-            r#"
-            SELECT ei.external_id
-            FROM issue_external_identity_mappings m
-            JOIN external_identities ei ON ei.id = m.external_identity_id
-            WHERE m.issue_id = $1 AND m.status = 'confirmed'
-              AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
-            "#,
-            &[&issue_id],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "load confirmed issue identities"))?;
-    Ok(rows.into_iter().map(|r| r.get::<_, String>(0)).collect())
-}
-
-async fn ensure_comicvine_issue_identity_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    comicvine_id: &str,
-) -> Result<i32, MaterializeErr> {
-    if let Some(row) = tx
-        .query_opt(
-            "SELECT id FROM external_identities WHERE provider='comicvine' AND entity_type='issue' AND external_id=$1",
-            &[&comicvine_id],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "lookup comicvine identity"))?
-    {
-        return Ok(row.get(0));
-    }
-    let row = tx
-        .query_one(
-            "INSERT INTO external_identities (provider,entity_type,external_id,metadata_json,created_at,updated_at) VALUES ('comicvine','issue',$1,'{}'::jsonb,NOW(),NOW()) RETURNING id",
-            &[&comicvine_id],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "insert comicvine identity"))?;
-    Ok(row.get(0))
-}
-
-async fn confirm_comicvine_issue_mapping_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    issue_id: i32,
-    comicvine_id: &str,
-) -> Result<(), MaterializeErr> {
-    let ei_id = ensure_comicvine_issue_identity_tx(tx, comicvine_id).await?;
-    tx.execute(
-        "INSERT INTO issue_external_identity_mappings (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at) VALUES ($1,$2,'confirmed','cbl_adoption_commit','{}'::json,NOW(),NOW()) ON CONFLICT DO NOTHING",
-        &[&issue_id, &ei_id],
-    )
-    .await
-    .map_err(|e| tx_to_commit_err(e, "confirm comicvine mapping"))?;
-    Ok(())
-}
-
-async fn max_queue_position_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-) -> Result<i32, MaterializeErr> {
-    let row = tx
-        .query_one(
-            "SELECT COALESCE(MAX(queue_position),0) FROM threads WHERE user_id=$1",
-            &[&user_id],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "max queue position"))?;
-    Ok(row.get::<_, i32>(0))
-}
-
-async fn owned_title_exists_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    title: &str,
-) -> Result<bool, MaterializeErr> {
-    let row = tx
-        .query_opt(
-            "SELECT 1 FROM threads WHERE user_id=$1 AND title=$2",
-            &[&user_id, &title],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "check thread title"))?;
-    Ok(row.is_some())
-}
-
-async fn new_series_thread_title_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    series_name: &str,
-    volume_year: Option<i64>,
-) -> Result<String, MaterializeErr> {
-    let base = format!("CBL: {series_name}");
-    let year = volume_year.map(|y| format!(" ({y})")).unwrap_or_default();
-    let mut run = 1i32;
-    loop {
-        let suffix = if run == 1 {
-            year.clone()
-        } else {
-            format!("{year} (run {run})")
-        };
-        let max_base = 200usize.saturating_sub(suffix.len());
-        let trimmed_base: String = base.chars().take(max_base).collect();
-        let title = format!("{}{}", trimmed_base.trim_end(), suffix);
-        if !owned_title_exists_tx(tx, user_id, &title).await? {
-            return Ok(title);
-        }
-        run += 1;
-    }
-}
-
-async fn find_or_create_series_thread_sp(
-    sp: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    series_name: &str,
-    external_series_identity_id: Option<i32>,
-    volume_year: Option<i64>,
-) -> Result<i32, MaterializeErr> {
-    if let Some(ext_series_id) = external_series_identity_id {
-        if let Some(row) = sp
-            .query_opt(
-                r#"
-                SELECT t.id
-                FROM threads t
-                JOIN thread_external_series_mappings tesm ON tesm.thread_id = t.id
-                WHERE t.user_id = $1 AND tesm.external_identity_id = $2
-                LIMIT 1
-                "#,
-                &[&user_id, &ext_series_id],
-            )
-            .await
-            .map_err(|e| tx_to_commit_err(e, "find mapped series thread"))?
-        {
-            return Ok(row.get(0));
-        }
-        if sp
-            .query_opt(
-                "SELECT id FROM external_identities WHERE id = $1",
-                &[&ext_series_id],
-            )
-            .await
-            .map_err(|e| tx_to_commit_err(e, "lookup series identity"))?
-            .is_some()
-        {
-            let title = new_series_thread_title_tx(sp, user_id, series_name, volume_year).await?;
-            let qp = max_queue_position_tx(sp, user_id).await? + 1;
-            let row = sp
-                .query_one(
-                    "INSERT INTO threads (user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at) VALUES ($1,$2,0,$3,'active',0,'not_started',NOW()) RETURNING id",
-                    &[&user_id, &title, &qp],
-                )
-                .await
-                .map_err(|e| tx_to_commit_err(e, "insert series thread"))?;
-            let thread_id: i32 = row.get(0);
-            sp.execute(
-                "INSERT INTO thread_external_series_mappings (thread_id,external_identity_id,status,evidence_source,created_at,updated_at) VALUES ($1,$2,'confirmed','cbl_adoption_commit',NOW(),NOW())",
-                &[&thread_id, &ext_series_id],
-            )
-            .await
-            .map_err(|e| tx_to_commit_err(e, "insert series thread mapping"))?;
-            return Ok(thread_id);
-        }
-    }
-
-    let mut title = format!("CBL: {series_name}");
-    if let Some(y) = volume_year {
-        title = format!("{title} ({y})");
-    }
-    if let Some(row) = sp
-        .query_opt(
-            "SELECT id FROM threads WHERE user_id=$1 AND title=$2",
-            &[&user_id, &title],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "find fallback thread"))?
-    {
-        return Ok(row.get(0));
-    }
-    let qp = max_queue_position_tx(sp, user_id).await? + 1;
-    let row = sp
-        .query_one(
-            "INSERT INTO threads (user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at) VALUES ($1,$2,0,$3,'active',0,'not_started',NOW()) RETURNING id",
-            &[&user_id, &title, &qp],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "insert fallback thread"))?;
-    Ok(row.get(0))
-}
+mod batch;
+use batch::materialize_adoption_entries_tx;
 
 fn guard_fact_for_thread(
     entry: &serde_json::Map<String, JsonValue>,
@@ -4380,276 +3918,6 @@ fn guard_fact_for_thread(
     let mut fact = entry.clone();
     fact.insert("thread_id".into(), JsonValue::Number(thread_id.into()));
     fact
-}
-
-fn guard_fact_for_existing_issue(
-    entry: &serde_json::Map<String, JsonValue>,
-    issue_id: i32,
-    thread_id: i32,
-) -> serde_json::Map<String, JsonValue> {
-    let mut fact = entry.clone();
-    fact.insert(
-        "resolved_issue_id".into(),
-        JsonValue::Number(issue_id.into()),
-    );
-    fact.insert("thread_id".into(), JsonValue::Number(thread_id.into()));
-    fact
-}
-
-/// Insert a missing issue inside a nested savepoint so an integrity collision
-/// (for example a concurrent insert of the same thread/number) rolls back only
-/// the insert. Python's `_materialize_issue` catches that `IntegrityError`,
-/// re-reads the row that now exists and reuses it; mirror that fallback here
-/// instead of failing the whole adoption commit (#4843).
-async fn insert_issue_with_integrity_fallback_tx(
-    sp: &mut tokio_postgres::Transaction<'_>,
-    thread_id: i32,
-    issue_number: &str,
-    comicvine_id: Option<&str>,
-) -> Result<(i32, bool), MaterializeErr> {
-    let insert_sp = sp
-        .savepoint("insert_issue")
-        .await
-        .map_err(|e| tx_to_commit_err(e, "create issue insert savepoint"))?;
-    match insert_issue_natural_order_tx(&insert_sp, thread_id, issue_number).await {
-        Ok(issue_id) => {
-            insert_sp
-                .commit()
-                .await
-                .map_err(|e| tx_to_commit_err(e, "release issue insert savepoint"))?;
-            // A newly created issue is exactly the source entry's ComicVine
-            // issue, so confirm its mapping like the reuse paths below do.
-            // Without it, identity-based consumers (and shared-definition
-            // fingerprints) cannot recognize this issue across readers.
-            if let Some(cvid) = comicvine_id {
-                confirm_comicvine_issue_mapping_tx(sp, issue_id, cvid).await?;
-            }
-            Ok((issue_id, true))
-        }
-        Err(MaterializeErr::DbUnavailable) => {
-            let _ = insert_sp.rollback().await;
-            Err(MaterializeErr::DbUnavailable)
-        }
-        Err(err @ MaterializeErr::Unexpected(_)) => {
-            let _ = insert_sp.rollback().await;
-            // The rolled-back insert may have lost a race with a concurrent
-            // commit that created this exact issue. Reuse that row when it
-            // exists, exactly like Python's IntegrityError fallback; otherwise
-            // the original failure is real and must surface.
-            let row = sp
-                .query_opt(
-                    "SELECT id FROM issues WHERE thread_id=$1 AND issue_number=$2",
-                    &[&thread_id, &issue_number],
-                )
-                .await
-                .map_err(|e| tx_to_commit_err(e, "lookup issue after insert conflict"))?;
-            if let Some(row) = row {
-                let existing_id: i32 = row.get(0);
-                if let Some(cvid) = comicvine_id {
-                    confirm_comicvine_issue_mapping_tx(sp, existing_id, cvid).await?;
-                }
-                Ok((existing_id, false))
-            } else {
-                Err(err)
-            }
-        }
-    }
-}
-
-async fn materialize_missing_issue_tx(
-    tx: &mut tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    entry: &serde_json::Map<String, JsonValue>,
-) -> Result<MaterializeOutcome, MaterializeErr> {
-    let series_name = entry
-        .get("series_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let issue_number = entry
-        .get("issue_number")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let comicvine_id = entry
-        .get("comicvine_issue_id")
-        .and_then(|v| v.as_str().map(|s| s.to_string()));
-    let external_series_identity_id = entry
-        .get("external_series_identity_id")
-        .and_then(|v| v.as_i64().map(|n| n as i32));
-    let volume_year = entry.get("volume_year").and_then(|v| v.as_i64());
-
-    // Collection guard on the incoming fact.
-    {
-        let facts = vec![entry.clone()];
-        let guard = load_collection_guard_state(tx, user_id, &facts)
-            .await
-            .map_err(|e| {
-                if e.is_database_unavailable() {
-                    MaterializeErr::DbUnavailable
-                } else {
-                    MaterializeErr::Unexpected(e.to_string())
-                }
-            })?;
-        if let Some((reason, _ids)) = guard_check(&guard, entry) {
-            return Ok(MaterializeOutcome::Excluded { reason });
-        }
-    }
-
-    // Reuse by confirmed comicvine identity if present (with collection guard).
-    if let Some(ref cvid) = comicvine_id {
-        let row = tx
-            .query_opt(
-                r#"
-                SELECT i.id, i.thread_id
-                FROM issues i
-                JOIN issue_external_identity_mappings m ON m.issue_id = i.id
-                JOIN external_identities ei ON ei.id = m.external_identity_id
-                JOIN threads t ON t.id = i.thread_id
-                WHERE t.user_id=$1 AND m.status='confirmed'
-                  AND ei.provider='comicvine' AND ei.entity_type='issue' AND ei.external_id=$2
-                LIMIT 1
-                "#,
-                &[&user_id, cvid],
-            )
-            .await
-            .map_err(|e| tx_to_commit_err(e, "lookup existing by comicvine identity"))?;
-        if let Some(r) = row {
-            let issue_id: i32 = r.get(0);
-            let thread_id: i32 = r.get(1);
-            let fact = guard_fact_for_existing_issue(entry, issue_id, thread_id);
-            let facts = vec![fact.clone()];
-            let guard = load_collection_guard_state(tx, user_id, &facts)
-                .await
-                .map_err(|e| {
-                    if e.is_database_unavailable() {
-                        MaterializeErr::DbUnavailable
-                    } else {
-                        MaterializeErr::Unexpected(e.to_string())
-                    }
-                })?;
-            if let Some((reason, _ids)) = guard_check(&guard, &fact) {
-                return Ok(MaterializeOutcome::Excluded { reason });
-            }
-            return Ok(MaterializeOutcome::Issue {
-                id: issue_id,
-                thread_id,
-                created: false,
-            });
-        }
-    }
-
-    // Target materialization runs in a savepoint so refusal/conflict leaves no partial state.
-    let mut sp = tx
-        .savepoint("materialize_issue")
-        .await
-        .map_err(|e| tx_to_commit_err(e, "create savepoint"))?;
-
-    let materialized = async {
-        let thread_id = find_or_create_series_thread_sp(
-            &sp,
-            user_id,
-            &series_name,
-            external_series_identity_id,
-            volume_year,
-        )
-        .await?;
-
-        // Collection guard on resolved thread target.
-        let thread_fact = guard_fact_for_thread(entry, thread_id);
-        let facts = vec![thread_fact.clone()];
-        let guard = load_collection_guard_state(&sp, user_id, &facts)
-            .await
-            .map_err(|e| {
-                if e.is_database_unavailable() {
-                    MaterializeErr::DbUnavailable
-                } else {
-                    MaterializeErr::Unexpected(e.to_string())
-                }
-            })?;
-        if let Some((reason, _ids)) = guard_check(&guard, &thread_fact) {
-            return Ok(MaterializeOutcome::Excluded { reason });
-        }
-
-        // Ensure queue position valid for existing/new thread.
-        sp.execute(
-            "UPDATE threads SET queue_position = (SELECT COALESCE(MAX(queue_position),0)+1 FROM threads t2 WHERE t2.user_id=$1) WHERE id=$2 AND queue_position < 1",
-            &[&user_id, &thread_id],
-        )
-        .await
-        .map_err(|e| tx_to_commit_err(e, "fix thread queue position"))?;
-
-        // Reuse existing issue in thread by number with ComicVine conflict checks.
-        if let Some(row) = sp
-            .query_opt(
-                "SELECT id FROM issues WHERE thread_id=$1 AND issue_number=$2",
-                &[&thread_id, &issue_number],
-            )
-            .await
-            .map_err(|e| tx_to_commit_err(e, "lookup existing issue by number"))?
-        {
-            let existing_issue_id: i32 = row.get(0);
-            let confirmed_ids = confirmed_comicvine_issue_ids_tx(&sp, existing_issue_id).await?;
-            match comicvine_id.as_deref() {
-                None => {
-                    if !confirmed_ids.is_empty() {
-                        return Ok(MaterializeOutcome::Unresolved);
-                    }
-                }
-                Some(cvid) => {
-                    if !confirmed_ids.contains(cvid) {
-                        if !confirmed_ids.is_empty() {
-                            return Ok(MaterializeOutcome::Unresolved);
-                        }
-                        confirm_comicvine_issue_mapping_tx(&sp, existing_issue_id, cvid).await?;
-                    }
-                }
-            }
-            return Ok(MaterializeOutcome::Issue {
-                id: existing_issue_id,
-                thread_id,
-                created: false,
-            });
-        }
-
-        let (issue_id, created) = insert_issue_with_integrity_fallback_tx(
-            &mut sp,
-            thread_id,
-            &issue_number,
-            comicvine_id.as_deref(),
-        )
-        .await?;
-        // Tracking state is applied once per affected thread after the full
-        // adoption merge so a large commit does not recompute thread counters
-        // after every inserted issue.
-
-        Ok(MaterializeOutcome::Issue {
-            id: issue_id,
-            thread_id,
-            created,
-        })
-    }
-    .await;
-
-    match materialized {
-        Ok(outcome @ MaterializeOutcome::Excluded { .. })
-        | Ok(outcome @ MaterializeOutcome::Unresolved) => {
-            sp.rollback()
-                .await
-                .map_err(|e| tx_to_commit_err(e, "rollback materialization savepoint"))?;
-            Ok(outcome)
-        }
-        Ok(outcome) => {
-            sp.commit()
-                .await
-                .map_err(|e| tx_to_commit_err(e, "release materialization savepoint"))?;
-            Ok(outcome)
-        }
-        Err(err) => {
-            let _ = sp.rollback().await;
-            Err(err)
-        }
-    }
 }
 
 /// Same-path native contract document for the issue-identity / CBL adoption family.
@@ -4963,6 +4231,60 @@ mod guard_db_tests {
         ) -> Result<u64, tokio_postgres::Error> {
             self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.inner.execute(sql, params).await
+        }
+    }
+
+    #[tokio::test]
+    async fn adoption_materialization_round_trips_and_rollback() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("connection");
+        for size in [234, 500, 1000, 2000] {
+            let tx = conn.transaction().await.expect("transaction");
+            crate::queue::lock_queue(&tx, 9102)
+                .await
+                .expect("reader lock");
+            tx.execute(
+                "INSERT INTO external_identities
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+                SELECT 10000+n, 'comicvine', 'issue', n::text, '{}'::json, NOW(), NOW()
+                FROM generate_series(1,$1::int) n",
+                &[&size],
+            )
+            .await
+            .expect("seed issue identities");
+            let planned: Vec<_> = (1..=size)
+                .map(|n| {
+                    json!({
+                        "cbl_position":n, "series_name":format!("Series {}",n%17),
+                        "adoption_decision":"would_create_missing",
+                        "issue_number":n.to_string(), "comicvine_issue_id":n.to_string(),
+                        "external_issue_identity_id":10000+n
+                    })
+                    .as_object()
+                    .expect("entry")
+                    .clone()
+                })
+                .collect();
+            let counted = CountingExec::new(&tx);
+            let result = materialize_adoption_entries_tx(
+                &counted,
+                &AdoptionMaterializeCtx {
+                    user_id: 9102,
+                    planned: &planned,
+                    series_overrides: &Default::default(),
+                },
+            )
+            .await
+            .unwrap_or_else(|_| panic!("failed to materialize {size} entries"));
+            assert_eq!(result.created_positions.len(), size as usize);
+            assert!(
+                counted.count() <= 9,
+                "{size} entries took {} statements",
+                counted.count()
+            );
+            tx.rollback().await.expect("rollback");
+            let count:i64=conn.query_one("SELECT count(*) FROM threads WHERE user_id=9102 AND title LIKE 'CBL: Series %'", &[]).await.expect("verify rollback").get(0);
+            assert_eq!(count, 0);
         }
     }
 

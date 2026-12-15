@@ -356,3 +356,6 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         .get(0);
     assert_eq!(remaining, 1, "the excluded source entry must be removed");
 }
+
+#[path = "fixtures/cbl/adoption.rs"]
+mod source_adoption;
