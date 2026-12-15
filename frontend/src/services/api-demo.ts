@@ -1,5 +1,8 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import { createNativeV2Client } from '../generated/nativeV2Client'
+import { typedOperation } from './typedOperation'
+import type { components } from '../generated/openapi'
+
+type DemoRoll = components['schemas']['DemoRoll']
 
 /**
  * Build the guest demo service bound to an HTTP client.
@@ -12,11 +15,9 @@ import { createNativeV2Client } from '../generated/nativeV2Client'
  * @returns The demo API bound to `client`.
  */
 export function createDemoApi(client: HttpClient) {
-  const nativeV2 = createNativeV2Client(client)
-  type NativeDemoRoll = Awaited<ReturnType<typeof nativeV2.readDemoRoll>>
   return {
-    roll: async (): Promise<Omit<NativeDemoRoll, 'format'>> => {
-      const roll = await nativeV2.readDemoRoll()
+    roll: async (): Promise<Omit<DemoRoll, 'format'>> => {
+      const roll = await typedOperation(client, 'get', '/api/v2/demo-roll', {})
       const withoutFormat = { ...roll }
       // `format` is the inert column being retired. Deleting it from the shallow
       // copy leaves every remaining generated response field unchanged, whether

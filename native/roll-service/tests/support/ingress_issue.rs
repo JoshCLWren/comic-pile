@@ -135,19 +135,13 @@ pub async fn disposable_issue_schema_url() -> String {
                  pending_issue_id integer,
                  pending_thread_updated_at timestamptz,
                  snoozed_thread_ids json,
-                 manual_die integer,
                  ended_at timestamptz,
                  predicted_bandwidth text,
                  active_bandwidth text,
                  bandwidth_confidence double precision,
                  bandwidth_source text,
                  bandwidth_version text,
-                 bandwidth_updated_at timestamptz,
-                 active_intent text,
-                 predicted_intent text,
-                 intent_confidence double precision,
-                 intent_source text,
-                 intent_version text
+                 bandwidth_updated_at timestamptz
              );
              CREATE TABLE {schema}.external_identities (
                  id integer PRIMARY KEY,
@@ -178,6 +172,11 @@ pub fn test_state(url: &str) -> Arc<AppState> {
                 "RUST_ROLL_DATABASE_URL" => Some(url.into()),
                 "RUST_ROLL_JWT_SECRET" => Some(JWT_SECRET.into()),
                 "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+                // Fixture-only budget (cf. #7068): register runs a debug-build
+                // bcrypt hash inside the request budget, which can exceed the
+                // production timeouts under CI parallel load.
+                "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+                "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
                 _ => None,
             })
             .expect("ingress test config"),

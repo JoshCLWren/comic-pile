@@ -184,3 +184,29 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6793-roll-landings.spec.ts"]
+
+  # Finish Him! real-path landing (#6795). Renumbered from ROLL-022: the
+  # landed #6793 entry owns ROLL-022, so this later entry takes ROLL-023.
+  - id: ROLL-023
+    area: roll
+    behavior: "A reader-marked finished, started series is the Finish Him! target on a real authenticated Roll, and landing on that face reveals its exact remaining comic"
+    priority: P1
+    status: covered
+    specs: ["issue-6795-finish-him-roll.spec.ts"]
+
+  # Compact responsive Roll toolbar assembly (#6941).
+  - id: ROLL-024
+    area: roll
+    behavior: "The idle Roll die selector, Filters control and overflow assemble into one toolbar row with the compact status line immediately below, so measured header-to-dice-stage chrome stays within 110px at 1760x850 and 120px at phone and tablet widths without horizontal overflow, the die remains the primary visible action, and opening Filters overlays rather than displacing the stage"
+    priority: P1
+    status: covered
+    specs: ["issue-6941-roll-toolbar-assembly.spec.ts"]
+    mobile: "At 360x800 and 390x844 the closed toolbar fits on one row with the status below it, no horizontal scroll, and the die visible in the viewport; intermediate 768 and 1024 widths keep the same single row."
+
+  # Personalized exact-issue affinity estimate on the Roll identity surface (#7023).
+  - id: ROLL-025
+    area: roll
+    behavior: "The creator affinity panel on the exact owned issue mounts collapsed and fires no affinity request until expanded; on expand a seeded reader with sufficient matching rated history sees the ready estimate with signed creator contributions and evidence counts, sparse readers see the typed insufficient-history or insufficient-evidence states, and an over-bounds 422 renders its typed message without retry"
+    priority: P1
+    status: covered
+    specs: ["issue-7023-issue-affinity-panel.spec.ts"]

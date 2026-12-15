@@ -376,6 +376,9 @@ async fn retired_session_reads_stay_not_found_without_dispatch_state() {
             }
         }
     }
+    // #3230: the session-keyed undo restore is tombstoned at the ingress
+    // like the reads above, so it answers the JSON 404 before dispatch
+    // state is ever resolved (not the pre-retirement 503).
     let restore = app
         .call(
             Request::builder()
@@ -386,5 +389,11 @@ async fn retired_session_reads_stay_not_found_without_dispatch_state() {
         )
         .await
         .unwrap();
-    assert_eq!(restore.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(restore.status(), StatusCode::NOT_FOUND);
+    assert_eq!(restore.headers()[header::CONTENT_TYPE], "application/json");
+    let body = to_bytes(restore.into_body(), 1024).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        serde_json::json!({"detail": "Not Found"})
+    );
 }

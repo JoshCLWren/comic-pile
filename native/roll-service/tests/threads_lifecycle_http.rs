@@ -49,6 +49,11 @@ async fn setup_with_pool(prefix: &str, pool_size: &str) -> Ctx {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-thread-lifecycle-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_owned()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -400,6 +405,7 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
             "next_unread_issue_id",
             "next_unread_issue_number",
             "notes",
+            "publishing_run_complete",
             "queue_position",
             "reading_progress",
             "status",
@@ -407,6 +413,7 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
             "total_issues"
         ]
     );
+    assert_eq!(body["publishing_run_complete"], false, "unknown by default");
     assert!(
         body.get("format").is_none(),
         "retired format must not be serialized"
