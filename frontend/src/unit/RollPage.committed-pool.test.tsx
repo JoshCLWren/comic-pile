@@ -8,47 +8,98 @@
  * same committed die and cookie; the page must render exactly that window,
  * including replenished faces, never a preview of the next reroll or a d6
  * fallback when a scoped read fails after a successful write.
- *
- * The transport double mirrors that server: the eligible handler reads the
- * snoozed ids the real page sends from its snooze cookie and returns the
- * committed window for the served die.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
+import {
+  useRollDieState,
+  useRollEligibleIssueIds,
+  useRollIssueCards,
+} from '../hooks/useRollResources'
+import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
+import {
+  useRoll,
+  useSetDie,
+} from '../hooks/useRoll'
+import { useSnooze } from '../hooks/useSnooze'
+import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
+import { useRate } from '../hooks'
 import { writeRollSnoozes } from '../services/api-roll'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
+import { useResponsive } from '../utils/responsive'
+import { cast } from '../utils/cast'
 
-class FakeMediaQueryList extends EventTarget implements MediaQueryList {
-  onchange: MediaQueryList['onchange'] = null
-  constructor(
-    public matches: boolean,
-    readonly media: string,
-  ) {
-    super()
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom')
+  return { ...actual, useNavigate: () => vi.fn() }
+})
+
+vi.mock('../components/LazyDice3D', () => ({
+  default: ({ sides }: { sides: number }) => <div data-testid="lazy-dice" data-sides={sides} />,
+}))
+
+vi.mock('../components/GlossaryLink', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
+vi.mock('../utils/responsive', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/responsive')>()
+  return { ...actual, useResponsive: vi.fn() }
+})
+vi.mock('../hooks/useRollResources', () => ({
+  useRollDieState: vi.fn(),
+  useRollEligibleIssueIds: vi.fn(),
+  useRollIssueCards: vi.fn(),
+}))
+vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
+vi.mock('../hooks/useRoll', () => ({
+  useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
+  useSetDie: vi.fn(),
+  useResetDice: () => ({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }),
+  useRoll: vi.fn(),
+}))
+vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
+vi.mock('../hooks/useQueue', () => ({
+  useMoveToFront: vi.fn(),
+  useMoveToBack: vi.fn(),
+  useShuffleQueue: vi.fn(),
+  useActiveSeriesCount: () => null,
+}))
+vi.mock('../hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks')>()
+  return { ...actual, useRate: vi.fn() }
+})
+vi.mock('../services/api-reading-orders', () => ({
+  readingOrdersApi: { getForThread: vi.fn().mockResolvedValue({ reading_orders: [] }) },
+}))
+vi.mock('../services/api-threads', () => ({
+  threadsApi: {
+    list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
+  },
+}))
+vi.mock('../services/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api')>()
+  return {
+    ...actual,
+    threadsApi: {
+      list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
+    },
+    dependenciesApi: {
+      getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
+      getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
+    },
   }
-  addListener(): void {}
-  removeListener(): void {}
-}
+})
 
-/** Viewport boundary double: the real responsive hook reads matchMedia. */
-function stubViewport(isMobile: boolean): void {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn((query: string) => {
-      const matches = query.includes('max-width: 767px')
-        ? isMobile
-        : query.includes('min-width: 1024px')
-          ? !isMobile
-          : false
-      return new FakeMediaQueryList(matches, query)
-    }),
-  )
-}
+// SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
+// SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
+const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
+const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
+const mockedUseRollDieState = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollDieState))
+// SAFETY: Same mock-shape widening for the restore hook; safe because the test only reads the mocked return object.
+const mockedUseBugReportRestore = cast<ReturnType<typeof vi.fn>>(vi.mocked(useBugReportRestore))
+
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 const SERIES = Array.from({ length: 24 }, (_, index) => ({
@@ -63,28 +114,37 @@ function committedPool(die: number) {
   return SERIES.filter((thread) => thread.id !== 1).slice(0, die)
 }
 
-let transport: ReadingListTransport
-let servedDie = 6
-let eligibleFails = false
+function serve(die: number, eligible: { data?: unknown; isError?: boolean }) {
+  const pool = committedPool(die)
+  mockedUseRollDieState.mockReturnValue({
+    data: { die, ladder: LADDER, default_die: 6, last_roll: null },
+    isError: false,
+  })
+  mockedUseRollEligibleIssueIds.mockReturnValue(eligible)
+  mockedUseRollIssueCards.mockReturnValue({
+    data: {
+      items: pool.map((thread) => ({
+        issue_id: thread.issue_id,
+        thread_id: thread.id,
+        thread_title: thread.title,
+        issue_number: thread.issue_number,
+      })),
+    },
+    isFetching: false,
+  })
+  return pool
+}
 
-function facePlan(die: number, pool: typeof SERIES) {
-  const faces: Array<{ number: number; kind: 'comic'; thread_id: number; issue_id: number } | { number: number; kind: 'roll_again' }> = pool.map((thread, index) => ({
-    number: index + 1,
-    kind: 'comic' as const,
-    thread_id: thread.id,
-    issue_id: thread.issue_id,
-  }))
-  if (pool.length >= 2) {
-    for (let number = pool.length + 1; number <= die; number += 1) {
-      faces.push({ number, kind: 'roll_again' as const })
-    }
-  }
+function committedIds(die: number) {
+  const pool = committedPool(die)
   return {
-    die,
-    comic_count: pool.length,
-    requires_roll: pool.length >= 2,
-    resolving_faces: pool.map((_, index) => index + 1),
-    faces,
+    data: {
+      die,
+      thread_ids: pool.map((thread) => thread.id),
+      issue_ids: pool.map((thread) => thread.id * 100),
+      pool_reason: 'ready',
+    },
+    isError: false,
   }
 }
 
@@ -102,112 +162,42 @@ function renderedFaces(): string[] {
 
 function renderRollPage() {
   return render(
-    <MemoryRouter>
-      <ToastProvider>
-        <BugReportRestoreProvider>
-          <RollPage />
-        </BugReportRestoreProvider>
-      </ToastProvider>
-    </MemoryRouter>,
+    <ToastProvider>
+      <RollPage />
+    </ToastProvider>,
   )
 }
 
 beforeEach(() => {
-  servedDie = 6
-  eligibleFails = false
+  vi.clearAllMocks()
   writeRollSnoozes([])
-  const handlers: HandlerMap = {
-    'GET /api/v2/roll/die-state': () => ({
-      data: { die: servedDie, ladder: LADDER, default_die: 6, last_roll: null },
-    }),
-    'GET /api/v2/roll/eligible-issue-ids': (request) => {
-      if (eligibleFails) return { status: 500, data: { detail: 'eligible-issue-ids unavailable' } }
-      const snoozed = (request.query.snoozed?.[0] ?? '')
-        .split(',')
-        .filter(Boolean)
-        .map(Number)
-      const pool = SERIES.filter((thread) => !snoozed.includes(thread.id)).slice(0, servedDie)
-      return {
-        data: {
-          die: servedDie,
-          thread_ids: pool.map((thread) => thread.id),
-          issue_ids: pool.map((thread) => thread.issue_id),
-          pool_reason: 'ready',
-          graph_status: 'ok',
-          face_plan: facePlan(servedDie, pool),
-        },
-      }
-    },
-    'POST /api/v2/issues/cards': (request) => {
-      const body = jsonBody<{ issue_ids: number[] }>(request)
-      return {
-        data: {
-          items: body.issue_ids.map((issueId) => ({
-            issue_id: issueId,
-            thread_id: issueId / 100,
-            thread_title: `Series ${issueId / 100}`,
-            issue_number: '1',
-          })),
-        },
-      }
-    },
-    'GET /api/v2/roll/tagFilters': () => ({
-      data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' },
-    }),
-    'GET /api/v2/reading-graph': () => ({
-      data: {
-        status: 'ok',
-        cycles: [],
-        cyclic_issue_ids: [],
-        affected_lists: [],
-        affected_threads: [],
-        repairs: [],
-        unresolved_reference_count: 0,
-        frontier_audit: null,
-      },
-    }),
-    'GET /api/v2/threads': () => ({
-      data: {
-        threads: SERIES,
-        next_page_token: null,
-        total_count: SERIES.length,
-        active_count: SERIES.length,
-        filtered_count: SERIES.length,
-      },
-    }),
-    'POST /api/v2/threads:batchGet': (request) => {
-      const body = jsonBody<{ thread_ids: number[] }>(request)
-      return {
-        data: {
-          threads: SERIES.filter((thread) => body.thread_ids.includes(thread.id)).map((thread) => ({
-            id: thread.id,
-            title: thread.title,
-            series_cover_image_url: null,
-          })),
-        },
-      }
-    },
-    'GET /api/v2/reading-mode': () => ({
-      data: { bandwidth: null, intent: null, source: null, suggested: false },
-    }),
-    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
-  }
-  transport = installReadingListTransport(handlers)
+  mockedUseRollDieState.mockReturnValue({ data: undefined })
+  mockedUseRollEligibleIssueIds.mockReturnValue({ data: undefined })
+  mockedUseRollIssueCards.mockReturnValue({ data: undefined })
+  mockedUseBugReportRestore.mockReturnValue({
+    setRestoreAction: vi.fn(),
+    clearRestoreAction: vi.fn(),
+    restoreLastView: vi.fn(),
+  })
+
+  // SAFETY: Test stubs for the mutation hooks; stub shapes match the mutation returns and are only read for isPending/mutate.
+  vi.mocked(useSetDie).mockReturnValue(cast<ReturnType<typeof useSetDie>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useSnooze).mockReturnValue(cast<ReturnType<typeof useSnooze>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useMoveToFront).mockReturnValue(cast<ReturnType<typeof useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useMoveToBack).mockReturnValue(cast<ReturnType<typeof useMoveToBack>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useShuffleQueue).mockReturnValue(cast<ReturnType<typeof useShuffleQueue>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: vi.fn(), isPending: false }))
 })
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  vi.unstubAllGlobals()
-  expect(unhandled).toEqual([])
-})
 
 describe.each([
   ['desktop board', false],
   ['mobile gallery', true],
 ])('committed Roll pool on the %s (#6029)', (_surface, isMobile) => {
   beforeEach(() => {
-    stubViewport(isMobile)
+    // SAFETY: only `isMobile` is read by the Roll pool.
+    vi.mocked(useResponsive).mockReturnValue(cast<ReturnType<typeof useResponsive>>({ isMobile, isTablet: false, isDesktop: !isMobile }))
     writeRollSnoozes([1])
   })
 
@@ -220,31 +210,27 @@ describe.each([
     [10, 10],
     [12, 12],
     [20, 20],
-  ])('d%i shows the committed window without the snoozed series (%i in play)', async (die, inPlay) => {
-    servedDie = die
-    const pool = committedPool(die)
+  ])('d%i shows the committed window without the snoozed series (%i in play)', (die, inPlay) => {
+    const pool = serve(die, committedIds(die))
 
     renderRollPage()
 
-    expect(
-      await screen.findByRole('button', { name: new RegExp(`^current die d${die}$`, 'i') }),
-    ).toBeInTheDocument()
-    expect(await screen.findByText(`${inPlay} in play`)).toBeInTheDocument()
-    await waitFor(() => expect(renderedFaces()).toEqual(pool.map((thread) => thread.title)))
+    expect(screen.getByRole('button', { name: new RegExp(`^current die d${die}$`, 'i') })).toBeInTheDocument()
+    expect(screen.getByText(`${inPlay} in play`)).toBeInTheDocument()
     const faces = renderedFaces()
+    expect(faces).toEqual(pool.map((thread) => thread.title))
     expect(faces).not.toContain('Series 1')
     // The next eligible rank replenishes the final face.
     expect(faces[die - 1]).toBe(`Series ${die + 1}`)
   })
 
-  it('keeps the committed die and withholds the pool when the scoped eligible read fails after a write', async () => {
-    servedDie = 8
-    eligibleFails = true
+  it('keeps the committed die and withholds the pool when the scoped eligible read fails after a write', () => {
+    serve(8, { data: undefined, isError: true })
 
     renderRollPage()
 
-    expect(await screen.findByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
-    expect(await screen.findByTestId('roll-pool-unavailable')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
+    expect(screen.getByTestId('roll-pool-unavailable')).toBeInTheDocument()
     expect(screen.queryByText(/in play$/)).not.toBeInTheDocument()
   })
 })

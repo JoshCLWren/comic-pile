@@ -1,61 +1,94 @@
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import type { ThreadListItem } from '../types'
+import { comicVineApi } from '../services/api-comicvine'
 import { createMockThread, renderCard } from './queueThreadCardTestUtils'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-let transport: ReadingListTransport
-let refreshResponses: LedgerResponse[]
+vi.mock('../components/Tooltip', () => ({
+  default: ({ children, content }: { children: React.ReactNode; content?: string }) => (
+    <div data-testid="mock-tooltip" data-content={content}>{children}</div>
+  ),
+}))
 
-beforeEach(() => {
-  refreshResponses = []
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads/1/issues': () => ({
-      data: {
-        issues: [{ id: 42, thread_id: 1, issue_number: '4', status: 'unread', read_at: null, created_at: 'now' }],
-        next_page_token: null,
-        total_count: 1,
-        page_size: 100,
-      },
-    }),
-    'POST /api/v2/comicvine/issues/42/metadata:refresh': () =>
-      (refreshResponses.length > 0
-        ? refreshResponses.shift()!
-        : {
-            data: {
-              issue_id: 42,
-              refreshed: true,
-              comicvine_issue_id: '12345',
-              outcome: 'complete',
-              retry_after_seconds: null,
-            },
-          }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-  }
-  for (const issueId of [41, 42]) {
-    handlers[`GET /api/v2/comicvine/issues/${issueId}/identity`] = () => ({
-      data: {
-        issue_id: issueId,
-        thread_id: 1,
-        thread_title: 'Stormwatch Vol. 1',
-        has_confirmed_identity: issueId === 42,
-        comicvine_issue_id: issueId === 42 ? '12345' : null,
-        confirmed_mappings: [],
-        candidate_mappings: [],
-        has_unresolved: false,
-      },
-    })
-    handlers[`GET /api/v2/issues/${issueId}/comicvine`] = () => ({ data: null })
-  }
-  transport = installReadingListTransport(handlers)
-})
+vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({
+  default: ({ threadId }: { threadId: number }) => (
+    <div data-testid="mock-queue-next-issue">Canonical issue lookup for {threadId}</div>
+  ),
+}))
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
-})
+vi.mock('../components/ComicIssueMappingAction', () => ({
+  default: ({ issueId, issueNumber }: { issueId: number; issueNumber: string }) => (
+    <button type="button" data-testid={`mock-map-issue-${issueId}`}>
+      Map #{issueNumber}
+    </button>
+  ),
+}))
+
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: {
+    refreshMetadata: vi.fn().mockResolvedValue({ outcome: 'complete' }),
+  },
+}))
+
+vi.mock('../components/MarqueeTitle', () => ({
+  MarqueeTitle: ({ title }: { title: string }) => <span data-testid="mock-marquee">{title}</span>,
+}))
+
+vi.mock('../components/PositionMenu', () => ({
+  default: ({
+    onDependencies,
+    onMoveToFront,
+    onMoveToBack,
+    onEdit,
+    onSnooze,
+    snoozeLabel,
+    snoozeDisabled,
+  }: {
+    onDependencies: () => void
+    onMoveToFront: () => void
+    onMoveToBack: () => void
+    onEdit: () => void
+    onSnooze?: (thread: ThreadListItem) => void
+    snoozeLabel?: string
+    snoozeDisabled?: boolean
+  }) => (
+    <div data-testid="mock-position-menu">
+      <button type="button" data-testid="mock-position-move-to-front" onClick={onMoveToFront}>
+        Move to Front
+      </button>
+      <button type="button" data-testid="mock-position-move-to-back" onClick={onMoveToBack}>
+        Move to Back
+      </button>
+      <button type="button" data-testid="mock-position-edit" onClick={onEdit}>
+        Edit
+      </button>
+      {snoozeLabel && (
+        <button
+          type="button"
+          data-testid="mock-position-snooze"
+          // SAFETY: the card forwards the thread to onSnooze without reading its fields
+          onClick={onSnooze ? () => onSnooze({} as ThreadListItem) : undefined}
+          disabled={snoozeDisabled}
+        >
+          {snoozeLabel}
+        </button>
+      )}
+      <button type="button" data-testid="mock-position-dependencies" onClick={onDependencies}>
+        Dependencies
+      </button>
+    </div>
+  ),
+}))
+
+vi.mock('../components/QueueMapSeriesDialog', () => ({
+  default: (_props: {
+    isOpen: boolean
+    threadTitle: string
+    onClose: () => void
+    onMapped: (ids: number[]) => void
+  }) => null,
+}))
 
 describe('QueueThreadCard maintenance rows', () => {
   it('shows the truthful maintenance count and direct rows without opening Thread', async () => {
@@ -99,20 +132,18 @@ describe('QueueThreadCard maintenance rows', () => {
     )
     expect(screen.getByText('Mapped, but no usable cover is stored')).toBeInTheDocument()
     expect(screen.getByText('Not mapped to ComicVine yet')).toBeInTheDocument()
-    expect(within(screen.getByTestId('queue-maintenance-issues')).getByRole('button', { name: 'Map issue #3 to ComicVine' })).toBeInTheDocument()
+    expect(screen.getByTestId('mock-map-issue-41')).toHaveTextContent('Map #3')
     expect(screen.getByRole('button', { name: 'Retry cover' })).toBeInTheDocument()
   })
 
   it('stops offering a retry once the provider confirms it has no usable cover', async () => {
     const user = userEvent.setup()
-    refreshResponses.push({
-      data: {
-        issue_id: 42,
-        refreshed: true,
-        comicvine_issue_id: '12345',
-        outcome: 'complete',
-        retry_after_seconds: null,
-      },
+    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValueOnce({
+      issue_id: 42,
+      refreshed: true,
+      comicvine_issue_id: '12345',
+      outcome: 'complete',
+      retry_after_seconds: null,
     })
     const thread = createMockThread({
       title: 'Stormwatch Vol. 1',

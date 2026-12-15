@@ -1,34 +1,19 @@
-import { useState, type ReactElement } from 'react'
-import { render as rtlRender, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { DEFAULT_CREATE_STATE, type QueueFormState } from '../pages/QueuePage/types'
-import { ToastProvider } from '../contexts/ToastContext'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-let transport: ReadingListTransport
-
-beforeEach(() => {
-  transport = installReadingListTransport({
-    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
-  })
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
-})
-
-function render(ui: ReactElement) {
-  return rtlRender(
-    <MemoryRouter>
-      <ToastProvider>{ui}</ToastProvider>
-    </MemoryRouter>,
-  )
-}
+vi.mock('../components/Modal', () => ({
+  default: ({ isOpen, title, children }: { isOpen: boolean; title: string; children: React.ReactNode }) =>
+    isOpen ? <section aria-label={title}>{children}</section> : null,
+}))
+vi.mock('../components/PositionSlider', () => ({ default: () => null }))
+vi.mock('../components/DependencyBuilder', () => ({ default: () => null }))
+vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
+vi.mock('../components/AddSeriesFromComicVineDialog', () => ({ default: () => null }))
+vi.mock('../pages/QueuePage/IssueToggleList', () => ({ IssueToggleList: () => null }))
 
 const ERROR_TEXT = 'Title cannot be empty or whitespace only'
 

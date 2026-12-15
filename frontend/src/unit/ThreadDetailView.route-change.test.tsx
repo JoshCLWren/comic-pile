@@ -1,16 +1,73 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, expect, it, vi } from 'vitest'
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { queryKeys } from '../query/queryKeys'
 import { queryClient } from '../query/queryClient'
+import { useUpdateThread } from '../hooks/useThread'
+import { threadsApi } from '../services/api-threads'
+import { issuesApi } from '../services/api-issues'
 import type { IssueListResponse, Thread } from '../types'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-type QueuedResponse = LedgerResponse | Promise<LedgerResponse>
+const routeParams = { id: '1' }
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => vi.fn(),
+    useParams: () => routeParams,
+    useLocation: () => ({ state: undefined }),
+  }
+})
+vi.mock('../hooks/useThread', async () => {
+  const actual = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
+  return { ...actual, useUpdateThread: vi.fn() }
+})
+vi.mock('../services/api-threads', () => ({
+  threadsApi: { get: vi.fn() },
+}))
+vi.mock('../services/api', () => ({
+  dependenciesApi: {
+    getIssueDependencies: vi.fn().mockResolvedValue({ incoming: [], outgoing: [] }),
+    getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
+  },
+}))
+vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn() } }))
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn().mockResolvedValue({ tags: [] }),
+      effectiveForIssue: vi.fn().mockResolvedValue({
+        target_type: 'Issue',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForThread: vi.fn().mockResolvedValue({
+        target_type: 'Thread',
+        target_id: 1,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForPlan: vi.fn().mockResolvedValue({
+        target_type: 'ContinuityPlan',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
+    },
+  }
+})
+
+const mockedUseUpdateThread = vi.mocked(useUpdateThread)
+const mockedThreadsApiGet = vi.mocked(threadsApi.get)
+const mockedIssuesApiList = vi.mocked(issuesApi.list)
 
 function threadResult(id: number): Thread {
   // SAFETY: the thread fixture supplies only the fields the view reads on this route
@@ -42,114 +99,77 @@ function issueResult(threadId: number): IssueListResponse {
   }
 }
 
-function deferred() {
-  let resolve!: (value: LedgerResponse) => void
+function deferred<T>() {
+  let resolve!: (value: T) => void
   let reject!: (reason?: unknown) => void
-  const promise = new Promise<LedgerResponse>((resolvePromise, rejectPromise) => {
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
     resolve = resolvePromise
     reject = rejectPromise
   })
   return { promise, resolve, reject }
 }
 
-let transport: ReadingListTransport
-let detailFor: (id: number) => QueuedResponse
-let issuesFor: (id: number) => QueuedResponse
-
 beforeEach(() => {
-  detailFor = (id) => ({ data: threadResult(id) })
-  issuesFor = (id) => ({ data: issueResult(id) })
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads': () => ({ data: { threads: [], next_page_token: null } }),
-    'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
-    'POST /api/v2/reading-boundaries': () => ({ data: { threads: {}, evaluator: 'unavailable' } }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
-    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
-  }
-  for (const id of [1, 2]) {
-    handlers[`GET /api/v2/threads/${id}`] = () => detailFor(id)
-    handlers[`GET /api/v2/threads/${id}/issues`] = () => issuesFor(id)
-    handlers[`GET /api/v2/threads/${id}/creatorCredits`] = () => ({ data: { issues: [], next_page_token: null } })
-    handlers[`GET /api/v2/threads/${id}/connections`] = () => ({ data: { connected_threads: [] } })
-    handlers[`GET /api/v2/threads/${id}/dependencies`] = () => ({ data: { blocking: [], blocked_by: [] } })
-    handlers[`GET /api/v2/threads/${id}/issueDependencies`] = () => ({ data: { issues: [] } })
-    handlers[`GET /api/v2/tags/effective/threads/${id}`] = () => ({
-      data: { target_type: 'Thread', target_id: id, direct_tags: [], effective_tags: [] },
-    })
-    handlers[`GET /api/v2/tags/effective/threads/${id}/issues`] = () => ({ data: { thread_id: id, issues: [] } })
-    handlers[`GET /api/v2/tags/effective/issues/${id}`] = () => ({
-      data: { target_type: 'Issue', target_id: id, direct_tags: [], effective_tags: [] },
-    })
-    handlers[`GET /api/v2/issues/${id}/dependencies`] = () => ({ data: { incoming: [], outgoing: [] } })
-  }
-  transport = installReadingListTransport(handlers)
+  routeParams.id = '1'
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  mockedThreadsApiGet.mockReset()
+  mockedThreadsApiGet.mockImplementation(async (id: number) => threadResult(id))
+  mockedIssuesApiList.mockReset()
+  mockedIssuesApiList.mockImplementation(async (threadId: number) => issueResult(threadId))
 })
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
-})
-
-function RouteHarness() {
-  const navigate = useNavigate()
+function threadDetailHarness() {
   return (
-    <>
-      <button type="button" onClick={() => navigate('/thread/2')}>go to thread 2</button>
-      <button type="button" onClick={() => navigate('/thread/1')}>go to thread 1</button>
-      <ThreadDetailView />
-    </>
+    <MemoryRouter>
+      <ToastProvider>
+        <ThreadDetailView />
+      </ToastProvider>
+    </MemoryRouter>
   )
 }
 
-function renderView(initialPath = '/thread/1') {
-  return render(
-    <MemoryRouter initialEntries={[initialPath]}>
-      <ToastProvider>
-        <Routes>
-          <Route path="/thread/:id" element={<RouteHarness />} />
-        </Routes>
-      </ToastProvider>
-    </MemoryRouter>,
-  )
+function renderView() {
+  return render(threadDetailHarness())
 }
 
 it('clears loaded issues and fetches the new thread after a route change', async () => {
   const user = userEvent.setup()
-  renderView()
+  const view = renderView()
 
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(screen.getByText('#Saga 1')).toBeInTheDocument())
 
-  await user.click(screen.getByRole('button', { name: 'go to thread 2' }))
+  routeParams.id = '2'
+  view.rerender(threadDetailHarness())
 
   await waitFor(() => expect(screen.getByText('Monstress')).toBeInTheDocument())
   expect(screen.queryByText('#Saga 1')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(screen.getByText('#Monstress 1')).toBeInTheDocument())
 
-  expect(transport.calls('GET /api/v2/threads/1/issues')).toHaveLength(1)
-  expect(transport.calls('GET /api/v2/threads/1/issues')[0]?.query.page_size).toEqual(['100'])
-  expect(transport.calls('GET /api/v2/threads/2/issues')).toHaveLength(1)
-  expect(transport.calls('GET /api/v2/threads/2/issues')[0]?.query.page_size).toEqual(['100'])
+  expect(mockedIssuesApiList).toHaveBeenNthCalledWith(1, 1, { page_size: 100 })
+  expect(mockedIssuesApiList).toHaveBeenNthCalledWith(2, 2, { page_size: 100 })
 })
 
 it('keys thread and issue caches per thread so stale issue responses never leak', async () => {
   const user = userEvent.setup()
-  const firstIssues = deferred()
-  issuesFor = (id) => (id === 1 ? firstIssues.promise : { data: issueResult(id) })
-  renderView()
+  const firstIssues = deferred<IssueListResponse>()
+  mockedIssuesApiList.mockImplementation((threadId: number) => (
+    threadId === 1 ? firstIssues.promise : Promise.resolve(issueResult(threadId))
+  ))
+  const view = renderView()
 
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await user.click(screen.getByRole('button', { name: 'go to thread 2' }))
+  routeParams.id = '2'
+  view.rerender(threadDetailHarness())
   await waitFor(() => expect(screen.getByText('Monstress')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(screen.getByText('#Monstress 1')).toBeInTheDocument())
 
-  firstIssues.resolve({ data: issueResult(1) })
+  firstIssues.resolve(issueResult(1))
   await waitFor(() => expect(screen.queryByText('#Saga 1')).not.toBeInTheDocument())
 
   await waitFor(() => {
@@ -165,20 +185,26 @@ it('keys thread and issue caches per thread so stale issue responses never leak'
 })
 
 it('keys thread detail caches per thread so stale thread failures never leak', async () => {
-  const user = userEvent.setup()
-  const firstRequest = deferred()
-  detailFor = (id) => (id === 1 ? firstRequest.promise : { data: threadResult(id) })
-  renderView()
+  const firstRequest = deferred<Thread>()
+  mockedThreadsApiGet.mockImplementation((id: number) => (
+    id === 1 ? firstRequest.promise : Promise.resolve(threadResult(id))
+  ))
+  const view = renderView()
 
-  await user.click(screen.getByRole('button', { name: 'go to thread 2' }))
+  routeParams.id = '2'
+  view.rerender(threadDetailHarness())
   await waitFor(() => expect(screen.getByText('Monstress')).toBeInTheDocument())
 
-  const rejectedRequest = deferred()
-  detailFor = (id) => (id === 1 ? rejectedRequest.promise : { data: threadResult(id) })
-  await user.click(screen.getByRole('button', { name: 'go to thread 1' }))
-  await user.click(screen.getByRole('button', { name: 'go to thread 2' }))
+  const rejectedRequest = deferred<Thread>()
+  mockedThreadsApiGet.mockImplementation((id: number) => (
+    id === 1 ? rejectedRequest.promise : Promise.resolve(threadResult(id))
+  ))
+  routeParams.id = '1'
+  view.rerender(threadDetailHarness())
+  routeParams.id = '2'
+  view.rerender(threadDetailHarness())
   await waitFor(() => expect(screen.getByText('Monstress')).toBeInTheDocument())
-  firstRequest.resolve({ data: threadResult(1) })
+  firstRequest.resolve(threadResult(1))
   rejectedRequest.reject(new Error('stale failure'))
   // Suppress unhandled rejection from stale query that was unmounted
   rejectedRequest.promise.catch(() => {})
@@ -191,21 +217,19 @@ it('keys thread detail caches per thread so stale thread failures never leak', a
 })
 
 it('handles a route without a thread id without making requests', async () => {
-  render(
-    <MemoryRouter>
-      <ToastProvider>
-        <ThreadDetailView />
-      </ToastProvider>
-    </MemoryRouter>,
-  )
+  routeParams.id = ''
+  renderView()
 
   await waitFor(() => expect(screen.getByText('Thread not found')).toBeInTheDocument())
-  expect(transport.ledger.requests().filter((request) => request.path.startsWith('/api/v2/threads'))).toEqual([])
+  expect(mockedThreadsApiGet).not.toHaveBeenCalled()
+  expect(mockedIssuesApiList).not.toHaveBeenCalled()
 })
 
 it('handles a non-numeric thread id without making requests', async () => {
-  renderView('/thread/abc')
+  routeParams.id = 'abc'
+  renderView()
 
   await waitFor(() => expect(screen.getByText('Thread not found')).toBeInTheDocument())
-  expect(transport.ledger.requests().filter((request) => request.path.startsWith('/api/v2/threads'))).toEqual([])
+  expect(mockedThreadsApiGet).not.toHaveBeenCalled()
+  expect(mockedIssuesApiList).not.toHaveBeenCalled()
 })

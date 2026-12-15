@@ -143,9 +143,9 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
         .batch_execute(&format!(
             "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
              VALUES (9711, {owner_id}, 'Owned Comic', 2, 2, NULL, 1, 'active', false);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner_id}, NOW(), NULL, 6, false, '[]'::json),
-                    (9702, {foreign_id}, NOW(), NULL, 6, false, '[]'::json);
+             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
+             VALUES (9701, {owner_id}, NOW(), NULL, 6, NULL, false, '[]'::json),
+                    (9702, {foreign_id}, NOW(), NULL, 6, NULL, false, '[]'::json);
              INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
              VALUES (9751, {owner_id}, 9701, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
                     (9752, {owner_id}, 9701, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0),
@@ -259,8 +259,8 @@ async fn undo_restore_http_rejects_unbound_delta_identity_and_replay_payloads() 
              INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
              VALUES (9741, 9711, '1', 'read', NOW(), NOW(), 1),
                     (9742, 9711, '2', 'unread', NULL, NOW(), 2);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner}, NOW(), NULL, 6, false, '[]'::json);
+             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
+             VALUES (9701, {owner}, NOW(), NULL, 6, NULL, false, '[]'::json);
              INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
              VALUES (9751, {owner}, 9701, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
                     (9753, {foreign}, NULL, 'rate', NOW(), NULL, NULL, NULL, 4.0, 6, 8);
