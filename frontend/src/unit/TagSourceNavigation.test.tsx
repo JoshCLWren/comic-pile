@@ -2,34 +2,65 @@ import { useState } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { TagEditor } from '../components/Tags/TagEditor'
 import ThreadDetailView from '../pages/ThreadDetailView'
-import { tagsApi } from '../services/api-tags'
+import { queryClient } from '../query/queryClient'
+import type { Tag } from '../services/api-tags'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+
+// Issue #3032 / #6509: inherited-tag source navigation to a Thread (and the
+// canonical Reading List the TagEditor hands off to) runs against the real
+// hooks and service clients with only the HTTP transport doubled
+// (anti-slop policy: module mocking is prohibited). `useAdminFlag` still
+// needs a seam because it reads an auth flag with no network surface.
 
 vi.mock('../components/Tags/useAdminFlag', () => ({ useAdminFlag: () => false }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  const empty = { direct_tags: [], effective_tags: [] }
-  return { ...actual, tagsApi: { ...actual.tagsApi,
-    list: vi.fn().mockResolvedValue({ tags: [] }), effectiveForIssue: vi.fn(),
-    effectiveForThread: vi.fn().mockResolvedValue({ ...empty, target_type: 'Thread', target_id: 5 }),
-    effectiveForList: vi.fn().mockResolvedValue({ ...empty, target_type: 'ReadingList', target_id: 9 }),
-  } }
+
+const emptyEffective = { direct_tags: [], effective_tags: [] }
+
+let transport: ReadingListTransport
+let servedTags: Tag[]
+let threadEffectiveTags: unknown[]
+let issueEffectiveTags: unknown[]
+
+beforeEach(() => {
+  queryClient.clear()
+  servedTags = []
+  threadEffectiveTags = []
+  issueEffectiveTags = []
+  const handlers: HandlerMap = {
+    'GET /api/v2/tags': () => ({ data: { tags: servedTags } }),
+    'GET /api/v2/tags/1/usage': () => ({ data: { tag_id: 1, assignments: [] } }),
+    'GET /api/v2/tags/effective/issues/11': () => ({
+      data: { target_type: 'Issue', target_id: 11, direct_tags: [], effective_tags: issueEffectiveTags },
+    }),
+    'GET /api/v2/tags/effective/threads/5': () => ({
+      data: { target_type: 'Thread', target_id: 5, direct_tags: [], effective_tags: threadEffectiveTags },
+    }),
+    'GET /api/v2/threads/5': () => ({
+      data: { id: 5, title: 'The Ultimates', issues_remaining: 0, total_issues: null, status: 'active', queue_position: 1 },
+    }),
+    'GET /api/v2/reading-boundaries': () => ({ data: { threads: {} } }),
+    'GET /api/v2/threads/5/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
+    'GET /api/v2/threads/5/issueDependencies': () => ({ data: { issues: [] } }),
+    'GET /api/v2/tags/effective/threads/5/issues': () => ({ data: { thread_id: 5, issues: [] } }),
+    'GET /api/v2/threads/5/connections': () => ({ data: { connected_threads: [] } }),
+    'GET /api/v2/threads/5/creatorCredits': () => ({ data: { issues: [], next_page_token: null } }),
+    'GET /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
 })
-vi.mock('../hooks/useThread', () => ({
-  useThread: () => ({ data: { id: 5, title: 'The Ultimates', issues_remaining: 0, total_issues: null, status: 'active', queue_position: 1 } }),
-  useUpdateThread: () => ({ mutate: vi.fn(), isPending: false }),
-}))
-vi.mock('../hooks/useReadingBoundaries', () => ({ useReadingBoundaries: () => ({ data: { threads: {} } }) }))
-vi.mock('../hooks/useDependencies', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../hooks/useDependencies')>(),
-  useThreadBlockingInfo: () => ({}),
-}))
-vi.mock('../hooks/useReaderContext', () => ({ useConnectedThreads: () => ({ connectedThreads: [] }) }))
-vi.mock('../hooks/useThreadIssues', () => ({ useThreadIssuePages: () => ({ issues: [], pages: [], totalCount: 0 }) }))
-vi.mock('../hooks/useThreadIssueCreators', () => ({ useThreadIssueCreators: () => ({ data: { issues: [] } }) }))
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
 
 function IssueEditor() {
   const [open, setOpen] = useState(true)
@@ -40,12 +71,9 @@ it('hands an issue editor off to the owning Thread with focus containment', asyn
   const source = { target_type: 'Thread' as const, target_id: 5, display_name: 'The Ultimates' }
   const title = 'The Ultimates'
   const user = userEvent.setup()
-  const tag = { id: 1, name: 'Must Read', normalized_name: 'must read', scope: 'private' as const, owner_user_id: 1, color: '#DC2626', created_at: '', updated_at: '' }
-  vi.mocked(tagsApi.list).mockResolvedValue({ tags: [tag] })
-  vi.mocked(tagsApi.effectiveForIssue).mockResolvedValue({
-    target_type: 'Issue', target_id: 11, direct_tags: [],
-    effective_tags: [{ tag, direct: false, sources: [source] }],
-  })
+  const tag: Tag = { id: 1, name: 'Must Read', normalized_name: 'must read', scope: 'private', owner_user_id: 1, color: '#DC2626', created_at: '', updated_at: '' }
+  servedTags = [tag]
+  issueEffectiveTags = [{ tag, direct: false, sources: [source] }]
   render(<ToastProvider><MemoryRouter initialEntries={['/thread/5']}><Routes>
     <Route path="/thread/:id" element={<><ThreadDetailView /><IssueEditor /></>} />
   </Routes></MemoryRouter></ToastProvider>)
