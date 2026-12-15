@@ -38,6 +38,7 @@ interface Props {
   onToggleOptions: () => void
   onGate: (gate: ReadingListGate) => void
   onSkip: () => void
+  onStopReading: (threadId: number, seriesTitle: string) => void
   onDestinationChange: (value: string) => void
   onMoveToPosition: () => void
   onMoveTargetChange: (value: string) => void
