@@ -47,12 +47,10 @@ pub struct ReadingSession {
     pub started_at: String,
     pub ended_at: Option<String>,
     pub start_die: i32,
-    pub manual_die: Option<i32>,
     pub pending_thread_id: Option<i32>,
     pub pending_issue_id: Option<i32>,
     pub pending_thread_updated_at: Option<String>,
     pub snoozed_thread_ids: Option<Vec<i32>>,
-    pub skipped_thread_ids: Option<Vec<i32>>,
     pub timezone: Option<String>,
     pub predicted_bandwidth: Option<String>,
     pub active_bandwidth: Option<String>,
@@ -64,12 +62,6 @@ pub struct ReadingSession {
     pub reading_intent: Option<String>,
     pub reading_mode_source: Option<String>,
     pub reading_mode_suggested: bool,
-    pub active_intent: Option<String>,
-    pub predicted_intent: Option<String>,
-    pub intent_confidence: Option<f64>,
-    pub intent_source: Option<String>,
-    pub intent_version: Option<String>,
-    pub session_mode_correction_guidance: Option<Value>,
 }
 #[derive(Debug, Serialize)]
 pub struct SessionBootstrap {
@@ -82,8 +74,8 @@ fn corrupt() -> ApiError {
 
 /// Decode one SQLAlchemy `JSON` thread-id column that was selected as `::text`.
 ///
-/// `sessions.snoozed_thread_ids` and `sessions.skipped_thread_ids` are `json`
-/// columns, not PostgreSQL `integer[]`, so tokio-postgres cannot read them
+/// `sessions.snoozed_thread_ids` is a `json`
+/// column, not PostgreSQL `integer[]`, so tokio-postgres cannot read it
 /// straight into `Vec<i32>`; a direct `try_get` is a client-side type mismatch
 /// that fails every reader. SQL `NULL` stays `None`, a stored JSON `null`
 /// decodes to `None`, and a JSON array decodes to its ids.
@@ -167,12 +159,10 @@ fn repair_session_value(value: &mut Value) -> Vec<&'static str> {
         return Vec::new();
     };
     let mut repaired = Vec::new();
-    for key in ["manual_die", "pending_thread_id", "pending_issue_id"] {
+    for key in ["pending_thread_id", "pending_issue_id"] {
         repair_optional::<i32>(object, key, &mut repaired);
     }
-    for key in ["snoozed_thread_ids", "skipped_thread_ids"] {
-        repair_optional::<Vec<i32>>(object, key, &mut repaired);
-    }
+    repair_optional::<Vec<i32>>(object, "snoozed_thread_ids", &mut repaired);
     for key in [
         "ended_at",
         "pending_thread_updated_at",
@@ -185,16 +175,10 @@ fn repair_session_value(value: &mut Value) -> Vec<&'static str> {
         "reading_bandwidth",
         "reading_intent",
         "reading_mode_source",
-        "active_intent",
-        "predicted_intent",
-        "intent_source",
-        "intent_version",
     ] {
         repair_optional::<String>(object, key, &mut repaired);
     }
-    for key in ["bandwidth_confidence", "intent_confidence"] {
-        repair_optional::<f64>(object, key, &mut repaired);
-    }
+    repair_optional::<f64>(object, "bandwidth_confidence", &mut repaired);
     if let Some(field) = object.get_mut("reading_mode_suggested") {
         if !field.is_boolean() {
             *field = Value::Bool(false);
@@ -771,12 +755,10 @@ mod tests {
             "started_at": "2026-10-29T08:00:00+00:00",
             "ended_at": null,
             "start_die": 6,
-            "manual_die": null,
             "pending_thread_id": 11,
             "pending_issue_id": 12,
             "pending_thread_updated_at": "2026-10-29T07:55:00+00:00",
             "snoozed_thread_ids": [11],
-            "skipped_thread_ids": null,
             "timezone": null,
             "predicted_bandwidth": null,
             "active_bandwidth": null,
@@ -787,13 +769,7 @@ mod tests {
             "reading_bandwidth": null,
             "reading_intent": null,
             "reading_mode_source": null,
-            "reading_mode_suggested": true,
-            "active_intent": null,
-            "predicted_intent": null,
-            "intent_confidence": null,
-            "intent_source": null,
-            "intent_version": null,
-            "session_mode_correction_guidance": null
+            "reading_mode_suggested": true
         })
     }
 
