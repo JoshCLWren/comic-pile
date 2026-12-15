@@ -929,7 +929,7 @@ pub struct IntelligenceQuery {
 /// Read the exact issue projection. Related discovery is explicitly requested.
 #[utoipa::path(
     get,
-    path="/api/v2/issues/{issue_id}/comicvine",
+    path = "/api/v2/issues/{issue_id}/comicvine",
     params(("issue_id"=i32,Path,description="Owner-scoped ComicPile issue id"), ("include_related"=Option<bool>,Query,description="Explicitly load related comic discovery; defaults to false")),
     tag="issues",
     responses(
