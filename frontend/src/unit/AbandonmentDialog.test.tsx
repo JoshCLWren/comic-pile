@@ -1,37 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AbandonmentDialog from '../components/AbandonmentDialog'
-
-const mocks = vi.hoisted(() => ({
-  previewAbandonment: vi.fn(),
-  commitAbandonment: vi.fn(),
-  invalidateAfterAbandonment: vi.fn(),
-}))
-
-vi.mock('../services/api-custom-cbl', () => ({
-  customCBLApi: {
-    previewAbandonment: mocks.previewAbandonment,
-    commitAbandonment: mocks.commitAbandonment,
-  },
-}))
-
-vi.mock('../query/cacheEffects', () => ({
-  invalidateAfterAbandonment: (...args: unknown[]) => mocks.invalidateAfterAbandonment(...args),
-}))
+import { queryKeys } from '../query/queryKeys'
+import { customCBLApi } from '../services/api-custom-cbl'
 
 const entries = [
-  { issue_id: 101, thread_id: 1, series_name: 'Ultimate X-Men', issue_number: '13', status: 'unread' as const, skipped: false, gate: 'none' as const },
-  { issue_id: 102, thread_id: 2, series_name: 'Ultimate Spider-Man', issue_number: '21', status: 'unread' as const, skipped: false, gate: 'none' as const },
-  { issue_id: 103, thread_id: 3, series_name: 'Ultimates', issue_number: '18', status: 'read' as const, skipped: false, gate: 'none' as const },
+  { id: 11, position: 1, issue_id: 101, thread_id: 1, series_name: 'Ultimate X-Men', issue_number: '13', status: 'unread', skipped: false, gate: 'none' as const },
+  { id: 12, position: 2, issue_id: 102, thread_id: 2, series_name: 'Ultimate Spider-Man', issue_number: '21', status: 'unread', skipped: false, gate: 'none' as const },
+  { id: 13, position: 3, issue_id: 103, thread_id: 3, series_name: 'Ultimates', issue_number: '18', status: 'read', skipped: false, gate: 'none' as const },
 ]
 
 function renderDialog(overrides: Partial<Parameters<typeof AbandonmentDialog>[0]> = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  client.setQueryData(queryKeys.customCBLs.detail(9), { id: 9, name: 'The Authority' })
   const props = {
     isOpen: true,
     listId: 9,
@@ -49,12 +35,15 @@ function renderDialog(overrides: Partial<Parameters<typeof AbandonmentDialog>[0]
       </QueryClientProvider>,
     ),
     props,
+    client,
   }
 }
 
+let previewAbandonment: ReturnType<typeof vi.spyOn>
+let commitAbandonment: ReturnType<typeof vi.spyOn>
+
 beforeEach(() => {
-  vi.clearAllMocks()
-  mocks.previewAbandonment.mockResolvedValue({
+  previewAbandonment = vi.spyOn(customCBLApi, 'previewAbandonment').mockResolvedValue({
     list_id: 9,
     list_name: 'The Authority',
     mode: 'whole_list',
@@ -75,7 +64,7 @@ beforeEach(() => {
     shared_commitments: [],
     series: [],
   })
-  mocks.commitAbandonment.mockResolvedValue({
+  commitAbandonment = vi.spyOn(customCBLApi, 'commitAbandonment').mockResolvedValue({
     id: 1,
     list_id: 9,
     mode: 'whole_list',
@@ -90,14 +79,17 @@ beforeEach(() => {
     excluded_issue_ids: [101, 102],
     skipped_entry_ids: [],
   })
-  mocks.invalidateAfterAbandonment.mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('AbandonmentDialog', () => {
   it('previews the whole list and shows the affected scope', async () => {
     renderDialog({ mode: 'whole_list' })
 
-    await waitFor(() => expect(mocks.previewAbandonment).toHaveBeenCalledWith(9, { mode: 'whole_list' }))
+    await waitFor(() => expect(previewAbandonment).toHaveBeenCalledWith(9, { mode: 'whole_list' }))
     expect(screen.getByRole('dialog', { name: 'Abandon remaining list' })).toBeInTheDocument()
     expect(screen.getByText(/2 series/)).toBeInTheDocument()
     expect(screen.getByText(/12 unread issues/)).toBeInTheDocument()
@@ -106,20 +98,20 @@ describe('AbandonmentDialog', () => {
 
   it('commits the whole list once and invalidates caches', async () => {
     const user = userEvent.setup()
-    const { props } = renderDialog({ mode: 'whole_list' })
+    const { props, client } = renderDialog({ mode: 'whole_list' })
 
-    await waitFor(() => expect(mocks.previewAbandonment).toHaveBeenCalled())
+    await waitFor(() => expect(previewAbandonment).toHaveBeenCalled())
     await user.click(screen.getByRole('button', { name: 'Abandon' }))
 
     await waitFor(() =>
-      expect(mocks.commitAbandonment).toHaveBeenCalledWith(9, {
+      expect(commitAbandonment).toHaveBeenCalledWith(9, {
         mode: 'whole_list',
         expected_scope_hash: 'hash',
       }),
     )
     await waitFor(() => expect(props.onAbandoned).toHaveBeenCalledTimes(1))
-    expect(mocks.commitAbandonment).toHaveBeenCalledTimes(1)
-    expect(mocks.invalidateAfterAbandonment).toHaveBeenCalledWith(expect.anything(), 9)
+    expect(commitAbandonment).toHaveBeenCalledTimes(1)
+    expect(client.getQueryState(queryKeys.customCBLs.detail(9))?.isInvalidated).toBe(true)
   })
 
   it('lets the reader pick an anchor for a downstream branch', async () => {
@@ -131,7 +123,7 @@ describe('AbandonmentDialog', () => {
     await user.click(screen.getByRole('radio', { name: /Ultimate X-Men #13/ }))
 
     await waitFor(() =>
-      expect(mocks.previewAbandonment).toHaveBeenCalledWith(9, {
+      expect(previewAbandonment).toHaveBeenCalledWith(9, {
         mode: 'branch',
         anchor_issue_id: 101,
       }),
@@ -144,7 +136,7 @@ describe('AbandonmentDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    expect(mocks.commitAbandonment).not.toHaveBeenCalled()
+    expect(commitAbandonment).not.toHaveBeenCalled()
     expect(props.onClose).toHaveBeenCalledTimes(1)
   })
 })

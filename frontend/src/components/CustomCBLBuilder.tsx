@@ -22,7 +22,7 @@ import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
-import StopReadingDialog from './StopReadingDialog'
+import { useStopReadingDialog } from '../hooks/useStopReadingDialog'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import ReadingListPositionSummary from './ReadingListPositionSummary'
 import ReadingListSaveBar from './ReadingListSaveBar'
@@ -114,9 +114,7 @@ export default function CustomCBLBuilder({
   const readerOpen = searchParams.get('view') === 'reader'
   const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
-  const [stopReadingOpen, setStopReadingOpen] = useState(false)
-  const [stopThreadId, setStopThreadId] = useState<number | null>(null)
-  const [stopSeriesTitle, setStopSeriesTitle] = useState('')
+  const stopReading = useStopReadingDialog()
   const [loadedListId, setLoadedListId] = useState<number | null>(null)
   const [draftBaseline, setDraftBaseline] = useState<CustomCBL | null>(null)
   const [newName, setNewName] = useState('')
@@ -1075,11 +1073,7 @@ export default function CustomCBLBuilder({
                     onInsertBefore={() => { setInsertAt({ index, position: 'before' }); issueSearchInput.current?.focus() }}
                     onInsertAfter={() => { setInsertAt({ index, position: 'after' }); issueSearchInput.current?.focus() }}
                     onIssueMutated={reconcileDirectIssueStatus}
-                    onStopReading={(threadId, seriesTitle) => {
-                      setStopThreadId(threadId)
-                      setStopSeriesTitle(seriesTitle)
-                      setStopReadingOpen(true)
-                    }}
+                    onStopReading={stopReading.start}
                   />
                 ))}
               </ol>
@@ -1364,17 +1358,7 @@ export default function CustomCBLBuilder({
         onConfirmUndo={confirmUndoReplacement}
       />
     </section>
-    <StopReadingDialog
-      isOpen={stopReadingOpen}
-      threadId={stopThreadId ?? 0}
-      seriesTitle={stopSeriesTitle}
-      onClose={() => { setStopReadingOpen(false); setStopThreadId(null); setStopSeriesTitle('') }}
-      onStopped={() => {
-        setStopReadingOpen(false)
-        setStopThreadId(null)
-        setStopSeriesTitle('')
-      }}
-    />
+    {stopReading.dialog}
   </>
   )
 }

@@ -108,7 +108,7 @@ export default function AbandonmentDialog({
     if (!preview) return
     setStage('committing')
     void commit.mutate({
-      mode: preview.mode as 'whole_list' | 'branch',
+      mode: preview.mode,
       anchor_issue_id: preview.anchor_issue_id ?? undefined,
       expected_scope_hash: preview.scope_hash,
     })

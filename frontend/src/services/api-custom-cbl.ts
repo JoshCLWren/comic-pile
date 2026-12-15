@@ -164,7 +164,8 @@ export interface AbandonmentSeriesPreview {
 export interface AbandonmentPreview {
   list_id: number
   list_name: string
-  mode: string
+  /** Echo of the requested scope; the preview endpoint only accepts these modes. */
+  mode: AbandonmentMode
   anchor_issue_id: number | null
   scope_hash: string
   affected_series_count: number
@@ -286,9 +287,12 @@ export function createCustomCBLApi(client: HttpClient) {
     overlaps: (id: number) => client.get<Overlaps>(overlaps(id)),
     saveOverlap: (id: number, data: components['schemas']['OverlapDecisionWrite']) => client.put<Overlaps>(overlaps(id), data),
     removeOverlap: (id: number, decision: number, version: string) => client.delete<Overlaps>(`${overlaps(id)}/${decision}`, { params: { expected_updated_at: version } }),
-    definitions: (pageToken?: string) => client.get<components['schemas']['GlobalCblDefinitionList']>(definitions, {
-      params: { page_size: 50, page_token: pageToken },
-    }),
+    definitions: (pageToken?: string, q?: string) =>
+      client.get<components['schemas']['GlobalCblDefinitionList']>(definitions, {
+        params: q
+          ? { page_size: 50, page_token: pageToken, q }
+          : { page_size: 50, page_token: pageToken },
+      }),
     definition: (id: number) => client.get<SharedDefinition>(`${definitions}/${id}`),
     sharedDefinitionForList: (listId: number) =>
       client.get<ReadingListSharedDefinition>(`/v2/reading-lists/${listId}/sharedDefinition`),

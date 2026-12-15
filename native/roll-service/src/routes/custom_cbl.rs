@@ -7,27 +7,7 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/reading-lists/issue-candidates",
-            get(custom_cbl::search_custom_cbl_issues),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/export",
-            get(custom_cbl::export_custom_cbl),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/overlap-decisions",
-            get(custom_cbl::get_overlap_decisions),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/overlap-decisions",
-            put(custom_cbl::save_overlap_decision),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
-            delete(custom_cbl::delete_overlap_decision),
-        )
+    router.merge(custom_cbl::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router

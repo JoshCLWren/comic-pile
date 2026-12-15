@@ -1,29 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import StopReadingDialog from '../components/StopReadingDialog'
-
-const mocks = vi.hoisted(() => ({
-  stopReadingSeries: vi.fn(),
-  invalidateAfterQueueMutation: vi.fn(),
-}))
-
-vi.mock('../services/api-threads', () => ({
-  threadsApi: {
-    stopReadingSeries: mocks.stopReadingSeries,
-  },
-}))
-
-vi.mock('../query/cacheEffects', () => ({
-  invalidateAfterQueueMutation: (...args: unknown[]) => mocks.invalidateAfterQueueMutation(...args),
-}))
+import { queryKeys } from '../query/queryKeys'
+import { threadsApi } from '../services/api-threads'
 
 function renderDialog(overrides: Partial<Parameters<typeof StopReadingDialog>[0]> = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  client.setQueryData(queryKeys.queue.activeCount(), 3)
   const props = {
     isOpen: true,
     threadId: 7,
@@ -39,16 +27,29 @@ function renderDialog(overrides: Partial<Parameters<typeof StopReadingDialog>[0]
       </QueryClientProvider>,
     ),
     props,
+    client,
   }
 }
 
+let stopReadingSeries: ReturnType<typeof vi.spyOn>
+
 beforeEach(() => {
-  vi.clearAllMocks()
-  mocks.stopReadingSeries.mockResolvedValue({
+  stopReadingSeries = vi.spyOn(threadsApi, 'stopReadingSeries').mockResolvedValue({
+    thread_id: 7,
+    scope: 'auto',
+    collection_exclusion_id: 11,
+    already_stopped: false,
     affected_thread_ids: [7],
+    excluded_thread_ids: [7],
     abandoned_issue_ids: [13, 14, 15],
+    affected_list_ids: [],
+    newly_skipped_entry_count: 0,
+    bypassed_prerequisite_ids: [],
   })
-  mocks.invalidateAfterQueueMutation.mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('StopReadingDialog', () => {
@@ -65,19 +66,19 @@ describe('StopReadingDialog', () => {
 
   it('submits exactly once through the stop API and reports the affected scope', async () => {
     const user = userEvent.setup()
-    const { props } = renderDialog()
+    const { props, client } = renderDialog()
 
     await user.click(await screen.findByRole('button', { name: 'Stop reading “Ultimate Black Panther”' }))
 
-    await waitFor(() => expect(mocks.stopReadingSeries).toHaveBeenCalledWith({ thread_id: 7 }))
+    await waitFor(() => expect(stopReadingSeries).toHaveBeenCalledWith({ thread_id: 7 }))
     await waitFor(() =>
       expect(props.onStopped).toHaveBeenCalledWith({
         affectedThreadIds: [7],
         abandonedIssueIds: [13, 14, 15],
       }),
     )
-    expect(mocks.stopReadingSeries).toHaveBeenCalledTimes(1)
-    expect(mocks.invalidateAfterQueueMutation).toHaveBeenCalled()
+    expect(stopReadingSeries).toHaveBeenCalledTimes(1)
+    expect(client.getQueryState(queryKeys.queue.activeCount())?.isInvalidated).toBe(true)
   })
 
   it('closes without calling the API on cancel', async () => {
@@ -87,11 +88,11 @@ describe('StopReadingDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(props.onClose).toHaveBeenCalledTimes(1)
-    expect(mocks.stopReadingSeries).not.toHaveBeenCalled()
+    expect(stopReadingSeries).not.toHaveBeenCalled()
   })
 
   it('stays open and shows the error when the stop fails', async () => {
-    mocks.stopReadingSeries.mockRejectedValueOnce(new Error('stop failed'))
+    stopReadingSeries.mockRejectedValueOnce(new Error('stop failed'))
     const user = userEvent.setup()
     renderDialog()
 
@@ -101,6 +102,6 @@ describe('StopReadingDialog', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('stop failed'),
     )
     expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
-    expect(mocks.stopReadingSeries).toHaveBeenCalledTimes(1)
+    expect(stopReadingSeries).toHaveBeenCalledTimes(1)
   })
 })
