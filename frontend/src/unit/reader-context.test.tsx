@@ -1,14 +1,14 @@
-import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReaderContextResponse } from '../services/api-reader-context'
-import { useIssueCards } from '../hooks/useIssueCards'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SeriesPanel } from '../pages/RollPage/components/SeriesPanel'
+import type { IssueCard } from '../services/issueCardsApi'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-vi.mock('../hooks/useIssueCards', () => ({
-  useIssueCards: vi.fn(() => ({ data: [], isPending: false, isError: false })),
-  indexIssueCards: (cards: Array<{ issue_id: number }>) =>
-    new Map(cards.map((card) => [card.issue_id, card])),
-}))
+let transport: ReadingListTransport
+let cardsResponder: (issueIds: number[]) => LedgerResponse
+
+function cardCalls() { return transport.calls('POST /api/v2/issues/cards') }
 
 const unavailableSeries = {
   identity_source: 'unavailable' as const,
@@ -37,12 +37,26 @@ const thanosSeries = {
   lowest_rating: 3.0,
 }
 
-describe('SeriesPanel', () => {
-  beforeEach(() => {
-    // SAFETY: mocked hook returns the partial query shape; as never satisfies the full UseQueryResult return type
-    vi.mocked(useIssueCards).mockReturnValue({ data: [], isPending: false, isError: false } as never)
-  })
+beforeEach(() => {
+  cardsResponder = () => ({ data: { items: [] } })
+  const handlers: HandlerMap = {
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return cardsResponder(body.issue_ids)
+    },
+  }
+  transport = installReadingListTransport(handlers)
+})
 
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
+
+describe('SeriesPanel', () => {
   it('renders unavailable state with honest message', () => {
     render(<SeriesPanel series={unavailableSeries} />)
     expect(screen.getByText('Canonical series history unavailable')).toBeInTheDocument()
@@ -129,39 +143,38 @@ describe('SeriesPanel', () => {
     expect(section).toBeInTheDocument()
   })
 
-  it('renders shared covers for previous and recent issues when card data exists', () => {
-    // SAFETY: mocked hook returns the partial query shape; as never satisfies the full UseQueryResult return type
-    vi.mocked(useIssueCards).mockReturnValue({
-      data: [
-        {
-          issue_id: 23425,
-          thread_id: 1,
-          thread_title: 'Thanos',
-          issue_number: '9',
-          status: 'read',
-          rating: 3.5,
-          cover_image_url: 'https://cdn.example/thanos-9.jpg',
-          comicvine_issue_id: 1,
-        },
-        {
-          issue_id: 23426,
-          thread_id: 1,
-          thread_title: 'Thanos',
-          issue_number: '10',
-          status: 'read',
-          rating: 4,
-          cover_image_url: 'https://cdn.example/thanos-10.jpg',
-          comicvine_issue_id: 2,
-        },
-      ],
-      isPending: false,
-      isError: false,
-    } as never)
+  it('renders shared covers for previous and recent issues when card data exists', async () => {
+    const cards: IssueCard[] = [
+      {
+        issue_id: 23425,
+        thread_id: 1,
+        thread_title: 'Thanos',
+        issue_number: '9',
+        status: 'read',
+        rating: 3.5,
+        mapping_state: 'confirmed',
+        has_confirmed_identity: true,
+        cover_image_url: 'https://cdn.example/thanos-9.jpg',
+      },
+      {
+        issue_id: 23426,
+        thread_id: 1,
+        thread_title: 'Thanos',
+        issue_number: '10',
+        status: 'read',
+        rating: 4,
+        mapping_state: 'confirmed',
+        has_confirmed_identity: true,
+        cover_image_url: 'https://cdn.example/thanos-10.jpg',
+      },
+    ]
+    cardsResponder = () => ({ data: { items: cards } })
 
     render(<SeriesPanel series={thanosSeries} />)
 
-    expect(useIssueCards).toHaveBeenCalledWith([23425, 23426, 23427], { enabled: true })
-    expect(screen.getByAltText('Cover for Thanos #9')).toHaveAttribute('src', 'https://cdn.example/thanos-9.jpg')
+    expect(await screen.findByAltText('Cover for Thanos #9')).toHaveAttribute('src', 'https://cdn.example/thanos-9.jpg')
+    expect(cardCalls()).toHaveLength(1)
+    expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [23425, 23426, 23427] })
     expect(screen.getByAltText('Cover for Thanos #10')).toHaveAttribute('src', 'https://cdn.example/thanos-10.jpg')
   })
 
@@ -173,4 +186,3 @@ describe('SeriesPanel', () => {
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
   })
 })
-
