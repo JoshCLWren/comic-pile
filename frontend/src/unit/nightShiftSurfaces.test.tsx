@@ -17,6 +17,8 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
+import api from '../services/api'
+import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -99,6 +101,8 @@ beforeEach(() => {
   mocks.readStoredAccessToken.mockReturnValue(null)
   mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
   mocks.isSessionRefreshRejected.mockReturnValue(false)
+  // The typed auth operations resolve their transport here (see api.ts).
+  setDefaultHttpClient(cast<HttpClient>(api))
 })
 
 describe('Night Shift shared surfaces (#5980)', () => {

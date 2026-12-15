@@ -59,10 +59,16 @@ vi.mock('../pages/ThreadDetailView', () => ({ default: () => <div data-testid="t
 vi.mock('../pages/HelpPage', () => ({ default: () => <div data-testid="help-page">Help</div> }))
 
 import App, { AuthProvider, AppRoutes, useAuth } from '../App'
+import api from '../services/api'
+import { setDefaultHttpClient } from '../services/httpClient'
 import AppErrorBoundary from '../components/AppErrorBoundary'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
+
+// The typed auth operations resolve their transport here, mirroring
+// services/api.ts registration (which this module mock replaces).
+setDefaultHttpClient(api)
 
 let authContextValue: AuthContextValue | null = null
 

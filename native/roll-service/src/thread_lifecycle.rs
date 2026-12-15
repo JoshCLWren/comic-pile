@@ -799,6 +799,23 @@ pub async fn create_thread(
 /// The created resource is returned at `201` with its stable `id` in the body
 /// and a `Location` header naming the v2 collection member. No Plan,
 /// dependency or issue rows are created by this operation.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads",
+    tag = "threads",
+    description = "Create a thread at the end of the authenticated reader's queue. \
+                   The created resource (including its stable `id`) is returned at 201 \
+                   with a `Location` header naming the v2 collection member. The write \
+                   preserves owner assignment, the five-second duplicate-merge guard and \
+                   the Python validation envelope; it creates no Plan, dependency or issue rows.",
+    request_body = crate::thread_lifecycle::ThreadCreateRequest,
+    responses(
+        (status = 201, description = "Created (or the duplicate created seconds earlier)", body = crate::thread_lifecycle::ThreadResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Validation failed")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn create_thread_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1273,6 +1290,27 @@ pub async fn update_thread(
 /// The URL and response are v2-only. Ownership is checked inside the same
 /// transaction as the write, so a deleted or foreign Thread is always a 404 and
 /// never confirms that somebody else's series exists.
+#[utoipa::path(
+    patch,
+    path = "/api/v2/threads/{thread_id}",
+    tag = "threads",
+    description = "Partially update an owned Thread (AIP-134). Omitted fields are \
+                   preserved. When `update_mask` is supplied only its fields are applied; \
+                   a masked field missing from the body is cleared. An `expected` \
+                   precondition that no longer matches the committed row returns 409 with \
+                   `detail.code = thread_edit_conflict` and the current values. Foreign or \
+                   deleted Threads return 404, never 403.",
+    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
+    request_body = ThreadPatchRequest,
+    responses(
+        (status = 200, description = "Updated thread", body = ThreadResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found (including another reader's thread)"),
+        (status = 409, description = "Stale `expected` precondition; reload before retrying"),
+        (status = 422, description = "Validation failed")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn patch_thread(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1829,6 +1867,20 @@ pub async fn check_potential_duplicates(
 /// owner-scoped implementation. Placing the custom method on the collection
 /// (`:camelCase` suffix) keeps `GET /api/v2/threads`'s AIP-132 filter/search
 /// contract untouched.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads:checkDuplicates",
+    tag = "threads",
+    description = "Advisory AIP-136 collection custom method: report existing volumes that may be the proposed series. Does not create a Thread. Results are owner-scoped, exclude a named thread, and are capped at five matches.",
+    operation_id = "check_duplicates",
+    request_body = CheckDuplicatesRequest,
+    responses(
+        (status = 200, description = "Possible existing volumes", body = CheckDuplicatesResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Validation failed")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn check_potential_duplicates_v2(
     state: State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1964,8 +2016,19 @@ pub async fn resolve_memberships(
     Ok(json_response(StatusCode::OK, payload))
 }
 
+/// Mounts the documented v2 Thread writes from their annotated handlers, so the
+/// served route and the published contract come from one declaration (#6756).
+/// `POST /api/v2/threads/{thread_id}` (the `:{action}` dispatcher) shares the
+/// PATCH path and stays a plain route in `routes/thread_lifecycle.rs`.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(create_thread_v2))
+        .routes(utoipa_axum::routes!(patch_thread))
+        .routes(utoipa_axum::routes!(check_potential_duplicates_v2))
+}
+
 // ---------------------------------------------------------------------------
-// OpenAPI documentation-only operations
+// OpenAPI documentation-only operations for the retired v1 surface
 // ---------------------------------------------------------------------------
 
 #[utoipa::path(
@@ -2003,30 +2066,6 @@ pub fn create_thread_documentation() {}
 pub fn update_thread_documentation() {}
 
 #[utoipa::path(
-    patch,
-    path = "/api/v2/threads/{thread_id}",
-    tag = "threads",
-    description = "Partially update an owned Thread (AIP-134). Omitted fields are \
-                   preserved. When `update_mask` is supplied only its fields are applied; \
-                   a masked field missing from the body is cleared. An `expected` \
-                   precondition that no longer matches the committed row returns 409 with \
-                   `detail.code = thread_edit_conflict` and the current values. Foreign or \
-                   deleted Threads return 404, never 403.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    request_body = ThreadPatchRequest,
-    responses(
-        (status = 200, description = "Updated thread", body = ThreadResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found (including another reader's thread)"),
-        (status = 409, description = "Stale `expected` precondition; reload before retrying"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn patch_thread_documentation() {}
-
-#[utoipa::path(
     post,
     path = "/api/v1/threads/check-duplicates",
     tag = "threads",
@@ -2041,25 +2080,6 @@ pub fn patch_thread_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn check_potential_duplicates_documentation() {}
-
-// The v2 DTOs are shared with the retained v1 path (#5705): only the path and
-// operation identity are new, so no second set of types is declared here.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads:checkDuplicates",
-    tag = "threads",
-    description = "Advisory AIP-136 collection custom method: report existing volumes that may be the proposed series. Does not create a Thread. Results are owner-scoped, exclude a named thread, and are capped at five matches.",
-    operation_id = "check_duplicates",
-    request_body = CheckDuplicatesRequest,
-    responses(
-        (status = 200, description = "Possible existing volumes", body = CheckDuplicatesResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn check_potential_duplicates_v2_documentation() {}
 
 #[cfg(test)]
 mod tests {

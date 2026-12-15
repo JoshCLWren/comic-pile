@@ -9128,6 +9128,18 @@
         ],
         "type": "object"
       },
+      "LogoutResponse": {
+        "description": "Acknowledgement returned by logout.",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
       "ManualDieRequest": {
         "oneOf": [
           {
@@ -20824,7 +20836,7 @@
     },
     "/api/v2/auth/csrf": {
       "get": {
-        "operationId": "csrf_documentation",
+        "operationId": "auth_csrf",
         "responses": {
           "200": {
             "content": {
@@ -20834,10 +20846,10 @@
                 }
               }
             },
-            "description": "Double-submit CSRF token"
+            "description": "Double-submit CSRF token, also set as a readable cookie"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 CSRF handler.",
+        "summary": "Issue or return a double-submit CSRF token.",
         "tags": [
           "auth"
         ],
@@ -20846,7 +20858,7 @@
     },
     "/api/v2/auth/forgot-password": {
       "post": {
-        "operationId": "forgot_password_documentation",
+        "operationId": "auth_forgot_password",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20868,17 +20880,44 @@
             },
             "description": "Enumeration-safe acknowledgement"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Request payload failed validation"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A field failed validation, or the JSON body does not match the request schema (plain text)"
           },
           "429": {
-            "description": "Password-recovery rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 forgot-password handler.",
+        "summary": "Begin an enumeration-safe password-recovery request and deliver the reset\nlink off the response path.",
         "tags": [
           "auth"
         ],
@@ -20887,7 +20926,7 @@
     },
     "/api/v2/auth/login": {
       "post": {
-        "operationId": "login_documentation",
+        "operationId": "auth_login",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20907,25 +20946,63 @@
                 }
               }
             },
-            "description": "Credentials accepted and bearer tokens issued"
+            "description": "Credentials accepted; bearer tokens issued and the refresh cookie set"
           },
           "400": {
-            "description": "Username field contained an email address"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Username field contained an email address; malformed JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Incorrect username or password"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Request payload failed validation"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A field failed validation, or the JSON body does not match the request schema (plain text)"
           },
           "429": {
-            "description": "Login rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 login handler.",
+        "summary": "Authenticate an existing account.",
         "tags": [
           "auth"
         ],
@@ -20934,21 +21011,30 @@
     },
     "/api/v2/auth/logout": {
       "post": {
-        "operationId": "logout_documentation",
+        "operationId": "auth_logout",
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
               }
             },
-            "description": "Bearer token revoked and refresh cookie cleared"
+            "description": "Bearer token revoked when present and the refresh cookie cleared"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 logout handler.",
+        "summary": "Revoke the presented access token and clear the refresh cookie.",
         "tags": [
           "auth"
         ],
@@ -20957,7 +21043,7 @@
     },
     "/api/v2/auth/me": {
       "get": {
-        "operationId": "me_documentation",
+        "operationId": "auth_me",
         "responses": {
           "200": {
             "content": {
@@ -20970,9 +21056,23 @@
             "description": "Authenticated account profile"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated or token invalid"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -20981,7 +21081,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 current-user handler.",
+        "summary": "Return the current authenticated account profile.",
         "tags": [
           "auth"
         ],
@@ -20990,8 +21090,7 @@
     },
     "/api/v2/auth/refresh": {
       "post": {
-        "description": "The refresh cookie is an alternative to the optional JSON body token.",
-        "operationId": "refresh_documentation",
+        "operationId": "auth_refresh",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21006,7 +21105,8 @@
                 ]
               }
             }
-          }
+          },
+          "description": "Optional; the refresh cookie is used when the body is empty"
         },
         "responses": {
           "200": {
@@ -21017,19 +21117,40 @@
                 }
               }
             },
-            "description": "Refreshed bearer tokens issued"
+            "description": "Refreshed bearer tokens issued and the refresh cookie rotated"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Missing, invalid, revoked or stale refresh token"
           },
           "429": {
-            "description": "Refresh rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 refresh handler.",
+        "summary": "Rotate the refresh credential from the body or the HttpOnly cookie.",
         "tags": [
           "auth"
         ],
@@ -21038,7 +21159,7 @@
     },
     "/api/v2/auth/register": {
       "post": {
-        "operationId": "register_documentation",
+        "operationId": "auth_register",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21058,22 +21179,53 @@
                 }
               }
             },
-            "description": "Account created and bearer tokens issued"
+            "description": "Account created; bearer tokens issued and the refresh cookie set"
           },
           "400": {
-            "description": "Username or email is already registered"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Username or email already registered or the username contains @; malformed JSON is plain text"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
           },
           "422": {
-            "description": "Request payload failed validation"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A field failed validation, or the JSON body does not match the request schema (plain text)"
           },
           "429": {
-            "description": "Registration rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 registration handler.",
+        "summary": "Register a new first-party account.",
         "tags": [
           "auth"
         ],
@@ -21082,7 +21234,7 @@
     },
     "/api/v2/auth/reset-password": {
       "post": {
-        "operationId": "reset_password_documentation",
+        "operationId": "auth_reset_password",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21105,19 +21257,50 @@
             "description": "Password reset completed"
           },
           "400": {
-            "description": "Invalid or expired reset request"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid or expired reset request; malformed JSON is plain text"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
           },
           "422": {
-            "description": "Request payload failed validation"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A field failed validation, or the JSON body does not match the request schema (plain text)"
           },
           "429": {
-            "description": "Password-recovery rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 reset-password handler.",
+        "summary": "Complete a password reset and bump the credential epoch.",
         "tags": [
           "auth"
         ],
@@ -30104,7 +30287,8 @@
     },
     "/api/v2/threads": {
       "get": {
-        "operationId": "list_threads_documentation",
+        "description": "The default collection is the active queue. `collection=completed|excluded|stale`\nselects the documented filtered reads. `order_by` is an alias for `sort`.",
+        "operationId": "list_threads",
         "parameters": [
           {
             "description": "Case-insensitive title search",
@@ -30207,7 +30391,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Read one page of the authenticated reader's threads.",
         "tags": [
           "threads"
         ],
@@ -30215,7 +30399,7 @@
       },
       "post": {
         "description": "Create a thread at the end of the authenticated reader's queue. The created resource (including its stable `id`) is returned at 201 with a `Location` header naming the v2 collection member. The write preserves owner assignment, the five-second duplicate-merge guard and the Python validation envelope; it creates no Plan, dependency or issue rows.",
-        "operationId": "create_thread_v2_documentation",
+        "operationId": "create_thread_v2",
         "requestBody": {
           "content": {
             "application/json": {
@@ -30249,7 +30433,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the AIP-133 standard Create on the v2\nthreads collection (#5702). The handler lives in `thread_lifecycle` and\nshares the write path; only the URL and the `Location` response\nheader differ.",
+        "summary": "`POST /api/v2/threads` — AIP-133 standard Create for the reader threads\ncollection (#5702).",
         "tags": [
           "threads"
         ],
@@ -30258,7 +30442,7 @@
     },
     "/api/v2/threads/{thread_id}": {
       "get": {
-        "operationId": "get_thread_detail_v2_documentation",
+        "operationId": "get_thread_detail",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -30294,6 +30478,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one owned thread using the exact ThreadDetail wire contract.",
         "tags": [
           "threads"
         ],
@@ -30301,7 +30486,7 @@
       },
       "patch": {
         "description": "Partially update an owned Thread (AIP-134). Omitted fields are preserved. When `update_mask` is supplied only its fields are applied; a masked field missing from the body is cleared. An `expected` precondition that no longer matches the committed row returns 409 with `detail.code = thread_edit_conflict` and the current values. Foreign or deleted Threads return 404, never 403.",
-        "operationId": "patch_thread_documentation",
+        "operationId": "patch_thread",
         "parameters": [
           {
             "description": "Owned thread identifier",
@@ -30353,6 +30538,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`PATCH /api/v2/threads/{thread_id}` (AIP-134 partial update).",
         "tags": [
           "threads"
         ],
@@ -31374,6 +31560,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/threads:checkDuplicates` (AIP-136 collection custom method).",
         "tags": [
           "threads"
         ],
