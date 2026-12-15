@@ -1,227 +1,279 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import {
-  useRollDieState,
-  useRollEligibleIssueIds,
-  useRollIssueCards,
-} from '../hooks/useRollResources'
-import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { ToastProvider } from '../contexts/ToastProvider'
-import {
-  useRoll,
-  useSetDie,
-} from '../hooks/useRoll'
-import { useSnooze } from '../hooks/useSnooze'
-import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
-import { useRate } from '../hooks'
-import { useResetDice } from '../hooks/useRoll'
-import { threadsApi } from '../services/api-threads'
-import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
-import type { RollResourcesApi } from '../services/rollResourcesApi'
+import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
+import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { createHttpClientStub } from './httpClientStub'
-import { cast } from '../utils/cast'
 import { chooseRollMoreAction, pickRollMoreAction } from './rollMoreActionsTestUtils'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-const navigateSpy = vi.fn()
+const LADDER = [2, 4, 6, 8, 10, 12, 20]
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
-  return { ...actual, useNavigate: () => navigateSpy }
-})
+/** The default eligible window the scoped reads serve (overridable per test). */
+interface ServedEligible {
+  threadIds: number[]
+  issueIds: number[]
+  poolReason: string
+}
 
-vi.mock('../components/LazyDice3D', () => ({
-  default: ({ sides }: { sides: number }) => <div data-testid="lazy-dice" data-sides={sides} />,
-}))
+let transport: ReadingListTransport
+let servedDie: number
+let dieFails: boolean
+let eligibleFails: boolean
+let servedEligible: ServedEligible
+let servedCards: Array<Record<string, unknown>>
+let overridePages: boolean
 
-vi.mock('../components/GlossaryLink', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
-
-vi.mock('../hooks/useRollResources', () => ({
-  useRollDieState: vi.fn(),
-  useRollEligibleIssueIds: vi.fn(),
-  useRollIssueCards: vi.fn(),
-}))
-vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
-vi.mock('../hooks/useRoll', () => ({
-  useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
-  useSetDie: vi.fn(),
-  useResetDice: vi.fn(() => ({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false })),
-  useRoll: vi.fn(),
-}))
-vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
-vi.mock('../hooks/useQueue', () => ({
-  useMoveToFront: vi.fn(),
-  useMoveToBack: vi.fn(),
-  useShuffleQueue: vi.fn(),
-  useActiveSeriesCount: () => null,
-  useRestoreExclusionGroup: vi.fn(),
-}))
-vi.mock('../hooks', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../hooks')>()
-  return { ...actual, useRate: vi.fn(), useResetDice: vi.fn() }
-})
-vi.mock('../services/api-reading-orders', () => ({
-  readingOrdersApi: { getForThread: vi.fn().mockResolvedValue({ reading_orders: [] }) },
-}))
-vi.mock('../services/api-threads', () => ({
-  threadsApi: {
-    list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
-  },
-}))
-vi.mock('../services/api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api')>()
-  return {
-    ...actual,
-    threadsApi: {
-      list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
-    },
-    dependenciesApi: {
-      getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
-      getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
-    },
+function facePlan(die: number, threadIds: number[], issueIds: number[]) {
+  const faces: Array<{ number: number; kind: 'comic'; thread_id: number; issue_id: number } | { number: number; kind: 'roll_again' }> =
+    threadIds.map((threadId, index) => ({ number: index + 1, kind: 'comic' as const, thread_id: threadId, issue_id: issueIds[index]! }))
+  if (threadIds.length >= 2) {
+    for (let number = threadIds.length + 1; number <= die; number += 1) {
+      faces.push({ number, kind: 'roll_again' })
+    }
   }
-})
+  return {
+    die,
+    comic_count: threadIds.length,
+    requires_roll: threadIds.length >= 2,
+    resolving_faces: threadIds.map((_, index) => index + 1),
+    faces,
+  }
+}
 
-// SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-// SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
-const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
-const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
-const mockedUseRollDieState = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollDieState))
-// SAFETY: Same mock-shape widening for the restore hook; safe because the test only reads the mocked return object.
-const mockedUseBugReportRestore = cast<ReturnType<typeof vi.fn>>(vi.mocked(useBugReportRestore))
+function defaultCard(issueId: number, threadId: number, threadTitle: string) {
+  return {
+    issue_id: issueId,
+    thread_id: threadId,
+    thread_title: threadTitle,
+    issue_number: '1',
+    status: 'unread',
+    mapping_state: 'unmapped',
+    has_confirmed_identity: false,
+    cover_image_url: null,
+  }
+}
 
 function renderRollPage() {
   return render(
-    <ToastProvider>
-      <RollPage />
-    </ToastProvider>
+    <MemoryRouter>
+      <ToastProvider>
+        <BugReportRestoreProvider>
+          <RollPage />
+        </BugReportRestoreProvider>
+      </ToastProvider>
+    </MemoryRouter>,
   )
 }
 
 /** The retired board/gallery is replaced by a compact candidate picker (#6045). */
-function openCandidates() {
-  fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+async function openCandidates() {
+  const trigger = await screen.findByTestId('roll-candidates-trigger')
+  await waitFor(() => expect(trigger).not.toBeDisabled())
+  fireEvent.click(trigger)
+}
+
+function eligibleRequests() {
+  return transport.ledger.requests().filter((r) => r.method === 'GET' && r.path === '/api/v2/roll/eligible-issue-ids')
+}
+
+function overridePageRequests() {
+  return transport.ledger.requests().filter(
+    (r) => r.method === 'GET' && r.path === '/api/v2/threads' && r.query.page_size?.[0] === '200',
+  )
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
   writeRollSnoozes([])
-  mockedUseRollDieState.mockReturnValue({
-    data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-  })
-  mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 6, thread_ids: [1, 2], issue_ids: [101, 201], pool_reason: 'ready', graph_status: 'ok' },
-  })
-  mockedUseRollIssueCards.mockReturnValue({
-    data: {
-      items: [
-        { issue_id: 101, thread_id: 1, thread_title: 'Saga', issue_number: '1', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null },
-        { issue_id: 201, thread_id: 2, thread_title: 'X-Men', issue_number: '1', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null },
-      ],
+  servedDie = 6
+  dieFails = false
+  eligibleFails = false
+  servedEligible = { threadIds: [1, 2], issueIds: [101, 201], poolReason: 'ready' }
+  servedCards = [
+    defaultCard(101, 1, 'Saga'),
+    defaultCard(201, 2, 'X-Men'),
+  ]
+  overridePages = false
+  const handlers: HandlerMap = {
+    'GET /api/v2/roll/die-state': () => {
+      if (dieFails) return { status: 500, data: { detail: 'die-state unavailable' } }
+      return { data: { die: servedDie, ladder: LADDER, default_die: 6, last_roll: null } }
     },
-  })
-    mockedUseBugReportRestore.mockReturnValue({
-    setRestoreAction: vi.fn(),
-    clearRestoreAction: vi.fn(),
-    restoreLastView: vi.fn(),
-  })
-
-  // SAFETY: Test stub for useSetDie; stub shape matches the hook's mutation return and is only read for isPending/mutate.
-  vi.mocked(useSetDie).mockReturnValue(cast<ReturnType<typeof useSetDie>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useRoll; minimal stub preserves the mutation contract used by the component.
-  vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useSnooze; stub matches the hook's mutation surface.
-  vi.mocked(useSnooze).mockReturnValue(cast<ReturnType<typeof useSnooze>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useMoveToFront; minimal shape covers the exercised mutation.
-  vi.mocked(useMoveToFront).mockReturnValue(cast<ReturnType<typeof useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useMoveToBack; cast preserves the hook's return contract for the test.
-  vi.mocked(useMoveToBack).mockReturnValue(cast<ReturnType<typeof useMoveToBack>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useShuffleQueue; stub is sufficient for the rendered harness.
-  vi.mocked(useShuffleQueue).mockReturnValue(cast<ReturnType<typeof useShuffleQueue>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useRate; cast is safe because only mutate/isPending are read.
-  vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: vi.fn(), isPending: false }))
-  vi.mocked(useResetDice).mockReturnValue(cast<ReturnType<typeof useResetDice>>({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }))
+    'GET /api/v2/roll/eligible-issue-ids': () => {
+      if (eligibleFails) return { status: 500, data: { detail: 'eligible-issue-ids unavailable' } }
+      return {
+        data: {
+          die: servedDie,
+          thread_ids: servedEligible.threadIds,
+          issue_ids: servedEligible.issueIds,
+          pool_reason: servedEligible.poolReason,
+          graph_status: 'ok',
+          face_plan: facePlan(servedDie, servedEligible.threadIds, servedEligible.issueIds),
+        },
+      }
+    },
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return {
+        data: { items: servedCards.filter((card) => body.issue_ids.includes(card.issue_id as number)) },
+      }
+    },
+    'GET /api/v2/threads': (request) => {
+      if (overridePages && request.query.page_size?.[0] === '200') {
+        if (request.query.page_token?.[0]) {
+          return { data: { threads: [{ id: 10, title: 'Second Choice', status: 'active' }], next_page_token: null } }
+        }
+        return { data: { threads: [{ id: 9, title: 'First Choice', status: 'active' }], next_page_token: 'page-2' } }
+      }
+      return {
+        data: {
+          threads: [
+            { id: 1, title: 'Saga', status: 'active' },
+            { id: 2, title: 'X-Men', status: 'active' },
+          ],
+          next_page_token: null,
+          total_count: 2,
+          active_count: 2,
+          filtered_count: 2,
+        },
+      }
+    },
+    'POST /api/v2/threads:batchGet': (request) => {
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      const titles: Record<number, string> = { 1: 'Saga', 2: 'X-Men', 9: 'First Choice', 10: 'Second Choice' }
+      return {
+        data: {
+          threads: body.thread_ids
+            .filter((id) => titles[id] != null)
+            .map((id) => ({ id, title: titles[id], series_cover_image_url: null })),
+        },
+      }
+    },
+    'POST /api/v2/roll/reset': () => {
+      servedDie = 6
+      servedEligible = { threadIds: [1], issueIds: [101], poolReason: 'ready' }
+      return { data: { die: 6, replayed: false } }
+    },
+    'GET /api/v2/roll/tagFilters': () => ({
+      data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' },
+    }),
+    'GET /api/v2/reading-graph': () => ({
+      data: {
+        status: 'ok',
+        cycles: [],
+        cyclic_issue_ids: [],
+        affected_lists: [],
+        affected_threads: [],
+        repairs: [],
+        unresolved_reference_count: 0,
+        frontier_audit: null,
+      },
+    }),
+    'GET /api/v2/reading-mode': () => ({
+      data: { bandwidth: null, intent: null, source: null, suggested: false },
+    }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    // Candidate-action surfaces read ComicVine intelligence/identity and
+    // effective tags for the exact issue; unmapped issues answer null
+    // intelligence with an unconfirmed identity (ComicIdentity precedents).
+    ...Object.fromEntries([101, 201].flatMap((issueId) => {
+      const threadId = issueId === 101 ? 1 : 2
+      const threadTitle = issueId === 101 ? 'Saga' : 'X-Men'
+      return [
+        [`GET /api/v2/issues/${issueId}/reader-context`, () => ({ data: null })],
+        [`GET /api/v2/issues/${issueId}/comicvine`, () => ({ data: null })],
+        [`GET /api/v2/tags/effective/issues/${issueId}`, () => ({
+          data: { target_type: 'issue', target_id: issueId, direct_tags: [], effective_tags: [] },
+        })],
+        [`GET /api/v2/comicvine/issues/${issueId}/identity`, () => ({
+          data: {
+            issue_id: issueId,
+            thread_id: threadId,
+            thread_title: threadTitle,
+            has_confirmed_identity: false,
+            comicvine_issue_id: null,
+            confirmed_mappings: [],
+            candidate_mappings: [],
+            has_unresolved: false,
+          },
+        })],
+      ]
+    })),
+  }
+  transport = installReadingListTransport(handlers)
 })
 
-it('renders the bounded scoped pool without Collections state', () => {
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
+
+it('renders the bounded scoped pool without Collections state', async () => {
   renderRollPage()
+  await openCandidates()
 
   expect(screen.getByText('Roll')).toBeInTheDocument()
-  openCandidates()
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   expect(screen.queryByText(/collection/i)).not.toBeInTheDocument()
 })
 
-it('renders the scoped eligible order and passes browser snoozes to the resource (#4719)', () => {
+it('renders the scoped eligible order and passes browser snoozes to the resource (#4719)', async () => {
   writeRollSnoozes([99])
-  mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 6, issue_ids: [201], thread_ids: [2], pool_reason: 'ready' },
-  })
+  servedEligible = { threadIds: [2], issueIds: [201], poolReason: 'ready' }
 
   renderRollPage()
+  await openCandidates()
 
   // The scoped endpoint owns which bootstrap faces are in play and their
-  // order. Bootstrap still supplies each face's title/metadata.
-  expect(mockedUseRollEligibleIssueIds).toHaveBeenCalledWith([99])
-  openCandidates()
+  // order; the browser snoozes travel on the eligible read itself.
+  await waitFor(() =>
+    expect(eligibleRequests().some((r) => r.query.snoozed?.[0] === '99')).toBe(true),
+  )
   expect(screen.getByLabelText(/1 in play, 1 mapped result/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Die face \d+: Saga/i })).not.toBeInTheDocument()
 })
 
-it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)', () => {
-  mockedUseRollDieState.mockReturnValue({
-    data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-  })
-  mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 2, thread_ids: [1, 2], issue_ids: [101, 201], pool_reason: 'ready', graph_status: 'ok' },
-  })
+it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)', async () => {
+  servedDie = 2
 
   renderRollPage()
+  await openCandidates()
 
-  // Scoped die 2 bounds the visible pool and both rendered dice use the
-  // scoped sides.
-  openCandidates()
+  // Scoped die 2 bounds the visible pool, and the header trigger names it.
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Die face \d+: Runaways/i })).not.toBeInTheDocument()
-  const dice = screen.getAllByTestId('lazy-dice')
-  expect(dice.length).toBeGreaterThan(0)
-  for (const die of dice) {
-    expect(die).toHaveAttribute('data-sides', '2')
-  }
+  expect(screen.getByRole('button', { name: /^current die d2$/i })).toBeInTheDocument()
 })
 
-it('requests one scoped card batch and prefers its title and issue number (#4719)', () => {
-    mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready' },
-  })
-  mockedUseRollIssueCards.mockReturnValue({
-    data: {
-      items: [{
-        issue_id: 11,
-        thread_id: 1,
-        thread_title: 'Canonical card title',
-        issue_number: '9',
-        status: 'unread',
-        has_confirmed_identity: true,
-        mapping_state: 'confirmed',
-      }],
-    },
-  })
+it('requests one scoped card batch and prefers its title and issue number (#4719)', async () => {
+  servedEligible = { threadIds: [1], issueIds: [11], poolReason: 'ready' }
+  servedCards = [{
+    issue_id: 11,
+    thread_id: 1,
+    thread_title: 'Canonical card title',
+    issue_number: '9',
+    status: 'unread',
+    has_confirmed_identity: true,
+    mapping_state: 'confirmed',
+  }]
 
   renderRollPage()
+  await openCandidates()
 
-  openCandidates()
-  expect(mockedUseRollIssueCards).toHaveBeenCalledWith([11])
+  const cardRequests = transport.calls('POST /api/v2/issues/cards')
+  expect(cardRequests.some((r) => JSON.stringify(jsonBody<{ issue_ids: number[] }>(r).issue_ids) === '[11]')).toBe(true)
   expect(
     screen.getByRole('button', { name: /Die face \d+: Canonical card title, issue 9/i }),
   ).toBeInTheDocument()
@@ -230,23 +282,21 @@ it('requests one scoped card batch and prefers its title and issue number (#4719
   ).not.toBeInTheDocument()
 })
 
-it('renders the scoped pool reason for the empty-pool copy (#4719)', () => {
-    mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: 'all_completed' },
-  })
-  mockedUseRollIssueCards.mockReturnValue({ data: { items: [] } })
+it('renders the scoped pool reason for the empty-pool copy (#4719)', async () => {
+  servedEligible = { threadIds: [], issueIds: [], poolReason: 'all_completed' }
+  servedCards = []
 
   renderRollPage()
 
   // An explicitly empty scoped result means zero eligible faces, and the
   // scoped reason owns the empty-pool copy.
-  expect(screen.getByText('Every series is completed')).toBeInTheDocument()
+  expect(await screen.findByText('Every series is completed')).toBeInTheDocument()
   expect(screen.queryByText(/waiting on earlier issues/i)).not.toBeInTheDocument()
 })
 
-it('ignores retired diagnostic reports while retaining the active pool (#4441)', () => {
-  
+it('ignores retired diagnostic reports while retaining the active pool (#4441)', async () => {
   renderRollPage()
+  await openCandidates()
 
   expect(screen.queryByText('287 series waiting for earlier issues')).not.toBeInTheDocument()
   expect(screen.queryByText('23 series out of the roll pool')).not.toBeInTheDocument()
@@ -258,11 +308,11 @@ it('ignores retired diagnostic reports while retaining the active pool (#4441)',
 it('opens the unified exact-issue action surface from a pool item', async () => {
   const user = userEvent.setup()
   renderRollPage()
+  await openCandidates()
 
-  openCandidates()
   await user.click(screen.getByRole('button', { name: /Die face \d+: Saga/i }))
 
-  expect(screen.getByTestId('roll-candidate-actions-modal')).toBeInTheDocument()
+  expect(await screen.findByTestId('roll-candidate-actions-modal')).toBeInTheDocument()
   expect(screen.getByText('Move to Front')).toBeInTheDocument()
   expect(screen.getByText('Move to Back')).toBeInTheDocument()
   expect(screen.getByText('Snooze')).toBeInTheDocument()
@@ -271,39 +321,26 @@ it('opens the unified exact-issue action surface from a pool item', async () => 
 
 it('loads every active override page only after the modal opens', async () => {
   const user = userEvent.setup()
-  // SAFETY: Mocked threadsApi.list payload matches the paginated thread shape exercised by the test; the cast narrows the literal to the API response type.
-  vi.mocked(threadsApi.list)
-    .mockResolvedValueOnce(cast<Awaited<ReturnType<typeof threadsApi.list>>>({
-      threads: [{ id: 9, title: 'First Choice', status: 'active' }],
-      next_page_token: 'page-2',
-    }))
-    // SAFETY: Second page uses the same paginated shape; safe because only threads/next_page_token are read.
-    .mockResolvedValueOnce(cast<Awaited<ReturnType<typeof threadsApi.list>>>({
-      threads: [{ id: 10, title: 'Second Choice', status: 'active' }],
-      next_page_token: null,
-    }))
+  overridePages = true
 
   renderRollPage()
-  expect(threadsApi.list).not.toHaveBeenCalled()
+  await screen.findByRole('button', { name: /^current die d6$/i })
+  expect(overridePageRequests()).toEqual([])
 
   await pickRollMoreAction(user, 'Pick manually')
 
-  await waitFor(() => expect(threadsApi.list).toHaveBeenCalledTimes(2))
-  expect(threadsApi.list).toHaveBeenNthCalledWith(1, { page_size: 200 }, undefined)
-  expect(threadsApi.list).toHaveBeenNthCalledWith(2, { page_size: 200 }, 'page-2')
+  await waitFor(() => expect(overridePageRequests()).toHaveLength(2))
+  expect(overridePageRequests()[1]!.query.page_token?.[0]).toBe('page-2')
   expect(await screen.findByRole('option', { name: 'First Choice' })).toBeInTheDocument()
   expect(await screen.findByRole('option', { name: 'Second Choice' })).toBeInTheDocument()
 })
 
 it('uses the scoped die in the die-size selector (#4719)', async () => {
   const user = userEvent.setup()
-    mockedUseRollDieState.mockReturnValue({
-    data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-    isError: false,
-  })
+  servedDie = 2
 
   renderRollPage()
-  await user.click(screen.getByRole('button', { name: /^current die d2$/i }))
+  await user.click(await screen.findByRole('button', { name: /^current die d2$/i }))
   const sizeMenu = await screen.findByRole('menu', { name: /^current die d2$/i })
   expect(within(sizeMenu).getByRole('menuitemradio', { name: 'd2' })).toHaveAttribute(
     'aria-checked',
@@ -311,37 +348,31 @@ it('uses the scoped die in the die-size selector (#4719)', async () => {
   )
   // Size selection is its own menu (#6937), never the Reset Dice dialog.
   expect(screen.queryByRole('dialog', { name: 'Select Die' })).toBeNull()
-  for (const die of screen.getAllByTestId('lazy-dice')) {
-    expect(die).toHaveAttribute('data-sides', '2')
-  }
 })
 
 it('keeps the last committed die after a scoped refetch error, never a fabricated d6 (#6029)', async () => {
   const user = userEvent.setup()
-    // TanStack retains the last committed die (writes seed it) alongside
-  // isError on a failed refetch. The page shows that die, not a fabricated d6.
-  mockedUseRollDieState.mockReturnValue({
-    data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-    isError: true,
+  // TanStack retains the last committed die (writes seed it) alongside
+  // the failed refetch. The page shows that die, not a fabricated d6.
+  queryClient.setQueryData(queryKeys.roll.dieState(), {
+    die: 2, ladder: LADDER, default_die: 6, last_roll: null,
   })
+  dieFails = true
 
   renderRollPage()
-  await user.click(screen.getByRole('button', { name: /^current die d2$/i }))
+  await user.click(await screen.findByRole('button', { name: /^current die d2$/i }))
   const sizeMenu = await screen.findByRole('menu', { name: /^current die d2$/i })
   expect(within(sizeMenu).getByRole('menuitemradio', { name: 'd2' })).toHaveAttribute(
     'aria-checked',
     'true',
   )
-  for (const die of screen.getAllByTestId('lazy-dice')) {
-    expect(die).toHaveAttribute('data-sides', '2')
-  }
 })
 
 it('names the die-size trigger for the event-derived die without an Auto mode (#4353)', async () => {
   const user = userEvent.setup()
   renderRollPage()
 
-  const dieControl = screen.getByRole('button', { name: /^current die d6$/i })
+  const dieControl = await screen.findByRole('button', { name: /^current die d6$/i })
   expect(dieControl).not.toHaveTextContent('Auto')
   await user.click(dieControl)
   const sizeMenu = await screen.findByRole('menu', { name: /^current die d6$/i })
@@ -351,18 +382,12 @@ it('names the die-size trigger for the event-derived die without an Auto mode (#
 
 it('shows a retry action when the scoped Roll load fails', async () => {
   const user = userEvent.setup()
-  const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
-  mockedUseRollDieState.mockReturnValue({ data: undefined })
-  mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: undefined,
-    isError: true,
-    error: new Error('pool unavailable'),
-    isFetching: false,
-    failureCount: 1,
-  })
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined as never)
+  dieFails = true
+  eligibleFails = true
 
   renderRollPage()
-  expect(screen.getByText('Session Error')).toBeInTheDocument()
+  expect(await screen.findByText('Session Error')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Retry' }))
   expect(invalidate).toHaveBeenCalledWith(
@@ -372,121 +397,60 @@ it('shows a retry action when the scoped Roll load fails', async () => {
   invalidate.mockRestore()
 })
 
-async function setupRealResetHarness(emptyPool: boolean) {
-  let currentDie = 20
-  const rollClient = createHttpClientStub()
-  rollClient.post.mockImplementation(async (path: string) => {
-    if (path === '/v2/roll/reset') {
-      currentDie = 6
-      return { die: 6, replayed: false }
-    }
-    return {}
-  })
-  const resetApi = createRollApi(rollClient)
+function setupResetState(emptyPool: boolean) {
+  servedDie = 20
   globalThis.sessionStorage?.removeItem('comicpile:roll:pending-reset')
   writeRollSnoozes([1])
-
-  const resourcesApi: RollResourcesApi = {
-    dieState: vi.fn(async () => ({
-      die: currentDie,
-      ladder: [2, 4, 6, 8, 10, 12, 20],
-      default_die: 6,
-      last_roll: null,
-    })),
-    eligibleIssueIds: vi.fn(async (_snoozed: readonly number[] = []) => ({
-      die: currentDie,
-      issue_ids: [101],
-      thread_ids: [1],
-      pool_reason: 'ready' as const,
-      graph_status: 'ok' as const,
-      face_plan: { die: currentDie, comic_count: 1, requires_roll: false, resolving_faces: [1], faces: [{ number: 1, kind: 'comic' as const, thread_id: 1, issue_id: 101 }] },
-    })),
-    issueCards: vi.fn(async (issueIds: readonly number[]) => ({
-      items: issueIds.map((issueId) => ({
-        issue_id: issueId,
-        thread_id: issueId / 100,
-        thread_title: issueId === 101 ? 'Saga' : `Series ${issueId}`,
-        issue_number: '1',
-        has_confirmed_identity: false,
-        mapping_state: 'unmapped',
-        status: 'unread',
-      })),
-    })),
-    switchPrerequisite: vi.fn(),
-  }
-  const realRollHooks = await vi.importActual<typeof import('../hooks/useRoll')>('../hooks/useRoll')
-  const realResources = await vi.importActual<typeof import('../hooks/useRollResources')>(
-    '../hooks/useRollResources',
-  )
-  vi.mocked(useResetDice).mockImplementation(() => realRollHooks.useResetDice(resetApi))
-  mockedUseRollDieState.mockImplementation(() => realResources.useRollDieState(resourcesApi))
-  mockedUseRollEligibleIssueIds.mockImplementation((snoozed?: readonly number[]) =>
-    realResources.useRollEligibleIssueIds(snoozed, resourcesApi),
-  )
-  mockedUseRollIssueCards.mockImplementation((ids: readonly number[]) =>
-    realResources.useRollIssueCards(ids, resourcesApi),
-  )
-
-  const rollMutate = vi.fn()
-  const rateMutate = vi.fn()
-  vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: rollMutate, isPending: false }))
-  vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: rateMutate, isPending: false }))
-    queryClient.setQueryData(queryKeys.roll.dieState(), {
-    die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null,
-  })
-  if (emptyPool) {
-    queryClient.setQueryData(queryKeys.roll.eligibleIssueIds([1]), {
-      die: 20, issue_ids: [], thread_ids: [], pool_reason: 'ready',
-    })
-  }
-  return { rollClient, resourcesApi, rollMutate, rateMutate }
+  servedEligible = emptyPool
+    ? { threadIds: [], issueIds: [], poolReason: 'ready' }
+    : { threadIds: [1], issueIds: [101], poolReason: 'ready' }
+  servedCards = [defaultCard(101, 1, 'Saga')]
 }
 
-function expectRealResetEffects(
-  harness: Awaited<ReturnType<typeof setupRealResetHarness>>,
-): void {
-  expect(harness.rollClient.post).toHaveBeenCalledWith(
-    '/v2/roll/reset',
-    expect.objectContaining({ idempotency_key: expect.stringMatching(/^roll-[0-9a-f]{32}$/) }),
-  )
-  expect(harness.rollClient.post).toHaveBeenCalledTimes(1)
+function expectRealResetEffects(eligibleBefore: number): void {
+  const resets = transport.calls('POST /api/v2/roll/reset')
+  expect(resets).toHaveLength(1)
+  expect(jsonBody<{ idempotency_key?: string }>(resets[0]!).idempotency_key)
+    .toMatch(/^roll-[0-9a-f]{32}$/)
   expect(readRollSnoozes()).toEqual([])
-  expect(harness.resourcesApi.eligibleIssueIds).toHaveBeenCalled()
-  expect(harness.rollMutate).not.toHaveBeenCalled()
-  expect(harness.rateMutate).not.toHaveBeenCalled()
+  expect(eligibleRequests().length).toBeGreaterThan(eligibleBefore)
+  expect(transport.calls('POST /api/v2/roll/offer')).toEqual([])
+  expect(transport.ledger.requests().filter((r) => r.method === 'PATCH')).toEqual([])
 }
 
 it('recovers the real reset flow from browser-only snoozes at zero choice without reading, rating or rewriting history', async () => {
-  const harness = await setupRealResetHarness(true)
+  setupResetState(true)
 
   renderRollPage()
 
-  expect(mockedUseRollEligibleIssueIds).toHaveBeenCalledWith([1])
-  expect(screen.getByText('Every series is snoozed')).toBeInTheDocument()
+  expect(await screen.findByText('Every series is snoozed')).toBeInTheDocument()
+  expect(eligibleRequests().some((r) => r.query.snoozed?.[0] === '1')).toBe(true)
   const resetButton = screen.getByTestId('reset-dice-zero-choice')
   expect(resetButton).not.toBeDisabled()
+  const eligibleBefore = eligibleRequests().length
 
   fireEvent.click(resetButton)
 
   await waitFor(() =>
     expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Candidates \(1\)/),
   )
-  openCandidates()
+  await openCandidates()
   await waitFor(() => expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument())
   expect(screen.getByRole('button', { name: /current die d6/i })).toBeInTheDocument()
-  expectRealResetEffects(harness)
+  expectRealResetEffects(eligibleBefore)
 })
 
 it('recovers the idle Roll reset action from the die modal with the real reset mutation', async () => {
-  const harness = await setupRealResetHarness(false)
+  setupResetState(false)
 
   renderRollPage()
   await waitFor(() =>
     expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Candidates \(1\)/),
   )
-  openCandidates()
+  await openCandidates()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.queryByText('Every series is snoozed')).not.toBeInTheDocument()
+  const eligibleBefore = eligibleRequests().length
 
   // Reset Dice (not the size selector, #6937) is the path into this dialog,
   // from the More Roll actions menu (#6939).
@@ -497,5 +461,5 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
   fireEvent.click(resetButton)
 
   await waitFor(() => expect(screen.getByRole('button', { name: /current die d6/i })).toBeInTheDocument())
-  expectRealResetEffects(harness)
+  expectRealResetEffects(eligibleBefore)
 })
