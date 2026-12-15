@@ -142,12 +142,7 @@ async fn adoption_fingerprints(conn: &tokio_postgres::Client, user_id: i32) -> (
     (lists, plans, links)
 }
 
-#[tokio::test]
-async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634() {
-    let (state, _db) = database().await;
-    let (token, csrf) = register_and_login(&state, "cp-6634-already-owner").await;
-    let user_id = user_id_for(&state, "cp-6634-already-owner").await;
-    let conn = db::checkout(&state).await.expect("seed db");
+async fn seed_6634_source(conn: &tokio_postgres::Client, user_id: i32) {
     conn.batch_execute(&format!(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
@@ -167,10 +162,64 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
           (663410, 663402, 'confirmed', 'test', NOW(), NOW());
         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) VALUES
           (663411, 663401, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO continuity_plans
+          (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+        VALUES
+          (663420, {user_id}, 'Legacy sentinel', 'informational',
+           '[{{"id":"sentinel","node_type":"issue","ref_id":663411}}]'::json,
+           '[]'::json, NOW(), NOW());
+        INSERT INTO reading_plan_issues
+          (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
+        VALUES (663420, 'sentinel-occurrence', 663411, 'default', 0, 'Legacy sentinel');
+        INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
+        VALUES (663420, 'custom-cbl:663499', NOW());
         "#
     ))
     .await
     .expect("seed");
+}
+
+/// Full content of the three legacy Plan tables, ordered so any insert,
+/// update, reassignment or delete shows up as a changed snapshot.
+async fn legacy_snapshot(conn: &tokio_postgres::Client) -> (String, String, String) {
+    let plans: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+             FROM continuity_plans t",
+            &[],
+        )
+        .await
+        .expect("continuity_plans snapshot")
+        .get(0);
+    let issues: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.plan_id, t.occurrence_id), '[]'::jsonb)::text
+             FROM reading_plan_issues t",
+            &[],
+        )
+        .await
+        .expect("reading_plan_issues snapshot")
+        .get(0);
+    let sources: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+             FROM reading_plan_sources t",
+            &[],
+        )
+        .await
+        .expect("reading_plan_sources snapshot")
+        .get(0);
+    (plans, issues, sources)
+}
+
+#[tokio::test]
+async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-6634-already-owner").await;
+    let user_id = user_id_for(&state, "cp-6634-already-owner").await;
+    let conn = db::checkout(&state).await.expect("seed db");
+    seed_6634_source(&conn, user_id).await;
+    let legacy_seeded = legacy_snapshot(&conn).await;
 
     let first_body = json!({
         "entry_decisions": {},
@@ -191,7 +240,11 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {first}");
     let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
-    let plan_id = first["id"].as_i64().unwrap() as i32;
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        legacy_seeded,
+        "the first Add must not touch legacy Plan storage"
+    );
     let before = adoption_fingerprints(&conn, user_id).await;
 
     // A distinct idempotency key makes this a second add rather than an exact
@@ -215,20 +268,26 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
         "{error}"
     );
 
-    // No new list, plan, or source link; the existing plan keeps its authority.
+    // No new list, Plan, or source link; the canonical link is unchanged.
     assert_eq!(adoption_fingerprints(&conn, user_id).await, before);
-    let authority = conn
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        legacy_seeded,
+        "a rejected duplicate Add must not touch legacy Plan storage"
+    );
+    let linked_list_id: i32 = conn
         .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL",
-            &[&plan_id],
+            "SELECT custom_cbl_list_id FROM custom_cbl_source_links
+             WHERE user_id = $1 AND cbl_source_list_id = 663401",
+            &[&user_id],
         )
         .await
-        .unwrap();
-    assert_eq!(authority.get::<_, i32>(0), list_id);
+        .unwrap()
+        .get(0);
+    assert_eq!(linked_list_id, list_id);
 
     // A versioned update of the list the reader already has still works: the
-    // guard only refuses a fresh add that would silently reuse the old plan.
+    // guard only refuses a fresh add that would silently reuse the old list.
     let mut update = first_body;
     update["idempotency_key"] = json!("update");
     update["list_version"] = json!(1);
@@ -247,6 +306,11 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     );
     assert_eq!(updated["custom_cbl_list_id"], list_id, "{updated}");
     assert_eq!(updated["list_version"], 2, "{updated}");
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        legacy_seeded,
+        "an explicit canonical update must not touch legacy Plan storage"
+    );
 
     // The guard is owner-scoped: another reader has not adopted this source and
     // can still add it.
@@ -272,5 +336,68 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     assert_ne!(
         other["custom_cbl_list_id"].as_i64().unwrap() as i32,
         list_id
+    );
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        legacy_seeded,
+        "another reader's adoption must not touch this reader's legacy Plan storage"
+    );
+}
+
+/// Two plain Adds for the same reader + source race through the reader lock:
+/// exactly one creates the list, the other is the #6634 conflict, and no
+/// legacy Plan row appears on either path.
+#[tokio::test]
+async fn concurrent_plain_adds_of_the_same_source_allow_exactly_one_writer_6634() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-6634-concurrent").await;
+    let user_id = user_id_for(&state, "cp-6634-concurrent").await;
+    let conn = db::checkout(&state).await.expect("seed db");
+    seed_6634_source(&conn, user_id).await;
+    let legacy_before = legacy_snapshot(&conn).await;
+    drop(conn);
+
+    let body = |key: &str| {
+        json!({
+            "entry_decisions": {},
+            "series_decisions": [],
+            "series_overrides": [{"cbl_position": 0, "decision": "include"}],
+            "content_hash": "h-6634",
+            "revision_sha": "rev-6634",
+            "idempotency_key": key,
+        })
+    };
+    let url = "/api/v2/reading-lists/663401/adoption-commits";
+    let first = authed_json(&state, "POST", url, &token, &csrf, Some(body("race-a")));
+    let second = authed_json(&state, "POST", url, &token, &csrf, Some(body("race-b")));
+    let (first, second) = tokio::join!(first, second);
+    let statuses = [first.0, second.0];
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|status| **status == StatusCode::CREATED)
+            .count(),
+        1,
+        "exactly one concurrent Add may create the list: {first:?} {second:?}"
+    );
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|status| **status == StatusCode::CONFLICT)
+            .count(),
+        1,
+        "the other concurrent Add must be refused: {first:?} {second:?}"
+    );
+
+    let conn = db::checkout(&state).await.expect("verify db");
+    assert_eq!(
+        adoption_fingerprints(&conn, user_id).await,
+        (1, 1, 1),
+        "one canonical list and source link; only the seeded sentinel Plan"
+    );
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        legacy_before,
+        "concurrent Adds must not touch legacy Plan storage"
     );
 }

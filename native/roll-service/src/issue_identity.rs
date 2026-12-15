@@ -2236,39 +2236,28 @@ pub struct CblAdoptionCommitRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CblAdoptionCommitResponseWire {
-    pub id: i32,
-    pub user_id: i32,
-    pub name: String,
-    pub ordering_mode: String,
-    #[schema(value_type = Object)]
-    pub lanes: JsonValue,
-    #[schema(value_type = Object)]
-    pub nodes: JsonValue,
-    pub created_at: String,
-    pub updated_at: String,
-    pub reused_positions: Vec<i32>,
-    pub created_positions: Vec<i32>,
-    pub excluded_positions: Vec<i32>,
-    pub unresolved_positions: Vec<i32>,
     /// Stable ID of the canonical owner-scoped `custom_cbl_lists` row. This is
-    /// the identity a caller must use to reopen or update the adopted list;
-    /// the legacy Plan `id` above is kept only for the compatibility projection.
+    /// the identity a caller must use to reopen or update the adopted list.
     #[serde(default)]
     pub custom_cbl_list_id: i32,
     /// Version of the canonical list after this commit. Pass it back as
     /// `list_version` to guard a later commit against a stale list.
     #[serde(default)]
     pub list_version: i32,
+    /// Display name of the canonical list. Names are not identity: two owned
+    /// lists may share one, so callers address the list by its ID.
+    #[serde(default)]
+    pub name: String,
+    pub reused_positions: Vec<i32>,
+    pub created_positions: Vec<i32>,
+    pub excluded_positions: Vec<i32>,
+    pub unresolved_positions: Vec<i32>,
     /// Committed checkbox decisions, restored on reopen.
     #[serde(default)]
     pub selections: Option<JsonValue>,
     /// Committed overlap decisions, restored on reopen.
     #[serde(default)]
     pub overlap_decisions: Option<JsonValue>,
-    /// Previous authoritative Reading List IDs retired by this commit so the plan
-    /// resolves exactly one authority. Empty when no prior authority existed.
-    #[serde(default)]
-    pub retired_source_list_ids: Vec<i32>,
 }
 
 fn adoption_conflict(code: &str, message: &str) -> (StatusCode, Json<JsonValue>) {
@@ -2287,7 +2276,7 @@ fn adoption_unexpected() -> (StatusCode, Json<JsonValue>) {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(
-            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. The Reading Plan was not changed."}}),
+            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. The Reading List was not changed."}}),
         ),
     )
 }
@@ -2302,7 +2291,7 @@ pub async fn cbl_adoption_commit(
     if let Some(err) = validate_commit_request(&request) {
         return Err(err);
     }
-    match do_cbl_adoption_commit(&state, auth.id(), list_id, None, request).await {
+    match do_cbl_adoption_commit(&state, auth.id(), list_id, request).await {
         Ok((status, resp)) => Ok((status, Json(resp))),
         Err(e) => Err(map_commit_error(e)),
     }
@@ -2312,7 +2301,7 @@ enum CommitErr {
     Stale(String),
     Adoption(String),
     /// The reader already owns this source (#6634). A second "add" must stop
-    /// instead of silently reusing the existing plan or handing it a new list.
+    /// instead of silently reusing or re-pointing the existing list.
     AlreadyAdopted(String),
     #[allow(dead_code)]
     NotFound(String),
@@ -2435,36 +2424,7 @@ fn tx_db_error(error: tokio_postgres::Error, context: &str) -> ApiError {
     }
 }
 
-/// Pick a Reading Plan name that cannot collide with one the reader already
-/// owns.
-///
-/// Untargeted CBL adoption creates a brand-new plan. When the source name was
-/// already in use, emitting a second indistinguishable plan (or letting a
-/// caller treat the existing one as the implicit target) is what destroyed a
-/// curated plan in #3933. Return the source name when it is free; otherwise
-/// append ` (2)`, ` (3)`, ... until the name is distinct for this reader.
-fn unique_adoption_plan_name(
-    base_name: &str,
-    existing_names: &std::collections::HashSet<String>,
-) -> String {
-    if !existing_names.contains(base_name) {
-        return base_name.to_string();
-    }
-    for suffix in 2..u32::MAX {
-        let candidate = format!("{base_name} ({suffix})");
-        if !existing_names.contains(&candidate) {
-            return candidate;
-        }
-    }
-    // Unreachable in practice: the candidate space grows with the plan count.
-    format!("{base_name} (dedupe exhausted)")
-}
-
-fn cbl_adoption_request_fingerprint(
-    list_id: i32,
-    target_plan_id: Option<i32>,
-    request: &CblAdoptionCommitRequest,
-) -> String {
+fn cbl_adoption_request_fingerprint(list_id: i32, request: &CblAdoptionCommitRequest) -> String {
     let mut entry_decisions: Vec<(i32, &str)> = request
         .entry_decisions
         .iter()
@@ -2485,7 +2445,6 @@ fn cbl_adoption_request_fingerprint(
     series_overrides.sort_by_key(|(k, _)| *k);
     let payload = serde_json::json!({
         "list_id": list_id,
-        "target_plan_id": target_plan_id,
         "content_hash": request.content_hash,
         "revision_sha": request.revision_sha,
         "entry_decisions": entry_decisions,
@@ -2509,7 +2468,7 @@ async fn replay_cbl_adoption_receipt(
 ) -> Result<Option<CblAdoptionCommitResponseWire>, CommitErr> {
     let row = tx
         .run_query_opt(
-            "SELECT request_fingerprint, response_json::text, plan_id FROM cbl_adoption_receipts WHERE user_id = $1 AND cbl_source_list_id = $2",
+            "SELECT request_fingerprint, response_json::text FROM cbl_adoption_receipts WHERE user_id = $1 AND cbl_source_list_id = $2",
             &[&user_id, &list_id],
         )
         .await
@@ -2525,35 +2484,26 @@ async fn replay_cbl_adoption_receipt(
     if stored_fingerprint != fingerprint {
         return Ok(None);
     }
-    let response_json: Option<String> = row.get(1);
-    if let Some(json_text) = response_json {
-        if let Ok(resp) = serde_json::from_str::<CblAdoptionCommitResponseWire>(&json_text) {
-            return Ok(Some(resp));
+    let parsed = row.get::<_, Option<String>>(1).and_then(|json_text| {
+        serde_json::from_str::<CblAdoptionCommitResponseWire>(&json_text).ok()
+    });
+    if let Some(response) = &parsed {
+        if response.custom_cbl_list_id > 0 {
+            return Ok(parsed);
         }
     }
-    let plan_id: i32 = row.get(2);
-    let prow = tx
-        .run_query_opt(
-            "SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1 AND user_id=$2",
-            &[&plan_id, &user_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("load replay plan: {e}"))
-            }
-        })?;
-    let Some(prow) = prow else { return Ok(None) };
-    // Legacy receipts predate the canonical-list fields. Recover them from the
-    // owner-scoped source link so an exact retry still reports the stable list
-    // identity instead of zero.
+
+    // Legacy receipts predate the canonical-list fields (some also carried a
+    // Plan projection). Recover the identity from the owner-scoped source link
+    // so an exact retry still reports the stable list instead of zero.
     let link = tx
         .run_query_opt(
-            "SELECT custom_cbl_list_id, list_version, selections_json, overlap_decisions_json
-             FROM custom_cbl_source_links
-             WHERE user_id = $1 AND cbl_source_list_id = $2",
+            "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json,
+                    sl.overlap_decisions_json, l.name
+             FROM custom_cbl_source_links sl
+             JOIN custom_cbl_lists l
+               ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
+             WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2",
             &[&user_id, &list_id],
         )
         .await
@@ -2564,54 +2514,48 @@ async fn replay_cbl_adoption_receipt(
                 CommitErr::Unexpected(format!("lookup replay source link: {e}"))
             }
         })?;
-    let (canonical_list_id, list_version, selections, overlap_decisions) = match link {
-        Some(row) => (
-            row.get::<_, i32>(0),
-            row.get::<_, i32>(1),
-            row.get::<_, Option<JsonValue>>(2),
-            row.get::<_, Option<JsonValue>>(3),
-        ),
-        None => (0, 0, None, None),
-    };
-    Ok(Some(CblAdoptionCommitResponseWire {
-        id: prow.get(0),
-        user_id: prow.get(1),
-        name: prow.get(2),
-        ordering_mode: prow.get(3),
-        lanes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
-            .unwrap_or(serde_json::json!([])),
-        nodes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(5))
-            .unwrap_or(serde_json::json!([])),
-        created_at: prow.get(6),
-        updated_at: prow.get(7),
+    let Some(link) = link else { return Ok(None) };
+    let mut response = parsed.unwrap_or(CblAdoptionCommitResponseWire {
+        custom_cbl_list_id: 0,
+        list_version: 0,
+        name: String::new(),
         reused_positions: Vec::new(),
         created_positions: Vec::new(),
         excluded_positions: Vec::new(),
         unresolved_positions: Vec::new(),
-        custom_cbl_list_id: canonical_list_id,
-        list_version,
-        selections,
-        overlap_decisions,
-        retired_source_list_ids: Vec::new(),
-    }))
+        selections: None,
+        overlap_decisions: None,
+    });
+    response.custom_cbl_list_id = link.get(0);
+    response.list_version = link.get(1);
+    // The stored response may still carry a legacy Plan name; the source link
+    // is the canonical identity, so its list name is authoritative.
+    response.name = link.get(4);
+    if response.selections.is_none() {
+        response.selections = link.get(2);
+    }
+    if response.overlap_decisions.is_none() {
+        response.overlap_decisions = link.get(3);
+    }
+    Ok(Some(response))
 }
 
 async fn store_cbl_adoption_receipt(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     list_id: i32,
-    plan_id: i32,
+    custom_cbl_list_id: i32,
     fingerprint: &str,
     response: &CblAdoptionCommitResponseWire,
 ) -> Result<(), CommitErr> {
     let response_json =
         serde_json::to_value(response).map_err(|e| CommitErr::Unexpected(e.to_string()))?;
     tx.run_execute(
-        "INSERT INTO cbl_adoption_receipts (user_id, cbl_source_list_id, plan_id, request_fingerprint, created_at, response_json)
-         VALUES ($1,$2,$3,$4,NOW(),$5)
+        "INSERT INTO cbl_adoption_receipts (user_id, cbl_source_list_id, plan_id, custom_cbl_list_id, request_fingerprint, created_at, response_json)
+         VALUES ($1,$2,NULL,$3,$4,NOW(),$5)
          ON CONFLICT (user_id, cbl_source_list_id)
-         DO UPDATE SET plan_id = EXCLUDED.plan_id, request_fingerprint = EXCLUDED.request_fingerprint, response_json = EXCLUDED.response_json, created_at = NOW()",
-        &[&user_id, &list_id, &plan_id, &fingerprint, &response_json],
+         DO UPDATE SET plan_id = NULL, custom_cbl_list_id = EXCLUDED.custom_cbl_list_id, request_fingerprint = EXCLUDED.request_fingerprint, response_json = EXCLUDED.response_json, created_at = NOW()",
+        &[&user_id, &list_id, &custom_cbl_list_id, &fingerprint, &response_json],
     )
     .await
     .map_err(|e| {
@@ -2628,7 +2572,6 @@ async fn do_cbl_adoption_commit(
     state: &Arc<AppState>,
     user_id: i32,
     list_id: i32,
-    target_plan_id: Option<i32>,
     request: CblAdoptionCommitRequest,
 ) -> Result<(StatusCode, CblAdoptionCommitResponseWire), CommitErr> {
     let mut client = checkout(state).await.map_err(CommitErr::Db)?;
@@ -2681,7 +2624,7 @@ async fn do_cbl_adoption_commit(
         )));
     }
 
-    let request_fingerprint = cbl_adoption_request_fingerprint(list_id, target_plan_id, &request);
+    let request_fingerprint = cbl_adoption_request_fingerprint(list_id, &request);
     if let Some(replayed) =
         replay_cbl_adoption_receipt(&tx, user_id, list_id, &request_fingerprint).await?
     {
@@ -2692,7 +2635,7 @@ async fn do_cbl_adoption_commit(
                 CommitErr::Unexpected(format!("commit replay tx: {e}"))
             }
         })?;
-        let status = if target_plan_id.is_some() {
+        let status = if request.list_version.is_some() {
             StatusCode::OK
         } else {
             StatusCode::CREATED
@@ -2700,24 +2643,13 @@ async fn do_cbl_adoption_commit(
         return Ok((status, replayed));
     }
 
-    // #6634: an exact retry above still replays its receipt, but an untargeted
+    // #6634: an exact retry above still replays its receipt, but a plain
     // *new* add for a source this reader already has must fail before any
-    // write. That is the path that silently reused an existing plan and
-    // re-pointed its authority at a fresh list, which then could not be
-    // deleted. A targeted commit names its plan explicitly, and an update
-    // carries the version of the list it is updating; both stay upserts.
-    // The durable source link is the duplicate test: a preserved Plan whose
-    // authority predates source links (#6625) has none, so its first adoption
-    // here is legitimate. That add creates a distinct list and preserves the
-    // existing authority below instead of re-pointing it.
-    let orphaned_plan_ids = orphaned_plan_ids_tx(&tx, user_id).await.map_err(|e| {
-        if e.is_database_unavailable() {
-            CommitErr::Db(e)
-        } else {
-            CommitErr::Unexpected(e.to_string())
-        }
-    })?;
-    if target_plan_id.is_none() && request.list_version.is_none() {
+    // write. The durable source link is the duplicate test, and it is the only
+    // identity: a second Add must never silently reuse or re-point the list.
+    // An explicit update carries the version of the list it is updating and
+    // stays an upsert.
+    if request.list_version.is_none() {
         let already_adopted = source_already_adopted_tx(&tx, user_id, list_id)
             .await
             .map_err(|e| {
@@ -2770,203 +2702,16 @@ async fn do_cbl_adoption_commit(
                 CommitErr::Unexpected(e.to_string())
             }
         })?;
-    let planned = calculate_adoption_plan_entries(&report_entries, &series_bool, &entry_bool); // series_overrides handled in merge below
-
-    // A deleted Reading List leaves recovery provenance on its Plan. Reusing
-    // that orphaned Plan would report a successful adoption and then route the
-    // reader to the same 409 recovery screen (#3933). Preserve it as history
-    // and create a fresh Plan instead, including when it was explicitly chosen
-    // by the collision UI before its orphaned state was known. The orphan set
-    // was read before the #6634 guard and is reused here.
-    let requested_target_plan_id = target_plan_id;
-    let update_target_plan_id = target_plan_id.filter(|pid| !orphaned_plan_ids.contains(pid));
-    let force_new_plan = requested_target_plan_id.is_some() && update_target_plan_id.is_none();
-
-    // Determine/create plan
-    let (
-        plan_id,
-        _created_new,
-        _plan_name,
-        _ordering_mode,
-        lanes_json,
-        mut nodes_json,
-        _created_at,
-        _updated_at,
-    ) = if let Some(pid) = update_target_plan_id {
-        let prow = tx.run_query_opt("SELECT id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1 AND user_id=$2 FOR UPDATE", &[&pid, &user_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(e.to_string()) })?
-            .ok_or_else(|| CommitErr::Adoption("Reading Plan not found".to_string()))?;
-        (
-            prow.get::<_, i32>(0),
-            false,
-            prow.get::<_, String>(1),
-            prow.get::<_, String>(2),
-            serde_json::from_str::<JsonValue>(&prow.get::<_, String>(3))
-                .unwrap_or(serde_json::json!([])),
-            serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
-                .unwrap_or(serde_json::json!([])),
-            prow.get::<_, String>(5),
-            prow.get::<_, String>(6),
-        )
-    } else {
-        // Try an existing usable adopted plan by source path. An explicitly
-        // selected orphan must produce a fresh Plan rather than silently
-        // redirecting the write to a different existing Plan.
-        let existing = if force_new_plan {
-            None
-        } else {
-            find_existing_adopted_plan_tx(&tx, user_id, &source_path, &orphaned_plan_ids)
-                .await
-                .map_err(|e| {
-                    if e.is_database_unavailable() {
-                        CommitErr::Db(e)
-                    } else {
-                        CommitErr::Unexpected(e.to_string())
-                    }
-                })?
-        };
-        if let Some(pid) = existing {
-            let prow = tx.run_query_one("SELECT id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1 AND user_id=$2 FOR UPDATE", &[&pid, &user_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("load existing plan: {e}")) })?;
-            (
-                prow.get::<_, i32>(0),
-                false,
-                prow.get::<_, String>(1),
-                prow.get::<_, String>(2),
-                serde_json::from_str::<JsonValue>(&prow.get::<_, String>(3))
-                    .unwrap_or(serde_json::json!([])),
-                serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
-                    .unwrap_or(serde_json::json!([])),
-                prow.get::<_, String>(5),
-                prow.get::<_, String>(6),
-            )
-        } else {
-            let base_name = if list_name.is_empty() {
-                format!("CBL adoption for {source_path}")
-            } else {
-                list_name.clone()
-            };
-            // #3933: an untargeted adoption must never produce a second
-            // indistinguishable plan with a name the reader already uses. A
-            // distinct name keeps the existing curated plan addressable and
-            // makes any later update an explicit, targeted choice.
-            let existing_names: std::collections::HashSet<String> = tx
-                .run_query(
-                    "SELECT name FROM continuity_plans WHERE user_id=$1",
-                    &[&user_id],
-                )
-                .await
-                .map_err(|e| {
-                    if crate::db::is_transport_failure(&e) {
-                        CommitErr::Db(ApiError::database_unavailable())
-                    } else {
-                        CommitErr::Unexpected(format!("existing plan names: {e}"))
-                    }
-                })?
-                .into_iter()
-                .map(|row: tokio_postgres::Row| row.get::<_, String>(0))
-                .collect();
-            let name = unique_adoption_plan_name(&base_name, &existing_names);
-            let lanes = serde_json::json!([{"id":"default","name":"Default","order":0}]);
-            let prow = tx.run_query_one(
-                "INSERT INTO continuity_plans (user_id,name,ordering_mode,lanes_json,nodes_json,created_at,updated_at) VALUES ($1,$2,'informational',$3::jsonb,'[]'::jsonb,NOW(),NOW()) RETURNING id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text",
-                &[&user_id,&name,&tokio_postgres::types::Json(&lanes)]
-            ).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("insert plan: {e}")) })?;
-            (
-                prow.get::<_, i32>(0),
-                true,
-                prow.get::<_, String>(1),
-                prow.get::<_, String>(2),
-                serde_json::from_str::<JsonValue>(&prow.get::<_, String>(3))
-                    .unwrap_or(serde_json::json!([])),
-                serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
-                    .unwrap_or(serde_json::json!([])),
-                prow.get::<_, String>(5),
-                prow.get::<_, String>(6),
-            )
-        }
-    };
-
-    // Merge nodes (preserves key semantics and propagates DB outages as 503).
-    let target_lane_id = lanes_json
-        .as_array()
-        .and_then(|lanes| {
-            lanes.iter().find_map(|lane| {
-                let id = lane.get("id").and_then(|v| v.as_str())?;
-                if id == "default" {
-                    Some(id.to_string())
-                } else {
-                    None
-                }
-            })
-        })
-        .or_else(|| {
-            lanes_json
-                .as_array()
-                .and_then(|lanes| lanes.first())
-                .and_then(|lane| lane.get("id").and_then(|v| v.as_str()))
-                .map(|s| s.to_string())
-        })
-        .unwrap_or_else(|| "default".to_string());
-    // Capture the issues this plan previously adopted from this CBL source
-    // before the merge rewrites nodes_json. A later commit that excludes one of
-    // them must drop its canonical Reading List entry (#5523). Deriving the set
-    // from source provenance keeps entries added manually or from other sources
-    // untouched.
-    let mut previous_source_issue_ids: Vec<i32> = nodes_json
-        .as_array()
-        .map(|nodes| {
-            nodes
-                .iter()
-                .filter(|node| {
-                    node.get("node_type").and_then(|value| value.as_str()) == Some("issue")
-                        && node
-                            .get("source_paths")
-                            .and_then(|value| value.as_array())
-                            .map(|paths| {
-                                paths
-                                    .iter()
-                                    .any(|path| path.as_str() == Some(source_path.as_str()))
-                            })
-                            .unwrap_or(false)
-                })
-                .filter_map(|node| {
-                    node.get("ref_id")
-                        .and_then(|value| value.as_i64())
-                        .map(|id| id as i32)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let merge_ctx = MergeAdoptionCtx {
-        user_id,
-        planned: &planned,
-        source_path: &source_path,
-        series_overrides: &override_bool,
-        preserve_existing_order: update_target_plan_id.is_some(),
-        target_lane_id: &target_lane_id,
-    };
-    let merge = merge_adoption_nodes_tx(&mut tx, &mut nodes_json, &merge_ctx).await?;
-    tx.run_execute(
-        "UPDATE continuity_plans SET nodes_json=$1::jsonb, updated_at=NOW() WHERE id=$2",
-        &[&tokio_postgres::types::Json(&nodes_json), &plan_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("update plan: {e}"))
-        }
-    })?;
+    let planned = calculate_adoption_plan_entries(&report_entries, &series_bool, &entry_bool); // series_overrides applied during materialization
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
-    // display name nor the legacy continuity Plan decides which list is
-    // updated: same-name sources and other readers can never collide, and the
-    // compatibility Plan write below can never redirect this upsert.
-    let (canonical_list_id, current_version, previous_selections) = {
+    // display name nor any legacy Plan decides which list is updated:
+    // same-name sources and other readers can never collide.
+    let (canonical_list_id, current_version, previous_selections, canonical_name) = {
         let link = tx
             .run_query_opt(
-                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json
+                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json, l.name
                  FROM custom_cbl_source_links sl
                  JOIN custom_cbl_lists l ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
                  WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2
@@ -2985,6 +2730,7 @@ async fn do_cbl_adoption_commit(
             let linked_list_id: i32 = row.get(0);
             let version: i32 = row.get(1);
             let selections: Option<JsonValue> = row.get(2);
+            let name: String = row.get(3);
             if let Some(expected) = request.list_version {
                 if expected != version {
                     // Return before any write: dropping the transaction rolls
@@ -2994,7 +2740,7 @@ async fn do_cbl_adoption_commit(
                     )));
                 }
             }
-            (linked_list_id, version, selections)
+            (linked_list_id, version, selections, name)
         } else {
             // Display name is not identity. A collision with another list (or
             // another reader's list of the same name) is harmless here.
@@ -3018,7 +2764,7 @@ async fn do_cbl_adoption_commit(
                         CommitErr::Unexpected(format!("create reading list: {e}"))
                     }
                 })?;
-            (row.get::<_, i32>(0), 0, None)
+            (row.get::<_, i32>(0), 0, None, display_name)
         }
     };
     let list_version = current_version.checked_add(1).ok_or_else(|| {
@@ -3037,41 +2783,52 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    let canonical_source_path = format!("custom-cbl:{canonical_list_id}");
-    let adopted_issue_ids: Vec<i32> = merge.4.clone();
+    // Materialize the planned entries (creating missing issues and threads as
+    // needed) and derive this source's committed issue set. Legacy Plan nodes
+    // are neither read nor written.
+    let materialized = materialize_adoption_entries_tx(
+        &mut tx,
+        &AdoptionMaterializeCtx {
+            user_id,
+            planned: &planned,
+            series_overrides: &override_bool,
+        },
+    )
+    .await?;
 
     // A single source can resolve several positions to the same canonical
     // issue. Deduplicate while keeping source order so the set-based insert
     // respects the (list_id, issue_id) unique constraint (#5523).
     let mut seen_adopted = std::collections::HashSet::new();
-    let adopted_issue_ids: Vec<i32> = adopted_issue_ids
+    let adopted_issue_ids: Vec<i32> = materialized
+        .adopted_issue_ids
         .into_iter()
         .filter(|issue_id| seen_adopted.insert(*issue_id))
         .collect();
 
-    // The source link is the durable identity, so it also carries the last
-    // adopted issue set. A compatibility Plan can be retired or recreated
-    // without losing the ability to reconcile exclusions on the canonical list.
-    if let Some(previous) = previous_selections
+    // The source link is the durable identity and carries the last adopted
+    // issue set, so exclusions reconcile against this source's own history
+    // without consulting a legacy Plan.
+    let mut previous_source_issue_ids: Vec<i32> = previous_selections
         .as_ref()
         .and_then(|value| value.get("adopted_issue_ids"))
         .and_then(|value| value.as_array())
-    {
-        for value in previous {
-            if let Some(id) = value.as_i64() {
-                let id = id as i32;
-                if !previous_source_issue_ids.contains(&id) {
-                    previous_source_issue_ids.push(id);
-                }
-            }
-        }
-    }
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_i64())
+                .map(|id| id as i32)
+                .collect()
+        })
+        .unwrap_or_default();
+    previous_source_issue_ids.sort_unstable();
+    previous_source_issue_ids.dedup();
 
     // Reconcile this source's list entries to the newly committed adopted set
     // inside the same transaction. An issue included by an earlier commit but
     // excluded now must not survive in the list or its reader/Queue projections.
-    // Removal is scoped to issues that carry this source's provenance on the
-    // plan, so manually added entries or entries from other sources remain.
+    // Removal is scoped to issues this source previously adopted, so manually
+    // added entries or entries from other sources remain.
     if !previous_source_issue_ids.is_empty() {
         tx.run_execute(
             "DELETE FROM custom_cbl_entries e
@@ -3133,106 +2890,6 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
-    // Existing authorities for this Plan other than the list being adopted.
-    // Read them before retiring anything: an untargeted adoption must keep
-    // them, while a targeted adoption explicitly supersedes them (#6625).
-    let competing_authority_ids: Vec<i32> = tx
-        .run_query(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1
-               AND custom_cbl_list_id IS NOT NULL
-               AND custom_cbl_list_id <> $2",
-            &[&plan_id, &canonical_list_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("lookup previous authority: {e}"))
-            }
-        })?
-        .into_iter()
-        .map(|row| row.get::<_, Option<i32>>(0).unwrap_or_default())
-        .collect();
-    // "Add this reading order" (no explicit Plan) must not silently move an
-    // existing Plan's authority to the newly created list. The reader relinks
-    // deliberately from the Plan's recovery surface instead. An explicitly
-    // targeted adoption is that deliberate choice, so it still supersedes.
-    let preserve_existing_authority =
-        target_plan_id.is_none() && !competing_authority_ids.is_empty();
-
-    // Retire any previous authoritative Reading List for this plan so that
-    // exactly one custom-cbl authority remains. The old row keeps its raw
-    // source path as history; only the FK to the canonical list is cleared.
-    let retired_source_list_ids: Vec<i32> = if preserve_existing_authority {
-        Vec::new()
-    } else {
-        tx.run_execute(
-            "UPDATE reading_plan_sources
-             SET custom_cbl_list_id = NULL
-             WHERE plan_id = $1
-               AND custom_cbl_list_id IS NOT NULL
-               AND custom_cbl_list_id <> $2",
-            &[&plan_id, &canonical_list_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("retire previous authority: {e}"))
-            }
-        })?;
-        competing_authority_ids
-    };
-
-    if !preserve_existing_authority {
-        // Link plan to authoritative reading list via reading_plan_sources.
-        tx.run_execute(
-            "UPDATE reading_plan_sources
-             SET custom_cbl_list_id = $1, cbl_source_list_id = $4, adopted_at = COALESCE(adopted_at, NOW())
-             WHERE plan_id = $2 AND raw_source_path = $3",
-            &[&canonical_list_id, &plan_id, &canonical_source_path, &list_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("update reading plan source link: {e}"))
-            }
-        })?;
-        let updated_source = tx
-            .run_query_opt(
-                "SELECT id FROM reading_plan_sources WHERE plan_id = $1 AND raw_source_path = $2",
-                &[&plan_id, &canonical_source_path],
-            )
-            .await
-            .map_err(|e| {
-                if crate::db::is_transport_failure(&e) {
-                    CommitErr::Db(ApiError::database_unavailable())
-                } else {
-                    CommitErr::Unexpected(format!("lookup reading plan source: {e}"))
-                }
-            })?;
-        if updated_source.is_none() {
-            tx.run_execute(
-                "INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, cbl_source_list_id, adopted_at, recorded_at)
-                 VALUES ($1, $2, $3, $4, NOW(), NOW())",
-                &[&plan_id, &canonical_source_path, &canonical_list_id, &list_id],
-            )
-            .await
-            .map_err(|e| {
-                if crate::db::is_transport_failure(&e) {
-                    CommitErr::Db(ApiError::database_unavailable())
-                } else {
-                    CommitErr::Unexpected(format!("insert reading plan source: {e}"))
-                }
-            })?;
-        }
-    }
-
     // Persist the committed source identity, checkbox decisions and approved
     // overlap decisions in the same transaction as the list entries. This is
     // the state a reopened list restores; uncommitted UI selections never
@@ -3247,69 +2904,77 @@ async fn do_cbl_adoption_commit(
         .overlap_decisions
         .clone()
         .unwrap_or_else(|| serde_json::json!([]));
-    tx.run_execute(
-        "INSERT INTO custom_cbl_source_links
-           (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-            source_content_hash, list_version, selections_json, overlap_decisions_json,
-            created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
-         ON CONFLICT (user_id, cbl_source_list_id)
-         DO UPDATE SET
-            custom_cbl_list_id = EXCLUDED.custom_cbl_list_id,
-            source_revision_sha = EXCLUDED.source_revision_sha,
-            source_content_hash = EXCLUDED.source_content_hash,
-            list_version = EXCLUDED.list_version,
-            selections_json = EXCLUDED.selections_json,
-            overlap_decisions_json = EXCLUDED.overlap_decisions_json,
-            updated_at = NOW()",
-        &[
-            &user_id,
-            &list_id,
-            &canonical_list_id,
-            &revision_sha,
-            &content_hash,
-            &list_version,
-            &selections,
-            &overlap_decisions,
-        ],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("upsert adoption source link: {e}"))
-        }
-    })?;
+    // The link's list ID is immutable on conflict: a concurrent or stale write
+    // can never silently re-point this source at another Reading List. The
+    // reader-row lock above serializes adoption writers, so the returned ID
+    // must be the one this transaction already reconciled.
+    let linked_list_id: i32 = tx
+        .run_query_one(
+            "INSERT INTO custom_cbl_source_links
+               (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
+                source_content_hash, list_version, selections_json, overlap_decisions_json,
+                created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
+             ON CONFLICT (user_id, cbl_source_list_id)
+             DO UPDATE SET
+                source_revision_sha = EXCLUDED.source_revision_sha,
+                source_content_hash = EXCLUDED.source_content_hash,
+                list_version = EXCLUDED.list_version,
+                selections_json = EXCLUDED.selections_json,
+                overlap_decisions_json = EXCLUDED.overlap_decisions_json,
+                updated_at = NOW()
+             RETURNING custom_cbl_list_id",
+            &[
+                &user_id,
+                &list_id,
+                &canonical_list_id,
+                &revision_sha,
+                &content_hash,
+                &list_version,
+                &selections,
+                &overlap_decisions,
+            ],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("upsert adoption source link: {e}"))
+            }
+        })?
+        .get(0);
+    if linked_list_id != canonical_list_id {
+        return Err(CommitErr::AlreadyAdopted(format!(
+            "This source is already linked to Reading List {linked_list_id}."
+        )));
+    }
 
-    let prow = tx.run_query_one("SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1", &[&plan_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("reload plan: {e}")) })?;
-    let status = if requested_target_plan_id.is_some() {
+    let status = if request.list_version.is_some() {
         StatusCode::OK
     } else {
         StatusCode::CREATED
-    }; // Python: targeted=200, general=201
+    };
     let resp = CblAdoptionCommitResponseWire {
-        id: prow.get(0),
-        user_id: prow.get(1),
-        name: prow.get(2),
-        ordering_mode: prow.get(3),
-        lanes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
-            .unwrap_or(serde_json::json!([])),
-        nodes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(5))
-            .unwrap_or(serde_json::json!([])),
-        created_at: prow.get(6),
-        updated_at: prow.get(7),
-        reused_positions: merge.0,
-        created_positions: merge.1,
-        excluded_positions: merge.2,
-        unresolved_positions: merge.3,
         custom_cbl_list_id: canonical_list_id,
         list_version,
+        name: canonical_name,
+        reused_positions: materialized.reused_positions,
+        created_positions: materialized.created_positions,
+        excluded_positions: materialized.excluded_positions,
+        unresolved_positions: materialized.unresolved_positions,
         selections: Some(selections),
         overlap_decisions: Some(overlap_decisions),
-        retired_source_list_ids,
     };
-    store_cbl_adoption_receipt(&tx, user_id, list_id, plan_id, &request_fingerprint, &resp).await?;
+    store_cbl_adoption_receipt(
+        &tx,
+        user_id,
+        list_id,
+        canonical_list_id,
+        &request_fingerprint,
+        &resp,
+    )
+    .await?;
     tx.commit().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
@@ -4181,43 +3846,11 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
     Ok(OwnedIssueFallbackIndex { rows: out })
 }
 
-/// Return Plans whose former authoritative Reading List no longer exists.
-/// This is the same ownership and provenance boundary as the Plan reader: a
-/// live owned List keeps the Plan usable, while retained `custom-cbl:` history
-/// with no live List requires explicit recovery.
-async fn orphaned_plan_ids_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-) -> Result<std::collections::HashSet<i32>, ApiError> {
-    let rows = tx
-        .run_query(
-            "SELECT p.id FROM continuity_plans p
-             WHERE p.user_id=$1
-               AND EXISTS (
-                   SELECT 1 FROM reading_plan_sources s
-                   WHERE s.plan_id=p.id
-                     AND (s.raw_source_path LIKE 'custom-cbl:%'
-                          OR s.custom_cbl_list_id IS NOT NULL)
-               )
-               AND NOT EXISTS (
-                   SELECT 1 FROM reading_plan_sources s
-                   JOIN custom_cbl_lists l
-                     ON l.id=s.custom_cbl_list_id AND l.user_id=$1
-                   WHERE s.plan_id=p.id
-               )",
-            &[&user_id],
-        )
-        .await
-        .map_err(|e| tx_db_error(e, ""))?;
-    Ok(rows.into_iter().map(|row| row.get(0)).collect())
-}
-
 /// Whether this reader already has a live Reading List adopted from `list_id`.
 ///
 /// The durable source link (#4022) is the adoption identity. A link whose
 /// canonical list was deleted is not an adoption: the reader must be able to
-/// add the source again after that deletion. Plans whose backing list is gone
-/// are excluded by the same rule in `orphaned_plan_ids_tx`.
+/// add the source again after that deletion.
 async fn source_already_adopted_tx(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
@@ -4236,89 +3869,37 @@ async fn source_already_adopted_tx(
     Ok(row.is_some())
 }
 
-async fn find_existing_adopted_plan_tx(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    source_path: &str,
-    orphaned_plan_ids: &std::collections::HashSet<i32>,
-) -> Result<Option<i32>, ApiError> {
-    let rows = tx
-        .run_query(
-            "SELECT id, nodes_json::text FROM continuity_plans WHERE user_id=$1",
-            &[&user_id],
-        )
-        .await
-        .map_err(|e| tx_db_error(e, ""))?;
-    for row in rows {
-        let pid: i32 = row.get(0);
-        if orphaned_plan_ids.contains(&pid) {
-            continue;
-        }
-        let nodes_text: String = row.get(1);
-        if let Ok(nodes) = serde_json::from_str::<Vec<JsonValue>>(&nodes_text) {
-            for node in nodes {
-                if let Some(arr) = node.get("source_cbl_placements").and_then(|v| v.as_array()) {
-                    if arr
-                        .iter()
-                        .any(|p| p.get("source_path").and_then(|v| v.as_str()) == Some(source_path))
-                    {
-                        return Ok(Some(pid));
-                    }
-                }
-            }
-        }
-    }
-    Ok(None)
-}
-
-struct MergeAdoptionCtx<'a> {
+struct AdoptionMaterializeCtx<'a> {
     user_id: i32,
     planned: &'a [serde_json::Map<String, JsonValue>],
-    source_path: &'a str,
     series_overrides: &'a std::collections::HashMap<String, bool>,
-    preserve_existing_order: bool,
-    target_lane_id: &'a str,
 }
 
-async fn merge_adoption_nodes_tx(
+struct MaterializedAdoption {
+    reused_positions: Vec<i32>,
+    created_positions: Vec<i32>,
+    excluded_positions: Vec<i32>,
+    unresolved_positions: Vec<i32>,
+    adopted_issue_ids: Vec<i32>,
+}
+
+/// Materialize the planned entries into owned issues/threads and return the
+/// committed issue order plus position outcomes. Canonical Reading List
+/// membership is the only authority: no continuity_plans row or nodes_json
+/// document participates in adoption.
+async fn materialize_adoption_entries_tx(
     tx: &mut tokio_postgres::Transaction<'_>,
-    nodes_json: &mut JsonValue,
-    ctx: &MergeAdoptionCtx<'_>,
-) -> Result<(Vec<i32>, Vec<i32>, Vec<i32>, Vec<i32>, Vec<i32>), CommitErr> {
+    ctx: &AdoptionMaterializeCtx<'_>,
+) -> Result<MaterializedAdoption, CommitErr> {
     let user_id = ctx.user_id;
     let planned = ctx.planned;
-    let source_path = ctx.source_path;
     let series_overrides = ctx.series_overrides;
-    let preserve_existing_order = ctx.preserve_existing_order;
-    let target_lane_id = ctx.target_lane_id;
-    let nodes_arr = nodes_json
-        .as_array_mut()
-        .ok_or_else(|| CommitErr::Unexpected("invalid nodes_json".to_string()))?;
     let mut reused_positions = Vec::new();
     let mut created_positions = Vec::new();
     let mut excluded_positions = Vec::new();
     let mut unresolved_positions = Vec::new();
-    let mut adopted_order: Vec<String> = Vec::new();
     let mut affected_threads: std::collections::HashSet<i32> = std::collections::HashSet::new();
     let mut adopted_issue_ids: Vec<i32> = Vec::new();
-
-    // Index existing issue nodes by ref_id
-    let mut issue_node_index: std::collections::HashMap<i32, usize> =
-        std::collections::HashMap::new();
-    for (i, n) in nodes_arr.iter().enumerate() {
-        if n.get("node_type").and_then(|v| v.as_str()) == Some("issue") {
-            if let Some(rid) = n.get("ref_id").and_then(|v| v.as_i64()) {
-                issue_node_index.entry(rid as i32).or_insert(i);
-            }
-        }
-    }
-
-    let mut next_pos: i32 = nodes_arr
-        .iter()
-        .filter_map(|n| n.get("position").and_then(|v| v.as_i64()).map(|x| x as i32))
-        .max()
-        .map(|m| m + 1)
-        .unwrap_or(0);
 
     for entry in planned {
         let pos = entry
@@ -4394,6 +3975,8 @@ async fn merge_adoption_nodes_tx(
             if let Some(tid) = materialized_thread_id {
                 affected_threads.insert(tid);
             }
+        } else {
+            reused_positions.push(pos);
         }
         // A confirmed-series fallback resolves the owned issue through its
         // thread's series mapping, not through an exact issue mapping. Confirm
@@ -4419,99 +4002,7 @@ async fn merge_adoption_nodes_tx(
                     })?;
             }
         }
-        let series_name = entry
-            .get("series_name")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let raw_issue_number = entry
-            .get("issue_number")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let label = format!(
-            "{} #{}",
-            series_name,
-            crate::issue_number_display::normalize_issue_number_display(
-                raw_issue_number,
-                series_name,
-            )
-        );
-        let placement = serde_json::json!({"source_path": source_path, "position": pos});
-        if let Some(&idx) = issue_node_index.get(&issue_id) {
-            let node = &mut nodes_arr[idx];
-            ensure_node_provenance(node, source_path, &placement, &label);
-            adopted_order.push(
-                node.get("id")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-            );
-            adopted_issue_ids.push(issue_id);
-            if !created_now {
-                reused_positions.push(pos);
-            }
-        } else {
-            let cse_id = entry
-                .get("cbl_entry_id")
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0);
-            let node_id = format!("cbl-{cse_id}");
-            let node = serde_json::json!({
-                "id": node_id,
-                "node_type": "issue",
-                "ref_id": issue_id,
-                "lane_id": target_lane_id,
-                "position": next_pos,
-                "is_checkpoint": false,
-                "convergence_gate": [],
-                "label": label,
-                "source_paths": [source_path],
-                "source_cbl_placements": [placement]
-            });
-            next_pos += 1;
-            nodes_arr.push(node);
-            issue_node_index.insert(issue_id, nodes_arr.len() - 1);
-            adopted_order.push(format!("cbl-{cse_id}"));
-            adopted_issue_ids.push(issue_id);
-            if !created_now {
-                reused_positions.push(pos);
-            }
-        }
-    }
-
-    if !preserve_existing_order {
-        // reorder adopted nodes to front in source order, then keep rest
-        let mut by_id: std::collections::HashMap<String, JsonValue> =
-            std::collections::HashMap::new();
-        for n in nodes_arr.drain(..) {
-            if let Some(id) = n.get("id").and_then(|v| v.as_str()) {
-                by_id.insert(id.to_string(), n);
-            }
-        }
-        let mut reordered = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for id in &adopted_order {
-            if seen.insert(id.clone()) {
-                if let Some(n) = by_id.remove(id) {
-                    reordered.push(n);
-                }
-            }
-        }
-        for (_, n) in by_id {
-            reordered.push(n);
-        }
-        // renumber per lane
-        let mut lane_pos: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
-        for n in &mut reordered {
-            let lane = n
-                .get("lane_id")
-                .and_then(|v| v.as_str())
-                .unwrap_or("default")
-                .to_string();
-            let p = lane_pos.entry(lane).or_insert(0);
-            n["position"] = JsonValue::Number((*p).into());
-            *p += 1;
-        }
-        *nodes_arr = reordered;
+        adopted_issue_ids.push(issue_id);
     }
 
     for thread_id in &affected_threads {
@@ -4523,66 +4014,13 @@ async fn merge_adoption_nodes_tx(
             })?;
     }
 
-    Ok((
+    Ok(MaterializedAdoption {
         reused_positions,
         created_positions,
         excluded_positions,
         unresolved_positions,
         adopted_issue_ids,
-    ))
-}
-
-fn ensure_node_provenance(
-    node: &mut JsonValue,
-    source_path: &str,
-    placement: &JsonValue,
-    label: &str,
-) {
-    let placements = node
-        .get_mut("source_cbl_placements")
-        .and_then(|v| v.as_array_mut());
-    let mut has = false;
-    if let Some(arr) = placements.as_ref() {
-        has = arr
-            .iter()
-            .any(|p| p.get("source_path").and_then(|v| v.as_str()) == Some(source_path));
-    }
-    if !has {
-        if !node
-            .get("source_cbl_placements")
-            .map(|v| v.is_array())
-            .unwrap_or(false)
-        {
-            node["source_cbl_placements"] = JsonValue::Array(vec![]);
-        }
-        if let Some(arr) = node
-            .get_mut("source_cbl_placements")
-            .and_then(|v| v.as_array_mut())
-        {
-            arr.push(placement.clone());
-        }
-    }
-    let mut paths: Vec<String> = node
-        .get("source_paths")
-        .and_then(|v| v.as_array())
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(|s| s.to_string()))
-                .collect()
-        })
-        .unwrap_or_default();
-    if !paths.iter().any(|p| p == source_path) {
-        paths.push(source_path.to_string());
-    }
-    node["source_paths"] = JsonValue::Array(paths.into_iter().map(JsonValue::String).collect());
-    let has_label = node
-        .get("label")
-        .and_then(|v| v.as_str())
-        .map(|s| !s.trim().is_empty())
-        .unwrap_or(false);
-    if !has_label {
-        node["label"] = JsonValue::String(label.to_string());
-    }
+    })
 }
 
 enum MaterializeOutcome {
