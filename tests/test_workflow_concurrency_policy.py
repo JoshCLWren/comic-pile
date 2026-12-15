@@ -65,6 +65,28 @@ def test_deploy_cron_is_a_backstop_not_a_five_minute_poller() -> None:
     assert [entry["cron"] for entry in triggers["schedule"]] == ["*/15 * * * *"]
 
 
+def test_native_vercel_rust_duplicate_workflow_is_gone() -> None:
+    """rust-roll via CI Summary already proved the exact head before merge.
+
+    The native-vercel-rust test job re-ran lockfile/fmt/check/test on every
+    main push after #7078 removed its pull_request trigger, duplicating the
+    required CI Summary run on the same commit, and nothing consumed its
+    outputs (no needs, artifacts, workflow_run, or required status check —
+    the ruleset requires only CI Summary). The deploy-fix cross-build that
+    used to live beside it keeps its exact label gate in rust-roll.yml, and
+    production deploys keep their own push trigger.
+    """
+    assert not (WORKFLOWS / "native-vercel-rust.yml").exists()
+    cross = _workflow("rust-roll.yml")["jobs"]["production-cross-build"]
+    assert cross["if"] == (
+        "github.event_name == 'pull_request' "
+        "&& contains(github.event.pull_request.labels.*.name, 'deploy-fix')"
+    )
+    deploy = _workflow("deploy-production.yml")
+    triggers = deploy[True] if True in deploy else deploy["on"]
+    assert triggers["push"]["branches"] == ["main"]
+
+
 @pytest.mark.parametrize(
     "name",
     ["rust-first-head-quality.yml", "opencode-go-inference-probe.yml"],
