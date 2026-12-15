@@ -21,3 +21,22 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // The v2 adoption commit mounts from its annotated handler too.
         .merge(issue_cover::contract_routes().split_for_parts().0)
 }
+
+#[derive(utoipa::OpenApi)]
+#[openapi(components(schemas(
+    crate::issue_identity::CommitSeriesDecision,
+    crate::issue_identity::CommitEntryOverride,
+    crate::issue_identity::CblAdoptionCommitRequest,
+    crate::issue_identity::CblAdoptionCommitResponseWire,
+)))]
+struct IssueIdentityDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract (#6761, landed on main as #6983): the v2
+    // adoption commit registers from its served handler in `issue_cover`;
+    // the three v1 CBL source reads stay same-path-only (see
+    // `same_path_openapi`), so they are not part of this v2 document.
+    let mut doc = crate::issue_cover::contract_routes().into_openapi();
+    doc = doc.merge_from(<IssueIdentityDoc as utoipa::OpenApi>::openapi());
+    doc
+}

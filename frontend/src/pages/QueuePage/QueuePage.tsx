@@ -5,7 +5,7 @@ import LoadingSpinner from '../../components/LoadingSpinner'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import QueueBulkReadOperations from './QueueBulkReadOperations'
 import { useCreateThread, useReactivateThread, useUpdateThread } from '../../hooks/useThread'
-import { useExcludedThreads, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../../hooks/useQueue'
+import { useExcludedThreads, useMoveToPosition, useQueueThreads } from '../../hooks/useQueue'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSync } from './useRollPendingSync'
@@ -65,7 +65,6 @@ export default function QueuePage() {
   const updateMutation = useUpdateThread()
   const reactivateMutation = useReactivateThread()
   const moveToPositionMutation = useMoveToPosition()
-  const shuffleQueueMutation = useShuffleQueue()
   // Completed and excluded series have their own bounded, cursor-owned reads.
   // The active Queue endpoint cannot return finished rows (#5171).
   const completed = useCompletedThreads()
@@ -176,7 +175,7 @@ export default function QueuePage() {
           activeCount={authoritativeActiveCount}
           resultCountText={resultCountText}
           shuffleDisabled={shuffleDisabled}
-          shufflePending={shuffleQueueMutation.isPending}
+          shufflePending={actions.isShufflePending}
           onShuffle={actions.requestShuffle}
           onCreateThread={modals.showCreateModal}
           onAddFromComicVine={modals.showAddSeriesComicVineModal}
@@ -323,7 +322,7 @@ export default function QueuePage() {
         <QueueConfirmDialogs
           actions={actions}
           seriesCount={authoritativeActiveCount}
-          shufflePending={shuffleQueueMutation.isPending}
+          shufflePending={actions.isShufflePending}
         />
 
         <QueueBulkMapSeriesDialog {...bulkMapping.dialogProps} />

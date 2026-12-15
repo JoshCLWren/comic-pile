@@ -4,12 +4,9 @@ mod support;
 
 #[tokio::test]
 async fn annual_and_fractional_issue_moves_keep_history_and_unread_progress() {
-    let db = support::Scratch::create().await;
+    let db = support::Scratch::create_migrated().await;
     let client = db.client().await;
-    comicpile_migrate::run(&mut db.client().await)
-        .await
-        .unwrap();
-    // The full run may seed the shared CBL catalog, including rows for these
+    // The migrated template may seed the shared CBL catalog, including rows for these
     // real ComicVine identities. Remove seeded copies so the fixture owns
     // them (`cbl_source_entries` FKs SET NULL); fixture ids are 8000xxx.
     client

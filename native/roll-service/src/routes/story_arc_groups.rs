@@ -6,6 +6,7 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -19,4 +20,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/storyArcGroups:createReadingList",
             post(story_arc_groups::create_reading_list_from_story_arc),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::story_arc_groups::StoryArcGroupsApi::openapi()
 }
