@@ -303,7 +303,6 @@ class ScopedSummaryTests(unittest.TestCase):
             "build-fork": "skipped",  # same-repo PR: build runs, fork build does not
             "native-rust-roll": "skipped",
             "production-runtime-migrations": "skipped",
-            "migration-health": "skipped",
         }
         self.assertEqual(self._run_summary("frontend_only", skipped), 0)
         for job in skipped:
@@ -341,7 +340,7 @@ class ScopedSummaryTests(unittest.TestCase):
             self._run_summary("rust_only", {**skipped, "native-rust-roll": "skipped"}), 1,
         )
         self.assertEqual(
-            self._run_summary("rust_only", {**skipped, "migration-health": "skipped"}), 1,
+            self._run_summary("rust_only", {**skipped, "production-runtime-migrations": "skipped"}), 1,
         )
 
     def test_docs_only_skips_all_heavy_jobs(self) -> None:
@@ -352,7 +351,6 @@ class ScopedSummaryTests(unittest.TestCase):
             "native-rust-roll": "skipped",
             "rust-ingress": "skipped",
             "production-runtime-migrations": "skipped",
-            "migration-health": "skipped",
             "frontend-typecheck": "skipped",
             "python-lint": "skipped",
             "python-typecheck": "skipped",
