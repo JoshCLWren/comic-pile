@@ -108,6 +108,7 @@ async function installMockApi(page: Page) {
       ['GET /api/v2/reading-lists', [summary(list)]],
       [`GET /api/v2/reading-lists/${LIST_ID}`, list],
       [`GET /api/v2/reading-lists/${LIST_ID}/reader`, reader(list)],
+      [`GET /api/v2/reading-lists/${LIST_ID}/abandonments`, { operations: [] }],
       ['POST /api/v2/issues/cards', { items: [] }],
       ['POST /api/v2/queue-exclusions/status:check', { excluded_thread_ids: [], active_thread_ids: [] }],
       // The editor mounts the New releases section, which reads both of these:
@@ -293,6 +294,7 @@ test.describe('Reading List viewport save bar', () => {
       const style = document.createElement('style')
       style.id = 'reading-list-save-bar-test-safe-area'
       style.textContent =
+        '@media (min-width: 768px){[data-testid="reading-list-save-bar"]{bottom:max(1rem,34px) !important}}' +
         '[data-testid="reading-list-save-bar"]{bottom:max(1rem,34px) !important}' +
         '[data-app-shell-ready] > main{padding-bottom:calc(var(--reading-list-save-bar-height, 0px) + max(1rem,34px)) !important}'
       document.head.appendChild(style)
