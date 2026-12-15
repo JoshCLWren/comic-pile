@@ -56,6 +56,57 @@ mod tests {
         serde_json::to_value(canonical_openapi()).expect("canonical OpenAPI document")
     }
 
+    /// Insert every literal path registered with `.route("…", …)` in a
+    /// route family source. Test-only URI strings are not `.route(`
+    /// registrations, so they never enter the mounted set.
+    fn collect_route_literals(
+        src: &str,
+        in_routes: bool,
+        mounted: &mut std::collections::BTreeSet<String>,
+    ) {
+        if !in_routes {
+            return;
+        }
+        let mut rest = src;
+        while let Some(start) = rest.find(".route(") {
+            let after = rest[start + ".route(".len()..].trim_start();
+            if let Some(literal) = after.strip_prefix('"') {
+                if let Some(end) = literal.find('"') {
+                    let path = &literal[..end];
+                    if path.starts_with("/api/v2/")
+                        && !path
+                            .split('/')
+                            .any(|seg| seg.chars().all(|c| c.is_ascii_digit()) && !seg.is_empty())
+                    {
+                        mounted.insert(path.to_string());
+                    }
+                }
+            }
+            rest = &rest[start + ".route(".len()..];
+        }
+    }
+
+    /// Insert every `/api/v2/…` literal written as a utoipa
+    /// `path = "…"` annotation value anywhere under `src/`. These are
+    /// the mounts spliced in through `contract_routes()`; requiring
+    /// the `path =` prefix keeps test URI strings and prose mentions
+    /// out of the mounted set.
+    fn collect_annotation_paths(src: &str, mounted: &mut std::collections::BTreeSet<String>) {
+        let mut rest = src;
+        while let Some(start) = rest.find("\"/api/v2/") {
+            let before = rest[..start].trim_end();
+            if let Some(before_eq) = before.strip_suffix('=').map(str::trim_end) {
+                if before_eq.ends_with("path") {
+                    let after = &rest[start + 1..];
+                    if let Some(end) = after.find('"') {
+                        mounted.insert(after[..end].to_string());
+                    }
+                }
+            }
+            rest = &rest[start + 1..];
+        }
+    }
+
     /// Omitting `source` selects the strict direct-removal contract, so the
     /// published v2 Create schema must not require provenance (#5704).
     /// Guard: openapi registration must stay per-area/self-registered.
@@ -178,33 +229,31 @@ mod tests {
             .cloned()
             .collect();
 
-        // Collect mounted /api/v2 paths from route family sources.
+        // Collect mounted /api/v2 paths from the two registration shapes
+        // the single router (#6754) actually uses: literal `.route("…")`
+        // mounts in route family sources, and `#[utoipa::path(...)]`
+        // annotations on the handlers spliced in via
+        // `contract_routes()` (whose path literals live in the handler
+        // modules, not in `src/routes/`). This mirrors the derivation in
+        // `tests/support/route_registry.rs` without needing a database.
         let mut mounted: BTreeSet<String> = BTreeSet::new();
-        let routes_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes");
-        for entry in std::fs::read_dir(&routes_dir).expect("routes dir") {
-            let entry = entry.expect("entry");
-            let name = entry.file_name().to_string_lossy().to_string();
-            if !name.ends_with(".rs") || name == "mod.rs" {
-                continue;
-            }
-            let src = std::fs::read_to_string(entry.path()).expect("read route");
-            let mut rest = src.as_str();
-            while let Some(start) = rest.find("\"/api/v2/") {
-                let rest2 = &rest[start + 1..];
-                if let Some(end) = rest2.find('"') {
-                    let path = rest2[..end].to_string();
-                    rest = &rest2[end + 1..];
-                    // Skip test-only literal IDs.
-                    if path
-                        .split('/')
-                        .any(|seg| seg.chars().all(|c| c.is_ascii_digit()) && !seg.is_empty())
-                    {
-                        continue;
-                    }
-                    mounted.insert(path);
-                } else {
-                    break;
+        let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![src_root.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).expect("src dir") {
+                let entry = entry.expect("entry");
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
                 }
+                if path.extension().is_none_or(|ext| ext != "rs") {
+                    continue;
+                }
+                let src = std::fs::read_to_string(&path).expect("read source");
+                let in_routes = path.parent().is_some_and(|p| p == src_root.join("routes"));
+                collect_route_literals(&src, in_routes, &mut mounted);
+                collect_annotation_paths(&src, &mut mounted);
             }
         }
 

@@ -8,16 +8,18 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/demo-roll", get(demo::read_demo_roll))
+    router.merge(demo::contract_routes().split_for_parts().0)
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::demo::read_demo_roll_documentation,),
-    components(schemas(crate::demo::DemoRoll,))
-)]
+#[openapi(components(schemas(crate::demo::DemoRoll,)))]
 struct DemoDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <DemoDoc as utoipa::OpenApi>::openapi()
+    // Handler-derived contract (#6765, landed on main as #6979): the demo
+    // read registers from its served handler; the schema doc keeps
+    // `DemoRoll` published explicitly as the former central list did.
+    let mut doc = crate::demo::contract_routes().into_openapi();
+    doc = doc.merge_from(<DemoDoc as utoipa::OpenApi>::openapi());
+    doc
 }
