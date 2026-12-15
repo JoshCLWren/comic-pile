@@ -121,21 +121,26 @@ afterEach(() => {
 
 
 describe('Reading List save bar viewport (#6925) probe focus', () => {
-  it('reports where focus lands after each save outcome', async () => {
+  it('failed save keeps draft; successful save persists it', async () => {
     putAnswers = [{ status: 500, data: { detail: 'Reading List storage is unavailable' } }]
     const bar = await editOnPageTwo()
     const save = within(bar).getByRole('button', { name: 'Save changes' })
     save.focus()
     fireEvent.click(save)
     expect(await within(bar).findByText('Save failed')).toBeInTheDocument()
-    const active1 = document.activeElement
-    expect(active1?.tagName).toBe('BUTTON')
-    expect(active1?.textContent).toContain('Save changes')
+    expectStillOnPageTwo()
+    expectFocusOnReachableBarControl(bar)
+    expect(within(bar).getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(screen.queryByText('Series 32 #1', { selector: 'ol li *' })).not.toBeInTheDocument()
+    // successful save
     within(bar).getByRole('button', { name: 'Save changes' }).focus()
     fireEvent.click(within(bar).getByRole('button', { name: 'Save changes' }))
     expect(await within(bar).findByText('Changes saved')).toBeInTheDocument()
-    const active2 = document.activeElement
-    expect(active2?.tagName).toBe('P')
-    expect(bar.contains(active2 as Node)).toBe(true)
+    expectStillOnPageTwo()
+    expectFocusOnReachableBarControl(bar)
+    expect(screen.queryByText('Series 32 #1', { selector: 'ol li *' })).not.toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    const active = document.activeElement
+    expect(active?.tagName).toBe('P')
   })
 })
