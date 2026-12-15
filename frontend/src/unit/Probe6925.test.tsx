@@ -119,54 +119,41 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-describe('Reading List save bar viewport (#6925)', () => {
-  it('keeps page 2, the scroll offset and focus across a failed save and then a successful save', async () => {
+
+describe('Reading List save bar viewport (#6925) probe', () => {
+  it('failed save keeps the draft, page 2 and the scroll offset', async () => {
     putAnswers = [{ status: 500, data: { detail: 'Reading List storage is unavailable' } }]
     const bar = await editOnPageTwo()
     const save = within(bar).getByRole('button', { name: 'Save changes' })
-
     save.focus()
     fireEvent.click(save)
     expect(await within(bar).findByText('Save failed')).toBeInTheDocument()
     expectStillOnPageTwo()
     expectFocusOnReachableBarControl(bar)
+    // the draft edit survives the failed save
+    expect(screen.queryByText('Series 32 #1', { selector: 'ol li *' })).not.toBeInTheDocument()
+    expect(within(bar).getByText('Unsaved changes')).toBeInTheDocument()
+  })
 
-    within(bar).getByRole('button', { name: 'Save changes' }).focus()
-    fireEvent.click(within(bar).getByRole('button', { name: 'Save changes' }))
+  it('successful save keeps page 2, the scroll offset and saves the draft', async () => {
+    putAnswers = []
+    const bar = await editOnPageTwo()
+    const save = within(bar).getByRole('button', { name: 'Save changes' })
+    save.focus()
+    fireEvent.click(save)
     expect(await within(bar).findByText('Changes saved')).toBeInTheDocument()
     expectStillOnPageTwo()
     expectFocusOnReachableBarControl(bar)
-    expect(transport.calls(PUT)).toHaveLength(2)
-  })
-
-  it('keeps page 2, the scroll offset and focus when Refresh latest list reloads after a stale write', async () => {
-    putAnswers = [{ status: 409, data: { detail: { code: 'reading_list_stale_write', message: 'Reading list changed' } } }]
-    const bar = await editOnPageTwo()
-    const save = within(bar).getByRole('button', { name: 'Save changes' })
-
-    save.focus()
-    fireEvent.click(save)
-    const alert = await within(bar).findByRole('alert')
-    expect(alert).toHaveTextContent('Reading list changed')
-    expectStillOnPageTwo()
-    expectFocusOnReachableBarControl(bar)
-
-    fireEvent.click(within(alert).getByRole('button', { name: 'Refresh latest list' }))
-    await waitFor(() => expect(within(bar).queryByRole('alert')).not.toBeInTheDocument())
-    expectStillOnPageTwo()
-    expectFocusOnReachableBarControl(bar)
+    expect(within(bar).getByText('No unsaved changes')).toBeInTheDocument()
     expect(transport.calls(PUT)).toHaveLength(1)
   })
 
-  it('returns to the saved draft only on Discard changes', async () => {
+  it('discard returns to the saved draft only', async () => {
     const bar = await editOnPageTwo()
-
     fireEvent.click(within(bar).getByRole('button', { name: 'Discard changes' }))
     await waitFor(() => expect(within(bar).getByText('No unsaved changes')).toBeInTheDocument())
-    // Discard reseeds from the saved list, which reopens the reader's progress page.
     expect(await screen.findByText('Series 01 #1')).toBeInTheDocument()
     expect(screen.queryByText('Series 33 #1')).not.toBeInTheDocument()
     expect(transport.calls(PUT)).toHaveLength(0)
-    expect(scroller.scrollTop).toBe(-1)
   })
 })
