@@ -11,3 +11,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // Each operation is registered from its documented handler (#6758).
     router.merge(reading_boundary::contract_routes().split_for_parts().0)
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::reading_boundary::contract_routes().into_openapi()
+}

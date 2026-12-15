@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import { RatingView } from '../pages/RollPage/components/RatingView'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { ReadingContextStatusCard } from '../pages/RollPage/components/ReadingContextStatusCard'
@@ -14,29 +15,35 @@ import {
 import type { RatingThread } from '../pages/RollPage/types'
 import type { ReaderContextResponse } from '../types'
 
-vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
-vi.mock('../components/Tooltip', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
-vi.mock('../components/IssueCorrectionDialog', () => ({ default: () => null }))
-vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
-  ReadingOrderGroups: () => null,
-}))
-vi.mock('../pages/RollPage/components/ReadingRouteExplanation', () => ({
-  ReadingRouteExplanation: () => null,
-}))
+let transport: ReadingListTransport
 
-vi.mock('../hooks/useReaderContext', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../hooks/useReaderContext')>()
-  return {
-    ...actual,
-    useReaderContext: () => ({
-      context: null,
-      isLoading: false,
-      error: null,
-      refetch: vi.fn(),
+beforeEach(() => {
+  transport = installReadingListTransport({
+    'GET /api/v2/issues/100/reader-context': () => ({ data: minimalContext }),
+    'GET /api/v2/issues/100/comicvine': () => ({ data: null }),
+    'GET /api/v2/comicvine/issues/100/identity': () => ({
+      data: {
+        issue_id: 100,
+        thread_id: 1,
+        thread_title: 'Ultimate X-Men',
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
     }),
-  }
+    'GET /api/v2/tags/effective/issues/100': () => ({
+      data: { target_type: 'Issue', target_id: 100, direct_tags: [], effective_tags: [] },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  })
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
 })
 
 function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingViewData {

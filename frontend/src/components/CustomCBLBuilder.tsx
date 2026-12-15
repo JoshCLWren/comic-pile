@@ -22,6 +22,7 @@ import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
+import { useStopReadingDialog } from '../hooks/useStopReadingDialog'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import ReadingListPositionSummary from './ReadingListPositionSummary'
 import ReadingListSaveBar from './ReadingListSaveBar'
@@ -113,6 +114,7 @@ export default function CustomCBLBuilder({
   const readerOpen = searchParams.get('view') === 'reader'
   const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
+  const stopReading = useStopReadingDialog()
   const [loadedListId, setLoadedListId] = useState<number | null>(null)
   const [draftBaseline, setDraftBaseline] = useState<CustomCBL | null>(null)
   const [newName, setNewName] = useState('')
@@ -869,6 +871,7 @@ export default function CustomCBLBuilder({
   }
 
   return (
+    <>
     <section className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3" aria-labelledby="custom-cbl-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -1075,6 +1078,7 @@ export default function CustomCBLBuilder({
                     onInsertBefore={() => { setInsertAt({ index, position: 'before' }); issueSearchInput.current?.focus() }}
                     onInsertAfter={() => { setInsertAt({ index, position: 'after' }); issueSearchInput.current?.focus() }}
                     onIssueMutated={reconcileDirectIssueStatus}
+                    onStopReading={stopReading.start}
                   />
                 ))}
               </ol>
@@ -1359,5 +1363,7 @@ export default function CustomCBLBuilder({
         onConfirmUndo={confirmUndoReplacement}
       />
     </section>
+    {stopReading.dialog}
+  </>
   )
 }

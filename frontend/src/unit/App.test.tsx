@@ -1,71 +1,146 @@
-import { expect, test, vi, beforeEach, describe, afterEach } from 'vitest'
-import { render, screen, waitFor, act, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { useEffect } from 'react'
-import type { AuthContextValue } from '../App'
-
-const mockApiGet = vi.fn()
-const mockSetAccessToken = vi.fn()
-const mockClearAccessToken = vi.fn()
-const mockGetAccessToken = vi.fn<() => string | null>(() => 'test-token')
-const mockReadStoredAccessToken = vi.fn<() => string | null>(() => null)
-
-const unauthenticatedError = () => Object.assign(new Error('unauthenticated'), {
-  isAxiosError: true,
-  response: { status: 401 },
-})
-
-vi.mock('../services/api', () => {
-  return {
-    default: {
-      get: (...args: Parameters<typeof mockApiGet>) => mockApiGet(...args),
-      post: vi.fn().mockRejectedValue(Object.assign(new Error('unauthenticated'), {
-        isAxiosError: true,
-        response: { status: 401 },
-      })),
-      put: vi.fn(),
-      delete: vi.fn(),
-      interceptors: {
-        request: { use: vi.fn() },
-        response: { use: vi.fn() },
-      },
-    },
-    setAccessToken: (...args: Parameters<typeof mockSetAccessToken>) => mockSetAccessToken(...args),
-    clearAccessToken: (...args: Parameters<typeof mockClearAccessToken>) => mockClearAccessToken(...args),
-    getAccessToken: () => mockGetAccessToken(),
-    readStoredAccessToken: () => mockReadStoredAccessToken(),
-    refreshSession: vi.fn().mockRejectedValue(Object.assign(new Error('unauthenticated'), {
-      isAxiosError: true,
-      response: { status: 401 },
-    })),
-    isSessionRefreshRejected: () => false,
-  }
-})
-
-vi.mock('../pages/LandingPage', () => ({
-  default: () => <div data-testid="landing-page">Landing</div>,
-}))
-vi.mock('../pages/LoginPage', () => ({
-  default: () => <div data-testid="login-page">Welcome Back</div>,
-}))
-vi.mock('../pages/RegisterPage', () => ({
-  default: () => <div data-testid="register-page">Create Account</div>,
-}))
-vi.mock('../pages/RollPage', () => ({ default: () => <div data-testid="roll-page">Roll</div> }))
-vi.mock('../pages/RatePage', () => ({ default: () => <div data-testid="rate-page">Rate</div> }))
-vi.mock('../pages/QueuePage', () => ({ default: () => <div data-testid="queue-page">Queue</div> }))
-vi.mock('../pages/HistoryPage', () => ({ default: () => <div data-testid="history-page">History</div> }))
-vi.mock('../pages/ThreadDetailView', () => ({ default: () => <div data-testid="thread-detail-page">Thread detail</div> }))
-vi.mock('../pages/HelpPage', () => ({ default: () => <div data-testid="help-page">Help</div> }))
-
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import App, { AuthProvider, AppRoutes, useAuth } from '../App'
+import type { AuthContextValue } from '../App'
+import { clearAccessToken, getAccessToken } from '../services/api'
 import AppErrorBoundary from '../components/AppErrorBoundary'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
+
+const LADDER = [2, 4, 6, 8, 10, 12, 20]
+const POOL = [
+  { id: 1, title: 'Saga', issueId: 101 },
+  { id: 2, title: 'X-Men', issueId: 201 },
+]
+type AuthMode = 'user' | 'unauthenticated' | 'unavailable' | 'held'
+let transport: ReadingListTransport
+let authMode: AuthMode
+let authDetail: string
+let heldAuth: Promise<{ username: string; email: string }> | null
+let heldArm: boolean
+
+function facePlan(pool: typeof POOL) {
+  const faces: Array<{ number: number; kind: 'comic'; thread_id: number; issue_id: number } | { number: number; kind: 'roll_again' }> =
+    pool.map((row, index) => ({ number: index + 1, kind: 'comic' as const, thread_id: row.id, issue_id: row.issueId }))
+  for (let number = pool.length + 1; number <= 6; number += 1) faces.push({ number, kind: 'roll_again' as const })
+  return { die: 6, comic_count: pool.length, requires_roll: pool.length >= 2, resolving_faces: pool.map((_, i) => i + 1), faces }
+}
+function poolCard(row: (typeof POOL)[number]) {
+  return { issue_id: row.issueId, thread_id: row.id, thread_title: row.title, issue_number: '1', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', class {
+    observe(): void { /* no-op */ } unobserve(): void { /* no-op */ } disconnect(): void { /* no-op */ }
+    takeRecords(): IntersectionObserverEntry[] { return [] }
+  })
+  localStorage.clear()
+  clearAccessToken()
+  delete window.__COMIC_PILE_ACCESS_TOKEN
+  authMode = 'unauthenticated'; authDetail = 'unauthenticated'; heldAuth = null; heldArm = false
+  const handlers: HandlerMap = {
+    'GET /api/v2/auth/me': () => {
+      if (authMode === 'held' && heldArm && heldAuth) { heldArm = false; return heldAuth.then((user) => ({ data: user })) }
+      if (authMode === 'user') return { data: { username: 'testuser', email: 'test@test.com' } }
+      if (authMode === 'unavailable') return { status: 503, data: { detail: 'service unavailable' } }
+      return { status: 401, data: { detail: authDetail } }
+    },
+    'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'refresh rejected' } }),
+    'GET /api/v2/roll/die-state': () => ({ data: { die: 6, ladder: LADDER, default_die: 6, last_roll: null } }),
+    'GET /api/v2/roll/eligible-issue-ids': (request) => {
+      const snoozed = (request.query.snoozed?.[0] ?? '').split(',').filter(Boolean).map(Number)
+      const pool = POOL.filter((row) => !snoozed.includes(row.id))
+      return { data: { die: 6, thread_ids: pool.map((r) => r.id), issue_ids: pool.map((r) => r.issueId), pool_reason: 'ready', graph_status: 'ok', face_plan: facePlan(pool) } }
+    },
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return { data: { items: POOL.flatMap((row) => (body.issue_ids.includes(row.issueId) ? [poolCard(row)] : [])) } }
+    },
+    'GET /api/v2/threads': (request) => {
+      const collection = request.query.collection?.[0]
+      const term = request.query.search?.[0]?.toLowerCase()
+      const rows = (collection === 'completed' ? [] : POOL.flatMap((r, i) => (!term || r.title.toLowerCase().includes(term)
+        ? [{ id: r.id, title: r.title, status: 'active', queue_position: i + 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [], created_at: '2024-01-01T00:00:00Z', last_activity_at: null }]
+        : [])))
+      return { data: { threads: rows, next_page_token: null, total_count: rows.length, active_count: rows.length, filtered_count: rows.length } }
+    },
+    'POST /api/v2/threads:batchGet': (request) => {
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      return { data: { threads: body.thread_ids.flatMap((id) => { const row = POOL.find((r) => r.id === id); return row ? [{ id: row.id, title: row.title, series_cover_image_url: null }] : [] }) } }
+    },
+    'POST /api/v2/roll/offer': () => ({
+      data: {
+        thread_id: 2, title: 'X-Men', issues_remaining: 4, queue_position: 2, die_size: 6, result: 2, offset: 0,
+        snoozed_count: 0, snoozed_thread_id: null, issue_id: 201, issue_number: '1', next_issue_id: 202, next_issue_number: '2', total_issues: 4, reading_progress: null,
+      },
+    }),
+    'POST /api/v2/roll/unsnooze': (request) => {
+      const body = jsonBody<{ thread_id?: number }>(request)
+      return { data: { thread_id: body.thread_id ?? 1, restored: false, snoozed_count: 0 } }
+    },
+    'POST /api/v2/roll/reset': () => ({ data: { die: 6, replayed: false } }),
+    'POST /api/v2/queue-orders': () => ({ data: {} }),
+    'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
+    'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
+    'POST /api/v2/reading-boundaries': () => ({ data: { evaluator: 'unavailable', threads: {} } }),
+    'GET /api/v2/reading-graph': () => ({
+      data: { status: 'ok', cycles: [], cyclic_issue_ids: [], affected_lists: [], affected_threads: [], repairs: [], unresolved_reference_count: 0, frontier_audit: null },
+    }),
+    'GET /api/v2/roll/tagFilters': () => ({ data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' } }),
+    'GET /api/v2/reading-mode': () => ({ data: { bandwidth: null, intent: null, source: null, suggested: false } }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
+    'GET /api/v2/activity': () => ({ data: { items: [], next_page_token: null } }),
+  }
+  for (const id of [1, 2, 1000084]) {
+    handlers[`GET /api/v2/threads/${id}`] = () => ({
+      data: { id, title: id === 1 ? 'Saga' : `Thread ${id}`, status: 'active', queue_position: 1, issues_remaining: 3, total_issues: 10, created_at: '2024-01-01T00:00:00Z', last_activity_at: null },
+    })
+    handlers[`GET /api/v2/threads/${id}/issues`] = () => ({
+      data: { issues: [{ id: 101, thread_id: id, issue_number: '1', status: 'unread', position: 1, created_at: '2026-01-01T00:00:00Z', read_at: null }], total_count: 1, page_size: 100, next_page_token: null },
+    })
+    handlers[`GET /api/v2/threads/${id}/issueDependencies`] = () => ({ data: { issues: [] } })
+    handlers[`GET /api/v2/threads/${id}/dependencies`] = () => ({ data: { blocking: [], blocked_by: [] } })
+    handlers[`GET /api/v2/threads/${id}/connections`] = () => ({ data: { connected_threads: [] } })
+    handlers[`GET /api/v2/tags/effective/threads/${id}`] = () => ({ data: { target_type: 'thread', target_id: id, direct_tags: [], effective_tags: [] } })
+    handlers[`PATCH /api/v2/queue-entries/${id}`] = () => ({ data: {} })
+  }
+  for (const issueId of [101, 201]) {
+    const owner = POOL.find((r) => r.issueId === issueId)!
+    handlers[`GET /api/v2/issues/${issueId}`] = () => ({
+      data: { id: issueId, thread_id: owner.id, issue_number: '1', status: 'unread', position: 1, created_at: '2026-01-01T00:00:00Z', read_at: null },
+    })
+    handlers[`GET /api/v2/issues/${issueId}/reader-context`] = () => ({ data: null })
+    handlers[`GET /api/v2/issues/${issueId}/comicvine`] = () => ({
+      data: {
+        comicvine_issue_id: '', comicvine_url: null, series_name: null, series_id: null,
+        issue_number: '1', name: null, description: null, image_url: null, cover_date: null, store_date: null,
+        creators: [], story_arcs: [], related_characters: [], related_teams: [], related_creators: [],
+      },
+    })
+    handlers[`GET /api/v2/tags/effective/issues/${issueId}`] = () => ({ data: { target_type: 'issue', target_id: issueId, direct_tags: [], effective_tags: [] } })
+    handlers[`GET /api/v2/comicvine/issues/${issueId}/identity`] = () => ({
+      data: { issue_id: issueId, thread_id: owner.id, thread_title: owner.title, has_confirmed_identity: false, comicvine_issue_id: null, confirmed_mappings: [], candidate_mappings: [], has_unresolved: false },
+    })
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
 
 let authContextValue: AuthContextValue | null = null
-
 const TestAuthConsumer = ({ onAuth }: { onAuth?: (auth: AuthContextValue) => void }) => {
   const auth = useAuth()
   useEffect(() => {
@@ -74,56 +149,46 @@ const TestAuthConsumer = ({ onAuth }: { onAuth?: (auth: AuthContextValue) => voi
   }, [auth, onAuth])
   return null
 }
-
 const LocationProbe = () => {
   const location = useLocation()
   return <div data-testid="location-path">{`${location.pathname}${location.search}`}</div>
 }
-
-const renderWithAuth = (initialEntry = '/') => {
+function renderWithAuth(initialEntry = '/') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <AuthProvider>
-        <BugReportRestoreProvider>
-          <ToastProvider>
-            <NavCollapseProvider>
-              <TestAuthConsumer />
-              <LocationProbe />
-              <AppRoutes />
-            </NavCollapseProvider>
-          </ToastProvider>
-        </BugReportRestoreProvider>
-      </AuthProvider>
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <AuthProvider>
+          <BugReportRestoreProvider>
+            <ToastProvider>
+              <NavCollapseProvider>
+                <TestAuthConsumer />
+                <LocationProbe />
+                <AppRoutes />
+              </NavCollapseProvider>
+            </ToastProvider>
+          </BugReportRestoreProvider>
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
-
-const renderWithoutAuth = (initialEntry = '/') => {
-  mockApiGet.mockRejectedValue(unauthenticatedError())
-  return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <AuthProvider>
-        <BugReportRestoreProvider>
-          <ToastProvider>
-            <NavCollapseProvider>
-              <TestAuthConsumer />
-              <AppRoutes />
-            </NavCollapseProvider>
-          </ToastProvider>
-        </BugReportRestoreProvider>
-      </AuthProvider>
-    </MemoryRouter>
-  )
+function renderWithoutAuth(initialEntry = '/') {
+  authMode = 'unauthenticated'
+  return renderWithAuth(initialEntry)
+}
+function signIn() {
+  authMode = 'user'
+  window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
 }
 
 test('renders retained navigation labels', async () => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
+  signIn()
   renderWithAuth('/')
-
   await waitFor(() => {
     const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
     expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
-  })
+  }, { timeout: 4000 })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
@@ -135,84 +200,83 @@ test('throws when the auth hook is used outside its provider', () => {
 })
 
 test('clears a token when login validation fails', async () => {
-  mockApiGet.mockRejectedValue(new Error('invalid token'))
+  authDetail = 'invalid token'
   renderWithAuth('/login')
   await waitFor(() => expect(authContextValue).not.toBeNull())
-
-  await expect(authContextValue!.login('bad-token')).rejects.toThrow('invalid token')
-  expect(mockClearAccessToken).toHaveBeenCalled()
+  await expect(authContextValue!.login('bad-token')).rejects.toThrow(/401/)
+  expect(getAccessToken()).toBeNull()
 })
 
 test('logs in successfully and logs out without BroadcastChannel support', async () => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
+  signIn()
   const originalBroadcastChannel = globalThis.BroadcastChannel
   vi.stubGlobal('BroadcastChannel', undefined)
   renderWithAuth('/login')
   await waitFor(() => expect(authContextValue).not.toBeNull())
   await act(async () => authContextValue?.login('valid-token'))
-  expect(mockSetAccessToken).toHaveBeenCalledWith('valid-token')
+  expect(getAccessToken()).toBe('valid-token')
   act(() => authContextValue?.logout())
-  expect(mockClearAccessToken).toHaveBeenCalled()
+  expect(getAccessToken()).toBeNull()
   if (originalBroadcastChannel) vi.stubGlobal('BroadcastChannel', originalBroadcastChannel)
   else vi.unstubAllGlobals()
 })
 
 test('mounts the application shell with landing page for unauthenticated users', async () => {
-  mockApiGet.mockRejectedValue(unauthenticatedError())
   render(<App />)
-  await waitFor(() => expect(screen.getByTestId('landing-page')).toBeInTheDocument())
+  expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
 })
 
 test('ignores an auth response that arrives after the provider unmounts', async () => {
-  let resolveAuth!: (value: { username: string }) => void
-  mockApiGet.mockReturnValueOnce(new Promise((resolve) => { resolveAuth = resolve }))
+  let resolveAuth!: (value: { username: string; email: string }) => void
+  heldAuth = new Promise((resolve) => { resolveAuth = resolve })
+  authMode = 'held'; heldArm = true
   const view = renderWithAuth('/')
   view.unmount()
-  await act(async () => resolveAuth({ username: 'late-user' }))
+  await act(async () => resolveAuth({ username: 'late-user', email: 'late@test.com' }))
 })
 
 test('ignores an auth failure that arrives after the provider unmounts', async () => {
   let rejectAuth!: (reason?: unknown) => void
-  mockApiGet.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectAuth = reject }))
+  heldAuth = new Promise((_resolve, reject) => { rejectAuth = reject })
+  heldAuth.catch(() => {})
+  authMode = 'held'; heldArm = true
   const view = renderWithAuth('/')
   view.unmount()
   await act(async () => {
-    rejectAuth(new Error('late auth failure'))
+    rejectAuth(Object.assign(new Error('late auth failure'), { isAxiosError: true, response: { status: 401 } }))
     await Promise.resolve()
   })
 })
 
 test('loads each retained authenticated lazy route', async () => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-  const routes = {
-    '/queue': 'queue-page',
-    '/history': 'history-page',
-    '/glossary': 'help-page',
-    '/thread/1': 'thread-detail-page',
-  }
-  for (const [path, testId] of Object.entries(routes)) {
+  signIn()
+  const routes: Array<[string, RegExp]> = [
+    ['/queue', /^queue$/i],
+    ['/history', /^history$/i],
+    ['/glossary', /glossary|help/i],
+    ['/thread/1', /saga/i],
+  ]
+  for (const [path, heading] of routes) {
     const { unmount } = renderWithAuth(path)
-    await waitFor(() => expect(screen.getByTestId(testId)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
     unmount()
   }
 })
 
 test.each([
-  ['/help', 'help-page', '/glossary'],
-  ['/threads/1000084', 'thread-detail-page', '/thread/1000084'],
-])('routes %s to the %s at %s', async (entry, testId, location) => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
+  ['/help', '/glossary', /glossary|help/i],
+  ['/threads/1000084', '/thread/1000084', /thread 1000084/i],
+])('routes %s to the %s at %s', async (entry, location, heading) => {
+  signIn()
   renderWithAuth(entry)
-
-  await waitFor(() => expect(screen.getByTestId(testId)).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent(location)
 })
 
 test('redirects the retired analytics route to Roll', async () => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
+  signIn()
   renderWithAuth('/analytics')
-
-  await waitFor(() => expect(screen.getByTestId('roll-page')).toBeInTheDocument())
+  expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   expect(screen.queryByText('Analytics')).not.toBeInTheDocument()
 })
 
@@ -227,7 +291,7 @@ test('broadcasts logout on the existing channel and closes it on unmount', async
     constructor(public readonly name: string) { channel = this }
   }
   vi.stubGlobal('BroadcastChannel', TestBroadcastChannel)
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
+  signIn()
   const { unmount } = renderWithAuth('/')
   await waitFor(() => expect(authContextValue?.isAuthenticated).toBe(true))
   // SAFETY: the handler reads only data.type, which is the field the test sets
@@ -245,224 +309,133 @@ test('broadcasts logout on the existing channel and closes it on unmount', async
 })
 
 describe('route guards', () => {
-  beforeEach(() => {
-    mockApiGet.mockReset()
-    mockSetAccessToken.mockReset()
-    mockClearAccessToken.mockReset()
-    mockApiGet.mockRejectedValue(unauthenticatedError())
-    // SAFETY: the api client reads this global token slot, which the test sets and clears directly
-    delete (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN
-  })
-
   test('shows landing page for unauthenticated users at root', async () => {
     renderWithAuth('/')
-
-    await waitFor(() => {
-      expect(screen.getByTestId('landing-page')).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roll the dice' })).not.toBeInTheDocument()
   })
 
   test('allows authenticated users to land on RollPage at root route', async () => {
-    mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-    window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
+    signIn()
     renderWithAuth('/')
-
-    await waitFor(() => {
-      expect(screen.getByTestId('roll-page')).toBeInTheDocument()
-    })
-    expect(screen.queryByTestId('landing-page')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1 })).toBeInTheDocument()
   })
 
   test('keeps the authenticated shell at root while auth is degraded instead of showing the landing page', async () => {
-    // SAFETY: the auth provider reads only response.status from this rejection
-    mockApiGet.mockRejectedValue(Object.assign(new Error('service unavailable'), {
-      isAxiosError: true,
-      response: { status: 503 },
-    }))
+    authMode = 'unavailable'
     window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
     renderWithAuth('/')
-
     await waitFor(() => {
       expect(authContextValue?.authState.status).toBe('service_unavailable')
     })
     await waitFor(() => {
       expect(screen.getByTestId('degraded-service-state')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('roll-page')).toBeInTheDocument()
-    expect(screen.queryByTestId('landing-page')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /welcome to comic pile/i })).not.toBeInTheDocument()
   })
 
   test('allows unauthenticated users to access /login', async () => {
-    mockApiGet.mockRejectedValue(unauthenticatedError())
     renderWithAuth('/login')
-
-    await waitFor(() => {
-      expect(screen.getByTestId('login-page')).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: /welcome back|welcome to comic pile/i })).toBeInTheDocument()
   })
 
   test('allows unauthenticated users to access /register', async () => {
-    mockApiGet.mockRejectedValue(unauthenticatedError())
     renderWithAuth('/register')
-
-    await waitFor(() => {
-      expect(screen.getByTestId('register-page')).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: /create account/i })).toBeInTheDocument()
   })
 
   test('redirects authenticated users from /login to home', async () => {
-    mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-    window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
+    signIn()
     renderWithAuth('/login')
-
     await waitFor(() => {
-      expect(screen.queryByTestId('login-page')).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /welcome back|welcome to comic pile/i })).not.toBeInTheDocument()
     })
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 
   test('redirects authenticated users from /register to home', async () => {
-    mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-    window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
+    signIn()
     renderWithAuth('/register')
-
     await waitFor(() => {
-      expect(screen.queryByTestId('register-page')).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /create account/i })).not.toBeInTheDocument()
     })
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })
 
 describe('auth state race condition regression', () => {
   beforeEach(() => {
     authContextValue = null
-    mockApiGet.mockReset()
-    mockSetAccessToken.mockReset()
-    mockClearAccessToken.mockReset()
-    mockApiGet.mockRejectedValue(unauthenticatedError())
-    // SAFETY: the api client reads this global token slot, which the test sets and clears directly
-    delete (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN
   })
 
   test('auth state updates immediately after login - no redirect loop', async () => {
-    mockApiGet
-      .mockRejectedValueOnce(unauthenticatedError())
-      .mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-
     renderWithAuth('/login')
-
-    await waitFor(() => {
-      expect(screen.getByTestId('login-page')).toBeInTheDocument()
-    })
-
-    await waitFor(() => {
-      expect(authContextValue).not.toBeNull()
-    })
-
+    expect(await screen.findByRole('heading', { name: /welcome back|welcome to comic pile/i })).toBeInTheDocument()
+    await waitFor(() => expect(authContextValue).not.toBeNull())
+    authMode = 'user'
     await act(async () => {
-      if (!authContextValue) {
-        throw new Error('auth context not available')
-      }
+      if (!authContextValue) throw new Error('auth context not available')
       await authContextValue.login('test-token')
     })
-
     await waitFor(() => {
-      expect(screen.queryByTestId('login-page')).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /welcome back|welcome to comic pile/i })).not.toBeInTheDocument()
     })
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 
   test('auth state updates immediately after register - no redirect loop', async () => {
-    mockApiGet
-      .mockRejectedValueOnce(unauthenticatedError())
-      .mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-
     renderWithAuth('/register')
-
-    await waitFor(() => {
-      expect(screen.getByTestId('register-page')).toBeInTheDocument()
-    })
-
-    await waitFor(() => {
-      expect(authContextValue).not.toBeNull()
-    })
-
+    expect(await screen.findByRole('heading', { name: /create account/i })).toBeInTheDocument()
+    await waitFor(() => expect(authContextValue).not.toBeNull())
+    authMode = 'user'
     await act(async () => {
-      if (!authContextValue) {
-        throw new Error('auth context not available')
-      }
+      if (!authContextValue) throw new Error('auth context not available')
       await authContextValue.login('test-token')
     })
-
     await waitFor(() => {
-      expect(screen.queryByTestId('register-page')).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /create account/i })).not.toBeInTheDocument()
     })
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })
 
 describe('auth-loading shell handoff (issue #1245)', () => {
-  beforeEach(() => {
-    mockApiGet.mockReset()
-    mockSetAccessToken.mockReset()
-    mockClearAccessToken.mockReset()
-    mockGetAccessToken.mockReturnValue('test-token')
-    // SAFETY: the api client reads this global token slot, which the test sets and clears directly
-    delete (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN
-  })
-
   test('protected routes dismiss the bootstrap footer while resuming by rendering the app-shell-ready loading state', async () => {
-    let resolveAuth!: (value: { username: string }) => void
-    mockApiGet
-      .mockReturnValueOnce(new Promise((resolve) => { resolveAuth = resolve }))
-      .mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
-
+    let resolveAuth!: (value: { username: string; email: string }) => void
+    heldAuth = new Promise((resolve) => { resolveAuth = resolve })
+    authMode = 'held'; heldArm = true
+    window.__COMIC_PILE_ACCESS_TOKEN = 'test-token'
     renderWithAuth('/')
-
     await waitFor(() => {
       expect(screen.getByText('Checking authentication...')).toBeInTheDocument()
     })
-
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
     expect(readyShell?.textContent).toContain('Checking authentication')
     expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
-
-    await act(async () => resolveAuth({ username: 'reader' }))
+    await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
   })
 
   test('public routes dismiss the bootstrap footer while resuming by rendering the app-shell-ready loading state', async () => {
-    let resolveAuth!: (value: { username: string }) => void
-    mockApiGet
-      .mockReturnValueOnce(new Promise((resolve) => { resolveAuth = resolve }))
-      .mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
-
+    let resolveAuth!: (value: { username: string; email: string }) => void
+    heldAuth = new Promise((resolve) => { resolveAuth = resolve })
+    authMode = 'held'; heldArm = true
+    window.__COMIC_PILE_ACCESS_TOKEN = 'test-token'
     renderWithAuth('/login')
-
     await waitFor(() => {
       expect(screen.getByText('Loading...')).toBeInTheDocument()
     })
-
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
     expect(readyShell?.textContent).toContain('Loading')
     expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
-
-    await act(async () => resolveAuth({ username: 'reader' }))
+    await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
   })
 })
 
 describe('anonymous no-token probe suppression', () => {
-  beforeEach(() => {
-    mockApiGet.mockReset()
-    mockGetAccessToken.mockReset()
-    mockGetAccessToken.mockReturnValue(null)
-    mockSetAccessToken.mockReset()
-    mockClearAccessToken.mockReset()
-    // SAFETY: the api client reads this global token slot, which the test sets and clears directly
-    delete (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN
-  })
-
-  afterEach(() => {
-    mockGetAccessToken.mockReset()
-  })
-
   test('anonymous user does not call /auth/me when no token exists', async () => {
     // The auth provider decides whether to probe /auth/me from
     // window.location.pathname, so align the global with the MemoryRouter entry.
@@ -470,72 +443,46 @@ describe('anonymous no-token probe suppression', () => {
     window.history.replaceState({}, '', '/login')
     try {
       renderWithAuth('/login')
-
-      await waitFor(() => {
-        expect(screen.getByTestId('login-page')).toBeInTheDocument()
-      })
-      expect(mockApiGet).not.toHaveBeenCalledWith('/v2/auth/me', expect.anything())
+      expect(await screen.findByRole('heading', { name: /welcome back|welcome to comic pile/i })).toBeInTheDocument()
+      expect(transport.calls('GET /api/v2/auth/me')).toEqual([])
     } finally {
       window.history.replaceState({}, '', originalPath || '/')
     }
   })
 
   test('unauthenticated users see landing page at root route', async () => {
-    mockApiGet.mockRejectedValue(unauthenticatedError())
-    renderWithAuth('/')
-
-    await waitFor(() => {
-      expect(screen.getByTestId('landing-page')).toBeInTheDocument()
-    })
-    expect(screen.queryByTestId('roll-page')).not.toBeInTheDocument()
+    renderWithoutAuth('/')
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roll the dice' })).not.toBeInTheDocument()
   })
 
   test('SSR token injection still triggers /auth/me when in-memory token is null', async () => {
-    mockApiGet.mockResolvedValue({ username: 'ssruser', email: 'ssr@test.com' })
+    authMode = 'user'
     window.__COMIC_PILE_ACCESS_TOKEN = 'ssr-token'
     renderWithAuth('/')
-
     await waitFor(() => {
-      expect(screen.queryByTestId('login-page')).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /welcome back|welcome to comic pile/i })).not.toBeInTheDocument()
     })
-    expect(mockApiGet).toHaveBeenCalledWith('/v2/auth/me', {
-      skipAuthRefresh: true,
-      timeout: 15000,
-      skipAuthRedirect: true,
-    })
-    expect(mockSetAccessToken).toHaveBeenCalledWith('ssr-token')
+    expect(transport.calls('GET /api/v2/auth/me').length).toBeGreaterThan(0)
+    expect(getAccessToken()).toBe('ssr-token')
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })
 
 describe('bootstrap shell and route compatibility (issue #3242)', () => {
   beforeEach(() => {
-    mockApiGet.mockReset()
-    mockSetAccessToken.mockReset()
-    mockClearAccessToken.mockReset()
-    mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-    window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
-  })
-
-  afterEach(() => {
-    // SAFETY: the api client reads this global token slot, which the test sets and clears directly
-    delete (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN
+    signIn()
   })
 
   test('redirects /roll compatibility route to root and renders RollPage', async () => {
     renderWithAuth('/roll')
-
-    await waitFor(() => {
-      expect(screen.getByTestId('roll-page')).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument()
   })
 
   test('renders not-found page for unknown route inside an app-shell-ready subtree', async () => {
     renderWithAuth('/nonexistent-path')
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     const heading = screen.getByRole('heading', { name: 'Page not found' })
     expect(heading.closest('[data-app-shell-ready]')).not.toBeNull()
     expect(heading.textContent).toBe('Page not found')
@@ -543,21 +490,13 @@ describe('bootstrap shell and route compatibility (issue #3242)', () => {
 
   test('renders not-found page for deep unknown route', async () => {
     renderWithAuth('/unknown/nested/path')
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
-    })
-    expect(
-      screen.getByRole('heading', { name: 'Page not found' }).closest('[data-app-shell-ready]'),
-    ).not.toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Page not found' }).closest('[data-app-shell-ready]')).not.toBeNull()
   })
 
   test('renders not-found page for unknown route when unauthenticated', async () => {
     renderWithoutAuth('/nonexistent-path')
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     const heading = screen.getByRole('heading', { name: 'Page not found' })
     expect(heading.closest('[data-app-shell-ready]')).not.toBeNull()
     expect(heading.textContent).toBe('Page not found')
@@ -565,44 +504,30 @@ describe('bootstrap shell and route compatibility (issue #3242)', () => {
 })
 
 describe('bootstrap shell removal on render error (issue #3242)', () => {
-  beforeEach(() => {
-    mockApiGet.mockReset()
-    mockSetAccessToken.mockReset()
-    mockClearAccessToken.mockReset()
-    mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-    window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
-  })
-
-  afterEach(() => {
-    // SAFETY: the api client reads this global token slot, which the test sets and clears directly
-    delete (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN
-  })
-
   test('error boundary fallback includes app-shell-ready', async () => {
     const ThrowError = () => {
       throw new Error('Simulated render error')
     }
-
     render(
-      <MemoryRouter initialEntries={['/']}>
-        <AuthProvider>
-          <BugReportRestoreProvider>
-            <ToastProvider>
-              <NavCollapseProvider>
-                <AppErrorBoundary>
-                  <ThrowError />
-                </AppErrorBoundary>
-              </NavCollapseProvider>
-            </ToastProvider>
-          </BugReportRestoreProvider>
-        </AuthProvider>
-      </MemoryRouter>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/']}>
+          <AuthProvider>
+            <BugReportRestoreProvider>
+              <ToastProvider>
+                <NavCollapseProvider>
+                  <AppErrorBoundary>
+                    <ThrowError />
+                  </AppErrorBoundary>
+                </NavCollapseProvider>
+              </ToastProvider>
+            </BugReportRestoreProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
-
     await waitFor(() => {
       expect(screen.getByText('ComicPile needs to reconnect')).toBeInTheDocument()
     })
-
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
     expect(readyShell?.textContent).toContain('ComicPile needs to reconnect')
@@ -610,44 +535,25 @@ describe('bootstrap shell removal on render error (issue #3242)', () => {
 })
 
 describe('slow auth recovery does not leave bootstrap shell mounted (issue #3242)', () => {
-  beforeEach(() => {
-    mockApiGet.mockReset()
-    mockSetAccessToken.mockReset()
-    mockClearAccessToken.mockReset()
-    mockGetAccessToken.mockReturnValue('test-token')
-    // SAFETY: the api client reads this global token slot, which the test sets and clears directly
-    delete (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN
-  })
-
-  afterEach(() => {
-    mockGetAccessToken.mockReset()
-  })
-
   test('auth-loading state dismisses bootstrap shell while auth resolves', async () => {
-    let resolveAuth!: (value: { username: string }) => void
-    mockApiGet
-      .mockReturnValueOnce(new Promise((resolve) => { resolveAuth = resolve }))
-      .mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
-
+    let resolveAuth!: (value: { username: string; email: string }) => void
+    heldAuth = new Promise((resolve) => { resolveAuth = resolve })
+    authMode = 'held'; heldArm = true
+    window.__COMIC_PILE_ACCESS_TOKEN = 'test-token'
     renderWithAuth('/')
-
     await waitFor(() => {
       expect(screen.getByText('Checking authentication...')).toBeInTheDocument()
     })
-
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
     expect(readyShell?.textContent).toContain('Checking authentication')
-
-    await act(async () => resolveAuth({ username: 'reader' }))
-
-    await waitFor(() => {
-      expect(screen.getByTestId('roll-page')).toBeInTheDocument()
-    })
+    await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })
 
 test.each(['/crossovers', '/crossovers/events?group=15', '/crossovers/15', '/continuity-plans', '/continuity-plans/events?group=15', '/continuity-plans/42/edit'])('retired route %s has no replacement legacy product', async (path) => {
+  signIn()
   renderWithAuth(path)
   expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
 })

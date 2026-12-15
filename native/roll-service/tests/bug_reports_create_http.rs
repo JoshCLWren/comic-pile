@@ -62,6 +62,15 @@ async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
             "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            // Registration runs a debug-build bcrypt hash (cost 12) inside the
+            // request budget. Under cargo-nextest's parallel load on a small
+            // CI runner that hash plus the database phases can exceed the
+            // production 10s request timeout, failing the fixture register
+            // with a 503 "Request timed out" before the rate-limit flow under
+            // test even starts. Bound this fixture's requests generously;
+            // the production defaults are unchanged.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -90,8 +99,14 @@ async fn register(state: &Arc<AppState>, username: &str, client_ip: &str) -> Str
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
+    let status = response.status();
     let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "register failed: {}",
+        String::from_utf8_lossy(&bytes)
+    );
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     body["access_token"].as_str().unwrap().to_string()
 }

@@ -85,7 +85,6 @@ The nonconforming patterns are known and owned:
   `/api/v2/comicvine/resolve`, `/api/v2/comicvine/search/series`,
   `/api/v2/creators/compare`, `/api/v2/reading-lists/{list_id}/export`,
   `/api/v2/continuity-plans/{plan_id}/reading-orders/project`,
-  `/api/v2/undo/{session_id}/snapshots[/{snapshot_id}/restore]`,
   `/api/v2/roll/reset` and `/api/v2/auth/refresh`.
 - **PUT mutations**: `/api/v2/continuity-plans/{plan_id}`,
   `/api/v2/issues/{issue_id}/position`, `/api/v2/reading-lists/{list_id}`,
@@ -127,5 +126,5 @@ node --test scripts/check_v2_aip_shapes.test.mjs
   malformed entries fail the guard, so the ledger cannot grow into a blanket
   suppression.
 
-The check runs in the required CI `script-checks` job, which is part of the CI
+The check runs in the required CI `script-guards` job, which is part of the CI
 Summary gate, so a violating route cannot land on the protected branch.
