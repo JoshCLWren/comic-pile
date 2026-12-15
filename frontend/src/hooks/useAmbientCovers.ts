@@ -79,11 +79,12 @@ function usable(pages: CoverPoolResponse[], failed: Set<string>) {
 /** Grow one reader's wall only on demand. Rotation requests only the next batch. */
 export function useAmbientCovers(
   tileCount: number,
-  { ownerId, enabled = true, suspended = false, paused = false }: AmbientControls,
+  { ownerId, enabled = true, suspended = false, paused = false, spotlight }: AmbientControls,
 ) {
   const isHidden = useSyncExternalStore(subscribe, hidden, () => true)
   const target = Math.min(tileCount, AMBIENT_CANVAS_MAX_TILES)
   const active = enabled && ownerId > 0 && !suspended && !paused && !isHidden && target > 0
+  const stableSpotlight = useSameItems(spotlight ?? NO_SPOTLIGHT)
   const cache = useQueryClient()
   const queryKey = queryKeys.covers.ambient(ownerId)
   const [failed, setFailed] = useState(() => new Set<string>())
