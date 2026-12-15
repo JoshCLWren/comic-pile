@@ -10,8 +10,12 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Arc;
 use tower::ServiceExt;
+
+const PASSWORD: &str = "correct-horse-battery";
+static NEXT_IP: AtomicU16 = AtomicU16::new(420);
 
 type Conn = deadpool_postgres::Object;
 

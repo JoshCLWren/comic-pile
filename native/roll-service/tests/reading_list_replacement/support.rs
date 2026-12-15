@@ -6,8 +6,13 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
 use tower::ServiceExt;
+
+static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 pub const SOURCE_LIST_ID: i32 = 4026100;
 pub const TARGET_LIST_ID: i32 = 4026200;
@@ -48,9 +53,48 @@ pub async fn setup() -> Fixture {
         .unwrap()
         .as_nanos();
     let username = format!("replacement-{suffix}");
-    let (token, csrf, user_id) =
-        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
+    let register = Request::builder()
+        .method("POST")
+        .uri("/api/v2/auth/register")
+        .header(
+            "x-forwarded-for",
+            format!(
+                "2001:db8::{:x}",
+                NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
+            ),
+        )
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "username": username,
+                "email": format!("{username}@example.com"),
+                "password": "correct-horse-battery",
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let response = router(state.clone()).oneshot(register).await.unwrap();
+    let status = response.status();
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|value| value.strip_prefix("csrf_token="))
+        .and_then(|value| value.split(';').next())
+        .unwrap()
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let token = body["access_token"].as_str().unwrap().to_owned();
+
     let conn = state.pool.get().await.unwrap();
+    let user_id: i32 = conn
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
 
     // Shared CBL source with two resolved occurrences.
     conn.batch_execute(&format!(

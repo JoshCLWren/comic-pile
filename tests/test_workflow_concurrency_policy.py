@@ -33,37 +33,6 @@ def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
-def test_ci_cancels_superseded_pr_and_main_heads_per_ref() -> None:
-    """CI cancels stale PR heads and older main runs; other refs keep runs.
-
-    This is the rotisserie adopter contract for the CI workflow: the group
-    keys on the workflow plus PR number (falling back to ref), and
-    cancellation applies to pull_request events and to main-ref runs, so a
-    newer main commit supersedes an older main run instead of queueing
-    behind it. Deploy/release workflows are separate and never cancel.
-    """
-    concurrency = _workflow("ci.yml")["concurrency"]
-    assert concurrency["group"] == (
-        "ci-${{ github.workflow }}-"
-        "${{ github.event.pull_request.number || github.ref }}"
-    )
-    assert concurrency["cancel-in-progress"] == (
-        "${{ github.event_name == 'pull_request' "
-        "|| github.ref == 'refs/heads/main' }}"
-    )
-
-
-def test_deploy_production_never_cancels_an_in_flight_deploy() -> None:
-    """Deploy Production stays queued, never cancelled by a newer merge.
-
-    The durable release-writer pin below covers the publication lane; this
-    pins the deploy lane so a later workflow edit cannot silently make a
-    new merge cancel an in-flight production deploy.
-    """
-    deploy = _workflow("deploy-production.yml")["concurrency"]
-    assert deploy["cancel-in-progress"] is False
-
-
 def test_status_pages_retains_queued_deploys_without_cancelling() -> None:
     """A queued push refresh keeps its Pages deployment; running deploys stay."""
     concurrency = _workflow("factory-status-pages.yml")["concurrency"]

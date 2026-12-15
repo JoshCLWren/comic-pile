@@ -10,9 +10,11 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
+
+const PASSWORD: &str = "correct-horse-battery";
 
 fn state(url: &str) -> Arc<AppState> {
     Arc::new(test_support::test_app_state(
@@ -39,7 +41,48 @@ async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
 }
 
 async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static NEXT_IP: AtomicU16 = AtomicU16::new(1);
+    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
+    let response = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/auth/register")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-forwarded-for", format!("198.51.100.{ip}"))
+                .body(Body::from(
+                    json!({
+                        "username": username,
+                        "email": format!("{username}@example.com"),
+                        "password": PASSWORD,
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .and_then(|rest| rest.split(';').next())
+        .expect("register sets a CSRF cookie")
+        .to_string();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let token = body["access_token"].as_str().unwrap().to_string();
+    let conn = state.pool.get().await.unwrap();
+    let id = conn
+        .query_one("SELECT id FROM users WHERE username=$1", &[&username])
+        .await
+        .unwrap()
+        .get::<_, i32>(0);
+    (token, csrf, id)
 }
 
 async fn send(state: &Arc<AppState>, auth: (&str, &str), path: &str) -> (StatusCode, Value) {

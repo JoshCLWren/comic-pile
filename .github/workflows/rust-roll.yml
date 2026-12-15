@@ -99,19 +99,6 @@ jobs:
           shared-key: rust-roll-test
           # Shards build identical artifacts; one saver is enough.
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
-      - name: Set up sccache for the test shards
-        id: sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-        # A cache/tooling failure must degrade to a plain compile, never
-        # fail the required Rust gate: the wrapper env below is only set
-        # when this step succeeded, and sccache itself falls through to
-        # rustc when its cache backend cannot be reached.
-        continue-on-error: true
-      - name: Route shard compilation through sccache
-        if: steps.sccache.outcome == 'success'
-        run: |
-          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
-          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
@@ -141,24 +128,13 @@ jobs:
               exit 1
             fi
           done
-      - name: Test the Rust shard assignment
-        run: python3 scripts/test_rust_test_shards.py
-
       - name: Unit and integration tests
-        # Duration-aware sharding: hash partitioning unbalanced shard walls
-        # (baseline sums 2151s/3219s/2536s in CI run 49507344285). Discover
-        # tests at runtime via nextest list, assign this shard's names by
-        # recorded durations (scripts/rust_test_shards.py), and select them
-        # exactly. The assignment test above proves the baseline guards.
         # Each test is its own process with its own cloned database, so tests
         # spend most of their time waiting on Postgres: run more than one per core.
-        run: |
-          set -euo pipefail
-          cargo nextest list --workspace --locked --all-targets --message-format json > "$RUNNER_TEMP/nextest-list.json"
-          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --shard ${{ matrix.shard }} --shard-count 3 > "$RUNNER_TEMP/shard-tests.txt"
-          mapfile -t shard_tests < "$RUNNER_TEMP/shard-tests.txt"
-          test "${#shard_tests[@]}" -gt 0
-          cargo nextest run --workspace --locked --all-targets --test-threads 8 --no-fail-fast -- "${shard_tests[@]}" --exact
+        run: >-
+          cargo nextest run --workspace --locked --all-targets
+          --partition hash:${{ matrix.shard }}/3
+          --test-threads 8 --no-fail-fast
       - name: Assert missing database URL fails, not skips
         if: matrix.shard == 1
         run: |

@@ -12,10 +12,16 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{router, AppState};
-use serde_json::Value;
-use std::sync::Arc;
+use serde_json::{json, Value};
+use std::sync::{
+    atomic::{AtomicU16, Ordering},
+    Arc,
+};
 use tower::ServiceExt;
 
+static NEXT_IP: AtomicU16 = AtomicU16::new(600);
+
+pub const PASSWORD: &str = "correct-horse-battery";
 pub const SOURCE_DEF: i32 = 9401;
 pub const CUSTOM_DEF: i32 = 9402;
 
@@ -48,9 +54,45 @@ pub async fn register(state: &Arc<AppState>, label: &str) -> Reader {
         .unwrap()
         .as_nanos();
     let username = format!("{label}-{suffix}");
-    let (token, csrf, id) =
-        comicpile_roll_service::test_support::seeded_user::seed_user(state, &username).await;
-    Reader { id, token, csrf }
+    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
+    let (status, body, cookies) = send(
+        state,
+        Request::builder()
+            .method("POST")
+            .uri("/api/v2/auth/register")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-forwarded-for", format!("198.51.101.{ip}"))
+            .body(Body::from(
+                json!({
+                    "username": username,
+                    "email": format!("{username}@example.com"),
+                    "password": PASSWORD,
+                })
+                .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let csrf = cookies
+        .iter()
+        .find_map(|cookie| {
+            cookie
+                .strip_prefix("csrf_token=")
+                .map(|rest| rest.split(';').next().unwrap().to_owned())
+        })
+        .expect("csrf cookie");
+    let conn = state.pool.get().await.unwrap();
+    let id: i32 = conn
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
+    Reader {
+        id,
+        token: body["access_token"].as_str().unwrap().to_owned(),
+        csrf,
+    }
 }
 
 pub async fn authed(

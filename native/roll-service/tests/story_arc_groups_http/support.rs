@@ -20,6 +20,15 @@ pub(super) async fn send(
     (status, body, cookies)
 }
 
+fn cookie_value(cookies: &[String], name: &str) -> Option<String> {
+    cookies.iter().find_map(|cookie| {
+        cookie
+            .strip_prefix(&format!("{name}="))
+            .and_then(|rest| rest.split(';').next())
+            .map(str::to_owned)
+    })
+}
+
 pub(super) struct Reader {
     pub(super) token: String,
     pub(super) csrf: String,
@@ -32,7 +41,35 @@ pub(super) async fn register(state: &Arc<AppState>, label: &str) -> Reader {
         .unwrap()
         .as_nanos();
     let username = format!("{label}-{suffix}");
-    let (token, csrf, id) =
-        comicpile_roll_service::test_support::seeded_user::seed_user(state, &username).await;
-    Reader { token, csrf, id }
+    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
+    let (status, body, cookies) = send(
+        state,
+        Request::builder()
+            .method("POST")
+            .uri("/api/v2/auth/register")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-forwarded-for", format!("198.51.100.{ip}"))
+            .body(Body::from(
+                json!({
+                    "username": username,
+                    "email": format!("{username}@example.com"),
+                    "password": PASSWORD,
+                })
+                .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let conn = state.pool.get().await.unwrap();
+    let id = conn
+        .query_one("SELECT id FROM users WHERE username=$1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
+    Reader {
+        token: body["access_token"].as_str().unwrap().to_owned(),
+        csrf: cookie_value(&cookies, "csrf_token").expect("csrf cookie"),
+        id,
+    }
 }
