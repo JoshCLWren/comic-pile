@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import axios from 'axios'
 
 import { useIssueAffinity } from '../../../hooks/useIssueAffinity'
@@ -37,7 +38,10 @@ function evidenceLine(response: IssueAffinityResponse): string {
 }
 
 export function IssueAffinityPanel({ issueId }: { issueId: number }) {
-  const { data, isPending, isError, error, refetch } = useIssueAffinity(issueId)
+  // Lazy by design: the estimate query fires only after the reader
+  // expands the panel, never on identity-surface mount (#7062 repair).
+  const [expanded, setExpanded] = useState(false)
+  const { data, isPending, isError, error, refetch } = useIssueAffinity(issueId, expanded)
 
   return (
     <section
@@ -45,18 +49,28 @@ export function IssueAffinityPanel({ issueId }: { issueId: number }) {
       data-testid="issue-affinity-panel"
       className="surface-panel space-y-2 rounded-xl p-3"
     >
-      <h3 className="text-sm font-semibold text-[var(--theme-text-muted)]">Your estimated rating</h3>
-      {isPending && (
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-[var(--theme-text-muted)]">Your estimated rating</h3>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          className="min-h-11 shrink-0 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+        >
+          {expanded ? 'Hide estimate' : 'Show estimate'}
+        </button>
+      </div>
+      {expanded && isPending && (
         <p role="status" className="text-sm text-[var(--theme-text-muted)]">
           Loading your estimate…
         </p>
       )}
-      {isError && axios.isAxiosError(error) && error.response?.status === 422 && (
+      {expanded && isError && axios.isAxiosError(error) && error.response?.status === 422 && (
         <p role="alert" className="text-sm text-[var(--theme-error)]">
           Your rated history is too large for an estimate right now.
         </p>
       )}
-      {isError && !(axios.isAxiosError(error) && error.response?.status === 422) && (
+      {expanded && isError && !(axios.isAxiosError(error) && error.response?.status === 422) && (
         <div role="alert" className="space-y-2 text-sm">
           <p className="text-[var(--theme-error)]">Could not load your estimate.</p>
           <button
@@ -68,7 +82,7 @@ export function IssueAffinityPanel({ issueId }: { issueId: number }) {
           </button>
         </div>
       )}
-      {data?.status === 'insufficient_history' && (
+      {expanded && data?.status === 'insufficient_history' && (
         <div className="space-y-1">
           <p className="text-sm text-[var(--theme-text-primary)]">
             Not enough rated comics yet for an estimate.
@@ -78,7 +92,7 @@ export function IssueAffinityPanel({ issueId }: { issueId: number }) {
           </p>
         </div>
       )}
-      {data?.status === 'insufficient_evidence' && (
+      {expanded && data?.status === 'insufficient_evidence' && (
         <div className="space-y-1">
           <p className="text-sm text-[var(--theme-text-primary)]">
             Not enough matching rated comics for this issue yet.
@@ -86,7 +100,7 @@ export function IssueAffinityPanel({ issueId }: { issueId: number }) {
           <p className="text-[11px] text-[var(--theme-text-muted)]">{evidenceLine(data)}</p>
         </div>
       )}
-      {data?.status === 'ready' && data.estimate != null && (
+      {expanded && data?.status === 'ready' && data.estimate != null && (
         <div className="space-y-2">
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-2xl font-black text-[var(--theme-personal-accent)]">

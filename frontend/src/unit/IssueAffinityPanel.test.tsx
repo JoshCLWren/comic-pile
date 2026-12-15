@@ -66,6 +66,10 @@ function affinityRequests(): number {
   return ledger.requests().filter((request) => request.path === AFFINITY_PATH).length
 }
 
+async function expandPanel() {
+  await userEvent.click(screen.getByRole('button', { name: 'Show estimate' }))
+}
+
 function renderPanel() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -92,6 +96,8 @@ describe('IssueAffinityPanel (#7023)', () => {
 
   it('renders the estimate, signed contribution, and partial-coverage evidence', async () => {
     renderPanel()
+    expect(affinityRequests()).toBe(0)
+    await expandPanel()
 
     expect(await screen.findByText('4.4')).toBeTruthy()
     expect(screen.getByText(/your average/)).toBeTruthy()
@@ -102,10 +108,11 @@ describe('IssueAffinityPanel (#7023)', () => {
     expect(affinityRequests()).toBe(1)
   })
 
-  it('shows loading state while the estimate is pending', () => {
+  it('shows loading state while the estimate is pending', async () => {
     affinityHandler = () => new Promise(() => {})
 
     renderPanel()
+    await expandPanel()
 
     expect(screen.getByRole('status').textContent).toContain('Loading your estimate')
   })
@@ -125,6 +132,7 @@ describe('IssueAffinityPanel (#7023)', () => {
     })
 
     renderPanel()
+    await expandPanel()
 
     expect(await screen.findByText('Not enough rated comics yet for an estimate.')).toBeTruthy()
   })
@@ -140,6 +148,7 @@ describe('IssueAffinityPanel (#7023)', () => {
     })
 
     renderPanel()
+    await expandPanel()
 
     expect(
       await screen.findByText('Not enough matching rated comics for this issue yet.'),
@@ -151,6 +160,7 @@ describe('IssueAffinityPanel (#7023)', () => {
     affinityHandler = () => ({ status: 503, data: { detail: 'unavailable' } })
 
     renderPanel()
+    await expandPanel()
 
     expect(await screen.findByText('Could not load your estimate.')).toBeTruthy()
     const before = affinityRequests()
@@ -165,6 +175,7 @@ describe('IssueAffinityPanel (#7023)', () => {
     })
 
     renderPanel()
+    await expandPanel()
 
     expect(
       await screen.findByText('Your rated history is too large for an estimate right now.'),
