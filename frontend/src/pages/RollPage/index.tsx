@@ -53,6 +53,7 @@ import {
   useRollCommittedPool,
   useRollSilentRefreshAt,
 } from './useRollCommittedPool'
+import { countActionFaces, diceFaceArtFromPlan } from './rollFacePlan'
 import { ThreadPool } from './components/ThreadPool'
 import { BlockedPoolRecovery } from './components/BlockedPoolRecovery'
 import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollTagFiltersBar'
@@ -68,6 +69,7 @@ import { readRateRect, resolveSettleSignal, withExitTransition } from './rateTra
 import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
+import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
 
@@ -409,8 +411,15 @@ export default function RollPage() {
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
   // The 3D faces use the same one-based pool order and bounded card projection
   // as the existing board. Missing cards stay honest; issue 0 is preserved.
+  // When the committed read carries the authoritative typed face plan (#6791),
+  // it wins: action faces paint exactly where the server planned them, and the
+  // pool-only projection remains the fallback for reads without a plan (#6793).
   const dieFaceArt = useMemo<DiceFaceArt[]>(() => {
     const cardByIssueId = new Map(cardItems.map((card) => [card.issue_id, card]))
+    const plan = committedPool.facePlan
+    if (plan && plan.die === displayDie) {
+      return diceFaceArtFromPlan(plan, rollPool, cardByIssueId)
+    }
     return pool.slice(0, displayDie).map((thread, index) => {
       const issueId = thread.issue_id ?? null
       const card = issueId == null ? undefined : cardByIssueId.get(issueId)
@@ -423,7 +432,7 @@ export default function RollPage() {
         identityLabel: `${thread.title} #${issueNumber}`,
       }
     })
-  }, [pool, displayDie, cardItems])
+  }, [pool, rollPool, committedPool.facePlan, displayDie, cardItems])
   // Presentation-only bridge from the renderer's authoritative settle to Rate
   // and back. It observes actions; it never owns or delays a domain mutation.
   const effectiveSettleSignal = resolveSettleSignal(rollSettleSignal, state.isRatingView, actions.spin)
@@ -504,6 +513,12 @@ export default function RollPage() {
 
       <div className="px-4 md:px-6 pt-2 md:pt-4">
         <RollGraphProblemCard eligible={eligibleRead} />
+        {!rateWorkspaceOpen && state.errorMessage && (
+          <RollErrorNotice
+            message={state.errorMessage}
+            onResetDice={() => { void handleResetDice() }}
+          />
+        )}
       </div>
 
       <div className={`flex flex-col ${rateWorkspaceOpen ? 'shrink-0' : 'flex-1 min-h-0'}`}>
@@ -626,6 +641,7 @@ export default function RollPage() {
             {!manualReadOpen && <ThreadPool
               pool={pool}
               dieSize={dieSize}
+              actionFaceCount={committedPool.facePlan?.die === displayDie ? countActionFaces(committedPool.facePlan) : 0}
               maxDie={maxLadderDie}
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
@@ -667,6 +683,13 @@ export default function RollPage() {
                     faceArt={dieFaceArt}
                     spin={actions.spin}
                     onSettled={(token, face) => {
+                      // Only the resolving step of the authoritative landing
+                      // sequence opens the Rate presentation; intermediate
+                      // action landings advance the sequence in place (#6793).
+                      if (!actions.isResolvingSettle(token)) {
+                        actions.handleSettled(token, face)
+                        return
+                      }
                       const signal = {
                         face,
                         issueId: actions.spin?.issueId ?? null,
@@ -677,6 +700,7 @@ export default function RollPage() {
                     }}
                     reducedMotion={reducedMotion}
                     presentationFace={transition.reverseTargetFace}
+                    announcement={actions.landingAnnouncement}
                     onRoll={() => {
                       resetSettleSignal()
                       actions.handleRoll()
