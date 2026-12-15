@@ -587,44 +587,48 @@ jobs:
 
   frontend-unit-tests:
     name: Frontend Unit Tests (vitest)
+    # Decoupled from the CI image build like ui-audit: this job only merges
+    # the shard blob reports and runs the frontend script audits, neither of
+    # which builds or renders the frontend (no build, no
+    # ensure:api-types, no static/react), so paying the container pull
+    # (Initialize containers was 18-31s of the aggregator's 40-56s wall in
+    # sampled Dec 2026 runs) bought nothing. The shards and typecheck jobs
+    # stay in the CI image and keep the Node-only assert (#6751) that proves
+    # the frontend itself needs no Rust; a successful shard run already
+    # implies the build succeeded, but needs/if and the merge step's
+    # exactly-three-reports check are unchanged, so shard failure still
+    # skips (and fails the summary) and missing reports still fail here.
     runs-on: ubuntu-latest
-    container:
-      image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
     needs: [build, build-fork, frontend-unit-test-shards]
     if: always() && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
-    env:
-      PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Install fork CI toolchain
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        uses: ./.github/actions/fork-ci-toolchain
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
-      - name: Assert Node-only toolchain (no cargo or rustc on PATH)
-        run: |
-          if command -v cargo || command -v rustc; then
-            echo "::error::frontend jobs must build without Rust (#6751)"
-            exit 1
-          fi
+      - name: Enable repository pnpm version
+        run: corepack enable
 
-      - name: Restore frontend toolchain from CI image
-        run: |
-          mkdir -p static
-          rm -rf static/react
-          cp -a /opt/ci-assets/static/react static/react
-          # The fork CI toolchain already ran a full workspace install in
-          # this checkout, so reinstalling here only repeated it on this
-          # job's tail. Non-fork runs still install exactly once: the CI
-          # image's node_modules sits under the checkout mount and is not
-          # visible in the workspace.
-          if [ ! -d frontend/node_modules ]; then
-            pnpm install --frozen-lockfile
-          fi
+      - name: Resolve pnpm store path
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm store
+        uses: actions/cache@v5
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile --filter frontend
 
       - name: Download shard reports
         uses: actions/download-artifact@v8

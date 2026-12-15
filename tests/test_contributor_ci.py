@@ -14,13 +14,14 @@ CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 RUST_WORKFLOW = ROOT / ".github" / "workflows" / "rust-roll.yml"
 
 # Jobs that genuinely consume the CI image build: the container's
-# image-ref and the /opt/ci-assets payload inside it. ui-audit and the
-# Python lint/type jobs install their own toolchains and are decoupled
-# from the build (see test_decoupled_jobs_need_only_factory_scope).
+# image-ref and the /opt/ci-assets payload inside it. ui-audit, the
+# Python lint/type jobs, and the vitest aggregator (frontend-unit-tests)
+# install their own toolchains and are decoupled from the build (see
+# test_decoupled_jobs_need_only_factory_scope and
+# test_vitest_aggregator_runs_without_the_ci_image).
 BUILD_DEPENDENT_JOBS = (
     "frontend-typecheck",
     "frontend-unit-test-shards",
-    "frontend-unit-tests",
 )
 CONTAINER_BUILD_DEPENDENT_JOBS = BUILD_DEPENDENT_JOBS
 FULL_PATH_REQUIRED_JOBS = (
@@ -87,9 +88,7 @@ def test_fork_build_is_read_only_and_cannot_publish() -> None:
     assert "github.event.pull_request.head.repo.full_name != github.repository" in fork_if
     assert fork["permissions"] == {"contents": "read"}
     fork_builds = [
-        step
-        for step in _steps(fork)
-        if "build-push-action" in str(step.get("uses", ""))
+        step for step in _steps(fork) if "build-push-action" in str(step.get("uses", ""))
     ]
     assert len(fork_builds) == 1
     assert fork_builds[0]["with"]["push"] is False
@@ -104,9 +103,7 @@ def test_fork_build_is_read_only_and_cannot_publish() -> None:
     assert "github.event.pull_request.head.repo.full_name == github.repository" in trusted_if
     assert trusted["permissions"]["packages"] == "write"
     trusted_builds = [
-        step
-        for step in _steps(trusted)
-        if "build-push-action" in str(step.get("uses", ""))
+        step for step in _steps(trusted) if "build-push-action" in str(step.get("uses", ""))
     ]
     assert any(step.get("with", {}).get("push") is True for step in trusted_builds)
     assert "${{ github.sha }}" in str(trusted_builds[0]["with"]["tags"])
@@ -139,11 +136,7 @@ def test_build_dependent_jobs_run_for_a_fork_image(name: str) -> None:
     condition = str(job["if"])
     assert "always()" in condition
     assert "needs.build-fork.result == 'success'" in condition
-    checkouts = [
-        step
-        for step in _steps(job)
-        if "actions/checkout" in str(step.get("uses", ""))
-    ]
+    checkouts = [step for step in _steps(job) if "actions/checkout" in str(step.get("uses", ""))]
     assert checkouts
     assert all(step.get("with", {}).get("persist-credentials") is False for step in checkouts)
 
@@ -155,14 +148,79 @@ def test_fork_container_jobs_install_their_own_toolchain(name: str) -> None:
     image = str(job["container"]["image"])
     assert "needs.build.outputs.image-ref ||" in image
     toolchains = [
-        step
-        for step in _steps(job)
-        if step.get("uses") == "./.github/actions/fork-ci-toolchain"
+        step for step in _steps(job) if step.get("uses") == "./.github/actions/fork-ci-toolchain"
     ]
     assert len(toolchains) == 1
     toolchain_if = str(toolchains[0]["if"])
     assert "github.event_name == 'pull_request'" in toolchain_if
     assert "head.repo.full_name != github.repository" in toolchain_if
+
+
+def test_vitest_aggregator_runs_without_the_ci_image() -> None:
+    """The blob-report aggregator merges reports; it must not pay the image.
+
+    Sampled Dec 2026 runs put Initialize containers at 18-31s of the
+    aggregator's 40-56s wall, while the merge (1-2s), the shard download
+    (0-2s) and the script audits (3s) were already fast. The aggregator
+    never builds or renders the frontend, so it runs on the plain runner
+    with its own Node/pnpm toolchain (the ui-audit pattern) and keeps the
+    exact failure semantics: same needs/if gate (a shard failure still
+    skips the aggregator, which CI Summary treats as not-success, and a
+    build failure still skips it), the same exactly-three-blobs check
+    (missing reports still fail here), and the same merge/audit commands.
+    The container jobs that genuinely build the frontend keep the
+    Node-only assert proving #6751.
+    """
+    jobs = _workflow(CI_WORKFLOW)["jobs"]
+    job = jobs["frontend-unit-tests"]
+    assert "container" not in job
+    assert "secrets." not in str(job)
+    assert "ghcr.io" not in str(job)
+    assert "ci-assets" not in str(job)
+    assert job["needs"] == ["build", "build-fork", "frontend-unit-test-shards"]
+    condition = str(job["if"])
+    assert "always()" in condition
+    assert "needs.frontend-unit-test-shards.result == 'success'" in condition
+    assert "needs.build.result == 'success'" in condition
+    assert "needs.build-fork.result == 'success'" in condition
+
+    uses = [str(step.get("uses", "")) for step in _steps(job)]
+    assert any("actions/setup-node" in use for use in uses)
+    assert any("actions/cache" in use for use in uses)
+    assert not any("fork-ci-toolchain" in use for use in uses)
+    checkouts = [step for step in _steps(job) if "actions/checkout" in str(step.get("uses", ""))]
+    assert checkouts
+    assert all(step.get("with", {}).get("persist-credentials") is False for step in checkouts)
+
+    commands = _run_commands(job)
+    assert "corepack enable" in commands
+    assert "pnpm install --frozen-lockfile --filter frontend" in commands
+    assert "command -v cargo" not in commands
+    assert "static/react" not in commands
+    # Missing reports must still fail: exactly three blob files required.
+    assert "test \"$(find frontend/.vitest-reports -name 'blob-*.json' | wc -l)\" -eq 3" in commands
+    assert "vitest run --merge-reports=.vitest-reports" in commands
+    for audit in (
+        "pnpm --filter frontend run test:style-audit",
+        "pnpm --filter frontend run test:sitemap",
+        "pnpm --filter frontend run test:seo-launch",
+        "pnpm --filter frontend run audit:style",
+    ):
+        assert audit in commands, audit
+
+    downloads = [
+        step for step in _steps(job) if "actions/download-artifact" in str(step.get("uses", ""))
+    ]
+    assert len(downloads) == 1
+    assert downloads[0]["with"]["pattern"] == "vitest-blob-${{ github.sha }}-*"
+    assert downloads[0]["with"]["path"] == "frontend/.vitest-reports"
+    assert downloads[0]["with"]["merge-multiple"] is True
+
+    # The #6751 Node-only proof is not weakened: the jobs that build or
+    # test the frontend in the CI image still assert it.
+    for name in BUILD_DEPENDENT_JOBS:
+        assert "command -v cargo" in _run_commands(jobs[name]), name
+        assert "needs.build.outputs.image-ref ||" in str(jobs[name]["container"]["image"]), name
 
 
 def test_fork_ui_audit_runs_on_an_unprivileged_runner() -> None:
@@ -251,9 +309,7 @@ def test_rust_backend_checks_run_on_fork_pull_requests() -> None:
         assert "head.repo.full_name" not in str(job.get("if", "")), name
         assert "secrets." not in str(job), name
         checkouts = [
-            step
-            for step in _steps(job)
-            if "actions/checkout" in str(step.get("uses", ""))
+            step for step in _steps(job) if "actions/checkout" in str(step.get("uses", ""))
         ]
         assert checkouts, name
         assert all(
