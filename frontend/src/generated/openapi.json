@@ -2383,6 +2383,126 @@
         ],
         "type": "object"
       },
+      "CblSourceReadingListRelationship": {
+        "description": "One of the caller's existing Reading List participations related to the source.",
+        "properties": {
+          "definition_id": {
+            "description": "Shared definition the caller adopted.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "explicitly_linked": {
+            "description": "True when the definition or the caller's list stores a link to this source.",
+            "type": "boolean"
+          },
+          "list_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_only_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "list_unresolved_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "occurrence_status": {
+            "description": "Occurrence order relationship: `exact`, `reordered`, `partial`,\n`disjoint`, or `incomplete`.",
+            "type": "string"
+          },
+          "ordered_common_occurrence_count": {
+            "description": "Length of the longest common ordered occurrence subsequence.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "reading_list_id": {
+            "description": "The caller's own Reading List (participation) for that definition.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "reading_list_name": {
+            "type": "string"
+          },
+          "relationship": {
+            "description": "`exact`, `adaptation`, `incomplete`, or `unrelated` (only when explicitly linked).",
+            "type": "string"
+          },
+          "repeated_list_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeated_source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_link_status": {
+            "description": "`linked_current_revision`, `linked_revision_changed`, or `unlinked`.",
+            "type": "string"
+          },
+          "source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_only_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_unresolved_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "definition_id",
+          "reading_list_id",
+          "reading_list_name",
+          "relationship",
+          "occurrence_status",
+          "list_occurrence_count",
+          "source_occurrence_count",
+          "ordered_common_occurrence_count",
+          "list_only_occurrence_count",
+          "source_only_occurrence_count",
+          "repeated_list_occurrence_count",
+          "repeated_source_occurrence_count",
+          "list_unresolved_occurrence_count",
+          "source_unresolved_occurrence_count",
+          "explicitly_linked",
+          "source_link_status"
+        ],
+        "type": "object"
+      },
+      "CblSourceReadingListRelationshipsResponse": {
+        "description": "Existing Reading List relationships for one active CBL source.",
+        "properties": {
+          "relationships": {
+            "description": "Exact matches first, then by ordered common occurrences.",
+            "items": {
+              "$ref": "#/components/schemas/CblSourceReadingListRelationship"
+            },
+            "type": "array"
+          },
+          "source_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_revision_sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_revision_sha",
+          "source_occurrence_count",
+          "relationships"
+        ],
+        "type": "object"
+      },
       "CheckDuplicatesRequest": {
         "description": "Body of `POST /api/v1/threads/check-duplicates`.",
         "properties": {
@@ -21444,6 +21564,57 @@
           }
         ],
         "summary": "Documentation-only read-only adoption preview singleton on the canonical\n`cblSources` collection (#6503).",
+        "tags": [
+          "cbl-sources"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/cblSources/{source_id}/readingListRelationships": {
+      "get": {
+        "operationId": "get_cbl_source_reading_list_relationships",
+        "parameters": [
+          {
+            "description": "Shared catalog source list id",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CblSourceReadingListRelationshipsResponse"
+                }
+              }
+            },
+            "description": "The caller's existing Reading List relationships to the source"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Source not found or not active"
+          },
+          "422": {
+            "description": "Invalid source id"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Report the caller's existing Reading List participations that match,\noverlap or are explicitly linked to one shared CBL source.",
         "tags": [
           "cbl-sources"
         ],

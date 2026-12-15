@@ -26,9 +26,18 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cblSources:compare",
             post(cbl_sources_v2::compare_cbl_sources),
         )
+        // #6946: the caller's existing Reading Lists related to one source.
+        .merge(
+            cbl_source_relationships::contract_routes()
+                .split_for_parts()
+                .0,
+        )
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     use utoipa::OpenApi;
-    crate::cbl_sources_v2::openapi::CblSourcesApi::openapi()
+    let mut doc = crate::cbl_sources_v2::openapi::CblSourcesApi::openapi();
+    // #6946: the caller's existing Reading Lists related to one source.
+    doc = doc.merge_from(crate::cbl_source_relationships::contract_routes().into_openapi());
+    doc
 }
