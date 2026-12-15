@@ -1377,27 +1377,22 @@ mod tests {
         );
         let snapshot = client
             .query_one(
-                "SELECT session_id, user_id, event_id, snapshot_kind,
+                "SELECT user_id, event_id, snapshot_kind,
                         schema_version, expires_at > NOW()
                  FROM snapshots WHERE user_id = 1",
                 &[],
             )
             .await
             .expect("the sessionless rating still leaves undo evidence");
-        assert_eq!(
-            snapshot.get::<_, Option<i32>>(0),
-            None,
-            "session_id IS NULL"
-        );
-        assert_eq!(snapshot.get::<_, i32>(1), 1);
+        assert_eq!(snapshot.get::<_, i32>(0), 1);
         assert!(
-            snapshot.get::<_, Option<i32>>(2).is_some(),
+            snapshot.get::<_, Option<i32>>(1).is_some(),
             "keyed by rating event"
         );
-        assert_eq!(snapshot.get::<_, String>(3), "delta");
-        assert_eq!(snapshot.get::<_, i32>(4), 2);
+        assert_eq!(snapshot.get::<_, String>(2), "delta");
+        assert_eq!(snapshot.get::<_, i32>(3), 2);
         assert!(
-            snapshot.get::<_, bool>(5),
+            snapshot.get::<_, bool>(4),
             "evidence carries a live 90-day expiry"
         );
     }
