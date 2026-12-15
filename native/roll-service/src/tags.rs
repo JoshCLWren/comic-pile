@@ -1996,8 +1996,8 @@ mod db_tests {
         client
             .batch_execute(
                 "INSERT INTO users (id, username) VALUES (2, 'reader-2'); \
-                 INSERT INTO issues (id, thread_id, issue_number, status, position) \
-                 VALUES (100, 10, '1', 'unread', 1), (101, 10, '2', 'unread', 2); \
+                 INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) \
+                 VALUES (100, 10, '1', 'unread', 1, NOW()), (101, 10, '2', 'unread', 2, NOW()); \
                  INSERT INTO custom_cbl_lists (id, user_id, name, mode) \
                  VALUES (50, 1, 'Ultimate reading order', 'loose'), \
                         (51, 2, 'Foreign list', 'loose'); \
