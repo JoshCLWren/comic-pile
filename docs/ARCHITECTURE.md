@@ -127,7 +127,7 @@ limited to repository tooling and the hand-run QA mirror refresh script.
 - Request and response DTOs derive `serde`/`utoipa` so the generated contract stays
   aligned with the handlers
 - Every native route module requires a DB-backed HTTP test; the
-  `native-route-db-test-guard` CI job enforces this
+  `script-guards` CI job enforces this
 - The former Python router/service/repository layout and its conformance test
   were retired with the Python API
 
