@@ -1017,7 +1017,6 @@ export default function CblBrowserPage() {
           {relationshipsQuery.isSuccess && (
             <CblAdoptionRelationships
               relationships={relationshipsQuery.data.relationships}
-              ownedListId={ownedLink?.listId ?? null}
             />
           )}
 

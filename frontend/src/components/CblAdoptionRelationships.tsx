@@ -9,8 +9,6 @@ import {
 
 interface CblAdoptionRelationshipsProps {
   relationships: readonly CBLSourceReadingListRelationship[]
-  /** The locally linked owned list, when this source was already committed. */
-  ownedListId: number | null
 }
 
 /**
@@ -23,10 +21,9 @@ interface CblAdoptionRelationshipsProps {
  */
 export function CblAdoptionRelationships({
   relationships,
-  ownedListId,
 }: CblAdoptionRelationshipsProps) {
   const related = reviewableReadingListMatch(relationships)
-  if (!related || related.reading_list_id === ownedListId) return null
+  if (!related) return null
   const name = related.reading_list_name || `Reading List #${related.reading_list_id}`
   return (
     <section
