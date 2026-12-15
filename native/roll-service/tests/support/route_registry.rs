@@ -113,22 +113,22 @@ fn contract_routes(family_source: &str) -> RouteSet {
         let Some(module_end) = before.rfind("::") else {
             continue;
         };
-        let module = before[..module_end]
-            .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        let module_path = before[..module_end]
+            .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
             .next()
-            .unwrap();
-        let file = module_file(module);
+            .unwrap()
+            .trim_start_matches(':');
+        let file = module_file(module_path);
         let source =
             std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
         for handler in contract_route_handlers(&source) {
             let (handler_module, fn_name) = match handler.rsplit_once("::") {
-                Some((module_path, name)) => (
-                    module_path.rsplit("::").next().expect("handler module"),
-                    name,
-                ),
-                None => (module, handler.as_str()),
+                Some((handler_path, name)) => {
+                    (handler_module_path(module_path, handler_path), name)
+                }
+                None => (module_path.to_owned(), handler.as_str()),
             };
-            let handler_file = module_file(handler_module);
+            let handler_file = module_file(&handler_module);
             let handler_source = std::fs::read_to_string(&handler_file)
                 .unwrap_or_else(|e| panic!("{}: {e}", handler_file.display()));
             let documented = utoipa_routes(&handler_source);
@@ -141,14 +141,78 @@ fn contract_routes(family_source: &str) -> RouteSet {
     result
 }
 
-/// Resolve a module name to its source file.
-fn module_file(module: &str) -> PathBuf {
-    let root = source_root();
-    let flat = root.join(format!("{module}.rs"));
-    if flat.is_file() {
-        flat
+/// Resolve the module part of a `routes!(...)` handler against the module
+/// that owns `contract_routes()`.
+///
+/// `crate::` paths are absolute from the crate root. `self::` and
+/// `super::` paths are relative to the owning module (each `super::`
+/// drops one of its trailing segments). Any other path is relative to
+/// the owning module first — `issue_import::import_issue` inside
+/// `comicvine_v2` names `comicvine_v2::issue_import` — and is then tried
+/// from the crate root, falling back to the owning-module form so a
+/// missing file is reported at the child-module location.
+fn handler_module_path(parent: &str, module_path: &str) -> String {
+    let module_path = module_path.trim_start_matches(':');
+    if let Some(rest) = module_path.strip_prefix("crate::") {
+        return rest.to_owned();
+    }
+    if let Some(rest) = module_path.strip_prefix("self::") {
+        return format!("{parent}::{rest}");
+    }
+    if module_path.starts_with("super::") {
+        let mut parent_segments: Vec<&str> = parent
+            .trim_start_matches(':')
+            .split("::")
+            .filter(|segment| !segment.is_empty() && *segment != "crate")
+            .collect();
+        let mut rest = module_path;
+        while let Some(stripped) = rest.strip_prefix("super::") {
+            parent_segments.pop();
+            rest = stripped;
+        }
+        parent_segments.push(rest);
+        return parent_segments.join("::");
+    }
+    let nested = format!("{parent}::{module_path}");
+    if module_file(&nested).is_file() {
+        nested
+    } else if module_file(module_path).is_file() {
+        module_path.to_owned()
     } else {
-        root.join(module).join("mod.rs")
+        nested
+    }
+}
+
+/// Resolve a module path to its source file.
+///
+/// Segments map to directories under `src`, trying the flat file form
+/// before the directory form at the leaf: `a::b` resolves to
+/// `src/a/b.rs` or `src/a/b/mod.rs`, whichever exists. A leading
+/// `crate` segment names the crate root and is dropped. When neither
+/// form exists the `.rs` form is returned so callers' error messages
+/// name the expected location.
+fn module_file(module_path: &str) -> PathBuf {
+    let mut segments: Vec<&str> = module_path
+        .trim_start_matches(':')
+        .split("::")
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    if segments.first() == Some(&"crate") {
+        segments.remove(0);
+    }
+    let mut path = source_root();
+    for segment in segments {
+        path.push(segment);
+    }
+    let flat = path.with_extension("rs");
+    if flat.is_file() {
+        return flat;
+    }
+    let nested = path.join("mod.rs");
+    if nested.is_file() {
+        nested
+    } else {
+        flat
     }
 }
 
