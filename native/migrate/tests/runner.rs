@@ -12,6 +12,8 @@ use tokio_postgres::Client;
 
 #[path = "support/local_server.rs"]
 mod local_server;
+#[path = "support/migrated_template.rs"]
+mod migrated_template;
 #[path = "support/schema_dump.rs"]
 mod schema_dump;
 use schema_dump::{
@@ -73,6 +75,22 @@ struct Scratch {
 }
 
 impl Scratch {
+    /// Fully-migrated clone (see `support/migrated_template.rs`). Only
+    /// for tests whose `run()` was unasserted setup; tests asserting
+    /// runner behavior from an empty or partial state keep `create()`.
+    async fn create_migrated() -> Scratch {
+        let name = format!(
+            "migrate_test_{}_{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        );
+        migrated_template::create_migrated(&admin_url(), &name).await;
+        Scratch {
+            url: with_database(&admin_url(), &name),
+            name,
+        }
+    }
+
     async fn create() -> Scratch {
         let name = format!(
             "migrate_test_{}_{}",
@@ -434,9 +452,8 @@ async fn unmanaged_database_with_tables_is_refused() {
 
 #[tokio::test]
 async fn edited_applied_migration_is_refused() {
-    let db = Scratch::create().await;
+    let db = Scratch::create_migrated().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
     client
         .execute(
             "UPDATE public.refinery_schema_history SET checksum = 0 WHERE version = 1",
@@ -459,9 +476,8 @@ async fn edited_applied_migration_is_refused() {
 
 #[tokio::test]
 async fn interrupted_fresh_setup_repairs_missing_alembic_stamp() {
-    let db = Scratch::create().await;
+    let db = Scratch::create_migrated().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
 
     // Simulate a crash after refinery recorded/applied the migrations but before
     // the Alembic head stamp was written.
@@ -566,9 +582,8 @@ async fn alembic_baseline_with_stale_deferred_checks_is_repaired_before_stamp() 
 
 #[tokio::test]
 async fn plan_refuses_divergent_applied_checksum() {
-    let db = Scratch::create().await;
+    let db = Scratch::create_migrated().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
     assert!(
         !needs_work(&mut client).await.unwrap(),
         "fully migrated db has no work"
@@ -591,9 +606,8 @@ async fn plan_refuses_divergent_applied_checksum() {
 
 #[tokio::test]
 async fn plan_refuses_unknown_applied_version() {
-    let db = Scratch::create().await;
+    let db = Scratch::create_migrated().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
     client
         .execute(
             "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
@@ -684,9 +698,10 @@ async fn migrated_schema_dump_reaches_restore_fixed_point() {
     // describing the identical schema. The pg_dump form itself is the
     // canonical form: restoring it again reproduces it exactly, which is
     // the determinism property asserted here.
-    let db = Scratch::create().await;
-    let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    // The source database only needs the migrated state; the restore
+    // targets below must start empty to receive a dump.
+    let db = Scratch::create_migrated().await;
+    let client = db.client().await;
     drop(client);
     let mut current_raw = pg_dump_schema(&db.url);
     db.drop_database().await;
@@ -719,9 +734,8 @@ async fn migrated_schema_dump_reaches_restore_fixed_point() {
 
 #[tokio::test]
 async fn derived_schema_comparison_detects_added_column_index_and_constraint() {
-    let db = Scratch::create().await;
-    let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    let db = Scratch::create_migrated().await;
+    let client = db.client().await;
     let baseline = normalized_schema(&db.url);
 
     // Added column

@@ -1,58 +1,19 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HistoryPage from '../pages/HistoryPage'
+import { ToastProvider } from '../contexts/ToastProvider'
+import { queryClient } from '../query/queryClient'
+import { writeBulkReadReceipt } from '../hooks/useBulkReadOperations'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { ActivityItem } from '../services/api-activity'
+import type { IssueReadOperationResponse } from '../services/api-issues'
 
-interface DiscoveredOperation {
-  threadId: number
-  operation: { id: number; items: unknown[] }
-}
-
-// SAFETY: vi.hoisted fixtures run before imports; these typed literals mirror the mocked hooks' operation, message and activity contracts.
-const mocks = vi.hoisted(() => ({
-  operations: [] as DiscoveredOperation[],
-  message: null as string | null,
-  undo: vi.fn(async (_threadId: number, _operationId: number): Promise<void> => undefined),
-  activity: [] as ActivityItem[],
-  list: vi.fn(),
-  bulkMarkUnread: vi.fn(),
-  invalidateAfterRecoveryUndo: vi.fn(),
-}))
-
-vi.mock('../hooks/useBulkReadOperations', () => ({
-  useBulkReadOperations: () => ({
-    operations: mocks.operations,
-    message: mocks.message,
-    undo: mocks.undo,
-  }),
-}))
-
-vi.mock('../hooks/useActivity', () => ({
-  useActivity: () => ({
-    data: mocks.activity,
-    isPending: false,
-    isLoadingMore: false,
-    hasMore: false,
-    loadMore: vi.fn(),
-    error: null,
-    isRetrying: false,
-    refetch: vi.fn(),
-  }),
-}))
-
-vi.mock('../hooks/useIssueCards', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../hooks/useIssueCards')>()
-  return { ...actual, useIssueCards: () => ({ data: [] }) }
-})
-
-vi.mock('../services/api-issues', () => ({
-  issuesApi: { list: mocks.list, bulkMarkUnread: mocks.bulkMarkUnread },
-}))
-
-vi.mock('../query/recoveryCacheEffects', () => ({
-  invalidateAfterRecoveryUndo: mocks.invalidateAfterRecoveryUndo,
-}))
+let transport: ReadingListTransport
+let restorePages: Array<{ issues: Array<{ id: number }>; nextPageToken: string | null }>
+let failListOnce: boolean
 
 const activityItem: ActivityItem = {
   event_id: 9001,
@@ -68,71 +29,115 @@ const activityItem: ActivityItem = {
   session_id: null,
 }
 
+const OPERATION: IssueReadOperationResponse = {
+  id: 7,
+  operation_type: 'bulk_mark_read',
+  created_at: '2026-11-08T15:42:35.028000Z',
+  undone_at: null,
+  items: [
+    { issue_id: 21, thread_id: 42, issue_number: '1', previous_status: 'unread' },
+    { issue_id: 22, thread_id: 42, issue_number: '2', previous_status: 'unread' },
+  ],
+}
+
+function activityGets() {
+  return transport.ledger.requests().filter((r) => r.method === 'GET' && r.path === '/api/v2/activity')
+}
+
+beforeEach(() => {
+  queryClient.clear()
+  localStorage.clear()
+  restorePages = [{ issues: [], nextPageToken: null }]
+  failListOnce = false
+  const handlers: HandlerMap = {
+    'GET /api/v2/activity': () => ({ data: { items: [activityItem], next_page_token: null } }),
+    'GET /api/v2/issue-read-operations/7': () => ({ data: OPERATION }),
+    'POST /api/v2/issue-read-operations/7/undo': () => ({
+      data: { operation: { ...OPERATION, undone_at: '2026-11-08T16:00:00Z' }, undone_issue_ids: [21, 22], skipped_issue_ids: [] },
+    }),
+    'GET /api/v2/threads/3153/issues': (request) => {
+      if (failListOnce) {
+        failListOnce = false
+        return { status: 500, data: { detail: 'offline' } }
+      }
+      const token = request.query.page_token?.[0]
+      const page = token === undefined
+        ? restorePages[0]
+        : restorePages.find((_, index) => restorePages[index - 1]?.nextPageToken === token) ?? restorePages.at(-1)
+      return { data: { issues: page?.issues ?? [], next_page_token: page?.nextPageToken ?? null } }
+    },
+    'POST /api/v2/issue-read-marker-removals': () => ({ data: { id: 3 } }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
+
 function renderHistory() {
   return render(
-    <MemoryRouter>
-      <HistoryPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <MemoryRouter>
+          <HistoryPage />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
   )
 }
 
 describe('HistoryPage bulk read undo and restore', () => {
-  beforeEach(() => {
-    mocks.operations = []
-    mocks.message = null
-    mocks.undo.mockClear()
-    mocks.list.mockReset()
-    mocks.bulkMarkUnread.mockReset()
-    mocks.invalidateAfterRecoveryUndo.mockReset()
-    mocks.activity = [activityItem]
-  })
-
-  it('offers undo for a persisted operation and shows its result message', () => {
-    mocks.operations = [{ threadId: 42, operation: { id: 7, items: [{}, {}] } }]
-    mocks.message = 'Bulk read undone.'
-
+  it('offers undo for a persisted operation and shows its result message', async () => {
+    writeBulkReadReceipt(42, 7)
     renderHistory()
 
-    const section = screen.getByTestId('bulk-read-operations')
+    const section = await screen.findByTestId('bulk-read-operations')
     expect(section).toHaveTextContent('Operation #7 · 2 issues · series 42')
-    expect(screen.getByRole('status')).toHaveTextContent('Bulk read undone.')
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-    expect(mocks.undo).toHaveBeenCalledWith(42, 7)
+    expect(await screen.findByRole('status')).toHaveTextContent('Bulk read undone.')
+    expect(transport.calls('POST /api/v2/issue-read-operations/7/undo')).toHaveLength(1)
+    await waitFor(() => expect(screen.queryByTestId('bulk-read-operations')).not.toBeInTheDocument())
   })
 
   it('restores read issues and reports the completed restore', async () => {
-    mocks.list.mockResolvedValueOnce({ issues: [{ id: 900 }], next_page_token: null })
-    mocks.bulkMarkUnread.mockResolvedValueOnce({ id: 3 })
-
+    restorePages = [{ issues: [{ id: 900 }], nextPageToken: null }]
     renderHistory()
-    fireEvent.click(screen.getByRole('button', { name: 'Restore unread' }))
+    await waitFor(() => expect(activityGets().length).toBeGreaterThan(0))
+    const activityBefore = activityGets().length
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore unread' }))
 
-    await waitFor(() => expect(mocks.bulkMarkUnread).toHaveBeenCalledWith([900]))
+    await waitFor(() => expect(transport.calls('POST /api/v2/issue-read-marker-removals')).toHaveLength(1))
+    expect(jsonBody<{ issue_ids: number[] }>(transport.calls('POST /api/v2/issue-read-marker-removals')[0]!).issue_ids).toEqual([900])
     expect(await screen.findByText('Restored read issues to unread.')).toBeInTheDocument()
-    expect(mocks.invalidateAfterRecoveryUndo).toHaveBeenCalledTimes(1)
-    expect(mocks.list).toHaveBeenCalledWith(3153, {
-      status: 'read', page_size: 100, page_token: undefined,
-    })
+    await waitFor(() => expect(activityGets().length).toBeGreaterThan(activityBefore))
+    const listCalls = transport.ledger.requests().filter((r) => r.method === 'GET' && r.path === '/api/v2/threads/3153/issues')
+    expect(listCalls[0]!.query.status?.[0]).toBe('read')
+    expect(listCalls[0]!.query.page_size?.[0]).toBe('100')
   })
 
   it('reports an empty restore without writing', async () => {
-    mocks.list.mockResolvedValueOnce({ issues: [], next_page_token: null })
-
+    restorePages = [{ issues: [], nextPageToken: null }]
     renderHistory()
-    fireEvent.click(screen.getByRole('button', { name: 'Restore unread' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore unread' }))
 
     expect(await screen.findByText('No read issues to restore.')).toBeInTheDocument()
-    expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
+    expect(transport.calls('POST /api/v2/issue-read-marker-removals')).toEqual([])
   })
 
   it('reports a failed restore without hiding the failure', async () => {
-    mocks.list.mockRejectedValueOnce(new Error('offline'))
-
+    failListOnce = true
     renderHistory()
-    fireEvent.click(screen.getByRole('button', { name: 'Restore unread' }))
+    await waitFor(() => expect(activityGets().length).toBeGreaterThan(0))
+    const activityBefore = activityGets().length
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore unread' }))
 
     expect(await screen.findByText('Failed to restore unread issues.')).toBeInTheDocument()
-    expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
-    expect(mocks.invalidateAfterRecoveryUndo).not.toHaveBeenCalled()
+    expect(transport.calls('POST /api/v2/issue-read-marker-removals')).toEqual([])
+    expect(activityGets().length).toBe(activityBefore)
   })
 })

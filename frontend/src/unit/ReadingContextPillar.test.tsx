@@ -1,26 +1,46 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import type { ReactNode } from 'react'
 import { ReadingContextPillar } from '../pages/RollPage/components/ReadingContextPillar'
+import { ToastProvider } from '../contexts/ToastProvider'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { ReaderContextResponse } from '../types'
 
-const navigateSpy = vi.fn()
+let transport: ReadingListTransport
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
-  return { ...actual, useNavigate: () => navigateSpy }
+function LocationProbe() {
+  const location = useLocation()
+  return <div data-testid="location-path">{location.pathname}</div>
+}
+
+function PillarProviders({ children }: { children: ReactNode }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return (
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <MemoryRouter>{children}</MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>
+  )
+}
+
+beforeEach(() => {
+  const handlers: HandlerMap = {
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
 })
 
-vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
-  ReadingOrderGroups: () => null,
-}))
-vi.mock('../pages/RollPage/components/ReadingPathPanel', () => ({
-  ReadingPathPanel: () => null,
-}))
-vi.mock('../pages/RollPage/components/ReadingRouteExplanation', () => ({
-  ReadingRouteExplanation: () => null,
-}))
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
 
 const ratingThread = {
   id: 7,
@@ -68,7 +88,8 @@ const baseContext: ReaderContextResponse = {
 
 function renderPillar(context: ReaderContextResponse, connectedThreads: Parameters<typeof ReadingContextPillar>[0]['connectedThreads'] = []) {
   return render(
-    <MemoryRouter>
+    <PillarProviders>
+      <LocationProbe />
       <ReadingContextPillar
         activeRatingThread={ratingThread}
         readingOrders={[]}
@@ -80,7 +101,7 @@ function renderPillar(context: ReaderContextResponse, connectedThreads: Paramete
         isReaderContextLoading={false}
         readerContextError={null}
       />
-    </MemoryRouter>,
+    </PillarProviders>,
   )
 }
 
@@ -122,7 +143,7 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     await waitFor(() =>
       expect(screen.getByText('Your Reading Boundaries')).toBeInTheDocument(),
     )
-    expect(screen.getByText('Blocked by Animal Man')).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByText('Blocked by Animal Man')).toBeVisible()
   })
 
   it('suppresses empty panels when no edges exist', async () => {
@@ -207,8 +228,9 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     await waitFor(() =>
       expect(screen.getByText('Your Reading Boundaries')).toBeInTheDocument(),
     )
-    expect(screen.getByText('Orphan A')).toBeVisible()
-    expect(screen.getByText('Orphan B')).toBeVisible()
+    const boundaries = within(screen.getByRole('region', { name: 'Your Reading Boundaries' }))
+    expect(boundaries.getByText('Orphan A')).toBeVisible()
+    expect(boundaries.getByText('Orphan B')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Open series for Orphan A' })).not.toBeInTheDocument()
   })
 
@@ -247,7 +269,7 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(screen.getByText('fallback note text')).toBeInTheDocument(),
+      expect(within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByText('fallback note text')).toBeInTheDocument(),
     )
   })
 })
@@ -289,7 +311,7 @@ describe('ReadingContextPillar roll stats layout', () => {
 describe('ReadingContextPillar loading and error states', () => {
   it('shows a bounded loading card, not the full pillar, when loading with no content', () => {
     const { container } = render(
-      <MemoryRouter>
+      <PillarProviders>
         <ReadingContextPillar
           activeRatingThread={ratingThread}
           readingOrders={[]}
@@ -301,7 +323,7 @@ describe('ReadingContextPillar loading and error states', () => {
           isReaderContextLoading={true}
           readerContextError={null}
         />
-      </MemoryRouter>,
+      </PillarProviders>,
     )
     expect(screen.getByText('Checking reading context…')).toBeInTheDocument()
     expect(screen.queryByText('Reading Context')).not.toBeInTheDocument()
@@ -310,7 +332,7 @@ describe('ReadingContextPillar loading and error states', () => {
 
   it('renders the full pillar when loading and meaningful content exists', () => {
     render(
-      <MemoryRouter>
+      <PillarProviders>
         <ReadingContextPillar
           activeRatingThread={ratingThread}
           readingOrders={[{ id: 1, name: 'Main route', description: null, total_items: 2, completed_items: 1, items: [] }]}
@@ -322,7 +344,7 @@ describe('ReadingContextPillar loading and error states', () => {
           isReaderContextLoading={true}
           readerContextError={null}
         />
-      </MemoryRouter>,
+      </PillarProviders>,
     )
     expect(screen.getByText('Reading Context')).toBeInTheDocument()
     expect(screen.getByText('Checking reading context…')).toBeInTheDocument()
@@ -330,7 +352,7 @@ describe('ReadingContextPillar loading and error states', () => {
 
   it('shows a bounded error card, not the full pillar, when context fails with no content', () => {
     const { container } = render(
-      <MemoryRouter>
+      <PillarProviders>
         <ReadingContextPillar
           activeRatingThread={ratingThread}
           readingOrders={[]}
@@ -342,7 +364,7 @@ describe('ReadingContextPillar loading and error states', () => {
           isReaderContextLoading={false}
           readerContextError="Network timeout"
         />
-      </MemoryRouter>,
+      </PillarProviders>,
     )
     expect(screen.getByText('Local reading context unavailable')).toBeInTheDocument()
     expect(screen.getByText('Network timeout')).toBeInTheDocument()
@@ -352,7 +374,7 @@ describe('ReadingContextPillar loading and error states', () => {
 
   it('renders nothing for a successful-empty context', () => {
     const { container } = render(
-      <MemoryRouter>
+      <PillarProviders>
         <ReadingContextPillar
           activeRatingThread={ratingThread}
           readingOrders={[]}
@@ -364,7 +386,7 @@ describe('ReadingContextPillar loading and error states', () => {
           isReaderContextLoading={false}
           readerContextError={null}
         />
-      </MemoryRouter>,
+      </PillarProviders>,
     )
     expect(container.textContent).toBe('')
   })
@@ -464,7 +486,7 @@ describe('ReadingContextPillar retired crossover memberships', () => {
     await userEvent.setup().click(button)
 
     expect(screen.queryByRole('button', { name: 'Open Annihilation crossover' })).not.toBeInTheDocument()
-    expect(navigateSpy).not.toHaveBeenCalledWith('/crossovers/3')
+    expect(screen.getByTestId('location-path').textContent).toBe('/')
   })
 })
 

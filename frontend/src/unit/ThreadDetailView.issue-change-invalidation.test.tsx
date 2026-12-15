@@ -1,129 +1,106 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { invalidateAfterIssueEdit } from '../query/cacheEffects'
+import { queryKeys } from '../query/queryKeys'
 import { queryClient } from '../query/queryClient'
-import { useUpdateThread } from '../hooks/useThread'
-import { threadsApi } from '../services/api-threads'
-import { dependenciesApi } from '../services/api-dependencies'
-import { readingBoundariesApi } from '../services/api-reading-boundaries'
-import { issuesApi } from '../services/api-issues'
-import { tagsApi } from '../services/api-tags'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const routeParams = { id: '1' }
-
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
-  return { ...actual, useParams: () => routeParams }
-})
-
-vi.mock('../hooks/useThread', async () => {
-  const actual = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
-  return { ...actual, useUpdateThread: vi.fn() }
-})
-
-vi.mock('../query/cacheEffects', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../query/cacheEffects')>()
-  return { ...actual, invalidateAfterIssueEdit: vi.fn().mockResolvedValue(undefined) }
-})
-
-vi.mock('../services/api-threads', () => ({ threadsApi: { get: vi.fn(), update: vi.fn() } }))
-vi.mock('../services/api-dependencies', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-dependencies')>()
-  return {
-    ...actual,
-    dependenciesApi: {
-      getBatchBlockingInfo: vi.fn().mockResolvedValue({ threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } }),
-      getIssueDependencies: vi.fn().mockResolvedValue({ incoming: [], outgoing: [] }),
-      getConnectedThreads: vi.fn().mockResolvedValue({ thread_id: 1, connected_threads: [] }),
-    },
-  }
-})
-vi.mock('../services/api-reading-boundaries', () => ({ readingBoundariesApi: { batch: vi.fn() } }))
-vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn(), listCreators: vi.fn() } }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn().mockResolvedValue({ tags: [] }),
-      effectiveForIssue: vi.fn().mockResolvedValue({ target_type: 'Issue', target_id: 0, direct_tags: [], effective_tags: [] }),
-      effectiveForThread: vi.fn().mockResolvedValue({ target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] }),
-      effectiveForPlan: vi.fn().mockResolvedValue({ target_type: 'ContinuityPlan', target_id: 0, direct_tags: [], effective_tags: [] }),
-      threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
-    },
-  }
-})
-
-vi.mock('../pages/QueuePage/IssueToggleList', async () => {
-  const React = await import('react')
-  return {
-    IssueToggleList: React.forwardRef(function MockIssueToggleList(
-      props: { onIssueChanged?: () => void },
-      _ref: unknown,
-    ) {
-      return React.createElement(
-        'button',
-        { type: 'button', onClick: () => props.onIssueChanged?.() },
-        'mock-issue-change',
-      )
-    }),
-  }
-})
-
-const mockedUseUpdateThread = vi.mocked(useUpdateThread)
-const mockedThreadsApiGet = vi.mocked(threadsApi.get)
-const mockedIssuesApiList = vi.mocked(issuesApi.list)
-const mockedIssuesApiListCreators = vi.mocked(issuesApi.listCreators)
-const mockedInvalidateAfterIssueEdit = vi.mocked(invalidateAfterIssueEdit)
+let transport: ReadingListTransport
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  routeParams.id = '1'
-  vi.mocked(readingBoundariesApi.batch).mockResolvedValue({
-    evaluator: 'enabled',
-    threads: { 1: { thread_id: 1, state: 'available', summary: 'Available now', blockers: [] } },
-  })
-  // SAFETY: the hook mock returns only the fields the component under test reads
-  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: the stubbed thread supplies only the fields this view reads
-  mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
-    status: 'active', total_issues: 10, next_unread_issue_number: '1', notes: null,
-  } as never)
-  mockedIssuesApiList.mockResolvedValue({ issues: [], next_page_token: null, total_count: 0, page_size: 100 })
-  mockedIssuesApiListCreators.mockResolvedValue({ thread_id: 1, issues: [] })
-  vi.mocked(dependenciesApi.getBatchBlockingInfo).mockResolvedValue({
-    threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } },
-  })
-  vi.mocked(dependenciesApi.getConnectedThreads).mockResolvedValue({ thread_id: 1, connected_threads: [] })
-  vi.mocked(tagsApi.threadIssuesEffective).mockResolvedValue({ thread_id: 1, issues: [] })
-  mockedInvalidateAfterIssueEdit.mockResolvedValue(undefined)
+  queryClient.clear()
+  const handlers: HandlerMap = {
+    'GET /api/v2/threads/1': () => ({
+      data: {
+        id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
+        status: 'active', total_issues: 10, next_unread_issue_number: '1', notes: null,
+      },
+    }),
+    'PATCH /api/v2/threads/1': () => ({ data: {} }),
+    'GET /api/v2/threads/1/issues': () => ({
+      data: {
+        issues: [{ id: 1, thread_id: 1, issue_number: '6', status: 'unread', read_at: null, created_at: 'now' }],
+        next_page_token: null,
+        total_count: 1,
+        page_size: 100,
+      },
+    }),
+    'GET /api/v2/threads/1/creatorCredits': () => ({ data: { issues: [], next_page_token: null } }),
+    'GET /api/v2/threads/1/connections': () => ({ data: { connected_threads: [] } }),
+    'GET /api/v2/threads/1/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
+    'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
+    'GET /api/v2/threads': () => ({ data: { threads: [], next_page_token: null } }),
+    'GET /api/v2/issues/1/dependencies': () => ({ data: { incoming: [], outgoing: [] } }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/tags/effective/threads/1': () => ({
+      data: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] },
+    }),
+    'GET /api/v2/tags/effective/threads/1/issues': () => ({ data: { thread_id: 1, issues: [] } }),
+    'GET /api/v2/tags/effective/issues/1': () => ({
+      data: { target_type: 'Issue', target_id: 1, direct_tags: [], effective_tags: [] },
+    }),
+    'POST /api/v2/reading-boundaries': () => ({
+      data: {
+        evaluator: 'enabled',
+        threads: { 1: { thread_id: 1, state: 'available', summary: 'Available now', blockers: [] } },
+      },
+    }),
+    'POST /api/v2/threads:explainEligibility': () => ({
+      data: { threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } },
+    }),
+    'POST /api/v2/issues/1/read-markers': () => ({ data: {} }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 function renderPage() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/thread/1']}>
       <ToastProvider>
-        <ThreadDetailView />
+        <Routes>
+          <Route path="/thread/:id" element={<ThreadDetailView />} />
+        </Routes>
       </ToastProvider>
     </MemoryRouter>,
   )
 }
 
 it('reconciles canonical reader projections after issue mutations in the edit modal (#5537)', async () => {
+  const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
   const user = userEvent.setup()
   renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   await screen.findByLabelText('Notes')
-  await user.click(screen.getByRole('button', { name: 'mock-issue-change' }))
+  // Deferred toggle: queued in the draft, flushed by Save through the real
+  // IssueToggleList, which then reconciles reader projections.
+  await user.click(await screen.findByRole('button', { name: 'Toggle issue #6' }))
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
   await waitFor(() => {
-    expect(mockedInvalidateAfterIssueEdit).toHaveBeenCalledWith(queryClient, 1)
+    expect(transport.calls('POST /api/v2/issues/1/read-markers')).toHaveLength(1)
+  })
+  await waitFor(() => {
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.thread.issuePages(1),
+    })
+  })
+  expect(invalidateQueries).toHaveBeenCalledWith({
+    queryKey: queryKeys.thread.detail(1),
+    exact: true,
   })
 })

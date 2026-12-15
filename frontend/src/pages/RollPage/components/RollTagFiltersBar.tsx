@@ -38,6 +38,8 @@ export function RollTagFiltersClearButton() {
  * format and the tag filters, a bottom sheet below `md` and a centered panel
  * above it. With nothing saved only the trigger shows. Saved filters show as
  * removable chips beside it, so they stay evident without opening the panel.
+ * The trigger and chips ride in the idle Roll toolbar (#6941), so this bar
+ * carries no bottom margin of its own.
  *
  * Inside the panel the #6512 semantics hold: a format choice saves in one
  * click until the tag editor is open, and then it edits the draft. Edit opens
@@ -66,7 +68,7 @@ export function RollTagFiltersBar() {
   if (isLoading) return null
   if (loadError) {
     return (
-      <p role="alert" className="mb-3 text-xs font-semibold text-[var(--theme-error)]">
+      <p role="alert" className="text-xs font-semibold text-[var(--theme-error)]">
         Roll tag filters could not load.
       </p>
     )
@@ -119,7 +121,7 @@ export function RollTagFiltersBar() {
   }
 
   return (
-    <section aria-label="Roll tag filters" className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center gap-2" data-testid="roll-tag-filters">
+    <section aria-label="Roll tag filters" className="flex min-w-0 flex-wrap items-center gap-2" data-testid="roll-tag-filters">
       <button
         ref={triggerRef}
         type="button"

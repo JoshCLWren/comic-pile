@@ -1,28 +1,127 @@
-//! Session resolution for write paths.
+//! Session resolution and event-derived pending offer for write paths.
 //!
-//! There is no bootstrap GET anymore (#4299 retired it). A write that cannot
-//! proceed without a session resolves the current session and initializes
-//! one only when the reader has none, without a client-side
-//! session-initialization request (#6497).
+//! There is no bootstrap GET anymore (#4299 retired it) and Roll writers no
+//! longer initialize a session (#4350). A session row, when one already
+//! exists, is resolved read-only under the caller's per-reader advisory lock
+//! and its pending bridge is advanced in place; readers without one derive
+//! the pending offer from `events` instead and none is created.
 
 use crate::{
     auth::AuthenticatedUser,
-    reading_session::{self, SessionBootstrap, SessionPolicy},
-    ApiError, AppState,
+    db,
+    reading_session::{self, SessionPolicy},
+    ApiError,
 };
+use tokio_postgres::Transaction;
 
-/// Resolve the current session for a write path, initializing one when the
-/// reader has none.
-pub async fn resolve_or_initialize(
-    state: &AppState,
+/// Newest pending offer derived from `events`: the latest offer-setting
+/// event (`roll` with a selected thread, or an unsnooze restore) that no
+/// newer consuming event retired. Consumption mirrors the session bridge:
+/// Reset clears any pending offer, and a Roll-offer completion
+/// (`context.source = 'roll_offer'`) retires the exact issue it completed
+/// (or the thread of a thread-only pending pointer). Direct reads/rates do
+/// not retire it. Returns `(thread_id, issue_id)`; the issue is `None` for
+/// unsnooze-restored pointers, matching the bridge's thread-only shape.
+pub(crate) async fn event_pending_offer(
+    tx: &Transaction<'_>,
     user: AuthenticatedUser,
-    timezone: Option<&str>,
-    policy: SessionPolicy,
-) -> Result<SessionBootstrap, ApiError> {
-    match reading_session::bootstrap(state, user, timezone, policy).await {
-        Err(ApiError::NotFound(_)) => {
-            reading_session::initialize(state, user, timezone, policy).await
+) -> Result<Option<(i32, Option<i32>)>, ApiError> {
+    let row = tx
+        .query_opt(
+            "WITH newest AS (
+               SELECT id, thread_id, issue_id FROM (
+                 SELECT id, selected_thread_id AS thread_id, issue_id
+                   FROM events
+                  WHERE user_id = $1 AND type = 'roll'
+                    AND selected_thread_id IS NOT NULL
+                 UNION ALL
+                 SELECT id, thread_id, NULL::int
+                   FROM events
+                  WHERE user_id = $1 AND type = 'unsnooze'
+                    AND thread_id IS NOT NULL
+               ) setting_events
+               ORDER BY id DESC LIMIT 1
+             )
+             SELECT n.thread_id, n.issue_id FROM newest n
+             WHERE NOT EXISTS (
+               SELECT 1 FROM events c
+                WHERE c.user_id = $1 AND c.id > n.id
+                  AND (c.type = 'reset_dice'
+                       OR (c.context->>'source' = 'roll_offer'
+                           AND (c.issue_id = n.issue_id
+                                OR (n.issue_id IS NULL
+                                    AND c.thread_id = n.thread_id)))))",
+            &[&user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.map(|row| (row.get(0), row.get(1))))
+}
+
+/// Resolve the pending offer under the caller's advisory lock: the optional
+/// live session (read-only via `current_session_id`) plus the previous
+/// offered thread. With a session, the pending pointer is re-read
+/// `FOR UPDATE` exactly as before (a vanished row conflicts); without one,
+/// the previous offer is event-derived and no session is created.
+pub(crate) async fn pending_offer_thread(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+) -> Result<(Option<i32>, Option<i32>), ApiError> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs_f64())
+        .unwrap_or(0.0);
+    let session_id =
+        reading_session::current_session_id(tx, user, now, SessionPolicy::default()).await?;
+    let previous = match session_id {
+        Some(id) => {
+            let locked = tx
+                .query_opt(
+                    "SELECT pending_thread_id FROM sessions
+                      WHERE id = $1 AND user_id = $2 FOR UPDATE",
+                    &[&id, &user.id()],
+                )
+                .await
+                .map_err(db::query_error)?
+                .ok_or(ApiError::Conflict(
+                    "Reading session changed; try again".to_string(),
+                ))?;
+            locked.try_get(0).map_err(db::query_error)?
         }
-        result => result,
+        None => event_pending_offer(tx, user)
+            .await?
+            .map(|(thread, _)| thread),
+    };
+    Ok((session_id, previous))
+}
+
+/// Whether a Roll-offer completion for this exact issue still owns the
+/// pending offer: the legacy session bridge match first (locking the row,
+/// as before), otherwise the event-derived pending offer. A direct Save
+/// never retires it; a consumed or superseded offer reports `false`.
+pub(crate) async fn roll_offer_still_pending(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    issue_id: i32,
+    thread_id: i32,
+) -> Result<bool, ApiError> {
+    let bridged = tx
+        .query_opt(
+            "SELECT 1 FROM sessions
+              WHERE user_id = $1 AND ended_at IS NULL
+                AND (pending_issue_id = $2
+                     OR (pending_issue_id IS NULL AND pending_thread_id = $3))
+              FOR UPDATE",
+            &[&user.id(), &issue_id, &thread_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if bridged.is_some() {
+        return Ok(true);
     }
+    Ok(event_pending_offer(tx, user)
+        .await?
+        .is_some_and(|(thread, issue)| {
+            issue == Some(issue_id) || (issue.is_none() && thread == thread_id)
+        }))
 }
