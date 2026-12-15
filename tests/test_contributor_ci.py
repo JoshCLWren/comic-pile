@@ -30,6 +30,7 @@ FULL_PATH_REQUIRED_JOBS = (
     "native-rust-roll",
     "rust-ingress",
     "workflow-guards",
+    "test-determinism-guard",
     "docs-code-paths",
     "script-guards",
     "anti-slop",
