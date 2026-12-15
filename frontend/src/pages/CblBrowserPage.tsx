@@ -1031,10 +1031,11 @@ export default function CblBrowserPage() {
                     Open existing Reading List
                   </Link>
                   <p className="max-w-xs text-xs text-[var(--theme-text-muted)]">
-                    Exact match for “{exactRelationship.reading_list_name
-                      || `Reading List #${exactRelationship.reading_list_id}`}” (#
-                    {exactRelationship.reading_list_id}). Your saved customization and reading
-                    history stay in that list, so no new list is created.
+                    Exact match for “
+                    {exactRelationship.reading_list_name
+                      || `Reading List #${exactRelationship.reading_list_id}`}
+                    ” (#{exactRelationship.reading_list_id}). Your saved customization and
+                    reading history stay in that list, so no new list is created.
                   </p>
                 </>
               ) : (
