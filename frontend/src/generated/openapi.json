@@ -18758,51 +18758,6 @@
         ]
       }
     },
-    "/api/v1/comicvine/series/{comicvine_volume_id}/import-status": {
-      "get": {
-        "operationId": "series_import_status_documentation",
-        "parameters": [
-          {
-            "description": "ComicVine volume ID",
-            "in": "path",
-            "name": "comicvine_volume_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SeriesImportStatusResponse"
-                }
-              }
-            },
-            "description": "Owned import status"
-          },
-          "401": {
-            "description": "Invalid or revoked access token"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "OpenAPI documentation for the migrated same-path operation.",
-        "tags": [
-          "comicvine-resolution"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v1/creators": {
       "get": {
         "operationId": "list_creators_documentation",
@@ -19372,65 +19327,6 @@
           "dependencies",
           "dependencies",
           "issue-identity"
-        ]
-      }
-    },
-    "/api/v1/issues/{issue_id}/comicvine": {
-      "get": {
-        "operationId": "issue_intelligence_docs___api_v1_issues__issue_id__comicvine",
-        "parameters": [
-          {
-            "description": "Owner-scoped ComicPile issue id",
-            "in": "path",
-            "name": "issue_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Explicitly load related comic discovery; defaults to false",
-            "in": "query",
-            "name": "include_related",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/IssueIntelligence"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Stored ComicVine intelligence, or null without a mapping"
-          },
-          "401": {
-            "description": "Invalid or revoked access token"
-          },
-          "404": {
-            "description": "Issue is not owned by the reader"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "issues"
         ]
       }
     },
@@ -24556,7 +24452,7 @@
     },
     "/api/v2/issues/{issue_id}/comicvine": {
       "get": {
-        "operationId": "issue_intelligence_docs",
+        "operationId": "issue_intelligence",
         "parameters": [
           {
             "description": "Owner-scoped ComicPile issue id",
@@ -24608,6 +24504,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read the exact issue projection. Related discovery is explicitly requested.",
         "tags": [
           "issues"
         ],

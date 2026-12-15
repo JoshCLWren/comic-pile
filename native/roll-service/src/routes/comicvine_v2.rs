@@ -23,20 +23,14 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 )]
 struct ComicvineProviderDoc;
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::comicvine_resolution::series_import_status_documentation,),
-    components(schemas(crate::comicvine_resolution::SeriesImportStatusResponse,))
-)]
-struct ComicvineResolutionDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // Handler-derived contract (#6761): the ComicVine v2 handlers own their
     // documentation, so this family registers the same contract it mounts.
-    // The provider hydration schemas and the resolution import-status
-    // operation are not handler-registered yet and stay as stub docs.
+    // The provider hydration schemas stay as a schemas-only doc. The v1
+    // import-status read was retired by #6982 (its stub and handler are
+    // gone); the live v2 import-status read registers from
+    // `comicvine_v2::contract_routes` above.
     let mut doc = crate::comicvine_v2::contract_routes().into_openapi();
     doc = doc.merge_from(<ComicvineProviderDoc as utoipa::OpenApi>::openapi());
-    doc = doc.merge_from(<ComicvineResolutionDoc as utoipa::OpenApi>::openapi());
     doc
 }
