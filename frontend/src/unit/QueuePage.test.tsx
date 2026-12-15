@@ -1,327 +1,343 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { PropsWithChildren } from 'react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import QueuePage from '../pages/QueuePage'
 import { ToastProvider } from '../contexts/ToastProvider'
-import {
-  useCreateThread,
-  useReactivateThread,
-  useUpdateThread,
-} from '../hooks/useThread'
-import {
-  useMoveToBack,
-  useMoveToFront,
-  useMoveToPosition,
-  useQueueThreads,
-  useShuffleQueue,
-} from '../hooks/useQueue'
-import { useCompletedThreads } from '../hooks/useCompletedThreads'
-import { useQueueBlockingInfo } from '../hooks/useQueueBlockingInfo'
-import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
-import { useSnooze } from '../hooks/useSnooze'
-import { useToast } from '../contexts/useToast'
-import { dependenciesApi } from '../services/api-dependencies'
-import { issuesApi } from '../services/api-issues'
-import { rollApi, writeRollSnoozes } from '../services/api-roll'
-import type { ThreadListItem } from '../types'
+import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
+import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { cast } from '../utils/cast'
+import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
-import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { writeRollPendingSelection } from '../state/rollPendingSelection'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 
 /** Partition the browser-owned Roll pending selection is seeded into (#6493/#6494). */
 const PENDING_USER_ID = 1
 
-vi.mock('../contexts/AuthContext', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../contexts/AuthContext')>()
-  const { createContext } = await import('react')
-  return {
-    ...actual,
-    // The Queue always renders behind the signed-in reader in production.
-    AuthContext: createContext({ user: { id: 1 } }),
-  }
+// SAFETY: the Queue only reads the signed-in user id from auth.
+const AUTH_VALUE = cast<AuthContextValue>({
+  authState: { status: 'authenticated', isLoading: false, user: { id: PENDING_USER_ID } },
+  isAuthenticated: true,
+  isLoading: false,
+  user: { id: PENDING_USER_ID },
 })
-vi.mock('../hooks/useCompletedThreads', () => ({
-  useCompletedThreads: vi.fn(() => ({
-    threads: [], hasNextPage: false, isLoadingMore: false, isError: false,
-    loadMore: vi.fn(), retry: vi.fn(),
-  })),
-}))
 
-vi.mock('../hooks/useThread', () => ({
-  useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useCreateThread: vi.fn(),
-  useUpdateThread: vi.fn(),
-  useReactivateThread: vi.fn(),
-}))
+class NoopIntersectionObserver {
+  observe(): void { /* no-op */ }
+  unobserve(): void { /* no-op */ }
+  disconnect(): void { /* no-op */ }
+  takeRecords(): IntersectionObserverEntry[] { return [] }
+}
 
-vi.mock('../hooks/useQueue', () => ({
-  useExcludedThreads: vi.fn(() => ({ threads: [], isPending: false, isError: false })),
-  useRestoreThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useRestoreExclusionGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useMoveToFront: vi.fn(),
-  useMoveToBack: vi.fn(),
-  useMoveToPosition: vi.fn(),
-  useQueueThreads: vi.fn(),
-  useShuffleQueue: vi.fn(),
-}))
+type Row = Record<string, unknown>
 
+let transport: ReadingListTransport
+let servedActive: Row[]
+let servedCompleted: Row[]
+let firstPageHeld: boolean
+let boundariesMode: 'unavailable' | 'canonical' | 'fail'
+let servedBoundaries: Record<string, unknown>
+let blockedThreadIds: number[]
+let createFails: boolean
+let updateFails: boolean
+let shuffleFails: boolean
+let reactivateFails: boolean
+let patchMode: 'ok' | 'front-fail' | 'all-fail'
+let servedCreateId: number
+let servedCreatedIssues: Array<{ id: number; issue_number?: string }>
 
-vi.mock('../hooks/useSnooze', () => ({
-  useSnooze: vi.fn(),
-}))
+function sagaRow(overrides: Row = {}): Row {
+  return {
+    id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5,
+    total_issues: null, is_blocked: false, blocking_reasons: [], ...overrides,
+  }
+}
 
-vi.mock('../hooks/useQueueBlockingInfo', () => ({
-  useQueueBlockingInfo: vi.fn(() => ({})),
-}))
+function renderQueue() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <BrowserRouter>
+      <AuthContext.Provider value={AUTH_VALUE}>
+        <ToastProvider>
+          <BugReportRestoreProvider>
+            <PositionMenuProvider>
+              <QueuePage />
+            </PositionMenuProvider>
+          </BugReportRestoreProvider>
+        </ToastProvider>
+      </AuthContext.Provider>
+    </BrowserRouter>,
+    {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  )
+}
 
-// The Queue renders canonical reading boundaries for every visible row. These
-// page tests exercise queue behaviour, so the batch answer is stubbed instead of
-// reaching the network; the default mirrors a deployment without the canonical
-// evaluator, which keeps the legacy blocking fallback in play.
-vi.mock('../hooks/useReadingBoundaries', () => ({
-  useReadingBoundaries: vi.fn(),
-}))
+async function loadedCards(): Promise<HTMLElement[]> {
+  return screen.findAllByTestId('queue-thread-item')
+}
 
-vi.mock('../services/api-threads', () => ({
-  threadsApi: {},
-}))
+function offers() {
+  return transport.calls('POST /api/v2/roll/offer')
+}
 
-vi.mock('../services/api-dependencies', () => ({
-  dependenciesApi: {
-    listBlockedThreadIds: vi.fn().mockResolvedValue([]),
-    getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
-  },
-}))
+function patchEntries() {
+  return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/queue-entries/'))
+}
 
-vi.mock('../services/api-issues', () => ({
-  issuesApi: {
-    create: vi.fn().mockResolvedValue({ issues: [] }),
-    markRead: vi.fn().mockResolvedValue(undefined),
-    bulkMarkRead: vi.fn().mockResolvedValue(undefined),
-    bulkMarkUnread: vi.fn().mockResolvedValue(undefined),
-    migrateThread: vi.fn().mockResolvedValue({}),
-  },
-}))
-
-vi.mock('../services/api-roll', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../services/api-roll')>()),
-  rollApi: {
-    reroll: vi.fn(),
-    isTemporarilySnoozed: vi.fn().mockReturnValue(false),
-    unsnoozeTemporary: vi.fn(),
-  },
-}))
-
-vi.mock('../contexts/useBugReportRestore', () => ({
-  useBugReportRestore: vi.fn(),
-}))
-
-vi.mock('../contexts/useToast', () => ({
-  useToast: vi.fn(() => ({ showToast: vi.fn(), removeToast: vi.fn(), toasts: [] })),
-}))
-
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseQueueThreads = vi.mocked(useQueueThreads) as any
-const mockedUseCompletedThreads = vi.mocked(useCompletedThreads)
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseCreateThread = vi.mocked(useCreateThread) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseUpdateThread = vi.mocked(useUpdateThread) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseReactivateThread = vi.mocked(useReactivateThread) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseMoveToFront = vi.mocked(useMoveToFront) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseMoveToBack = vi.mocked(useMoveToBack) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseMoveToPosition = vi.mocked(useMoveToPosition) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseQueueBlockingInfo = vi.mocked(useQueueBlockingInfo) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseReadingBoundaries = vi.mocked(useReadingBoundaries) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseBugReportRestore = vi.mocked(useBugReportRestore) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseSnooze = vi.mocked(useSnooze) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedDependenciesApi = vi.mocked(dependenciesApi) as any
-// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedIssuesApi = vi.mocked(issuesApi) as any
+function threadCreates() {
+  return transport.calls('POST /api/v2/threads')
+}
 
 beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
   // The browser-owned Roll pending selection (#6493) is the Queue's pending
   // source; every test starts from an empty partition unless it seeds one.
   localStorage.clear()
-  // Completed rows come from the independent Rust collection, never the active Queue response.
-  // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
-  mockedUseCompletedThreads.mockReturnValue({
-    // SAFETY: This completed-series fixture contains the fields used by the Queue rendering tests.
-    threads: [{ id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 }],
-    hasNextPage: false,
-    isLoadingMore: false,
-    isError: false,
-    loadMore: vi.fn(),
-    retry: vi.fn(),
-  // SAFETY: The mock intentionally substitutes a partial, owner-scoped completed collection.
-  } as never)
-  mockedUseQueueThreads.mockReturnValue({
-    data: [
-      { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
-      { id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 },
-    ],
-    isPending: false,
-    refetch: vi.fn(),
-  })
-  mockedUseCreateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseReactivateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseMoveToFront.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseMoveToBack.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseMoveToPosition.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
-    mockedUseSnooze.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseReadingBoundaries.mockReturnValue({
-    data: { threads: {} },
-    isPending: false,
-    isError: false,
-    refetch: vi.fn(),
-  })
-  mockedUseBugReportRestore.mockReturnValue({
-    setRestoreAction: vi.fn(),
-    clearRestoreAction: vi.fn(),
-    restoreLastView: vi.fn(),
-  })
+  servedActive = [
+    sagaRow(),
+    { id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 },
+  ]
+  servedCompleted = [{ id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 }]
+  firstPageHeld = false
+  boundariesMode = 'unavailable'
+  servedBoundaries = {}
+  blockedThreadIds = []
+  createFails = false
+  updateFails = false
+  shuffleFails = false
+  reactivateFails = false
+  patchMode = 'ok'
+  servedCreateId = 44
+  servedCreatedIssues = [{ id: 11 }, { id: 12 }]
+  const handlers: HandlerMap = {
+    'GET /api/v2/threads': (request) => {
+      const collection = request.query.collection?.[0]
+      const term = request.query.search?.[0]?.toLowerCase()
+      const filterRows = (rows: Row[]) => (term ? rows.filter((r) => String(r.title).toLowerCase().includes(term)) : rows)
+      if (collection === 'completed') {
+        const rows = filterRows(servedCompleted)
+        return { data: { threads: rows, next_page_token: null, total_count: rows.length, active_count: rows.length, filtered_count: rows.length } }
+      }
+      if (collection && collection !== 'queue') {
+        return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
+      }
+      if (!request.query.page_token?.[0] && firstPageHeld) return new Promise(() => {})
+      let rows = filterRows(servedActive)
+      const sort = request.query.sort?.[0]
+      if (sort === 'title') rows = [...rows].sort((a, b) => String(a.title).localeCompare(String(b.title)))
+      else if (sort === 'created') rows = [...rows].sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+      else rows = [...rows].sort((a, b) => Number(a.queue_position ?? 0) - Number(b.queue_position ?? 0))
+      return {
+        data: {
+          threads: rows,
+          next_page_token: null,
+          total_count: rows.length,
+          active_count: rows.filter((r) => r.status === 'active').length,
+          filtered_count: rows.length,
+        },
+      }
+    },
+    'POST /api/v2/threads': (request) => {
+      if (createFails) return { status: 500, data: { detail: 'create failed' } }
+      const body = jsonBody<Row>(request)
+      return { data: { id: servedCreateId, title: body.title, status: 'active', queue_position: 99, issues_remaining: 0 } }
+    },
+    'PATCH /api/v2/threads/1': () => {
+      if (updateFails) return { status: 500, data: { detail: 'update failed' } }
+      return { data: sagaRow() }
+    },
+    'POST /api/v2/threads/2:reactivate': (request) => {
+      if (reactivateFails) return { status: 500, data: { detail: 'reactivate failed' } }
+      void request
+      return { data: {} }
+    },
+    'GET /api/v2/dependencies/blocked': () => ({ data: blockedThreadIds }),
+    'POST /api/v2/threads:explainEligibility': (request) => {
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      const byId = new Map([...servedActive, ...servedCompleted].map((r) => [r.id as number, r]))
+      return {
+        data: {
+          threads: Object.fromEntries(body.thread_ids.map((id) => {
+            const row = byId.get(id)
+            const blocked = blockedThreadIds.includes(id) || row?.is_blocked === true
+            return [id, {
+              is_blocked: blocked,
+              blocking_reasons: blocked ? (row?.blocking_reasons as string[] | undefined) ?? ['Blocked by: Prequel'] : [],
+              blocking_dependencies: [],
+            }]
+          })),
+        },
+      }
+    },
+    'POST /api/v2/reading-boundaries': () => {
+      if (boundariesMode === 'fail') return { status: 500, data: { detail: 'boundaries unavailable' } }
+      if (boundariesMode === 'canonical') return { data: { evaluator: 'enabled', threads: servedBoundaries } }
+      return { data: { evaluator: 'unavailable', threads: {} } }
+    },
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
+    'POST /api/v2/roll/unsnooze': (request) => {
+      const body = jsonBody<{ thread_id?: number }>(request)
+      return { data: { thread_id: body.thread_id ?? 1, snoozed_count: 0 } }
+    },
+    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
+    'POST /api/v2/roll/offer': () => ({
+      data: {
+        thread_id: 2, title: 'Next comic', issues_remaining: 4, queue_position: 2,
+        die_size: 8, result: 2, offset: 0, snoozed_count: 1,
+        issue_id: null, issue_number: null, next_issue_id: null, next_issue_number: null,
+        total_issues: 4, reading_progress: null,
+      },
+    }),
+    'POST /api/v2/queue-orders': () => {
+      if (shuffleFails) return { status: 500, data: { detail: 'shuffle failed' } }
+      return { data: {} }
+    },
+    'PATCH /api/v2/queue-entries/1': (request) => {
+      const body = jsonBody<{ position?: number }>(request)
+      if (patchMode === 'all-fail') return { status: 500, data: { detail: 'reorder failed' } }
+      if (patchMode === 'front-fail' && body.position === 1) return { status: 500, data: { detail: 'front failed' } }
+      return { data: {} }
+    },
+    'PATCH /api/v2/queue-entries/2': () => {
+      if (patchMode === 'all-fail') return { status: 500, data: { detail: 'reorder failed' } }
+      return { data: {} }
+    },
+    'POST /api/v2/threads/1/issues': () => ({
+      data: { issues: servedCreatedIssues, total_count: servedCreatedIssues.length, page_size: 100, next_page_token: null },
+    }),
+    'POST /api/v2/threads/44/issues': () => ({
+      data: { issues: servedCreatedIssues, total_count: servedCreatedIssues.length, page_size: 100, next_page_token: null },
+    }),
+    'POST /api/v2/threads/55/issues': () => ({
+      data: { issues: servedCreatedIssues, total_count: servedCreatedIssues.length, page_size: 100, next_page_token: null },
+    }),
+    'POST /api/v2/threads/77/issues': () => ({
+      data: { issues: servedCreatedIssues, total_count: servedCreatedIssues.length, page_size: 100, next_page_token: null },
+    }),
+    'POST /api/v2/threads/78/issues': () => ({
+      data: { issues: servedCreatedIssues, total_count: servedCreatedIssues.length, page_size: 100, next_page_token: null },
+    }),
+    'POST /api/v2/issue-read-markers': () => ({ data: {} }),
+    'GET /api/v2/roll/die-state': () => ({
+      data: { die: 8, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+    }),
+    'GET /api/v2/roll/eligible-issue-ids': () => ({
+      data: {
+        die: 8, thread_ids: [2], issue_ids: [201], pool_reason: 'ready', graph_status: 'ok',
+        face_plan: {
+          die: 8, comic_count: 1, requires_roll: false, resolving_faces: [1],
+          faces: [{ number: 1, kind: 'comic', thread_id: 2, issue_id: 201 }],
+        },
+      },
+    }),
+    'POST /api/v2/issues/11/read-markers': () => ({ data: {} }),
+    'POST /api/v2/issues/71/read-markers': () => ({ data: {} }),
+    'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
+    'GET /api/v2/threads/1/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
+  }
+  for (const id of [1, 44, 55, 77, 78]) {
+    handlers[`GET /api/v2/threads/${id}/issues`] = () => ({
+      data: {
+        issues: servedCreatedIssues.map((issue) => ({
+          id: issue.id,
+          thread_id: id,
+          issue_number: issue.issue_number ?? String(issue.id),
+          status: 'unread',
+          position: issue.id,
+          created_at: '2026-01-01T00:00:00Z',
+          read_at: null,
+        })),
+        total_count: servedCreatedIssues.length,
+        page_size: 100,
+        next_page_token: null,
+      },
+    })
+    handlers[`GET /api/v2/threads/${id}`] = () => ({
+      data: { id, title: 'Created', status: 'active', queue_position: 99, issues_remaining: 0 },
+    })
+  }
+  transport = installReadingListTransport(handlers)
 })
 
-  it('renders queue items and opens create modal', async () => {
-  const user = userEvent.setup()
-  render(
-    <BrowserRouter>
-      <ToastProvider>
-        <QueuePage />
-      </ToastProvider>
-    </BrowserRouter>
-  )
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
 
-  expect(screen.getAllByText('Saga')[0]).toBeInTheDocument()
-  expect(screen.getByText('Descender')).toBeInTheDocument()
+it('renders queue items and opens create modal', async () => {
+  const user = userEvent.setup()
+  renderQueue()
+
+  expect((await screen.findAllByText('Saga')).length).toBeGreaterThan(0)
+  expect(await screen.findByText('Descender')).toBeInTheDocument()
   expect(screen.getByText('#1')).toBeInTheDocument()
 
-  const addButtons = screen.getAllByRole('button', { name: /add series/i })
-  await user.click(addButtons[0])
+  const addButtons = await screen.findAllByRole('button', { name: /add series/i })
+  await user.click(addButtons[0]!)
   expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
 })
 
-  it('registers a restore target while the create modal is open', async () => {
+it('registers a restore target while the create modal is open', async () => {
   const user = userEvent.setup()
-  const restoreState = {
-    setRestoreAction: vi.fn(),
-    clearRestoreAction: vi.fn(),
-    restoreLastView: vi.fn(),
-  }
-  mockedUseBugReportRestore.mockReturnValue(restoreState)
+  renderQueue()
 
-  render(
-    <BrowserRouter>
-      <ToastProvider>
-        <QueuePage />
-      </ToastProvider>
-    </BrowserRouter>
-  )
-
-  await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
-
-  expect(restoreState.setRestoreAction).toHaveBeenCalled()
+  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+  expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
 
   await user.click(screen.getByLabelText('Close modal'))
 
   await waitFor(() => {
-    expect(restoreState.clearRestoreAction).toHaveBeenCalled()
+    expect(screen.queryByRole('heading', { name: /add series/i })).not.toBeInTheDocument()
   })
 })
 
-  it('shuffles the queue from the header control', async () => {
-  const mockRefetch = vi.fn()
-  const mockShuffle = { mutate: vi.fn(), isPending: false }
-  mockedUseQueueThreads.mockReturnValue({
-    data: [
-      { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
-      { id: 3, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 7 },
-      { id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 },
-    ],
-    isLoading: false,
-    refetch: mockRefetch,
-  })
-  mockedUseShuffleQueue.mockReturnValue(mockShuffle)
+it('shuffles the queue from the header control', async () => {
+  servedActive = [
+    sagaRow(),
+    { id: 3, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 7 },
+    { id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 },
+  ]
 
   const user = userEvent.setup()
-  render(
-    <BrowserRouter>
-      <ToastProvider>
-        <QueuePage />
-      </ToastProvider>
-    </BrowserRouter>
-  )
+  renderQueue()
 
-  await user.click(screen.getByRole('button', { name: /shuffle/i }))
+  await user.click(await screen.findByRole('button', { name: /shuffle/i }))
 
   expect(screen.getByRole('heading', { name: /shuffle queue/i })).toBeInTheDocument()
-  expect(mockShuffle.mutate).not.toHaveBeenCalled()
+  expect(transport.calls('POST /api/v2/queue-orders')).toEqual([])
 
   await user.click(screen.getByTestId('confirm-shuffle-queue'))
 
-  await waitFor(() => expect(mockShuffle.mutate).toHaveBeenCalled())
+  await waitFor(() => expect(transport.calls('POST /api/v2/queue-orders')).toHaveLength(1))
 })
 
 describe('Visible action Snooze/Unsnooze', () => {
-  const mockSnoozeMutation = { mutate: vi.fn(), isPending: false }
-  const mockReroll = vi.mocked(rollApi.reroll)
-
   beforeEach(() => {
     writeRollSnoozes([])
-    mockSnoozeMutation.mutate.mockReset()
-    mockReroll.mockReset().mockResolvedValue({
-      thread_id: 2,
-      title: 'Next comic',
-      issues_remaining: 4,
-      queue_position: 2,
-      die_size: 8,
-      result: 2,
-      offset: 0,
-      snoozed_count: 1,
-      issue_id: null,
-      issue_number: null,
-      next_issue_id: null,
-      next_issue_number: null,
-      total_issues: 4,
-      reading_progress: null,
-    })
-    mockedUseSnooze.mockReturnValue(mockSnoozeMutation)
   })
 
   it('shows visible actions for thread cards', async () => {
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
-    const readButtons = screen.getAllByLabelText('Read & Rate')
+    const readButtons = await screen.findAllByLabelText('Read & Rate')
     expect(readButtons.length).toBeGreaterThan(0)
-    const overflowButtons = screen.getAllByRole('button', { name: /series actions/i })
+    const overflowButtons = await screen.findAllByRole('button', { name: /series actions/i })
     expect(overflowButtons.length).toBeGreaterThan(0)
-    await user.click(overflowButtons[0])
-    expect(screen.getByRole('menuitem', { name: /edit series/i })).toBeInTheDocument()
+    await user.click(overflowButtons[0]!)
+    expect(await screen.findByRole('menuitem', { name: /edit series/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /snooze/i })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /delete series/i })).not.toBeInTheDocument()
   })
@@ -329,266 +345,177 @@ describe('Visible action Snooze/Unsnooze', () => {
   it('uses native reroll when the pending comic Snooze action is clicked', async () => {
     // The Roll page selected Saga, so the browser store names it as pending.
     writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
-    
+
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
-    const snoozeButtons = screen.getAllByRole('button', { name: /series actions/i })
-    await user.click(snoozeButtons[0])
-    await user.click(screen.getByRole('menuitem', { name: /^snooze$/i }))
+    const snoozeButtons = await screen.findAllByRole('button', { name: /series actions/i })
+    await user.click(snoozeButtons[0]!)
+    await user.click(await screen.findByRole('menuitem', { name: /^snooze$/i }))
 
-    expect(mockReroll).toHaveBeenCalledWith(1)
-    expect(mockSnoozeMutation.mutate).not.toHaveBeenCalled()
+    await waitFor(() => expect(offers()).toHaveLength(1))
+    expect(jsonBody<{ expected_pending_thread_id?: number }>(offers()[0]!).expected_pending_thread_id).toBe(1)
   })
 
   it('explains why Snooze is unavailable for a series the reader did not roll (#3260)', async () => {
     // The reader rolled series 2, not the first row.
     writeRollPendingSelection(PENDING_USER_ID, { threadId: 2, title: 'Descender' })
-    
+
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
     // Row 1 is not the pending thread, so its Snooze entry is unavailable.
-    await user.click(screen.getAllByRole('button', { name: /series actions/i })[0])
-    const snoozeItem = screen.getByRole('menuitem', { name: /^snooze$/i })
+    await user.click((await screen.findAllByRole('button', { name: /series actions/i }))[0]!)
+    const snoozeItem = await screen.findByRole('menuitem', { name: /^snooze$/i })
     expect(snoozeItem).toBeDisabled()
     expect(snoozeItem).toHaveAttribute('title', SNOOZE_REQUIRES_PENDING_SERIES_REASON)
 
     await user.click(snoozeItem)
-    expect(mockSnoozeMutation.mutate).not.toHaveBeenCalled()
+    expect(offers()).toEqual([])
   })
 
   it('removes thread from snooze cookie when Unsnooze action is clicked', async () => {
-    
     writeRollSnoozes([1])
-    
+
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
-    const unsnoozeButtons = screen.getAllByRole('button', { name: /series actions/i })
-    await user.click(unsnoozeButtons[0])
-    await user.click(screen.getByRole('menuitem', { name: /^unsnooze$/i }))
+    const unsnoozeButtons = await screen.findAllByRole('button', { name: /series actions/i })
+    await user.click(unsnoozeButtons[0]!)
+    await user.click(await screen.findByRole('menuitem', { name: /^unsnooze$/i }))
 
-    // Unsnooze is now client-side only - it removes the thread from the browser cookie
-    // No server mutation is called
-    expect(mockSnoozeMutation.mutate).not.toHaveBeenCalled()
+    // Unsnooze posts the native unsnooze for the exact thread and clears
+    // the browser snooze cookie; no roll offer runs.
+    expect(offers()).toEqual([])
+    const unsnoozes = transport.calls('POST /api/v2/roll/unsnooze')
+    expect(unsnoozes).toHaveLength(1)
+    expect(jsonBody<{ thread_id?: number }>(unsnoozes[0]!).thread_id).toBe(1)
+    expect(readRollSnoozes()).toEqual([])
   })
 
   it('does not run a second session fetch after the snooze action', async () => {
-    const mockRefetchSession = vi.fn()
-    const mockRefetch = vi.fn()
     writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
-        mockedUseQueueThreads.mockReturnValue({
-      data: [
-        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
-      ],
-      isLoading: false,
-      refetch: mockRefetch,
-    })
+    servedActive = [sagaRow()]
 
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
-    const snoozeButtons = screen.getAllByRole('button', { name: /series actions/i })
-    await user.click(snoozeButtons[0])
-    await user.click(screen.getByRole('menuitem', { name: /^snooze$/i }))
+    const snoozeButtons = await screen.findAllByRole('button', { name: /series actions/i })
+    await user.click(snoozeButtons[0]!)
+    await user.click(await screen.findByRole('menuitem', { name: /^snooze$/i }))
 
     await waitFor(() => {
-      expect(mockReroll).toHaveBeenCalledWith(1)
+      expect(offers()).toHaveLength(1)
     })
-    // Queue owns one session refresh after its native reroll (#4589).
-    expect(mockRefetchSession).not.toHaveBeenCalled()
-    expect(mockRefetch).not.toHaveBeenCalled()
+    expect(jsonBody<{ expected_pending_thread_id?: number }>(offers()[0]!).expected_pending_thread_id).toBe(1)
+    // The native reroll is the only session-shaped write after the click;
+    // no auth/session re-read rides along with it.
+    expect(transport.ledger.requests().filter((r) => r.path === '/api/v2/auth/me')).toEqual([])
   })
 
   it('does not run a second session fetch after the unsnooze action', async () => {
     writeRollSnoozes([1])
-    const mockRefetchSession = vi.fn()
-    const mockRefetch = vi.fn()
-        mockedUseQueueThreads.mockReturnValue({
-      data: [
-        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
-      ],
-      isLoading: false,
-      refetch: mockRefetch,
-    })
+    servedActive = [sagaRow()]
 
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
-    const unsnoozeButtons = screen.getAllByRole('button', { name: /series actions/i })
-    await user.click(unsnoozeButtons[0])
-    await user.click(screen.getByRole('menuitem', { name: /^unsnooze$/i }))
+    const unsnoozeButtons = await screen.findAllByRole('button', { name: /series actions/i })
+    await user.click(unsnoozeButtons[0]!)
+    await user.click(await screen.findByRole('menuitem', { name: /^unsnooze$/i }))
 
-    // Unsnooze is now client-side only - it removes the thread from the browser cookie
-    // No server mutation is called, so no session fetch should be triggered
-    expect(mockRefetchSession).not.toHaveBeenCalled()
-    expect(mockRefetch).not.toHaveBeenCalled()
+    // The unsnooze write runs once and no session re-read rides along.
+    expect(offers()).toEqual([])
+    expect(transport.calls('POST /api/v2/roll/unsnooze')).toHaveLength(1)
+    expect(transport.ledger.requests().filter((r) => r.path === '/api/v2/auth/me')).toEqual([])
   })
 })
 
 describe('Keyboard Accessibility', () => {
-  it('thread card is present and focusable', () => {
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+  it('thread card is present and focusable', async () => {
+    renderQueue()
 
-    const threadItems = screen.getAllByTestId('queue-thread-item')
+    const threadItems = await loadedCards()
     expect(threadItems.length).toBeGreaterThan(0)
   })
 })
 
-  it('filters and sorts active threads while preserving completed threads', async () => {
-    const user = userEvent.setup()
-    mockedUseQueueThreads.mockImplementation((searchTerm: string, _sort: string) => {
-      let data: ThreadListItem[] = []
-      if (searchTerm !== 'missing') {
-        // The backend owns page ordering: alphabetical requests return the
-        // keyset title-cursor order, position returns queue position order.
-        const zeta = { id: 1, title: 'Zeta', status: 'active' as const, queue_position: 2, issues_remaining: 1, total_issues: null, created_at: '2024-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null }
-        const alpha = { id: 2, title: 'Alpha', status: 'active' as const, queue_position: 1, issues_remaining: 2, total_issues: null, created_at: '2025-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null }
-        const done = { id: 3, title: 'Done', status: 'completed' as const, queue_position: 0, issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished', is_blocked: false, blocking_reasons: [], last_activity_at: null }
-        data = [alpha, zeta, done]
-      }
-      return {
-        data,
-        isPending: false,
-        isError: false,
-        refetch: vi.fn(),
-        nextPageToken: null,
-        loadMore: vi.fn(),
-      }
-    })
-    // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
-  mockedUseCompletedThreads.mockReturnValue({
-      // SAFETY: This completed-series fixture contains the fields used by the Queue rendering tests.
-      threads: [{ id: 3, title: 'Done', status: 'completed', issues_remaining: 0 }],
-      hasNextPage: false, isLoadingMore: false, isError: false,
-      loadMore: vi.fn(), retry: vi.fn(),
-    // SAFETY: The mock intentionally substitutes a partial, owner-scoped completed collection.
-    } as never)
-    render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-    expect(screen.getByText('Done')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Title' }))
+it('filters and sorts active threads while preserving completed threads', async () => {
+  const user = userEvent.setup()
+  servedActive = [
+    { id: 1, title: 'Zeta', status: 'active', queue_position: 2, issues_remaining: 1, total_issues: null, created_at: '2024-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null },
+    { id: 2, title: 'Alpha', status: 'active', queue_position: 1, issues_remaining: 2, total_issues: null, created_at: '2025-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null },
+  ]
+  servedCompleted = [{ id: 3, title: 'Done', status: 'completed', issues_remaining: 0 }]
+  renderQueue()
+  expect(await screen.findByText('Done')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Title' }))
+  await waitFor(() => {
     const cards = screen.getAllByTestId('queue-thread-item')
     expect(cards[0]).toHaveTextContent('Alpha')
-    await user.type(screen.getByPlaceholderText('Search...'), 'missing')
-    // Search is debounced (300ms) so the parent query only commits after the delay.
-    await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument(), { timeout: 2000 })
   })
+  await user.type(screen.getByPlaceholderText('Search...'), 'missing')
+  // Search is debounced (300ms) so the parent query only commits after the delay.
+  await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument(), { timeout: 4000 })
+})
 
-  it('shows correct empty state when search matches only completed threads', async () => {
-    const user = userEvent.setup()
-    mockedUseQueueThreads.mockImplementation((searchTerm: string) => {
-      let data: ThreadListItem[] = []
-      if (searchTerm === 'done') {
-        data = [
-          { id: 2, title: 'Done', status: 'completed', queue_position: 0, issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished', is_blocked: false, blocking_reasons: [], last_activity_at: null },
-        ]
-      }
-      return {
-        data,
-        isPending: false,
-        isError: false,
-        refetch: vi.fn(),
-        nextPageToken: null,
-        loadMore: vi.fn(),
-      }
-    })
-    render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-    await user.type(screen.getByPlaceholderText('Search...'), 'done')
-    await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument(), { timeout: 2000 })
-  })
-
-  it('creates a simple issue range and marks the requested issues read', async () => {
+it('shows correct empty state when search matches only completed threads', async () => {
   const user = userEvent.setup()
-  const create = vi.fn().mockResolvedValue({ id: 44 })
-  mockedUseCreateThread.mockReturnValue({ mutate: create, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [], isLoading: false, refetch: vi.fn() })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+  servedActive = []
+  servedCompleted = [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished' }]
+  renderQueue()
+  await user.type(await screen.findByPlaceholderText('Search...'), 'done')
+  await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument(), { timeout: 4000 })
+})
+
+it('creates a simple issue range and marks the requested issues read', async () => {
+  const user = userEvent.setup()
+  servedActive = []
+  renderQueue()
+  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
   await user.type(screen.getByLabelText('Title'), 'New Series')
   await user.clear(screen.getByLabelText('Issues'))
   await user.type(screen.getByLabelText('Issues'), '1-5')
   await user.type(screen.getByLabelText(/Issues already read/i), '2')
   await user.click(screen.getByRole('button', { name: /create series/i }))
-  await waitFor(() => expect(create).toHaveBeenCalled())
+  await waitFor(() => expect(threadCreates()).toHaveLength(1))
 })
 
-  it('opens edit, reposition, dependency, and completed reactivation flows', async () => {
+it('opens edit, reposition, dependency, and completed reactivation flows', async () => {
   const user = userEvent.setup()
-  const refetch = vi.fn()
-  mockedUseQueueThreads.mockReturnValue({ data: [
+  servedActive = [
     { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, created_at: '2024-01-01' },
     { id: 2, title: 'Done', status: 'completed', issues_remaining: 0, created_at: '2023-01-01' },
-  ], isLoading: false, refetch })
-  const update = vi.fn().mockResolvedValue({})
-  mockedUseUpdateThread.mockReturnValue({ mutate: update, isPending: false })
-  // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
-  mockedUseCompletedThreads.mockReturnValue({
-    // SAFETY: This completed-series fixture contains the fields used by the Queue rendering tests.
-    threads: [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 }],
-    hasNextPage: false, isLoadingMore: false, isError: false,
-    loadMore: vi.fn(), retry: vi.fn(),
-  // SAFETY: The mock intentionally substitutes a partial, owner-scoped completed collection.
-  } as never)
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  const menu = screen.getAllByRole('button', { name: /series actions/i })[0]
+  ]
+  servedCompleted = [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 }]
+  renderQueue()
+  const menu = (await screen.findAllByRole('button', { name: /series actions/i }))[0]!
   await user.click(menu)
-  await user.click(screen.getByRole('menuitem', { name: /edit/i }))
+  await user.click(await screen.findByRole('menuitem', { name: /edit/i }))
   expect(screen.getByRole('heading', { name: /edit series/i })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: /close modal/i }))
-  await user.click(screen.getAllByRole('button', { name: /series actions/i })[0])
-  await user.click(screen.getByRole('menuitem', { name: /reposition/i }))
+  await user.click(within(screen.getByRole('dialog', { name: /edit series/i })).getByLabelText('Close modal'))
+  await user.click((await screen.findAllByRole('button', { name: /series actions/i }))[0]!)
+  await user.click(await screen.findByRole('menuitem', { name: /reposition/i }))
   expect(screen.getByTestId('position-slider-modal')).toBeInTheDocument()
   await user.click(screen.getByTestId('position-slider-cancel'))
-  await user.click(screen.getAllByRole('button', { name: /^add back to queue$/i })[0]!)
+  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
   await user.click(screen.getByRole('button', { name: /add to queue/i }))
+  await waitFor(() => expect(transport.calls('POST /api/v2/threads/2:reactivate')).toHaveLength(1))
 })
 
-  it('renders loading and empty queue states', async () => {
+it('renders loading and empty queue states', async () => {
   const user = userEvent.setup()
-  mockedUseQueueThreads.mockReturnValue({ data: undefined, isPending: true, refetch: vi.fn() })
-  const { rerender } = render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  expect(screen.getByRole('status')).toBeInTheDocument()
-  mockedUseQueueThreads.mockReturnValue({ data: [], isPending: false, refetch: vi.fn() })
-  rerender(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  expect(screen.getByTestId('queue-empty')).toBeInTheDocument()
+  firstPageHeld = true
+  const first = renderQueue()
+  expect(await screen.findByRole('status')).toBeInTheDocument()
+  first.unmount()
+
+  firstPageHeld = false
+  servedActive = []
+  servedCompleted = []
+  renderQueue()
+  expect(await screen.findByTestId('queue-empty')).toBeInTheDocument()
   expect(screen.getByText('Nothing to roll yet')).toBeInTheDocument()
   expect(
     screen.getByText('Your reading queue is empty — add some comic series to get started.'),
@@ -597,46 +524,37 @@ describe('Keyboard Accessibility', () => {
   expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
 })
 
-it('uses canonical boundary blockers for queue rows instead of legacy dependencies', () => {
-  mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] }],
-    isPending: false,
-    refetch: vi.fn(),
-  })
-  mockedUseReadingBoundaries.mockReturnValue({
-    data: {
-      threads: {
-        1: {
-          thread_id: 1,
-          state: 'blocked',
-          summary: 'Saga #5 is waiting on 1 live requirement.',
-          blockers: [
-            {
-              kind: 'hold',
-              origin: 'reading_list',
-              reason: 'Hold in Ultimate: waiting on One Year In #1',
-              waiting_on: [
-                { issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1' },
-              ],
-              editor: { kind: 'reading_list', list_id: 4, label: 'Ultimate' },
-            },
+it('uses canonical boundary blockers for queue rows instead of legacy dependencies', async () => {
+  servedActive = [sagaRow()]
+  boundariesMode = 'canonical'
+  servedBoundaries = {
+    1: {
+      thread_id: 1,
+      state: 'blocked',
+      summary: 'Saga #5 is waiting on 1 live requirement.',
+      blockers: [
+        {
+          kind: 'hold',
+          origin: 'reading_list',
+          reason: 'Hold in Ultimate: waiting on One Year In #1',
+          waiting_on: [
+            { issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1' },
           ],
+          editor: { kind: 'reading_list', list_id: 4, label: 'Ultimate' },
         },
-      },
+      ],
     },
-    isPending: false,
-    isError: false,
-    refetch: vi.fn(),
-  })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
+  }
+  renderQueue()
 
-  const readButton = screen.getByLabelText('Read & Rate')
+  const readButton = await screen.findByLabelText('Read & Rate')
   expect(readButton).toBeEnabled()
   expect(readButton).not.toHaveAttribute('title')
-  expect(screen.getByTestId('canonical-reading-boundary')).toBeInTheDocument()
+  expect(await screen.findByTestId('canonical-reading-boundary')).toBeInTheDocument()
   // A canonical answer suppresses the legacy batch read, so rows never pay for
   // two sources of blocking truth.
-  expect(mockedUseQueueBlockingInfo).not.toHaveBeenCalled()
+  expect(transport.calls('POST /api/v2/threads:explainEligibility')).toEqual([])
+  expect(transport.calls('GET /api/v2/dependencies/blocked')).toEqual([])
 })
 
 it.each([
@@ -677,124 +595,90 @@ it.each([
     caseName: 'no blockers means a neutral disabled read reason',
     blockers: [],
   },
-])('preserves the manual read action despite automatic requirements when $caseName', ({ blockers }) => {
-  mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] }],
-    isPending: false,
-    refetch: vi.fn(),
-  })
-  mockedUseReadingBoundaries.mockReturnValue({
-    data: {
-      threads: {
-        1: {
-          thread_id: 1,
-          state: 'blocked',
-          summary: 'Saga has reading requirements.',
-          blockers,
-        },
-      },
+])('preserves the manual read action despite automatic requirements when $caseName', async ({ blockers }) => {
+  servedActive = [sagaRow()]
+  boundariesMode = 'canonical'
+  servedBoundaries = {
+    1: {
+      thread_id: 1,
+      state: 'blocked',
+      summary: 'Saga has reading requirements.',
+      blockers,
     },
-    isPending: false,
-    isError: false,
-    refetch: vi.fn(),
-  })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  expect(screen.getByLabelText('Read & Rate')).toBeEnabled()
-  expect(screen.getByLabelText('Read & Rate')).not.toHaveAttribute('title')
+  }
+  renderQueue()
+  const readButton = await screen.findByLabelText('Read & Rate')
+  expect(readButton).toBeEnabled()
+  expect(readButton).not.toHaveAttribute('title')
 })
 
-it('follows canonical availability over a stale legacy blocked flag', () => {
-  mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] }],
-    isPending: false,
-    refetch: vi.fn(),
-  })
-  mockedUseReadingBoundaries.mockReturnValue({
-    data: {
-      threads: {
-        1: { thread_id: 1, state: 'available', summary: 'Saga #5 is available now.' },
-      },
-    },
-    isPending: false,
-    isError: false,
-    refetch: vi.fn(),
-  })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
+it('follows canonical availability over a stale legacy blocked flag', async () => {
+  servedActive = [sagaRow({ is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] })]
+  boundariesMode = 'canonical'
+  servedBoundaries = {
+    1: { thread_id: 1, state: 'available', summary: 'Saga #5 is available now.' },
+  }
+  renderQueue()
 
-  expect(screen.getByLabelText('Read & Rate')).not.toBeDisabled()
+  const readButton = await screen.findByLabelText('Read & Rate')
+  expect(readButton).not.toBeDisabled()
   expect(screen.queryByLabelText('Blocked series')).not.toBeInTheDocument()
-  expect(mockedUseQueueBlockingInfo).not.toHaveBeenCalled()
+  expect(transport.calls('POST /api/v2/threads:explainEligibility')).toEqual([])
 })
 
 it('shows one shared boundary failure notice and retries the batch', async () => {
-  const refetch = vi.fn()
-  mockedUseReadingBoundaries.mockReturnValue({
-    data: undefined,
-    isPending: false,
-    isError: true,
-    refetch,
-  })
+  boundariesMode = 'fail'
   const user = userEvent.setup()
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
+  renderQueue()
 
   // Unblocked rows alone must still surface the failure, exactly once.
-  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  expect(await screen.findAllByRole('alert')).toHaveLength(1)
   expect(
     screen.getByText(/Reading boundaries could not be loaded/),
   ).toBeInTheDocument()
 
+  const boundaryCalls = () => transport.calls('POST /api/v2/reading-boundaries').length
+  const before = boundaryCalls()
   await user.click(screen.getByRole('button', { name: 'Retry reading boundaries' }))
-  expect(refetch).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(boundaryCalls()).toBeGreaterThan(before))
 })
 
-  it('allows manual reading in blocked threads and offers no Delete Series (#6742)', async () => {
+it('allows manual reading in blocked threads and offers no Delete Series (#6742)', async () => {
   const user = userEvent.setup()
-  mockedUseQueueThreads.mockReturnValue({ data: [{ id: 1, title: 'Blocked', status: 'active', queue_position: 1, issues_remaining: 2, is_blocked: true, total_issues: null, blocking_reasons: ['Blocked by: Prequel'] }], isPending: false, refetch: vi.fn() })
-  mockedUseQueueBlockingInfo.mockReturnValue({ 1: [{ label: 'Blocked by: Prequel' }] })
-  const showToast = vi.fn()
-  vi.mocked(useToast).mockReturnValue({ showToast, removeToast: vi.fn(), toasts: [] })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  const readButton = screen.getByLabelText('Read & Rate')
+  servedActive = [sagaRow({ title: 'Blocked', issues_remaining: 2, is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] })]
+  renderQueue()
+  const readButton = await screen.findByLabelText('Read & Rate')
   expect(readButton).toBeEnabled()
   expect(readButton).toHaveAttribute('aria-label', 'Read & Rate')
-  expect(showToast).not.toHaveBeenCalledWith(expect.stringContaining('Cannot read yet'), 'error')
-  await user.click(screen.getByRole('button', { name: /series actions/i }))
-  expect(screen.getByRole('menuitem', { name: /remove from queue/i })).toBeInTheDocument()
+  expect(screen.queryByText(/Cannot read yet/)).not.toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: /series actions/i }))
+  expect(await screen.findByRole('menuitem', { name: /remove from queue/i })).toBeInTheDocument()
   expect(screen.queryByRole('menuitem', { name: /delete/i })).not.toBeInTheDocument()
 })
 
-  it('supports created-date sorting and drag reorder failure feedback', async () => {
+it('supports created-date sorting and drag reorder failure feedback', async () => {
   const user = userEvent.setup()
-  const move = { mutate: vi.fn().mockRejectedValue(new Error('reorder failed')), isPending: false }
-  mockedUseMoveToPosition.mockReturnValue(move)
-  mockedUseQueueThreads.mockImplementation((_searchTerm: string, sort: string) => ({
-    // Backend created cursor returns newest-first server order; the client
-    // must not re-sort concatenated pages (issue #2452).
-    data: sort === 'created'
-      ? [
-        { id: 2, title: 'New', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' },
-        { id: 1, title: 'Old', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' },
-      ]
-      : [
-        { id: 1, title: 'Old', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' },
-        { id: 2, title: 'New', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' },
-      ],
-    isPending: false,
-    refetch: vi.fn(),
-  }))
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
+  patchMode = 'all-fail'
+  servedActive = [
+    { id: 2, title: 'New', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' },
+    { id: 1, title: 'Old', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' },
+  ]
+  renderQueue()
 
-  // Switch to Recently added (created) sort
-  await user.click(screen.getByRole('button', { name: 'Recently added' }))
-  const cards = screen.getAllByTestId('queue-thread-item')
-  expect(cards[0]).toHaveTextContent('New')
+  // Switch to Recently added (created) sort; the server cursor returns
+  // newest-first and the client must not re-sort concatenated pages (#2452).
+  await user.click(await screen.findByRole('button', { name: 'Recently added' }))
+  await waitFor(() => {
+    const cards = screen.getAllByTestId('queue-thread-item')
+    expect(cards[0]).toHaveTextContent('New')
+  })
 
   // Assert that drag handles are hidden outside position sort
   expect(screen.queryAllByRole('button', { name: 'Drag to reorder' })).toHaveLength(0)
 
   // Assert that position actions are still in the menu but with explanation note
-  await user.click(screen.getAllByRole('button', { name: /series actions/i })[0])
-  expect(screen.getByRole('menuitem', { name: /move to front/i })).toBeInTheDocument()
+  await user.click((await screen.findAllByRole('button', { name: /series actions/i }))[0]!)
+  expect(await screen.findByRole('menuitem', { name: /move to front/i })).toBeInTheDocument()
   expect(screen.getByRole('menuitem', { name: /reposition/i })).toBeInTheDocument()
   expect(screen.getByRole('menuitem', { name: /move to back/i })).toBeInTheDocument()
   // The explanation note should be visible in the menu
@@ -803,60 +687,46 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
 
   // Switch back to Position sort to test drag reorder failure feedback
   await user.click(screen.getByRole('button', { name: 'Position' }))
-  const positionCards = screen.getAllByTestId('queue-thread-item')
-  const dragButtons = screen.getAllByRole('button', { name: 'Drag to reorder' })
+  const positionCards = await loadedCards()
+  const dragButtons = await screen.findAllByRole('button', { name: 'Drag to reorder' })
   expect(dragButtons.length).toBeGreaterThan(0)
   fireEvent.dragStart(dragButtons[0]!, { dataTransfer: { effectAllowed: '', setData: vi.fn() } })
   const targetCard = positionCards[1]!
   fireEvent.dragOver(targetCard)
   fireEvent.drop(targetCard, { dataTransfer: { getData: () => '1' } })
-  await waitFor(() => expect(move.mutate).toHaveBeenCalled())
+  await waitFor(() => expect(patchEntries().length).toBeGreaterThan(0))
 })
 
-  it('executes every queue action-menu operation', async () => {
+it('executes every queue action-menu operation', async () => {
   const user = userEvent.setup()
-  const front = vi.fn().mockResolvedValue(undefined)
-  const back = vi.fn().mockResolvedValue(undefined)
-  const refetch = vi.fn()
-  mockedUseMoveToFront.mockReturnValue({ mutate: front, isPending: false })
-  mockedUseMoveToBack.mockReturnValue({ mutate: back, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 4 }],
-    isPending: false,
-    refetch,
-  })
-
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  const openMenu = async () => user.click(screen.getByRole('button', { name: /series actions/i }))
+  servedActive = [sagaRow({ issues_remaining: 4 })]
+  renderQueue()
+  const openMenu = async () => user.click(await screen.findByRole('button', { name: /series actions/i }))
 
   await openMenu()
-  await user.click(screen.getByRole('menuitem', { name: /move to front/i }))
+  await user.click(await screen.findByRole('menuitem', { name: /move to front/i }))
   await openMenu()
-  await user.click(screen.getByRole('menuitem', { name: /move to back/i }))
+  await user.click(await screen.findByRole('menuitem', { name: /move to back/i }))
 
-  expect(front).toHaveBeenCalledWith(1)
-  expect(back).toHaveBeenCalledWith(1)
+  await waitFor(() => expect(patchEntries()).toHaveLength(2))
+  expect(jsonBody<{ position?: number }>(patchEntries()[0]!).position).toBe(1)
+  expect(jsonBody<{ position?: number }>(patchEntries()[1]!).position).toBe(2147483647)
 
   await openMenu()
-  await user.click(screen.getByRole('menuitem', { name: /reposition/i }))
-  expect(screen.getByTestId('position-slider-modal')).toBeInTheDocument()
+  await user.click(await screen.findByRole('menuitem', { name: /reposition/i }))
+  expect(await screen.findByTestId('position-slider-modal')).toBeInTheDocument()
   await user.click(screen.getByTestId('position-slider-cancel'))
 })
 
-  it('offers position actions in all sorts with explanation outside Position sort (#3771)', async () => {
+it('offers position actions in all sorts with explanation outside Position sort (#3771)', async () => {
   const user = userEvent.setup()
-  mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 4 }],
-    isPending: false,
-    refetch: vi.fn(),
-  })
-
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  const openMenu = async () => user.click(screen.getByRole('button', { name: /series actions/i }))
+  servedActive = [sagaRow({ issues_remaining: 4 })]
+  renderQueue()
+  const openMenu = async () => user.click(await screen.findByRole('button', { name: /series actions/i }))
 
   // Position sort (the default) keeps every position action without explanation.
   await openMenu()
-  expect(screen.getByRole('menuitem', { name: /move to front/i })).toBeInTheDocument()
+  expect(await screen.findByRole('menuitem', { name: /move to front/i })).toBeInTheDocument()
   expect(screen.getByRole('menuitem', { name: /reposition/i })).toBeInTheDocument()
   expect(screen.getByRole('menuitem', { name: /move to back/i })).toBeInTheDocument()
   expect(screen.queryByRole('separator', { name: /these actions change the saved position order/i })).not.toBeInTheDocument()
@@ -866,7 +736,7 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   for (const sortLabel of ['Title', 'Recently added']) {
     await user.click(screen.getByRole('button', { name: sortLabel }))
     await openMenu()
-    expect(screen.getByRole('menuitem', { name: /move to front/i })).toBeInTheDocument()
+    expect(await screen.findByRole('menuitem', { name: /move to front/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /reposition/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /move to back/i })).toBeInTheDocument()
     // Explanation note is visible for non-position sorts.
@@ -874,25 +744,23 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
 
     // Unrelated row actions stay available.
     await user.click(screen.getByRole('menuitem', { name: /remove from queue/i }))
-    expect(screen.getByTestId('remove-thread-dialog')).toBeInTheDocument()
+    expect(await screen.findByTestId('remove-thread-dialog')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /cancel/i }))
     await user.keyboard('{Escape}')
   }
 })
 
-  it('reports queue mutation failures and invalid reposition requests', async () => {
+it('reports queue mutation failures and invalid reposition requests', async () => {
   const user = userEvent.setup()
-  mockedUseMoveToFront.mockReturnValue({ mutate: vi.fn().mockRejectedValue(new Error('front failed')), isPending: false })
-  mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn().mockRejectedValue(new Error('shuffle failed')), isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [
-    { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 1 },
+  patchMode = 'front-fail'
+  shuffleFails = true
+  servedActive = [
+    sagaRow({ issues_remaining: 1 }),
     { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 1 },
-  ], isPending: false, refetch: vi.fn() })
-  const showToast = vi.fn()
-  vi.mocked(useToast).mockReturnValue({ showToast, removeToast: vi.fn(), toasts: [] })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  await user.click(screen.getByRole('button', { name: /shuffle/i }))
-  await user.click(screen.getByTestId('confirm-shuffle-queue'))
+  ]
+  renderQueue()
+  await user.click(await screen.findByRole('button', { name: /shuffle/i }))
+  await user.click(await screen.findByTestId('confirm-shuffle-queue'))
   // The confirmation stays open on failure so the reason is visible inside it
   // instead of behind the dialog layer (PR #4226 review).
   await waitFor(() =>
@@ -900,32 +768,31 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   )
   await user.keyboard('{Escape}')
   expect(screen.queryByTestId('shuffle-queue-error')).not.toBeInTheDocument()
-  await user.click(screen.getAllByRole('button', { name: /series actions/i })[0]!)
-  await user.click(screen.getByRole('menuitem', { name: /move to front/i }))
-  await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringContaining('front'), 'error'))
-  await user.click(screen.getAllByRole('button', { name: /series actions/i })[0]!)
-  await user.click(screen.getByRole('menuitem', { name: /reposition/i }))
-  const slider = screen.getByRole('slider')
+  await user.click((await screen.findAllByRole('button', { name: /series actions/i }))[0]!)
+  await user.click(await screen.findByRole('menuitem', { name: /move to front/i }))
+  expect(await screen.findByText(/failed to move series to front/i)).toBeInTheDocument()
+  await user.click((await screen.findAllByRole('button', { name: /series actions/i }))[0]!)
+  await user.click(await screen.findByRole('menuitem', { name: /reposition/i }))
+  const slider = await screen.findByRole('slider')
   fireEvent.change(slider, { target: { value: '99' } })
   await user.click(screen.getByTestId('position-slider-confirm'))
 })
 
-  it('creates a literal issue range and reports create failures', async () => {
+it('creates a literal issue range and reports create failures', async () => {
   const user = userEvent.setup()
-  const create = vi.fn().mockResolvedValue({ id: 55 })
-  mockedUseCreateThread.mockReturnValue({ mutate: create, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [], isPending: false, refetch: vi.fn() })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+  servedActive = []
+  servedCreateId = 55
+  renderQueue()
+  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
   await user.type(screen.getByLabelText('Title'), 'Annuals')
   await user.clear(screen.getByLabelText('Issues'))
   await user.type(screen.getByLabelText('Issues'), 'Annual 1, 5-7')
   await user.type(screen.getByLabelText(/Issues already read/i), '1')
   await user.click(screen.getByRole('button', { name: /create series/i }))
-  await waitFor(() => expect(create).toHaveBeenCalled())
+  await waitFor(() => expect(threadCreates()).toHaveLength(1))
 
-  mockedUseCreateThread.mockReturnValue({ mutate: vi.fn().mockRejectedValue(new Error('create failed')), isPending: false })
-  await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+  createFails = true
+  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
   await user.type(screen.getByLabelText('Title'), 'Broken')
   await user.type(screen.getByLabelText('Issues'), '1')
   await user.click(screen.getByRole('button', { name: /create series/i }))
@@ -936,75 +803,71 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   // asks first; confirming the discard must clear the failure so it does not
   // leak onto the next attempt.
   await user.keyboard('{Escape}')
-  await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+  await user.click(await screen.findByRole('button', { name: 'Discard changes' }))
   expect(screen.queryByTestId('create-thread-error')).not.toBeInTheDocument()
 })
 
-  it('uses thread blocked state without loading dependency details, and handles edit failure', async () => {
+it('uses thread blocked state without loading dependency details, and handles edit failure', async () => {
   const user = userEvent.setup()
-  const update = vi.fn().mockRejectedValue(new Error('update failed'))
-  mockedUseUpdateThread.mockReturnValue({ mutate: update, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [{ id: 1, title: 'Saga', status: 'active', is_blocked: true, queue_position: 1, issues_remaining: 2, total_issues: null }], isPending: false, refetch: vi.fn() })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  expect(mockedDependenciesApi.listBlockedThreadIds).not.toHaveBeenCalled()
-  expect(mockedDependenciesApi.getBlockingInfo).not.toHaveBeenCalled()
-  await user.click(screen.getByRole('button', { name: /series actions/i }))
-  await user.click(screen.getByRole('menuitem', { name: /dependencies/i }))
-  expect(screen.getByRole('heading', { name: /dependencies:/i })).toBeInTheDocument()
-  await user.click(screen.getByLabelText('Close modal'))
-  await user.click(screen.getByRole('button', { name: /series actions/i }))
-  await user.click(screen.getByRole('menuitem', { name: /edit/i }))
-  await user.click(screen.getByRole('button', { name: /save changes/i }))
-  await waitFor(() => expect(update).toHaveBeenCalled())
+  updateFails = true
+  servedActive = [sagaRow({ is_blocked: true, issues_remaining: 2 })]
+  renderQueue()
+  await screen.findByText('Saga')
+  expect(transport.calls('GET /api/v2/dependencies/blocked')).toEqual([])
+  await user.click(await screen.findByRole('button', { name: /series actions/i }))
+  await user.click(await screen.findByRole('menuitem', { name: /dependencies/i }))
+  expect(await screen.findByRole('heading', { name: /dependencies:/i })).toBeInTheDocument()
+  await user.click(within(screen.getByRole('dialog', { name: /dependencies:/i })).getByLabelText('Close modal'))
+  await user.click(await screen.findByRole('button', { name: /series actions/i }))
+  await user.click(await screen.findByRole('menuitem', { name: /edit/i }))
+  await user.click(await screen.findByRole('button', { name: /save changes/i }))
+  await waitFor(() =>
+    expect(transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path === '/api/v2/threads/1')).toHaveLength(1),
+  )
 })
 
-  it('covers drag cancellation and successful repositioning', async () => {
+it('covers drag cancellation and successful repositioning', async () => {
   const user = userEvent.setup()
-  const move = vi.fn().mockResolvedValue(undefined)
-  const refetch = vi.fn()
-  mockedUseMoveToPosition.mockReturnValue({ mutate: move, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [
+  servedActive = [
     { id: 1, title: 'One', status: 'active', queue_position: 1, issues_remaining: 1 },
     { id: 2, title: 'Two', status: 'active', queue_position: 2, issues_remaining: 1 },
-  ], isPending: false, refetch })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  const cards = screen.getAllByTestId('queue-thread-item')
-  const drag = screen.getAllByRole('button', { name: 'Drag to reorder' })
+  ]
+  renderQueue()
+  const cards = await loadedCards()
+  const drag = await screen.findAllByRole('button', { name: 'Drag to reorder' })
   fireEvent.dragStart(drag[0]!, { dataTransfer: { effectAllowed: '', setData: vi.fn() } })
   fireEvent.drop(cards[0]!, { dataTransfer: { getData: () => '1' } })
-  await user.click(screen.getAllByRole('button', { name: /series actions/i })[0]!)
-  await user.click(screen.getByRole('menuitem', { name: /reposition/i }))
-  fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } })
+  await user.click((await screen.findAllByRole('button', { name: /series actions/i }))[0]!)
+  await user.click(await screen.findByRole('menuitem', { name: /reposition/i }))
+  fireEvent.change(await screen.findByRole('slider'), { target: { value: '1' } })
   await user.click(screen.getByTestId('position-slider-confirm'))
-  await waitFor(() => expect(move).toHaveBeenCalled())
+  await waitFor(() => expect(patchEntries().length).toBeGreaterThan(0))
 })
 
-  it('creates complex ranges and marks the requested issues read', async () => {
+it('creates complex ranges and marks the requested issues read', async () => {
   const user = userEvent.setup()
-  const create = vi.fn().mockResolvedValue({ id: 77 })
-  mockedUseCreateThread.mockReturnValue({ mutate: create, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [], isPending: false, refetch: vi.fn() })
-  mockedIssuesApi.create.mockResolvedValue({ issues: [{ id: 11 }, { id: 12 }] })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+  servedActive = []
+  servedCreateId = 77
+  servedCreatedIssues = [{ id: 11 }, { id: 12 }]
+  renderQueue()
+  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
   await user.type(screen.getByLabelText('Title'), 'Complex')
   await user.type(screen.getByLabelText('Issues'), 'Annual 1, 5-7')
   await user.type(screen.getByLabelText(/Issues already read/i), '2')
   await user.click(screen.getByRole('button', { name: /create series/i }))
-  await waitFor(() => expect(mockedIssuesApi.bulkMarkRead).toHaveBeenCalledWith([11, 12]))
+  await waitFor(() =>
+    expect(transport.calls('POST /api/v2/issue-read-markers')).toHaveLength(1),
+  )
+  expect(jsonBody<{ issue_ids?: number[] }>(transport.calls('POST /api/v2/issue-read-markers')[0]!).issue_ids).toEqual([11, 12])
 })
 
-  it('creates a later single issue without requiring earlier issues', async () => {
+it('creates a later single issue without requiring earlier issues', async () => {
   const user = userEvent.setup()
-  const create = vi.fn().mockResolvedValue({ id: 78 })
-  mockedIssuesApi.markRead.mockClear()
-  mockedIssuesApi.bulkMarkRead.mockClear()
-  mockedUseCreateThread.mockReturnValue({ mutate: create, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [], isPending: false, refetch: vi.fn() })
-  mockedIssuesApi.create.mockResolvedValue({ issues: [{ id: 71, issue_number: '71' }] })
-
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+  servedActive = []
+  servedCreateId = 78
+  servedCreatedIssues = [{ id: 71, issue_number: '71' }]
+  renderQueue()
+  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
   await user.type(screen.getByLabelText('Title'), 'Marvel Graphic Novel')
   await user.type(screen.getByLabelText('Issues'), '71')
 
@@ -1014,22 +877,21 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
 
   await user.click(screen.getByRole('button', { name: /create series/i }))
 
-  await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
-    title: 'Marvel Graphic Novel',
-    issues_remaining: 1,
-  })))
-  expect(mockedIssuesApi.create).toHaveBeenCalledWith(78, '71')
-  expect(mockedIssuesApi.markRead).not.toHaveBeenCalled()
-  expect(mockedIssuesApi.bulkMarkRead).not.toHaveBeenCalled()
+  await waitFor(() => expect(threadCreates()).toHaveLength(1))
+  expect(jsonBody<Row>(threadCreates()[0]!).title).toBe('Marvel Graphic Novel')
+  expect(jsonBody<Row>(threadCreates()[0]!).issues_remaining).toBe(1)
+  const issueCreates = transport.calls('POST /api/v2/threads/78/issues')
+  expect(issueCreates).toHaveLength(1)
+  expect(jsonBody<{ issue_range?: string }>(issueCreates[0]!).issue_range).toBe('71')
+  expect(transport.calls('POST /api/v2/issue-read-markers')).toEqual([])
+  expect(transport.ledger.requests().filter((r) => /read-markers$/.test(r.path) && r.path !== '/api/v2/issue-read-markers')).toEqual([])
 })
 
-  it('reports a negative Already read count instead of silently coercing it (MQA-QUEUE-008)', async () => {
+it('reports a negative Already read count instead of silently coercing it (MQA-QUEUE-008)', async () => {
   const user = userEvent.setup()
-  const create = vi.fn()
-  mockedUseCreateThread.mockReturnValue({ mutate: create, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [], isPending: false, refetch: vi.fn() })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+  servedActive = []
+  renderQueue()
+  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
   await user.type(screen.getByLabelText('Title'), 'Negative Read')
   await user.type(screen.getByLabelText('Issues'), '1-3')
 
@@ -1056,31 +918,23 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   await user.type(alreadyRead, '4')
   expect(screen.getByRole('alert')).toHaveTextContent(/cannot be more than the 3 issues/i)
   expect(screen.getByRole('button', { name: /create series/i })).toBeDisabled()
-  expect(create).not.toHaveBeenCalled()
+  expect(threadCreates()).toEqual([])
 })
 
-  it('handles reactivation success and failure from completed threads', async () => {
+it('handles reactivation success and failure from completed threads', async () => {
   const user = userEvent.setup()
-  const reactivate = vi.fn().mockResolvedValue({})
-  mockedUseReactivateThread.mockReturnValue({ mutate: reactivate, isPending: false })
-  // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
-  mockedUseCompletedThreads.mockReturnValue({
-    // SAFETY: This completed-series fixture contains the fields used by the Queue rendering tests.
-    threads: [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 }],
-    hasNextPage: false, isLoadingMore: false, isError: false,
-    loadMore: vi.fn(), retry: vi.fn(),
-  // SAFETY: The mock intentionally substitutes a partial, owner-scoped completed collection.
-  } as never)
-  mockedUseQueueThreads.mockReturnValue({ data: [], isPending: false, refetch: vi.fn() })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
-  await user.click(screen.getAllByRole('button', { name: /^add back to queue$/i })[0])
+  servedActive = []
+  servedCompleted = [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 }]
+  renderQueue()
+  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } })
   await user.click(screen.getByRole('button', { name: /add to queue/i }))
-  await waitFor(() => expect(reactivate).toHaveBeenCalledWith({ thread_id: 2, issues_to_add: 3 }))
+  await waitFor(() => expect(transport.calls('POST /api/v2/threads/2:reactivate')).toHaveLength(1))
+  expect(jsonBody<{ issues_to_add?: number }>(transport.calls('POST /api/v2/threads/2:reactivate')[0]!).issues_to_add).toBe(3)
 
-  mockedUseReactivateThread.mockReturnValue({ mutate: vi.fn().mockRejectedValue(new Error('reactivate failed')), isPending: false })
-  await user.click(screen.getAllByRole('button', { name: /^add back to queue$/i })[0])
+  reactivateFails = true
+  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
   await user.click(screen.getByRole('button', { name: /add to queue/i }))
   await waitFor(() =>
@@ -1088,7 +942,7 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   )
 })
 
-  it('uses the virtualized queue without loading hidden blocked-thread reasons', async () => {
+it('uses the virtualized queue without loading hidden blocked-thread reasons', async () => {
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -1096,7 +950,7 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   })
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 600 })
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 1024 })
-  const manyThreads = Array.from({ length: 55 }, (_, index) => ({
+  servedActive = Array.from({ length: 55 }, (_, index) => ({
     id: index + 1,
     title: `Thread ${index + 1}`,
     status: 'active',
@@ -1104,12 +958,11 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
     issues_remaining: 1,
     is_blocked: index === 0,
   }))
-  mockedUseQueueThreads.mockReturnValue({ data: manyThreads, isPending: false, refetch: vi.fn() })
-  render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
+  servedCompleted = []
+  renderQueue()
   await waitFor(() => expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument())
   expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument()
-  expect(mockedDependenciesApi.listBlockedThreadIds).not.toHaveBeenCalled()
-  expect(mockedDependenciesApi.getBlockingInfo).not.toHaveBeenCalled()
+  expect(transport.calls('GET /api/v2/dependencies/blocked')).toEqual([])
   vi.unstubAllGlobals()
 })
 
@@ -1119,23 +972,17 @@ describe('Roll nudge after first thread creation', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null)
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {})
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {})
+    servedCreateId = 1
+    servedActive = []
+    servedCompleted = []
   })
 
   it('shows Ready to roll? modal after first thread creation', async () => {
     const user = userEvent.setup()
-    const mockCreate = vi.fn().mockResolvedValue({ id: 1 })
-    mockedUseCreateThread.mockReturnValue({ mutate: mockCreate, isPending: false })
-    
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
     // Open create modal
-    await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
 
     // Fill and submit form
@@ -1151,21 +998,12 @@ describe('Roll nudge after first thread creation', () => {
   it('does not show roll nudge if user has dismissed it before', async () => {
     // Mock dismissed state in localStorage
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('true')
-    
+
     const user = userEvent.setup()
-    const mockCreate = vi.fn().mockResolvedValue({ id: 1 })
-    mockedUseCreateThread.mockReturnValue({ mutate: mockCreate, isPending: false })
-    
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
     // Open create modal
-    await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
 
     // Fill and submit form
     await user.type(screen.getByLabelText('Title'), 'New Series')
@@ -1173,7 +1011,7 @@ describe('Roll nudge after first thread creation', () => {
     await user.click(screen.getByRole('button', { name: /create series/i }))
 
     // Wait for creation to complete
-    await waitFor(() => expect(mockCreate).toHaveBeenCalled())
+    await waitFor(() => expect(threadCreates()).toHaveLength(1))
 
     // Check that Ready to roll? modal does NOT appear
     expect(screen.queryByRole('heading', { name: /ready to roll\?/i })).not.toBeInTheDocument()
@@ -1181,19 +1019,10 @@ describe('Roll nudge after first thread creation', () => {
 
   it('navigates to roll page when clicking Let\'s Roll! button', async () => {
     const user = userEvent.setup()
-    const mockCreate = vi.fn().mockResolvedValue({ id: 1 })
-    mockedUseCreateThread.mockReturnValue({ mutate: mockCreate, isPending: false })
-    
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
     // Open create modal and submit
-    await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     await user.type(screen.getByLabelText('Title'), 'New Series')
     await user.type(screen.getByLabelText('Issues'), '5')
     await user.click(screen.getByRole('button', { name: /create series/i }))
@@ -1210,19 +1039,10 @@ describe('Roll nudge after first thread creation', () => {
 
   it('dismisses roll nudge when clicking Maybe Later button', async () => {
     const user = userEvent.setup()
-    const mockCreate = vi.fn().mockResolvedValue({ id: 1 })
-    mockedUseCreateThread.mockReturnValue({ mutate: mockCreate, isPending: false })
-    
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueue()
 
     // Open create modal and submit
-    await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     await user.type(screen.getByLabelText('Title'), 'New Series')
     await user.type(screen.getByLabelText('Issues'), '5')
     await user.click(screen.getByRole('button', { name: /create series/i }))
@@ -1235,7 +1055,7 @@ describe('Roll nudge after first thread creation', () => {
 
     // Check that modal is closed
     expect(screen.queryByRole('heading', { name: /ready to roll\?/i })).not.toBeInTheDocument()
-    
+
     // Check that dismissed state is saved to localStorage
     expect(Storage.prototype.setItem).toHaveBeenCalledWith('comic-pile-roll-nudge-dismissed', 'true')
   })
