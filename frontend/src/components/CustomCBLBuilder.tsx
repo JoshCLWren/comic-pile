@@ -22,7 +22,6 @@ import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
-import { useStopReadingDialog } from '../hooks/useStopReadingDialog'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import ReadingListPositionSummary from './ReadingListPositionSummary'
 import ReadingListSaveBar from './ReadingListSaveBar'
@@ -36,6 +35,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
+import { captureEditorViewport, restoreEditorViewport, type EditorViewport } from '../utils/readingListEditorViewport'
 import { positionWaitText, useSavedReadingList } from '../utils/readingListPosition'
 
 import ConfirmDialog from './ConfirmDialog'
@@ -99,7 +99,10 @@ export default function CustomCBLBuilder({
   const pendingNavigationFocusRef = useRef<number | null>(null)
   // Refresh latest list reseeds from the server (stale-write recovery) but must
   // not jump the reader back to the progress page or lose their scroll/focus (#6925).
-  const refreshViewportRef = useRef<{ page: number; scrollTop: number } | null>(null)
+  const refreshViewportRef = useRef<EditorViewport | null>(null)
+  // Discard changes is the only action that reseeds the draft; the reseed
+  // may reset the page but must not move the app scroller offset (#6925).
+  const discardViewportRef = useRef<EditorViewport | null>(null)
   /** DOM elements of rendered list rows, keyed by issue id. */
   const entryElementsRef = useRef(new Map<number, HTMLLIElement>())
   // Same-tick duplicate-submit guard. React state is not synchronous, so two
@@ -114,7 +117,6 @@ export default function CustomCBLBuilder({
   const readerOpen = searchParams.get('view') === 'reader'
   const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
-  const stopReading = useStopReadingDialog()
   const [loadedListId, setLoadedListId] = useState<number | null>(null)
   const [draftBaseline, setDraftBaseline] = useState<CustomCBL | null>(null)
   const [newName, setNewName] = useState('')
@@ -210,13 +212,17 @@ export default function CustomCBLBuilder({
       // reader back to the progress page or move their scroll (#6925).
       setEntryPage(refreshViewport.page)
       setPendingRevealIssueId(null)
-      const scroller = getAppScrollElement()
-      if (scroller) scroller.scrollTop = refreshViewport.scrollTop
+      restoreEditorViewport(refreshViewport)
     } else {
       const progressIndex = getReadingListProgressIndex(list.entries)
       setEntryPage(visiblePageForIndex(list.entries, progressIndex, ENTRY_PAGE_SIZE))
       // Reveal the current position once its row renders, whatever the scroll, search or pagination.
       setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
+      // Discard is the only action that reseeds the draft; keep the reader's
+      // app scroller offset across that reseed (#6925).
+      const discardViewport = discardViewportRef.current
+      discardViewportRef.current = null
+      if (discardViewport) restoreEditorViewport(discardViewport)
     }
     setJumpPosition('')
     setExpandedEntryOptions(null)
@@ -433,7 +439,13 @@ export default function CustomCBLBuilder({
     pendingNavigationFocusRef.current = null
     saveMutation.mutate({ confirmed, undo: persisted })
   }
-  const discardDraft = () => { saveMutation.reset(); setMessage(null); setLoadedListId(null) }
+  const discardDraft = () => {
+    saveMutation.reset()
+    setMessage(null)
+    // The reseed from the saved list must not lose the reader's scroll offset (#6925).
+    discardViewportRef.current = captureEditorViewport(currentPage)
+    setLoadedListId(null)
+  }
   const entryNames = useMemo(() => {
     const names = new Map<number, string>()
     for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
@@ -800,7 +812,7 @@ export default function CustomCBLBuilder({
   const saveBarError = cycleError ?? staleWriteError
     ?? (confirmationChanges === null && saveMutation.error ? messageFor(saveMutation.error, 'Custom CBL operation failed.') : null)
   const refreshLatestList = () => {
-    const viewport = { page: currentPage, scrollTop: getAppScrollElement()?.scrollTop ?? 0 }
+    const viewport = captureEditorViewport(currentPage)
     void detailQuery.refetch().then((result) => {
       if (result.isSuccess) {
         refreshViewportRef.current = viewport
@@ -866,7 +878,6 @@ export default function CustomCBLBuilder({
   }
 
   return (
-    <>
     <section className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3" aria-labelledby="custom-cbl-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -1073,7 +1084,6 @@ export default function CustomCBLBuilder({
                     onInsertBefore={() => { setInsertAt({ index, position: 'before' }); issueSearchInput.current?.focus() }}
                     onInsertAfter={() => { setInsertAt({ index, position: 'after' }); issueSearchInput.current?.focus() }}
                     onIssueMutated={reconcileDirectIssueStatus}
-                    onStopReading={stopReading.start}
                   />
                 ))}
               </ol>
@@ -1358,7 +1368,5 @@ export default function CustomCBLBuilder({
         onConfirmUndo={confirmUndoReplacement}
       />
     </section>
-    {stopReading.dialog}
-  </>
   )
 }
