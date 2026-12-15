@@ -194,78 +194,12 @@ export interface RecoveryMappingPreview {
   expires_at: number | null
 }
 
-/** One reviewed recovery decision a resolution apply may consume. */
-export interface RecoveryJourneyDecision {
-  kind: string
-  description: string
-  safe: boolean
-  requires_decision: boolean
-  decision_key: string | null
-}
-
-/** Reviewed recovery decisions keyed by decision key. */
-export interface RecoveryJourneyDecisions {
-  readonly [decisionKey: string]: RecoveryJourneyDecision
-}
-
 /** Synthetic recovery request body parsed at the route boundary. */
 export interface RecoveryJourneyRequestBody {
   readonly confirm?: boolean
   readonly approved_row_ids?: readonly string[]
-  readonly decisions?: RecoveryJourneyDecisions
   readonly issue_ids?: readonly number[]
   readonly thread_ids?: readonly number[]
-}
-
-/** One read-history fact inside a duplicate group. */
-export interface RecoveryDuplicateEvidence {
-  issue_id: number
-  thread_id: number
-  thread_title: string
-  issue_number: string
-  status: string
-  read_at: string | null
-  created_at: string
-  merged_into_issue_id: number | null
-  comicvine_issue_id: string | null
-  comicvine_volume_id: number
-  comicvine_issue_number: string
-  comicvine_story_number: string | null
-  rating_events: unknown[]
-  read_events: unknown[]
-  list_memberships: unknown[]
-  is_synthetic_placeholder_read: boolean
-}
-
-/** One reviewed duplicate-resolution decision an apply may consume. */
-export interface RecoveryDuplicateAction {
-  kind: string
-  description: string
-  safe: boolean
-  requires_decision: boolean
-  decision_key: string | null
-}
-
-/** One detected duplicate-group outcome and its reviewed-choice affordances. */
-export interface RecoveryDuplicateGroup {
-  group_key: string
-  confidence: string
-  reason: string
-  evidence: RecoveryDuplicateEvidence[]
-  suggested_canonical_issue_id: number
-  suggested_duplicate_issue_ids: number[]
-}
-
-/** Duplicate reconciliation preview response for one flagged group. */
-export interface RecoveryDuplicatePreview {
-  canonical_issue_id: number
-  duplicate_issue_ids: number[]
-  canonical: RecoveryDuplicateEvidence
-  duplicates: RecoveryDuplicateEvidence[]
-  actions: RecoveryDuplicateAction[]
-  warnings: string[]
-  can_apply: boolean
-  preview_token: string
 }
 
 /** One persisted bulk read operation discoverable from History. */

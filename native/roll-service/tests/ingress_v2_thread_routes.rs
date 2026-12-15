@@ -14,20 +14,13 @@ use axum::{
 use tower::Service;
 
 #[tokio::test]
-async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
+async fn v2_thread_writes_reach_rust() {
     // #5950: the item route is the only authority for Edit Series rename
     // (`PATCH`). If this Vercel entry table omits it, the request
     // terminates at native_not_found and the UI reports the bare detail
     // "Not Found" instead of reaching the Rust handler. Series delete was
     // retired in #6742 and is checked separately below.
-    for (method, uri) in [
-        ("PATCH", "/api/v2/threads/42"),
-        ("POST", "/api/v2/threads"),
-        ("GET", "/api/v2/issue-duplicate-reconciliation/detect"),
-        ("POST", "/api/v2/issue-duplicate-reconciliation/preview"),
-        ("POST", "/api/v2/issue-duplicate-reconciliation/apply"),
-        ("POST", "/api/v2/issue-duplicate-reconciliation/undo"),
-    ] {
+    for (method, uri) in [("PATCH", "/api/v2/threads/42"), ("POST", "/api/v2/threads")] {
         let mut router = app();
         let response = router
             .call(

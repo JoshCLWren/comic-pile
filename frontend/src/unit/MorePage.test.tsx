@@ -8,7 +8,6 @@ describe('MorePage', () => {
     render(<MemoryRouter><MorePage /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: 'More' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^Creators/ })).toHaveAttribute('href', '/creators')
-    expect(screen.getByRole('link', { name: /Duplicate reconciliation/i })).toHaveAttribute('href', '/duplicate-reconciliation')
     expect(screen.getByRole('link', { name: /CBL sources/i })).toHaveAttribute('href', '/cbl-sources')
     // Reading Plans are retired (#3678); Reading Lists live in the primary navigation.
     expect(screen.queryByRole('link', { name: /Reading Plans/i })).toBeNull()

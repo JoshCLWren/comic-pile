@@ -369,7 +369,15 @@
         "required": [
           "event_id",
           "type",
-          "timestamp"
+          "timestamp",
+          "die_before",
+          "die_after",
+          "rating",
+          "issue_id",
+          "thread_id",
+          "thread_title",
+          "issue_number",
+          "session_id"
         ],
         "type": "object"
       },
@@ -409,7 +417,9 @@
         "required": [
           "activities",
           "events",
-          "items"
+          "items",
+          "next_page_token",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -6501,231 +6511,6 @@
           "series_name",
           "ranked",
           "next_steps"
-        ],
-        "type": "object"
-      },
-      "DuplicateCandidateGroup": {
-        "properties": {
-          "confidence": {
-            "type": "string"
-          },
-          "evidence": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateIssueEvidence"
-            },
-            "type": "array"
-          },
-          "group_key": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "suggested_canonical_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "suggested_duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "group_key",
-          "confidence",
-          "reason",
-          "evidence",
-          "suggested_duplicate_issue_ids"
-        ],
-        "type": "object"
-      },
-      "DuplicateDetectionResponse": {
-        "properties": {
-          "groups": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateCandidateGroup"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "groups"
-        ],
-        "type": "object"
-      },
-      "DuplicateIssueEvidence": {
-        "properties": {
-          "comicvine_issue_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "comicvine_issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "comicvine_story_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "comicvine_volume_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "is_synthetic_placeholder_read": {
-            "type": "boolean"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "list_memberships": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateListMembership"
-            },
-            "type": "array"
-          },
-          "merged_into_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "rating_events": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateRatingEvent"
-            },
-            "type": "array"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "read_events": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateReadEvent"
-            },
-            "type": "array"
-          },
-          "status": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "issue_id",
-          "thread_id",
-          "thread_title",
-          "issue_number",
-          "status",
-          "created_at",
-          "rating_events",
-          "read_events",
-          "list_memberships",
-          "is_synthetic_placeholder_read"
-        ],
-        "type": "object"
-      },
-      "DuplicateListMembership": {
-        "properties": {
-          "entry_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "list_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "list_name": {
-            "type": "string"
-          },
-          "position": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "list_id",
-          "list_name",
-          "position",
-          "entry_id"
-        ],
-        "type": "object"
-      },
-      "DuplicateRatingEvent": {
-        "properties": {
-          "event_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "rating": {
-            "format": "double",
-            "type": "number"
-          },
-          "timestamp": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "event_id",
-          "rating",
-          "timestamp"
-        ],
-        "type": "object"
-      },
-      "DuplicateReadEvent": {
-        "properties": {
-          "event_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "is_synthetic": {
-            "description": "Per-event synthetic flag: true when the read timestamp predates its issue's creation.",
-            "type": "boolean"
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "timestamp": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "event_id",
-          "timestamp",
-          "is_synthetic"
         ],
         "type": "object"
       },
@@ -14162,252 +13947,6 @@
         ],
         "type": "object"
       },
-      "ReconcileApplyRequest": {
-        "properties": {
-          "canonical_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "decisions": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "propertyNames": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "preview_token": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "canonical_issue_id",
-          "duplicate_issue_ids",
-          "preview_token"
-        ],
-        "type": "object"
-      },
-      "ReconcileApplyResponse": {
-        "properties": {
-          "canonical_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "merged_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "moved_event_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "moved_list_entry_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "moved_mapping_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "suppressed_duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "undo_snapshot_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "canonical_issue_id",
-          "merged_issue_ids",
-          "moved_event_ids",
-          "moved_mapping_ids",
-          "moved_list_entry_ids",
-          "suppressed_duplicate_issue_ids",
-          "warnings"
-        ],
-        "type": "object"
-      },
-      "ReconcilePreviewAction": {
-        "properties": {
-          "decision_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "description": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "requires_decision": {
-            "type": "boolean"
-          },
-          "safe": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "kind",
-          "description",
-          "safe",
-          "requires_decision"
-        ],
-        "type": "object"
-      },
-      "ReconcilePreviewRequest": {
-        "properties": {
-          "canonical_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "decisions": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Explicit choices for ambiguous actions: \"merge\" (default) or \"keep_distinct\"",
-            "propertyNames": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "canonical_issue_id",
-          "duplicate_issue_ids"
-        ],
-        "type": "object"
-      },
-      "ReconcilePreviewResponse": {
-        "properties": {
-          "actions": {
-            "items": {
-              "$ref": "#/components/schemas/ReconcilePreviewAction"
-            },
-            "type": "array"
-          },
-          "can_apply": {
-            "type": "boolean"
-          },
-          "canonical": {
-            "$ref": "#/components/schemas/DuplicateIssueEvidence"
-          },
-          "canonical_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "duplicates": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateIssueEvidence"
-            },
-            "type": "array"
-          },
-          "preview_token": {
-            "type": "string"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "canonical_issue_id",
-          "duplicate_issue_ids",
-          "canonical",
-          "duplicates",
-          "actions",
-          "warnings",
-          "can_apply",
-          "preview_token"
-        ],
-        "type": "object"
-      },
-      "ReconcileUndoRequest": {
-        "properties": {
-          "reconciliation_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reconciliation_id"
-        ],
-        "type": "object"
-      },
-      "ReconcileUndoResponse": {
-        "properties": {
-          "reconciliation_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "undone": {
-            "type": "boolean"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "reconciliation_id",
-          "undone",
-          "warnings"
-        ],
-        "type": "object"
-      },
       "RefreshTokenRequest": {
         "description": "Optional request body for token refresh; the refresh cookie is also accepted.",
         "properties": {
@@ -19190,17 +18729,6 @@
         "summary": "Serve Root"
       }
     },
-    "/__docs__/issue-duplicate-reconciliation": {
-      "get": {
-        "operationId": "documentation",
-        "responses": {
-          "200": {}
-        },
-        "tags": [
-          "crate::issue_duplicate_reconciliation"
-        ]
-      }
-    },
     "/api/metrics": {
       "get": {
         "operationId": "get_metrics_documentation",
@@ -21487,10 +21015,11 @@
     },
     "/api/v2/activity": {
       "get": {
-        "operationId": "list_activity_documentation",
+        "description": "Bounded, owner-scoped logical actions in causal order with stable cursor\npagination.",
+        "operationId": "list_activity",
         "parameters": [
           {
-            "description": "Maximum number of activity rows",
+            "description": "Maximum number of activity rows (1 to 100, default 50)",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -21500,7 +21029,7 @@
             }
           },
           {
-            "description": "Opaque continuation cursor",
+            "description": "Opaque continuation cursor from the previous page",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -21575,10 +21104,27 @@
             "description": "Owner-scoped activity history"
           },
           "400": {
-            "description": "Malformed page token or invalid activity filter"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Malformed page token, invalid activity filter or unknown time zone. A query string that does not deserialize is rejected as plain text."
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -21586,6 +21132,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the authenticated reader's activity stream.",
         "tags": [
           "activity"
         ],
@@ -23479,6 +23026,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the creators in the reader's library.",
         "tags": [
           "creators"
         ],
@@ -23487,7 +23035,7 @@
     },
     "/api/v2/creators/compare": {
       "get": {
-        "operationId": "compare_documentation",
+        "operationId": "creators_compare",
         "parameters": [
           {
             "in": "query",
@@ -23521,6 +23069,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Compare the requested creators side by side.",
         "tags": [
           "creators"
         ],
@@ -23529,7 +23078,7 @@
     },
     "/api/v2/creators/discoveries": {
       "get": {
-        "operationId": "discoveries_documentation",
+        "operationId": "creators_discoveries",
         "responses": {
           "200": {
             "content": {
@@ -23550,6 +23099,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List creator discoveries from the reader's library.",
         "tags": [
           "creators"
         ],
@@ -23615,7 +23165,7 @@
     },
     "/api/v2/creators/summaries": {
       "get": {
-        "operationId": "summaries_documentation",
+        "operationId": "creators_summaries",
         "parameters": [
           {
             "in": "query",
@@ -23649,6 +23199,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Summarize the requested creators.",
         "tags": [
           "creators"
         ],
@@ -23657,7 +23208,7 @@
     },
     "/api/v2/creators/team-chemistry": {
       "get": {
-        "operationId": "team_chemistry_documentation",
+        "operationId": "creators_team_chemistry",
         "responses": {
           "200": {
             "content": {
@@ -23678,6 +23229,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List creator pairings and how the reader rated them.",
         "tags": [
           "creators"
         ],
@@ -23686,7 +23238,7 @@
     },
     "/api/v2/creators/{creator_key}": {
       "get": {
-        "operationId": "detail_documentation",
+        "operationId": "creators_detail",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23742,6 +23294,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one creator's detail page.",
         "tags": [
           "creators"
         ],
@@ -23750,7 +23303,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value}": {
       "get": {
-        "operationId": "rating_distribution_documentation",
+        "operationId": "creators_rating_distribution_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23815,6 +23368,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one bucket of a creator's rating distribution.",
         "tags": [
           "creators"
         ],
@@ -23823,7 +23377,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/role-stats/{role}": {
       "get": {
-        "operationId": "role_documentation",
+        "operationId": "creators_role_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23888,6 +23442,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one of a creator's roles.",
         "tags": [
           "creators"
         ],
@@ -23896,7 +23451,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/series-stats/{series_key}": {
       "get": {
-        "operationId": "series_documentation",
+        "operationId": "creators_series_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23961,6 +23516,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one series in a creator's series stats.",
         "tags": [
           "creators"
         ],
@@ -23969,7 +23525,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/{metric_type}": {
       "get": {
-        "operationId": "metric_documentation",
+        "operationId": "creators_metric_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -24058,6 +23614,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one creator metric.",
         "tags": [
           "creators"
         ],
@@ -24066,7 +23623,7 @@
     },
     "/api/v2/creators/{creator_key}/series/{series_key}/issues": {
       "get": {
-        "operationId": "series_issues_documentation",
+        "operationId": "creators_series_issues",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -24131,6 +23688,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List a creator's issues in one series.",
         "tags": [
           "creators"
         ],
@@ -24827,158 +24385,6 @@
           "globalCblDefinitions"
         ],
         "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/issue-duplicate-reconciliation/apply": {
-      "post": {
-        "operationId": "issue_duplicate_reconciliation_apply",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReconcileApplyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReconcileApplyResponse"
-                }
-              }
-            },
-            "description": "Apply reconciliation"
-          },
-          "400": {
-            "description": "Bad request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not found"
-          },
-          "409": {
-            "description": "Conflict"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": []
-      }
-    },
-    "/api/v2/issue-duplicate-reconciliation/detect": {
-      "get": {
-        "operationId": "issue_duplicate_reconciliation_detect",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DuplicateDetectionResponse"
-                }
-              }
-            },
-            "description": "Detected duplicate groups"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": []
-      }
-    },
-    "/api/v2/issue-duplicate-reconciliation/preview": {
-      "post": {
-        "operationId": "issue_duplicate_reconciliation_preview",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReconcilePreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReconcilePreviewResponse"
-                }
-              }
-            },
-            "description": "Preview reconciliation"
-          },
-          "400": {
-            "description": "Bad request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not found"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": []
-      }
-    },
-    "/api/v2/issue-duplicate-reconciliation/undo": {
-      "post": {
-        "operationId": "issue_duplicate_reconciliation_undo",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReconcileUndoRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReconcileUndoResponse"
-                }
-              }
-            },
-            "description": "Undo reconciliation"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not found"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": []
       }
     },
     "/api/v2/issue-read-marker-removals": {
@@ -31828,6 +31234,50 @@
         "summary": "Documentation-only operation for the canonical v2 batch eligibility explanation.",
         "tags": [
           "dependencies"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/undo/snapshots/{snapshot_id}/restore": {
+      "post": {
+        "operationId": "undo_snapshot_documentation",
+        "parameters": [
+          {
+            "description": "Owner-scoped undo snapshot",
+            "in": "path",
+            "name": "snapshot_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Correction applied"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Snapshot not found"
+          },
+          "409": {
+            "description": "Only the latest rating can be undone"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the sessionless undo restore.",
+        "tags": [
+          "undo"
         ],
         "x-comicpile-native-v2": true
       }
