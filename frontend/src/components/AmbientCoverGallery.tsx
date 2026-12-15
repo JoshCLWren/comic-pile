@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FocusEvent } from 'react'
+import { useEffect, useMemo, useState, type FocusEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
 import ImageWithLoading from './ImageWithLoading'
@@ -155,7 +155,6 @@ function AmbientWall({
   suspended,
   className,
   spotlight,
-  onBroken,
   announcement,
   isPlaying,
   onInteractionStart,
@@ -170,7 +169,6 @@ function AmbientWall({
   suspended: boolean
   className: string
   spotlight: AmbientCoverReference[]
-  onBroken: (issueId: number) => void
   announcement: string | undefined
   isPlaying: boolean
   onInteractionStart: () => void
