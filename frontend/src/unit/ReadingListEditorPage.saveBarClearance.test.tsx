@@ -42,14 +42,14 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
   vi.spyOn(releaseSubscriptionsApi, 'list').mockResolvedValue([{
-    source_id: 7, list_id: 9, thread_id: 500, external_identity_id: 'cv-1',
+    source_id: 7, list_id: 9, thread_id: 500, external_identity_id: 1,
     provider_volume_id: 'v1', provider_title: 'Followed Volume',
     provider_publisher: 'Pub', provider_start_year: 2020, provider_issue_count: 40,
     enabled: true, last_synced_at: null,
   }])
   vi.spyOn(releaseSubscriptionsApi, 'candidates').mockResolvedValue({
     candidates: [{
-      thread_id: 501, thread_title: 'Series 02 thread', external_identity_id: 'cv-2',
+      thread_id: 501, thread_title: 'Series 02 thread', external_identity_id: 2,
       provider_volume_id: 'v2', provider_title: 'Candidate Volume',
       provider_publisher: 'Pub', provider_start_year: 2021, provider_issue_count: 12,
       enableable: true,
