@@ -111,9 +111,6 @@ pub struct ThreadResponse {
     pub next_unread_issue_id: Option<i32>,
     pub next_unread_issue_number: Option<String>,
     pub manual_creator_credits: Value,
-    /// The owner marked this series' publishing run as finished (#6795).
-    /// Only Roll's Finish Him! face reads it; `false` means unknown.
-    pub publishing_run_complete: bool,
 }
 
 /// Body of `POST /api/v1/threads/`.
@@ -140,13 +137,12 @@ pub struct ThreadUpdateRequest {
 }
 
 /// Fields a caller may name in an AIP-134 `update_mask` for a Thread patch.
-pub const THREAD_PATCH_FIELDS: [&str; 6] = [
+pub const THREAD_PATCH_FIELDS: [&str; 5] = [
     "title",
     "issues_remaining",
     "notes",
     "manual_creator_credits",
     "is_test",
-    "publishing_run_complete",
 ];
 
 /// Body of `PATCH /api/v2/threads/{thread_id}`.
@@ -167,10 +163,6 @@ pub struct ThreadPatchRequest {
     pub manual_creator_credits: Option<Option<Vec<Value>>>,
     /// Test-series flag. Omit to preserve it.
     pub is_test: Option<bool>,
-    /// The owner's assertion that this series' publishing run has ended
-    /// (#6795). Never inferred; omit to preserve it. Roll's Finish Him! face
-    /// only considers marked runs.
-    pub publishing_run_complete: Option<bool>,
     /// Explicit field mask (AIP-134). Either an array of field names or one
     /// comma-separated string. Omit for presence-based partial update.
     pub update_mask: Option<Vec<String>>,
@@ -398,7 +390,7 @@ async fn load_views(
                 {created}, t.total_issues, t.reading_progress,
                 t.next_unread_issue_id,
                 (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id),
-                t.manual_creator_credits, t.publishing_run_complete
+                t.manual_creator_credits
          FROM unnest($3::int[]) WITH ORDINALITY AS wanted(id, ord)
          JOIN threads t ON t.id = wanted.id AND t.user_id = $1
          LEFT JOIN ranked r ON r.id = t.id
@@ -437,7 +429,6 @@ async fn load_views(
                 } else {
                     Value::Array(Vec::new())
                 },
-                publishing_run_complete: row.try_get(16).map_err(db::query_error)?,
             })
         })
         .collect()
@@ -824,7 +815,6 @@ struct UpdateInput {
     notes: Option<String>,
     credits: Option<Value>,
     is_test: Option<bool>,
-    publishing_run_complete: Option<bool>,
 }
 
 fn parse_update(
@@ -887,8 +877,20 @@ fn parse_update(
     } else {
         None
     };
-    let is_test = bool_field(check, &map, "is_test");
-    let publishing_run_complete = bool_field(check, &map, "publishing_run_complete");
+    let is_test = match map.get("is_test") {
+        None | Some(Value::Null) => None,
+        Some(value) => match coerce_bool(value) {
+            Some(flag) => Some(flag),
+            None => {
+                check.push(
+                    &["body", "is_test"],
+                    "bool_parsing",
+                    "Input should be a valid boolean, unable to interpret input",
+                );
+                None
+            }
+        },
+    };
     Ok((
         UpdateInput {
             title,
@@ -897,32 +899,9 @@ fn parse_update(
             notes,
             credits,
             is_test,
-            publishing_run_complete,
         },
         raw_body,
     ))
-}
-
-/// An optional boolean body field; `null` and omission both preserve it.
-fn bool_field(
-    check: &mut Check,
-    map: &serde_json::Map<String, Value>,
-    name: &'static str,
-) -> Option<bool> {
-    match map.get(name) {
-        None | Some(Value::Null) => None,
-        Some(value) => match coerce_bool(value) {
-            Some(flag) => Some(flag),
-            None => {
-                check.push(
-                    &["body", name],
-                    "bool_parsing",
-                    "Input should be a valid boolean, unable to interpret input",
-                );
-                None
-            }
-        },
-    }
 }
 
 fn check_errors(check: &Check) -> Vec<Value> {
@@ -1060,9 +1039,7 @@ fn parse_patch(
             // correctly fail validation instead.
             let value = match map.get(&field) {
                 Some(value) => value.clone(),
-                None if field == "is_test" || field == "publishing_run_complete" => {
-                    Value::Bool(false)
-                }
+                None if field == "is_test" => Value::Bool(false),
                 None => Value::Null,
             };
             masked.insert(field, value);
@@ -1218,14 +1195,6 @@ async fn update_once(
             tx.execute(
                 "UPDATE threads SET is_test = $2 WHERE id = $1",
                 &[&thread.id, &is_test],
-            )
-            .await
-            .map_err(db::tx_error)?;
-        }
-        if let Some(complete) = input.publishing_run_complete {
-            tx.execute(
-                "UPDATE threads SET publishing_run_complete = $2 WHERE id = $1",
-                &[&thread.id, &complete],
             )
             .await
             .map_err(db::tx_error)?;

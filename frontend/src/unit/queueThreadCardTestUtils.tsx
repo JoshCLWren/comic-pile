@@ -1,5 +1,4 @@
 import { render } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
 import QueueThreadCard from '../pages/QueuePage/QueueThreadCard'
@@ -53,11 +52,9 @@ export function renderCard(
   return {
     props: defaults,
     ...render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-        <MemoryRouter>
-          <QueueThreadCard {...defaults} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueueThreadCard {...defaults} />
+      </MemoryRouter>,
     ),
   }
 }

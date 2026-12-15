@@ -85,8 +85,8 @@ const THREADS_DETAIL_SQL: &str = "SELECT t.id, t.title, t.issues_remaining, \
      to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created_at, \
      t.total_issues, t.reading_progress, t.next_unread_issue_id, \
      (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id) \
-     AS next_unread_issue_number, t.manual_creator_credits::text AS manual_creator_credits, \
-     t.publishing_run_complete FROM threads t WHERE t.id = ANY($1::int[])";
+     AS next_unread_issue_number, t.manual_creator_credits::text AS manual_creator_credits \
+     FROM threads t WHERE t.id = ANY($1::int[])";
 const ISSUES_DETAIL_SQL: &str = "SELECT i.id, i.thread_id, i.issue_number, i.position, i.status, \
      to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS read_at, \
      to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS created_at, \
@@ -652,7 +652,6 @@ async fn threads_by_ids(
                 next_unread_issue_id: row.get(13),
                 next_unread_issue_number: row.get(14),
                 manual_creator_credits,
-                publishing_run_complete: row.get(16),
             }),
         );
     }

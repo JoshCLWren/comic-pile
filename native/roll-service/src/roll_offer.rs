@@ -222,10 +222,9 @@ fn draw_offer(
     pool: &[crate::reading_constraints::EligibleFrontier],
     die: i32,
     deep_cut: Option<roll_faces::ActionTarget>,
-    finish_him: Option<roll_faces::ActionTarget>,
     rng: &mut impl roll_faces::FaceRng,
 ) -> Option<(crate::reading_constraints::EligibleFrontier, OfferSequence)> {
-    let plan = roll_faces::plan::plan_pool(pool, die, deep_cut, finish_him);
+    let plan = roll_faces::plan::plan_pool(pool, die, deep_cut);
     let drawn = roll_faces::draw(&plan, rng)?;
     let selected = *pool.get(drawn.direct_face.checked_sub(1)?)?;
     Some((selected, OfferSequence::from_draw(&drawn)))
@@ -390,10 +389,7 @@ pub async fn offer(
     // statement (#6790). The draw is pure: an automatic Roll Again repeats on
     // the frozen plan and never re-enters the snooze/die-step path above.
     let deep_cut = roll_faces::deep_cut::resolve_in(tx.client(), user.id(), &pool, die).await?;
-    let finish_him =
-        roll_faces::finish_him::resolve_in(tx.client(), user.id(), &pool, die, deep_cut.is_some())
-            .await?;
-    let (selected, sequence) = draw_offer(&pool, die, deep_cut, finish_him, &mut SystemFaceRng)
+    let (selected, sequence) = draw_offer(&pool, die, deep_cut, &mut SystemFaceRng)
         .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
     // `result` keeps its existing meaning: the one-based direct comic face.
     let result = sequence.direct_face as i32;

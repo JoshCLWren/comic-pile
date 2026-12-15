@@ -17193,10 +17193,6 @@
               "null"
             ]
           },
-          "publishing_run_complete": {
-            "description": "The owner marked this series' publishing run as finished (#6795).\nOnly Roll's Finish Him! face reads it; `false` means unknown.",
-            "type": "boolean"
-          },
           "queue_position": {
             "format": "int32",
             "type": "integer"
@@ -17231,8 +17227,7 @@
           "is_blocked",
           "blocking_reasons",
           "created_at",
-          "manual_creator_credits",
-          "publishing_run_complete"
+          "manual_creator_credits"
         ],
         "type": "object"
       },
@@ -17620,13 +17615,6 @@
             "description": "Notes. `null` or a blank string clears the stored value; omit to keep it.",
             "type": [
               "string",
-              "null"
-            ]
-          },
-          "publishing_run_complete": {
-            "description": "The owner's assertion that this series' publishing run has ended\n(#6795). Never inferred; omit to preserve it. Roll's Finish Him! face\nonly considers marked runs.",
-            "type": [
-              "boolean",
               "null"
             ]
           },

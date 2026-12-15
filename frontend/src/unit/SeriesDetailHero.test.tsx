@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import SeriesDetailHero from '../pages/SeriesDetailHero'
@@ -89,15 +88,5 @@ describe('SeriesDetailHero', () => {
     renderHero({ lastRating: null, nextIssueNumber: null, issuesRemaining: 1 })
     expect(screen.queryByText(/Last rating/)).not.toBeInTheDocument()
     expect(screen.getByText('1 issue remaining')).toBeInTheDocument()
-  })
-})
-
-describe('series Stop reading (#6746)', () => {
-  it('opens the one shared confirmation from the Thread header', async () => {
-    renderHero()
-
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop reading Saga' }))
-
-    expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
   })
 })
