@@ -90,8 +90,15 @@ test('derived catalogue preserves the pre-change operation counts and retired re
   // +4: Reading List abandonment operations (#6745); -19: the Reading Plan operations retired (#3678);
   // +1: GET /api/v2/ambientCovers (#6863);
   // +1: POST /api/v2/undo/snapshots/{snapshot_id}/restore (#3230 sessionless correction);
-  // -4: the issue-duplicate-reconciliation operations retired (#7001).
-  assert.equal(inventory.operations.length, 187);
+  // -4: the issue-duplicate-reconciliation operations retired (#7001);
+  // +1: caller's existing Reading Lists related to a CBL source (#6946).
+  assert.equal(inventory.operations.length, 188);
+  const relationships = inventory.operations.filter(
+    operation => operation.path === '/api/v2/cblSources/{source_id}/readingListRelationships',
+  );
+  assert.deepEqual(relationships.map(({method, runtime, owning_issue}) => [method, runtime, owning_issue]), [
+    ['GET', 'native-rust', 6946],
+  ]);
   assert.equal(inventory.v1_operations.length, 7); // -1: retired v1 project-preview baseline row removed (#3678)
   assert.equal(inventory.unversioned_operations.length, 0);
   assert.equal(inventory.retired_legacy_operations.length, 6);
