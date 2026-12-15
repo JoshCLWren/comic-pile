@@ -5,102 +5,25 @@
  * the passed series), show exactly B-I after dismissing, withhold the pool when
  * the read fails, and recover through a refresh-only retry.
  *
- * The Roll writes (useRoll, useSetDie, useResetDice,
- * useUnsnooze) and the scoped die/eligible/card hooks are the real
- * implementations over a fake server; unrelated surfaces stay mocked.
+ * Everything below the transport is real: the app QueryClient, `useRoll` and
+ * `useSetDie` through the real offer client (idempotency keys, snooze cookie),
+ * the scoped die-state / eligible / card reads, the committed-pool projection
+ * and the rendered `ThreadPool`. The transport double owns a fake server
+ * (committed die, pending winner and pool), each read can fail independently,
+ * and an offer can be answered with a lost-response timeout or an unmatched
+ * landing.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import RollPage from '../pages/RollPage'
-import {
-  useRollDieState,
-  useRollEligibleIssueIds,
-  useRollIssueCards,
-} from '../hooks/useRollResources'
-import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { ToastProvider } from '../contexts/ToastProvider'
-import {
-  useResetDice,
-  useRoll,
-  useSetDie,
-  useUnsnooze,
-} from '../hooks/useRoll'
-import { useSnooze } from '../hooks/useSnooze'
-import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
-import { useRate } from '../hooks'
-import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
-import type { HttpClient } from '../services/httpClient'
-import type { EligibleIssueIdsResponse, RollResourcesApi } from '../services/rollResourcesApi'
-import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
-import { cast } from '../utils/cast'
+import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
+import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
+import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 import { readRollPendingSelection } from '../state/rollPendingSelection'
-
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
-  return { ...actual, useNavigate: () => vi.fn() }
-})
-
-vi.mock('../components/LazyDice3D', () => ({
-  default: ({ sides }: { sides: number }) => <div data-testid="lazy-dice" data-sides={sides} />,
-}))
-
-vi.mock('../components/GlossaryLink', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
-
-vi.mock('../hooks/useRollResources', () => ({
-  useRollDieState: vi.fn(),
-  useRollEligibleIssueIds: vi.fn(),
-  useRollIssueCards: vi.fn(),
-}))
-vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
-vi.mock('../hooks/useRoll', () => ({
-  useUnsnooze: vi.fn(),
-  useSetDie: vi.fn(),
-  useResetDice: vi.fn(),
-  useRoll: vi.fn(),
-}))
-vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
-vi.mock('../hooks/useQueue', () => ({
-  useMoveToFront: vi.fn(),
-  useMoveToBack: vi.fn(),
-  useShuffleQueue: vi.fn(),
-  useActiveSeriesCount: () => null,
-}))
-vi.mock('../hooks', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../hooks')>()
-  return { ...actual, useRate: vi.fn() }
-})
-vi.mock('../services/api-reading-orders', () => ({
-  readingOrdersApi: { getForThread: vi.fn().mockResolvedValue({ reading_orders: [] }) },
-}))
-vi.mock('../services/api-threads', () => ({
-  threadsApi: {
-    list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
-  },
-}))
-vi.mock('../services/api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api')>()
-  return {
-    ...actual,
-    threadsApi: {
-      list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
-    },
-    dependenciesApi: {
-      getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
-      getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
-    },
-  }
-})
-
-// SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-// SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
-const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
-const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
-const mockedUseRollDieState = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollDieState))
-// SAFETY: Same mock-shape widening for the restore hook; safe because the test only reads the mocked return object.
-const mockedUseBugReportRestore = cast<ReturnType<typeof vi.fn>>(vi.mocked(useBugReportRestore))
-
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 const title = (id: number) => `Series ${id}`
@@ -127,16 +50,6 @@ function facePlan(die: number, threadIds: readonly number[], issueIds: readonly 
   }
 }
 
-/** Committed server state plus per-read failure switches. */
-interface FakeServerState {
-  die: number
-  pending: number | null
-  /** Committed roll events; the native die-state reports the newest as `last_roll`. */
-  rolls: number
-  lastRollThread: number | null
-  failEligible: boolean
-}
-
 function threadView(id: number) {
   return {
     thread_id: id,
@@ -153,76 +66,32 @@ function threadView(id: number) {
   }
 }
 
-function fakeServer() {
-  const state: FakeServerState = { die: 6, pending: null, rolls: 0, lastRollThread: null, failEligible: false }
-  const committedPool = (snoozed: readonly number[]) =>
-    Array.from({ length: 12 }, (_, index) => index + 1)
-      .filter((id) => !snoozed.includes(id))
-      .slice(0, state.die)
+/** Committed server state plus per-read failure switches. */
+interface FakeServerState {
+  die: number
+  pending: number | null
+  /** Committed roll events; the native die-state reports the newest as `last_roll`. */
+  rolls: number
+  lastRollThread: number | null
+  failEligible: boolean
+}
 
-  const post = vi.fn(async (path: string, body?: unknown) => {
-    if (path === '/v2/roll/offer') {
-      const browserSnoozes = isObject(body) && hasProperty(body, 'snoozed_thread_ids') && Array.isArray(body.snoozed_thread_ids)
-        ? body.snoozed_thread_ids.filter(isNumber)
-        : []
-      // Like the server (#4340): only a Roll Again that names the stored
-      // offer snoozes it; an unnamed Roll is fresh.
-      const named = isObject(body) && hasProperty(body, 'expected_pending_thread_id') && isNumber(body.expected_pending_thread_id)
-        ? body.expected_pending_thread_id
-        : null
-      const passed = named != null && named === state.pending ? state.pending : null
-      if (passed != null) {
-        state.die = LADDER[Math.min(LADDER.indexOf(state.die) + 1, LADDER.length - 1)] ?? state.die
-      }
-      const winner = committedPool([...browserSnoozes, ...(passed == null ? [] : [passed])])[0] ?? 0
-      state.pending = winner
-      state.rolls += 1
-      state.lastRollThread = winner
-      return { ...threadView(winner), die_size: state.die, result: 1, offset: 0, snoozed_count: passed == null ? 0 : 1, snoozed_thread_id: passed }
-    }
-    if (path === '/v2/roll/dice-command' && isObject(body) && hasProperty(body, 'die') && isNumber(body.die)) {
-      state.die = body.die
-      return { die_after: body.die }
-    }
-    throw new Error(`unexpected POST ${path}`)
-  })
-  // SAFETY: the Roll write client only calls `post`.
-  const rollApi = createRollApi(cast<HttpClient>({ post }))
+let serverState: FakeServerState
+type OfferMode = 'normal' | 'timeout' | 'unmatched999'
+let offerMode: OfferMode
+let transport: ReadingListTransport
 
-  const resources: RollResourcesApi = {
-    dieState: vi.fn(async () => ({
-      die: state.die,
-      ladder: LADDER,
-      default_die: 6,
-      last_roll: state.lastRollThread == null
-        ? null
-        : {
-            thread_id: state.lastRollThread,
-            issue_id: state.lastRollThread * 100,
-            issue_number: '1',
-            result: 1,
-            die: state.die,
-            rolled_at: `2026-12-11T10:00:${String(state.rolls).padStart(2, '0')}.000Z`,
-          },
-    })),
-    eligibleIssueIds: vi.fn(async (snoozed: readonly number[] = []) => {
-      if (state.failEligible) throw new Error('eligible-issue-ids unavailable')
-      const ids = committedPool(snoozed)
-      const issueIds = ids.map((id) => id * 100)
-      return { die: state.die, thread_ids: ids, issue_ids: issueIds, pool_reason: 'ready' as const, graph_status: 'ok' as const, face_plan: facePlan(state.die, ids, issueIds) }
-    }),
-    issueCards: vi.fn(async (issueIds: readonly number[]) => ({
-      items: issueIds.map((issueId) => cast<Awaited<ReturnType<RollResourcesApi['issueCards']>>['items'][number]>({
-        issue_id: issueId,
-        thread_id: issueId / 100,
-        thread_title: title(issueId / 100),
-        issue_number: '1',
-      })),
-    })),
-    switchPrerequisite: vi.fn(),
-  }
+function committedPool(snoozed: readonly number[]) {
+  return Array.from({ length: 12 }, (_, index) => index + 1)
+    .filter((id) => !snoozed.includes(id))
+    .slice(0, serverState.die)
+}
 
-  return { state, post, rollApi, resources }
+/** Roll write requests (offers and die commands) recorded at the transport. */
+function rollWrites(): string[] {
+  return transport.ledger.requests()
+    .filter((request) => request.method === 'POST' && request.path.startsWith('/api/v2/roll/'))
+    .map((request) => request.path)
 }
 
 function faces(): string[] {
@@ -239,44 +108,175 @@ const series = (...ids: number[]) => ids.map(title)
 
 function renderRollPage() {
   return render(
-    <ToastProvider>
-      <RollPage />
-    </ToastProvider>,
+    <MemoryRouter>
+      <ToastProvider>
+        <BugReportRestoreProvider>
+          <RollPage />
+        </BugReportRestoreProvider>
+      </ToastProvider>
+    </MemoryRouter>,
   )
 }
 
-let server: ReturnType<typeof fakeServer>
+function ratingViewHandlers(issueId: number, threadId: number): HandlerMap {
+  return {
+    [`GET /api/v2/issues/${issueId}/reader-context`]: () => ({ data: null }),
+    [`GET /api/v2/issues/${issueId}/comicvine`]: () => ({ data: null }),
+    [`GET /api/v2/tags/effective/issues/${issueId}`]: () => ({
+      data: { target_type: 'issue', target_id: issueId, direct_tags: [], effective_tags: [] },
+    }),
+    [`GET /api/v2/comicvine/issues/${issueId}/identity`]: () => ({
+      data: {
+        issue_id: issueId,
+        thread_id: threadId,
+        thread_title: title(threadId),
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
+    }),
+  }
+}
 
-beforeEach(async () => {
-  vi.clearAllMocks()
+beforeEach(() => {
   globalThis.sessionStorage.clear()
   localStorage.clear()
   writeRollSnoozes([])
-  server = fakeServer()
-  const realRoll = await vi.importActual<typeof import('../hooks/useRoll')>('../hooks/useRoll')
-  const realResources = await vi.importActual<typeof import('../hooks/useRollResources')>('../hooks/useRollResources')
-  vi.mocked(useRoll).mockImplementation(() => realRoll.useRoll(server.rollApi))
-  vi.mocked(useSetDie).mockImplementation(() => realRoll.useSetDie(server.rollApi))
-  vi.mocked(useResetDice).mockImplementation(() => realRoll.useResetDice(server.rollApi))
-  vi.mocked(useUnsnooze).mockImplementation(() => realRoll.useUnsnooze(server.rollApi))
-    mockedUseRollDieState.mockImplementation(() => realResources.useRollDieState(server.resources))
-  mockedUseRollEligibleIssueIds.mockImplementation((snoozed?: readonly number[]) =>
-    realResources.useRollEligibleIssueIds(snoozed, server.resources),
-  )
-  mockedUseRollIssueCards.mockImplementation((ids: readonly number[]) =>
-    realResources.useRollIssueCards(ids, server.resources),
-  )
-  mockedUseBugReportRestore.mockReturnValue({
-    setRestoreAction: vi.fn(),
-    clearRestoreAction: vi.fn(),
-    restoreLastView: vi.fn(),
-  })
-  // SAFETY: Test stubs for the unrelated mutation hooks; only isPending/mutate are read.
-  vi.mocked(useSnooze).mockReturnValue(cast<ReturnType<typeof useSnooze>>({ mutate: vi.fn(), isPending: false }))
-  vi.mocked(useMoveToFront).mockReturnValue(cast<ReturnType<typeof useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
-  vi.mocked(useMoveToBack).mockReturnValue(cast<ReturnType<typeof useMoveToBack>>({ mutate: vi.fn(), isPending: false }))
-  vi.mocked(useShuffleQueue).mockReturnValue(cast<ReturnType<typeof useShuffleQueue>>({ mutate: vi.fn(), isPending: false }))
-  vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: vi.fn(), isPending: false }))
+  serverState = { die: 6, pending: null, rolls: 0, lastRollThread: null, failEligible: false }
+  offerMode = 'normal'
+  const handlers: HandlerMap = {
+    'GET /api/v2/roll/die-state': () => ({
+      data: {
+        die: serverState.die,
+        ladder: LADDER,
+        default_die: 6,
+        last_roll: serverState.lastRollThread == null
+          ? null
+          : {
+              thread_id: serverState.lastRollThread,
+              issue_id: serverState.lastRollThread * 100,
+              issue_number: '1',
+              result: 1,
+              die: serverState.die,
+              rolled_at: `2026-12-11T10:00:${String(serverState.rolls).padStart(2, '0')}.000Z`,
+            },
+      },
+    }),
+    'GET /api/v2/roll/eligible-issue-ids': (request) => {
+      if (serverState.failEligible) return { status: 500, data: { detail: 'eligible-issue-ids unavailable' } }
+      const snoozed = (request.query.snoozed?.[0] ?? '').split(',').filter(Boolean).map(Number)
+      const ids = committedPool(snoozed)
+      const issueIds = ids.map((id) => id * 100)
+      return {
+        data: {
+          die: serverState.die,
+          thread_ids: ids,
+          issue_ids: issueIds,
+          pool_reason: 'ready',
+          graph_status: 'ok',
+          face_plan: facePlan(serverState.die, ids, issueIds),
+        },
+      }
+    },
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return {
+        data: {
+          items: body.issue_ids.map((issueId) => ({
+            issue_id: issueId,
+            thread_id: issueId / 100,
+            thread_title: title(issueId / 100),
+            issue_number: '1',
+          })),
+        },
+      }
+    },
+    'POST /api/v2/roll/offer': (request) => {
+      if (offerMode === 'timeout') {
+        // The response was lost after the server committed; the test has
+        // already advanced the committed state past this offer.
+        throw Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })
+      }
+      if (offerMode === 'unmatched999') {
+        return { data: { ...threadView(999), die_size: 6, result: 3, offset: 0, snoozed_count: 0 } }
+      }
+      const body = jsonBody<{ snoozed_thread_ids?: number[]; expected_pending_thread_id?: number | null }>(request)
+      const browserSnoozes = body.snoozed_thread_ids ?? []
+      // Like the server (#4340): only a Roll Again that names the stored
+      // offer snoozes it; an unnamed Roll is fresh.
+      const named = typeof body.expected_pending_thread_id === 'number' ? body.expected_pending_thread_id : null
+      const passed = named != null && named === serverState.pending ? serverState.pending : null
+      if (passed != null) {
+        serverState.die = LADDER[Math.min(LADDER.indexOf(serverState.die) + 1, LADDER.length - 1)] ?? serverState.die
+      }
+      const winner = committedPool([...browserSnoozes, ...(passed == null ? [] : [passed])])[0] ?? 0
+      serverState.pending = winner
+      serverState.rolls += 1
+      serverState.lastRollThread = winner
+      return {
+        data: {
+          ...threadView(winner),
+          die_size: serverState.die,
+          result: 1,
+          offset: 0,
+          snoozed_count: passed == null ? 0 : 1,
+          snoozed_thread_id: passed,
+        },
+      }
+    },
+    'POST /api/v2/roll/dice-command': (request) => {
+      const body = jsonBody<{ die: number }>(request)
+      serverState.die = body.die
+      return { data: { die_after: body.die } }
+    },
+    'GET /api/v2/roll/tagFilters': () => ({
+      data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' },
+    }),
+    'GET /api/v2/reading-graph': () => ({
+      data: {
+        status: 'ok',
+        cycles: [],
+        cyclic_issue_ids: [],
+        affected_lists: [],
+        affected_threads: [],
+        repairs: [],
+        unresolved_reference_count: 0,
+        frontier_audit: null,
+      },
+    }),
+    'GET /api/v2/threads': () => ({
+      data: {
+        threads: Array.from({ length: 12 }, (_, index) => ({ id: index + 1, title: title(index + 1), status: 'active' })),
+        next_page_token: null,
+        total_count: 12,
+        active_count: 12,
+        filtered_count: 12,
+      },
+    }),
+    'POST /api/v2/threads:batchGet': (request) => {
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      return {
+        data: {
+          threads: body.thread_ids.map((id) => ({ id, title: title(id), series_cover_image_url: null })),
+        },
+      }
+    },
+    'GET /api/v2/reading-mode': () => ({
+      data: { bandwidth: null, intent: null, source: null, suggested: false },
+    }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    ...ratingViewHandlers(100, 1),
+    ...ratingViewHandlers(200, 2),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
 })
 
 describe('RollPage through a committed Roll Again with failing reads (#6029)', () => {
@@ -286,18 +286,15 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
 
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: 4000 })
-    expect(server.state.pending).toBe(1)
+    expect(serverState.pending).toBe(1)
 
     // The server committed d8/series 2, but the client received no offer
     // response. Reconciliation must restore the cookie and committed view.
-    server.state.die = 8
-    server.state.pending = 2
-    server.state.rolls += 1
-    server.state.lastRollThread = 2
-    const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
-      code: 'ECONNABORTED',
-    })
-    server.rollApi.roll = vi.fn().mockRejectedValue(timeout)
+    serverState.die = 8
+    serverState.pending = 2
+    serverState.rolls += 1
+    serverState.lastRollThread = 2
+    offerMode = 'timeout'
 
     fireEvent.click(screen.getByTestId('reroll-offer'))
     await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Series 2'))
@@ -317,13 +314,13 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // Roll: series 1 is the pending winner.
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: 4000 })
-    expect(server.state.pending).toBe(1)
+    expect(serverState.pending).toBe(1)
 
     // Roll Again commits d8 with series 2 as the winner, but the pool refetch
     // fails. The page stays on Roll and keeps series 2: the stale read still
     // names series 1 pending and must not reopen it.
     fireEvent.click(screen.getByTestId('reroll-offer'))
-    await waitFor(() => expect(server.state.pending).toBe(2))
+    await waitFor(() => expect(serverState.pending).toBe(2))
     await waitFor(() => expect(readRollSnoozes()).toEqual([1]))
     await waitFor(() => expect(screen.getAllByText('Series 2').length).toBeGreaterThan(0))
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
@@ -340,7 +337,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // Cancel is a local browser-selection clear (#6493): it left the rating
     // view with no write and no follow-up refresh report, even though the
     // pool read is failing. The stale server pointer is harmless (#4340).
-    expect(server.post.mock.calls.filter(([path]) => path !== '/v2/roll/offer')).toHaveLength(0)
+    expect(rollWrites().filter((path) => path !== '/api/v2/roll/offer')).toHaveLength(0)
     expect(screen.queryByText(/Roll cancelled, but the page did not refresh/)).not.toBeInTheDocument()
 
     // A die tap does not reopen the cancelled series: the browser selection
@@ -348,7 +345,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     expect(readRollPendingSelection(1)).toBeNull()
 
     // Both reads fail after a die command: the pool is withheld, not stale.
-    server.state.failEligible = true
+    serverState.failEligible = true
     fireEvent.click(screen.getByRole('button', { name: /^current die d8$/i }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'd10' }))
     await waitFor(() => expect(screen.getByTestId('roll-pool-unavailable')).toBeInTheDocument())
@@ -356,12 +353,12 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
 
     // Refresh-only recovery: no write is repeated.
-    const writes = server.post.mock.calls.length
-    server.state.failEligible = false
+    const writes = rollWrites().length
+    serverState.failEligible = false
     fireEvent.click(within(screen.getByTestId('roll-pool-unavailable')).getByRole('button', { name: 'Retry refresh' }))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
     expect(screen.getByText('10 in play')).toBeInTheDocument()
-    expect(server.post.mock.calls.length).toBe(writes)
+    expect(rollWrites().length).toBe(writes)
   })
 
   it('surfaces an unmatched authoritative landing on the idle board', async () => {
@@ -371,13 +368,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // Thread/issue 999 match no displayed face, while result 3 addresses a real
     // one. The fail-safe must refuse the numeric position and the board must
     // say so: Rate never opens, so a rating-only channel would be silent.
-    server.rollApi.roll = vi.fn().mockResolvedValue({
-      ...threadView(999),
-      die_size: 6,
-      result: 3,
-      offset: 0,
-      snoozed_count: 0,
-    })
+    offerMode = 'unmatched999'
 
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
 

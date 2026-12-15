@@ -1,56 +1,29 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
+import { ToastProvider } from '../contexts/ToastProvider'
+import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { RateResponsePayload } from '../types'
-import { clearRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-const toastSpies = vi.hoisted(() => ({
-  showToast: vi.fn(),
-}))
-
-vi.mock('../contexts/useToast', () => ({
-  useToast: () => ({ toasts: [], showToast: toastSpies.showToast, removeToast: vi.fn() }),
-}))
-
-const spies = vi.hoisted(() => ({
-  navigate: vi.fn(),
-  refetch: vi.fn().mockResolvedValue({}),
-  setDie: vi.fn().mockResolvedValue({}),
-  clearDie: vi.fn().mockResolvedValue({}),
-  roll: vi.fn().mockResolvedValue({}),
-  snooze: vi.fn().mockResolvedValue({}),
-  unsnooze: vi.fn().mockResolvedValue({}),
-  moveFront: vi.fn().mockResolvedValue({}),
-  moveBack: vi.fn().mockResolvedValue({}),
-  shuffle: vi.fn().mockResolvedValue({}),
-  rate: vi.fn(),
-}))
-
-interface HoistedCardHookValue {
-  items: IssueCard[]
-}
-
-const cardHook = vi.hoisted((): HoistedCardHookValue => ({ items: [] }))
-const relatedApi = vi.hoisted(() => ({
-  readingOrders: vi.fn(),
-  connectedThreads: vi.fn(),
-  blockingInfo: vi.fn(),
-  batchBlockingInfo: vi.fn(),
-}))
-
-const rateResponse = {
-  thread_id: 1,
-  issues_remaining: 1,
-  queue_position: 1,
-  total_issues: 10,
-  reading_progress: '30.0%',
-  next_unread_issue_id: 12,
-  next_unread_issue_number: '6',
-}
+// SAFETY: the Roll page only reads the signed-in user id from auth (to
+// partition the browser-owned pending selection, #6493); the cast supplies
+// the full context shape around that id.
+const AUTH_VALUE = cast<AuthContextValue>({
+  authState: { status: 'authenticated', isLoading: false, user: { id: 1 } },
+  isAuthenticated: true,
+  isLoading: false,
+  user: { id: 1 },
+})
 
 const cachedLastRead: RateResponsePayload = {
   id: 1,
@@ -77,95 +50,27 @@ const cachedLastRead: RateResponsePayload = {
   },
 }
 
-vi.mock('react-router-dom', () => ({ useNavigate: () => spies.navigate }))
-vi.mock('../contexts/useBugReportRestore', () => ({
-  useBugReportRestore: () => ({
-    setRestoreAction: vi.fn(),
-    clearRestoreAction: vi.fn(),
-  }),
-}))
-vi.mock('../contexts/AuthContext', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../contexts/AuthContext')>()
-  const { createContext } = await import('react')
-  // The Roll page always renders behind the signed-in reader in production.
-  return { ...actual, AuthContext: createContext({ user: { id: 1 } }) }
-})
-vi.mock('../hooks/useRollResources', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../hooks/useRollResources')>()
-  return {
-    ...actual,
-    useRollDieState: () => ({
-      data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-      isError: false,
-    }),
-    useRollEligibleIssueIds: () => ({
-      data: { die: 6, thread_ids: [1], issue_ids: [10], pool_reason: 'ready', graph_status: 'ok' },
-      isError: false,
-    }),
-    useRollIssueCards: () => ({ data: { items: cardHook.items }, isPending: false, isError: false }),
-  }
-})
-vi.mock('../hooks/useThread', () => ({ useStaleThreads: () => ({ data: [], refetch: spies.refetch }) }))
-vi.mock('../hooks/useRoll', () => ({
-  useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
-  useSetDie: () => ({ mutate: spies.setDie, isPending: false }),
-  useResetDice: () => ({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }),
-  useRoll: () => ({ mutate: spies.roll, isPending: false }),
-}))
-vi.mock('../hooks/useSnooze', () => ({
-  useSnooze: () => ({ mutate: spies.snooze, isPending: false }),
-  useUnsnooze: () => ({ mutate: spies.unsnooze, isPending: false }),
-}))
-vi.mock('../hooks/useQueue', () => ({
-  useMoveToFront: () => ({ mutate: spies.moveFront, isPending: false }),
-  useMoveToBack: () => ({ mutate: spies.moveBack, isPending: false }),
-  useShuffleQueue: () => ({ mutate: spies.shuffle, isPending: false }),
-  useActiveSeriesCount: () => null,
-  useRestoreExclusionGroup: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
-}))
-vi.mock('../hooks', () => ({
-  useRate: () => ({ mutate: spies.rate, isPending: false }),
-}))
-vi.mock('../hooks/useReaderContext', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../hooks/useReaderContext')>()
-  return {
-    ...actual,
-    useReaderContext: () => ({ context: null, isLoading: false, error: null, refetch: vi.fn() }),
-  }
-})
-vi.mock('../services/api', () => ({
-  default: {},
-  threadsApi: { list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }) },
-  dependenciesApi: {
-    getConnectedThreads: relatedApi.connectedThreads,
-    getBlockingInfo: relatedApi.blockingInfo,
-    getBatchBlockingInfo: relatedApi.batchBlockingInfo,
-  },
-}))
-vi.mock('../services/api-reading-orders', () => ({
-  readingOrdersApi: { getForThread: relatedApi.readingOrders },
-}))
-vi.mock('../components/LazyDice3D', () => ({
-  default: ({ onRollComplete }: { onRollComplete?: () => void }) => (
-    <div data-testid="dice">
-      <button type="button" onClick={onRollComplete}>
-        complete dice
-      </button>
-    </div>
-  ),
-}))
-vi.mock('../components/Tooltip', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
-vi.mock('../components/GlossaryLink', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
+let transport: ReadingListTransport
+let servedCards: IssueCard[]
+
+function renderRollPage() {
+  return render(
+    <MemoryRouter>
+      <AuthContext.Provider value={AUTH_VALUE}>
+        <ToastProvider>
+          <BugReportRestoreProvider>
+            <RollPage />
+          </BugReportRestoreProvider>
+        </ToastProvider>
+      </AuthContext.Provider>
+    </MemoryRouter>,
+  )
+}
 
 beforeEach(() => {
-  vi.clearAllMocks()
   localStorage.clear()
-  // The pending rating view now restores from the browser-owned selection
-  // (#6493), seeded to match the Bootstrap fixture's active thread below.
+  // The pending rating view restores from the browser-owned selection
+  // (#6493), seeded to match the served Saga thread below.
   writeRollPendingSelection(1, {
     threadId: 1,
     issueId: 10,
@@ -179,20 +84,108 @@ beforeEach(() => {
     nextIssueId: 11,
     nextIssueNumber: '5',
   })
-  cardHook.items = [
-    { issue_id: 10, thread_id: 1, thread_title: 'Saga', issue_number: '4', has_confirmed_identity: false, mapping_state: 'unmapped', status: 'unread' },
+  servedCards = [
+    { issue_id: 10, thread_id: 1, thread_title: 'Saga', issue_number: '4', has_confirmed_identity: false, mapping_state: 'unmapped', status: 'unread' } as IssueCard,
   ]
-  relatedApi.readingOrders.mockResolvedValue({ reading_orders: [] })
-  relatedApi.connectedThreads.mockResolvedValue({ connected_threads: [] })
-  relatedApi.blockingInfo.mockResolvedValue({ blocking_reasons: [] })
-  relatedApi.batchBlockingInfo.mockResolvedValue({ threads: {} })
-  spies.refetch.mockResolvedValue({})
-  spies.rate.mockImplementation(async () => {
-    // Mirrors the real useRate reconciliation: after a successful rate the
-    // pending roll is consumed, so nothing auto-opens a rating again.
-    clearRollPendingSelection(1)
-    return { rate: rateResponse, bootstrap: null }
-  })
+  const handlers: HandlerMap = {
+    'GET /api/v2/roll/die-state': () => ({
+      data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+    }),
+    'GET /api/v2/roll/eligible-issue-ids': () => ({
+      data: {
+        die: 6,
+        thread_ids: [1],
+        issue_ids: [10],
+        pool_reason: 'ready',
+        graph_status: 'ok',
+        face_plan: {
+          die: 6,
+          comic_count: 1,
+          requires_roll: false,
+          resolving_faces: [1],
+          faces: [{ number: 1, kind: 'comic', thread_id: 1, issue_id: 10 }],
+        },
+      },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: servedCards } }),
+    // The native rating writer; read_event_created stays false so the
+    // adapted response carries no last-read reconciliation — the copy
+    // prompt (not the seeded strip) is the surface under test, exactly
+    // as the retired rate mock returned no roll_reconciliation.
+    'PATCH /api/v2/issues/10': () => ({
+      data: {
+        thread: {
+          thread_id: 1,
+          issues_remaining: 1,
+          status: 'active',
+          last_rating: 2,
+          reading_progress: '30.0%',
+          next_unread_issue_id: 12,
+        },
+        issue: { issue_id: 10, issue_number: '4', thread_title: 'Saga', read_at: null },
+        read_event_created: false,
+        die_after: null,
+      },
+    }),
+    'GET /api/v2/roll/tagFilters': () => ({
+      data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' },
+    }),
+    'GET /api/v2/reading-graph': () => ({
+      data: {
+        status: 'ok',
+        cycles: [],
+        cyclic_issue_ids: [],
+        affected_lists: [],
+        affected_threads: [],
+        repairs: [],
+        unresolved_reference_count: 0,
+        frontier_audit: null,
+      },
+    }),
+    'GET /api/v2/threads': () => ({
+      data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 },
+    }),
+    'POST /api/v2/threads:batchGet': (request) => {
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      return {
+        data: {
+          threads: body.thread_ids.includes(1)
+            ? [{ id: 1, title: 'Saga', series_cover_image_url: null }]
+            : [],
+        },
+      }
+    },
+    'GET /api/v2/reading-mode': () => ({
+      data: { bandwidth: null, intent: null, source: null, suggested: false },
+    }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/issues/10/reader-context': () => ({ data: null }),
+    // An owned issue with no ComicVine mapping answers null intelligence,
+    // not a 404 (ComicIdentity precedents); identity is unconfirmed.
+    'GET /api/v2/issues/10/comicvine': () => ({ data: null }),
+    'GET /api/v2/tags/effective/issues/10': () => ({
+      data: { target_type: 'issue', target_id: 10, direct_tags: [], effective_tags: [] },
+    }),
+    'GET /api/v2/comicvine/issues/10/identity': () => ({
+      data: {
+        issue_id: 10,
+        thread_id: 1,
+        thread_title: 'Saga',
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
+    }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
 })
 
 describe('RollPage post-rate copy prompt', () => {
@@ -200,7 +193,7 @@ describe('RollPage post-rate copy prompt', () => {
     const user = userEvent.setup()
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
 
-    render(<RollPage />)
+    renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
     fireEvent.change(screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5'), {
@@ -223,7 +216,7 @@ describe('RollPage post-rate copy prompt', () => {
 
   it('keeps the rated comic cover on the dismissable notice after rating', async () => {
     const coverUrl = 'https://images.example.test/saga-4.jpg'
-    cardHook.items = [{
+    servedCards = [{
       issue_id: 10,
       thread_id: 1,
       thread_title: 'Saga',
@@ -232,9 +225,9 @@ describe('RollPage post-rate copy prompt', () => {
       has_confirmed_identity: true,
       mapping_state: 'confirmed',
       status: 'read',
-    }]
+    }] as IssueCard[]
 
-    render(<RollPage />)
+    renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
     await userEvent.click(screen.getByTestId('save-and-continue'))
@@ -247,7 +240,7 @@ describe('RollPage post-rate copy prompt', () => {
     const user = userEvent.setup()
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
 
-    render(<RollPage />)
+    renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
     await user.click(screen.getByTestId('save-and-continue'))
@@ -259,7 +252,7 @@ describe('RollPage post-rate copy prompt', () => {
 
   it('keeps die and roll flow reachable while the prompt is visible', async () => {
     const user = userEvent.setup()
-    render(<RollPage />)
+    renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
     await user.click(screen.getByTestId('save-and-continue'))
@@ -271,7 +264,7 @@ describe('RollPage post-rate copy prompt', () => {
 
   it('dismissing the prompt removes it without blocking the next roll', async () => {
     const user = userEvent.setup()
-    render(<RollPage />)
+    renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
     await user.click(screen.getByTestId('save-and-continue'))
@@ -286,7 +279,7 @@ describe('RollPage post-rate copy prompt', () => {
     const user = userEvent.setup()
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('clipboard denied'))
 
-    render(<RollPage />)
+    renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
     await user.click(screen.getByTestId('save-and-continue'))
@@ -296,5 +289,4 @@ describe('RollPage post-rate copy prompt', () => {
     expect(screen.getByText('Retry copy')).toBeInTheDocument()
     expect(screen.getByText(/Copy failed/)).toBeInTheDocument()
   })
-
 })
