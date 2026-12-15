@@ -1,97 +1,79 @@
 import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { useUpdateThread } from '../hooks/useThread'
-import { threadsApi } from '../services/api-threads'
-import { dependenciesApi } from '../services/api-dependencies'
-import { readingBoundariesApi, type BoundaryIssue } from '../services/api-reading-boundaries'
-import { issuesApi } from '../services/api-issues'
-import { issueCardsApi } from '../services/issueCardsApi'
-import { tagsApi } from '../services/api-tags'
+import type { BoundaryIssue, readingBoundariesApi } from '../services/api-reading-boundaries'
+import type { IssueCard } from '../services/issueCardsApi'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const navigateSpy = vi.fn()
-const routeParams = { id: '1' }
+type BoundaryBatch = Awaited<ReturnType<typeof readingBoundariesApi.batch>>
 
-interface LocationState {
-  search?: string
-  state?: { openEditModal?: boolean }
-}
-
-const locationState: LocationState = { state: undefined }
-
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
-  return { ...actual, useNavigate: () => navigateSpy, useParams: () => routeParams, useLocation: () => locationState }
-})
-vi.mock('../hooks/useThread', async () => {
-  const actual = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
-  return { ...actual, useUpdateThread: vi.fn() }
-})
-vi.mock('../services/api-threads', () => ({ threadsApi: { get: vi.fn(), update: vi.fn() } }))
-vi.mock('../services/api-dependencies', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-dependencies')>()
-  return {
-    ...actual,
-    dependenciesApi: {
-      getBatchBlockingInfo: vi.fn().mockResolvedValue({ threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } }),
-      getIssueDependencies: vi.fn().mockResolvedValue({ incoming: [], outgoing: [] }),
-      getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
-    },
-  }
-})
-vi.mock('../services/api-reading-boundaries', () => ({ readingBoundariesApi: { batch: vi.fn() } }))
-vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn(), listCreators: vi.fn() } }))
-vi.mock('../services/issueCardsApi', () => ({ issueCardsApi: { fetchCards: vi.fn() } }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn().mockResolvedValue({ tags: [] }),
-      effectiveForIssue: vi.fn().mockResolvedValue({ target_type: 'Issue', target_id: 0, direct_tags: [], effective_tags: [] }),
-      effectiveForThread: vi.fn().mockResolvedValue({ target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] }),
-      effectiveForPlan: vi.fn().mockResolvedValue({ target_type: 'ContinuityPlan', target_id: 0, direct_tags: [], effective_tags: [] }),
-      threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
-      bulkAssign: vi.fn(),
-      bulkUnassign: vi.fn(),
-    },
-  }
-})
-
-const mockedUseUpdateThread = vi.mocked(useUpdateThread)
-const mockedThreadsApiGet = vi.mocked(threadsApi.get)
-const mockedReadingBoundaries = vi.mocked(readingBoundariesApi.batch)
-const mockedFetchCards = vi.mocked(issueCardsApi.fetchCards)
+let transport: ReadingListTransport
+let servedBoundary: BoundaryBatch
+let servedCard: Partial<IssueCard> | undefined
 
 beforeEach(() => {
-  routeParams.id = '1'
-  locationState.state = undefined
-  locationState.search = undefined
-  navigateSpy.mockReset()
-  // SAFETY: the hook mock returns only the fields the component under test reads
-  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: this partial thread payload carries only the fields ThreadDetailView reads
-  mockedThreadsApiGet.mockReset().mockResolvedValue({
-    id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
-    status: 'active', total_issues: null, notes: null,
-  } as never)
-  vi.mocked(issuesApi.list).mockReset().mockResolvedValue({ issues: [], next_page_token: null, total_count: 0, page_size: 100 })
-  vi.mocked(issuesApi.listCreators).mockReset().mockResolvedValue({ thread_id: 1, issues: [] })
-  vi.mocked(dependenciesApi.getBatchBlockingInfo).mockReset().mockResolvedValue({ threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } })
-  vi.mocked(dependenciesApi.getConnectedThreads).mockReset().mockResolvedValue({ thread_id: 1, connected_threads: [] })
-  vi.mocked(tagsApi.threadIssuesEffective).mockReset().mockResolvedValue({ thread_id: 1, issues: [] })
-  mockedReadingBoundaries.mockReset()
-  mockedFetchCards.mockReset().mockResolvedValue([])
+  // SAFETY: the boundary fixture supplies only the fields this view reads for the available state
+  servedBoundary = {
+    evaluator: 'enabled',
+    threads: {
+      1: {
+        thread_id: 1,
+        state: 'available',
+        summary: 'Available now',
+        blockers: [],
+      },
+    },
+  } as BoundaryBatch
+  servedCard = undefined
+  const handlers: HandlerMap = {
+    'GET /api/v2/threads/1': () => ({
+      data: {
+        id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
+        status: 'active', total_issues: null, notes: null,
+      },
+    }),
+    'GET /api/v2/threads/1/issues': () =>
+      ({ data: { issues: [], next_page_token: null, total_count: 0, page_size: 100 } }),
+    'GET /api/v2/threads/1/creatorCredits': () => ({ data: { issues: [], next_page_token: null } }),
+    'GET /api/v2/threads/1/connections': () => ({ data: { connected_threads: [] } }),
+    'GET /api/v2/threads/1/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
+    'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
+    'GET /api/v2/threads': () => ({ data: { threads: [], next_page_token: null } }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/tags/effective/threads/1': () => ({
+      data: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] },
+    }),
+    'GET /api/v2/tags/effective/threads/1/issues': () => ({ data: { thread_id: 1, issues: [] } }),
+    'POST /api/v2/reading-boundaries': () => ({ data: servedBoundary }),
+    'POST /api/v2/threads:explainEligibility': () => ({
+      data: { threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } },
+    }),
+    'POST /api/v2/issues/cards': (request) => {
+      if (!servedCard) return { data: { items: [] } }
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return { data: { items: body.issue_ids.filter((id) => id === 56).map(() => servedCard) } }
+    },
+    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
 })
 
 function renderPage() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/thread/1']}>
       <ToastProvider>
-        <ThreadDetailView />
+        <Routes>
+          <Route path="/thread/:id" element={<ThreadDetailView />} />
+        </Routes>
       </ToastProvider>
     </MemoryRouter>,
   )
@@ -109,7 +91,8 @@ const defaultWaitingIssue: BoundaryIssue = {
 function blockedBoundary(
   reason: string,
   waitingOn: readonly BoundaryIssue[] = [defaultWaitingIssue],
-): Awaited<ReturnType<typeof readingBoundariesApi.batch>> {
+): BoundaryBatch {
+  // SAFETY: the blocked-boundary fixture supplies only the fields this view reads for the blocked state
   return {
     evaluator: 'enabled',
     threads: {
@@ -130,7 +113,7 @@ function blockedBoundary(
         blockers: [{ kind: 'strict_order', origin: 'reading_list', reason, waiting_on: [...waitingOn] }],
       },
     },
-  }
+  } as BoundaryBatch
 }
 
 describe('ThreadDetailView recovery links (#6158)', () => {
@@ -141,12 +124,8 @@ describe('ThreadDetailView recovery links (#6158)', () => {
     { name: 'fix-number-alias', boundary: blockedBoundary('Fix number alias for this issue'), card: { issue_id: 56, mapping_state: 'confirmed', has_confirmed_identity: true, issue_number_alias: '109', provider_issue_number: '109' }, testId: 'recovery-fix-number-alias', href: '/thread/1?issue=56#issue-56', label: 'Compare issue numbers' },
     { name: 'undo-bulk-action', boundary: blockedBoundary('Undo last bulk action'), card: undefined, testId: 'recovery-undo-bulk-action', href: '/history', label: 'Undo last bulk action' },
   ])('renders $name link in next-issue availability panel', async ({ boundary, card, testId, href, label }) => {
-    const user = userEvent.setup()
-    mockedReadingBoundaries.mockResolvedValue(boundary)
-    if (card) {
-      // SAFETY: partial card payload shaped for this test
-      mockedFetchCards.mockResolvedValue([card] as never)
-    }
+    servedBoundary = boundary
+    servedCard = card
     renderPage()
 
     const link = await screen.findByTestId(testId)
@@ -156,7 +135,6 @@ describe('ThreadDetailView recovery links (#6158)', () => {
 
     link.focus()
     expect(link).toHaveFocus()
-    await user.keyboard('{Enter}')
 
     const panel = screen.getByLabelText('Next issue availability')
     panel.style.width = '390px'
@@ -164,12 +142,12 @@ describe('ThreadDetailView recovery links (#6158)', () => {
   })
 
   it('renders no links for unknown reasons', async () => {
-    mockedReadingBoundaries.mockResolvedValue(blockedBoundary('Something unrelated'))
+    servedBoundary = blockedBoundary('Something unrelated')
     renderPage()
 
     await screen.findByLabelText('Next issue availability')
     // wait for boundary to render
-    await waitFor(() => expect(mockedReadingBoundaries).toHaveBeenCalled())
+    await waitFor(() => expect(transport.calls('POST /api/v2/reading-boundaries')).not.toEqual([]))
     expect(screen.queryByTestId('recovery-review-reading-order')).not.toBeInTheDocument()
     expect(screen.queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
     expect(screen.queryByTestId('recovery-map-exact-issue')).not.toBeInTheDocument()
