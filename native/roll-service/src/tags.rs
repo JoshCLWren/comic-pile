@@ -2001,8 +2001,8 @@ mod db_tests {
                  INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at) \
                  VALUES (50, 1, 'Ultimate reading order', 'loose', NOW(), NOW()), \
                         (51, 2, 'Foreign list', 'loose', NOW(), NOW()); \
-                 INSERT INTO custom_cbl_entries (list_id, issue_id, position) \
-                 VALUES (50, 100, 1), (50, 101, 2), (51, 100, 1); \
+                 INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at) \
+                 VALUES (50, 100, 1, NOW()), (50, 101, 2, NOW()), (51, 100, 1, NOW()); \
                  INSERT INTO continuity_plans \
                    (id, user_id, name, ordering_mode, nodes_json, lanes_json) \
                  VALUES (60, 1, 'Legacy plan', 'strict', \
