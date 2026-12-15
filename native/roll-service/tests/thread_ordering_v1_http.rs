@@ -16,13 +16,8 @@ use axum::{
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -31,87 +26,10 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-async fn setup_user(
-    prefix: &str,
-) -> (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
-    let url = comicpile_roll_service::test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username).await;
-    (state, token, csrf, user_id, guard)
-}
+#[path = "thread_ordering_v1_http/support.rs"]
+mod support;
 
-async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .expect("csrf cookie")
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
-}
-
-async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    register_user(state, &username).await
-}
+use support::{register_extra_user, setup_user};
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
@@ -1546,29 +1464,29 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
 
     let pool = state.pool.get().await.unwrap();
     let pending: Option<i32> = pool
-        .query_one(
-            "SELECT pending_thread_id FROM sessions WHERE user_id = $1",
+        .query_opt(
+            "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = $1 AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = $1 AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = $1 AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
             &[&user_id],
         )
         .await
         .unwrap()
-        .get(0);
+        .and_then(|row| row.get(0));
     assert_eq!(
         pending,
         Some(snoozed),
         "unsnooze must restore the pending roll"
     );
 
-    // Temporary snoozes are browser-owned (#6029): neither the offer nor the
-    // unsnooze writes a server-side session snooze list.
+    // Temporary snoozes are browser-owned (#6029): neither write creates a server-side session snooze list.
     let snoozed_ids: Option<String> = pool
-        .query_one(
+        .query_opt(
             "SELECT snoozed_thread_ids::text FROM sessions WHERE user_id = $1",
             &[&user_id],
         )
         .await
         .unwrap()
-        .get(0);
+        .map(|row| row.get(0))
+        .unwrap_or_default();
     assert_eq!(snoozed_ids, None, "no server-side snooze list");
 
     let unsnoozes: i64 = pool

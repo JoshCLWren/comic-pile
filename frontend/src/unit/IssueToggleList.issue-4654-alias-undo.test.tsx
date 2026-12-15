@@ -53,7 +53,6 @@ function listResponse(undo = false): IssueListResponse {
     next_page_token: null,
   }
   if (undo) {
-    response.undo_session_id = 7
     response.undo_snapshot_id = 42
   }
   return response

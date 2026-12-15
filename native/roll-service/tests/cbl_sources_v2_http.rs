@@ -12,14 +12,9 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
-use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use serde_json::Value;
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
 const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
@@ -35,6 +30,11 @@ async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -46,32 +46,9 @@ async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>
         .unwrap()
         .as_nanos();
     let username = format!("cbl-sources-v2-{suffix}");
-    let (status, body) = send(
-        &state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(
-                "x-forwarded-for",
-                format!(
-                    "2001:db8::{:x}",
-                    NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-                ),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({
-                    "username": username,
-                    "email": format!("{username}@example.com"),
-                    "password": "correct-horse-battery",
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
+    let (token, _csrf, _id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
+
     seed_catalog(&state).await;
     (state, token, guard)
 }

@@ -1,4 +1,6 @@
+import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 import {
   CBL_OCCURRENCES_PATH,
   CBL_SOURCES_PATH,
@@ -136,6 +138,13 @@ export type {
   CBLSourceComparisonMatch,
   CBLSourceComparisonResponse,
 } from './api-cbl-sources-compare'
+
+/** One of the reader's existing lists related to a CBL source (#6946). */
+export type CBLSourceReadingListRelationship =
+  components['schemas']['CblSourceReadingListRelationship']
+
+export type CBLSourceReadingListRelationshipsResponse =
+  components['schemas']['CblSourceReadingListRelationshipsResponse']
 
 export type CBLAdoptionClass = 'existing' | 'missing_importable' | 'ambiguous_unresolved'
 export type CBLAdoptionDecision =
@@ -391,6 +400,16 @@ export function createCblSourcesApi(client: HttpClient) {
      */
     preview: (listId: number) =>
       client.get<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}/adoptionPreview`),
+    /**
+     * Read the reader's own adopted definitions that match, overlap or are
+     * explicitly linked to one shared CBL source (#6946). Read-only: the
+     * response classifies each participation with the ordered identity
+     * comparison and never implies a link the server did not store.
+     */
+    readingListRelationships: (listId: number) =>
+      typedOperation(client, 'get', '/api/v2/cblSources/{source_id}/readingListRelationships', {
+        path: { source_id: listId },
+      }),
     /**
      * Compute an adoption plan from the reader's decisions through the
      * registered AIP-136 custom method `:planAdoption` (#6504). The custom
