@@ -8,14 +8,7 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/issues/{issue_id}", get(issue_read::get_issue))
-        .route(
-            "/api/v2/issues/{issue_id}/dependencies",
-            get(issue_read::get_issue_dependencies),
-        )
-        .route(
-            "/api/v2/threads/{thread_id}/issueDependencies",
-            get(issue_read::get_thread_issue_dependencies),
-        )
+    // Also serves `GET /api/v2/threads/{thread_id}/issues`; the create on that
+    // path is registered by the `issue_mutation` family (#6757).
+    router.merge(issue_read::contract_routes().split_for_parts().0)
 }

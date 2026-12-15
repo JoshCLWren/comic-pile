@@ -8,8 +8,13 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
-        post(undo_apply::undo_to_snapshot),
-    )
+    router
+        .route(
+            "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
+            post(undo_apply::undo_to_snapshot),
+        )
+        .route(
+            "/api/v2/undo/snapshots/{snapshot_id}/restore",
+            post(undo_apply::sessionless::undo_snapshot),
+        )
 }

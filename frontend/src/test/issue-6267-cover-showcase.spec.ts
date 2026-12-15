@@ -1,5 +1,5 @@
 /**
- * Issue #6514: shared ambient creator showcase strip on More and Reader Stats.
+ * Issue #6514: Reader Stats strip; More now uses the reader canvas (#6872).
  * Issue #6515: the same showcase as the creator cover wall on idle desktop
  * Roll (implementation merged via #6701; the wall describe block below is
  * the Chromium acceptance evidence for its placement, scene-swap and
@@ -100,7 +100,7 @@ async function assertOnlyControlsFocusable(page: import('@playwright/test').Page
 }
 
 test.describe('Creator showcase strip (#6514)', () => {
-  test('renders on More and Reader Stats with one showcase request per visit and no ComicVine polling', async ({
+  test('More and Reading Stats use scoped artwork without polling', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -125,16 +125,18 @@ test.describe('Creator showcase strip (#6514)', () => {
       }
     })
 
+    // More must not fetch real provider art in this route-level smoke test.
+    await page.route('**/api/v2/ambientCovers**', route =>
+      route.fulfill({ json: { items: [], next_page_token: null } }),
+    )
     // Visit 1: More (desktop)
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/more')
     await expect(page.getByRole('heading', { name: 'More' })).toBeVisible()
-    const moreStrip = page.getByTestId('creator-showcase-strip')
-    await expect(moreStrip).toBeVisible()
-    await expect(moreStrip.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
+    await expect(page.getByTestId('creator-showcase-strip')).toHaveCount(0)
+    await expect(page.getByTestId('ambient-cover-canvas')).toBeVisible()
     await assertNoHorizontalOverflow(page)
-    await assertOnlyControlsFocusable(page)
-    await expect.poll(() => showcaseRequests.length).toBe(1)
+    expect(showcaseRequests).toHaveLength(0)
 
     // Visit 2: Reader Stats (desktop) - full navigation counts as a visit
     await page.goto('/reader-stats')
@@ -144,15 +146,16 @@ test.describe('Creator showcase strip (#6514)', () => {
     await expect(statsStrip.getByRole('link', { name: 'Grant Morrison' })).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await assertOnlyControlsFocusable(page)
-    await expect.poll(() => showcaseRequests.length).toBe(2)
+    await expect.poll(() => showcaseRequests.length).toBe(1)
 
     // Mobile widths
     await page.setViewportSize({ width: 390, height: 844 })
+    const beforeMore = showcaseRequests.length
     await page.goto('/more')
-    await expect(page.getByTestId('creator-showcase-strip')).toBeVisible()
+    await expect(page.getByTestId('ambient-cover-canvas')).toBeVisible()
+    await expect(page.getByTestId('creator-showcase-strip')).toHaveCount(0)
     await assertNoHorizontalOverflow(page)
-    await assertOnlyControlsFocusable(page)
-    await assertCompactLayout(page)
+    expect(showcaseRequests).toHaveLength(beforeMore)
 
     await page.goto('/reader-stats')
     await expect(page.getByTestId('creator-showcase-strip')).toBeVisible()
@@ -160,10 +163,11 @@ test.describe('Creator showcase strip (#6514)', () => {
     await assertOnlyControlsFocusable(page)
     await assertCompactLayout(page)
 
+    await expect.poll(() => showcaseRequests.length).toBe(2)
     // No polling / no ComicVine API requests.
+    const requestsAfterVisits = showcaseRequests.length
     await page.waitForTimeout(1500)
-    // 4 visits => 4 showcase requests (one per full page visit/load)
-    expect(showcaseRequests.length).toBe(4)
+    expect(showcaseRequests.length).toBe(requestsAfterVisits)
     expect(comicVineRequests).toEqual([])
   })
 })
