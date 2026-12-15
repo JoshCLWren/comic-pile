@@ -24,7 +24,7 @@ def _workflow(name: str) -> dict:
 
 @pytest.mark.parametrize(
     "name",
-    ["docs.yml", "factory-cli-contract.yml"],
+    ["ci.yml", "docs.yml", "factory-cli-contract.yml"],
 )
 def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     """A newer push to a PR supersedes its older test run; main runs stay."""
@@ -34,6 +34,17 @@ def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
         in concurrency["group"]
     )
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+def test_deploy_production_never_cancels_an_in_flight_deploy() -> None:
+    """Deploy Production stays queued, never cancelled by a newer merge.
+
+    The durable release-writer pin below covers the publication lane; this
+    pins the deploy lane so a later workflow edit cannot silently make a
+    new merge cancel an in-flight production deploy.
+    """
+    deploy = _workflow("deploy-production.yml")["concurrency"]
+    assert deploy["cancel-in-progress"] is False
 
 
 def test_status_pages_retains_queued_deploys_without_cancelling() -> None:
