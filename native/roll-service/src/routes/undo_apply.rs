@@ -1,25 +1,20 @@
 //! Route registration for the `undo_apply` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
-        post(undo_apply::undo_to_snapshot),
-    )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router.route(
-        "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
-        post(native_dispatch.clone()),
-    )
+    router
+        .route(
+            "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
+            post(undo_apply::undo_to_snapshot),
+        )
+        .route(
+            "/api/v2/undo/snapshots/{snapshot_id}/restore",
+            post(undo_apply::sessionless::undo_snapshot),
+        )
 }

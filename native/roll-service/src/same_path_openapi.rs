@@ -27,7 +27,6 @@ use utoipa::OpenApi;
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,
-    crate::issue_duplicate_reconciliation::documentation,
 ))]
 struct SamePathApi;
 
@@ -71,16 +70,14 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::cbl_catalog::CblCatalogApi::openapi())
         .merge_from(crate::issue_identity::IssueIdentityApi::openapi())
+        .merge_from(crate::issue_identity::contract_routes().into_openapi())
         // The remaining v1 thread-ordering compatibility reads run in Rust.
         // Publishing their contract here keeps the generated TS client types
         // after the shadowed Python handlers retire (#5440); #5979 retired the
         // blocking and connected aliases once their v2 replacements landed.
         .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
         .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
-        .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi())
-        .merge_from(
-            crate::issue_duplicate_reconciliation::IssueDuplicateReconciliationApi::openapi(),
-        );
+        .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi());
 
     // #4549: /api/v1/auth/* and /api/auth/* are retired at the router, the
     // Vercel ingress and here. Only /api/v2/auth/* is published to clients; do
@@ -245,7 +242,8 @@ mod tests {
         }
     }
 
-    /// The six same-path thread issue-management operations (#4832 part D)
+    /// The three dispatcher-served same-path thread issue-management actions
+    /// (#4832 part D: migrateToIssues, migrateToIssuesSimple, setCurrentIssue)
     /// must keep their wire contract in the same-path document so the
     /// generated TypeScript client keeps those methods when the retained
     /// Python declarations retire.
@@ -254,9 +252,6 @@ mod tests {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
         for (path, method, success) in [
-            ("/api/v1/threads/{thread_id}/issues", "post", "201"),
-            ("/api/v1/threads/{thread_id}/issues/creators", "get", "200"),
-            ("/api/v1/threads/{thread_id}/issues:reorder", "post", "204"),
             ("/api/v1/threads/{thread_id}:migrateToIssues", "post", "200"),
             (
                 "/api/v1/threads/{thread_id}:migrateToIssuesSimple",

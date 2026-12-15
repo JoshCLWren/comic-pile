@@ -14,20 +14,13 @@ use axum::{
 use tower::Service;
 
 #[tokio::test]
-async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
+async fn v2_thread_writes_reach_rust() {
     // #5950: the item route is the only authority for Edit Series rename
     // (`PATCH`). If this Vercel entry table omits it, the request
     // terminates at native_not_found and the UI reports the bare detail
     // "Not Found" instead of reaching the Rust handler. Series delete was
     // retired in #6742 and is checked separately below.
-    for (method, uri) in [
-        ("PATCH", "/api/v2/threads/42"),
-        ("POST", "/api/v2/threads"),
-        ("GET", "/api/v2/issue-duplicate-reconciliation/detect"),
-        ("POST", "/api/v2/issue-duplicate-reconciliation/preview"),
-        ("POST", "/api/v2/issue-duplicate-reconciliation/apply"),
-        ("POST", "/api/v2/issue-duplicate-reconciliation/undo"),
-    ] {
+    for (method, uri) in [("PATCH", "/api/v2/threads/42"), ("POST", "/api/v2/threads")] {
         let mut router = app();
         let response = router
             .call(
@@ -60,100 +53,6 @@ async fn v2_thread_writes_and_duplicate_reconciliation_reach_rust() {
         let response = app().call(request).await.expect("retired delete");
         assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
     }
-}
-
-// Compare explicit method/path registrations, not just paths: a GET-only
-// ingress also returns 405 for a missing POST on the same resource.
-
-// Compare explicit method/path registrations, not just paths: a GET-only
-// ingress also returns 405 for a missing POST on the same resource.
-#[test]
-fn every_inner_v2_route_has_an_ingress_method() {
-    use std::collections::BTreeSet;
-
-    fn routes(source: &str) -> BTreeSet<(&str, &str)> {
-        let mut result = BTreeSet::new();
-        for route in source.split(".route(").skip(1) {
-            let Some(rest) = route.trim_start().strip_prefix('"') else {
-                continue;
-            };
-            let (path, tail) = rest.split_once('"').expect("literal route path");
-            if !path.starts_with("/api/v2/") {
-                continue;
-            }
-            let mut depth = 1;
-            let mut methods = 0;
-            for (offset, character) in tail.char_indices() {
-                match character {
-                    '(' => {
-                        if depth == 1 {
-                            let method = tail[..offset]
-                                .trim_end()
-                                .rsplit(|c: char| !c.is_ascii_alphabetic())
-                                .next()
-                                .unwrap();
-                            assert!(
-                                matches!(
-                                    method,
-                                    "get"
-                                        | "post"
-                                        | "patch"
-                                        | "put"
-                                        | "delete"
-                                        | "options"
-                                        | "head"
-                                        | "trace"
-                                        | "connect"
-                                ),
-                                "unsupported route method expression for {path}: {method}"
-                            );
-                            result.insert((path, method));
-                            methods += 1;
-                        }
-                        depth += 1;
-                    }
-                    ')' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            assert!(methods > 0, "no method found for {path}");
-        }
-        result
-    }
-
-    // Routes live per family in `routes/<family>.rs`: `mount` (inner router)
-    // comes first, `ingress` (this Vercel allowlist) second.
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes");
-    let mut inner_source = String::new();
-    let mut ingress_source = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ingress.rs"),
-    )
-    .expect("ingress source");
-    for entry in std::fs::read_dir(dir).expect("routes directory") {
-        let path = entry.expect("routes entry").path();
-        if path.file_name().is_some_and(|name| name == "mod.rs") {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).expect("family routes file");
-        let (mount, ingress) = text
-            .split_once("pub fn ingress")
-            .unwrap_or((text.as_str(), ""));
-        inner_source.push_str(mount);
-        ingress_source.push_str(ingress);
-    }
-    let inner = routes(&inner_source);
-    let ingress = routes(&ingress_source);
-    assert!(!inner.is_empty() && !ingress.is_empty());
-    let missing: Vec<_> = inner.difference(&ingress).collect();
-    assert!(
-        missing.is_empty(),
-        "missing v2 ingress methods: {missing:?}"
-    );
 }
 
 #[tokio::test]

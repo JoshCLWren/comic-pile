@@ -340,7 +340,6 @@ test('puts every secondary destination directly in the desktop sidebar with no M
     expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   })
   const expected: Array<[RegExp, string]> = [
-    [/duplicate reconciliation page/i, '/duplicate-reconciliation'],
     [/cbl sources page/i, '/cbl-sources'],
     [/settings page/i, '/settings'],
     [/what's new page/i, '/whats-new'],
@@ -354,6 +353,8 @@ test('puts every secondary destination directly in the desktop sidebar with no M
   expect(within(desktopNav).queryByText(/^more$/i)).not.toBeInTheDocument()
   // #3678 retired Reading Plans, so the sidebar offers no plan destination.
   expect(within(desktopNav).queryByRole('link', { name: /reading plans page/i })).not.toBeInTheDocument()
+  // #7001 retired duplicate reconciliation, so the sidebar offers no such destination.
+  expect(within(desktopNav).queryByRole('link', { name: /duplicate reconciliation page/i })).not.toBeInTheDocument()
 })
 
 test('marks the management destination itself active in the desktop sidebar (#6886)', async () => {
@@ -379,14 +380,3 @@ test('keeps What’s New directly reachable from the desktop toolbar', async () 
   expect(desktopNav.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
 })
 
-test('More menu exposes duplicate reconciliation without an inbox badge request', async () => {
-  renderWithAuth()
-  const user = userEvent.setup()
-
-  await user.click(await screen.findByRole('button', { name: /more pages/i }))
-  const tray = await screen.findByRole('navigation', { name: /more pages/i })
-  await waitFor(() => {
-    expect(within(tray).getByRole('link', { name: /duplicate reconciliation page/i })).toBeInTheDocument()
-  })
-  expect(screen.queryByRole('link', { name: /identity inbox/i })).not.toBeInTheDocument()
-})

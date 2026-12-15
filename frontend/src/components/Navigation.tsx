@@ -31,7 +31,6 @@ type NavIconName =
   | 'more'
   | 'new'
   | 'glossary'
-  | 'duplicate-reconciliation'
   | 'cbl-sources'
   | 'demo'
 
@@ -70,7 +69,6 @@ const WHATS_NEW_NAV_ITEM: NavItem = {
 // #6886: every secondary destination sits directly in the desktop sidebar;
 // the mobile tray reuses the same lists because the bottom bar has no room.
 const MANAGE_NAV_ITEMS: NavItem[] = [
-  { path: '/duplicate-reconciliation', label: 'Duplicate reconciliation', icon: 'duplicate-reconciliation', ariaLabel: 'Duplicate reconciliation page' },
   { path: '/cbl-sources', label: 'CBL sources', icon: 'cbl-sources', ariaLabel: 'CBL sources page' },
 ]
 
@@ -161,12 +159,6 @@ function NavIcon({ name }: { name: NavIconName }) {
         <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H11a3 3 0 0 1 3 3v17a3 3 0 0 0-3-3H6.5A2.5 2.5 0 0 0 4 21.5v-17Z" />
         <path d="M20 4.5A2.5 2.5 0 0 0 17.5 2H14" />
         <path d="M20 4.5v17A2.5 2.5 0 0 0 17.5 19H14" />
-      </>
-    ),
-    'duplicate-reconciliation': (
-      <>
-        <rect x="8" y="8" width="12" height="12" rx="2" />
-        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
       </>
     ),
     'cbl-sources': (

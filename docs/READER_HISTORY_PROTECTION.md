@@ -28,7 +28,6 @@ remain.
 | Thread removal | the HTTP `DELETE /api/v2/threads/{id}` route is retired and unregistered (#6742/#6774: answers `405`, changes nothing); internal paths such as undo restore still delete post-snapshot thread rows (`undo_apply.rs`), cascading issues and events | events, issue identities and thread identity are archived before the cascade removes them |
 | Issue removal | the HTTP `DELETE /api/v2/issues/{id}` route is retired the same way (#6742); internal/cascade issue deletion still detaches events via `events.issue_id SET NULL` | the prior event association, issue identity, mappings, corrections and read-operation items are archived |
 | Undo restore (`undo_apply.rs`) | may clear event thread/number or remove threads/issues created after the snapshot | prior values and identities are archived; snapshots stay ephemeral |
-| Duplicate reconciliation and undo | moves rating/read events and identity mappings between issues | each move archives the prior owner; existing reconciliation details keep the origin and undo moves it back |
 | Read/rating correction (`issue_service.rs`) | updates the current issue projection | a new `rate`/`issue_unread`/`issue_command` event is appended; the original event is untouched |
 | Bulk read/unread (`issue_read_state.rs`) | records an operation and its prior item state, then appends events | operation items are archived if removed; undo appends compensating events |
 | Queue exclusion/restore | changes thread queue status only | no event or archive row is written |
@@ -47,9 +46,7 @@ Triggers copy the pre-mutation row before:
 - an identity mapping is deleted or re-associated;
 - a metadata correction or bulk read-operation item is deleted.
 
-The trigger never blocks the original operation. Normal deletes, corrections,
-duplicate reconciliation and its undo keep their existing current-state
-behavior; the archive retains the exact prior identity and rating. Receipt-only
+The trigger never blocks the original operation. Normal deletes and corrections keep their existing current-state behavior; the archive retains the exact prior identity and rating. Receipt-only
 `events.context` updates are not archived.
 
 ## Privileged maintenance boundary

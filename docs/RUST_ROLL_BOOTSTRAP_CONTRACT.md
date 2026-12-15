@@ -44,8 +44,10 @@ These checks fail if either operation is registered again:
 
 #5886 then retired the `GET /api/v2/readingSessions` List/Get/details/snapshots
 reads (and the POST tombstone that pinned its 404) and the session page, so no
-read-only session route remains; session-dependent writers, including the
-issue-create undo restore, move under #3230.
+read-only session route remains; #3230 moved the issue-create undo restore to
+the sessionless `POST /api/v2/undo/snapshots/{snapshot_id}/restore`. The legacy
+session path remains mounted only until #5886 deletes it with the session-only
+tables.
 
 `native/contracts/roll-bootstrap-v1.openapi.json` and `tests/fixtures/roll-v2/`
 are frozen historical material from the retired Python oracle. Nothing serves

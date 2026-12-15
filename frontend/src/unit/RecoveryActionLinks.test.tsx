@@ -36,7 +36,7 @@ describe('#4657 recovery deep links', () => {
     expect(recoveryActionForReason('Dependency cycle in Julix')).toBe('review-reading-order')
     expect(recoveryActionForReason('Reader prerequisite: waiting on Other #55')).toBe('edit-blocked-prerequisite')
     expect(recoveryActionForReason('Converted prerequisite: waiting on Other #3')).toBe('edit-blocked-prerequisite')
-    expect(recoveryActionForReason('Potential duplicate issue detected')).toBe('resolve-duplicate')
+    expect(recoveryActionForReason('Potential duplicate issue detected')).toBeNull()
     expect(recoveryActionForReason('Fix number alias for this issue')).toBe('fix-number-alias')
     expect(recoveryActionForReason('Identity mapping is not confirmed')).toBe('map-exact-issue')
     expect(recoveryActionForReason('Undo last bulk action')).toBe('undo-bulk-action')
@@ -163,13 +163,6 @@ describe('#4657 recovery deep links', () => {
     expect(link).toHaveAttribute('href', '/thread/34?issue=56#issue-56')
   })
 
-  it('links Resolve duplicate to the existing reconciliation page', () => {
-    renderLinks({ ...BASE, duplicateAdvisory: true })
-    const link = screen.getByTestId('recovery-resolve-duplicate')
-    expect(link).toHaveTextContent(RECOVERY_LABELS['resolve-duplicate'])
-    expect(link).toHaveAttribute('href', '/duplicate-reconciliation')
-  })
-
   it('links Undo last bulk action to the existing history surface', () => {
     renderLinks({ ...BASE, undoAvailable: true })
     const link = screen.getByTestId('recovery-undo-bulk-action')
@@ -183,7 +176,6 @@ describe('#4657 recovery deep links', () => {
       reasons: [
         'Identity mapping is not confirmed',
         'Fix number alias for this issue',
-        'Potential duplicate issue detected',
         'Undo last bulk action',
       ],
     })
@@ -192,9 +184,6 @@ describe('#4657 recovery deep links', () => {
     )
     expect(screen.getByTestId('recovery-fix-number-alias')).toHaveAttribute(
       'href', '/thread/34?issue=56#issue-56',
-    )
-    expect(screen.getByTestId('recovery-resolve-duplicate')).toHaveAttribute(
-      'href', '/duplicate-reconciliation',
     )
     expect(screen.getByTestId('recovery-undo-bulk-action')).toHaveAttribute('href', '/history')
   })

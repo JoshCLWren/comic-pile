@@ -76,7 +76,7 @@ describe('issuesApi', () => {
       { id: 10, status: 'unread' }, { id: 11, status: 'unread' },
     ], next_page_token: null })
     await issuesApi.migrateThread(5, 2, 10)
-    expect(client.get).toHaveBeenCalledWith('/v2/issues/2')
+    expect(client.get).toHaveBeenCalledWith('/v2/issues/2', {})
     expect(client.post).toHaveBeenCalledWith('/v2/issues/2/read-markers')
     expect(client.delete).toHaveBeenCalledWith('/v2/issues/2/read-markers')
     expect(client.put).toHaveBeenCalledWith('/v2/issues/2/position', { after_issue_id: null })

@@ -84,3 +84,89 @@ test.describe('Reader Stats (#5694)', () => {
     await expect(page.getByRole('link', { name: 'View Reading Stats' })).toBeVisible()
   })
 })
+
+// Exercise the built Stats route independently of a reader's real history.
+for (const viewport of [{ width: 1382, height: 668 }, { width: 390, height: 844 }]) {
+  test(`Stats background stays behind the calendar at ${viewport.width}px (#6871)`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.addInitScript(() => localStorage.setItem('auth_token', 'stats-test-token'))
+    const requests: number[] = []
+    const ranges: string[] = []
+    let showcases = 0
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/**', async route => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/api/v2/auth/me') {
+        return route.fulfill({ json: { id: 1, username: 'reader', is_admin: false, preferences: {} } })
+      }
+      if (url.pathname === STATS_PATH) {
+        const days = Number(url.searchParams.get('days'))
+        ranges.push(String(days))
+        return route.fulfill({ json: {
+          from: '2026-11-01', to: '2026-11-30', timezone: 'UTC', has_any_history: true,
+          current_streak: 1, longest_streak: 1, today_read: true, total_reads: 1,
+          distinct_issues: 1, top_series: [], rated_issues: 0, average_rating: null, coverage_note: null,
+          calendar: Array.from({ length: days }, (_, i) => ({
+            date: new Date(Date.UTC(2026, 10, i + 1)).toISOString().slice(0, 10),
+            reads: i === 0 ? 1 : 0, weekday: 'Sunday',
+          })),
+        } })
+      }
+      if (url.pathname === '/api/v2/ambientCovers') {
+        const limit = Number(url.searchParams.get('limit'))
+        const first = Number(url.searchParams.get('page_token') ?? '0')
+        requests.push(limit)
+        await gate
+        return route.fulfill({ json: {
+          items: Array.from({ length: limit }, (_, i) => ({
+            issue_id: first + i + 1, issue_number: String(first + i + 1),
+            image_url: `/__stats-art/${first + i + 1}.svg`,
+          })),
+          next_page_token: String(first + limit),
+        } })
+      }
+      if (url.pathname === '/api/v2/creators/showcase') showcases++
+      return route.fulfill({ json: {} })
+    })
+    await page.route('**/__stats-art/*.svg', route => route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="150"><rect width="100" height="150" fill="orange"/></svg>',
+    }))
+    await page.goto('/reader-stats', { waitUntil: 'domcontentloaded' })
+    const streak = page.getByText('Current streak', { exact: true })
+    await expect(streak).toBeInViewport()
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    const before = await streak.boundingBox()
+    release()
+    const wall = page.getByTestId('ambient-cover-canvas')
+    await expect(wall).toHaveAttribute('data-state', 'ready')
+    await expect.poll(() => wall.locator('img').evaluateAll(images =>
+      images.filter(img => img instanceof HTMLImageElement && img.naturalWidth > 0).length,
+    )).toBeGreaterThan(0)
+    await expect(wall).toHaveCSS('pointer-events', 'none')
+    await expect(wall).toHaveAttribute('aria-hidden', 'true')
+    await expect(page.getByTestId('ambient-cover-scrim')).toBeVisible()
+    await expect(page.getByTestId('creator-showcase-strip')).toHaveCount(0)
+    expect(await streak.boundingBox()).toEqual(before)
+    const main = await page.getByRole('main').boundingBox()
+    const box = await wall.boundingBox()
+    if (!main || !box) throw new Error('Missing Stats or canvas bounds')
+    expect(box.x).toBeGreaterThanOrEqual(main.x - 1)
+    expect(box.x + box.width).toBeLessThanOrEqual(main.x + main.width + 1)
+    expect(box.height).toBe(viewport.height)
+    const pause = page.getByRole('button', { name: 'Pause background art' })
+    await pause.click()
+    await expect(pause).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Year' }).click()
+    await expect(page.getByTestId('reader-stats-calendar').getByRole('img')).toHaveCount(365)
+    await page.getByText('Read counts by day').click()
+    await expect(page.getByRole('table', { name: /Completed reads for each/ })).toBeVisible()
+    await expect(wall).toBeInViewport()
+    expect(ranges).toEqual(['30', '365'])
+    expect(requests.length).toBeGreaterThan(0)
+    expect(requests.length).toBeLessThanOrEqual(3)
+    expect(requests.every(n => n > 0 && n <= 24)).toBe(true)
+    expect(showcases).toBe(0)
+  })
+}

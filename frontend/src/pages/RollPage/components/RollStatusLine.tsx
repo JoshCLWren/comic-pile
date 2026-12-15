@@ -11,6 +11,12 @@ interface RollStatusLineProps {
   snoozedOffset: number
   /** The die is at the top of the ladder while series are snoozed. */
   atMaxDie: boolean
+  /**
+   * Faces of the active die that carry a special action instead of a comic,
+   * from the authoritative face plan (#6791). Reported separately from the
+   * die size; only annotates the vacancy note when actions occupy faces (#6793).
+   */
+  actionFaceCount?: number
   /** The Filters trigger and its active-filter chips (#6938). */
   filters?: ReactNode
 }
@@ -31,6 +37,7 @@ export function RollStatusLine({
   dieSize,
   snoozedOffset,
   atMaxDie,
+  actionFaceCount = 0,
   filters,
 }: RollStatusLineProps) {
   const unavailable = poolStatus === 'unavailable'
@@ -69,7 +76,9 @@ export function RollStatusLine({
             {inPlay} of {dieSize} faces in play
           </summary>
           <p>
-            Only {inPlay} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
+            {actionFaceCount > 0
+              ? `${inPlay} of d${dieSize} faces show an in-play series and ${actionFaceCount} carry a special action — the roll picks among all ${dieSize} faces.`
+              : `Only ${inPlay} of d${dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.`}
           </p>
         </details>
       )}

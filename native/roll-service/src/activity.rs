@@ -67,23 +67,35 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
+use utoipa_axum::router::OpenApiRouter;
 
 /// Query contract for `GET /api/v2/activity`.
 ///
-/// The legacy `cursor` alias is retained for clients that predate `page_token`.
 /// Filter fields are strings at the HTTP edge so malformed dates/types can be
 /// rejected with an explicit 400 before any SQL is issued.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ActivityQuery {
+    /// Maximum number of activity rows (1 to 100, default 50)
     limit: Option<i64>,
+    /// Opaque continuation cursor from the previous page
     page_token: Option<String>,
+    /// Legacy alias of `page_token` for clients that predate it; unpublished.
+    #[param(ignore)]
     cursor: Option<String>,
+    /// Case-insensitive literal text search over series, issue number and action type
     q: Option<String>,
+    /// Case-insensitive literal series-title filter
     series: Option<String>,
+    /// Reader-visible activity type filter
     #[serde(rename = "type")]
+    #[param(value_type = Option<ActivityTypeFilter>)]
     event_type: Option<String>,
+    /// Inclusive reader-local start date (YYYY-MM-DD)
     date_from: Option<String>,
+    /// Inclusive reader-local end date (YYYY-MM-DD)
     date_to: Option<String>,
+    /// IANA time zone used to resolve reader-local date bounds
     timezone: Option<String>,
 }
 
@@ -241,13 +253,21 @@ struct ActivityItem {
     #[serde(rename = "type")]
     event_type: String,
     timestamp: String,
+    #[schema(required)]
     die_before: Option<i32>,
+    #[schema(required)]
     die_after: Option<i32>,
+    #[schema(required)]
     rating: Option<f64>,
+    #[schema(required)]
     issue_id: Option<i32>,
+    #[schema(required)]
     thread_id: Option<i32>,
+    #[schema(required)]
     thread_title: Option<String>,
+    #[schema(required)]
     issue_number: Option<String>,
+    #[schema(required)]
     session_id: Option<i32>,
 }
 
@@ -256,7 +276,9 @@ pub struct ActivityResponse {
     activities: Vec<ActivityItem>,
     events: Vec<ActivityItem>,
     items: Vec<ActivityItem>,
+    #[schema(required)]
     next_page_token: Option<String>,
+    #[schema(required)]
     next_cursor: Option<String>,
 }
 
@@ -544,7 +566,24 @@ fn activity_query_error(error: tokio_postgres::Error) -> ApiError {
     }
 }
 
-/// `GET /api/v2/activity` — bounded, owner-scoped activity stream.
+/// List the authenticated reader's activity stream.
+///
+/// Bounded, owner-scoped logical actions in causal order with stable cursor
+/// pagination.
+#[utoipa::path(
+    get,
+    path = "/api/v2/activity",
+    tag = "activity",
+    operation_id = "list_activity",
+    params(ActivityQuery),
+    responses(
+        (status = 200, description = "Owner-scoped activity history", body = ActivityResponse),
+        (status = 400, description = "Malformed page token, invalid activity filter or unknown time zone. A query string that does not deserialize is rejected as plain text.", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_activity(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -600,30 +639,13 @@ pub async fn list_activity(
     }))
 }
 
-// OpenAPI declaration
-#[utoipa::path(
-    get,
-    path = "/api/v2/activity",
-    tag = "activity",
-    params(
-        ("limit" = Option<i64>, Query, description = "Maximum number of activity rows"),
-        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
-        ("q" = Option<String>, Query, description = "Case-insensitive literal text search over series, issue number and action type"),
-        ("series" = Option<String>, Query, description = "Case-insensitive literal series-title filter"),
-        ("type" = Option<ActivityTypeFilter>, Query, description = "Reader-visible activity type filter"),
-        ("date_from" = Option<String>, Query, description = "Inclusive reader-local start date (YYYY-MM-DD)"),
-        ("date_to" = Option<String>, Query, description = "Inclusive reader-local end date (YYYY-MM-DD)"),
-        ("timezone" = Option<String>, Query, description = "IANA time zone used to resolve reader-local date bounds")
-    ),
-    responses(
-        (status = 200, description = "Owner-scoped activity history", body = ActivityResponse),
-        (status = 400, description = "Malformed page token or invalid activity filter"),
-        (status = 401, description = "Not authenticated")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_activity_documentation() {}
+/// The runtime mount and canonical contract share one registration (#6764).
+pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
+    OpenApiRouter::new().routes(utoipa_axum::routes!(list_activity))
+}
+
+#[cfg(test)]
+mod contract_tests;
 
 #[cfg(test)]
 mod tests {
@@ -702,34 +724,6 @@ mod tests {
         let (second, token) = paginate(items, Some(after), 1);
         assert_eq!(second, vec![item(1)]);
         assert!(token.is_none());
-    }
-
-    #[test]
-    fn activity_openapi_declares_json_response_cursor_rejection_and_filters() {
-        let schema = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
-        let operation = &schema["paths"]["/api/v2/activity"]["get"];
-        let responses = &operation["responses"];
-        assert!(responses["200"]["content"]["application/json"]["schema"].is_object());
-        assert!(responses["400"].is_object());
-        let params = operation["parameters"]
-            .as_array()
-            .expect("activity query parameters");
-        let names: Vec<&str> = params
-            .iter()
-            .filter_map(|param| param["name"].as_str())
-            .collect();
-        for name in [
-            "limit",
-            "page_token",
-            "q",
-            "series",
-            "type",
-            "date_from",
-            "date_to",
-            "timezone",
-        ] {
-            assert!(names.contains(&name), "OpenAPI must declare {name}");
-        }
     }
 
     #[test]

@@ -1,8 +1,9 @@
 //! Route registration for the `reading_list_replacement` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
@@ -28,33 +29,5 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest",
             get(reading_list_replacement_snapshot::get_latest_replacement_snapshot),
-        )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router
-        // #4026: the explicit-target replacement operations must be registered
-        // here too. Without these entries Vercel's catch-all returns the bare
-        // Rust JSON 404 before the inner handler ever runs.
-        .route(
-            "/api/v2/reading-lists/{list_id}/replacements:preview",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/replacements",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/replacements:undo",
-            post(native_dispatch.clone()),
-        )
-        // #6436: latest reversible snapshot lookup.
-        .route(
-            "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest",
-            get(native_dispatch.clone()),
         )
 }
