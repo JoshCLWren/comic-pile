@@ -141,13 +141,24 @@ jobs:
               exit 1
             fi
           done
+      - name: Test the Rust shard assignment
+        run: python3 scripts/test_rust_test_shards.py
+
       - name: Unit and integration tests
+        # Duration-aware sharding: hash partitioning unbalanced shard walls
+        # (baseline sums 2151s/3219s/2536s in CI run 49507344285). Discover
+        # tests at runtime via nextest list, assign this shard's names by
+        # recorded durations (scripts/rust_test_shards.py), and select them
+        # exactly. The assignment test above proves the baseline guards.
         # Each test is its own process with its own cloned database, so tests
         # spend most of their time waiting on Postgres: run more than one per core.
-        run: >-
-          cargo nextest run --workspace --locked --all-targets
-          --partition hash:${{ matrix.shard }}/3
-          --test-threads 8 --no-fail-fast
+        run: |
+          set -euo pipefail
+          cargo nextest list --workspace --locked --all-targets --message-format json > "$RUNNER_TEMP/nextest-list.json"
+          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --shard ${{ matrix.shard }} --shard-count 3 > "$RUNNER_TEMP/shard-tests.txt"
+          mapfile -t shard_tests < "$RUNNER_TEMP/shard-tests.txt"
+          test "${#shard_tests[@]}" -gt 0
+          cargo nextest run --workspace --locked --all-targets --test-threads 8 --no-fail-fast -- "${shard_tests[@]}" --exact
       - name: Assert missing database URL fails, not skips
         if: matrix.shard == 1
         run: |
