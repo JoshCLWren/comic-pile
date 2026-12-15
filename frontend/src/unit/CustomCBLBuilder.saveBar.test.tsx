@@ -188,6 +188,23 @@ describe('Reading List viewport save bar', () => {
     })
   })
 
+  it('returns focus to the status after discarding a blank name without stealing the next edit', async () => {
+    renderEditor()
+    await screen.findByText('Starman #55')
+    const bar = await openBar()
+    const name = screen.getByLabelText('Name')
+    fireEvent.change(name, { target: { value: '' } })
+    expect(within(bar).getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    const discard = within(bar).getByRole('button', { name: 'Discard changes' })
+    discard.focus()
+    fireEvent.click(discard)
+    await waitFor(() => expect(within(bar).getByText('No unsaved changes')).toHaveFocus())
+
+    name.focus()
+    fireEvent.change(name, { target: { value: 'Next edit' } })
+    expect(name).toHaveFocus()
+  })
+
   it('marks a series-skip edit unsaved, then discards back to the saved draft from the bar', async () => {
     renderEditor()
     await screen.findByText('Starman #55')

@@ -70,7 +70,7 @@ export default function ReadingListSaveBar({
     refocusAfterSave.current = false
     const target = saveRef.current && !saveRef.current.disabled ? saveRef.current : statusRef.current
     target?.focus({ preventScroll: true })
-  }, [saving, confirming, saveDisabled])
+  }, [saving, confirming, saveDisabled, dirty])
   const status = saving
     ? 'Saving changes…'
     : confirming
