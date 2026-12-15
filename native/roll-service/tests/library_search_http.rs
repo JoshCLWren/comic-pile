@@ -474,6 +474,103 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     assert_eq!(group(&body, "team")["values"].as_array().unwrap().len(), 0);
 }
 
+/// #6509: tags inherited through a canonical Reading List surface in library
+/// search; a legacy Plan assignment alone never does.
+#[tokio::test]
+async fn reading_list_tag_inherits_in_library_search_6509() {
+    let (state, token, owner, _guard) = setup_user("list-tag-search").await;
+    let conn = state.pool.get().await.unwrap();
+    let thread_id = thread(&conn, owner, "List Tag Hero", 1).await;
+    let member_issue = issue(&conn, thread_id, "1", "unread", 1).await;
+    let legacy_only_thread = thread(&conn, owner, "Legacy Only Hero", 2).await;
+    let legacy_issue = issue(&conn, legacy_only_thread, "1", "unread", 1).await;
+
+    let tag_id: i32 = conn
+        .query_one(
+            "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+             VALUES ('Listy', 'listy', 'private', $1, '#DC2626', now(), now()) RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let list_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_lists (user_id, name, mode, created_at, updated_at)
+             VALUES ($1, 'Listy list', 'loose', now(), now()) RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at)
+         VALUES ($1, $2, 1, now())",
+        &[&list_id, &member_issue],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+         VALUES ($1, 'ReadingList', $2, now())",
+        &[&tag_id, &list_id],
+    )
+    .await
+    .unwrap();
+    let plan_id: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+             VALUES ($1, 'Legacy plan', 'informational', '[]'::json, '[]'::json, now(), now()) RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_issues (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
+         VALUES ($1, 'occ-6509-search', $2, 'main', 0, 'Legacy membership')",
+        &[&plan_id, &legacy_issue],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+         VALUES ($1, 'ContinuityPlan', $2, now())",
+        &[&tag_id, &plan_id],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (status, body) = get(&state, &token, "/api/v2/library/issueMatches?q=Hero").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let items = body["items"].as_array().unwrap();
+    let member = items
+        .iter()
+        .find(|item| item["issue_id"].as_i64() == Some(member_issue as i64))
+        .expect("member issue in results");
+    assert!(
+        member["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tag| tag["id"].as_i64() == Some(tag_id as i64)),
+        "canonical list tag must inherit in search: {member:?}"
+    );
+    let legacy = items
+        .iter()
+        .find(|item| item["issue_id"].as_i64() == Some(legacy_issue as i64))
+        .expect("legacy issue in results");
+    assert!(
+        !legacy["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tag| tag["id"].as_i64() == Some(tag_id as i64)),
+        "legacy plan tag must not inherit in search: {legacy:?}"
+    );
+}
+
 #[tokio::test]
 async fn routes_require_authentication_before_database_access() {
     let url = test_support::database_url().await;
