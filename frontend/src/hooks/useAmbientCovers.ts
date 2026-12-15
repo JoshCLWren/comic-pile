@@ -113,7 +113,10 @@ export function useAmbientCovers(
     retry: false,
     refetchOnWindowFocus: false,
   })
-  const pool = useMemo(() => usable(data?.pages ?? [], failed), [data, failed])
+  const pool = useMemo(
+    () => mergeSpotlight(stableSpotlight, usable(data?.pages ?? [], failed)),
+    [data, failed, stableSpotlight],
+  )
   const { covers, need, rotating } = useAmbientRotation(pool, target, active, !!hasNextPage && !isError)
   useEffect(() => {
     if (active && !hidden() && !isError && !isFetching && hasNextPage && pool.length < Math.max(target, need)) {
