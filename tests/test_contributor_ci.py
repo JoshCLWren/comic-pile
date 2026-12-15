@@ -233,6 +233,24 @@ def test_ci_summary_covers_every_full_path_job() -> None:
     assert jobs == expected
 
 
+def test_every_ci_runner_job_has_an_explicit_timeout() -> None:
+    """Every runner job bounds itself instead of GitHub's 360-minute default.
+
+    A reusable-workflow caller job (``uses:``) cannot carry
+    ``timeout-minutes`` at all, so the called workflow's runner jobs are
+    pinned instead: the bound lives where the runner is.
+    """
+    jobs = _workflow(CI_WORKFLOW)["jobs"]
+    for name, job in jobs.items():
+        if "uses" in job:
+            continue
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and timeout > 0, name
+    for name, job in _workflow(RUST_WORKFLOW)["jobs"].items():
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and timeout > 0, name
+
+
 def test_contributor_ci_guards_are_executed_by_ci() -> None:
     """The guard suite itself must gate CI, not just be linted or type-checked."""
     job = _workflow(CI_WORKFLOW)["jobs"]["factory-actionlint"]
