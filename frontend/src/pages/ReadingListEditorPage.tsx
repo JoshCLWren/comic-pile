@@ -20,8 +20,8 @@ export default function ReadingListEditorPage() {
   const listId = Number(id)
   const valid = Boolean(id && /^\d+$/.test(id) && Number.isSafeInteger(listId) && listId > 0)
   const [abandonOpen, setAbandonOpen] = useState(false)
+  const [abandonMode, setAbandonMode] = useState<'whole_list' | 'branch'>('whole_list')
   const [abandonError, setAbandonError] = useState<string | null>(null)
-  const [lastAbandonedOperationId, setLastAbandonedOperationId] = useState<number | null>(null)
   const queryClient = useQueryClient()
   const listQuery = useQuery({
     queryKey: queryKeys.customCBLs.detail(listId),
@@ -40,7 +40,6 @@ export default function ReadingListEditorPage() {
       setAbandonError(null)
       await invalidateAfterAbandonment(queryClient, listId)
       await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.abandonments(listId) })
-      setLastAbandonedOperationId(null)
     },
     onError: (reason: unknown) => {
       setAbandonError(getApiErrorDetail(reason) || 'Could not restore this abandonment.')
@@ -63,7 +62,6 @@ export default function ReadingListEditorPage() {
   )
 
   const handleAbandoned = async () => {
-    setLastAbandonedOperationId(null)
     await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.detail(listId) })
     await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.abandonments(listId) })
   }
@@ -116,7 +114,7 @@ export default function ReadingListEditorPage() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => { setAbandonError(null); setAbandonOpen(true) }}
+                  onClick={() => { setAbandonMode('whole_list'); setAbandonError(null); setAbandonOpen(true) }}
                   disabled={abandonmentsQuery.isPending}
                   className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
                 >
@@ -125,7 +123,7 @@ export default function ReadingListEditorPage() {
                 {hasUnreadEntries && (
                   <button
                     type="button"
-                    onClick={() => { setAbandonError(null); setAbandonOpen(true) }}
+                    onClick={() => { setAbandonMode('branch'); setAbandonError(null); setAbandonOpen(true) }}
                     disabled={abandonmentsQuery.isPending}
                     className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
                   >
@@ -140,6 +138,7 @@ export default function ReadingListEditorPage() {
             isOpen={abandonOpen}
             listId={listId}
             listName={listQuery.data.name}
+            mode={abandonMode}
             entries={listQuery.data.entries}
             onClose={() => setAbandonOpen(false)}
             onAbandoned={handleAbandoned}

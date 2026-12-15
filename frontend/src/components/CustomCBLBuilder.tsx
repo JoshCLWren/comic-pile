@@ -1369,7 +1369,7 @@ export default function CustomCBLBuilder({
       threadId={stopThreadId ?? 0}
       seriesTitle={stopSeriesTitle}
       onClose={() => { setStopReadingOpen(false); setStopThreadId(null); setStopSeriesTitle('') }}
-      onStopped={(result) => {
+      onStopped={() => {
         setStopReadingOpen(false)
         setStopThreadId(null)
         setStopSeriesTitle('')
