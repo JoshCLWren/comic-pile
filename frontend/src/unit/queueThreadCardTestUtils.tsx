@@ -1,7 +1,10 @@
 import { render } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
 import QueueThreadCard from '../pages/QueuePage/QueueThreadCard'
+import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
+import { ToastProvider } from '../contexts/ToastContext'
 import type { BlockingDependency, ThreadListItem } from '../types'
 
 export function createMockThread(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
@@ -52,9 +55,15 @@ export function renderCard(
   return {
     props: defaults,
     ...render(
-      <MemoryRouter>
-        <QueueThreadCard {...defaults} />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <MemoryRouter>
+          <ToastProvider>
+            <PositionMenuProvider>
+              <QueueThreadCard {...defaults} />
+            </PositionMenuProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     ),
   }
 }

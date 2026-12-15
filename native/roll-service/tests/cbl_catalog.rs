@@ -12,13 +12,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>) {
     let url = comicpile_roll_service::test_support::database_url().await;
@@ -29,6 +24,11 @@ async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>
                 Some(comicpile_roll_service::test_support::TEST_JWT_SECRET.into())
             }
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -40,82 +40,17 @@ async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>
         .unwrap()
         .as_nanos();
     let username = format!("cbl-catalog-{suffix}");
-    let (status, body) = send(
-        &state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(
-                "x-forwarded-for",
-                format!(
-                    "2001:db8::{:x}",
-                    NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-                ),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({
-                    "username": username,
-                    "email": format!("{username}@example.com"),
-                    "password": "correct-horse-battery"
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
+    let (token, _csrf, _id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
+
     seed_catalog(&state).await;
     (state, token, guard)
 }
 
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
-    let response = router(state.clone()).oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
-}
+#[path = "cbl_catalog/support.rs"]
+mod support;
 
-async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
-    send(
-        state,
-        Request::builder()
-            .method("GET")
-            .uri(uri)
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await
-}
-
-async fn seed_catalog(state: &Arc<AppState>) {
-    let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(
-        "INSERT INTO cbl_sources (repository, revision_sha, synced_at, created_at, updated_at)
-         VALUES ('JoshCLWren/CBL-ReadingLists', 'abc123', NOW(), NOW(), NOW());
-         INSERT INTO cbl_source_lists
-           (source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
-         VALUES
-           (1, 'DC/Mister Miracle (1989)/Mister Miracle.cbl', 'Mister Miracle 1989', 5, 'h-mm', 'abc123', TRUE, NOW(), NOW()),
-           (1, 'DC/Mister Miracle (1989)/unsorted/Annual.cbl', 'Mister Miracle Annual', 1, 'h-mma', 'abc123', TRUE, NOW(), NOW()),
-           (1, 'DC/JLI/JLI.cbl', 'JLI', 10, 'h-jli', 'abc123', TRUE, NOW(), NOW()),
-           (1, 'Marvel/Events/Secret Wars.cbl', 'Secret Wars', 12, 'h-sw', 'abc123', TRUE, NOW(), NOW()),
-           (1, 'Marvel/Events/Tie-ins/Crossovers.cbl', 'Secret Wars Crossovers', 3, 'h-swc', 'abc123', TRUE, NOW(), NOW()),
-           (1, 'Root Reading List.cbl', 'Root Reading List', 2, 'h-root', 'abc123', TRUE, NOW(), NOW()),
-           (1, 'DC/Mister Miracle (1989)/Archived.cbl', 'Archived Mister Miracle', 1, 'h-arch-mm', 'abc123', FALSE, NOW(), NOW()),
-           (1, 'Archived Only/Dead.cbl', 'Archived Only', 1, 'h-arch-only', 'abc123', FALSE, NOW(), NOW()),
-           (1, 'Special/Percent%List.cbl', 'Percent%List', 1, 'h-pct', 'abc123', TRUE, NOW(), NOW()),
-           (1, 'Special/Under_score.cbl', 'Under_score', 1, 'h-und', 'abc123', TRUE, NOW(), NOW());
-        ",
-    )
-    .await
-    .unwrap();
-}
+use support::{get, seed_catalog};
 
 #[tokio::test]
 async fn folders_root_lists_active_children_with_breadcrumbs() {

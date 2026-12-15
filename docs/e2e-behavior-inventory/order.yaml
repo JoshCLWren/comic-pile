@@ -19,10 +19,10 @@ behaviors:
 
   - id: LIST-002
     area: order
-    behavior: "CBL source adoption commits into a canonical owned Reading List, restores committed choices on reopen, preserves per-series graph decisions, and never writes on cancel"
+    behavior: "CBL source adoption commits into a canonical owned Reading List, restores committed choices on reopen, preserves per-series graph decisions, surfaces the reader's existing lists related to the source by stable list ID, opens an exact followed match instead of offering a duplicate new-list Add, shows partial/reordered adaptation evidence without auto-linking or auto-replacing, and never writes on discovery, opening or cancel"
     priority: P1
     status: covered
-    specs: ["cbl-add-update-owned-list.spec.ts"]
+    specs: ["cbl-add-update-owned-list.spec.ts", "cbl-relationship-actions.spec.ts"]
 
   - id: LIST-003
     area: order

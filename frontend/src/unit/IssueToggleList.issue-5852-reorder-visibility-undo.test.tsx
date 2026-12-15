@@ -115,8 +115,8 @@ async function queueCreate() {
   fireEvent.click(screen.getByTestId('confirm-preview-add'))
 }
 
-function createdResponse(sessionId: number, snapshotId: number): IssueListResponse {
-  return { ...listResponse, undo_session_id: sessionId, undo_snapshot_id: snapshotId }
+function createdResponse(snapshotId: number): IssueListResponse {
+  return { ...listResponse, undo_snapshot_id: snapshotId }
 }
 
 beforeEach(() => {
@@ -239,7 +239,7 @@ describe('IssueToggleList #5852 visible reorder, preview and Undo', () => {
     mockedUndo.mockImplementation(async (snapshotId) => {
       replayOrder.push(`undo:${String(snapshotId)}`)
     })
-    mockedIssuesApi.create.mockResolvedValueOnce(createdResponse(7, 42))
+    mockedIssuesApi.create.mockResolvedValueOnce(createdResponse(42))
 
     const ref = await renderList()
     fireEvent.click(screen.getByTestId('issue-move-down-1'))
@@ -271,8 +271,8 @@ describe('IssueToggleList #5852 visible reorder, preview and Undo', () => {
       undoneSnapshots.push(snapshotId)
     })
     mockedIssuesApi.create
-      .mockResolvedValueOnce(createdResponse(7, 42))
-      .mockResolvedValueOnce(createdResponse(8, 43))
+      .mockResolvedValueOnce(createdResponse(42))
+      .mockResolvedValueOnce(createdResponse(43))
 
     const ref = await renderList()
     await queueCreate()

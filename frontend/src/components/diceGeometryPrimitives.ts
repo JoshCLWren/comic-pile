@@ -1,6 +1,14 @@
-/** Shared tuple types and triangle helpers for the hand-built die geometries. */
+/** Shared tuple types, triangle helpers and hero-camera bounds for the die geometry. */
 export type Vector3Tuple = [number, number, number]
 export type Vector2Tuple = [number, number]
+
+export const HERO_CAMERA_MIN_DISTANCE = 1.5
+export const HERO_CAMERA_MAX_DISTANCE = 12
+
+/** Bound a hero camera distance to the framed range every solid stays inside. */
+export function clampHeroCameraDistance(distance: number): number {
+  return Math.max(HERO_CAMERA_MIN_DISTANCE, Math.min(HERO_CAMERA_MAX_DISTANCE, distance))
+}
 
 export function normalize(v: Vector3Tuple): Vector3Tuple {
   const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
