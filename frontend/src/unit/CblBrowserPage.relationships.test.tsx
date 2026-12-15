@@ -200,6 +200,19 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
   })
 
+  it('keeps the normal explicit Add when the relationship check fails', async () => {
+    const user = userEvent.setup()
+    mockReadingListRelationships.mockRejectedValueOnce(new Error('temporarily unavailable'))
+    renderPage()
+    await searchFor(user)
+    await selectSource(user)
+
+    await waitFor(() => expect(mockReadingListRelationships).toHaveBeenCalledWith(7))
+    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('cbl-adoption-relationships')).not.toBeInTheDocument()
+  })
+
   it('keeps the normal explicit Add for an unrelated new source', async () => {
     const user = userEvent.setup()
     respondWith([])
