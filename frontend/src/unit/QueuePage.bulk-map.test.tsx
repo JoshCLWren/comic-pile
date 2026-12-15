@@ -11,6 +11,7 @@ import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import { writeRollSnoozes } from '../services/api-roll'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import type { ThreadListItem } from '../types'
 
 class NoopIntersectionObserver {
   observe(): void { /* no-op */ }
@@ -35,17 +36,35 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
-type Row = Record<string, unknown>
+type MappingStatus = NonNullable<ThreadListItem['comicvine_mapping']>['status']
 
 let transport: ReadingListTransport
-let servedActive: Row[]
+let servedActive: ThreadListItem[]
 let servedNextPageToken: string | null
 let nextPageResponses: Array<LedgerResponse | Promise<LedgerResponse>>
 
-function threadRow(id: number, title: string, status: string): Row {
+function threadRow(id: number, title: string, status: MappingStatus): ThreadListItem {
+  const confirmed = status === 'fully_mapped' ? 5 : status === 'partial' ? 2 : 0
+  const needsReview = status === 'needs_review' ? 5 : 0
   return {
-    id, title, status: 'active', queue_position: id, issues_remaining: 5,
-    comicvine_mapping: { status },
+    id,
+    title,
+    status: 'active',
+    queue_position: id,
+    issues_remaining: 5,
+    total_issues: 5,
+    is_blocked: false,
+    blocking_reasons: [],
+    created_at: '2026-01-01T00:00:00Z',
+    last_activity_at: null,
+    comicvine_mapping: {
+      status,
+      tracked_issue_count: 5,
+      metadata_missing_count: 0,
+      confirmed_issue_count: confirmed,
+      needs_mapping_count: status === 'fully_mapped' || status === 'needs_review' ? 0 : 5 - confirmed,
+      needs_review_count: needsReview,
+    },
   }
 }
 
@@ -75,10 +94,15 @@ function nextPageCalls() {
   )
 }
 
-const ORIGIN_THREADS: Record<number, { threadId: number; title: string }> = {
-  101: { threadId: 1, title: 'Batman' },
-  201: { threadId: 2, title: 'Superman' },
+interface OriginThread {
+  threadId: number
+  title: string
 }
+
+const ORIGIN_THREADS = new Map<number, OriginThread>([
+  [101, { threadId: 1, title: 'Batman' }],
+  [201, { threadId: 2, title: 'Superman' }],
+])
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
@@ -159,7 +183,7 @@ beforeEach(() => {
     }),
     'POST /api/v2/seriesMappings:preview': (request) => {
       const body = jsonBody<{ origin_issue_id?: number }>(request)
-      const origin = ORIGIN_THREADS[body.origin_issue_id ?? 101] ?? ORIGIN_THREADS[101]!
+      const origin = ORIGIN_THREADS.get(body.origin_issue_id ?? 101) ?? ORIGIN_THREADS.get(101)!
       const originIssueId = body.origin_issue_id ?? 101
       return {
         data: {
