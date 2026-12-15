@@ -34,3 +34,4 @@ pub mod reconciliation;
 pub mod reconciliation_helpers;
 pub mod reconciliation_loader;
 pub mod reconciliation_types;
+pub mod source_adoption;

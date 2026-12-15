@@ -193,6 +193,24 @@ it('calls every remaining API resource endpoint', async () => {
 })
 
 
+it('reads the current user through the typed auth operation with transport config', async () => {
+  const user = { id: 7, username: 'reader', email: 'reader@example.com', is_admin: false }
+  get.mockResolvedValue(user)
+
+  const result = await authApi.me({
+    timeout: 15000,
+    skipAuthRedirect: true,
+    skipAuthRefresh: true,
+  })
+
+  expect(result).toEqual(user)
+  expect(get).toHaveBeenCalledWith('/v2/auth/me', {
+    timeout: 15000,
+    skipAuthRedirect: true,
+    skipAuthRefresh: true,
+  })
+})
+
 it('keeps only the v2 issue-create undo restore after the session reads retired (#5886)', async () => {
   await undoApi.undo(3)
 
