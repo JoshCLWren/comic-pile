@@ -299,9 +299,9 @@ test.describe('Reading List viewport save bar', () => {
         '[data-app-shell-ready] > main{padding-bottom:calc(var(--reading-list-save-bar-height, 0px) + max(1rem,34px)) !important}'
       document.head.appendChild(style)
       const mainPadding = parseFloat(getComputedStyle(main).paddingBottom)
-      const barBottom = barEl.getBoundingClientRect().bottom
-      const viewportHeight = document.documentElement.clientHeight
-      const barInset = viewportHeight - barBottom
+      // Computed `bottom` is the reliable read of where the fixed bar sits:
+      // the app scroller is #root, so viewport-minus-rect mixes in scroll geometry.
+      const barInset = parseFloat(getComputedStyle(barEl).bottom)
       return { mainPadding, barInset, shellHeight: shell.style.getPropertyValue('--reading-list-save-bar-height') }
     })
     // The forced inset is live: the bar rides 34px off the bottom edge and the
