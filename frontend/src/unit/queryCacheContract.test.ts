@@ -260,7 +260,7 @@ describe('targeted cache effects', () => {
 
     // Exact-count guard: every invalidation below is intentional; an
     // accidental extra key (or a dropped one) must fail this test.
-    expect(invalidateQueries).toHaveBeenCalledTimes(17)
+    expect(invalidateQueries).toHaveBeenCalledTimes(16)
     // Reader-progress reconciliation refreshes the Finished Series shelf for
     // direct reads that complete a series; rating keeps its own conditional
     // reset when it marks a series completed.
@@ -275,8 +275,6 @@ describe('targeted cache effects', () => {
     // Rating marks the issue read, so canonical reading boundaries must
     // recompute instead of retaining the pre-rating blocker.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
-    // Affinity estimates refit on the changed rating history (#7023).
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
     // Regression (#5264): open views must reconcile without a hard reload.
     // The paginated Queue is reset, never merely invalidated, so its loaded
     // pages cannot be refetched through stale cursors after a reorder (#933).
@@ -477,7 +475,7 @@ describe('targeted cache effects', () => {
     // Exact-count guard: issue pages/creators/detail/summary plus the shared
     // reader-progress pass; dropped keys or extra invalidations fail here.
     // Issue edits do not reorder the Queue, so they invalidate (not reset) it.
-    expect(invalidateQueries).toHaveBeenCalledTimes(19)
+    expect(invalidateQueries).toHaveBeenCalledTimes(18)
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: queryKeys.thread.issuePages(thread.id),
     })
@@ -507,8 +505,6 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
     // Reader Stats is derived from the same read/progress edits (#5694).
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readerStats.all })
-    // Affinity estimates refit on changed rating history (#7023).
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.completed.pages() })
     // No shelf is reset unconditionally by a read/progress edit: the finished

@@ -1,7 +1,6 @@
 //! Native Roll service with authenticated, owner-scoped PostgreSQL access.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod activity;
-pub mod affinity;
 pub mod auth;
 pub mod bug_reports;
 pub mod bug_reports_create;

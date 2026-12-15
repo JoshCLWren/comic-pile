@@ -21,7 +21,6 @@ import { searchKeys } from './searchKeys'
 import { demoKeys } from './demoKeys'
 import { readingOrdersKeys } from './readingOrdersKeys'
 import { readerContextKeys } from './readerContextKeys'
-import { affinityKeys } from './affinityKeys'
 import { issueCardsKeys } from './issueCardsKeys'
 import { undoKeys } from './undoKeys'
 
@@ -44,7 +43,6 @@ export const queryKeys = {
   readingOrders: readingOrdersKeys,
   comicVine: comicVineKeys,
   readerContext: readerContextKeys,
-  affinity: affinityKeys,
   issueCards: issueCardsKeys,
   covers: coversKeys,
   cblSources: cblSourcesKeys,
