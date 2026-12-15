@@ -1,29 +1,33 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReadingContextPillar } from '../pages/RollPage/components/ReadingContextPillar'
+import { ToastProvider } from '../contexts/ToastProvider'
 import {
   READING_CONTEXT_TYPE,
   READING_CONTEXT_TYPE_FLOORS,
   type ReadingContextTypeRole,
 } from '../pages/RollPage/readingContextTypography'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { ReaderContextResponse } from '../types'
 
-const navigateSpy = vi.fn()
+let transport: ReadingListTransport
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
-  return { ...actual, useNavigate: () => navigateSpy }
+beforeEach(() => {
+  const handlers: HandlerMap = {
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
 })
 
-vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
-  ReadingOrderGroups: () => <div data-testid="series-progress-stub">2 / 5</div>,
-}))
-vi.mock('../pages/RollPage/components/ReadingRouteExplanation', () => ({
-  ReadingRouteExplanation: () => null,
-}))
-vi.mock('../pages/RollPage/components/ReadingPathPanel', () => ({
-  ReadingPathPanel: () => null,
-}))
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
 
 const activeRatingThread = {
   id: 42,
@@ -126,7 +130,11 @@ describe('ReadingContextPillar rendered typography (#1873)', () => {
     window.dispatchEvent(new Event('resize'))
 
     const context = buildContext()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const { container } = render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <MemoryRouter>
       <ReadingContextPillar
         activeRatingThread={activeRatingThread}
         readingOrders={[]}
@@ -137,7 +145,10 @@ describe('ReadingContextPillar rendered typography (#1873)', () => {
         readerContext={context}
         isReaderContextLoading={false}
         readerContextError={null}
-      />,
+          />
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
     )
 
     await screen.findByText('Where you are in Ultimate Black Panther')
@@ -168,11 +179,11 @@ describe('ReadingContextPillar rendered typography (#1873)', () => {
       'metaLabel',
     )
 
-    const edgeEndpoint = screen.getByRole('button', { name: 'Open series for Saga #3' })
+    const edgeEndpoint = within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByRole('button', { name: 'Open series for Saga #3' })
     expectComputedFontSize(edgeEndpoint, 'primaryValue')
 
     expectComputedFontSize(
-      screen.getByText('Blocked by issue #3 in Saga (thread #42)'),
+      within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByText('Blocked by issue #3 in Saga (thread #42)'),
       'bodyCopy',
     )
 
