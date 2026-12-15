@@ -1,17 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactElement, ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { ReactNode } from 'react'
 
 import { IssueAffinityPanel } from '../pages/RollPage/components/IssueAffinityPanel'
-import { issuesApi, type IssueAffinityResponse } from '../services/api-issues'
+import api from '../services/api'
+import type { IssueAffinityResponse } from '../services/api-issues'
+import {
+  installNetworkLedger,
+  type LedgerHandler,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-issues', () => ({
-  issuesApi: { getAffinity: vi.fn() },
-}))
+const AFFINITY_PATH = '/api/v2/issues/42/affinity'
+const originalAdapter = api.defaults.adapter
 
-const getAffinity = vi.mocked(issuesApi.getAffinity)
+let ledger: NetworkLedger
+let affinityHandler: LedgerHandler
 
 function affinityResponse(overrides: Partial<IssueAffinityResponse> = {}): IssueAffinityResponse {
   return {
@@ -56,24 +62,35 @@ function affinityResponse(overrides: Partial<IssueAffinityResponse> = {}): Issue
   }
 }
 
-function renderPanel(ui: ReactElement = <IssueAffinityPanel issueId={42} />) {
+function affinityRequests(): number {
+  return ledger.requests().filter((request) => request.path === AFFINITY_PATH).length
+}
+
+function renderPanel() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
-  return render(ui, { wrapper })
+  return render(<IssueAffinityPanel issueId={42} />, { wrapper })
 }
 
 describe('IssueAffinityPanel (#7023)', () => {
   beforeEach(() => {
-    getAffinity.mockReset()
+    affinityHandler = () => ({ data: affinityResponse() })
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        [`GET ${AFFINITY_PATH}`]: (request) => affinityHandler(request),
+      },
+    })
+  })
+
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter
   })
 
   it('renders the estimate, signed contribution, and partial-coverage evidence', async () => {
-    getAffinity.mockResolvedValue(affinityResponse())
-
     renderPanel()
 
     expect(await screen.findByText('4.4')).toBeTruthy()
@@ -82,11 +99,11 @@ describe('IssueAffinityPanel (#7023)', () => {
     expect(screen.getByText('+0.11')).toBeTruthy()
     expect(screen.getByText('Based on 3 rated comics · 1 of 2 credits matched')).toBeTruthy()
     expect(screen.getByText('Estimate only — not your rating.')).toBeTruthy()
-    expect(getAffinity).toHaveBeenCalledWith(42)
+    expect(affinityRequests()).toBe(1)
   })
 
   it('shows loading state while the estimate is pending', () => {
-    getAffinity.mockReturnValue(new Promise(() => {}))
+    affinityHandler = () => new Promise(() => {})
 
     renderPanel()
 
@@ -94,8 +111,8 @@ describe('IssueAffinityPanel (#7023)', () => {
   })
 
   it('shows the insufficient-history copy for a typed null estimate', async () => {
-    getAffinity.mockResolvedValue(
-      affinityResponse({
+    affinityHandler = () => ({
+      data: affinityResponse({
         status: 'insufficient_history',
         estimate: null,
         personal_mean: null,
@@ -105,7 +122,7 @@ describe('IssueAffinityPanel (#7023)', () => {
         coverage: 0,
         contributions: [],
       }),
-    )
+    })
 
     renderPanel()
 
@@ -113,14 +130,14 @@ describe('IssueAffinityPanel (#7023)', () => {
   })
 
   it('shows the insufficient-evidence copy with evidence counts', async () => {
-    getAffinity.mockResolvedValue(
-      affinityResponse({
+    affinityHandler = () => ({
+      data: affinityResponse({
         status: 'insufficient_evidence',
         estimate: null,
         matching_evidence_issues: 2,
         contributions: [],
       }),
-    )
+    })
 
     renderPanel()
 
@@ -131,22 +148,21 @@ describe('IssueAffinityPanel (#7023)', () => {
   })
 
   it('retries a generic load failure', async () => {
-    getAffinity.mockRejectedValue(new Error('network down'))
+    affinityHandler = () => ({ status: 503, data: { detail: 'unavailable' } })
 
     renderPanel()
 
     expect(await screen.findByText('Could not load your estimate.')).toBeTruthy()
+    const before = affinityRequests()
     await userEvent.click(screen.getByRole('button', { name: 'Retry estimate' }))
-    await waitFor(() => expect(getAffinity).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(affinityRequests()).toBeGreaterThan(before))
   })
 
   it('surfaces the over-bounds 422 message without a retry', async () => {
-    getAffinity.mockRejectedValue(
-      Object.assign(new Error('Request failed with status code 422'), {
-        isAxiosError: true,
-        response: { status: 422 },
-      }),
-    )
+    affinityHandler = () => ({
+      status: 422,
+      data: { detail: 'affinity history exceeds supported bounds' },
+    })
 
     renderPanel()
 

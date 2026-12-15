@@ -1,8 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
+import api from '../services/api'
+import { installNetworkLedger } from '../test/network-budget/requestLedger'
+
+const originalAdapter = api.defaults.adapter
 
 const { searchSeriesSpy, getSeriesIssuesSpy, getIssueIdentitySpy, confirmIdentitySpy, replaceIdentitySpy, removeIdentitySpy, getIntelligenceSpy } =
   vi.hoisted(() => ({
@@ -74,47 +78,6 @@ vi.mock('../services/api-tags', async (importOriginal) => {
         target_id: 0,
         direct_tags: [],
         effective_tags: [],
-      }),
-    },
-  }
-})
-
-// Affinity panel (#7023): no rated history in these fixtures.
-vi.mock('../services/api-issues', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-issues')>()
-  return {
-    ...actual,
-    issuesApi: {
-      ...actual.issuesApi,
-      getAffinity: vi.fn().mockResolvedValue({
-        issue_id: 77,
-        status: 'insufficient_history',
-        estimate: null,
-        personal_mean: null,
-        model: 'fallback_equal_namespaces',
-        single_namespace: null,
-        history_rows: 0,
-        ignored_rows: 0,
-        matching_evidence_issues: 0,
-        known_feature_count: 0,
-        target_feature_count: 0,
-        coverage: 0,
-        matched_display_labels: [],
-        coefficients: [],
-        contributions: [],
-        backtest: {
-          status: 'insufficient_history',
-          model: 'fallback_equal_namespaces',
-          single_namespace: null,
-          validation_mae: null,
-          validation_rmse: null,
-          test_mae: null,
-          test_rmse: null,
-          train_rows: 0,
-          validation_rows: 0,
-          test_rows: 0,
-          usable_rows: 0,
-        },
       }),
     },
   }
@@ -220,6 +183,30 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
       thread_title: 'Stormwatch Vol. 1',
     })
     searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1 })
+    // Affinity panel (#7023) transport: no rated history in these fixtures.
+    installNetworkLedger(api, {
+      handlers: {
+        'GET /api/v2/issues/77/affinity': () => ({
+          data: {
+            issue_id: 77, status: 'insufficient_history', estimate: null, personal_mean: null,
+            model: 'fallback_equal_namespaces', single_namespace: null,
+            history_rows: 0, ignored_rows: 0, matching_evidence_issues: 0,
+            known_feature_count: 0, target_feature_count: 0, coverage: 0,
+            matched_display_labels: [], coefficients: [], contributions: [],
+            backtest: {
+              status: 'insufficient_history', model: 'fallback_equal_namespaces',
+              single_namespace: null, validation_mae: null, validation_rmse: null,
+              test_mae: null, test_rmse: null, train_rows: 0, validation_rows: 0,
+              test_rows: 0, usable_rows: 0,
+            },
+          },
+        }),
+      },
+    })
+  })
+
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter
   })
 
   it('replacing one confirmed identity with another updates the cover without remount even though issueId is unchanged', async () => {
