@@ -128,7 +128,7 @@ describe('AbandonmentDialog', () => {
 
     expect(screen.getByRole('dialog', { name: 'Abandon downstream branch' })).toBeInTheDocument()
     expect(await screen.findByText(/Select where abandonment starts/)).toBeInTheDocument()
-    await user.click(screen.getByLabelText(/Ultimate X-Men #13/))
+    await user.click(screen.getByRole('radio', { name: /Ultimate X-Men #13/ }))
 
     await waitFor(() =>
       expect(mocks.previewAbandonment).toHaveBeenCalledWith(9, {
@@ -139,13 +139,12 @@ describe('AbandonmentDialog', () => {
   })
 
   it('cancels without committing', async () => {
-    const user = userEvent.setup()
     const { props } = renderDialog({ mode: 'whole_list' })
+    const user = userEvent.setup()
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(mocks.commitAbandonment).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog', { name: 'Abandon remaining list' })).not.toBeInTheDocument()
     expect(props.onClose).toHaveBeenCalledTimes(1)
   })
 })

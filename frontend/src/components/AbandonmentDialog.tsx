@@ -159,7 +159,7 @@ export default function AbandonmentDialog({
                     onChange={() => chooseAnchor(entry.issue_id)}
                     className="h-5 w-5 shrink-0"
                   />
-                  <span>{entry.series_name} #${entry.issue_number}</span>
+                  <span>{entry.series_name} #{entry.issue_number}</span>
                 </label>
               ))}
             </div>
