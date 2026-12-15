@@ -11,13 +11,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 struct Fixture {
     state: Arc<AppState>,
@@ -47,51 +42,9 @@ async fn setup() -> Fixture {
         .unwrap()
         .as_nanos();
     let username = format!("issue-search-{suffix}");
-    let register_request = Request::builder()
-        .method("POST")
-        .uri("/api/v2/auth/register")
-        .header(
-            "x-forwarded-for",
-            format!(
-                "2001:db8::{:x}",
-                NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-            ),
-        )
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({
-                "username": username,
-                "email": format!("{username}@example.com"),
-                "password": "correct-horse-battery"
-            })
-            .to_string(),
-        ))
-        .unwrap();
-    let response = router(state.clone())
-        .oneshot(register_request)
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|value| value.strip_prefix("csrf_token="))
-        .and_then(|value| value.split(';').next())
-        .unwrap()
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-
+    let (token, csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
     let conn = state.pool.get().await.unwrap();
-    let row = conn
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .expect("registered user row");
-    let user_id: i32 = row.get(0);
 
     const OTHER_USER_ID: i32 = 910001;
     let own_thread_id: i32 = 910101;

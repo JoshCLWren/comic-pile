@@ -15,12 +15,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Arc;
 use tower::ServiceExt;
-
-const PASSWORD: &str = "correct-horse-battery";
-static NEXT_IP: AtomicU16 = AtomicU16::new(300);
 
 fn state(url: &str) -> Arc<AppState> {
     Arc::new(test_support::test_app_state(
@@ -55,50 +51,13 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     (status, body, cookies)
 }
 
-fn cookie_value(cookies: &[String], name: &str) -> Option<String> {
-    cookies.iter().find_map(|cookie| {
-        cookie
-            .strip_prefix(&format!("{name}="))
-            .and_then(|rest| rest.split(';').next())
-            .map(str::to_owned)
-    })
-}
-
 async fn register(state: &Arc<AppState>, label: &str) -> (String, String, i32) {
     let suffix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
     let username = format!("{label}-{suffix}");
-    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
-    let (status, body, cookies) = send(
-        state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header("x-forwarded-for", format!("198.51.100.{ip}"))
-            .body(Body::from(
-                json!({
-                    "username": username,
-                    "email": format!("{username}@example.com"),
-                    "password": PASSWORD,
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let csrf = cookie_value(&cookies, "csrf_token").expect("csrf cookie");
-    let conn = state.pool.get().await.unwrap();
-    let user_id: i32 = conn
-        .query_one("SELECT id FROM users WHERE username=$1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
+    comicpile_roll_service::test_support::seeded_user::seed_user(state, &username).await
 }
 
 async fn authed(

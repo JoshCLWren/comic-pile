@@ -13,14 +13,9 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
-use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use serde_json::Value;
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
 #[allow(dead_code)]
@@ -56,39 +51,8 @@ async fn setup() -> (
         .unwrap()
         .as_nanos();
     let username = format!("cbl-candidates-{suffix}");
-    let (status, body) = send(
-        &state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(
-                "x-forwarded-for",
-                format!(
-                    "2001:db8::{:x}",
-                    NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-                ),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({
-                    "username": username,
-                    "email": format!("{username}@example.com"),
-                    "password": "correct-horse-battery",
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-
-    let conn = state.pool.get().await.unwrap();
-    let row = conn
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .expect("registered user row");
-    let user_id: i32 = row.get(0);
+    let (token, _csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
 
     // Seed CBL catalog and test data
     seed_catalog_and_fixture(&state, user_id).await;

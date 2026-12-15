@@ -20,8 +20,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{db, AppState};
-
 mod migration_order;
+pub mod seeded_user;
 
 /// Load the canonical Alembic head schema only when a test actually needs it.
 ///

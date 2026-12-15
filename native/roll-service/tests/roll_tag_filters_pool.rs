@@ -10,13 +10,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 struct Ctx {
     state: Arc<AppState>,
@@ -43,35 +38,10 @@ impl Ctx {
     }
 
     async fn register(&self, username: &str) -> (String, String) {
-        let response = router(self.state.clone())
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v2/auth/register")
-                    .header(
-                        "x-forwarded-for",
-                        format!("2001:db8::{:x}", NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)),
-                    )
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({"username": username, "email": format!("{username}@example.com"), "password": "correct-horse-battery"}).to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let csrf = response
-            .headers()
-            .get_all(header::SET_COOKIE)
-            .iter()
-            .filter_map(|cookie| cookie.to_str().ok())
-            .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-            .and_then(|cookie| cookie.split(';').next())
-            .expect("csrf cookie")
-            .to_owned();
-        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-        let body: Value = serde_json::from_slice(&bytes).unwrap();
-        (body["access_token"].as_str().unwrap().to_owned(), csrf)
+        let (token, csrf, _id) =
+            comicpile_roll_service::test_support::seeded_user::seed_user(&self.state, username)
+                .await;
+        (token, csrf)
     }
 
     async fn user_id(&self, username: &str) -> i32 {

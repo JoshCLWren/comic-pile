@@ -8,13 +8,9 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
 
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 const PLAN_URI: &str = "/api/v2/cblSources/40:planAdoption";
 const GRAPH_URI: &str = "/api/v2/cblSources/40:previewReadingGraph";
 
@@ -48,32 +44,9 @@ async fn register(state: &Arc<AppState>, label: &str) -> (String, String) {
         .unwrap()
         .as_nanos();
     let username = format!("{label}-{suffix}");
-    let (status, body) = send(
-        state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(
-                "x-forwarded-for",
-                format!(
-                    "2001:db8::{:x}",
-                    NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-                ),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({"username": username, "email": format!("{username}@example.com"),
-                       "password": "correct-horse-battery"})
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    (
-        body["access_token"].as_str().unwrap().to_owned(),
-        format!("csrf-{suffix}"),
-    )
+    let (token, csrf, _id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(state, &username).await;
+    (token, csrf)
 }
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
