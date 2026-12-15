@@ -326,6 +326,11 @@ export function AmbientCoverGallery({
     [scenes, sceneLimit, brokenIds],
   )
   const sceneKeys = useMemo(() => visibleScenes.map((scene) => scene.key), [visibleScenes])
+  /** Current scene's covers, prioritized among the wall's tile references. */
+  const spotlightRefs = useMemo<AmbientCoverReference[]>(
+    () => (scene?.issues ?? []).map((issue) => ({ id: issue.issue_id, coverUrl: issue.cover_url })),
+    [scene],
+  )
   const paging = useMemo(
     () =>
       showcase !== undefined
