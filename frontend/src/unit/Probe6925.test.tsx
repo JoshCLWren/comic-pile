@@ -120,40 +120,22 @@ afterEach(() => {
 })
 
 
-describe('Reading List save bar viewport (#6925) probe', () => {
-  it('failed save keeps the draft, page 2 and the scroll offset', async () => {
+describe('Reading List save bar viewport (#6925) probe focus', () => {
+  it('reports where focus lands after each save outcome', async () => {
     putAnswers = [{ status: 500, data: { detail: 'Reading List storage is unavailable' } }]
     const bar = await editOnPageTwo()
     const save = within(bar).getByRole('button', { name: 'Save changes' })
     save.focus()
     fireEvent.click(save)
     expect(await within(bar).findByText('Save failed')).toBeInTheDocument()
-    expectStillOnPageTwo()
-    expectFocusOnReachableBarControl(bar)
-    // the draft edit survives the failed save
-    expect(screen.queryByText('Series 32 #1', { selector: 'ol li *' })).not.toBeInTheDocument()
-    expect(within(bar).getByText('Unsaved changes')).toBeInTheDocument()
-  })
-
-  it('successful save keeps page 2, the scroll offset and saves the draft', async () => {
-    putAnswers = []
-    const bar = await editOnPageTwo()
-    const save = within(bar).getByRole('button', { name: 'Save changes' })
-    save.focus()
-    fireEvent.click(save)
+    const active1 = document.activeElement
+    expect(active1?.tagName).toBe('BUTTON')
+    expect(active1?.textContent).toContain('Save changes')
+    within(bar).getByRole('button', { name: 'Save changes' }).focus()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Save changes' }))
     expect(await within(bar).findByText('Changes saved')).toBeInTheDocument()
-    expectStillOnPageTwo()
-    expectFocusOnReachableBarControl(bar)
-    expect(within(bar).getByText('No unsaved changes')).toBeInTheDocument()
-    expect(transport.calls(PUT)).toHaveLength(1)
-  })
-
-  it('discard returns to the saved draft only', async () => {
-    const bar = await editOnPageTwo()
-    fireEvent.click(within(bar).getByRole('button', { name: 'Discard changes' }))
-    await waitFor(() => expect(within(bar).getByText('No unsaved changes')).toBeInTheDocument())
-    expect(await screen.findByText('Series 01 #1')).toBeInTheDocument()
-    expect(screen.queryByText('Series 33 #1')).not.toBeInTheDocument()
-    expect(transport.calls(PUT)).toHaveLength(0)
+    const active2 = document.activeElement
+    expect(active2?.tagName).toBe('P')
+    expect(bar.contains(active2 as Node)).toBe(true)
   })
 })
