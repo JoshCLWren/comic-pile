@@ -10,34 +10,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         // #5958: the test-only backdate route is retired; no product v2
         // successor exists and no shipped caller uses it.
-        .route(
-            "/api/v2/reading-lists",
-            get(reading_list_summary::list_reading_lists),
-        )
-        .route(
-            "/api/v2/reading-lists",
-            post(reading_list::create_reading_list),
-        )
-        .route(
-            "/api/v2/reading-lists/memberships:check",
-            post(reading_list::check_thread_memberships),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}",
-            get(reading_list::get_reading_list),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}",
-            put(reading_list::update_reading_list),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}",
-            delete(reading_list::delete_reading_list),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/reader",
-            get(reading_list::read_reading_list),
-        )
+        .merge(reading_list::contract_routes().split_for_parts().0)
         .route(
             "/api/v2/reading-lists/{list_id}/sharedDefinition",
             get(crate::global_cbl::api::get_reading_list_shared_definition),

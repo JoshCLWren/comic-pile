@@ -57,12 +57,6 @@ use utoipa::OpenApi;
         crate::tags::bulk_unassign_tag_documentation,
         crate::tags::unassign_tag_documentation,
         crate::tags::usage_tag_documentation,
-        crate::reading_list_summary::list_reading_lists_documentation,
-        crate::reading_list::get_reading_list_documentation,
-        crate::reading_list::create_reading_list_documentation,
-        crate::reading_list::delete_reading_list_documentation,
-        crate::reading_list::update_reading_list_documentation,
-        crate::reading_list::read_reading_list_documentation,
         crate::reading_abandonment::preview_reading_list_abandonment_documentation,
         crate::reading_abandonment::commit_reading_list_abandonment_documentation,
         crate::reading_abandonment::list_reading_list_abandonments_documentation,
@@ -273,6 +267,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::roll_tag_filters::contract_routes().into_openapi())
         .merge_from(crate::roll_resources::contract_routes().into_openapi())
         .merge_from(crate::reading_boundary::contract_routes().into_openapi())
+        .merge_from(crate::reading_list::contract_routes().into_openapi())
         .merge_from(crate::issue_read::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
