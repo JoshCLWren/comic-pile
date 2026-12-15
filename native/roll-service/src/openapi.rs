@@ -275,7 +275,6 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::issue_on_sale_date::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
-        .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         .merge_from(crate::comicvine_v2::contract_routes().into_openapi())
         .merge_from(crate::comicvine_issue::contract_routes().into_openapi())
         // #5960: owned story-arc grouping and reviewed Reading List creation.
