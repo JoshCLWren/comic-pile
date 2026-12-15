@@ -11,6 +11,8 @@ interface AbandonmentDialogProps {
   /** Owned Reading List being abandoned. */
   listId: number
   listName: string
+  /** `whole_list` abandons every unread series; `branch` starts at a selected anchor. */
+  mode: 'whole_list' | 'branch'
   /** The list's entries, used to offer an anchor when abandoning a downstream branch. */
   entries: CustomCBLEntry[]
   onClose: () => void
@@ -33,12 +35,12 @@ export default function AbandonmentDialog({
   isOpen,
   listId,
   listName,
+  mode,
   entries,
   onClose,
   onAbandoned,
 }: AbandonmentDialogProps) {
   const queryClient = useQueryClient()
-  const [mode, setMode] = useState<'whole_list' | 'branch'>('whole_list')
   const [anchorIssueId, setAnchorIssueId] = useState<number | null>(null)
   const [preview, setPreview] = useState<AbandonmentPreview | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
@@ -97,15 +99,6 @@ export default function AbandonmentDialog({
   const hasPreview = preview != null
   const otherLists = preview?.affected_personal_lists.filter((list) => !list.is_source) ?? []
   const sharedCommitments = preview?.shared_commitments ?? []
-
-  const chooseMode = (next: 'whole_list' | 'branch') => {
-    setMode(next)
-    setAnchorIssueId(next === 'whole_list' ? null : anchorIssueId)
-    setPreview(null)
-    setPreviewError(null)
-    setCommitError(null)
-    setStage('preview')
-  }
 
   const chooseAnchor = (issueId: number) => {
     setAnchorIssueId(issueId)
