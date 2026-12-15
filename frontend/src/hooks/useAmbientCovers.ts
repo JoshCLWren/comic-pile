@@ -8,6 +8,7 @@ import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { AMBIENT_CANVAS_MAX_TILES, type AmbientCoverReference } from '../components/AmbientCoverCanvas'
 
 import { useAmbientRotation } from './useAmbientRotation'
+import { useSameItems } from './useSameItems'
 
 const client = createNativeV2Client(defaultHttpClient())
 // Eight normal pages would fill three maximum-size walls. Allow extra pages
@@ -15,12 +16,41 @@ const client = createNativeV2Client(defaultHttpClient())
 const MAX_PAGES = 16
 const PAGE_SIZE = 24
 
+const NO_SPOTLIGHT: AmbientCoverReference[] = []
+
 export interface AmbientControls {
   /** Current authenticated reader, never sent as a request parameter. */
   ownerId: number
   enabled?: boolean
   suspended?: boolean
   paused?: boolean
+  /**
+   * References preferred among the tile refs (the current spotlight scene).
+   * They only take priority: the ambient pool still supplies every remaining
+   * tile, a cover already in the pool is never repeated, and the pool alone
+   * fills the wall when there is no spotlight.
+   */
+  spotlight?: AmbientCoverReference[]
+}
+
+/**
+ * Prioritize spotlight references ahead of the reader pool, collapsing
+ * duplicates on the exact compact URL so no tile repeats artwork.
+ */
+function mergeSpotlight(
+  spotlight: AmbientCoverReference[],
+  pool: AmbientCoverReference[],
+): AmbientCoverReference[] {
+  if (spotlight.length === 0) return pool
+  const seen = new Set<string>()
+  const merged: AmbientCoverReference[] = []
+  for (const reference of [...spotlight, ...pool]) {
+    const src = coverUrlForDisplay(reference.coverUrl, 'compact')
+    if (!src || seen.has(src)) continue
+    seen.add(src)
+    merged.push({ id: reference.id, coverUrl: src })
+  }
+  return merged
 }
 
 function subscribe(listener: () => void) {
