@@ -11,3 +11,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // Also serves the legacy blocked list and note read/update (#6762).
     router.merge(dependencies::contract_routes().split_for_parts().0)
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::dependencies::contract_routes().into_openapi()
+}

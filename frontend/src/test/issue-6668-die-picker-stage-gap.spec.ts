@@ -13,12 +13,12 @@ import { openRollPage } from './rollStageFixtures'
 
 const PHONE = { width: 390, height: 844 }
 
-// Exact tightened gap at the mobile breakpoint (116px, down from 132px):
-// the RollGraphProblemCard wrapper padding-top (pt-2 = 8px; the card itself
-// renders nothing for the seeded `ok` reading-graph fixture) + the tag
-// filters section (44px row + mb-3 = 56px) + the ThreadPool header row,
-// whose tallest item is the min-h-11 Shuffle action (44px) + its mb-2 (8px).
-const EXPECTED_GAP_PX = 116
+// Exact tightened gap at the mobile breakpoint (23px, down from 116px):
+// #6941 assembled die/Filters/overflow into the header toolbar row itself
+// and the graph-problem wrapper no longer reserves padding while neutral,
+// so the only space left below the header is the compact status line
+// (~15px of text) plus its mb-2 (8px).
+const EXPECTED_GAP_PX = 23
 
 async function measureStage(page: Page) {
   const header = page.getByTestId('roll-header')

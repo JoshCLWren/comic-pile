@@ -588,7 +588,7 @@ async fn adoption_commit_rejects_stale_fingerprint() {
 }
 
 #[tokio::test]
-async fn adoption_commit_creates_plan_with_valid_fingerprint() {
+async fn adoption_commit_creates_canonical_reading_list_with_valid_fingerprint() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
@@ -608,13 +608,18 @@ async fn adoption_commit_creates_plan_with_valid_fingerprint() {
         status == StatusCode::CREATED || status == StatusCode::OK,
         "{status} {body}"
     );
-    assert!(body["id"].as_i64().unwrap() > 0, "{body}");
-    assert!(body["lanes"].is_array(), "{body}");
-    assert!(body["nodes"].is_array(), "{body}");
+    assert!(body["custom_cbl_list_id"].as_i64().unwrap() > 0, "{body}");
+    assert!(body["list_version"].as_i64().unwrap() > 0, "{body}");
+    assert!(
+        !body["name"].as_str().unwrap_or_default().is_empty(),
+        "{body}"
+    );
     assert!(body["reused_positions"].is_array(), "{body}");
     assert!(body["created_positions"].is_array(), "{body}");
     assert!(body["excluded_positions"].is_array(), "{body}");
     assert!(body["unresolved_positions"].is_array(), "{body}");
+    assert!(body.get("id").is_none(), "no legacy Plan identity: {body}");
+    assert!(body.get("nodes").is_none(), "no legacy Plan nodes: {body}");
 }
 
 #[tokio::test]
@@ -638,21 +643,11 @@ async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let plan_id = body["id"].as_i64().unwrap() as i32;
     assert_eq!(body["created_positions"], json!([0]), "{body}");
     assert_eq!(body["excluded_positions"], json!([1]), "{body}");
 
     let conn = state.pool.get().await.unwrap();
-    let source_row = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap();
-    let list_id: i32 = source_row.get(0);
+    let list_id = body["custom_cbl_list_id"].as_i64().unwrap() as i32;
     assert!(list_id > 0, "canonical reading list must be created");
 
     let entries: Vec<(i32, i32)> = conn
@@ -719,6 +714,40 @@ async fn crossover_snapshot(
     .collect()
 }
 
+/// Full content of the three legacy Plan tables, ordered so any insert,
+/// update, reassignment or delete shows up as a changed snapshot.
+async fn legacy_plan_snapshot(state: &Arc<AppState>) -> (String, String, String) {
+    let conn = state.pool.get().await.unwrap();
+    let plans: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+             FROM continuity_plans t",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let issues: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.plan_id, t.occurrence_id), '[]'::jsonb)::text
+             FROM reading_plan_issues t",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let sources: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+             FROM reading_plan_sources t",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    (plans, issues, sources)
+}
+
 async fn seed_crossover_sentinel(state: &Arc<AppState>, user_id: i32) {
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
@@ -755,21 +784,13 @@ fn one_selected_adoption_payload() -> Value {
     })
 }
 
-fn assert_one_selected_adoption(body: &Value, plan_id: i64) {
-    assert_eq!(body["id"], plan_id, "{body}");
+fn assert_one_selected_adoption(body: &Value, list_id: i64) {
+    assert_eq!(body["custom_cbl_list_id"], list_id, "{body}");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
     assert_eq!(body["reused_positions"], json!([]), "{body}");
     assert_eq!(body["excluded_positions"], json!([1]), "{body}");
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
-    let nodes = body["nodes"].as_array().unwrap();
-    assert_eq!(
-        nodes.len(),
-        1,
-        "only the selected entry belongs in the plan: {body}"
-    );
-    assert_eq!(nodes[0]["node_type"], "issue", "{body}");
-    assert_eq!(nodes[0]["label"], "Mister Miracle #1", "{body}");
-    assert!(nodes[0]["ref_id"].as_i64().unwrap() > 0, "{body}");
+    assert!(body.get("nodes").is_none(), "{body}");
 }
 
 #[tokio::test]
@@ -795,8 +816,10 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let plan_id = body["id"].as_i64().expect("plan id");
-    assert_one_selected_adoption(&body, plan_id);
+    let list_id = body["custom_cbl_list_id"]
+        .as_i64()
+        .expect("canonical list id");
+    assert_one_selected_adoption(&body, list_id);
 
     assert_eq!(
         crossover_snapshot(&state).await,
@@ -1057,17 +1080,7 @@ async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
     );
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
 
-    let plan_id = body["id"].as_i64().unwrap() as i32;
-    let list_id: i32 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let list_id = body["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let entry_count: i64 = conn
         .query_one(
             "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
@@ -1432,8 +1445,7 @@ async fn adoption_commit_recommit_is_idempotent() {
         status1 == StatusCode::CREATED || status1 == StatusCode::OK,
         "{status1} {body1}"
     );
-    let plan_id = body1["id"].as_i64().expect("plan id");
-    let nodes1 = body1["nodes"].as_array().cloned().unwrap_or_default();
+    let list_id1 = body1["custom_cbl_list_id"].as_i64().expect("list id");
 
     let (status2, body2) = post_json(
         &state,
@@ -1447,12 +1459,9 @@ async fn adoption_commit_recommit_is_idempotent() {
         status2 == StatusCode::CREATED || status2 == StatusCode::OK,
         "{status2} {body2}"
     );
-    assert_eq!(body2["id"], plan_id, "re-commit must target same plan");
-    let nodes2 = body2["nodes"].as_array().cloned().unwrap_or_default();
     assert_eq!(
-        nodes2.len(),
-        nodes1.len(),
-        "re-commit must not duplicate nodes: first={body1} second={body2}"
+        body2["custom_cbl_list_id"], list_id1,
+        "re-commit must target the same canonical Reading List"
     );
     // #5522: a re-commit with the same fingerprint replays the authoritative
     // stored receipt instead of recomputing the merge. Assert the whole wire
@@ -1538,13 +1547,7 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         status1 == StatusCode::CREATED || status1 == StatusCode::OK,
         "{status1} {body1}"
     );
-    let plan_id = body1["id"].as_i64().expect("plan id");
-    let nodes1 = body1["nodes"].as_array().cloned().unwrap_or_default();
-    assert_eq!(
-        nodes1.len(),
-        228,
-        "large adoption must commit all 228 entries atomically: {body1}"
-    );
+    let list_id1 = body1["custom_cbl_list_id"].as_i64().expect("list id");
     let created1 = body1["created_positions"]
         .as_array()
         .cloned()
@@ -1579,24 +1582,27 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         status2 == StatusCode::CREATED || status2 == StatusCode::OK,
         "{status2} {body2}"
     );
-    assert_eq!(body2["id"], plan_id, "replay must target same plan");
+    assert_eq!(
+        body2["custom_cbl_list_id"], list_id1,
+        "replay must target the same canonical Reading List"
+    );
     assert_eq!(
         body2, body1,
         "large adoption replay must return authoritative receipt: first={body1} second={body2}"
     );
 
     let conn = state.pool.get().await.unwrap();
-    let persisted_nodes: i64 = conn
+    let persisted_entries: i64 = conn
         .query_one(
-            "SELECT jsonb_array_length(nodes_json::jsonb)::bigint FROM continuity_plans WHERE id = $1",
-            &[&(plan_id as i32)],
+            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&(list_id1 as i32)],
         )
         .await
         .unwrap()
         .get(0);
     assert_eq!(
-        persisted_nodes, 228,
-        "replayed large adoption must not duplicate persisted nodes"
+        persisted_entries, 228,
+        "replayed large adoption must not duplicate list entries"
     );
 
     // #5522: the authoritative response must be stored inside the commit
@@ -1620,12 +1626,11 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
     );
 }
 
-/// MQA-CBL-003 / #3933: an untargeted "Add this reading order" must never
-/// silently replace (or create an indistinguishable duplicate of) a plan the
-/// reader already owns. The adopted content goes into a distinct, suffixed plan
-/// and the pre-existing curated plan keeps its id and its nodes.
+/// Display names are not identity. A same-named owned list is neither
+/// replaced nor updated by a new adoption: the commit creates its own
+/// canonical Reading List and leaves the existing one untouched.
 #[tokio::test]
-async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
+async fn adoption_commit_creates_distinct_list_when_display_name_already_exists() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
@@ -1634,13 +1639,10 @@ async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         r#"
-        INSERT INTO continuity_plans
-          (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+        INSERT INTO custom_cbl_lists
+          (id, user_id, name, description, mode, created_at, updated_at)
         VALUES
-          (950, $1, 'Mister Miracle 1989', 'informational',
-           '[{"id":"default","name":"Default","order":0}]'::jsonb,
-           '[{"id":"curated-original","node_type":"issue","ref_id":999999,"lane_id":"default","position":0,"label":"Curated original"}]'::jsonb,
-           NOW(), NOW())
+          (950, $1, 'Mister Miracle 1989', 'curated original', 'loose', NOW(), NOW())
         "#,
         &[&user_id],
     )
@@ -1663,158 +1665,131 @@ async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
+    let adopted_list_id = body["custom_cbl_list_id"].as_i64().expect("list id");
     assert_ne!(
-        body["id"].as_i64(),
-        Some(950),
-        "adoption must create a distinct plan, not overwrite the existing one: {body}"
+        adopted_list_id, 950,
+        "adoption must create a distinct list, not overwrite the existing one: {body}"
     );
     assert_eq!(
-        body["name"], "Mister Miracle 1989 (2)",
-        "a same-named existing plan must be disambiguated: {body}"
+        body["name"], "Mister Miracle 1989",
+        "a display-name collision is allowed and does not rename the new list: {body}"
     );
 
     let conn = state.pool.get().await.unwrap();
     let row = conn
         .query_one(
-            "SELECT name, nodes_json::text FROM continuity_plans WHERE id=950",
+            "SELECT name, description FROM custom_cbl_lists WHERE id=950",
             &[],
         )
         .await
         .unwrap();
     assert_eq!(row.get::<_, String>(0), "Mister Miracle 1989");
-    let nodes: Value = serde_json::from_str(&row.get::<_, String>(1)).unwrap();
     assert_eq!(
-        nodes[0]["label"], "Curated original",
-        "the existing curated plan content must survive untouched: {nodes}"
+        row.get::<_, Option<String>>(1).as_deref(),
+        Some("curated original")
     );
 }
 
+/// A deleted canonical list takes its source link and receipt with it, so the
+/// source is a plain Add again instead of reviving stale authority.
 #[tokio::test]
-async fn adoption_commit_uses_next_suffix_when_dedupe_variants_exist() {
+async fn adoption_after_list_deletion_creates_a_new_canonical_list() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
-    assert_eq!(status, StatusCode::OK, "{me}");
-    let user_id = me["id"].as_i64().unwrap() as i32;
+    let payload = json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": [],
+        "content_hash": "h-mm",
+        "revision_sha": "rev-1",
+        "idempotency_key": "first-add"
+    });
+    let (status, first) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        payload.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{status} {first}");
+    let first_list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
 
     let conn = state.pool.get().await.unwrap();
     conn.execute(
-        r#"
-        INSERT INTO continuity_plans
-          (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
-        VALUES
-          (951, $1, 'Mister Miracle 1989', 'informational', '[]'::jsonb, '[]'::jsonb, NOW(), NOW()),
-          (952, $1, 'Mister Miracle 1989 (2)', 'informational', '[]'::jsonb, '[]'::jsonb, NOW(), NOW())
-        "#,
-        &[&user_id],
+        "DELETE FROM custom_cbl_lists WHERE id = $1",
+        &[&first_list_id],
     )
     .await
     .unwrap();
     drop(conn);
 
-    let (status, body) = post_json(
+    let mut second_payload = payload;
+    second_payload["idempotency_key"] = json!("second-add");
+    let (status, second) = post_json(
         &state,
         &token,
         &csrf,
         "/api/v2/reading-lists/1/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
+        second_payload,
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    assert_eq!(
-        body["name"], "Mister Miracle 1989 (3)",
-        "every taken name variant must be skipped: {body}"
-    );
+    assert_eq!(status, StatusCode::CREATED, "{status} {second}");
+    let second_list_id = second["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    assert_ne!(first_list_id, second_list_id);
 }
 
-async fn seed_orphaned_adopted_plan(state: &Arc<AppState>, user_id: i32, plan_id: i32) -> Value {
-    let nodes = json!([{
-        "id": "curated-original",
-        "node_type": "issue",
-        "ref_id": 999999,
-        "lane_id": "default",
-        "position": 0,
-        "label": "Curated original",
-        "source_cbl_placements": [{
-            "source_path": MIRROR_SOURCE_PATH,
-            "position": 0
-        }]
-    }]);
-    let nodes_json = tokio_postgres::types::Json(&nodes);
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
-         VALUES
-           ($1, $2, 'Mister Miracle 1989', 'informational',
-            '[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb,
-            $3::jsonb, NOW(), NOW())",
-        &[&plan_id, &user_id, &nodes_json],
-    )
-    .await
-    .unwrap();
-    // This retained provenance is exactly what deleting an authoritative
-    // Reading List leaves behind: the reader returns 409 until recovery.
-    conn.execute(
-        "INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
-         VALUES ($1, 'custom-cbl:999999', NOW())",
-        &[&plan_id],
-    )
-    .await
-    .unwrap();
-    nodes
-}
-
-async fn assert_plan_nodes(state: &Arc<AppState>, plan_id: i32) -> Value {
-    let conn = state.pool.get().await.unwrap();
-    let nodes_text: String = conn
-        .query_one(
-            "SELECT nodes_json::text FROM continuity_plans WHERE id=$1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    serde_json::from_str(&nodes_text).unwrap()
-}
-
-/// #3933's orphan re-adoption report: the source receipt must not make an
-/// unusable orphaned Plan the implicit target of another successful commit.
+/// An old source may still have a Plan and `reading_plan_sources` history but
+/// no canonical source link. A new Add must create canonical identity and
+/// leave every legacy row exactly as it was instead of reviving that Plan.
 #[tokio::test]
-async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
+async fn adoption_with_legacy_plan_but_no_source_link_does_not_touch_plan() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
-    let original_nodes = seed_orphaned_adopted_plan(&state, user_id, 960).await;
+    {
+        let conn = state.pool.get().await.unwrap();
+        conn.batch_execute(&format!(
+            r#"
+            INSERT INTO threads
+              (id, user_id, title, issues_remaining, queue_position, status,
+               total_issues, reading_progress, created_at)
+            VALUES (9600, {user_id}, 'Legacy thread', 1, 90, 'active', 1,
+                    'not_started', NOW());
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            VALUES (9601, 9600, '1', 'unread', NOW(), 0);
+            INSERT INTO continuity_plans
+              (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+            VALUES
+              (960, {user_id}, 'Mister Miracle 1989', 'informational', '[]'::json,
+               '[{{"id":"curated-original","node_type":"issue","ref_id":9601,"lane_id":"default","position":0,"label":"Curated original","source_cbl_placements":[{{"source_path":"{MIRROR_SOURCE_PATH}","position":0}}]}}]'::json,
+               NOW(), NOW());
+            INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
+            VALUES (960, 'custom-cbl:999999', NOW());
+            INSERT INTO reading_plan_issues
+              (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
+            VALUES (960, 'old-occurrence', 9601, 'default', 0, 'Old membership');
+            "#
+        ))
+        .await
+        .unwrap();
+    }
+    let before = legacy_plan_snapshot(&state).await;
 
     let (status, body) = post_json(
         &state,
         &token,
         &csrf,
         "/api/v2/reading-lists/1/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
+        adoption_body(&[0], &[1], "rev-1", "h-mm"),
     )
     .await;
-
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    assert_ne!(body["id"], 960, "orphan must not be reused: {body}");
-    assert_eq!(body["name"], "Mister Miracle 1989 (2)", "{body}");
+    assert!(body["custom_cbl_list_id"].as_i64().unwrap() > 0, "{body}");
     assert_eq!(
-        assert_plan_nodes(&state, 960).await,
-        original_nodes,
-        "the orphaned Plan's retained history must remain untouched"
+        legacy_plan_snapshot(&state).await,
+        before,
+        "legacy Plan rows, nodes, membership and source bridges must stay untouched: {body}"
     );
 }
 
