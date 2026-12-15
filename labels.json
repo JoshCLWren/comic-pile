@@ -1,0 +1,42 @@
+[
+  {
+    "name": "bug",
+    "color": "d73a4a",
+    "description": "Something isn't working"
+  },
+  {
+    "name": "ralph-priority:high",
+    "color": "b60205",
+    "description": "Factory pick-up priority"
+  },
+  {
+    "name": "factory",
+    "color": "5319E7",
+    "description": "Work owned or produced by an autonomous factory"
+  },
+  {
+    "name": "factory:building",
+    "color": "FBCA04",
+    "description": "A factory is actively implementing or repairing this work"
+  },
+  {
+    "name": "ralph-status:pending",
+    "color": "ededed",
+    "description": null
+  },
+  {
+    "name": "factory:1166826420308",
+    "color": "0366D6",
+    "description": "Current next-action owner is Factory 1166826420308"
+  },
+  {
+    "name": "via:gemini-free/gemini-3.1-flash-lite",
+    "color": "c5def5",
+    "description": "Factory provider and model currently working on this"
+  },
+  {
+    "name": "factory:split-user-bug",
+    "color": "bfdadc",
+    "description": "Child of a user-reported defect, not an independently reported bug"
+  }
+]
