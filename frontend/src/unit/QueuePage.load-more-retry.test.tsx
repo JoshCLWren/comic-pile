@@ -1,83 +1,33 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { PropsWithChildren } from 'react'
 import { BrowserRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cast } from '../utils/cast'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { useBugReportRestore } from '../contexts/useBugReportRestore'
-import {
-  useMoveToBack,
-  useMoveToFront,
-  useMoveToPosition,
-  useQueueThreads,
-  useShuffleQueue,
-} from '../hooks/useQueue'
-import { useSnooze } from '../hooks/useSnooze'
-import {
-  useCreateThread,
-  useReactivateThread,
-  useUpdateThread,
-} from '../hooks/useThread'
+import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
+import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import QueuePage from '../pages/QueuePage'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-vi.mock('../hooks/useCompletedThreads', () => ({
-  useCompletedThreads: vi.fn(() => ({
-    threads: [], hasNextPage: false, isLoadingMore: false, isError: false,
-    loadMore: vi.fn(), retry: vi.fn(),
-  })),
-}))
+class EagerIntersectionObserver {
+  root: Document | Element | null = null
 
-vi.mock('../hooks/useThread', () => ({
-  useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useCreateThread: vi.fn(),
-  useUpdateThread: vi.fn(),
-  useReactivateThread: vi.fn(),
-}))
+  rootMargin = ''
 
-vi.mock('../hooks/useQueue', () => ({
-  useExcludedThreads: vi.fn(() => ({ threads: [], isPending: false, isError: false })),
-  useRestoreThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useRestoreExclusionGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useMoveToFront: vi.fn(),
-  useMoveToBack: vi.fn(),
-  useMoveToPosition: vi.fn(),
-  useQueueThreads: vi.fn(),
-  useShuffleQueue: vi.fn(),
-}))
+  thresholds: number[] = []
 
-vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
-vi.mock('../hooks/useQueueBlockingInfo', () => ({ useQueueBlockingInfo: vi.fn(() => ({})) }))
-vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
+  scrollMargin = ''
 
-vi.mock('../services/api', () => ({
-  threadsApi: {},
-  dependenciesApi: {
-    listBlockedThreadIds: vi.fn().mockResolvedValue([]),
-    getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
-  },
-}))
-
-vi.mock('../services/api-issues', () => ({
-  issuesApi: {
-    create: vi.fn().mockResolvedValue({ issues: [] }),
-    markRead: vi.fn().mockResolvedValue(undefined),
-    bulkMarkRead: vi.fn().mockResolvedValue(undefined),
-    bulkMarkUnread: vi.fn().mockResolvedValue(undefined),
-    migrateThread: vi.fn().mockResolvedValue({}),
-  },
-}))
-
-vi.mock('../contexts/useToast', () => ({
-  useToast: vi.fn(() => ({ showToast: vi.fn(), removeToast: vi.fn(), toasts: [] })),
-}))
-
-const mockedUseQueueThreads = cast<ReturnType<typeof vi.fn>>(vi.mocked(useQueueThreads))
-const mockedUseSnooze = cast<ReturnType<typeof vi.fn>>(vi.mocked(useSnooze))
-
-class NoopIntersectionObserver {
-  observe(): void {
-    /* no-op */
+  constructor(private callback: IntersectionObserverCallback) {}
+  observe(target: Element): void {
+    queueMicrotask(() => {
+      if (typeof document !== 'undefined') {
+        // SAFETY: the sentinel hook reads only isIntersecting/target from entries
+        this.callback([{ isIntersecting: true, target } as IntersectionObserverEntry], this)
+      }
+    })
   }
   unobserve(): void {
     /* no-op */
@@ -90,74 +40,101 @@ class NoopIntersectionObserver {
   }
 }
 
-beforeEach(() => {
-  vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
-  // SAFETY: mockReturnValue accepts partial hook returns; never cast bypasses full-type requirements
-  vi.mocked(useCreateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: as never is used for type narrowing in mock data
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: as never is used for type narrowing in mock data
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  // SAFETY: as never is used for type narrowing in mock data
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useReactivateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: as never is used for type narrowing in mock data
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useMoveToFront).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: as never is used for type narrowing in mock data
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useMoveToBack).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: as never is used for type narrowing in mock data
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useMoveToPosition).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: as never is used for type narrowing in mock data
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useShuffleQueue).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  mockedUseSnooze.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
-  vi.mocked(useBugReportRestore).mockReturnValue({
-    setRestoreAction: vi.fn(),
-    clearRestoreAction: vi.fn(),
-    restoreLastView: vi.fn(),
-  } as never)
-})
+let transport: ReadingListTransport
+let nextPageResponses: LedgerResponse[]
+let servedNextPageToken: string | null
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
+function sagaThread() {
+  return {
+    id: 1,
+    title: 'Saga',
+    status: 'active',
+    queue_position: 1,
+    issues_remaining: 5,
+  }
+}
 
-function renderQueue(): void {
-  render(
+function renderQueue() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
     <BrowserRouter>
       <ToastProvider>
-        <QueuePage />
+        <BugReportRestoreProvider>
+          <PositionMenuProvider>
+            <QueuePage />
+          </PositionMenuProvider>
+        </BugReportRestoreProvider>
       </ToastProvider>
     </BrowserRouter>,
+    {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
   )
 }
 
+function queuePageCalls() {
+  return transport.ledger.requests().filter(
+    (r) => r.path === '/api/v2/threads' && (r.query.collection?.[0] === undefined || r.query.collection?.[0] === 'queue'),
+  )
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', EagerIntersectionObserver)
+  nextPageResponses = []
+  servedNextPageToken = 'page-2'
+  const handlers: HandlerMap = {
+    'GET /api/v2/threads': (request) => {
+      const collection = request.query.collection?.[0]
+      if (collection === undefined || collection === 'queue') {
+        if (request.query.page_token?.[0]) {
+          return nextPageResponses.length > 0
+            ? nextPageResponses.shift()!
+            : {
+                data: {
+                  threads: [{ ...sagaThread(), id: 2, title: 'Spawn', queue_position: 2 }],
+                  next_page_token: null,
+                  total_count: 2,
+                  active_count: 2,
+                  filtered_count: 2,
+                },
+              }
+        }
+        return {
+          data: {
+            threads: [sagaThread()],
+            next_page_token: servedNextPageToken,
+            total_count: servedNextPageToken ? 2 : 1,
+            active_count: servedNextPageToken ? 2 : 1,
+            filtered_count: servedNextPageToken ? 2 : 1,
+          },
+        }
+      }
+      return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
+    },
+    'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
+    'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
+    'POST /api/v2/reading-boundaries': () => ({ data: { threads: {}, evaluator: 'unavailable' } }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.unstubAllGlobals()
+  expect(unhandled).toEqual([])
+})
+
 it('offers a retry affordance when the next-page fetch fails', async () => {
-  const loadMore = vi.fn().mockResolvedValue(undefined)
-  mockedUseQueueThreads.mockReturnValue({
-    data: [
-      {
-        id: 1,
-        title: 'Saga',
-        status: 'active',
-        queue_position: 1,
-        issues_remaining: 5,
-      },
-    ],
-    isPending: false,
-    isError: true,
-    refetch: vi.fn(),
-    nextPageToken: 'page-2',
-    loadMore,
-  })
-  
+  nextPageResponses.push({ status: 500, data: { detail: 'down' } })
   const user = userEvent.setup()
   renderQueue()
+
+  expect(await screen.findByText('Saga')).toBeInTheDocument()
 
   const retry = await screen.findByTestId('queue-load-more-retry')
   expect(retry).toBeInTheDocument()
@@ -165,29 +142,14 @@ it('offers a retry affordance when the next-page fetch fails', async () => {
   await user.click(retry)
 
   await waitFor(() => {
-    expect(loadMore).toHaveBeenCalled()
+    expect(queuePageCalls().filter((r) => r.query.page_token?.[0] === 'page-2')).toHaveLength(2)
   })
 })
 
 it('does not offer a retry affordance when there is no further page', async () => {
-  mockedUseQueueThreads.mockReturnValue({
-    data: [
-      {
-        id: 1,
-        title: 'Saga',
-        status: 'active',
-        queue_position: 1,
-        issues_remaining: 5,
-      },
-    ],
-    isPending: false,
-    isError: true,
-    refetch: vi.fn(),
-    nextPageToken: null,
-    loadMore: vi.fn().mockResolvedValue(undefined),
-  })
-  
+  servedNextPageToken = null
   renderQueue()
 
+  expect(await screen.findByText('Saga')).toBeInTheDocument()
   expect(screen.queryByTestId('queue-load-more-retry')).not.toBeInTheDocument()
 })

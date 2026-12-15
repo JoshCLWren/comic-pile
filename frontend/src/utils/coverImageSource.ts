@@ -4,8 +4,10 @@ import { isWindowDefined } from './runtimeChecks'
  * Display sizes used by shared cover presentation (#6111). `full` is reserved
  * for artwork shown as a large backdrop or in the cover viewer; every smaller
  * surface asks the provider for a resized image instead of downloading it all.
+ * `hero` is the bounded large-face variant for artwork painted at die size
+ * (#7087): bigger than the featured medium, never the unbounded original.
  */
-export type CoverDisplaySize = 'compact' | 'standard' | 'featured' | 'full'
+export type CoverDisplaySize = 'compact' | 'standard' | 'featured' | 'hero' | 'full'
 
 const COMICVINE_HOST = 'comicvine.gamespot.com'
 const RESIZABLE_SEGMENTS = new Set(['original', 'scale_large', 'scale_medium', 'scale_small'])
@@ -13,6 +15,7 @@ const SEGMENT_FOR_SIZE: Record<CoverDisplaySize, string> = {
   compact: 'scale_small',
   standard: 'scale_medium',
   featured: 'scale_medium',
+  hero: 'scale_large',
   full: 'original',
 }
 
@@ -21,7 +24,8 @@ const SEGMENT_FOR_SIZE: Record<CoverDisplaySize, string> = {
  *
  * Comic Vine serves the same asset under `/a/uploads/<variant>/...` segments.
  * Compact covers ask for `scale_small`, standard/featured covers for
- * `scale_medium`, and only full-size artwork keeps `original`. Avatar crops
+ * `scale_medium`, hero die faces for `scale_large`, and only full-size
+ * artwork keeps `original`. Avatar crops
  * (`square_avatar`, `square_small`) are deliberately left alone: they are not
  * 2:3 issue covers. Non-Comic Vine or unrecognised URLs keep their exact wire
  * value, so this never invents a transform for a source we do not control.

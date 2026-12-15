@@ -256,6 +256,14 @@ async function mockApis(page: Page, scenario: Scenario) {
     if (path.endsWith('/sharedDefinition')) return json({ definition: null })
     if (path.endsWith('/cblSources')) return json(CBL_BROWSE)
     if (path.endsWith('/adoptionPreview')) return json(cblPreview())
+    if (path.endsWith('/readingListRelationships')) {
+      return json({
+        source_id: 77,
+        source_revision_sha: 'fixture-rev',
+        source_occurrence_count: 2,
+        relationships: [],
+      })
+    }
     if (path.endsWith(':previewReadingGraph')) return json(CBL_GRAPH)
     const cblDetailMatch = path.match(/\/cblSources\/(\d+)$/)
     if (cblDetailMatch) return json(CBL_DETAIL)
