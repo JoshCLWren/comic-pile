@@ -39,7 +39,7 @@ function eligible(count: number, ranked: boolean): EligibleIssueIdsResponse {
   }
 }
 
-async function open(page: Page, initial: number, landings: number[], ranked = false) {
+async function open(page: Page, initial: number, landings: number[], ranked = false, mismatchFirst = false) {
   let count = initial
   const writes: string[] = []
   // Observe actual atlas paints: an unused physical tile is marked with a dash.
@@ -78,7 +78,7 @@ async function open(page: Page, initial: number, landings: number[], ranked = fa
     if (path.endsWith('/offer')) {
       expect(request.postDataJSON()).toMatchObject({ snoozed_thread_ids: [], idempotency_key: expect.any(String) })
       const json: OfferResponse = {
-        thread_id: 2, issue_id: 20, title: 'Stage Comic 2', issue_number: '1', result: 2,
+        thread_id: 2, issue_id: mismatchFirst && writes.length === 1 ? 999 : 20, title: 'Stage Comic 2', issue_number: '1', result: 2,
         die_size: 20, issues_remaining: 2, queue_position: 2, offset: 0, snoozed_count: 0,
         face_landings: landings, resolving_face: ranked ? 20 : 2, direct_face: 2,
         explanation: null, reading_progress: null, last_rolled_result: null,
@@ -158,4 +158,24 @@ test('a single comic remains directly readable without issuing an offer', async 
   await page.getByTestId('roll-candidate-actions-modal').getByRole('button', { name: 'Read in the reader' }).click()
   await expect(page.getByTestId('direct-read-issue-panel')).toBeVisible()
   expect(writes).toEqual([])
+})
+
+test('unmatched issue alerts without settling or rating, then a fresh offer succeeds', async ({ page }) => {
+  const writes = await open(page, 20, [2], false, true)
+  const die = page.getByTestId('main-die-3d')
+  const alert = page.getByRole('alert').filter({ hasText: 'could not be matched to a die face' })
+  const workspace = page.getByTestId('roll-workspace')
+  await die.click()
+  await expect(alert).toBeVisible()
+  await expect(alert).toContainText('Please roll again')
+  await expect(workspace).not.toHaveAttribute('data-roll-settled-face')
+  await expect(page.getByTestId('rating-view-top')).toHaveCount(0)
+  await expect(die).toBeEnabled()
+  expect(writes).toEqual(['POST /api/v2/roll/offer'])
+
+  await die.click()
+  await expect(alert).toHaveCount(0)
+  await expect(workspace).toHaveAttribute('data-roll-settled-issue-id', '20')
+  await expect(page.getByTestId('rating-view-top')).toBeVisible()
+  expect(writes).toEqual(['POST /api/v2/roll/offer', 'POST /api/v2/roll/offer'])
 })

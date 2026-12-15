@@ -512,6 +512,11 @@ export default function RollPage() {
 
       <div className="px-4 md:px-6 pt-2 md:pt-4">
         <RollGraphProblemCard eligible={eligibleRead} />
+        {!rateWorkspaceOpen && state.errorMessage && (
+          <p role="alert" className="text-center text-sm font-bold text-[var(--theme-danger)]">
+            {state.errorMessage}
+          </p>
+        )}
       </div>
 
       <div className={`flex flex-col ${rateWorkspaceOpen ? 'shrink-0' : 'flex-1 min-h-0'}`}>

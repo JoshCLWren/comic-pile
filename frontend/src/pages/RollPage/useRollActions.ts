@@ -297,6 +297,7 @@ export function useRollActions({
   function handleRoll() {
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
+    setErrorMessage('')
     navigator.vibrate?.(15)
     const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
     if (pending && !suppressPendingAutoOpenRef.current) {
