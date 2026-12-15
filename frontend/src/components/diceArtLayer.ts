@@ -1,15 +1,14 @@
 import type * as THREE from 'three'
-import { coverUrlForDisplay, rememberLoadedCoverImage } from '../utils/coverImageSource'
+import { coverUrlForDisplay, coverUrlForHeroFallback, rememberLoadedCoverImage } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
 import { buildFaceFrames, faceFacing, getFaceBox, multiplyMatrices, orientFaceArtFrame, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
 
 /**
  * Firefox can rasterize clipped art before applying matrix3d. A 128px basis
- * softened even large covers on the 224px-wide d10 winner (#7087), and a
- * 512px basis still understates settled faces at the hero stage's upper
- * sizes. Keep the box and planeMatrix denominator paired so the projected
- * geometry is unchanged — only the pre-transform raster detail grows.
+ * softened even large covers on the 224px-wide d10 winner (#7087). The
+ * 900px hero stage also projects a settled d6 face wider than 512px.
+ * Keep the box and planeMatrix denominator paired so geometry is unchanged.
  */
 const BOX_SIZE = 1024
 /** Shrink the clip outline so a thin seam of the die body frames the art. */
@@ -110,10 +109,9 @@ export class DiceArtLayer {
       image.draggable = false
       image.decoding = 'async'
       image.loading = 'eager'
-      // Die faces are the primary hero art (#7087): hint high priority so the
-      // settled cover paints before decorative ambient work, exactly once at
-      // setup. Per-frame reprojection never reassigns src or priority.
-      image.fetchPriority = 'high'
+      // Only the initial primary face should compete for high-priority
+      // bandwidth. Other faces still need ordinary preloading for rotation.
+      if (entry.face === this.winningFace) image.fetchPriority = 'high'
       image.dataset.dieFace = String(entry.face)
       image.dataset.state = 'loading'
       image.style.cssText = [
@@ -121,26 +119,31 @@ export class DiceArtLayer {
         'object-fit:cover', 'object-position:center top', 'max-width:none', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
         'visibility:hidden', `clip-path:${artBox.clip}`,
       ].join(';')
-      const resolvedSrc = coverUrlForDisplay(entry.coverUrl, 'hero') ?? entry.coverUrl
+      let requestedSrc = coverUrlForDisplay(entry.coverUrl, 'hero') ?? entry.coverUrl
+      const fallbackSrc = coverUrlForHeroFallback(entry.coverUrl)
       settled.push(new Promise<void>((resolve) => {
         image.addEventListener('load', () => {
           image.dataset.state = 'loaded'
-          // Record the decoded hero variant in the shared session cache so the
-          // Rate warm cover (#6638) and a remount reuse it instead of issuing a
-          // duplicate request for artwork already painted on the die (#7087).
-          rememberLoadedCoverImage(image.currentSrc || resolvedSrc, image)
+          // Record the exact loaded variant so the Rate handoff can reuse it.
+          // A remount still follows the browser's normal HTTP cache behavior.
+          rememberLoadedCoverImage(image.currentSrc || requestedSrc, image)
           resolve()
         }, { once: true })
         image.addEventListener('error', () => {
-          // Drop the broken image so the numeral underneath stays visible.
+          if (image.dataset.state === 'loading' && fallbackSrc !== null && requestedSrc !== fallbackSrc) {
+            requestedSrc = fallbackSrc
+            image.src = requestedSrc
+            return
+          }
+          // Both bounded variants failed; leave the numeral under this face.
           image.dataset.state = 'error'
           image.remove()
           seam.remove()
           this.faces = this.faces.filter((face) => face.image !== image)
           resolve()
-        }, { once: true })
+        })
       }))
-      image.src = resolvedSrc
+      image.src = requestedSrc
       this.root.append(seam, image)
       this.faces.push({ frame, image, seam, artBox, seamBox, lastTransform: '', lastSeamTransform: '',
         lastBrightness: '', visible: false, seamVisible: false })

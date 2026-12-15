@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DiceFaceArt } from '../../components/diceTypes'
-import { getCoverImage, preloadCoverImage } from '../../utils/coverImageSource'
+import { coverUrlForHeroFallback, getCoverImage, preloadCoverImage } from '../../utils/coverImageSource'
 import { isFunction } from '../../utils/runtimeChecks'
 import type { CoverFlightState } from './components/CoverFlight'
 import {
@@ -156,7 +156,8 @@ export function useRateTransition({
     const { reducedMotion: skipMotion, faceArt: art, onSettledEnter: enter } = paramsRef.current
     const heroUrl = coverUrlForSettledFace(art, face)
     const paintedUrl = readDieFaceCoverSrc(face)
-    const warmUrl = readyCoverUrl(heroUrl) ?? paintedUrl
+    const paintedFeatureFallback = paintedUrl !== null && paintedUrl === coverUrlForHeroFallback(heroUrl)
+    const warmUrl = paintedFeatureFallback ? paintedUrl : readyCoverUrl(heroUrl) ?? paintedUrl
     const rect = skipMotion ? null : readDieRect(face)
     warmUrlRef.current = warmUrl
     originalReadyRef.current = false
@@ -164,7 +165,7 @@ export function useRateTransition({
     setOriginalReady(false)
     // The hero variant is still preloaded when the painted face art stands
     // in for it now; the upgrade is opacity-only at the shared rectangle.
-    if (heroUrl != null && heroUrl !== warmUrl) {
+    if (heroUrl != null && heroUrl !== warmUrl && !paintedFeatureFallback) {
       void upgradeWarmCover(heroUrl, generation)
     }
     if (!rect || !warmUrl) {

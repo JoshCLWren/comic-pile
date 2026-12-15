@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dice3D from '../components/Dice3D'
 import { DiceFallbackSurface } from '../components/DiceFallbackSurface'
@@ -247,6 +247,18 @@ describe('special faces on the exact-identity fallback surface', () => {
       expect(queryByText('Die face 1')).not.toBeInTheDocument()
     },
   )
+
+  it('keeps the exact fallback issue when the provider only has the medium cover', () => {
+    const coverUrl = 'https://comicvine.gamespot.com/a/uploads/scale_medium/7/72524/5331596-5980831526-RCO00.jpg'
+    const art: DiceFaceArt[] = [{ face: 1, issueId: 42, threadId: 1, coverUrl }]
+    const winning = getWinningDiceFaceArt(art, 6, 1)
+    const { container, getByTestId } = render(<DiceFallbackSurface faceArt={art} winningFace={winning} />)
+    const hero = container.querySelector('.dice-3d-fallback-art img')
+    if (!hero) throw new Error('Missing hero cover')
+    fireEvent.error(hero)
+    expect(getByTestId('dice-3d-fallback')).toHaveAttribute('data-issue-id', '42')
+    expect(container.querySelector('.dice-3d-fallback-art img')).toHaveAttribute('src', coverUrl)
+  })
 
   it('paints the winning cover at hero resolution with primary fetch priority (#7087)', () => {
     const coverUrl = 'https://comicvine.gamespot.com/a/uploads/scale_small/11/117763/2403520-cover.jpg'

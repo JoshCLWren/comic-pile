@@ -121,7 +121,8 @@ describe('DOM-projected die cover art', () => {
         expect(image.getAttribute('crossorigin')).toBeNull()
         // jsdom does not reflect the fetchPriority IDL to an attribute; the
         // property the layer sets is the contract browsers honor.
-        expect(image.fetchPriority).toBe('high')
+        if (face === 1) expect(image.fetchPriority).toBe('high')
+        else expect(image.fetchPriority).not.toBe('high')
       }
       const visible = visibleImages(container)
       expect(visible.length).toBeGreaterThan(0)
@@ -254,13 +255,34 @@ describe('DOM-projected die cover art', () => {
     expect(visibleImages(container)).toHaveLength(0)
   })
 
+  it('retries the same winning ComicVine issue once at medium when large fails', () => {
+    const { container } = render(<Dice3D sides={10} value={2} lockMotion faceArt={fullArt(10)} />)
+    stepFrames(2)
+    const winner = artImages(container).find((img) => img.dataset.dieFace === '2')
+    if (!winner) throw new Error('Missing face 2 cover')
+    expect(artImages(container).filter((img) => img.fetchPriority === 'high')).toEqual([winner])
+    expect(winner.src).toBe(cover(2, 10))
+    act(() => { winner.dispatchEvent(new Event('error')) })
+    expect(winner.src).toBe(coverUrlForDisplay(cover(2, 10), 'featured'))
+    expect(winner.dataset.state).toBe('loading')
+    act(() => { winner.dispatchEvent(new Event('load')) })
+    stepFrames(8)
+    expect(winner.dataset.state).toBe('loaded')
+    expect(visibleImages(container)).toContain(winner)
+    const count = imageSrcAssigns.filter((src) => src === winner.src).length
+    expect(count).toBe(1)
+  })
+
   it('falls back to the numeral when a cover image fails to load', () => {
     const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
     stepFrames(2)
     const winner = visibleImages(container)[0]
     expect(winner).toBeDefined()
 
-    act(() => { winner.dispatchEvent(new Event('error')) })
+    act(() => {
+      winner.dispatchEvent(new Event('error'))
+      winner.dispatchEvent(new Event('error'))
+    })
     stepFrames(1)
 
     expect(container.contains(winner)).toBe(false)
@@ -327,7 +349,10 @@ describe('DOM-projected die cover art', () => {
     expect(screen.getByTestId('dice-art-loading')).toBeInTheDocument()
 
     act(() => {
-      artImages(container).forEach((image) => image.dispatchEvent(new Event('error')))
+      artImages(container).forEach((image) => {
+        image.dispatchEvent(new Event('error'))
+        image.dispatchEvent(new Event('error'))
+      })
     })
     await waitFor(() => expect(root).not.toHaveClass('dice-3d-loading'))
     expect(screen.queryByTestId('dice-art-loading')).not.toBeInTheDocument()
@@ -341,6 +366,7 @@ describe('DOM-projected die cover art', () => {
     const images = artImages(container)
     act(() => {
       images.slice(0, 3).forEach((image) => image.dispatchEvent(new Event('load')))
+      images[3].dispatchEvent(new Event('error'))
       images[3].dispatchEvent(new Event('error'))
     })
     await act(async () => { await Promise.resolve() })
