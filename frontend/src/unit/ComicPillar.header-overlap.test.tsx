@@ -1,38 +1,40 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const { getIssueIdentitySpy } = vi.hoisted(() => ({
-  getIssueIdentitySpy: vi.fn(),
-}))
+let transport: ReadingListTransport
 
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    searchSeries: vi.fn(),
-    getSeriesIssues: vi.fn(),
-    getIssueIntelligence: vi.fn(),
-    getIssueIdentity: getIssueIdentitySpy,
-    confirmIdentity: vi.fn(),
-    replaceIdentity: vi.fn(),
-    refreshMetadata: vi.fn(),
-    applyCorrection: vi.fn(),
-    listCorrections: vi.fn(),
-    revertCorrection: vi.fn(),
-  },
-}))
+beforeEach(() => {
+  transport = installReadingListTransport({
+    'GET /api/v2/comicvine/issues/43/identity': () => ({
+      data: {
+        issue_id: 43,
+        thread_id: 7,
+        thread_title: 'Absolute Batman',
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
+    }),
+    'GET /api/v2/issues/43/comicvine': () => ({ data: null }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/tags/effective/issues/43': () => ({
+      data: { target_type: 'Issue', target_id: 43, direct_tags: [], effective_tags: [] },
+    }),
+    'GET /api/v2/tags/effective/threads/7': () => ({
+      data: { target_type: 'Thread', target_id: 7, direct_tags: [], effective_tags: [] },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  })
+})
 
-vi.mock('../components/Modal', () => ({
-  default: ({ isOpen, title, children }: { isOpen: boolean; title: string; children: ReactNode }) =>
-    isOpen ? <div role="dialog"><h2>{title}</h2>{children}</div> : null,
-}))
-
-vi.mock('../components/IssueCorrectionDialog', () => ({
-  default: () => null,
-}))
-
-vi.mock('../pages/RollPage/components/ComicIdentity', () => ({
-  ComicIdentity: () => <div data-testid="comic-identity-stub" />,
-}))
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
 
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
 
@@ -62,11 +64,6 @@ function rectsIntersect(a: DOMRect, b: DOMRect): boolean {
 describe('ComicPillar header responsive reflow (#2292)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getIssueIdentitySpy.mockResolvedValue({
-      has_confirmed_identity: false,
-      comicvine_issue_id: null,
-      confirmed_mappings: [],
-    })
   })
 
   it('header reflows at narrow/tablet width so title and controls do not intersect geometrically', async () => {
