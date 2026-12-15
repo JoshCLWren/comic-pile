@@ -406,9 +406,7 @@
           "issue_number",
           "position",
           "status",
-          "read_at",
-          "created_at",
-          "on_sale_date"
+          "created_at"
         ],
         "properties": {
           "created_at": {
@@ -442,25 +440,16 @@
             "type": [
               "string",
               "null"
-            ],
-            "description": "`null` until the issue is read."
+            ]
           },
           "status": {
-            "$ref": "#/components/schemas/IssueStatus"
+            "type": "string"
           },
           "thread_id": {
             "type": "integer",
             "format": "int32"
           }
         }
-      },
-      "IssueStatus": {
-        "type": "string",
-        "description": "Reading status an issue row carries; the issue writers only store these two.",
-        "enum": [
-          "unread",
-          "read"
-        ]
       },
       "ThreadDetailResponse": {
         "type": "object",

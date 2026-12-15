@@ -97,21 +97,6 @@ where
 }
 
 /// `POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).
-#[utoipa::path(
-    post,
-    path = "/api/v2/comicvine/issues:import",
-    request_body = ImportIssueRequest,
-    tag = "comicvine-v2",
-    responses(
-        (status = 201, description = "Imported thread, issue and identity", body = ImportIssueResponse),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Reading order not found"),
-        (status = 409, description = "ComicVine issue already exists for this reader"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn import_issue(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,

@@ -9,18 +9,6 @@ async fn annual_and_fractional_issue_moves_keep_history_and_unread_progress() {
     comicpile_migrate::run(&mut db.client().await)
         .await
         .unwrap();
-    // The full run may seed the shared CBL catalog, including rows for these
-    // real ComicVine identities. Remove seeded copies so the fixture owns
-    // them (`cbl_source_entries` FKs SET NULL); fixture ids are 8000xxx.
-    client
-        .batch_execute(
-            "DELETE FROM public.external_identities \
-             WHERE provider = 'comicvine' AND \
-             ((entity_type = 'series' AND external_id IN ('3623', '5765')) \
-              OR (entity_type = 'issue' AND external_id IN ('26258', '170912', '78395')))",
-        )
-        .await
-        .unwrap();
     client
         .batch_execute(include_str!("fixtures/annual_membership.sql"))
         .await

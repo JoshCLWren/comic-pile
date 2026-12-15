@@ -9,10 +9,6 @@ on:
       - '.github/workflows/opencode-go-inference-probe.yml'
 
 # Diagnostic only. No repository writes, no factory assignment, no lease mutations.
-concurrency:
-  group: opencode-go-inference-probe
-  cancel-in-progress: true
-
 permissions:
   contents: read
   id-token: write

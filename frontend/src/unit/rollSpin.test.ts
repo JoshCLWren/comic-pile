@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest'
 import {
   getRollDisplayFace,
   getRollSettleIdentity,
-  resolveRollLandingSequence,
   resolveRollWinningFace,
   snapshotRollFaces,
   type RollFaceSnapshot,
@@ -97,9 +96,8 @@ describe('authoritative Roll spin target (#6046)', () => {
     expect(resolveRollWinningFace(snapshot, null)).toBeNull()
     expect(resolveRollWinningFace(snapshot, { thread_id: null, issue_id: null, result: undefined })).toBeNull()
     expect(resolveRollWinningFace(snapshot, { thread_id: null, issue_id: null, result: 7 })).toBeNull()
-    // Supplied identity that matches no displayed face fails safe: the numeric
-    // result must not settle (and rate) a face that matches neither identifier.
-    expect(resolveRollWinningFace(snapshot, { thread_id: 42, issue_id: 42, result: 3 })).toBeNull()
+    // Unknown metadata still leaves the authoritative numeric result usable.
+    expect(resolveRollWinningFace(snapshot, { thread_id: 42, issue_id: 42, result: 3 })).toBe(3)
     // A recovered offer with real identity still wins when the numeric result
     // belongs to a different die.
     expect(resolveRollWinningFace(snapshot, { thread_id: 9004, issue_id: null, result: 99 })).toBe(5)
@@ -110,194 +108,6 @@ describe('authoritative Roll spin target (#6046)', () => {
     expect(getRollDisplayFace(2, 2)).toBe(2)
     expect(getRollDisplayFace(3, 2)).toBe(2)
     expect(getRollDisplayFace(20, 6)).toBe(6)
-  })
-
-  // #6793: the authoritative landing sequence (#6791) against the snapshot.
-  function actionPool(): DiceFaceArt[] {
-    const faces = fullPool(6)
-    faces[4] = {
-      face: 5,
-      issueId: null,
-      threadId: null,
-      coverUrl: null,
-      identityLabel: 'Roll Again',
-      action: { kind: 'roll-again' },
-    }
-    faces[5] = {
-      face: 6,
-      issueId: 1001,
-      threadId: 9001,
-      coverUrl: null,
-      identityLabel: 'Series 2 #2',
-      action: {
-        kind: 'deep-cut',
-        target: { issueId: 1001, threadId: 9001, reason: 'oldest unread' },
-      },
-    }
-    return faces
-  }
-
-  it('plays a typed Roll Again landing before the resolving comic face (#6793)', () => {
-    const snapshot = snapshotRollFaces(actionPool(), 6)
-    const sequence = resolveRollLandingSequence(snapshot, {
-      thread_id: 9002,
-      issue_id: 1002,
-      result: 3,
-      face_landings: [5],
-      resolving_face: 3,
-      direct_face: 3,
-    })
-    expect(sequence?.resolvingFace).toBe(3)
-    expect(sequence?.directFace).toBe(3)
-    expect(sequence?.steps.map((step) => step.face)).toEqual([5, 3])
-    expect(sequence?.steps[0]).toMatchObject({
-      action: { kind: 'roll-again' },
-      isResolving: false,
-      issueId: null,
-    })
-    expect(sequence?.steps[1]).toMatchObject({
-      isResolving: true,
-      issueId: 1002,
-      threadId: 9002,
-    })
-  })
-
-  it('repeats an action landing and drops a duplicated resolving landing (#6793)', () => {
-    const snapshot = snapshotRollFaces(actionPool(), 6)
-    const sequence = resolveRollLandingSequence(snapshot, {
-      thread_id: 9002,
-      issue_id: 1002,
-      result: 3,
-      face_landings: [5, 5, 3],
-      resolving_face: 3,
-      direct_face: 3,
-    })
-    expect(sequence?.steps.map((step) => step.face)).toEqual([5, 5, 3])
-  })
-
-  it('resolves a ranked action face to its exact target comic (#6793)', () => {
-    const snapshot = snapshotRollFaces(actionPool(), 6)
-    const sequence = resolveRollLandingSequence(snapshot, {
-      thread_id: 9001,
-      issue_id: 1001,
-      result: 2,
-      face_landings: [5, 6],
-      resolving_face: 6,
-      direct_face: 2,
-    })
-    expect(sequence?.resolvingFace).toBe(6)
-    expect(sequence?.directFace).toBe(2)
-    expect(sequence?.steps.map((step) => step.face)).toEqual([5, 6])
-    expect(sequence?.steps[1]).toMatchObject({
-      isResolving: true,
-      issueId: 1001,
-      threadId: 9001,
-      reason: 'oldest unread',
-    })
-    expect(sequence?.steps[1]?.action).toMatchObject({ kind: 'deep-cut' })
-  })
-
-  it('lets identity win over a stale resolving face and drops unmapped landings (#6793)', () => {
-    const snapshot = snapshotRollFaces(actionPool(), 6)
-    const sequence = resolveRollLandingSequence(snapshot, {
-      thread_id: 9001,
-      issue_id: 1001,
-      result: 4,
-      face_landings: [99, 5],
-      resolving_face: 4,
-      direct_face: 4,
-    })
-    expect(sequence?.resolvingFace).toBe(2)
-    expect(sequence?.steps.map((step) => step.face)).toEqual([5, 2])
-  })
-
-  it('requires every supplied identifier to match exactly, never a mismatched pair (#6793)', () => {
-    const snapshot = snapshotRollFaces(actionPool(), 6)
-    // Same thread, different issue: face 3 is thread 9002 / issue 1002, but the
-    // rated landing is thread 9002 / issue 1001. OR-matching accepted face 3,
-    // displaying one comic while rating another.
-    expect(resolveRollLandingSequence(snapshot, {
-      thread_id: 9002,
-      issue_id: 1001,
-      result: 3,
-      face_landings: [5],
-      resolving_face: 3,
-      direct_face: 3,
-    })).toBeNull()
-    // Same issue, different thread: face 2 is thread 9001 / issue 1001, but the
-    // rated landing is thread 9002 / issue 1001.
-    expect(resolveRollLandingSequence(snapshot, {
-      thread_id: 9002,
-      issue_id: 1001,
-      result: 2,
-      face_landings: [5],
-      resolving_face: 2,
-      direct_face: 2,
-    })).toBeNull()
-    // The exact supplied pair still resolves to its face.
-    expect(resolveRollLandingSequence(snapshot, {
-      thread_id: 9002,
-      issue_id: 1002,
-      result: 3,
-      face_landings: [5],
-      resolving_face: 3,
-      direct_face: 3,
-    })?.resolvingFace).toBe(3)
-  })
-
-  it('fails safe when the supplied identifiers match no displayed face (#6860)', () => {
-    const snapshot = snapshotRollFaces(actionPool(), 6)
-    // No face is thread 9002 / issue 1001: face 3 is thread 9002 / issue 1002
-    // and face 2 is thread 9001 / issue 1001. The numeric result (4) points at
-    // face 4 (thread 9003 / issue 1003), which matches neither identifier.
-    const response = {
-      thread_id: 9002,
-      issue_id: 1001,
-      result: 4,
-      face_landings: [5],
-      resolving_face: 4,
-      direct_face: 4,
-    }
-    expect(resolveRollLandingSequence(snapshot, response)).toBeNull()
-    expect(resolveRollWinningFace(snapshot, response)).toBeNull()
-    // The numeric result must not settle on a face that matches only one
-    // identifier either (face 3 shares the thread, face 2 shares the issue).
-    expect(resolveRollLandingSequence(snapshot, { ...response, result: 3 })).toBeNull()
-    expect(resolveRollLandingSequence(snapshot, { ...response, result: 2 })).toBeNull()
-  })
-
-  it('bounds animated landings and rejects an out-of-range direct face (#6793)', () => {
-    const snapshot = snapshotRollFaces(actionPool(), 6)
-    const bounded = resolveRollLandingSequence(snapshot, {
-      thread_id: 9002,
-      issue_id: 1002,
-      result: 3,
-      face_landings: Array.from({ length: 12 }, () => 5),
-      resolving_face: 3,
-      direct_face: 3,
-    })
-    expect(bounded?.steps).toHaveLength(9)
-    expect(bounded?.steps.map((step) => step.face)).toEqual([5, 5, 5, 5, 5, 5, 5, 5, 3])
-
-    const outOfRange = resolveRollLandingSequence(snapshot, {
-      thread_id: 9002,
-      issue_id: 1002,
-      result: 3,
-      face_landings: [5],
-      resolving_face: 3,
-      direct_face: 99,
-    })
-    expect(outOfRange?.directFace).toBeNull()
-
-    // An unnamed direct face stays null: the numeric result is a die position,
-    // not the final comic's face, so it is never presented as one.
-    const noDirect = resolveRollLandingSequence(snapshot, {
-      thread_id: 9002,
-      issue_id: 1002,
-      result: 3,
-    })
-    expect(noDirect?.resolvingFace).toBe(3)
-    expect(noDirect?.directFace).toBeNull()
   })
 
   it('returns a fully empty identity for a face that is not in the snapshot', () => {

@@ -50,11 +50,7 @@ permissions:
   actions: write
 
 concurrency:
-  # Generation and the Neon publish are durable per-PR writes. Key every
-  # exact-PR path (merged event and dispatched) on the PR number so one
-  # release cannot be generated or published twice at once. The read-only
-  # drain fan-out stays per source run, and manual recovery stays serialized.
-  group: release-writer-${{ github.event.pull_request.number || inputs.pr_number || (inputs.recover == 'true' && 'manual-recover') || (github.event_name == 'workflow_run' && format('deploy-{0}', github.event.workflow_run.id)) || github.run_id }}
+  group: release-writer-${{ github.event_name == 'workflow_run' && format('deploy-{0}', github.event.workflow_run.id) || (inputs.recover == 'true' && 'manual-recover') || inputs.pr_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:

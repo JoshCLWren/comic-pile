@@ -5,10 +5,6 @@ on:
     - cron: '0 12 * * *'
   workflow_dispatch:
 
-concurrency:
-  group: rust-first-head-quality
-  cancel-in-progress: true
-
 permissions:
   contents: read
   actions: read

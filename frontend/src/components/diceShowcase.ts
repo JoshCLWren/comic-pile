@@ -109,29 +109,3 @@ export function getFocusedFace(
   }
   return best
 }
-
-/** How long a warm denomination switch eases the carried pose into the showcase (#6965). */
-export const WARM_SWITCH_BLEND_MS = SHOWCASE_TRANSITION_MS
-
-/** The pose a die presented when its geometry was rebuilt, and how far the blend has run. */
-export interface CarriedPose {
-  from: FaceRotation
-  elapsed: number
-}
-
-/**
- * Ease the pose carried across a denomination rebuild into the new solid's
- * showcase frame (#6965). Without this the first showcase frame of the new
- * geometry replaced the carried pose outright and the die snapped. Returns
- * null once the blend has finished, so the caller hands over to the showcase.
- */
-export function advanceCarriedPose(carry: CarriedPose, target: FaceRotation, deltaMs: number): FaceRotation | null {
-  carry.elapsed += Math.max(0, deltaMs)
-  const progress = Math.min(1, carry.elapsed / WARM_SWITCH_BLEND_MS)
-  if (progress >= 1) return null
-  const t = progress * progress * (3 - 2 * progress)
-  const from = new THREE.Quaternion().setFromEuler(new THREE.Euler(carry.from.x, carry.from.y, carry.from.z))
-  const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(target.x, target.y, target.z))
-  const blended = new THREE.Euler().setFromQuaternion(from.slerp(to, t))
-  return { x: blended.x, y: blended.y, z: blended.z }
-}

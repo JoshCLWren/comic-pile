@@ -115,15 +115,14 @@ function catalogErrorState(error: Error): CatalogErrorState {
 function sourceCountLabel(count: number): string {
   return `${count} ${count === 1 ? 'source' : 'sources'}`
 }
+
 /** Build the in-app URL for one browse position, excluding any open preview. */
-function browseHref(folder: string, query: string, page: number, discover: boolean): string {
+function browseHref(folder: string, query: string, page: number): string {
   const params = new URLSearchParams()
-  if (discover) params.set('view', 'discover')
   if (folder) params.set('folder', folder)
   if (query) params.set('q', query)
   if (page > 1) params.set('page', String(page))
   const search = params.toString()
-  if (discover) return `/reading-lists?${search}`
   return search ? `/cbl-sources?${search}` : '/cbl-sources'
 }
 
@@ -174,7 +173,6 @@ function groupSelectionLabel(group: CblSeriesGroup): string {
 export default function CblBrowserPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const discover = location.pathname === '/reading-lists'
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -662,7 +660,6 @@ export default function CblBrowserPage() {
     list?: number | null
   }) => {
     const params = new URLSearchParams()
-    if (discover) params.set('view', 'discover')
     if (next.folder) params.set('folder', next.folder)
     if (next.query) params.set('q', next.query)
     if (next.page > 1) params.set('page', String(next.page))
@@ -878,16 +875,20 @@ export default function CblBrowserPage() {
 
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
-      {!discover && <><h1 id="cbl-browser-heading" className="text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
+      <header>
+        <h1 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">CBL Sources</h1>
+        <p className="mt-2 max-w-2xl text-sm text-[var(--theme-text-muted)]">Browse trusted reading-order sources or adopt a shared Reading List.</p>
+      </header>
+      <SharedDefinitions />
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">
-          {discover ? 'Search shared lists and sources' : 'Search source lists'}
+          Search source lists
         </label>
         <input
           id="cbl-browser-search"
           value={queryDraft}
           onChange={(event) => setQueryDraft(event.target.value)}
-          placeholder={discover ? 'Search shared lists and sources' : 'Search source lists'}
+          placeholder="Search source lists"
           maxLength={200}
           disabled={isCommitting}
           className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-[var(--theme-text-primary)] disabled:opacity-50"
@@ -900,8 +901,6 @@ export default function CblBrowserPage() {
           Search
         </button>
       </form>
-      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true)} sources={browsePage?.items ?? []} />}
-      {discover && <h2 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">CBL Sources</h2>}
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
@@ -910,7 +909,7 @@ export default function CblBrowserPage() {
             {...(isObject(location.state) && isString(location.state.from)
               ? {}
               : {
-                  backHref: browseHref(folder, submittedQuery, page, discover),
+                  backHref: browseHref(folder, submittedQuery, page),
                   // `CblSourceDetailPanel` already prefixes "Back to", so the
                   // label is the destination only — at the root too.
                   backLabel: 'results',

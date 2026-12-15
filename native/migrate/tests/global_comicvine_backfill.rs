@@ -16,9 +16,7 @@ use support::Scratch;
 
 /// Seed production-shaped data: two users whose threads map the SAME ComicVine
 /// series/issue identity to DIFFERENT editions ('Batman' and 'Batman (2011)'),
-/// plus a distinct identity for the non-colliding path. Identity ids use the
-/// 8009xxx range so they cannot collide with the CBL catalog seed's
-/// sequence-assigned `external_identities` rows after a full `run()`.
+/// plus a distinct identity for the non-colliding path.
 async fn seed_colliding_identities(client: &Client) {
     client
         .batch_execute(
@@ -38,22 +36,22 @@ async fn seed_colliding_identities(client: &Client) {
                    (1002, 102, '1', 'unread', 1, NULL, NOW());
             INSERT INTO public.external_identities
               (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-            VALUES (8009001, 'comicvine', 'series', 'cv-series-1', '{"publisher": "DC"}'::json, NOW(), NOW()),
-                   (8009002, 'comicvine', 'series', 'cv-series-2', '{"publisher": "DC"}'::json, NOW(), NOW()),
-                   (8009101, 'comicvine', 'issue', 'cv-issue-1', '{"publisher": "DC"}'::json, NOW(), NOW()),
-                   (8009102, 'comicvine', 'issue', 'cv-issue-2', '{"publisher": "DC"}'::json, NOW(), NOW());
-            -- One identity (8009001/8009101) backs two editions of different users;
-            -- 8009002/8009102 stay unambiguous to exercise the non-colliding path.
+            VALUES (9001, 'comicvine', 'series', 'cv-series-1', '{"publisher": "DC"}'::json, NOW(), NOW()),
+                   (9002, 'comicvine', 'series', 'cv-series-2', '{"publisher": "DC"}'::json, NOW(), NOW()),
+                   (9101, 'comicvine', 'issue', 'cv-issue-1', '{"publisher": "DC"}'::json, NOW(), NOW()),
+                   (9102, 'comicvine', 'issue', 'cv-issue-2', '{"publisher": "DC"}'::json, NOW(), NOW());
+            -- One identity (9001/9101) backs two editions of different users;
+            -- 9002/9102 stay unambiguous to exercise the non-colliding path.
             INSERT INTO public.thread_external_series_mappings
               (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
-            VALUES (1, 100, 8009001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
-                   (2, 101, 8009001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
-                   (3, 102, 8009002, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
+            VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+                   (2, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+                   (3, 102, 9002, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
             INSERT INTO public.issue_external_identity_mappings
               (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-            VALUES (1, 1000, 8009101, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json),
-                   (2, 1001, 8009101, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json),
-                   (3, 1002, 8009102, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"source": "personal"}'::json);
+            VALUES (1, 1000, 9101, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json),
+                   (2, 1001, 9101, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json),
+                   (3, 1002, 9102, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"source": "personal"}'::json);
             "#,
         )
         .await
@@ -94,7 +92,7 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
         .await
         .unwrap();
 
-    // One winner per external identity, even though 8009001/8009101 back two editions.
+    // One winner per external identity, even though 9001/9101 back two editions.
     let series_rows: Vec<(String, String, String)> = client
         .query(
             "SELECT ei.external_id, gm.edition_key, gm.status \
@@ -267,16 +265,16 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
         .await
         .unwrap();
     seed_colliding_identities(&client).await;
-    // A legacy row for identity 8009002 (Detective Comics) carrying the edition_key
-    // of identity 8009001's winner ('Batman'). The corrected V15 derives the same
-    // edition_key for 8009001's winner, so its INSERT collides on
+    // A legacy row for identity 9002 (Detective Comics) carrying the edition_key
+    // of identity 9001's winner ('Batman'). The corrected V15 derives the same
+    // edition_key for 9001's winner, so its INSERT collides on
     // uq_global_comicvine_series_edition_key.
     client
         .batch_execute(
             "INSERT INTO public.global_comicvine_series_mappings \
                (identity_key, external_identity_id, edition_key, publisher_key, volume_key, \
                 status, provenance_source, confidence, evidence_json, created_at, updated_at) \
-             VALUES ('identity:comicvine:series:cv-series-2', 8009002, \
+             VALUES ('identity:comicvine:series:cv-series-2', 9002, \
                      'series-edition:dc:batman', 'dc', 'batman', 'confirmed', 'comicvine', 1.0, \
                      '{}'::jsonb, now(), now())",
         )
@@ -296,7 +294,7 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     let count: i64 = client
         .query_one(
             "SELECT count(*) FROM public.global_comicvine_series_mappings \
-             WHERE external_identity_id = 8009001",
+             WHERE external_identity_id = 9001",
             &[],
         )
         .await
@@ -328,7 +326,7 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
         .batch_execute(
             "UPDATE public.global_comicvine_series_mappings \
              SET edition_key = 'series-edition:dc:batman 2011', status = 'candidate' \
-             WHERE external_identity_id = 8009001",
+             WHERE external_identity_id = 9001",
         )
         .await
         .unwrap();

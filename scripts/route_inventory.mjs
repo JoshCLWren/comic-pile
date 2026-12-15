@@ -18,10 +18,9 @@
  * migrating an operation into a fragment never duplicates it. Routing is
  * not derived from this catalogue: `vercel.json` forwards every `/api`
  * request to the one native Rust function via a static catch-all, and the
- * Rust router decides what is actually served: the service ingress
- * (`native/roll-service/src/ingress.rs`) delegates every other `/api/*`
- * request to the single inner router (#6754). Guards (live route census, AIP
- * shapes, v1 canonical guidance, final legacy guard) read this derived view.
+ * Rust router (service ingress + inner router) decides what
+ * is actually served. Guards (live route census, AIP shapes, v1 canonical
+ * guidance, final legacy guard) read this derived view.
  */
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';

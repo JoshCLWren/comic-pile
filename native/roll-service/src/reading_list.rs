@@ -139,6 +139,75 @@ pub struct ReadingListWrite {
     pub expected_updated_at: Option<String>,
 }
 
+/// Documentation-only operation for one Reading List.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    responses(
+        (status = 200, description = "Reading List with ordered entries", body = ReadingList),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn get_reading_list_documentation() {}
+
+/// Documentation-only operation for Reading List creation.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-lists",
+    tag = "reading-lists",
+    request_body = ReadingListWrite,
+    responses(
+        (status = 201, description = "Created Reading List", body = ReadingList),
+        (status = 400, description = "Invalid list metadata or membership"),
+        (status = 401, description = "Not authenticated"),
+        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn create_reading_list_documentation() {}
+
+/// Documentation-only operation for Reading List deletion.
+#[utoipa::path(
+    delete,
+    path = "/api/v2/reading-lists/{list_id}",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    responses(
+        (status = 204, description = "Reading List deleted; entries cascade"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn delete_reading_list_documentation() {}
+
+/// Documentation-only operation for the live Reading List reader.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/reader",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    responses(
+        (status = 200, description = "Reader with canonical availability", body = ReadingListReader),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn read_reading_list_documentation() {}
+
 async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
@@ -308,36 +377,7 @@ pub(crate) fn list_from_row(
     }
 }
 
-/// The Reading List operations, registered from their handlers (#6759).
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(
-            crate::reading_list_summary::list_reading_lists,
-            create_reading_list
-        ))
-        .routes(utoipa_axum::routes!(check_thread_memberships))
-        .routes(utoipa_axum::routes!(
-            get_reading_list,
-            update_reading_list,
-            delete_reading_list
-        ))
-        .routes(utoipa_axum::routes!(read_reading_list))
-}
-
-/// Read one owned Reading List with its ordered entries.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/{list_id}",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    responses(
-        (status = 200, description = "Reading List with ordered entries", body = ReadingList),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// `GET /api/v2/reading-lists/{list_id}`
 pub async fn get_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -351,21 +391,7 @@ pub async fn get_reading_list(
     Ok(Json(list_from_row(row, user.id(), entries, Vec::new())))
 }
 
-/// Create a Reading List for the caller.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists",
-    tag = "reading-lists",
-    request_body = ReadingListWrite,
-    responses(
-        (status = 201, description = "Created Reading List", body = ReadingList),
-        (status = 400, description = "Invalid list metadata or membership"),
-        (status = 401, description = "Not authenticated"),
-        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// `POST /api/v2/reading-lists`
 pub async fn create_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -693,26 +719,11 @@ fn confirmed_changes_match(
     left == right
 }
 
-/// Replace an owned Reading List's metadata and entries.
+/// PUT /api/v2/reading-lists/{list_id}
 ///
 /// Replaces only this owner's list. Requires an exact structured acknowledgment
 /// when the persistent predecessor constraints change. A cycle/invalid-target
 /// error leaves all rows as they were because the transaction never commits.
-#[utoipa::path(
-    put,
-    path = "/api/v2/reading-lists/{list_id}",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    request_body = ReadingListWrite,
-    responses(
-        (status = 200, description = "Updated owner-scoped Reading List", body = ReadingList),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 409, description = "Predecessor changes must be acknowledged"),
-        (status = 422, description = "Invalid Issue or checkpoint")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn update_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -950,20 +961,25 @@ pub async fn update_reading_list(
     Ok((StatusCode::OK, Json(json)).into_response())
 }
 
-/// Delete an owned Reading List and its entries.
 #[utoipa::path(
-    delete,
+    put,
     path = "/api/v2/reading-lists/{list_id}",
     tag = "reading-lists",
     params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    request_body = ReadingListWrite,
     responses(
-        (status = 204, description = "Reading List deleted; entries cascade"),
+        (status = 200, description = "Updated owner-scoped Reading List", body = ReadingList),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
+        (status = 409, description = "Predecessor changes must be acknowledged"),
+        (status = 422, description = "Invalid Issue or checkpoint")
     ),
     security(("HTTPBearer" = []))
 )]
+#[allow(dead_code)]
+pub fn update_reading_list_documentation() {}
+
+/// `DELETE /api/v2/reading-lists/{list_id}`
 pub async fn delete_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -992,20 +1008,7 @@ pub async fn delete_reading_list(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Read an owned Reading List in reader order with availability.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/{list_id}/reader",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    responses(
-        (status = 200, description = "Reader with canonical availability", body = ReadingListReader),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// `GET /api/v2/reading-lists/{list_id}/reader`
 pub async fn read_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1212,24 +1215,11 @@ pub struct ReadingListMembershipCheckResponse {
 
 const MAX_MEMBERSHIP_CHECK_THREAD_IDS: usize = 1000;
 
-/// Report which of the requested threads already sit in an owned Reading List.
+/// `POST /api/v2/reading-lists/memberships:check`
 ///
 /// Batched, owner-scoped lookup of which requested threads appear in any
 /// reading list, scoped to the provided thread IDs. Used to detect "series in
 /// another active list" without fetching every list's details.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/memberships:check",
-    tag = "reading-lists",
-    request_body = ReadingListMembershipCheckRequest,
-    responses(
-        (status = 200, description = "Requested threads found in another owned Reading List", body = ReadingListMembershipCheckResponse),
-        (status = 400, description = "No positive thread ids, or more than 1000"),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn check_thread_memberships(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1309,34 +1299,5 @@ mod tests {
         assert!(validate_mode(Some("nonsense")).is_err());
         assert_eq!(validate_mode(None).unwrap(), "loose");
         assert_eq!(validate_mode(Some("strict")).unwrap(), "strict");
-    }
-
-    #[test]
-    fn reading_list_operations_are_registered_from_their_handlers() {
-        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
-        let mut operations = Vec::new();
-        for (path, item) in doc["paths"].as_object().unwrap() {
-            for (method, operation) in item.as_object().unwrap() {
-                assert_eq!(operation["tags"][0], "reading-lists", "{method} {path}");
-                assert!(operation["security"][0].get("HTTPBearer").is_some());
-                operations.push(format!(
-                    "{method} {path} {}",
-                    operation["operationId"].as_str().unwrap()
-                ));
-            }
-        }
-        operations.sort();
-        assert_eq!(
-            operations,
-            [
-                "delete /api/v2/reading-lists/{list_id} delete_reading_list",
-                "get /api/v2/reading-lists list_reading_lists",
-                "get /api/v2/reading-lists/{list_id} get_reading_list",
-                "get /api/v2/reading-lists/{list_id}/reader read_reading_list",
-                "post /api/v2/reading-lists create_reading_list",
-                "post /api/v2/reading-lists/memberships:check check_thread_memberships",
-                "put /api/v2/reading-lists/{list_id} update_reading_list",
-            ]
-        );
     }
 }

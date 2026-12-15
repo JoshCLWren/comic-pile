@@ -6,7 +6,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
-import {readInnerRouterSource, ROUTES_DIR} from './route_sources.mjs';
+import {readIngressRouterSource, readInnerRouterSource, ROUTES_DIR} from './route_sources.mjs';
 import {parseRegisteredRoutes} from './check_final_legacy_route_guard.mjs';
 
 function stage(t) {
@@ -16,13 +16,15 @@ function stage(t) {
   mkdirSync(path.join(root, 'native/roll-service/src'), {recursive: true});
   writeFileSync(path.join(root, 'native/roll-service/src/lib.rs'),
     'pub fn router(state: S) -> Router {\n    routes::mount_all(Router::new())\n        .with_state(state)\n}\n');
-  // #6754: the service ingress registers only its DB-free exceptions and
-  // delegates /api/* to the inner router; there is no ingress splice.
   writeFileSync(path.join(root, 'native/roll-service/src/ingress.rs'),
-    'pub fn ingress_app_with_dispatch<D, T>(build_info: B, dispatch: D) -> Router {\n    Router::new()\n        .route("/api/v2/health", get(native_health))\n        .fallback(dispatch)\n}\n');
+    'pub fn ingress_app_with_dispatch<D, T>(build_info: B, dispatch: D) -> Router {\n    let router = Router::new()\n        .route("/api/v2/health", get(native_health));\n    ingress_all(router, dispatch)\n}\n');
   writeFileSync(path.join(root, ROUTES_DIR, 'widgets.rs'), [
     'pub(crate) fn mount(router: R) -> R {',
     '    router\n        .route("/api/v2/widgets", get(widgets::list).post(widgets::create))',
+    '}',
+    '',
+    'pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router {',
+    '    router\n        .route("/api/v2/widgets", get(native_dispatch.clone()).post(native_dispatch.clone()))',
     '}',
     '',
   ].join('\n'));
@@ -35,6 +37,14 @@ test('family mount chains are spliced into the inner router source', t => {
   assert.deepEqual(routes.map(r => `${r.method} ${r.path}`).sort(), ['GET /api/v2/widgets', 'POST /api/v2/widgets']);
 });
 
+test('family ingress chains are spliced into the ingress source and kept apart from mount', t => {
+  const routes = parseRegisteredRoutes(readIngressRouterSource(stage(t)));
+  assert.deepEqual(
+    routes.map(r => `${r.method} ${r.path}`).sort(),
+    ['GET /api/v2/health', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
+  );
+});
+
 function stageTwo(t) {
   const root = stage(t);
   // A second, independent family adds only its own file; the central
@@ -42,6 +52,10 @@ function stageTwo(t) {
   writeFileSync(path.join(root, ROUTES_DIR, 'gadgets.rs'), [
     'pub(crate) fn mount(router: R) -> R {',
     '    router\n        .route("/api/v2/gadgets", get(gadgets::list))',
+    '}',
+    '',
+    'pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router {',
+    '    router\n        .route("/api/v2/gadgets", get(native_dispatch.clone()))',
     '}',
     '',
   ].join('\n'));
@@ -59,14 +73,19 @@ test('two independent families are both registered without editing a shared list
     inner.map(r => `${r.method} ${r.path}`).sort(),
     ['GET /api/v2/gadgets', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
   );
+  const ingress = parseRegisteredRoutes(readIngressRouterSource(root));
+  assert.deepEqual(
+    ingress.map(r => `${r.method} ${r.path}`).sort(),
+    ['GET /api/v2/gadgets', 'GET /api/v2/health', 'GET /api/v2/widgets', 'POST /api/v2/widgets'],
+  );
 });
 
 // --- Actual registration proof (#6895): drive the real build script. ---
 //
 // The tests above exercise route_sources.mjs, the JS text parser used by the
 // census scripts. The Rust router, however, is registered by
-// native/roll-service/build.rs, which derives the generated `mod`/`mount_all`
-// lists from the files present under src/routes/. This test
+// native/roll-service/build.rs, which derives the generated `mod`/`mount_all`/
+// `ingress_all` lists from the files present under src/routes/. This test
 // compiles that exact build.rs with rustc and runs it against a scratch
 // crate, so it fails if the build step ever stops scanning the routes
 // directory (e.g. a hardcoded family list): a brand-new family file must
@@ -76,10 +95,10 @@ test('two independent families are both registered without editing a shared list
 // Listing the generated text is not enough. The scratch crate copies the
 // real src/routes/mod.rs verbatim (its `include!(env!("ROUTES_GENERATED_SRC"))`
 // line included) and rustc compiles it against the generated file, with a
-// crate root that calls routes::mount_all. A generated registration that does
-// not compile through that real include path -- a wrong #[path], a missing
-// family module, a mount call with the wrong signature, a broken include --
-// fails this test at compile time.
+// crate root that calls routes::mount_all/routes::ingress_all. A generated
+// registration that does not compile through that real include path -- a
+// wrong #[path], a missing family module, a mount/ingress call with the
+// wrong signature, a broken include -- fails this test at compile time.
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD_RS = path.join(REPO_ROOT, 'native', 'roll-service', 'build.rs');
 const REAL_ROUTES_MOD_RS = path.join(
@@ -98,12 +117,21 @@ function compileBuildRs(t) {
 
 function familySource(name) {
   // Compilable stand-in with the real family signatures (see routes/auth.rs):
-  // the generated mount_all must type-check against these.
+  // the generated mount_all/ingress_all must type-check against these.
   return [
     `// Scratch ${name} family.`,
     'use crate::*;',
     '',
     'pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {',
+    '    router',
+    '}',
+    '',
+    'pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router',
+    'where',
+    "    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,",
+    "    T: 'static,",
+    '{',
+    '    let _ = native_dispatch;',
     '    router',
     '}',
     '',
@@ -113,7 +141,7 @@ function familySource(name) {
 // A scratch crate as build.rs sees it and as rustc later compiles it:
 // src/routes/mod.rs is the real central file copied verbatim (never edited
 // when a family is added; build.rs excludes it from the scan), and the
-// crate root calls the generated mount_all so a registration
+// crate root calls the generated mount_all/ingress_all so a registration
 // that compiles only on paper -- or not at all -- fails compilation here.
 function stageBuildCrate(t, files) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'build-rs-crate-'));
@@ -137,6 +165,14 @@ function stageBuildCrate(t, files) {
     '',
     'pub fn check_mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {',
     '    routes::mount_all(router)',
+    '}',
+    '',
+    'pub fn check_ingress<D, T>(router: Router, native_dispatch: D) -> Router',
+    'where',
+    "    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,",
+    "    T: 'static,",
+    '{',
+    '    routes::ingress_all(router, native_dispatch)',
     '}',
     '',
   ].join('\n'));
@@ -226,11 +262,10 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   for (const family of ['widgets', 'gadgets']) {
     const registration = new RegExp(`\\$callback!\\(${family}, "${family}\\.rs"`);
     assert.match(families(run.generated, 'for_each_mounted_route_family'), registration);
+    assert.match(families(run.generated, 'for_each_ingress_route_family'), registration);
   }
   // The generated registration compiles through the real include path.
   compileScratchCrate(root, axumRlib);
-  // #6754: one application router, so no per-family ingress registry.
-  assert.doesNotMatch(run.generated, /ingress/);
   // The central file was never touched for the new family.
   assert.equal(
     readFileSync(path.join(root, 'src', 'routes', 'mod.rs'), 'utf8'),
@@ -242,7 +277,8 @@ test('build.rs registers a new family file without editing routes/mod.rs and dro
   assert.equal(run.status, 0, `build.rs failed after removal:\n${run.stderr}`);
   assert.doesNotMatch(run.generated, /gadgets/);
   // The surviving family is still registered, not just the removed one gone.
-  assert.match(families(run.generated, 'for_each_mounted_route_family'), /\$callback!\(widgets, "widgets\.rs"/);
+  for (const macro of ['for_each_mounted_route_family', 'for_each_ingress_route_family'])
+    assert.match(families(run.generated, macro), /\$callback!\(widgets, "widgets\.rs"/);
   // And the shrunk registration still compiles (no stale gadgets module).
   compileScratchCrate(root, axumRlib);
 });
@@ -353,41 +389,6 @@ test('build.rs rejects invalid family names and private, nested, or commented-ou
   // And the raw-keyword registration actually compiles through the
   // real include path, not just looks right as text.
   compileScratchCrate(rawType, compileAxumStub(t));
-});
-
-test('build.rs rejects a family that declares a second ingress registration (#6754)', t => {
-  const bin = compileBuildRs(t);
-  const withIngress = stageBuildCrate(t, {
-    'widgets.rs': [
-      familySource('widgets'),
-      'pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router {',
-      '    let _ = native_dispatch;',
-      '    router',
-      '}',
-      '',
-    ].join('\n'),
-  });
-  let run = runBuildRs(bin, withIngress);
-  assert.notEqual(run.status, 0, 'build.rs accepted a family ingress registration');
-  assert.match(run.stderr, /declares a top-level `ingress` registration/);
-  assert.equal(run.generated, '', 'build.rs emitted a registration beside a family ingress');
-
-  // A similarly named helper or a commented-out declaration is not one.
-  const helperOnly = stageBuildCrate(t, {
-    'widgets.rs': [
-      familySource('widgets'),
-      '// pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router { router }',
-      // The scratch crate denies `dead_code` (main's #6895 seam check); this
-      // helper exists only for the build.rs token scan, so it is intentionally
-      // uncalled here.
-      '#[allow(dead_code)]',
-      'pub(crate) fn ingress_paths() -> &\'static [&\'static str] { &[] }',
-      '',
-    ].join('\n'),
-  });
-  run = runBuildRs(bin, helperOnly);
-  assert.equal(run.status, 0, `build.rs rejected a helper named like ingress:\n${run.stderr}`);
-  compileScratchCrate(helperOnly, compileAxumStub(t));
 });
 
 test('build.rs rejects raw-identifier twins that normalize to the same module', t => {

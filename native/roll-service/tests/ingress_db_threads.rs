@@ -280,32 +280,3 @@ async fn two_router_thread_issue_list_loads_authenticated_pages_from_rust() {
         })
         .await;
 }
-
-#[tokio::test]
-async fn batch_get_reaches_real_thread_handler_without_relying_on_registration_syntax() {
-    // #6753 uses a helper, not a literal .route() scanned above. A handler-
-    // specific validation failure proves extraction, auth and dispatch.
-    let url = disposable_schema_url().await;
-    TEST_ROLL_STATE
-        .scope(test_state(&url), async {
-            let (access, csrf, _) = register_session("pilot-probe").await;
-            let ids: Vec<i32> = (1..=201).collect();
-            let (status, _, _, text) = call_app(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v2/threads:batchGet")
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .header(header::AUTHORIZATION, format!("Bearer {access}"))
-                    .header(header::COOKIE, format!("csrf_token={csrf}"))
-                    .header("x-csrf-token", csrf)
-                    .body(Body::from(
-                        serde_json::json!({"thread_ids":ids}).to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await;
-            assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
-            assert!(text.contains("at most 200"), "{text}");
-        })
-        .await;
-}

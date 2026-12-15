@@ -8,11 +8,12 @@ installed factory workflows, and the adopter configuration.
 from __future__ import annotations
 
 import re
+import subprocess
 import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Final, cast
+from typing import cast
 
 import yaml
 
@@ -20,11 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 RUNTIME_STEP = "rotisserie-factory-runtime"
 REUSABLE = re.compile(r"^JoshCLWren/rotisserie/\.github/workflows/(?P<name>[a-z0-9-]+\.yml)@main$")
-
-# Callers Rotisserie's installer has retired (factory/install/install.py RETIRED).
-# The installer deletes them from adopters, and a caller whose reusable workflow is
-# gone fails on dispatch, so a surviving copy is stale scaffolding.
-RETIRED_CALLERS: Final = frozenset({"free-model-factory-run.yml", "factory-completion-drain.yml"})
 
 
 def _installed_workflows() -> list[Path]:
@@ -104,14 +100,14 @@ def test_main_health_reporting_does_not_create_tickets() -> None:
     assert "Auto-close main-breakage" not in gate
 
 
-def test_pr_and_main_ci_cancel_superseded_heads_per_ref() -> None:
-    """PR CI cancels stale heads, main cancels an older main run, other refs keep runs."""
+def test_pr_ci_cancels_superseded_heads_without_canceling_main() -> None:
+    """PR CI cancels stale heads while main-branch CI stays non-canceling."""
     ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert (
         "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
         in ci
     )
-    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}" in ci
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in ci
 
 
 def test_ci_summary_keeps_workflow_and_shell_gates_without_factory_tests() -> None:
@@ -157,18 +153,26 @@ def test_factory_workflows_are_thin_callers_of_rotisserie_main() -> None:
         assert called is not None and called["name"] == path.name, path.name
         assert job.get("secrets") != "inherit", path.name
         assert "permissions" in workflow, path.name
+    assert not (WORKFLOWS / "free-model-factory-run.yml").exists()
 
 
-def test_retired_factory_callers_stay_deleted() -> None:
-    """Retired callers point at reusable workflows Rotisserie deleted.
-
-    ``factory/install/install.py`` keeps a ``RETIRED`` set and unlinks those
-    callers, so a surviving copy means this repository still ships a dispatch
-    entry whose ``uses:`` target no longer exists.
-    """
-    assert [
-        name for name in RETIRED_CALLERS if (WORKFLOWS / name).exists()
-    ] == []
+def test_factory_code_is_not_tracked_here() -> None:
+    """Factory scripts and tests belong to Rotisserie; a tracked copy blocks the overlay."""
+    tracked = subprocess.run(
+        ["git", "ls-files", ".github/scripts", "tests", "scripts", ".agents/skills"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.splitlines()
+    factory = [
+        path
+        for path in tracked
+        if path not in {"scripts/factory_ci_scope.py", "scripts/test_factory_ci_scope.py", "scripts/factory-run"}
+        and re.search(r"(^|/)(test_)?factory[_-]", path)
+        or path.startswith((".agents/skills/local-factory-", ".agents/skills/crouton-factory-"))
+    ]
+    assert factory == []
 
 
 def _migration_gate_reasons(proposed: list[str], base_names: list[str]) -> list[str]:

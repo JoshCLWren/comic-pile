@@ -22,11 +22,9 @@ ReDoc page, or runtime `/openapi.json` endpoint.
 Use these generated and code-coupled sources instead of a hand-maintained route
 table:
 
-1. `native/roll-service/src/routes/<family>.rs` (`mount` per family) — the single
-   application route registry. `api/native_api.rs` (the Vercel entrypoint)
-   registers only its few database-free exceptions (health/metrics/demo) and
-   delegates every other `/api/*` request to the router built from `mount`
-   (#6754); there is no second ingress registry.
+1. `native/roll-service/src/routes/<family>.rs` (inner router `mount` and Vercel
+   allowlist `ingress` per family) plus `api/native_api.rs` (the Vercel entrypoint
+   and its few non-dispatch exceptions) — the actual Axum route registries.
 2. `native/contracts/v2-runtime.openapi.json` — the native runtime contract.
 3. `native/contracts/same-path-runtime.openapi.json` — native operations that
    intentionally retain v1 or unversioned method/path contracts.

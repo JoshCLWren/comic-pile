@@ -110,10 +110,6 @@ async function installMockApi(page: Page) {
       [`GET /api/v2/reading-lists/${LIST_ID}/reader`, reader(list)],
       ['POST /api/v2/issues/cards', { items: [] }],
       ['POST /api/v2/queue-exclusions/status:check', { excluded_thread_ids: [], active_thread_ids: [] }],
-      // The editor mounts the New releases section, which reads both of these:
-      // an empty object here would crash it on `candidates.length`.
-      ['GET /api/v2/releases/sources', []],
-      ['GET /api/v2/releases/sources/candidates', { candidates: [] }],
     ])
     const answer = answers.get(key)
     if (answer !== undefined) {
@@ -189,47 +185,4 @@ test.describe('Reading List viewport save bar', () => {
     // Every request this surface made was answered by the mock above.
     expect(api.unmatched).toEqual([])
   })
-
-  // #6926: phone widths keep the bar above the bottom nav; tablet and desktop
-  // widths keep the card clear of the expanded sidebar.
-  for (const width of [320, 390, 834, 1280]) {
-    test(`fits the layout at ${width}px without covering navigation or the last entry`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 720 })
-      const api = await installMockApi(page)
-      await page.goto(`/reading-lists/${LIST_ID}`)
-      const bar = page.getByTestId('reading-list-save-bar')
-      await expect(bar).toBeVisible()
-      const box = (await bar.boundingBox())!
-      expect(box.x).toBeGreaterThanOrEqual(0)
-      expect(box.x + box.width).toBeLessThanOrEqual(width)
-
-      const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation' })
-      if (width < 768) {
-        const navBox = (await mobileNav.boundingBox())!
-        expect(box.y + box.height).toBeLessThanOrEqual(navBox.y + 1)
-      } else {
-        await expect(mobileNav).toBeHidden()
-        const sidebar = page.getByRole('navigation', { name: 'Desktop navigation' })
-        const sideBox = (await sidebar.boundingBox())!
-        expect(box.x).toBeGreaterThanOrEqual(sideBox.x + sideBox.width)
-      }
-
-      // With the app scroller at its end, the spacer keeps the last control above the bar.
-      await page.evaluate(() => {
-        const root = document.getElementById('root')
-        if (!root) throw new Error('app scroller missing')
-        root.scrollTop = root.scrollHeight
-      })
-      const spacer = page.getByTestId('reading-list-save-bar-spacer')
-      const spacerBox = (await spacer.boundingBox())!
-      expect(spacerBox.height).toBeGreaterThanOrEqual(box.height)
-
-      // Keyboard order inside the bar reaches Discard before Save.
-      await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Layout check')
-      await bar.getByRole('button', { name: 'Discard changes' }).focus()
-      await page.keyboard.press('Tab')
-      await expect(bar.getByRole('button', { name: 'Save changes' })).toBeFocused()
-      expect(api.unmatched).toEqual([])
-    })
-  }
 })

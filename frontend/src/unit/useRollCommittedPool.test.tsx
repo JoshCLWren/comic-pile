@@ -64,12 +64,10 @@ const card200 = cast<IssueCard>({ issue_id: 200, thread_id: 2, thread_title: 'X-
 const card201 = cast<IssueCard>({ issue_id: 201, thread_id: 2, thread_title: 'X-Men', issue_number: '2' })
 
 describe('useRollCommittedPool face identity (#6029)', () => {
-  it('names each face from its exact card and passes the face plan through (#6793)', () => {
-    const projected = project({ issueIds: [200], threadIds: [2], cards: [card200] })
-    expect(projected).toEqual({
+  it('names each face from its exact card', () => {
+    expect(project({ issueIds: [200], threadIds: [2], cards: [card200] })).toEqual({
       status: 'ready',
       pool: [{ id: 2, title: 'X-Men', issue_id: 200, issue_number: '1' }],
-      facePlan: eligibleResponse(6, [2], [200]).face_plan,
     })
   })
 
@@ -82,16 +80,14 @@ describe('useRollCommittedPool face identity (#6029)', () => {
     ])
   })
 
-  it('withholds the face and the plan until the moved issue can be named', () => {
+  it('withholds the face until the moved issue can be named', () => {
     expect(project({ issueIds: [201], threadIds: [2], cardsPending: true })).toEqual({
       status: 'updating',
       pool: [],
-      facePlan: null,
     })
     expect(project({ issueIds: [201], threadIds: [2], cardsPending: false })).toEqual({
       status: 'unavailable',
       pool: [],
-      facePlan: null,
     })
   })
 
@@ -157,8 +153,6 @@ describe('useRollCommittedPool silent refresh (#6107)', () => {
 
     expect(result.current.status).toBe('updating')
     expect(result.current.pool).toBe(committedFaces)
-    // The silent-refresh snapshot carries the same face plan (#6793).
-    expect(result.current.facePlan).toEqual(ready.eligible.data?.face_plan ?? null)
   })
 
   it('drops the snapshot for a pool-changing write at the same die', () => {

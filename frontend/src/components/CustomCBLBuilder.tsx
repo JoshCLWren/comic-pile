@@ -96,9 +96,6 @@ export default function CustomCBLBuilder({
   const issueSearchResults = useRef<HTMLDivElement>(null)
   const listNavigationRef = useRef<HTMLDivElement>(null)
   const pendingNavigationFocusRef = useRef<number | null>(null)
-  // Refresh latest list reseeds from the server (stale-write recovery) but must
-  // not jump the reader back to the progress page or lose their scroll/focus (#6925).
-  const refreshViewportRef = useRef<{ page: number; scrollTop: number } | null>(null)
   /** DOM elements of rendered list rows, keyed by issue id. */
   const entryElementsRef = useRef(new Map<number, HTMLLIElement>())
   // Same-tick duplicate-submit guard. React state is not synchronous, so two
@@ -195,27 +192,16 @@ export default function CustomCBLBuilder({
     // run this effect triggers via setLoadedListId); reseeding then would discard
     // in-progress mode/gate/skip edits before the reader saves them.
     if (list.id === loadedListId) return
-    const refreshViewport = refreshViewportRef.current
-    refreshViewportRef.current = null
     setDraftBaseline(list)
     setName(list.name)
     setDescription(list.description ?? '')
     setMode(list.mode ?? DEFAULT_MODE)
     setEntries(normalizePositions(list.entries))
     setEntrySearch('')
-    if (refreshViewport) {
-      // Stale-write refresh reloads authoritative content but must not jump the
-      // reader back to the progress page or move their scroll (#6925).
-      setEntryPage(refreshViewport.page)
-      setPendingRevealIssueId(null)
-      const scroller = getAppScrollElement()
-      if (scroller) scroller.scrollTop = refreshViewport.scrollTop
-    } else {
-      const progressIndex = getReadingListProgressIndex(list.entries)
-      setEntryPage(visiblePageForIndex(list.entries, progressIndex, ENTRY_PAGE_SIZE))
-      // Reveal the current position once its row renders, whatever the scroll, search or pagination.
-      setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
-    }
+    const progressIndex = getReadingListProgressIndex(list.entries)
+    setEntryPage(visiblePageForIndex(list.entries, progressIndex, ENTRY_PAGE_SIZE))
+    // Reveal the current position once its row renders, whatever the scroll, search or pagination.
+    setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
     setJumpPosition('')
     setExpandedEntryOptions(null)
     setMoveDestinations({})
@@ -427,8 +413,6 @@ export default function CustomCBLBuilder({
   const saveDraft = (confirmed: ReadingListPredecessorChange[] | null) => {
     if (saveLockRef.current || saveMutation.isPending) return
     saveLockRef.current = true
-    // The reader moved on to Save: a page change's pending focus must not pull focus off the save bar (#6925).
-    pendingNavigationFocusRef.current = null
     saveMutation.mutate({ confirmed, undo: persisted })
   }
   const discardDraft = () => { saveMutation.reset(); setMessage(null); setLoadedListId(null) }
@@ -797,16 +781,7 @@ export default function CustomCBLBuilder({
   // Save outcomes belong to the persistent save bar, beside the control that triggered them (#6924).
   const saveBarError = cycleError ?? staleWriteError
     ?? (confirmationChanges === null && saveMutation.error ? messageFor(saveMutation.error, 'Custom CBL operation failed.') : null)
-  const refreshLatestList = () => {
-    const viewport = { page: currentPage, scrollTop: getAppScrollElement()?.scrollTop ?? 0 }
-    void detailQuery.refetch().then((result) => {
-      if (result.isSuccess) {
-        refreshViewportRef.current = viewport
-        saveMutation.reset()
-        setLoadedListId(null)
-      }
-    })
-  }
+  const refreshLatestList = () => { void detailQuery.refetch().then((result) => { if (result.isSuccess) { saveMutation.reset(); setLoadedListId(null) } }) }
   const error =
     exportError ??
     (createCycleError ? null : createMutation.error) ??

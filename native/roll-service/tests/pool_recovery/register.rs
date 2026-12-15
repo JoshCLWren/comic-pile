@@ -27,14 +27,10 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
         "password": PASSWORD
     })
     .to_string();
-    // Parallel test binaries churn their disposable databases (template
-    // builds, clones and resets) while this fixture registers its reader.
-    // A checkout refusal surfaces as a transient 503, and a statement the
-    // server rejects mid-churn (for example a not-yet-present relation)
-    // surfaces as a 500; registration is setup, not the recovery behavior
-    // under test, so retry both before failing the test. A retry cannot
-    // false-pass: if the first attempt already created the user, the retry
-    // returns UsernameExists and the assertion below still fails.
+    // Parallel test binaries share one disposable database. A schema reset in
+    // another binary or shard can transiently refuse a checkout while this
+    // fixture registers its reader; registration is setup, not the recovery
+    // behavior under test, so retry a transient 503 before failing the test.
     let mut response = None;
     for attempt in 0..3 {
         let candidate = router(state.clone())
@@ -49,10 +45,7 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
             )
             .await
             .unwrap();
-        let transient = matches!(
-            candidate.status(),
-            StatusCode::SERVICE_UNAVAILABLE | StatusCode::INTERNAL_SERVER_ERROR
-        );
+        let transient = candidate.status() == StatusCode::SERVICE_UNAVAILABLE;
         response = Some(candidate);
         if !transient || attempt == 2 {
             break;

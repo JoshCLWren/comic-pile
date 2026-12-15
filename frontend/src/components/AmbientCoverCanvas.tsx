@@ -1,5 +1,4 @@
-import { FreezeAmbientFade } from '../hooks/useAmbientRotation'
-import { useContext, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useCanvasSize } from '../hooks/useCanvasSize'
 import ImageWithLoading from './ImageWithLoading'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
@@ -206,23 +205,10 @@ function CoverTile({ src, plan, onError }: {
   onError?: (src: string) => void
 }) {
   const [painted, setPainted] = useState<string | null>(null)
-  const motion = useContext(FreezeAmbientFade)
-  const [decoded, setDecoded] = useState<string | null>(null)
   const layers = painted && painted !== src ? [painted, src] : [src]
   return layers.map(url => (
     <div key={url} className="absolute inset-0"
-      onAnimationEnd={event => {
-        if (event.target === event.currentTarget && url === src) setPainted(url)
-      }}
-      style={{
-        opacity: painted && painted !== url ? 0 : 1,
-        animationName: painted && painted !== url && decoded === url
-          ? 'ambient-tile-enter' : undefined,
-        animationDuration: '600ms',
-        animationTimingFunction: 'ease-out',
-        animationFillMode: 'forwards',
-        animationPlayState: motion === 'paused' ? 'paused' : 'running',
-      }}>
+      style={{ opacity: painted && painted !== url ? 0 : 1 }}>
       <ImageWithLoading
         src={url}
         alt=""
@@ -237,9 +223,7 @@ function CoverTile({ src, plan, onError }: {
         onLoad={image => {
           if (painted === url) return
           const commit = () => {
-            if (!image.isConnected) return
-            if (!painted || motion === 'still' || !image.animate) setPainted(url)
-            else setDecoded(url)
+            if (image.isConnected) setPainted(url)
           }
           if (image.decode) {
             void image.decode().then(commit, () => {

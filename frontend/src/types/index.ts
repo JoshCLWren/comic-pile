@@ -1,5 +1,4 @@
 import type { components } from '../generated/openapi'
-import type { RollFaceSequence } from './roll'
 
 export type {
   QueueBrowseFilter,
@@ -401,8 +400,6 @@ export type IssueDependencyEdge = components['schemas']['IssueDependencyEdge']
 
 export type IssueDependenciesResponse = components['schemas']['IssueDependenciesResponse']
 
-export type ThreadIssueDependenciesResponse = components['schemas']['ThreadIssueDependenciesResponse']
-
 /**
  * A positioned node for the dependency flowchart
  */
@@ -476,7 +473,7 @@ export interface GraphLayout {
 /**
  * Response data from the dice roll endpoint
  */
-export interface RollResponse extends RollFaceSequence {
+export interface RollResponse {
   /** ID of the selected thread */
   thread_id: number;
   /** Title of the selected thread */

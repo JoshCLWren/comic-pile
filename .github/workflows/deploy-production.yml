@@ -11,14 +11,11 @@ on:
   workflow_run:
     workflows:
       - Factory Ready Merge Drain
+      - Factory Completion Drain
     types:
       - completed
   schedule:
-    # Backstop only: a push to main, the drain completion, and the factory
-    # deploy wakeup already dispatch a deploy, and preflight dedupes by exact
-    # main SHA. A 5-minute poll mostly bought no-op runs; 15 minutes keeps the
-    # same recovery path at a third of the scheduled load.
-    - cron: '*/15 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       reason:

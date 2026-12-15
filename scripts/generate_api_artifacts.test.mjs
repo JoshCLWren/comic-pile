@@ -10,17 +10,9 @@ import {stageTypesRepo} from './api_artifacts_test_support.mjs';
 import {CONTRACTS, REGENERATE_COMMAND, SNAPSHOT, STAMP} from './generate_api_artifacts.mjs';
 
 // #6751: one committed snapshot, a Node-only type step, and an exact-head
-// drift guard that prints the regenerate command. The CI job generates from
-// Rust once, then compares candidates (including a tampered copy) with Node.
+// drift guard that regenerates from Rust and prints the regenerate command.
 
 const legacy = 'native/contracts/python-legacy.openapi.json';
-
-/** The examples the fake cargo ran, in order. */
-function cargoInvocations(staged) {
-  const log = staged('fake-bin/cargo-invocations.log');
-  if (!fs.existsSync(log)) return [];
-  return fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean);
-}
 
 /** Stage a repo with a fake `cargo` whose v2 contract has one operation. */
 function stageContractRepo(t, {operationId = 'get_widget'} = {}) {
@@ -37,7 +29,6 @@ function stageContractRepo(t, {operationId = 'get_widget'} = {}) {
   });
   // Parse `--example <name>` instead of relying on a positional argument, so
   // extra flags before the example name do not silently break the fake cargo.
-  // Every invocation is logged so tests can prove generation ran exactly once.
   fs.writeFileSync(path.join(bin, 'cargo'), [
     '#!/bin/sh',
     'set -eu',
@@ -47,14 +38,13 @@ function stageContractRepo(t, {operationId = 'get_widget'} = {}) {
     '  if [ "$prev" = "--example" ]; then example="$arg"; break; fi',
     '  prev="$arg"',
     'done',
-    `printf '%s\\n' "$example" >> '${path.join(bin, 'cargo-invocations.log')}'`,
     `[ "$example" = "${CONTRACTS[0].example}" ] && { printf '%s\\n' '${v2}'; exit 0; }`,
     `[ "$example" = "${CONTRACTS[1].example}" ] && { printf '%s\\n' '{"paths": {}, "components": {"schemas": {}}}'; exit 0; }`,
     'exit 3',
     '',
   ].join('\n'));
   fs.chmodSync(path.join(bin, 'cargo'), 0o755);
-  const run = (...args) => spawnSync(process.execPath, [staged('scripts/generate_api_artifacts.mjs'), ...args], {
+  const run = (mode) => spawnSync(process.execPath, [staged('scripts/generate_api_artifacts.mjs'), mode], {
     cwd: tmp,
     env: {...process.env, PATH: bin},
     encoding: 'utf8',
@@ -66,7 +56,6 @@ test('--contract writes the marked snapshot and the Node-only outputs', (t) => {
   const {staged, run} = stageContractRepo(t);
   const result = run('--contract');
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(cargoInvocations(staged), CONTRACTS.map(({example}) => example));
   const snapshot = JSON.parse(fs.readFileSync(staged(SNAPSHOT), 'utf8'));
   assert.equal(snapshot.paths['/api/v2/widget'].get['x-comicpile-native-v2'], true);
   assert.match(fs.readFileSync(staged('frontend/src/generated/nativeV2Client.ts'), 'utf8'), /getWidget\(/);
@@ -97,7 +86,6 @@ test('--contracts writes only the Rust contracts', (t) => {
   const result = run('--contracts');
   assert.equal(result.status, 0, result.stderr);
   for (const {output} of CONTRACTS) assert.ok(fs.statSync(staged(output)).size > 0, output);
-  assert.deepEqual(cargoInvocations(staged), CONTRACTS.map(({example}) => example));
   assert.equal(fs.readFileSync(staged(SNAPSHOT), 'utf8'), before);
   assert.equal(fs.existsSync(staged('frontend/src/generated/openapi.ts')), false);
 });
@@ -109,56 +97,6 @@ test('--check-contract fails when cargo cannot regenerate the contract', (t) => 
   const result = run('--check-contract');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /cargo example v2_openapi failed/);
-});
-
-test('--generate-candidate generates once and writes the contracts and candidate', (t) => {
-  const {tmp, staged, run} = stageContractRepo(t);
-  const candidate = path.join(tmp, 'candidate.json');
-  const result = run('--generate-candidate', candidate);
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(cargoInvocations(staged), CONTRACTS.map(({example}) => example));
-  for (const {output} of CONTRACTS) assert.ok(fs.statSync(staged(output)).size > 0, output);
-  assert.ok(fs.statSync(candidate).size > 0);
-});
-
-test('--compare-candidate passes on the generated candidate without a second generation', (t) => {
-  const {tmp, staged, run} = stageContractRepo(t);
-  assert.equal(run('--contract').status, 0);
-  fs.rmSync(staged('fake-bin/cargo-invocations.log'), {force: true});
-  const candidate = path.join(tmp, 'candidate.json');
-  assert.equal(run('--generate-candidate', candidate).status, 0);
-  const generated = cargoInvocations(staged);
-  assert.deepEqual(generated, CONTRACTS.map(({example}) => example));
-
-  const compared = run('--compare-candidate', candidate);
-  assert.equal(compared.status, 0, compared.stderr);
-  assert.match(compared.stdout, /Verified committed API snapshot/);
-  assert.deepEqual(cargoInvocations(staged), generated, 'the compare phase must not run cargo');
-});
-
-test('--compare-candidate rejects a tampered copy and never mutates the committed snapshot', (t) => {
-  const {tmp, staged, run} = stageContractRepo(t);
-  assert.equal(run('--contract').status, 0);
-  fs.rmSync(staged('fake-bin/cargo-invocations.log'), {force: true});
-  const candidate = path.join(tmp, 'candidate.json');
-  fs.copyFileSync(staged(SNAPSHOT), candidate);
-  const tampered = path.join(tmp, 'tampered.json');
-  fs.copyFileSync(candidate, tampered);
-  fs.appendFileSync(tampered, '\n');
-  const committed = fs.readFileSync(staged(SNAPSHOT), 'utf8');
-
-  const result = run('--compare-candidate', tampered);
-  assert.equal(result.status, 1);
-  assert.ok(result.stderr.split('\n').includes(REGENERATE_COMMAND), result.stderr);
-  assert.equal(fs.readFileSync(staged(SNAPSHOT), 'utf8'), committed);
-  assert.deepEqual(cargoInvocations(staged), [], 'the compare phase must not run cargo');
-});
-
-test('--compare-candidate fails when nothing was generated', (t) => {
-  const {tmp, run} = stageContractRepo(t);
-  const result = run('--compare-candidate', path.join(tmp, 'missing.json'));
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /Missing generated API snapshot candidate/);
 });
 
 test('the fake cargo parses --example regardless of leading flags', (t) => {

@@ -1,9 +1,8 @@
 //! Route registration for the `story_arc_groups` family.
 //!
-//! This file owns this family's entry in the single application route
-//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
-//! `/api/*` requests directly to the inner router built from `mount_all`
-//! (#6754); there is no second ingress registry to keep in sync.
+//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
+//! together so adding or changing a route touches only this file; no shared
+//! registry is edited.
 
 use crate::*;
 
@@ -18,5 +17,19 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v2/storyArcGroups:createReadingList",
             post(story_arc_groups::create_reading_list_from_story_arc),
+        )
+}
+
+pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
+where
+    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
+    T: 'static,
+{
+    router
+        // #5960: story-arc grouping and the explicit reviewed List creation.
+        .route("/api/v2/storyArcGroups", get(native_dispatch.clone()))
+        .route(
+            "/api/v2/storyArcGroups:createReadingList",
+            post(native_dispatch.clone()),
         )
 }

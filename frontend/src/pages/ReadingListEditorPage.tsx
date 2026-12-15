@@ -1,21 +1,18 @@
-import { lazy, Suspense, useMemo } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useMemo } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import ContainerQueueActions from '../components/ContainerQueueActions'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { queryKeys } from '../query/queryKeys'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
+import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
 import { ReleaseSubscriptionsSection } from '../components/ReleaseSubscriptionsSection'
-
-const Browse = lazy(() => import('./CblBrowserPage'))
 
 /** Route an owned rule's editor target into the existing Reading List authoring UI. */
 export default function ReadingListEditorPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const discover = params.get('view') === 'discover'
   const openList = (nextId: number) => navigate(`/reading-lists/${nextId}`)
   const listId = Number(id)
   const valid = Boolean(id && /^\d+$/.test(id) && Number.isSafeInteger(listId) && listId > 0)
@@ -39,18 +36,10 @@ export default function ReadingListEditorPage() {
     return (
       <div className="space-y-4 p-3 md:p-4">
         <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Reading Lists</h1>
-        <nav aria-label="Reading List views" className="flex gap-3 font-bold">
-          <Link className="inline-flex min-h-11 items-center px-3 aria-[current=page]:underline" aria-current={!discover ? 'page' : undefined} to="/reading-lists">Following</Link>
-          <Link className="inline-flex min-h-11 items-center px-3 aria-[current=page]:underline" aria-current={discover ? 'page' : undefined} to="?view=discover">Discover</Link>
-        </nav>
-        {discover ? (
-          <Suspense fallback={<p role="status">Opening Discover…</p>}><Browse /></Suspense>
-        ) : (
-          <>
-            <ReadingListIndexGallery />
-            <CustomCBLBuilder key="index" initiallyOpen onListSelected={openList} />
-          </>
-        )}
+        <p className="text-sm text-[var(--theme-text-muted)]">Find, create, or reopen your saved Reading Lists.</p>
+        <ReadingListIndexGallery />
+        <SharedDefinitions />
+        <CustomCBLBuilder key="index" initiallyOpen onListSelected={openList} />
       </div>
     )
   }

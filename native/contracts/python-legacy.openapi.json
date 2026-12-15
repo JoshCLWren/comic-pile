@@ -66,6 +66,38 @@
         "title": "CheckPotentialDuplicatesResponse",
         "type": "object"
       },
+      "ComicVineCreator": {
+        "description": "One credited creator and their provider-supplied roles.\n\n``creator_id`` is the stable external provider person identifier\n(e.g. the ComicVine person ID).  When the source metadata lacks a\nusable stable ID the field is ``None`` and the row must not be\ntreated as analytics-addressable.",
+        "properties": {
+          "creator_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creator Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ComicVineCreator",
+        "type": "object"
+      },
       "ComicVineMappingHealth": {
         "description": "Compact ComicVine mapping health projection for a queue thread.\n\nDerived from stored canonical issue mappings only. No live provider calls.\nCounts are scoped to the issues represented by the Queue thread.",
         "properties": {
@@ -540,6 +572,27 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "IssueCreatorsEntry": {
+        "description": "Stored ComicVine creator credits for one thread issue.",
+        "properties": {
+          "creators": {
+            "items": {
+              "$ref": "#/components/schemas/ComicVineCreator"
+            },
+            "title": "Creators",
+            "type": "array"
+          },
+          "issue_id": {
+            "title": "Issue Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "issue_id"
+        ],
+        "title": "IssueCreatorsEntry",
         "type": "object"
       },
       "IssueResponse": {
@@ -2213,6 +2266,27 @@
         "title": "ThreadCreate",
         "type": "object"
       },
+      "ThreadIssueCreatorsResponse": {
+        "description": "Bulk per-issue ComicVine creator credits for one thread.\n\nIssues without a confirmed ComicVine mapping (or without stored credit\narrays) are omitted; callers fall back to the series' manual creator\ncredits for those rows.",
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueCreatorsEntry"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id"
+        ],
+        "title": "ThreadIssueCreatorsResponse",
+        "type": "object"
+      },
       "ThreadResponse": {
         "description": "Schema for thread response.",
         "properties": {
@@ -3453,6 +3527,55 @@
         "tags": [
           "threads",
           "threads"
+        ]
+      }
+    },
+    "/api/v1/threads/{thread_id}/issues/creators": {
+      "get": {
+        "description": "Return stored ComicVine creator credits for every mapped issue in a thread.\n\nOne bulk read serves the whole issue list's creator column, so expanding\na full page never fans out into one provider-intelligence request per\nrow. Issues without a confirmed ComicVine mapping (or without stored\ncredits) are omitted; clients fall back to the series' manual creator\ncredits for those rows.\n\nArgs:\n    thread_id: ComicPile thread whose issue credits are returned.\n    current_user: Authenticated owner of the requested thread.\n    db: Async database session.\n\nReturns:\n    Per-issue stored ComicVine creator credits for the owned thread.",
+        "operationId": "list_thread_issue_creators_api_v1_threads__thread_id__issues_creators_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadIssueCreatorsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Thread Issue Creators",
+        "tags": [
+          "issues",
+          "issues"
         ]
       }
     },

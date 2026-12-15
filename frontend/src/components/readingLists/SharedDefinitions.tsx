@@ -13,13 +13,9 @@ import { action, useCatalog } from './sharedDefinitionQueries'
  * the section starts collapsed and reads the catalog on the first explicit
  * reveal.
  */
-export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
-  discoveryQuery?: string
-  position?: string
-  sources?: readonly { id: number; name: string | null }[]
-}) {
-  const [open, setOpen] = useState(discoveryQuery !== undefined)
-  const catalog = useCatalog(open, discoveryQuery)
+export function SharedDefinitions() {
+  const [open, setOpen] = useState(false)
+  const catalog = useCatalog(open)
   const client = useQueryClient()
   const change = useMutation({
     mutationFn: async (item: DefinitionSummary) => {
@@ -29,7 +25,6 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
     onSuccess: () => invalidateAfterReaderProgress(client),
   })
   const items = catalog.items
-  const sourceNames = new Map(sources.map(source => [source.id, source.name]))
   return <section aria-label="Shared Reading Lists" className="surface-panel space-y-2 rounded-xl p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-bold">Shared Reading Lists</h2>
@@ -39,13 +34,10 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
     </div>
     <p className="text-sm text-[var(--theme-text-muted)]">Adopt a shared order with your own progress. Removing your adoption leaves the definition and other readers intact.</p>
     {open && catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
-    {open && catalog.isSuccess && !items.length && <p>{discoveryQuery ? 'No matching shared lists.' : 'No shared lists yet.'}</p>}
+    {open && catalog.isSuccess && !items.length && <p>No shared lists yet.</p>}
     {open && change.isError && <p role="alert">Could not change your adoption. Try again.</p>}
     {open && items.map(item => <article key={item.id} aria-label={item.name} className="flex flex-wrap items-center gap-3 border-t border-[var(--theme-border)] py-2">
       <div className="min-w-0 flex-1 break-words"><h3 className="font-bold">{item.name}</h3>
-        {position && item.source_cbl_source_list_id != null && (
-          <p className="text-sm">Based on <Link className="underline" to={`${position}&list=${item.source_cbl_source_list_id}`}>{sourceNames.get(item.source_cbl_source_list_id) || item.source_path || 'View original source'}</Link></p>
-        )}
         <p className="text-sm">{item.mode} · {item.entry_count} entries · {item.my_adoption_id == null ? 'Not adopted' : `Adopted · ${item.my_resolved_entry_count} mapped · ${item.my_unresolved_reference_count} unresolved`}</p>
       </div>
       {item.my_custom_cbl_list_id != null && <Link className="underline" to={`/reading-lists/${item.my_custom_cbl_list_id}`}>Open my list</Link>}

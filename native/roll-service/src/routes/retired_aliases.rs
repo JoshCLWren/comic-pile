@@ -1,9 +1,8 @@
 //! Route registration for the `retired_aliases` family.
 //!
-//! This file owns this family's entry in the single application route
-//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
-//! `/api/*` requests directly to the inner router built from `mount_all`
-//! (#6754); there is no second ingress registry to keep in sync.
+//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
+//! together so adding or changing a route touches only this file; no shared
+//! registry is edited.
 
 use crate::*;
 
@@ -52,8 +51,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // GET /api/v1/issue-identity/cbl-sources/{list_id} route, so an explicit
         // tombstone is required to answer 404 instead of 405. The candidates
         // read keeps its own tombstone so both retired v1 operations fail
-        // with the same JSON 404 on every deployment surface (#6754: this
-        // router is the only registry the Vercel entry delegates to).
+        // identically on the inner router and the Vercel ingress.
         .route(
             "/api/v1/issue-identity/cbl-sources/compare",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),

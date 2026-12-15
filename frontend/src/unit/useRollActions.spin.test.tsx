@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KeyboardEvent } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
 import {
-  ROLL_ACTION_ANNOUNCE_MS,
   ROLL_SETTLE_TIMEOUT_MS,
   useRollActions,
 } from '../pages/RollPage/useRollActions'
@@ -52,7 +51,6 @@ function rollResponse(threadOffset: number, result: number): RollResponse {
 }
 
 interface Harness {
-  unmount: () => void
   result: {
     current: {
       state: ReturnType<typeof useRollPageState>
@@ -69,7 +67,7 @@ type EnterRatingMock = ReturnType<typeof vi.fn<() => Promise<void>>>
 function renderActions(
   roll: RollMock,
   enterRatingView: EnterRatingMock,
-  options: { reducedMotion?: boolean; pendingThreadId?: number | null; faces?: DiceFaceArt[] } = {},
+  options: { reducedMotion?: boolean; pendingThreadId?: number | null } = {},
 ): Harness {
   // The pending shortcut reads the browser-owned selection (#6493), seeded
   // here exactly as a prior offer in another tab/session would seed it.
@@ -102,13 +100,13 @@ function renderActions(
       },
       refetchRollPool: vi.fn(() => Promise.resolve()),
       enterRatingView,
-      getFaceArt: () => options.faces ?? faceArt,
+      getFaceArt: () => faceArt,
       getDieSides: () => 6,
       reducedMotion: options.reducedMotion ?? false,
     })
     return { state, actions }
   })
-  return { result: result.result, roll, enterRatingView, unmount: result.unmount }
+  return { result: result.result, roll, enterRatingView }
 }
 
 async function flushMicrotasks(): Promise<void> {
@@ -288,24 +286,6 @@ describe('authoritative spin activation (#6046)', () => {
     expect(roll).toHaveBeenCalledTimes(2)
   })
 
-  it('never settles or rates a numeric face when the landed identity matches no face', async () => {
-    // Thread/issue 999 do not exist on this die, but result 2 is a real face:
-    // the numeric position must not stand in for the unmatched identity.
-    const unmatchedIdentity = { ...rollResponse(1, 2), thread_id: 999, issue_id: 999 }
-    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
-    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(unmatchedIdentity))
-    const { result } = renderActions(roll, enterRatingView)
-
-    act(() => { result.current.actions.handleRoll() })
-    await flushMicrotasks()
-    expect(result.current.state.errorMessage)
-      .toBe('The roll result could not be matched to a die face. Please roll again.')
-    expect(result.current.actions.spin).toBeNull()
-    expect(result.current.state.isRolling).toBe(false)
-    act(() => { vi.runOnlyPendingTimers() })
-    expect(enterRatingView).not.toHaveBeenCalled()
-  })
-
   it('clears the settled spin when the rating view closes so the die resumes idle', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
@@ -340,104 +320,5 @@ describe('authoritative spin activation (#6046)', () => {
     expect(result.current.state.isRolling).toBe(false)
     act(() => { result.current.actions.handleSettled(token, 3) })
     expect(enterRatingView).not.toHaveBeenCalled()
-  })
-
-  function actionSequence(reducedMotion = false) {
-    const response = {
-      ...rollResponse(1, 2),
-      face_landings: [5, 5, 2],
-      resolving_face: 2,
-      direct_face: 2,
-    }
-    const faces: DiceFaceArt[] = [
-      ...faceArt.slice(0, 4),
-      ...[5, 6].map((face): DiceFaceArt => ({
-        face, action: { kind: 'roll-again' }, threadId: null, issueId: null, coverUrl: null,
-      })),
-    ]
-    const roll = vi.fn<() => Promise<RollResponse>>().mockResolvedValue(response)
-    const enterRatingView = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
-    const harness = renderActions(roll, enterRatingView, { reducedMotion, faces })
-    act(() => { harness.result.current.actions.handleRoll() })
-    return harness
-  }
-
-  it('holds each repeated action once, ignores duplicate settle events and reveals exactly the final comic', async () => {
-    const { result, roll, enterRatingView } = actionSequence()
-    await flushMicrotasks()
-    const first = result.current.actions.spin?.token ?? 0
-    for (const token of [first, first + 1]) {
-      expect(result.current.actions.spin).toMatchObject({ token, face: 5 })
-      expect(result.current.actions.isResolvingSettle(token)).toBe(false)
-      act(() => { result.current.actions.handleSettled(token, 5) })
-      expect(result.current.actions.landingAnnouncement).toMatchObject({ face: 5, label: 'Roll Again' })
-      act(() => { vi.advanceTimersByTime(ROLL_ACTION_ANNOUNCE_MS - 1) })
-      act(() => {
-        result.current.actions.handleRoll()
-        result.current.actions.handleSettled(token, 5)
-      })
-      expect(result.current.actions.spin?.token).toBe(token)
-      expect(result.current.state.isRolling).toBe(true)
-      expect(enterRatingView).not.toHaveBeenCalled()
-      act(() => { vi.advanceTimersByTime(1) })
-    }
-    const final = first + 2
-    expect(result.current.actions.spin).toMatchObject({ token: final, face: 2, issueId: 101, threadId: 901 })
-    expect(result.current.actions.isResolvingSettle(final)).toBe(true)
-    expect(enterRatingView).not.toHaveBeenCalled()
-    act(() => {
-      result.current.actions.handleSettled(first, 5)
-      result.current.actions.handleSettled(final, 2)
-      result.current.actions.handleSettled(final, 2)
-      vi.runOnlyPendingTimers()
-    })
-    expect(roll).toHaveBeenCalledTimes(1)
-    expect(enterRatingView).toHaveBeenCalledTimes(1)
-    expect(enterRatingView).toHaveBeenCalledWith(901, 2, expect.objectContaining({ issue_id: 101 }))
-    expect(result.current.actions.landingAnnouncement).toBeNull()
-  })
-
-  it('uses the timeout for each missing renderer callback without prematurely rating', async () => {
-    const { result, roll, enterRatingView } = actionSequence()
-    await flushMicrotasks()
-    for (let step = 0; step < 2; step++) {
-      act(() => { vi.advanceTimersByTime(ROLL_SETTLE_TIMEOUT_MS) })
-      expect(result.current.actions.landingAnnouncement?.label).toBe('Roll Again')
-      expect(enterRatingView).not.toHaveBeenCalled()
-      act(() => { vi.advanceTimersByTime(ROLL_ACTION_ANNOUNCE_MS) })
-    }
-    expect(result.current.actions.spin?.face).toBe(2)
-    expect(enterRatingView).not.toHaveBeenCalled()
-    act(() => { vi.advanceTimersByTime(ROLL_SETTLE_TIMEOUT_MS) })
-    expect(enterRatingView).toHaveBeenCalledTimes(1)
-    expect(roll).toHaveBeenCalledTimes(1)
-  })
-
-  it('skips decorative action waits under reduced motion and settles only once', async () => {
-    const { result, roll, enterRatingView } = actionSequence(true)
-    await flushMicrotasks()
-    expect(result.current.actions.spin).toMatchObject({ face: 2, issueId: 101 })
-    expect(result.current.actions.landingAnnouncement).toBeNull()
-    expect(result.current.state.isRolling).toBe(false)
-    expect(enterRatingView).toHaveBeenCalledTimes(1)
-    act(() => { vi.runOnlyPendingTimers() })
-    expect(roll).toHaveBeenCalledTimes(1)
-    expect(enterRatingView).toHaveBeenCalledTimes(1)
-  })
-
-  it('recovers the final issue on remount during an action without replaying the offer', async () => {
-    const { result, roll, enterRatingView, unmount } = actionSequence()
-    await flushMicrotasks()
-    act(() => { result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 5) })
-    expect(readRollPendingSelection(1)).toMatchObject({ threadId: 901, issueId: 101 })
-    unmount()
-    const restored = renderActions(roll, enterRatingView)
-    act(() => {
-      restored.result.current.actions.handleRoll()
-      vi.runOnlyPendingTimers()
-    })
-    expect(roll).toHaveBeenCalledTimes(1)
-    expect(enterRatingView).toHaveBeenCalledTimes(1)
-    expect(enterRatingView).toHaveBeenCalledWith(901, 2, expect.objectContaining({ id: 901 }))
   })
 })

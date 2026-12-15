@@ -2,12 +2,15 @@ import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 import type {
   DependencyCreatePayload,
-  ThreadIssueDependenciesResponse,
+  IssueDependenciesResponse,
   BlockingInfoResponse,
   BatchBlockingInfoResponse,
 } from '../types'
 
-export type { ThreadIssueDependenciesResponse }
+export interface ThreadIssueDependenciesResponse {
+  thread_id: number
+  issues: IssueDependenciesResponse[]
+}
 
 /**
  * Build the issue-dependency service bound to an HTTP client.
@@ -17,10 +20,8 @@ export type { ThreadIssueDependenciesResponse }
  */
 export function createIssueDependenciesApi(client: HttpClient) {
   return {
-    listForThread: (threadId: number) =>
-      typedOperation(client, 'get', '/api/v2/threads/{thread_id}/issueDependencies', {
-        path: { thread_id: threadId },
-      }),
+    listForThread: (threadId: number): Promise<ThreadIssueDependenciesResponse> =>
+      client.get<ThreadIssueDependenciesResponse>(`/v2/threads/${threadId}/issueDependencies`),
   }
 }
 
@@ -36,9 +37,7 @@ export function createDependenciesApi(client: HttpClient) {
     listThreadDependencies: (threadId: number) =>
       typedOperation(client, 'get', '/api/v2/threads/{thread_id}/dependencies', { path: { thread_id: threadId } }),
     getIssueDependencies: (issueId: number) =>
-      typedOperation(client, 'get', '/api/v2/issues/{issue_id}/dependencies', {
-        path: { issue_id: issueId },
-      }),
+      client.get<IssueDependenciesResponse>(`/v2/issues/${issueId}/dependencies`),
     getBlockingInfo: (threadId: number) =>
       client.get<BlockingInfoResponse>(`/v2/threads/${threadId}/eligibility`),
     getBatchBlockingInfo: (threadIds: number[]) =>
