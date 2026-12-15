@@ -38,12 +38,14 @@ use utoipa::OpenApi;
         crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
         // #5715: the thread reading-order collection is registered from its
         // handler below (#6756); the retained v1 aliases stay in the same-path
-        // contract only. The CBL adoption commit likewise registers from its
-        // handler via issue_cover::contract_routes below.
+        // contract only.
+        crate::issue_identity::cbl_adoption_commit_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
         crate::reading_graph::repair_documentation,
+
+        crate::thread_issues::creator_credits_documentation,
         crate::tags::list_tags_documentation,
         crate::tags::create_tag_documentation,
         crate::tags::effective_issue_documentation,
@@ -264,7 +266,6 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::thread_ordering::contract_routes().into_openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
-        .merge_from(crate::thread_issues::contract_routes().into_openapi())
         .merge_from(crate::reader_stats::contract_routes().into_openapi())
         .merge_from(crate::dice_api::contract_routes().into_openapi())
         .merge_from(crate::roll_offer::contract_routes().into_openapi())
@@ -276,7 +277,6 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::issue_read::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
-        .merge_from(crate::issue_cover::contract_routes().into_openapi())
         .merge_from(crate::issue_mutation::contract_routes().into_openapi())
         .merge_from(crate::issue_on_sale_date::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())

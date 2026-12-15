@@ -8,17 +8,30 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
-        // Issue Identity / CBL Adoption family (#4843): the three CBL source
-        // reads mount from their annotated handlers (#6761).
-        .merge(issue_identity::contract_routes().split_for_parts().0)
+        // Issue Identity / CBL Adoption family (#4843).
+        .route(
+            "/api/v1/issue-identity/cbl-sources",
+            get(issue_identity::discover_cbl_source_lists),
+        )
+        .route(
+            "/api/v1/issue-identity/cbl-sources/{list_id}",
+            get(issue_identity::get_cbl_source_list),
+        )
+        .route(
+            "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
+            get(issue_identity::find_cbl_sources_by_comicvine_issue),
+        )
         // #6502: the v1 CBL source comparison POST and the v1 reading-list
         // candidate read were retired here; they remain only as explicit 404
         // tombstones in `retired_aliases`. The canonical operations are
         // POST /api/v2/cblSources:compare (#6499) and
         // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
         //
-        // The v2 adoption commit mounts from its annotated handler too.
-        .merge(issue_cover::contract_routes().split_for_parts().0)
+        // The remaining issue-identity registrations:
+        .route(
+            "/api/v2/reading-lists/{list_id}/adoption-commits",
+            post(issue_cover::cbl_adoption_commit_with_cover),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router

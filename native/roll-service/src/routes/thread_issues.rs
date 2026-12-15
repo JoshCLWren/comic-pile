@@ -7,7 +7,10 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.merge(thread_issues::contract_routes().split_for_parts().0)
+    router.route(
+        "/api/v2/threads/{thread_id}/creatorCredits",
+        get(thread_issues::list_thread_creator_credits),
+    )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router

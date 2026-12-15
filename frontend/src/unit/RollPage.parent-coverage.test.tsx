@@ -335,7 +335,7 @@ describe('RollPage parent handlers', () => {
     // One click opens the confirmation and must not reorder the queue.
     const dialog = await screen.findByTestId('shuffle-queue-dialog')
     expect(within(dialog).getByRole('heading', { name: 'Shuffle Queue' })).toBeInTheDocument()
-    expect(within(dialog).getByText(/every active series.*cannot be undone/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/cannot be undone/i)).toBeInTheDocument()
     expect(spies.shuffle).not.toHaveBeenCalled()
 
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))

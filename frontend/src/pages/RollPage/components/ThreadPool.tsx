@@ -69,13 +69,6 @@ interface ThreadPoolProps {
   maxDie?: number
   /** Clear action offered when the saved tag filters hide every face (#6512). */
   filteredOutAction?: ReactNode
-  /**
-   * Faces of the active die that carry a special action instead of a comic,
-   * from the authoritative face plan (#6791). The die size and the comic
-   * count are always reported separately; this only annotates the vacancy
-   * note when actions occupy the remaining faces (#6793).
-   */
-  actionFaceCount?: number
 }
 
 export function ThreadPool({
@@ -106,7 +99,6 @@ export function ThreadPool({
   tagFilters,
   maxDie,
   filteredOutAction,
-  actionFaceCount = 0,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const wasRatingView = useRef(isRatingView)
@@ -178,7 +170,6 @@ export function ThreadPool({
           dieSize={dieSize}
           snoozedOffset={snoozeOffsetActive ? snoozedThreads.length : 0}
           atMaxDie={atMaxDie}
-          actionFaceCount={actionFaceCount}
           filters={tagFilters}
         />
       )}
