@@ -2,6 +2,7 @@
 
 use axum::Json;
 use serde::Serialize;
+use std::sync::Arc;
 
 /// The product-owned deterministic guest Roll fixture.
 #[derive(Serialize, utoipa::ToSchema)]
@@ -54,8 +55,7 @@ pub async fn read_demo_roll() -> Json<DemoRoll> {
 
 /// Mounts the public guest sample from its annotated handler, so the served
 /// route and the published contract come from one declaration (#6765).
-pub(crate) fn contract_routes(
-) -> utoipa_axum::router::OpenApiRouter<std::sync::Arc<crate::AppState>> {
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<crate::AppState>> {
     utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(read_demo_roll))
 }
 
