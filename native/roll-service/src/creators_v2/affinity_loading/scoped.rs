@@ -58,11 +58,14 @@ const POPULATION_SQL: &str = "WITH target_identity AS (
 /// the dedupe election map (requested issue id → canonical issue id)
 /// computed over the population. Mirrors `load_library`'s credit,
 /// manual-credit and latest-rating semantics on the smaller set.
-pub(super) async fn load_scoped_library(
-    connection: &deadpool_postgres::Object,
+pub(super) async fn load_scoped_library<C>(
+    connection: &C,
     user_id: i32,
     target_issue_id: i64,
-) -> Result<(CreatorLibrary, HashMap<i64, i64>), ApiError> {
+) -> Result<(CreatorLibrary, HashMap<i64, i64>), ApiError>
+where
+    C: tokio_postgres::GenericClient + Sync,
+{
     let issue_rows = connection
         .query(
             POPULATION_SQL,
