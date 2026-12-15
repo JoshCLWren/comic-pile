@@ -363,4 +363,28 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     expect(screen.getByText('10 in play')).toBeInTheDocument()
     expect(server.post.mock.calls.length).toBe(writes)
   })
+
+  it('surfaces an unmatched authoritative landing on the idle board', async () => {
+    renderRollPage()
+    await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
+
+    // Thread/issue 999 match no displayed face, while result 3 addresses a real
+    // one. The fail-safe must refuse the numeric position and the board must
+    // say so: Rate never opens, so a rating-only channel would be silent.
+    server.rollApi.roll = vi.fn().mockResolvedValue({
+      ...threadView(999),
+      die_size: 6,
+      result: 3,
+      offset: 0,
+      snoozed_count: 0,
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+
+    await waitFor(() => expect(screen.getByTestId('roll-error-notice')).toHaveTextContent(
+      'The roll result could not be matched to a die face. Please roll again.',
+    ))
+    expect(screen.queryByTestId('reroll-offer')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+  })
 })
