@@ -758,9 +758,12 @@ jobs:
       # run_ui_audit.sh starts the stack with `docker compose up --build`, so a
       # fresh runner recompiles the Rust audit image from scratch (186s of the
       # 495s ui-audit job in run 49272443569). Build the same image through
-      # Buildx first: compose uses the current Buildx builder, so its build hits
-      # these imported layers. Cache is restored on every run and written back
-      # only from main, keeping PR scopes out of the repository cache budget.
+      # Buildx first to restore/export this scope, and pass the same scope to
+      # the audit step below: the compose/Bake build does not inherit this
+      # step's imported layers (nor is this step's image loaded into the
+      # daemon), so without the shared cache the audit build recompiles the
+      # Rust service again (~2m39s). Cache is restored on every run and
+      # written back only from main, keeping PR scopes out of the cache budget.
       - name: Warm the audit image layer cache
         uses: docker/build-push-action@v7
         with:
@@ -776,9 +779,14 @@ jobs:
           # Absolute: the shared runner spawns the selector with cwd=frontend/,
           # so a relative ".venv/bin/python" would ENOENT under frontend/.
           E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
-          # Route compose builds through the current Buildx builder so the
-          # warmed layer cache above is the one the audit stack builds against.
+          # Route compose builds through Bake, and give run_ui_audit.sh the
+          # same GHA cache scope as the warm step above so its Bake build
+          # imports the warmed layers instead of recompiling the Rust
+          # service. Cache is written back only from main, matching the
+          # warm step.
           COMPOSE_BAKE: "true"
+          UI_AUDIT_BAKE_CACHE_FROM: type=gha,scope=ui-audit-rust
+          UI_AUDIT_BAKE_CACHE_TO: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
 
       - name: Upload rendered audit evidence
         if: always()
