@@ -155,30 +155,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v2/issue-duplicate-reconciliation/apply",
-      "owning_issue": 4653,
-      "reason": "action-shaped-subpath,non-lowercamelcase-segment"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v2/issue-duplicate-reconciliation/detect",
-      "owning_issue": 4653,
-      "reason": "action-shaped-subpath,non-lowercamelcase-segment"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v2/issue-duplicate-reconciliation/preview",
-      "owning_issue": 4653,
-      "reason": "action-shaped-subpath,non-lowercamelcase-segment"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v2/issue-duplicate-reconciliation/undo",
-      "owning_issue": 4653,
-      "reason": "action-shaped-subpath,non-lowercamelcase-segment"
-    },
-    {
-      "method": "POST",
       "path": "/api/v2/issue-read-marker-removals",
       "owning_issue": 4335,
       "reason": "non-lowercamelcase-segment"

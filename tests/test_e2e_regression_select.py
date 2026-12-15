@@ -35,6 +35,7 @@ RETIRED_BEHAVIORS = {
     "CONT-001": "Reading Plan creation and parallel lanes removed with the legacy Reading Plan product (#3678)",
     "CONT-003": "Continuity Planner tablet selection UI removed with the legacy Reading Plan product (#3678)",
     "LIST-005": "Reading Plan authority relink UI removed; obsolete bridges are handled transactionally (#3678)",
+    "RECOVERY-003": "Duplicate reconciliation page and E2E journey removed (#7001)",
 }
 
 
