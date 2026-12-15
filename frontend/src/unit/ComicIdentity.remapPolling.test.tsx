@@ -25,6 +25,7 @@ function renderWithToast(ui: ReactElement) {
 
 const originalAdapter = api.defaults.adapter
 const INTELLIGENCE = /^\/api\/v2\/issues\/(\d+)\/comicvine$/
+const AFFINITY = /^\/api\/v2\/issues\/(\d+)\/affinity$/
 const REFRESH = /^\/api\/v2\/comicvine\/issues\/(\d+)\/metadata:refresh$/
 
 let ledger: NetworkLedger
@@ -61,6 +62,41 @@ function installTransport() {
       }
       if (method === 'POST' && REFRESH.test(path)) {
         return () => ({ data: refreshFor(issueIdOf(path, REFRESH)) })
+      }
+      if (method === 'GET' && AFFINITY.test(path)) {
+        // Affinity panel (#7023): no rated history in these fixtures.
+        return () => ({
+          data: {
+            issue_id: issueIdOf(path, AFFINITY),
+            status: 'insufficient_history',
+            estimate: null,
+            personal_mean: null,
+            model: 'fallback_equal_namespaces',
+            single_namespace: null,
+            history_rows: 0,
+            ignored_rows: 0,
+            matching_evidence_issues: 0,
+            known_feature_count: 0,
+            target_feature_count: 0,
+            coverage: 0,
+            matched_display_labels: [],
+            coefficients: [],
+            contributions: [],
+            backtest: {
+              status: 'insufficient_history',
+              model: 'fallback_equal_namespaces',
+              single_namespace: null,
+              validation_mae: null,
+              validation_rmse: null,
+              test_mae: null,
+              test_rmse: null,
+              train_rows: 0,
+              validation_rows: 0,
+              test_rows: 0,
+              usable_rows: 0,
+            },
+          },
+        })
       }
       return undefined
     },

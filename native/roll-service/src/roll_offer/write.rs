@@ -165,7 +165,10 @@ pub(crate) async fn reconcile_pool(
 }
 
 pub(crate) struct OfferWrite<'a> {
-    pub session_id: i32,
+    /// Live session row for the legacy pending bridge, when one exists.
+    /// Sessionless offers stamp `NULL` and skip the bridge (#4350); the
+    /// offer event alone carries the pending state event-derived readers use.
+    pub session_id: Option<i32>,
     pub thread_id: i32,
     pub issue_id: i32,
     pub issue_number: Option<String>,
@@ -206,27 +209,26 @@ pub(crate) async fn persist_offer(
         )
         .await
         .map_err(db::query_error)?;
-    // The legacy rating bridge reads both pending columns; leaving the issue
-    // unset would make the next bootstrap fail its pending validation.
-    let updated = tx
-        .execute(
-            "UPDATE sessions
-             SET pending_thread_id=$1,pending_issue_id=$2,
-                 pending_thread_updated_at=NOW()
-             WHERE id=$3 AND user_id=$4",
-            &[
-                &write.thread_id,
-                &write.issue_id,
-                &write.session_id,
-                &user.id(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if updated != 1 {
-        return Err(ApiError::Conflict(
-            "Reading session changed; try again".to_string(),
-        ));
+    // The legacy rating bridge reads both pending columns. Advance it only
+    // when a session row already exists (#4350): leaving the issue unset
+    // would make the next bootstrap fail its pending validation, while
+    // sessionless readers derive pending from the event written above.
+    if let Some(session_id) = write.session_id {
+        let updated = tx
+            .execute(
+                "UPDATE sessions
+                 SET pending_thread_id=$1,pending_issue_id=$2,
+                     pending_thread_updated_at=NOW()
+                 WHERE id=$3 AND user_id=$4",
+                &[&write.thread_id, &write.issue_id, &session_id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if updated != 1 {
+            return Err(ApiError::Conflict(
+                "Reading session changed; try again".to_string(),
+            ));
+        }
     }
     Ok(row.get(0))
 }

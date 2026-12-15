@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 import {
   assignShards,
+  assertLogDurationsMatchDiscovery,
+  assertMeasuredCoverage,
   discoverTestFiles,
   loadBaseline,
   median,
@@ -127,9 +130,27 @@ test('substring-colliding files are never split across shards (vitest filter saf
   }
 });
 
+test('measured-coverage guard rejects empty and near-empty baselines', () => {
+  // Without this guard an empty baseline would pass the balance assertion
+  // below: every file falls back to the same weight and the shards come
+  // out count-equal. The guard requires >=90% of discovered files measured.
+  const files = discoverTestFiles(frontendRoot);
+  assert.throws(() => assertMeasuredCoverage(files, {}), /only 0\/\d+ discovered files/);
+  const half = Object.fromEntries(
+    files.slice(0, Math.floor(files.length / 2)).map(f => [f, 100]),
+  );
+  assert.throws(() => assertMeasuredCoverage(files, half), /minimum \d+ at 0\.9 coverage/);
+  const baseline = loadBaseline(baselinePath);
+  assert.equal(assertMeasuredCoverage(files, baseline.durations_ms), files.length);
+  assert.throws(() => assertLogDurationsMatchDiscovery({}, files), /zero durations/);
+});
+
 test('shard duration sums on the checked-in baseline balance within 5%', () => {
   const files = discoverTestFiles(frontendRoot);
   const baseline = loadBaseline(baselinePath);
+  // Fail before balancing if the baseline is empty/near-empty: count-equal
+  // fallback weights would otherwise pass the spread assertion silently.
+  assertMeasuredCoverage(files, baseline.durations_ms);
   const {sumsMs} = assignShards(files, baseline.durations_ms, 3);
   const mean = sumsMs.reduce((a, b) => a + b, 0) / sumsMs.length;
   const spread = (Math.max(...sumsMs) - Math.min(...sumsMs)) / mean;
@@ -137,6 +158,55 @@ test('shard duration sums on the checked-in baseline balance within 5%', () => {
     spread <= BALANCE_TOLERANCE,
     `shard sums ${sumsMs.join('/')} spread ${spread.toFixed(4)} > ${BALANCE_TOLERANCE}`,
   );
+});
+
+function runUpdateBaseline(t, logContents) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vitest-shard-update-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const baselineFile = path.join(dir, 'baseline.json');
+  const sentinel = 'sentinel-baseline-bytes\n';
+  fs.writeFileSync(baselineFile, sentinel);
+  const logFiles = logContents.map((contents, i) => {
+    const logFile = path.join(dir, `shard-${i + 1}.log`);
+    fs.writeFileSync(logFile, contents);
+    return logFile;
+  });
+  const script = path.join(repoRoot, 'scripts', 'vitest_shard_assignment.mjs');
+  const result = spawnSync(
+    process.execPath,
+    [script, '--update-baseline', '--baseline', baselineFile, '--source', 'test fixture', '--logs', ...logFiles],
+    {encoding: 'utf8', cwd: repoRoot},
+  );
+  return {result, baselineFile, sentinel};
+}
+
+test('update mode with empty logs fails and leaves the baseline untouched', t => {
+  const {result, baselineFile, sentinel} = runUpdateBaseline(t, ['no durations in this log\n']);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /zero durations/);
+  assert.equal(fs.readFileSync(baselineFile, 'utf8'), sentinel);
+});
+
+test('update mode with mismatched logs fails and leaves the baseline untouched', t => {
+  const files = discoverTestFiles(frontendRoot);
+  const log = [
+    `✓ ${files[0]} (1 test) 10ms`,
+    '✓ src/unit/NoSuchFile.test.tsx (1 test) 10ms',
+    '',
+  ].join('\n');
+  const {result, baselineFile, sentinel} = runUpdateBaseline(t, [log]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /missing=\d+ extra=1/);
+  assert.equal(fs.readFileSync(baselineFile, 'utf8'), sentinel);
+});
+
+test('update mode with a log set matching discovery rewrites the baseline', t => {
+  const files = discoverTestFiles(frontendRoot);
+  const log = `${files.map(f => `✓ ${f} (1 test) 10ms`).join('\n')}\n`;
+  const {result, baselineFile} = runUpdateBaseline(t, [log]);
+  assert.equal(result.status, 0, result.stderr);
+  const written = JSON.parse(fs.readFileSync(baselineFile, 'utf8'));
+  assert.equal(Object.keys(written.durations_ms).length, files.length);
 });
 
 test('CLI prints each shard file list and the three lists partition discovery', () => {

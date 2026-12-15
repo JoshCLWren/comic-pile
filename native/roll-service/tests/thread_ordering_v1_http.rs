@@ -1546,29 +1546,29 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
 
     let pool = state.pool.get().await.unwrap();
     let pending: Option<i32> = pool
-        .query_one(
-            "SELECT pending_thread_id FROM sessions WHERE user_id = $1",
+        .query_opt(
+            "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = $1 AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = $1 AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = $1 AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
             &[&user_id],
         )
         .await
         .unwrap()
-        .get(0);
+        .and_then(|row| row.get(0));
     assert_eq!(
         pending,
         Some(snoozed),
         "unsnooze must restore the pending roll"
     );
 
-    // Temporary snoozes are browser-owned (#6029): neither the offer nor the
-    // unsnooze writes a server-side session snooze list.
+    // Temporary snoozes are browser-owned (#6029): neither write creates a server-side session snooze list.
     let snoozed_ids: Option<String> = pool
-        .query_one(
+        .query_opt(
             "SELECT snoozed_thread_ids::text FROM sessions WHERE user_id = $1",
             &[&user_id],
         )
         .await
         .unwrap()
-        .get(0);
+        .map(|row| row.get(0))
+        .unwrap_or_default();
     assert_eq!(snoozed_ids, None, "no server-side snooze list");
 
     let unsnoozes: i64 = pool
