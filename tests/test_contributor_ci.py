@@ -13,21 +13,16 @@ ROOT = Path(__file__).resolve().parents[1]
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 RUST_WORKFLOW = ROOT / ".github" / "workflows" / "rust-roll.yml"
 
+# Jobs that genuinely consume the CI image build: the container's
+# image-ref and the /opt/ci-assets payload inside it. ui-audit and the
+# Python lint/type jobs install their own toolchains and are decoupled
+# from the build (see test_decoupled_jobs_need_only_factory_scope).
 BUILD_DEPENDENT_JOBS = (
     "frontend-typecheck",
-    "python-lint",
-    "python-typecheck",
-    "frontend-unit-test-shards",
-    "frontend-unit-tests",
-    "ui-audit",
-)
-CONTAINER_BUILD_DEPENDENT_JOBS = (
-    "frontend-typecheck",
-    "python-lint",
-    "python-typecheck",
     "frontend-unit-test-shards",
     "frontend-unit-tests",
 )
+CONTAINER_BUILD_DEPENDENT_JOBS = BUILD_DEPENDENT_JOBS
 FULL_PATH_REQUIRED_JOBS = (
     "build",
     "build-fork",
@@ -52,7 +47,6 @@ FULL_PATH_REQUIRED_JOBS = (
     "frontend-unit-tests",
     "ui-audit",
     "production-runtime-migrations",
-    "migration-health",
 )
 
 
@@ -93,9 +87,7 @@ def test_fork_build_is_read_only_and_cannot_publish() -> None:
     assert "github.event.pull_request.head.repo.full_name != github.repository" in fork_if
     assert fork["permissions"] == {"contents": "read"}
     fork_builds = [
-        step
-        for step in _steps(fork)
-        if "build-push-action" in str(step.get("uses", ""))
+        step for step in _steps(fork) if "build-push-action" in str(step.get("uses", ""))
     ]
     assert len(fork_builds) == 1
     assert fork_builds[0]["with"]["push"] is False
@@ -110,9 +102,7 @@ def test_fork_build_is_read_only_and_cannot_publish() -> None:
     assert "github.event.pull_request.head.repo.full_name == github.repository" in trusted_if
     assert trusted["permissions"]["packages"] == "write"
     trusted_builds = [
-        step
-        for step in _steps(trusted)
-        if "build-push-action" in str(step.get("uses", ""))
+        step for step in _steps(trusted) if "build-push-action" in str(step.get("uses", ""))
     ]
     assert any(step.get("with", {}).get("push") is True for step in trusted_builds)
     assert "${{ github.sha }}" in str(trusted_builds[0]["with"]["tags"])
@@ -145,11 +135,7 @@ def test_build_dependent_jobs_run_for_a_fork_image(name: str) -> None:
     condition = str(job["if"])
     assert "always()" in condition
     assert "needs.build-fork.result == 'success'" in condition
-    checkouts = [
-        step
-        for step in _steps(job)
-        if "actions/checkout" in str(step.get("uses", ""))
-    ]
+    checkouts = [step for step in _steps(job) if "actions/checkout" in str(step.get("uses", ""))]
     assert checkouts
     assert all(step.get("with", {}).get("persist-credentials") is False for step in checkouts)
 
@@ -161,9 +147,7 @@ def test_fork_container_jobs_install_their_own_toolchain(name: str) -> None:
     image = str(job["container"]["image"])
     assert "needs.build.outputs.image-ref ||" in image
     toolchains = [
-        step
-        for step in _steps(job)
-        if step.get("uses") == "./.github/actions/fork-ci-toolchain"
+        step for step in _steps(job) if step.get("uses") == "./.github/actions/fork-ci-toolchain"
     ]
     assert len(toolchains) == 1
     toolchain_if = str(toolchains[0]["if"])
@@ -182,6 +166,58 @@ def test_fork_ui_audit_runs_on_an_unprivileged_runner() -> None:
     assert "pnpm install --frozen-lockfile" in commands
     assert "playwright install chromium" in commands
     assert "pnpm run audit:ui" in commands
+
+
+def test_decoupled_jobs_need_only_factory_scope() -> None:
+    """ui-audit and the Python lint/type jobs consume no upstream output.
+
+    They install their own toolchains (pnpm/Playwright/compose for the audit,
+    astral-sh/setup-uv plus the locked environment for ruff/ty), so waiting
+    on the Docker image build or rust-ingress was pure serialization. CI
+    Summary still requires their success on the full path, and the
+    factory-scope gate still skips them on the factory-only fast path and
+    runs them for fork pull requests.
+    """
+    jobs = _workflow(CI_WORKFLOW)["jobs"]
+    for name in ("ui-audit", "python-lint", "python-typecheck"):
+        job = jobs[name]
+        assert job["needs"] == ["factory-scope"], name
+        assert "needs.factory-scope.outputs.fast_only != 'true'" in str(job["if"]), name
+    python_commands = {
+        "python-lint": "uv run --frozen ruff check .",
+        "python-typecheck": "uv run --frozen ty check --error-on-warning",
+    }
+    for name, command in python_commands.items():
+        job = jobs[name]
+        assert "container" not in job, name
+        assert "secrets." not in str(job), name
+        uses = [str(step.get("uses", "")) for step in _steps(job)]
+        assert any("astral-sh/setup-uv" in use for use in uses), name
+        assert command in _run_commands(job), name
+
+
+def test_no_job_waits_on_the_ingress_artifact() -> None:
+    """vercel.json is read from each job's own exact-SHA checkout.
+
+    rust-ingress uploaded only the unmodified checked-out vercel.json, so
+    the static-ingress artifact round trip bought no integrity the checkout
+    does not already provide: rust-ingress still validates the file in its
+    own job and CI Summary still requires that job. The image builds
+    likewise consume nothing from rust-ingress or the guard jobs; the
+    guards gate the summary verdict directly.
+    """
+    assert "static-ingress" not in CI_WORKFLOW.read_text(encoding="utf-8")
+    jobs = _workflow(CI_WORKFLOW)["jobs"]
+    for name in ("build", "build-fork"):
+        assert jobs[name]["needs"] == ["factory-scope"], name
+    for name in (
+        "frontend-typecheck",
+        "frontend-unit-test-shards",
+        "frontend-unit-tests",
+    ):
+        needs = jobs[name]["needs"]
+        assert isinstance(needs, list), name
+        assert "rust-ingress" not in needs, name
 
 
 def test_rust_backend_checks_run_on_fork_pull_requests() -> None:
@@ -205,9 +241,7 @@ def test_rust_backend_checks_run_on_fork_pull_requests() -> None:
         assert "head.repo.full_name" not in str(job.get("if", "")), name
         assert "secrets." not in str(job), name
         checkouts = [
-            step
-            for step in _steps(job)
-            if "actions/checkout" in str(step.get("uses", ""))
+            step for step in _steps(job) if "actions/checkout" in str(step.get("uses", ""))
         ]
         assert checkouts, name
         assert all(
