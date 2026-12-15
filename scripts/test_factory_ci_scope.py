@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from factory_ci_scope import factory_only
+from factory_ci_scope import classify, factory_only
 
 
 class FactoryScopeTests(unittest.TestCase):
@@ -81,17 +81,31 @@ def _ci_summary_script() -> str:
     return "\n".join(lines)
 
 
-def _render_summary(script: str, fast_only: str, rust_result: str) -> str:
+def _render_summary(
+    script: str,
+    fast_only: str,
+    rust_result: str,
+    scope: str = "success",
+    results: dict[str, str] | None = None,
+) -> str:
     """Render GitHub expression placeholders in the summary script for a test case."""
     values = {
         "needs.factory-scope.outputs.fast_only": fast_only,
+        "needs.factory-scope.outputs.scope": scope,
         "needs.native-rust-roll.result": rust_result,
     }
-    return re.sub(
-        r"\$\{\{\s*([^}]+?)\s*\}\}",
-        lambda match: values.get(match.group(1), "success"),
-        script,
-    )
+    rendered_results = results or {}
+
+    def replace(match: re.Match[str]) -> str:
+        key = match.group(1)
+        result_match = re.fullmatch(r"needs\.([a-z-]+)\.result", key)
+        if result_match and result_match.group(1) in rendered_results:
+            return rendered_results[result_match.group(1)]
+        if key in values:
+            return values[key]
+        return "success"
+
+    return re.sub(r"\$\{\{\s*([^}]+?)\s*\}\}", replace, script)
 
 
 class RequiredRustGateTests(unittest.TestCase):
@@ -170,6 +184,196 @@ class RequiredRustGateTests(unittest.TestCase):
                     check=False,
                 )
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+
+class ClassifyTests(unittest.TestCase):
+    """Path scopes must be exact: one area per diff, any doubt is full CI."""
+
+    def test_factory_only_scope(self) -> None:
+        """Factory paths classify as factory_only."""
+        self.assertEqual(classify(["scripts/factory-run"]), "factory_only")
+        self.assertEqual(classify(["docs/factory/runbook.md"]), "factory_only")
+
+    def test_frontend_only_scope(self) -> None:
+        """Pure frontend diffs classify as frontend_only."""
+        self.assertEqual(classify([
+            "frontend/src/App.tsx",
+            "frontend/src/unit/RollPage.test.tsx",
+            "frontend/package.json",
+            "frontend/public/robots.txt",
+        ]), "frontend_only")
+
+    def test_rust_only_scope(self) -> None:
+        """Pure native/api diffs classify as rust_only."""
+        self.assertEqual(classify([
+            "native/roll-service/src/lib.rs",
+            "native/migrate/migrations/U1__x.sql",
+            "api/native_api.rs",
+        ]), "rust_only")
+
+    def test_docs_only_scope(self) -> None:
+        """Pure docs diffs classify as docs_only."""
+        self.assertEqual(classify([
+            "docs/FRONTEND_VISUAL_GRAMMAR.md",
+            "docs/issue-plans/123.md",
+        ]), "docs_only")
+
+    def test_mixed_and_unknown_are_full(self) -> None:
+        """Mixed areas, root config and cross-cutting paths force full CI."""
+        mixed = [
+            ["frontend/src/App.tsx", "native/roll-service/src/lib.rs"],
+            ["frontend/src/App.tsx", "docs/guide.md"],
+            ["native/roll-service/src/lib.rs", "docs/guide.md"],
+            ["scripts/factory-run", "frontend/src/App.tsx"],
+            ["package.json"],
+            ["pnpm-lock.yaml"],
+            ["frontend/package.json", "pnpm-lock.yaml"],
+            ["Cargo.toml"],
+            ["Cargo.lock"],
+            ["native/roll-service/src/lib.rs", "Cargo.lock"],
+            ["Dockerfile.ci"],
+            ["vercel.json"],
+            ["Makefile"],
+            ["AGENTS.md"],
+            [".github/workflows/ci.yml"],
+            ["tests/test_something.py"],
+            ["scripts/check_file_size.py"],
+        ]
+        for paths in mixed:
+            with self.subTest(paths=paths):
+                self.assertEqual(classify(paths), "full")
+
+    def test_generated_snapshot_and_route_fragments_are_full(self) -> None:
+        """Paths owned by cross-area guards can never ride a scoped path."""
+        for paths in (
+            ["frontend/src/generated/openapi.json"],
+            ["frontend/src/App.tsx", "frontend/src/generated/openapi.json"],
+            ["docs/api/route-fragments/threads.json"],
+            ["docs/guide.md", "docs/api/route-fragments/threads.json"],
+        ):
+            with self.subTest(paths=paths):
+                self.assertEqual(classify(paths), "full")
+
+    def test_empty_unsafe_and_odd_paths(self) -> None:
+        """Empty diffs and unsafe spellings fail open to full CI."""
+        self.assertEqual(classify([]), "full")
+        for path in (
+            "../frontend/src/App.tsx",
+            "/frontend/src/App.tsx",
+            "frontend/../native/roll-service/src/lib.rs",
+            "frontend\\src\\App.tsx",
+            "",
+            "frontend",
+            "native",
+            "./frontend/src/App.tsx",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(classify([path]), "full")
+
+    def test_spaces_unicode_and_renames(self) -> None:
+        """NUL-delimited names keep spaces/unicode; renames expose both ends."""
+        self.assertEqual(
+            classify(["frontend/src/my component — café.tsx"]), "frontend_only",
+        )
+        # Both ends of a cross-scope rename under --no-renames: mixed areas.
+        self.assertEqual(classify([
+            "frontend/src/Moved.tsx", "native/roll-service/src/moved.rs",
+        ]), "full")
+        # In-area rename stays in scope; deletion-only diffs classify too.
+        self.assertEqual(classify([
+            "frontend/src/Old.tsx", "frontend/src/New.tsx",
+        ]), "frontend_only")
+        self.assertEqual(classify(["docs/removed.md"]), "docs_only")
+
+
+class ScopedSummaryTests(unittest.TestCase):
+    """CI Summary accepts scope-skipped jobs only inside their own scope."""
+
+    def _run_summary(self, scope: str, results: dict[str, str]) -> int:
+        script = _ci_summary_script()
+        rendered = _render_summary(script, "false", "success", scope=scope, results=results)
+        result = subprocess.run(
+            ["bash", "-c", rendered], capture_output=True, text=True, check=False,
+        )
+        return result.returncode
+
+    def test_frontend_only_skips_rust_heavy_jobs(self) -> None:
+        """Frontend scope passes with Rust jobs skipped, fails on their failure."""
+        skipped = {
+            "build-fork": "skipped",  # same-repo PR: build runs, fork build does not
+            "native-rust-roll": "skipped",
+            "production-runtime-migrations": "skipped",
+        }
+        self.assertEqual(self._run_summary("frontend_only", skipped), 0)
+        for job in skipped:
+            if job == "build-fork":
+                continue
+            with self.subTest(failed=job):
+                self.assertEqual(
+                    self._run_summary("frontend_only", {**skipped, job: "failure"}), 1,
+                )
+        # Frontend-side required jobs may not be skipped on this scope.
+        self.assertEqual(
+            self._run_summary("frontend_only", {**skipped, "ui-audit": "skipped"}), 1,
+        )
+        self.assertEqual(
+            self._run_summary("frontend_only", {**skipped, "rust-ingress": "skipped"}), 1,
+        )
+
+    def test_rust_only_skips_frontend_and_python_jobs(self) -> None:
+        """Rust scope passes with frontend jobs skipped, fails on their failure."""
+        skipped = {
+            "build-fork": "skipped",
+            "frontend-typecheck": "skipped",
+            "python-lint": "skipped",
+            "python-typecheck": "skipped",
+            "frontend-unit-test-shards": "skipped",
+            "frontend-unit-tests": "skipped",
+            "ui-audit": "skipped",
+        }
+        self.assertEqual(self._run_summary("rust_only", skipped), 0)
+        self.assertEqual(
+            self._run_summary("rust_only", {**skipped, "frontend-typecheck": "failure"}), 1,
+        )
+        # Rust-side jobs are required here; skipping them must fail closed.
+        self.assertEqual(
+            self._run_summary("rust_only", {**skipped, "native-rust-roll": "skipped"}), 1,
+        )
+        self.assertEqual(
+            self._run_summary("rust_only", {**skipped, "production-runtime-migrations": "skipped"}), 1,
+        )
+
+    def test_docs_only_skips_all_heavy_jobs(self) -> None:
+        """Docs scope passes with heavy jobs skipped, fails on guard failure."""
+        skipped = {
+            "build": "skipped",
+            "build-fork": "skipped",
+            "native-rust-roll": "skipped",
+            "rust-ingress": "skipped",
+            "production-runtime-migrations": "skipped",
+            "frontend-typecheck": "skipped",
+            "python-lint": "skipped",
+            "python-typecheck": "skipped",
+            "frontend-unit-test-shards": "skipped",
+            "frontend-unit-tests": "skipped",
+            "ui-audit": "skipped",
+        }
+        self.assertEqual(self._run_summary("docs_only", skipped), 0)
+        self.assertEqual(
+            self._run_summary("docs_only", {**skipped, "docs-code-paths": "failure"}), 1,
+        )
+        self.assertEqual(
+            self._run_summary("docs_only", {**skipped, "build": "failure"}), 1,
+        )
+        self.assertEqual(
+            self._run_summary("docs_only", {**skipped, "script-guards": "skipped"}), 1,
+        )
+
+    def test_full_scope_still_requires_everything(self) -> None:
+        """Full scope accepts no skipped required job."""
+        skipped = {"build-fork": "skipped", "frontend-unit-tests": "skipped"}
+        self.assertEqual(self._run_summary("full", skipped), 1)
+        self.assertEqual(self._run_summary("full", {"build-fork": "skipped"}), 0)
 
 
 if __name__ == "__main__":
