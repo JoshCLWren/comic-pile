@@ -29,10 +29,7 @@ def _workflow(name: str) -> dict:
 def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     """A newer push to a PR supersedes its older test run; main runs stay."""
     concurrency = _workflow(name)["concurrency"]
-    assert (
-        "${{ github.event.pull_request.number || github.ref }}"
-        in concurrency["group"]
-    )
+    assert "${{ github.event.pull_request.number || github.ref }}" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
