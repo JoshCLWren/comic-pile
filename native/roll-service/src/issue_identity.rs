@@ -2950,6 +2950,27 @@ async fn do_cbl_adoption_commit(
         )));
     }
 
+    // #6509 shared-definition integration: link this canonical list into the
+    // shared definition contract in the same transaction. Equivalent
+    // adoptions converge on one definition; the reader's committed
+    // selections and entries above are left exactly as materialized.
+    crate::global_cbl::source_adoption::integrate_shared_definition_adoption(
+        &tx,
+        user_id,
+        list_id,
+        canonical_list_id,
+        &revision_sha,
+        &content_hash,
+    )
+    .await
+    .map_err(|e| {
+        if e.is_database_unavailable() {
+            CommitErr::Db(e)
+        } else {
+            CommitErr::Unexpected(e.to_string())
+        }
+    })?;
+
     let status = if request.list_version.is_some() {
         StatusCode::OK
     } else {
