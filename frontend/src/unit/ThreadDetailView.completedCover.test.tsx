@@ -1,115 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { queryClient } from '../query/queryClient'
-import { useUpdateThread } from '../hooks/useThread'
-import { threadsApi } from '../services/api-threads'
-import { dependenciesApi } from '../services/api-dependencies'
-import { readingBoundariesApi } from '../services/api-reading-boundaries'
-import { issuesApi } from '../services/api-issues'
-import { tagsApi } from '../services/api-tags'
-import { issueCardsApi } from '../services/issueCardsApi'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 
-const routeParams = { id: '1' }
-
-interface LocationState {
-  search?: string
-  state?: { openEditModal?: boolean }
-  key?: string
-}
-
-const locationState: LocationState = { state: undefined, key: 'initial' }
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
-  return {
-    ...actual,
-    useNavigate: () => vi.fn(),
-    useParams: () => routeParams,
-    useLocation: () => ({
-      pathname: `/thread/${routeParams.id}`,
-      search: locationState.search ?? '',
-      hash: '',
-      state: locationState.state,
-      key: locationState.key ?? 'initial',
-    }),
-  }
-})
-vi.mock('../hooks/useThread', async () => {
-  const actual = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
-  return { ...actual, useUpdateThread: vi.fn() }
-})
-vi.mock('../services/api-threads', () => ({
-  threadsApi: { get: vi.fn(), update: vi.fn() },
-}))
-vi.mock('../services/api-dependencies', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-dependencies')>()
-  return {
-    ...actual,
-    dependenciesApi: {
-      getBatchBlockingInfo: vi.fn().mockResolvedValue({
-        threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } },
-      }),
-      getIssueDependencies: vi.fn().mockResolvedValue({ incoming: [], outgoing: [] }),
-      getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
-    },
-  }
-})
-vi.mock('../services/api-reading-boundaries', () => ({ readingBoundariesApi: { batch: vi.fn() } }))
-vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn(), listCreators: vi.fn() } }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn().mockResolvedValue({ tags: [] }),
-      effectiveForIssue: vi.fn().mockResolvedValue({
-        target_type: 'Issue', target_id: 0, direct_tags: [], effective_tags: [],
-      }),
-      effectiveForThread: vi.fn().mockResolvedValue({
-        target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [],
-      }),
-      effectiveForPlan: vi.fn().mockResolvedValue({
-        target_type: 'ContinuityPlan', target_id: 0, direct_tags: [], effective_tags: [],
-      }),
-      threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
-      bulkAssign: vi.fn(),
-      bulkUnassign: vi.fn(),
-    },
-  }
-})
-
-function renderPage() {
-  return render(
-    <MemoryRouter>
-      <ToastProvider>
-        <ThreadDetailView />
-      </ToastProvider>
-    </MemoryRouter>,
-  )
-}
-
-beforeEach(() => {
-  queryClient.clear()
-  locationState.state = undefined
-  locationState.search = undefined
-  locationState.key = 'initial'
-  // SAFETY: partial mutation mock; this test does not exercise thread updates.
-  vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  vi.mocked(threadsApi.get).mockReset()
-  vi.mocked(issuesApi.list).mockReset()
-  vi.mocked(issuesApi.listCreators).mockReset()
-  vi.mocked(issuesApi.listCreators).mockResolvedValue({ thread_id: 1, issues: [] })
-  vi.mocked(dependenciesApi.getBatchBlockingInfo).mockReset()
-  vi.mocked(dependenciesApi.getBatchBlockingInfo).mockResolvedValue({
-    threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } },
-  })
-  vi.mocked(readingBoundariesApi.batch).mockReset()
-  vi.mocked(tagsApi.threadIssuesEffective).mockReset()
-  vi.mocked(tagsApi.threadIssuesEffective).mockResolvedValue({ thread_id: 1, issues: [] })
-})
+let transport: ReadingListTransport
 
 const completedThread = {
   id: 1,
@@ -123,7 +22,23 @@ const completedThread = {
   last_rating: null,
 }
 
-const completedBoundary = {
+type ServedThread = Omit<typeof completedThread, 'next_unread_issue_number'> & { next_unread_issue_number: string | null }
+let servedThread: ServedThread
+
+interface ServedBoundaryThread {
+  thread_id: number
+  state: string
+  summary: string
+  blockers: string[]
+  next: { issue: { issue_id: number } } | null
+}
+
+interface ServedBoundaries {
+  evaluator: string
+  threads: Record<number, ServedBoundaryThread>
+}
+
+const completedBoundary: ServedBoundaries = {
   evaluator: 'enabled',
   threads: {
     1: {
@@ -136,140 +51,169 @@ const completedBoundary = {
   },
 }
 
-function mockCompletedSeriesCoverData(
-  options: { issueIds?: number[]; covers?: Record<number, string | null> } = {},
-) {
-  const issueIds = options.issueIds ?? [43, 48]
-  const covers = options.covers ?? {}
-  // SAFETY: partial thread fixture; the view only reads these fields for this render.
-  vi.mocked(threadsApi.get).mockResolvedValue(completedThread as never)
-  // SAFETY: partial boundary batch fixture; only this thread's next/summary fields are read.
-  vi.mocked(readingBoundariesApi.batch).mockResolvedValue(completedBoundary as never)
-  vi.mocked(issuesApi.list).mockResolvedValue({
-    issues: issueIds.map((id) => ({
-      id,
+const activeBoundary: ServedBoundaries = {
+  evaluator: 'enabled',
+  threads: {
+    1: {
       thread_id: 1,
-      issue_number: String(id),
-      status: 'read',
-      read_at: '2026-01-01T00:00:00Z',
-      created_at: 'now',
-    })),
-    next_page_token: null,
-    total_count: issueIds.length,
-    page_size: 100,
-  })
-  return vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(async (ids) =>
-    ids.map((id) => ({
-      issue_id: id,
-      thread_id: 1,
-      thread_title: 'Supreme: The New Adventures',
-      issue_number: String(id),
-      status: 'read',
-      rating: null,
-      mapping_state: 'confirmed',
-      has_confirmed_identity: true,
-      cover_image_url: id in covers ? covers[id] : `https://cdn.example/${id}.jpg`,
-    })),
+      state: 'available',
+      summary: 'Next issue #63',
+      blockers: [],
+      next: { issue: { issue_id: 63 } },
+    },
+  },
+}
+
+let servedBoundaries: ServedBoundaries
+let servedIssueIds: number[]
+let covers: Record<number, string | null>
+let cardStatus: string
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/thread/1']}>
+      <ToastProvider>
+        <Routes>
+          <Route path="/thread/:id" element={<ThreadDetailView />} />
+        </Routes>
+      </ToastProvider>
+    </MemoryRouter>,
   )
 }
 
-it('shows a series cover for a completed thread when no next issue exists (#6209)', async () => {
-  const fetchCards = mockCompletedSeriesCoverData()
-
-  try {
-    renderPage()
-
-    await waitFor(() => expect(issuesApi.list).toHaveBeenCalled())
-    await waitFor(() => expect(fetchCards).toHaveBeenCalled())
-    await waitFor(() => expect(screen.queryByTestId('series-detail-hero-cover-placeholder')).not.toBeInTheDocument())
-    expect(screen.getByRole('img', { name: 'Supreme: The New Adventures series cover' })).toHaveAttribute(
-      'src',
-      'https://cdn.example/43.jpg',
-    )
-  } finally {
-    fetchCards.mockRestore()
+beforeEach(() => {
+  queryClient.clear()
+  servedThread = completedThread
+  servedBoundaries = completedBoundary
+  servedIssueIds = [43, 48]
+  covers = {}
+  cardStatus = 'read'
+  const handlers: HandlerMap = {
+    'GET /api/v2/threads/1': () => ({ data: servedThread }),
+    'GET /api/v2/threads/1/issues': () => ({
+      data: {
+        issues: servedIssueIds.map((id) => ({
+          id,
+          thread_id: 1,
+          issue_number: String(id),
+          status: 'read',
+          read_at: '2026-01-01T00:00:00Z',
+          created_at: 'now',
+        })),
+        next_page_token: null,
+        total_count: servedIssueIds.length,
+        page_size: 100,
+      },
+    }),
+    'GET /api/v2/threads/1/creatorCredits': () => ({ data: { issues: [], next_page_token: null } }),
+    'GET /api/v2/threads/1/connections': () => ({ data: { connected_threads: [] } }),
+    'GET /api/v2/threads/1/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
+    'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
+    'GET /api/v2/threads': () => ({ data: { threads: [], next_page_token: null } }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/tags/effective/threads/1': () => ({
+      data: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] },
+    }),
+    'GET /api/v2/tags/effective/threads/1/issues': () => ({ data: { thread_id: 1, issues: [] } }),
+    'POST /api/v2/reading-boundaries': () => ({ data: servedBoundaries }),
+    'POST /api/v2/threads:explainEligibility': () => ({
+      data: { threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } },
+    }),
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return {
+        data: {
+          items: body.issue_ids.map((id) => ({
+            issue_id: id,
+            thread_id: 1,
+            thread_title: 'Supreme: The New Adventures',
+            issue_number: String(id),
+            status: cardStatus,
+            rating: null,
+            mapping_state: 'confirmed',
+            has_confirmed_identity: true,
+            cover_image_url: id in covers ? covers[id] : `https://cdn.example/${id}.jpg`,
+          })),
+        },
+      }
+    },
+    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
   }
+  for (const id of [43, 48, 63]) {
+    handlers[`GET /api/v2/issues/${id}/dependencies`] = () => ({ data: { incoming: [], outgoing: [] } })
+    handlers[`GET /api/v2/tags/effective/issues/${id}`] = () => ({
+      data: { target_type: 'Issue', target_id: id, direct_tags: [], effective_tags: [] },
+    })
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
+
+function mockCompletedSeriesCoverData(
+  options: { issueIds?: number[]; covers?: Record<number, string | null> } = {},
+) {
+  servedIssueIds = options.issueIds ?? [43, 48]
+  covers = options.covers ?? {}
+}
+
+it('shows a series cover for a completed thread when no next issue exists (#6209)', async () => {
+  mockCompletedSeriesCoverData()
+  renderPage()
+
+  await waitFor(() => expect(transport.calls('GET /api/v2/threads/1/issues')).not.toEqual([]))
+  await waitFor(() => expect(transport.calls('POST /api/v2/issues/cards')).not.toEqual([]))
+  await waitFor(() => expect(screen.queryByTestId('series-detail-hero-cover-placeholder')).not.toBeInTheDocument())
+  expect(screen.getByRole('img', { name: 'Supreme: The New Adventures series cover' })).toHaveAttribute(
+    'src',
+    'https://cdn.example/43.jpg',
+  )
 })
 
 it('falls back to a later issue cover when the first issue has none (#6209)', async () => {
-  const fetchCards = mockCompletedSeriesCoverData({ covers: { 43: null } })
+  mockCompletedSeriesCoverData({ covers: { 43: null } })
+  renderPage()
 
-  try {
-    renderPage()
-
-    await waitFor(() => expect(fetchCards).toHaveBeenCalled())
-    await waitFor(() =>
-      expect(screen.getByRole('img', { name: 'Supreme: The New Adventures series cover' })).toHaveAttribute(
-        'src',
-        'https://cdn.example/48.jpg',
-      ),
-    )
-    expect(screen.queryByTestId('series-detail-hero-cover-placeholder')).not.toBeInTheDocument()
-  } finally {
-    fetchCards.mockRestore()
-  }
+  await waitFor(() => expect(transport.calls('POST /api/v2/issues/cards')).not.toEqual([]))
+  await waitFor(() =>
+    expect(screen.getByRole('img', { name: 'Supreme: The New Adventures series cover' })).toHaveAttribute(
+      'src',
+      'https://cdn.example/48.jpg',
+    ),
+  )
+  expect(screen.queryByTestId('series-detail-hero-cover-placeholder')).not.toBeInTheDocument()
 })
 
 it('keeps NO COVER only when no issue cover resolves (#6209)', async () => {
-  const fetchCards = mockCompletedSeriesCoverData({ covers: { 43: null, 48: null } })
+  mockCompletedSeriesCoverData({ covers: { 43: null, 48: null } })
+  renderPage()
 
-  try {
-    renderPage()
-
-    await waitFor(() => expect(fetchCards).toHaveBeenCalled())
-    await waitFor(() => expect(screen.getByTestId('series-detail-hero-cover-placeholder')).toBeInTheDocument())
-    expect(screen.queryByRole('img', { name: 'Supreme: The New Adventures series cover' })).not.toBeInTheDocument()
-  } finally {
-    fetchCards.mockRestore()
-  }
+  await waitFor(() => expect(transport.calls('POST /api/v2/issues/cards')).not.toEqual([]))
+  await waitFor(() => expect(screen.getByTestId('series-detail-hero-cover-placeholder')).toBeInTheDocument())
+  expect(screen.queryByRole('img', { name: 'Supreme: The New Adventures series cover' })).not.toBeInTheDocument()
 })
 
 it('keeps the next boundary issue cover for an in-progress series (#6033/#6209)', async () => {
-  // SAFETY: partial thread fixture; the view only reads these fields for this render.
-  vi.mocked(threadsApi.get).mockResolvedValue({
+  servedThread = {
     ...completedThread,
     status: 'active',
     issues_remaining: 1,
     next_unread_issue_number: '63',
-  } as never)
-  // SAFETY: partial boundary batch fixture; only this thread's next/summary fields are read.
-  vi.mocked(readingBoundariesApi.batch).mockResolvedValue({
-    evaluator: 'enabled',
-    threads: {
-      1: {
-        thread_id: 1,
-        state: 'available',
-        summary: 'Next issue #63',
-        blockers: [],
-        next: { issue: { issue_id: 63 } },
-      },
-    },
-  } as never)
-  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(async (ids) =>
-    ids.map((id) => ({
-      issue_id: id,
-      thread_id: 1,
-      thread_title: 'Supreme: The New Adventures',
-      issue_number: String(id),
-      status: 'unread',
-      rating: null,
-      mapping_state: 'confirmed',
-      has_confirmed_identity: true,
-      cover_image_url: `https://cdn.example/${id}.jpg`,
-    })),
-  )
-
-  try {
-    renderPage()
-
-    await waitFor(() =>
-      expect(screen.getByRole('img', { name: 'Supreme: The New Adventures series cover' })).toHaveAttribute(
-        'src',
-        'https://cdn.example/63.jpg',
-      ),
-    )
-    expect(fetchCards).toHaveBeenCalledWith([63])
-  } finally {
-    fetchCards.mockRestore()
   }
+  servedBoundaries = activeBoundary
+  cardStatus = 'unread'
+  renderPage()
+
+  await waitFor(() =>
+    expect(screen.getByRole('img', { name: 'Supreme: The New Adventures series cover' })).toHaveAttribute(
+      'src',
+      'https://cdn.example/63.jpg',
+    ),
+  )
+  const cardCalls = transport.calls('POST /api/v2/issues/cards')
+  expect(cardCalls.some((request) => JSON.stringify(jsonBody<{ issue_ids: number[] }>(request).issue_ids) === '[63]')).toBe(true)
 })
