@@ -1,5 +1,5 @@
 {
-  "source": "CI run 49507344285 main b74c65d734a6e916e00145674182077f6fb3f9fc (frontend-unit-test-shards job logs)",
+  "source": "CI run 49507344285 main b74c65d734a6e916e00145674182077f6fb3f9fc (frontend-unit-test-shards job logs); +3 files added on main since, durations measured locally 2026-12-15 targeted vitest run (PR #7093 repair)",
   "unit": "milliseconds per test file (vitest default-reporter per-file duration)",
   "durations_ms": {
     "src/test/network-budget/authTransitions.network.test.tsx": 771,
@@ -30,6 +30,7 @@
     "src/unit/CblAdoptionCoverStrip.test.tsx": 85,
     "src/unit/CblBrowserPage.adoption.test.tsx": 8812,
     "src/unit/CblBrowserPage.alreadyAdopted.test.tsx": 670,
+    "src/unit/CblBrowserPage.relationships.test.tsx": 1810,
     "src/unit/CblBrowserPage.result-count.test.tsx": 1099,
     "src/unit/CblBrowserPage.test.tsx": 2264,
     "src/unit/CblComparisonList.test.tsx": 64,
@@ -112,6 +113,7 @@
     "src/unit/HistoryPage.timeline.test.tsx": 208,
     "src/unit/ImageWithLoading.cache.test.tsx": 145,
     "src/unit/ImageWithLoading.test.tsx": 288,
+    "src/unit/IssueAffinityPanel.test.tsx": 498,
     "src/unit/IssueCorrectionDialog.test.tsx": 2870,
     "src/unit/IssueSeriesNavigation.test.tsx": 174,
     "src/unit/IssueTagRowChips.test.tsx": 176,
@@ -403,6 +405,7 @@
     "src/unit/issue-6646-bounded-transit-acceptance.test.tsx": 775,
     "src/unit/issue-cover-render-guard.test.ts": 166,
     "src/unit/issue3631-enforce-save.test.tsx": 69,
+    "src/unit/issueAffinityClient.test.ts": 20,
     "src/unit/issueCardsApi.test.ts": 20,
     "src/unit/issueMutationState.test.ts": 8,
     "src/unit/issueParser.test.ts": 11,
