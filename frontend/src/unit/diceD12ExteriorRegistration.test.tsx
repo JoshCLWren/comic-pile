@@ -1,23 +1,12 @@
-import { render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import Dice3D from '../components/Dice3D'
-import { DiceArtLayer } from '../components/diceArtLayer'
+import { createD12Geometry } from '../components/d12Geometry'
+import { DiceArtLayer, buildFaceFramesForDie } from '../components/diceArtLayer'
 import { getArtFaceRotation } from '../components/diceArtProjection'
+import { createComicTextureAtlas } from '../components/diceComicAtlas'
+import { resolveDiceFaceArt } from '../components/diceFaceArt'
+import { getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
-
-vi.mock('three', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('three')>()
-  class FakeWebGLRenderer {
-    domElement = document.createElement('canvas')
-    setSize() {}
-    setPixelRatio() {}
-    setClearColor() {}
-    render() {}
-    dispose() {}
-  }
-  return { ...actual, WebGLRenderer: FakeWebGLRenderer }
-})
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -27,17 +16,18 @@ describe('d12 exterior artwork registration (#6046)', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
       fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(),
     }))
-    const capture = vi.spyOn(DiceArtLayer.prototype, 'setFaces')
     const faceArt = Array.from({ length: 12 }, (_, i) => ({
       face: i + 1,
       issueId: 1001 + i,
       coverUrl: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E',
     }))
-    const { unmount } = render(<Dice3D sides={12} value={1} freeze faceArt={faceArt} />)
-    const args = capture.mock.calls.at(-1)
-    unmount()
-    if (!args) throw new Error('Missing d12 face frames')
-    const [frames] = args
+
+    // Drive the exact production pipeline without a WebGL renderer: atlas,
+    // geometry and face frames are pure, so the registration assertions run
+    // against the real d12 mesh rather than a mocked three.js.
+    const atlas = createComicTextureAtlas(12, getDiceRenderConfigForSides(12), faceArt)
+    const geometry = createD12Geometry(atlas)
+    const frames = buildFaceFramesForDie(geometry, atlas.cols, atlas.rows, 12)
     expect([...frames.keys()].sort((a, b) => a - b)).toEqual(faceArt.map(({ face }) => face))
 
     // A regular dodecahedron centered at the origin has outward normals
@@ -50,7 +40,7 @@ describe('d12 exterior artwork registration (#6046)', () => {
     const up = new THREE.Vector3(0, 1, 0)
     const front = new THREE.Vector3(0, 0, 1)
     try {
-      const ready = layer.setFaces(...args)
+      const ready = layer.setFaces(frames, resolveDiceFaceArt(faceArt, 12), 12)
       for (const image of layer.root.querySelectorAll('img')) image.dispatchEvent(new Event('load'))
       await ready
       for (const [face, frame] of frames) {
