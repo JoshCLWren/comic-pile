@@ -87,7 +87,7 @@ test.describe('RATE-001: Rating a comic', () => {
     await page.locator('#main-die-3d').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
-    const cancelBtn = page.getByTestId('rating-secondary-actions').getByRole('button', { name: /cancel/i })
+    const cancelBtn = page.getByTestId('cancel-roll')
     if (await cancelBtn.isVisible()) {
       await cancelBtn.click()
       await expect(page.locator('#main-die-3d')).toBeVisible({ timeout: 10000 })

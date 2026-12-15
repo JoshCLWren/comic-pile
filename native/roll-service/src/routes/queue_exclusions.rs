@@ -6,6 +6,7 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -18,4 +19,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/queue-exclusions:resumeReadingSeries",
             post(stop_reading_series::resume_reading_series),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = crate::queue_exclusions::contract_routes().into_openapi();
+    doc = doc.merge_from(crate::stop_reading_series::StopReadingSeriesApi::openapi());
+    doc
 }
