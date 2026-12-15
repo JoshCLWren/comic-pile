@@ -6,6 +6,7 @@ import { getFaceRotation, getProjectedCenterOffsetPx } from '../components/diceP
 import { IDLE_COIN_FLIP_RADIANS_PER_MS, SPIN_DURATION_MS, getIdleTourRotation, getSettledFaceRotation } from '../components/diceMotion'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
+import { WARM_SWITCH_BLEND_MS, getShowcaseFrame, getShowcaseOrder } from '../components/diceShowcase'
 import { diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
 
 vi.mock('three', async () => (await import('./testUtils/dice3dHarness')).createThreeMock())
@@ -689,9 +690,112 @@ describe('Dice3D warm denomination transition (#6046)', () => {
 
     // Reduced motion must not interpolate the framing: the new distance is
     // applied exactly, with no intermediate eased pose.
-    rerender(<Dice3D sides={6} value={1} cameraDistance={2.75} reducedMotion />)
+    rerender(<Dice3D sides={20} value={1} cameraDistance={2.75} reducedMotion />)
     frames.tick(1016)
     expect(camera.position.z).toBeCloseTo(2.75, 6)
+    unmount()
+  })
+
+  function fixtureArt(sides: number) {
+    return Array.from({ length: sides }, (_, index) => ({
+      face: index + 1,
+      issueId: 100 + index,
+      threadId: 900 + index,
+      coverUrl: null,
+      identityLabel: `Fixture ${index + 1}`,
+    }))
+  }
+
+  /** Distance between two XYZ Euler poses; these tests keep every pose near one branch, so no wrap-around. */
+  function poseStep(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) {
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+  }
+
+  it('moves a showcasing die without a snap from a warm switch through the showcase handover (#6965)', () => {
+    const frames = frameDriver()
+    const onPreviewFace = vi.fn()
+    const { container, rerender, unmount } = render(<Dice3D sides={6} value={4} faceArt={fixtureArt(6)} onPreviewFace={onPreviewFace} />)
+    for (let at = 1000; at <= 3000; at += 16) frames.tick(at)
+    const presented = diceMock.lastMesh
+    if (presented == null) throw new Error('the mounted die must have a mesh')
+    presented.rotation.x = 1.1
+    presented.rotation.y = 0.6
+    presented.rotation.z = -0.2
+
+    // d20 with a winning face that is not the showcase's first face: the die
+    // settles there from the carried pose, then hands over to the showcase.
+    rerender(<Dice3D sides={20} value={7} faceArt={fixtureArt(20)} onPreviewFace={onPreviewFace} />)
+    const rebuilt = diceMock.lastMesh
+    if (rebuilt == null) throw new Error('the rebuilt die must have a mesh')
+    expect(rebuilt).not.toBe(presented)
+    let previous = { x: rebuilt.rotation.x, y: rebuilt.rotation.y, z: rebuilt.rotation.z }
+    expect(Math.hypot(previous.x, previous.y, previous.z)).toBeGreaterThan(0.5)
+    let largestStep = 0
+    for (let at = 3016; at <= 7000; at += 16) {
+      frames.tick(at)
+      const now = { x: rebuilt.rotation.x, y: rebuilt.rotation.y, z: rebuilt.rotation.z }
+      largestStep = Math.max(largestStep, poseStep(previous, now))
+      previous = now
+    }
+    expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'idle')
+    expect(largestStep).toBeLessThan(0.35)
+    unmount()
+  })
+
+  it('eases into the showcase from the presented pose instead of snapping to its frame (#6965)', () => {
+    const frames = frameDriver()
+    const onPreviewFace = vi.fn()
+    const props = { sides: 20 as const, value: 1, faceArt: fixtureArt(20), onPreviewFace }
+    const { rerender, unmount } = render(<Dice3D {...props} idlePaused />)
+    for (let at = 1000; at <= 2000; at += 16) frames.tick(at)
+    const mesh = diceMock.lastMesh
+    if (mesh == null) throw new Error('the mounted die must have a mesh')
+    const showcaseFrame = getShowcaseFrame(0, getShowcaseOrder(fixtureArt(20), 20, null), 20, null).rotation
+    const presented = { x: showcaseFrame.x + 1.1, y: showcaseFrame.y + 0.6, z: showcaseFrame.z - 0.2 }
+    mesh.rotation.x = presented.x
+    mesh.rotation.y = presented.y
+    mesh.rotation.z = presented.z
+
+    rerender(<Dice3D {...props} />)
+    frames.tick(2016)
+    expect(poseStep(presented, mesh.rotation)).toBeLessThan(0.05)
+    frames.tick(2032)
+    const easing = poseStep(presented, mesh.rotation)
+    expect(easing).toBeGreaterThan(0)
+    for (let at = 2048; at <= 2000 + WARM_SWITCH_BLEND_MS + 64; at += 16) frames.tick(at)
+    expect(poseStep(presented, mesh.rotation)).toBeGreaterThan(easing)
+    unmount()
+  })
+
+  it('resumes a frozen showcase blend from the presented pose instead of snapping (#6965)', () => {
+    const frames = frameDriver()
+    const onPreviewFace = vi.fn()
+    const props = { sides: 20 as const, value: 1, faceArt: fixtureArt(20), onPreviewFace }
+    const { rerender, unmount } = render(<Dice3D {...props} idlePaused />)
+    for (let at = 1000; at <= 2000; at += 16) frames.tick(at)
+    const mesh = diceMock.lastMesh
+    if (mesh == null) throw new Error('the mounted die must have a mesh')
+    const showcaseFrame = getShowcaseFrame(0, getShowcaseOrder(fixtureArt(20), 20, null), 20, null).rotation
+    const presented = { x: showcaseFrame.x + 1.1, y: showcaseFrame.y + 0.6, z: showcaseFrame.z - 0.2 }
+    mesh.rotation.x = presented.x
+    mesh.rotation.y = presented.y
+    mesh.rotation.z = presented.z
+
+    rerender(<Dice3D {...props} />)
+    for (let at = 2016; at <= 2208; at += 16) frames.tick(at)
+    const mid = { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }
+    expect(poseStep(presented, mid)).toBeGreaterThan(0.1)
+
+    rerender(<Dice3D {...props} idlePaused />)
+    frames.tick(2224)
+    expect({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }).toEqual(mid)
+
+    // The first frame after a long freeze carries a 60 ms delta; a stale carry
+    // would slerp from the pre-pause pose and jump (~0.073), so the step must
+    // stay near the fresh-carry step (~0.003).
+    rerender(<Dice3D {...props} />)
+    frames.tick(5016)
+    expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.02)
     unmount()
   })
 

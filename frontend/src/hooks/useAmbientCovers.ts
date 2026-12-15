@@ -7,6 +7,8 @@ import { queryKeys } from '../query/queryKeys'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { AMBIENT_CANVAS_MAX_TILES, type AmbientCoverReference } from '../components/AmbientCoverCanvas'
 
+import { useAmbientRotation } from './useAmbientRotation'
+
 const client = createNativeV2Client(defaultHttpClient())
 // Eight normal pages would fill three maximum-size walls. Allow extra pages
 // for individual failed loads, but stop even on a stream of bad cursors/art.
@@ -44,7 +46,7 @@ function usable(pages: CoverPoolResponse[], failed: Set<string>) {
   return covers
 }
 
-/** Grow one reader's wall only on demand. No slideshow or polling. */
+/** Grow one reader's wall only on demand. Rotation requests only the next batch. */
 export function useAmbientCovers(
   tileCount: number,
   { ownerId, enabled = true, suspended = false, paused = false }: AmbientControls,
@@ -69,7 +71,7 @@ export function useAmbientCovers(
       const count = pageParam && pages ? usable(pages, failed).length : 0
       return client.coverPool({
         query: {
-          limit: Math.min(PAGE_SIZE, Math.max(1, target - count)),
+          limit: Math.min(PAGE_SIZE, Math.max(1, Math.max(target, need) - count)),
           page_token: pageParam ?? undefined,
         },
       })
@@ -80,12 +82,13 @@ export function useAmbientCovers(
     retry: false,
     refetchOnWindowFocus: false,
   })
-  const covers = useMemo(() => usable(data?.pages ?? [], failed).slice(0, target), [data, failed, target])
+  const pool = useMemo(() => usable(data?.pages ?? [], failed), [data, failed])
+  const { covers, need, rotating } = useAmbientRotation(pool, target, active, !!hasNextPage && !isError)
   useEffect(() => {
-    if (active && !hidden() && !isError && !isFetching && hasNextPage && covers.length < target) {
+    if (active && !hidden() && !isError && !isFetching && hasNextPage && pool.length < Math.max(target, need)) {
       void fetchNextPage()
     }
-  }, [data, active, isError, isFetching, hasNextPage, covers.length, target, fetchNextPage])
+  }, [data, active, isError, isFetching, hasNextPage, pool.length, need, target, fetchNextPage])
 
-  return { covers, onCoverError, active, enabled, suspended, paused }
+  return { covers, rotating, onCoverError, active, enabled, suspended, paused }
 }
