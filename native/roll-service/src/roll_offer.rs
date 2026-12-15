@@ -509,10 +509,7 @@ pub async fn unsnooze(
     user: AuthenticatedUser,
     Json(request): Json<UnsnoozeRequest>,
 ) -> Result<Json<UnsnoozeResponse>, ApiError> {
-    // Event-derived restore (#4350): the newest-event check and the die
-    // already come from `events`/`dice_state`, so no session bootstrap is
-    // required. A reader without a live session row can still unsnooze;
-    // the legacy pending bridge below updates only when one exists.
+    let active = reading_session::bootstrap(&state, user, None, SessionPolicy::default()).await?;
 
     // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
@@ -574,31 +571,19 @@ pub async fn unsnooze(
                 .map(|row| row.get(0))
                 .unwrap_or(false);
             if thread == request.thread_id && still_active {
-                // Optional pending bridge, resolved under the advisory lock
-                // like Reset: readers with no live session row skip it and
-                // the event/die restore below still applies.
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|duration| duration.as_secs_f64())
-                    .unwrap_or(0.0);
-                let session_id =
-                    reading_session::current_session_id(&tx, user, now, SessionPolicy::default())
-                        .await?;
-                if let Some(session_id) = session_id {
-                    let updated = tx
-                        .execute(
-                            "UPDATE sessions
-                             SET pending_thread_id=$1, pending_issue_id=NULL, pending_thread_updated_at=NOW()
-                             WHERE id=$2 AND user_id=$3",
-                            &[&request.thread_id, &session_id, &user.id()],
-                        )
-                        .await
-                        .map_err(db::query_error)?;
-                    if updated != 1 {
-                        return Err(ApiError::Conflict(
-                            "Reading session changed; try again".to_string(),
-                        ));
-                    }
+                let updated = tx
+                    .execute(
+                        "UPDATE sessions
+                         SET pending_thread_id=$1, pending_issue_id=NULL, pending_thread_updated_at=NOW()
+                         WHERE id=$2 AND user_id=$3",
+                        &[&request.thread_id, &active.session.id, &user.id()],
+                    )
+                    .await
+                    .map_err(db::query_error)?;
+                if updated != 1 {
+                    return Err(ApiError::Conflict(
+                        "Reading session changed; try again".to_string(),
+                    ));
                 }
                 let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
                 let context = json!({
@@ -664,8 +649,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 
 #[cfg(test)]
 mod face_tests;
-#[cfg(test)]
-mod unsnooze_tests;
 
 #[cfg(test)]
 mod tests {

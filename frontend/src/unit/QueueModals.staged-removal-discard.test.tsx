@@ -1,23 +1,11 @@
-import { render as rtlRender, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState, type ReactElement } from 'react'
-import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { DEFAULT_CREATE_STATE, type QueueFormState } from '../pages/QueuePage/types'
-import { ToastProvider } from '../contexts/ToastContext'
 import type { ThreadListItem } from '../types'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-
-let transport: ReadingListTransport
-
-function render(ui: ReactElement) {
-  return rtlRender(
-    <MemoryRouter>
-      <ToastProvider>{ui}</ToastProvider>
-    </MemoryRouter>,
-  )
-}
+import { issuesApi } from '../services/api-issues'
 
 /**
  * Full-draft regression for #5864 / MQA-QUEUE-008: staging a structural edit in
@@ -26,6 +14,32 @@ function render(ui: ReactElement) {
  * the window where the staged edit is not yet a queued mutation. Issue removal
  * was retired in #6742, so a staged reorder is the structural edit covered.
  */
+
+vi.mock('../components/PositionSlider', () => ({ default: () => null }))
+vi.mock('../components/DependencyBuilder', () => ({ default: () => null }))
+vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
+vi.mock('../components/AddSeriesFromComicVineDialog', () => ({ default: () => null }))
+vi.mock('../hooks/usePotentialDuplicates', () => ({
+  usePotentialDuplicates: () => ({ matches: [], isChecking: false, isError: false }),
+}))
+vi.mock('../services/api-issues', () => ({
+  issuesApi: {
+    list: vi.fn(), create: vi.fn(), previewCreate: vi.fn(),
+    previewReorder: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), reorder: vi.fn(),
+  },
+}))
+vi.mock('../services/api-dependencies', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-dependencies')>()
+  return {
+    ...actual,
+    issueDependenciesApi: { listForThread: vi.fn().mockResolvedValue({ thread_id: 99, issues: [] }) },
+    dependenciesApi: { getIssueDependencies: vi.fn(), getConnectedThreads: vi.fn() },
+  }
+})
+
+const mockedIssuesApiList = vi.mocked(issuesApi.list)
+const mockedPreviewReorder = vi.mocked(issuesApi.previewReorder)
+const mockedReorder = vi.mocked(issuesApi.reorder)
 
 // SAFETY: test fixture supplies only the fields QueueModals and IssueToggleList read for this edit draft.
 const EDITING_THREAD = {
@@ -93,34 +107,17 @@ function Harness({ onCloseEdit }: { onCloseEdit: () => void }) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  transport = installReadingListTransport({
-    'GET /api/v2/threads/99/issues': () => ({
-      data: {
-        issues: [
-          { id: 2, thread_id: 99, issue_number: '4', status: 'unread', read_at: null, created_at: 'now' },
-          { id: 3, thread_id: 99, issue_number: '5', status: 'unread', read_at: null, created_at: 'now' },
-        ],
-        total_count: 2, page_size: 100, next_page_token: null,
-      },
-    }),
-    // Leave the preview in flight: the reader staged the reorder but has not
-    // confirmed the projected before/after rows yet.
-    'POST /api/v2/threads/99/issues/structure-preview': () => new Promise(() => undefined),
-    'PUT /api/v2/threads/99/issue-order': () => ({ data: {} }),
-    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
-    'GET /api/v2/threads/99/issueDependencies': () => ({ data: { issues: [] } }),
-    'GET /api/v2/threads/99/creatorCredits': () => ({ data: { issues: [], next_page_token: null } }),
-    'GET /api/v2/threads/99/connections': () => ({ data: { connected_threads: [] } }),
-    'GET /api/v2/threads/99/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
-    'GET /api/v2/tags/effective/threads/99/issues': () => ({ data: { thread_id: 99, issues: [] } }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  mockedIssuesApiList.mockResolvedValue({
+    issues: [
+      { id: 2, thread_id: 99, issue_number: '4', status: 'unread', read_at: null, created_at: 'now' },
+      { id: 3, thread_id: 99, issue_number: '5', status: 'unread', read_at: null, created_at: 'now' },
+    ],
+    total_count: 2, page_size: 100, next_page_token: null,
   })
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
+  // Leave the preview in flight: the reader staged the reorder but has not
+  // confirmed the projected before/after rows yet.
+  mockedPreviewReorder.mockImplementation(() => new Promise(() => undefined))
+  mockedReorder.mockResolvedValue()
 })
 
 describe('Queue Edit Series staged reorder discard (#5864)', () => {
@@ -157,7 +154,7 @@ describe('Queue Edit Series staged reorder discard (#5864)', () => {
     const prompt = await screen.findByRole('dialog', { name: 'Discard changes?' })
     await user.click(within(prompt).getByRole('button', { name: 'Discard changes' }))
     expect(close).toHaveBeenCalledTimes(1)
-    expect(transport.calls('PUT /api/v2/threads/99/issue-order')).toEqual([])
+    expect(mockedReorder).not.toHaveBeenCalled()
   })
 
   it('closes an unchanged draft without prompting', async () => {

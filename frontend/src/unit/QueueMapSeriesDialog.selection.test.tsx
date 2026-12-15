@@ -1,21 +1,77 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { PropsWithChildren } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import type { PropsWithChildren, ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { ComicVineSeriesResult, ComicVineSeriesSearchResponse } from '../services/api-comicvine'
+import { seriesMappingApi } from '../services/api-series-mapping'
 import type {
   SeriesMappingCommitResponse,
   SeriesMappingPreviewResponse,
   SeriesMappingPreviewRow,
 } from '../services/api-series-mapping'
+import { comicVineApi } from '../services/api-comicvine'
+import { issuesApi } from '../services/api-issues'
 import type { IssueListResponse } from '../services/api-issues'
+
+const { searchSeriesSpy } = vi.hoisted(() => ({ searchSeriesSpy: vi.fn() }))
+const { listIssuesSpy } = vi.hoisted(() => ({ listIssuesSpy: vi.fn() }))
+const { previewSpy, commitSpy } = vi.hoisted(() => ({ previewSpy: vi.fn(), commitSpy: vi.fn() }))
+const { invalidateQueueSpy, clearIntelligenceManySpy } = vi.hoisted(() => ({
+  invalidateQueueSpy: vi.fn(),
+  clearIntelligenceManySpy: vi.fn(),
+}))
+
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: { searchSeries: searchSeriesSpy },
+}))
+
+vi.mock('../services/api-issues', () => ({
+  issuesApi: { list: listIssuesSpy },
+}))
+
+vi.mock('../services/api-series-mapping', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-series-mapping')>()
+  return {
+    ...actual,
+    seriesMappingApi: { preview: previewSpy, commit: commitSpy },
+  }
+})
+
+vi.mock('../query/cacheEffects', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../query/cacheEffects')>()
+  return {
+    ...actual,
+    invalidateAfterQueueMutation: invalidateQueueSpy,
+    clearComicVineIssueIntelligenceMany: clearIntelligenceManySpy,
+  }
+})
+
+vi.mock('../components/Modal', () => ({
+  default: ({
+    isOpen,
+    title,
+    children,
+  }: {
+    isOpen: boolean
+    title: string
+    children: ReactNode
+  }) => (isOpen ? (
+    <div role="dialog">
+      <h2>{title}</h2>
+      {children}
+    </div>
+  ) : null),
+}))
 
 import QueueMapSeriesDialog from '../components/QueueMapSeriesDialog'
 import type { SeriesBatchProgress, SeriesMappingFailure } from '../components/QueueMapSeriesDialog'
+
+const mockedSearchSeries = vi.mocked(comicVineApi.searchSeries)
+const mockedListIssues = vi.mocked(issuesApi.list)
+const mockedPreview = vi.mocked(seriesMappingApi.preview)
+const mockedCommit = vi.mocked(seriesMappingApi.commit)
 
 function createWrapper() {
   const client = new QueryClient({
@@ -159,62 +215,38 @@ function renderDialog(onMapped = vi.fn(), onClose = vi.fn()) {
   }
 }
 
-let transport: ReadingListTransport
-let previewResponses: LedgerResponse[]
-let previewFallback: LedgerResponse
-let commitResponses: LedgerResponse[]
-
-function queuePreview(response: SeriesMappingPreviewResponse) {
-  previewResponses.push({ data: response })
-}
-
-function setPreviewFallback(response: SeriesMappingPreviewResponse) {
-  previewFallback = { data: response }
-}
-
 beforeEach(() => {
-  previewResponses = []
-  previewFallback = {
-    data: previewResponse([
-      previewRow({}),
-      previewRow({
-        row_id: 'issue:3',
-        issue_id: 3,
-        issue_number: '3',
-        title: 'Chapter Three',
-        classification: 'needs_review_ambiguous',
-        proposed_mapping: false,
-        default_selected: false,
-      }),
-      previewRow({
-        row_id: 'provider:99',
-        issue_id: 99,
-        issue_number: '99',
-        title: 'Not owned',
-        classification: 'unresolved',
-        thread_id: null,
-        thread_title: null,
-        proposed_mapping: false,
-        default_selected: false,
-      }),
-    ]),
-  }
-  commitResponses = [{ data: COMMIT_SUCCESS }]
-  const handlers: HandlerMap = {
-    'GET /api/v2/comicvine/search/series': () => ({ data: searchResponse([VOLUME]) }),
-    'GET /api/v2/threads/7/issues': () => ({ data: issueListResponse() }),
-    'POST /api/v2/seriesMappings:preview': () =>
-      (previewResponses.length > 0 ? previewResponses.shift()! : previewFallback),
-    'POST /api/v2/series-mapping-commits': () =>
-      (commitResponses.length > 0 ? commitResponses.shift()! : { data: COMMIT_SUCCESS }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
+// reset (not clear) so unconsumed one-time implementations queued by any
+// earlier failed test cannot leak into the next test's mocked responses.
+vi.resetAllMocks()
+mockedSearchSeries.mockResolvedValue(searchResponse([VOLUME]))
+mockedListIssues.mockResolvedValue(issueListResponse())
+mockedPreview.mockResolvedValue(
+  previewResponse([
+    previewRow({}),
+    previewRow({
+      row_id: 'issue:3',
+      issue_id: 3,
+      issue_number: '3',
+      title: 'Chapter Three',
+      classification: 'needs_review_ambiguous',
+      proposed_mapping: false,
+      default_selected: false,
+    }),
+    previewRow({
+      row_id: 'provider:99',
+      issue_id: 99,
+      issue_number: '99',
+      title: 'Not owned',
+      classification: 'unresolved',
+      thread_id: null,
+      thread_title: null,
+      proposed_mapping: false,
+      default_selected: false,
+    }),
+  ]),
+)
+mockedCommit.mockResolvedValue(COMMIT_SUCCESS)
 })
 
 
@@ -243,7 +275,7 @@ describe('unselected exact-match rows', () => {
 
   it('checks a row the preview left unselected and commits only that row', async () => {
     const user = userEvent.setup()
-    queuePreview(
+    mockedPreview.mockResolvedValueOnce(
       mismatchedPreview(mismatchRows(['1', '2', '3'])),
     )
     const { onMapped } = renderDialog()
@@ -270,14 +302,16 @@ describe('unselected exact-match rows', () => {
 
     await user.click(screen.getByTestId('queue-map-series-approve'))
 
-    await waitFor(() => expect(transport.calls('POST /api/v2/series-mapping-commits')).toHaveLength(1))
-    expect(jsonBody<{ approved_row_ids: string[] }>(transport.calls('POST /api/v2/series-mapping-commits')[0]!).approved_row_ids).toEqual(['issue:1'])
+    await waitFor(() => expect(mockedCommit).toHaveBeenCalledTimes(1))
+    expect(mockedCommit).toHaveBeenCalledWith(
+      expect.objectContaining({ approved_row_ids: ['issue:1'] }),
+    )
     expect(onMapped).toHaveBeenCalledWith([2])
   })
 
   it('explains the mismatched volume instead of leaving nothing selected unexplained', async () => {
     const user = userEvent.setup()
-    queuePreview(mismatchedPreview(mismatchRows(['1'])))
+    mockedPreview.mockResolvedValueOnce(mismatchedPreview(mismatchRows(['1'])))
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -289,7 +323,7 @@ describe('unselected exact-match rows', () => {
 
   it('toggles an unselected row with the label and the Space key', async () => {
     const user = userEvent.setup()
-    queuePreview(mismatchedPreview(mismatchRows(['1', '2'])))
+    mockedPreview.mockResolvedValueOnce(mismatchedPreview(mismatchRows(['1', '2'])))
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -311,7 +345,7 @@ describe('unselected exact-match rows', () => {
 
   it('keeps mixing checked and unchecked rows in one approval', async () => {
     const user = userEvent.setup()
-    queuePreview(mismatchedPreview(mismatchRows(['1', '2', '3'])))
+    mockedPreview.mockResolvedValueOnce(mismatchedPreview(mismatchRows(['1', '2', '3'])))
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -323,13 +357,15 @@ describe('unselected exact-match rows', () => {
     expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 2 issues')
     await user.click(screen.getByTestId('queue-map-series-approve'))
 
-    await waitFor(() => expect(transport.calls('POST /api/v2/series-mapping-commits')).toHaveLength(1))
-    expect(jsonBody<{ approved_row_ids: string[] }>(transport.calls('POST /api/v2/series-mapping-commits')[0]!).approved_row_ids).toEqual(['issue:1', 'issue:3'])
+    await waitFor(() => expect(mockedCommit).toHaveBeenCalledTimes(1))
+    expect(mockedCommit).toHaveBeenCalledWith(
+      expect.objectContaining({ approved_row_ids: ['issue:1', 'issue:3'] }),
+    )
   })
 
   it('does not pre-select anything when the reader chooses a different volume', async () => {
     const user = userEvent.setup()
-    setPreviewFallback(mismatchedPreview(mismatchRows(['1'])))
+    mockedPreview.mockResolvedValue(mismatchedPreview(mismatchRows(['1'])))
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))

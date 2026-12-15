@@ -15,7 +15,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod affinity_handler;
 pub mod affinity_loading;
 mod creators_v2_identity;
 pub mod showcase;
@@ -1031,7 +1030,7 @@ async fn load_library(
     // Fold those copies onto one canonical issue before auditing or projecting
     // credits and ratings, so a single comic never counts twice for a creator.
     let dedupe =
-        creators_v2_identity::load_dedupe(&**connection, user_id, issue_filter.as_deref()).await?;
+        creators_v2_identity::load_dedupe(&connection, user_id, issue_filter.as_deref()).await?;
     creators_v2_identity::apply(
         &dedupe,
         &mut issues,
@@ -4014,7 +4013,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(get_rating_distribution_drilldown))
         .routes(utoipa_axum::routes!(get_role_drilldown))
         .routes(utoipa_axum::routes!(get_series_drilldown))
-        .routes(utoipa_axum::routes!(affinity_handler::get_issue_affinity))
 }
 
 /// List the creators in the reader's library.
@@ -5019,20 +5017,9 @@ mod tests {
         let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
         let mut ids = Vec::new();
         for (path, item) in doc["paths"].as_object().unwrap() {
-            // Affinity (#7023) registers from its handler in this module
-            // but owns an issues-family path and tag; every other
-            // operation here is a creators path.
-            let is_affinity = path == "/api/v2/issues/{issue_id}/affinity";
-            assert!(
-                path.starts_with("/api/v2/creators") || is_affinity,
-                "{path}"
-            );
+            assert!(path.starts_with("/api/v2/creators"), "{path}");
             for operation in item.as_object().unwrap().values() {
-                assert_eq!(
-                    operation["tags"][0],
-                    if is_affinity { "issues" } else { "creators" },
-                    "{path}"
-                );
+                assert_eq!(operation["tags"][0], "creators", "{path}");
                 assert!(operation["security"][0].get("HTTPBearer").is_some());
                 ids.push(operation["operationId"].as_str().unwrap().to_string());
             }
@@ -5052,7 +5039,6 @@ mod tests {
                 "creators_series_issues",
                 "creators_summaries",
                 "creators_team_chemistry",
-                "issue_affinity",
             ]
         );
     }

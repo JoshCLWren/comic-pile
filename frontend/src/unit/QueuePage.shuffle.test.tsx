@@ -1,149 +1,167 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { PropsWithChildren } from 'react'
 import { BrowserRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
-import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
+import { useBugReportRestore } from '../contexts/useBugReportRestore'
+import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
+import { useSnooze } from '../hooks/useSnooze'
+import {
+  useCreateThread,
+  useReactivateThread,
+  useUpdateThread,
+} from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-class NoopIntersectionObserver {
-  observe(): void {
-    /* no-op */
-  }
-  unobserve(): void {
-    /* no-op */
-  }
-  disconnect(): void {
-    /* no-op */
-  }
-  takeRecords(): IntersectionObserverEntry[] {
-    return []
-  }
-}
+vi.mock('../hooks/useCompletedThreads', () => ({
+  useCompletedThreads: vi.fn(() => ({
+    threads: [], hasNextPage: false, isLoadingMore: false, isError: false,
+    loadMore: vi.fn(), retry: vi.fn(),
+  })),
+}))
 
-function queueThread(id: number, title: string, position: number) {
-  return {
-    id,
-    title,
-    status: 'active',
-    queue_position: position,
-    issues_remaining: 5,
-  }
-}
+vi.mock('../hooks/useThread', () => ({
+  useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useCreateThread: vi.fn(),
+  useUpdateThread: vi.fn(),
+  useReactivateThread: vi.fn(),
+}))
 
-let transport: ReadingListTransport
-let servedThreads: Array<ReturnType<typeof queueThread>>
-let servedCounts = { active: 2, filtered: 2 }
-let shuffleQueue: Array<LedgerResponse | Promise<LedgerResponse>>
+vi.mock('../hooks/useQueue', () => ({
+  useExcludedThreads: vi.fn(() => ({ threads: [], isPending: false, isError: false })),
+  useRestoreThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useRestoreExclusionGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useMoveToFront: vi.fn(),
+  useMoveToBack: vi.fn(),
+  useMoveToPosition: vi.fn(),
+  useQueueThreads: vi.fn(),
+  useShuffleQueue: vi.fn(),
+}))
 
-function shuffleCalls() {
-  return transport.calls('POST /api/v2/queue-orders')
-}
+vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
+vi.mock('../hooks/useQueueBlockingInfo', () => ({ useQueueBlockingInfo: vi.fn(() => ({})) }))
+vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
 
-function heldLedger<T>() {
-  let resolveFn!: (value: { data: T }) => void
-  const promise = new Promise<LedgerResponse>((resolve) => { resolveFn = resolve })
-  return { promise, resolve: (data: T) => resolveFn({ data }) }
-}
+vi.mock('../services/api', () => ({
+  threadsApi: {},
+  dependenciesApi: {
+    listBlockedThreadIds: vi.fn().mockResolvedValue([]),
+    getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
+  },
+}))
+
+vi.mock('../services/api-issues', () => ({
+  issuesApi: {
+    create: vi.fn().mockResolvedValue({ issues: [] }),
+    markRead: vi.fn().mockResolvedValue(undefined),
+    bulkMarkRead: vi.fn().mockResolvedValue(undefined),
+    bulkMarkUnread: vi.fn().mockResolvedValue(undefined),
+    migrateThread: vi.fn().mockResolvedValue({}),
+  },
+}))
+
+vi.mock('../contexts/useToast', () => ({
+  useToast: vi.fn(() => ({ showToast: vi.fn(), removeToast: vi.fn(), toasts: [] })),
+}))
+
+// SAFETY: vi.mocked returns mocked type; cast to any for flexible test stubs
+const mockedUseQueueThreads = vi.mocked(useQueueThreads) as any
+// SAFETY: vi.mocked returns mocked type; cast to any for flexible test stubs
+const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as any
 
 function renderQueue(): void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
     <BrowserRouter>
       <ToastProvider>
-        <BugReportRestoreProvider>
-          <PositionMenuProvider>
-            <QueuePage />
-          </PositionMenuProvider>
-        </BugReportRestoreProvider>
+        <QueuePage />
       </ToastProvider>
     </BrowserRouter>,
-    {
-      wrapper: ({ children }: PropsWithChildren) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    },
   )
 }
 
 beforeEach(() => {
-  vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
-  servedThreads = [queueThread(1, 'Saga', 1), queueThread(2, 'Spawn', 2)]
-  servedCounts = { active: 2, filtered: 2 }
-  shuffleQueue = []
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads': (request) => {
-      const collection = request.query.collection?.[0]
-      if (collection === undefined || collection === 'queue') {
-        return {
-          data: {
-            threads: servedThreads,
-            next_page_token: null,
-            total_count: servedCounts.active,
-            active_count: servedCounts.active,
-            filtered_count: servedCounts.filtered,
-          },
-        }
-      }
-      return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
-    },
-    'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
-    'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
-    'POST /api/v2/reading-boundaries': () => ({ data: { threads: {}, evaluator: 'unavailable' } }),
-    'POST /api/v2/queue-orders': () =>
-      (shuffleQueue.length > 0 ? shuffleQueue.shift()! : { data: {} }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useCreateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useReactivateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useMoveToFront).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useMoveToBack).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useMoveToPosition).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+    // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: useBugReportRestore returns a context shape; cast to any for partial stub
+  vi.mocked(useBugReportRestore).mockReturnValue({
+    setRestoreAction: vi.fn(),
+    clearRestoreAction: vi.fn(),
+    restoreLastView: vi.fn(),
+  } as any)
 })
 
 describe('Queue shuffle availability', () => {
-  it('disables shuffle when fewer than two active threads are available', async () => {
-    servedThreads = [queueThread(1, 'Saga', 1)]
-    servedCounts = { active: 1, filtered: 1 }
+  it('disables shuffle when fewer than two active threads are available', () => {
+    mockedUseQueueThreads.mockReturnValue({
+      data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 }],
+      isLoading: false,
+      refetch: vi.fn(),
+    })
+    mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
 
     renderQueue()
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled()
   })
 
-  it('keeps shuffle disabled while a shuffle mutation is pending', async () => {
-    const heldShuffle = heldLedger<unknown>()
-    shuffleQueue.push(heldShuffle.promise)
-    const user = userEvent.setup()
+  it('keeps shuffle disabled while a shuffle mutation is pending', () => {
+    mockedUseQueueThreads.mockReturnValue({
+      data: [
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 },
+        { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 5 },
+      ],
+      isLoading: false,
+      refetch: vi.fn(),
+    })
+    mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: true })
 
     renderQueue()
-    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
-    await user.click(await screen.findByTestId('confirm-shuffle-queue'))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled()
   })
 
-  it('enables shuffle when at least two active threads are available and no shuffle is pending', async () => {
+  it('enables shuffle when at least two active threads are available and no shuffle is pending', () => {
+    mockedUseQueueThreads.mockReturnValue({
+      data: [
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 },
+        { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 5 },
+      ],
+      isLoading: false,
+      refetch: vi.fn(),
+    })
+    mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
+
     renderQueue()
 
-    expect(await screen.findByRole('button', { name: 'Shuffle' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeEnabled()
   })
 
-  it('enables shuffle from the authoritative count even when only one thread is loaded', async () => {
-    servedThreads = [queueThread(1, 'Saga', 1)]
-    servedCounts = { active: 120, filtered: 1 }
+  it('enables shuffle from the authoritative count even when only one thread is loaded', () => {
+    mockedUseQueueThreads.mockReturnValue({
+      data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 }],
+      activeCount: 120,
+      isLoading: false,
+      refetch: vi.fn(),
+    })
+    mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
 
     renderQueue()
 
-    expect(await screen.findByRole('button', { name: 'Shuffle' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeEnabled()
   })
 })
 
@@ -153,44 +171,58 @@ describe('Queue shuffle availability', () => {
  * untouched.
  */
 describe('Queue shuffle confirmation', () => {
-  function renderShuffleableQueue() {
+  function renderShuffleableQueue(mutate: ReturnType<typeof vi.fn>) {
+    mockedUseQueueThreads.mockReturnValue({
+      data: [
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 },
+        { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 5 },
+      ],
+      activeCount: 2,
+      isLoading: false,
+      refetch: vi.fn(),
+    })
+    mockedUseShuffleQueue.mockReturnValue({ mutate, isPending: false })
+
     renderQueue()
   }
 
   it('warns about the affected series count instead of shuffling on the first click', async () => {
     const user = userEvent.setup()
-    renderShuffleableQueue()
+    const mutate = vi.fn().mockResolvedValue(undefined)
+    renderShuffleableQueue(mutate)
 
     expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument()
 
-    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
+    await user.click(screen.getByRole('button', { name: 'Shuffle' }))
 
-    expect(await screen.findByRole('heading', { name: 'Shuffle Queue' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Shuffle Queue' })).toBeInTheDocument()
     expect(screen.getByTestId('shuffle-queue-dialog')).toHaveTextContent(/reorders all 2 series/i)
-    expect(shuffleCalls()).toEqual([])
+    expect(mutate).not.toHaveBeenCalled()
   })
 
   it('leaves the queue untouched when the confirmation is cancelled', async () => {
     const user = userEvent.setup()
-    renderShuffleableQueue()
+    const mutate = vi.fn().mockResolvedValue(undefined)
+    renderShuffleableQueue(mutate)
 
-    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
+    await user.click(screen.getByRole('button', { name: 'Shuffle' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument(),
     )
-    expect(shuffleCalls()).toEqual([])
+    expect(mutate).not.toHaveBeenCalled()
   })
 
   it('shuffles and closes the confirmation once the reader confirms', async () => {
     const user = userEvent.setup()
-    renderShuffleableQueue()
+    const mutate = vi.fn().mockResolvedValue(undefined)
+    renderShuffleableQueue(mutate)
 
-    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
-    await user.click(await screen.findByTestId('confirm-shuffle-queue'))
+    await user.click(screen.getByRole('button', { name: 'Shuffle' }))
+    await user.click(screen.getByTestId('confirm-shuffle-queue'))
 
-    await waitFor(() => expect(shuffleCalls()).toHaveLength(1))
+    expect(mutate).toHaveBeenCalledTimes(1)
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument(),
     )

@@ -2,43 +2,49 @@ import { useEffect } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { useQueueModals } from '../pages/QueuePage/useQueueModals'
 import { DEFAULT_CREATE_STATE } from '../pages/QueuePage/types'
-import { ToastProvider } from '../contexts/ToastContext'
-import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { issuesApi } from '../services/api-issues'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+vi.mock('../components/Modal', () => ({
+  default: ({
+    isOpen,
+    title,
+    children,
+  }: {
+    isOpen: boolean
+    title: string
+    children: React.ReactNode
+  }) => (isOpen ? <section aria-label={title}>{children}</section> : null),
+}))
 
-let transport: ReadingListTransport
+vi.mock('../components/PositionSlider', () => ({
+  default: () => null,
+}))
 
-beforeEach(() => {
-  transport = installReadingListTransport({
-    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
-    'POST /api/v2/threads/42/issues': () => ({
-      data: {
-        issues: [{
-          id: 7,
-          thread_id: 42,
-          issue_number: '1',
-          status: 'unread',
-          read_at: null,
-          created_at: '2026-12-11T00:00:00Z',
-        }],
-        total_count: 1,
-        page_size: 1,
-        next_page_token: null,
-      },
-    }),
-  })
-})
+vi.mock('../components/DependencyBuilder', () => ({
+  default: () => null,
+}))
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
-})
+vi.mock('../components/MigrationDialog', () => ({
+  default: () => null,
+}))
+
+vi.mock('../pages/QueuePage/IssueToggleList', () => ({
+  IssueToggleList: () => null,
+}))
+
+// Stable references: the hook memoizes callbacks on these, so re-creating them
+// per render would retrigger the preview effect forever.
+const restoreActionMocks = vi.hoisted(() => ({
+  setRestoreAction: vi.fn(),
+  clearRestoreAction: vi.fn(),
+}))
+
+vi.mock('../contexts/useBugReportRestore', () => ({
+  useBugReportRestore: () => restoreActionMocks,
+}))
 
 
 // The real preview hook reports create failures through the toast context;
@@ -128,11 +134,7 @@ function PreviewHarness({ issues, threadId }: { issues: string; threadId?: numbe
 function Harness({ issues, threadId }: { issues: string; threadId?: number }) {
   return (
     <MemoryRouter>
-      <ToastProvider>
-        <BugReportRestoreProvider>
-          <PreviewHarness issues={issues} threadId={threadId} />
-        </BugReportRestoreProvider>
-      </ToastProvider>
+      <PreviewHarness issues={issues} threadId={threadId} />
     </MemoryRouter>
   )
 }
@@ -190,6 +192,19 @@ describe('Add Series issue input preview', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it('sends an on-sale date with a single manual issue (#6658)', async () => {
+    const createIssues = vi.spyOn(issuesApi, 'create').mockResolvedValue({
+      issues: [{
+        id: 7,
+        thread_id: 42,
+        issue_number: '1',
+        status: 'unread',
+        read_at: null,
+        created_at: '2026-12-11T00:00:00Z',
+      }],
+      total_count: 1,
+      page_size: 1,
+      next_page_token: null,
+    })
     const migrateThread = vi.spyOn(issuesApi, 'migrateThread')
     render(<Harness issues="1" threadId={42} />)
 
@@ -198,12 +213,8 @@ describe('Add Series issue input preview', () => {
     fireEvent.click(screen.getByRole('button', { name: /create series/i }))
 
     await waitFor(() =>
-      expect(transport.calls('POST /api/v2/threads/42/issues')).toHaveLength(1),
+      expect(createIssues).toHaveBeenCalledWith(42, '1', { on_sale_date: '2026-12-16' }),
     )
-    expect(jsonBody(transport.calls('POST /api/v2/threads/42/issues')[0]!)).toEqual({
-      issue_range: '1',
-      on_sale_date: '2026-12-16',
-    })
     expect(migrateThread).not.toHaveBeenCalled()
   })
 

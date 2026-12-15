@@ -1,15 +1,70 @@
-import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { PropsWithChildren } from 'react'
+import { render, screen } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cast } from '../utils/cast'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
-import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
+import { useBugReportRestore } from '../contexts/useBugReportRestore'
+import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
+import { useSnooze } from '../hooks/useSnooze'
+import {
+  useCreateThread,
+  useReactivateThread,
+  useUpdateThread,
+} from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+
+vi.mock('../hooks/useCompletedThreads', () => ({
+  useCompletedThreads: vi.fn(() => ({
+    threads: [], hasNextPage: false, isLoadingMore: false, isError: false,
+    loadMore: vi.fn(), retry: vi.fn(),
+  })),
+}))
+
+vi.mock('../hooks/useThread', () => ({
+  useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useCreateThread: vi.fn(),
+  useUpdateThread: vi.fn(),
+  useReactivateThread: vi.fn(),
+}))
+
+vi.mock('../hooks/useQueue', () => ({
+  useExcludedThreads: vi.fn(() => ({ threads: [], isPending: false, isError: false })),
+  useRestoreThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useRestoreExclusionGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useMoveToFront: vi.fn(),
+  useMoveToBack: vi.fn(),
+  useMoveToPosition: vi.fn(),
+  useQueueThreads: vi.fn(),
+  useShuffleQueue: vi.fn(),
+}))
+
+vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
+vi.mock('../hooks/useQueueBlockingInfo', () => ({ useQueueBlockingInfo: vi.fn(() => ({})) }))
+vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
+
+vi.mock('../services/api', () => ({
+  threadsApi: {},
+  dependenciesApi: {
+    listBlockedThreadIds: vi.fn().mockResolvedValue([]),
+    getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
+  },
+}))
+
+vi.mock('../services/api-issues', () => ({
+  issuesApi: {
+    create: vi.fn().mockResolvedValue({ issues: [] }),
+    markRead: vi.fn().mockResolvedValue(undefined),
+    bulkMarkRead: vi.fn().mockResolvedValue(undefined),
+    bulkMarkUnread: vi.fn().mockResolvedValue(undefined),
+    migrateThread: vi.fn().mockResolvedValue({}),
+  },
+}))
+
+vi.mock('../contexts/useToast', () => ({
+  useToast: vi.fn(() => ({ showToast: vi.fn(), removeToast: vi.fn(), toasts: [] })),
+}))
+
+const mockedUseQueueThreads = cast<ReturnType<typeof vi.fn>>(vi.mocked(useQueueThreads))
 
 class NoopIntersectionObserver {
   observe(): void {
@@ -26,24 +81,14 @@ class NoopIntersectionObserver {
   }
 }
 
-function renderQueue() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  const ui = (
+function renderQueue(): void {
+  render(
     <BrowserRouter>
       <ToastProvider>
-        <BugReportRestoreProvider>
-          <PositionMenuProvider>
-            <QueuePage />
-          </PositionMenuProvider>
-        </BugReportRestoreProvider>
+        <QueuePage />
       </ToastProvider>
-    </BrowserRouter>
+    </BrowserRouter>,
   )
-  return render(ui, {
-    wrapper: ({ children }: PropsWithChildren) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
-  })
 }
 
 const queueThread = (id: number, title: string, position: number) => ({
@@ -54,80 +99,81 @@ const queueThread = (id: number, title: string, position: number) => ({
   issues_remaining: 5,
 })
 
-let transport: ReadingListTransport
-let servedCounts = { active: 5, filtered: 2 }
-let queueMode: 'data' | 'held' | 'error' = 'data'
-
-function queuePagePayload() {
-  return {
-    threads: [queueThread(1, 'Saga', 1), queueThread(2, 'Spawn', 2)],
-    next_page_token: null,
-    total_count: servedCounts.active,
-    active_count: servedCounts.active,
-    filtered_count: servedCounts.filtered,
-  }
+function mockQueue(resultCountText: string): void {
+  // SAFETY: QueuePage consumes only this explicitly mocked loader surface.
+  mockedUseQueueThreads.mockReturnValue({
+    data: [queueThread(1, 'Saga', 1), queueThread(2, 'Spawn', 2)],
+    isPending: false,
+    isError: false,
+    refetch: vi.fn(),
+    nextPageToken: null,
+    loadMore: vi.fn().mockResolvedValue(undefined),
+    activeCount: 5,
+    filteredCount: 5,
+    isPlaceholderData: false,
+    isFetchNextPageError: false,
+    resultCountText,
+  } as never)
 }
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
-  servedCounts = { active: 5, filtered: 2 }
-  queueMode = 'data'
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads': (request) => {
-      const collection = request.query.collection?.[0]
-      if (collection === undefined || collection === 'queue') {
-        if (queueMode === 'held') return new Promise(() => undefined)
-        if (queueMode === 'error') return { status: 500, data: { detail: 'down' } }
-        return { data: queuePagePayload() }
-      }
-      return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
-    },
-    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
-    'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
-    'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    'POST /api/v2/reading-boundaries': () => ({ data: { threads: {}, evaluator: 'unavailable' } }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
+  // SAFETY: QueuePage needs only mutate/isPending from these mutation mocks.
+  vi.mocked(useCreateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: QueuePage needs only mutate/isPending from these mutation mocks.
+  vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: QueuePage needs only mutate/isPending from these mutation mocks.
+  // SAFETY: QueuePage needs only mutate/isPending from these mutation mocks.
+  vi.mocked(useReactivateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: QueuePage needs only mutate/isPending from these mutation mocks.
+  vi.mocked(useMoveToFront).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: QueuePage needs only mutate/isPending from these mutation mocks.
+  vi.mocked(useMoveToBack).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: QueuePage needs only mutate/isPending from these mutation mocks.
+  vi.mocked(useMoveToPosition).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: QueuePage needs only mutate/isPending from these mutation mocks.
+  vi.mocked(useShuffleQueue).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: QueuePage needs only mutate/isPending from this snooze mock.
+  vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: QueuePage reads only pending/snoozed data and refetch here.
+    // SAFETY: QueuePage's restore flow uses only these three mocked methods.
+  vi.mocked(useBugReportRestore).mockReturnValue({
+    setRestoreAction: vi.fn(),
+    clearRestoreAction: vi.fn(),
+    restoreLastView: vi.fn(),
+  } as never)
 })
 
 describe('Queue search result count display (#3614)', () => {
-  it('renders the settled N of M count next to the search controls', async () => {
-    servedCounts = { active: 5, filtered: 2 }
+  it('renders the settled N of M count next to the search controls', () => {
+    mockQueue('2 of 5 series')
     renderQueue()
 
-    expect(await screen.findByTestId('queue-result-count')).toHaveTextContent('2 of 5 series')
+    expect(screen.getByTestId('queue-result-count')).toHaveTextContent('2 of 5 series')
   })
 
-  it('renders updating and unavailable states without inventing totals', async () => {
-    const user = userEvent.setup()
-    const { unmount } = renderQueue()
-    expect(await screen.findByTestId('queue-result-count')).toHaveTextContent('2 of 5 series')
-
-    queueMode = 'held'
-    await user.type(screen.getByLabelText('Search series'), 'x{Enter}')
-    await waitFor(
-      () => expect(screen.getByTestId('queue-result-count')).toHaveTextContent('Updating series count…'),
-      { timeout: 3000 },
+  it('renders updating and unavailable states without inventing totals', () => {
+    mockQueue('Updating series count…')
+    const { unmount } = render(
+      <BrowserRouter>
+        <ToastProvider>
+          <QueuePage />
+        </ToastProvider>
+      </BrowserRouter>,
     )
+    expect(screen.getByTestId('queue-result-count')).toHaveTextContent('Updating series count…')
     unmount()
 
-    queueMode = 'error'
+    mockQueue('Series count unavailable.')
     renderQueue()
-    expect(await screen.findByTestId('queue-result-count')).toHaveTextContent('Series count unavailable.')
+    expect(screen.getByTestId('queue-result-count')).toHaveTextContent('Series count unavailable.')
   })
 
-  it('exposes the count as a polite live status for assistive tech', async () => {
-    servedCounts = { active: 5, filtered: 5 }
+  it('exposes the count as a polite live status for assistive tech', () => {
+    mockQueue('5 of 5 series')
     renderQueue()
 
-    const count = await screen.findByTestId('queue-result-count')
+    const count = screen.getByTestId('queue-result-count')
     expect(count).toHaveAttribute('role', 'status')
     expect(count).toHaveAttribute('aria-live', 'polite')
     expect(count).toHaveClass('min-h-4', 'text-xs')

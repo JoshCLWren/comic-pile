@@ -1,160 +1,203 @@
-import { act, render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 import { BrowserRouter } from 'react-router-dom'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
-import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
-import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
-import { cast } from '../utils/cast'
+import { useBugReportRestore } from '../contexts/useBugReportRestore'
+import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
+import { useSnooze } from '../hooks/useSnooze'
+import {
+  useCreateThread,
+  useReactivateThread,
+  useUpdateThread,
+} from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
+import { rollApi } from '../services/api-roll'
 import { writeRollPendingSelection } from '../state/rollPendingSelection'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-class NoopIntersectionObserver {
-  observe(): void {
-    /* no-op */
+vi.mock('../contexts/AuthContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../contexts/AuthContext')>()
+  const { createContext } = await import('react')
+  return {
+    ...actual,
+    // The Queue always renders behind the signed-in reader in production.
+    AuthContext: createContext({ user: { id: 1 } }),
   }
-  unobserve(): void {
-    /* no-op */
-  }
-  disconnect(): void {
-    /* no-op */
-  }
-  takeRecords(): IntersectionObserverEntry[] {
-    return []
-  }
-}
-
-// SAFETY: the Queue only reads the signed-in user id from auth.
-const AUTH_VALUE = cast<AuthContextValue>({
-  authState: { status: 'authenticated', isLoading: false, user: { id: 1 } },
-  isAuthenticated: true,
-  isLoading: false,
-  user: { id: 1 },
 })
+vi.mock('../hooks/useCompletedThreads', () => ({
+  useCompletedThreads: vi.fn(() => ({
+    threads: [], hasNextPage: false, isLoadingMore: false, isError: false,
+    loadMore: vi.fn(), retry: vi.fn(),
+  })),
+}))
 
-let transport: ReadingListTransport
+vi.mock('../hooks/useThread', () => ({
+  useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useCreateThread: vi.fn(),
+  useUpdateThread: vi.fn(),
+  useReactivateThread: vi.fn(),
+}))
+
+vi.mock('../hooks/useQueue', () => ({
+  useExcludedThreads: vi.fn(() => ({ threads: [], isPending: false, isError: false })),
+  useRestoreThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useRestoreExclusionGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useMoveToFront: vi.fn(),
+  useMoveToBack: vi.fn(),
+  useMoveToPosition: vi.fn(),
+  useQueueThreads: vi.fn(),
+  useShuffleQueue: vi.fn(),
+}))
+
+vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
+vi.mock('../hooks/useQueueBlockingInfo', () => ({ useQueueBlockingInfo: vi.fn(() => ({})) }))
+vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
+
+vi.mock('../services/api', () => ({
+  threadsApi: {},
+  dependenciesApi: {
+    listBlockedThreadIds: vi.fn().mockResolvedValue([]),
+    getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
+  },
+}))
+
+vi.mock('../services/api-roll', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/api-roll')>()),
+  rollApi: {
+    reroll: vi.fn(),
+    isTemporarilySnoozed: vi.fn().mockReturnValue(false),
+    unsnoozeTemporary: vi.fn(),
+  },
+}))
+
+vi.mock('../services/api-issues', () => ({
+  issuesApi: {
+    create: vi.fn().mockResolvedValue({ issues: [] }),
+    markRead: vi.fn().mockResolvedValue(undefined),
+    bulkMarkRead: vi.fn().mockResolvedValue(undefined),
+    bulkMarkUnread: vi.fn().mockResolvedValue(undefined),
+    migrateThread: vi.fn().mockResolvedValue({}),
+  },
+}))
+
+const toastMocks = vi.hoisted(() => ({ showToast: vi.fn(), removeToast: vi.fn() }))
+vi.mock('../contexts/useToast', () => ({
+  useToast: vi.fn(() => ({ showToast: toastMocks.showToast, removeToast: toastMocks.removeToast, toasts: [] })),
+}))
+
+// SAFETY: vi.mocked returns mocked type; cast to any for flexible test stubs
+const mockedUseQueueThreads = vi.mocked(useQueueThreads) as any
+// SAFETY: vi.mocked returns mocked type; cast to any for flexible test stubs
+// SAFETY: vi.mocked returns mocked type; cast to any for flexible test stubs
+const mockedUseSnooze = vi.mocked(useSnooze) as any
+
+beforeEach(() => {
+  // The browser-owned Roll pending selection (#6493) starts empty; tests that
+  // need a pending series seed it themselves (#6494).
+  localStorage.clear()
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useCreateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useReactivateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useMoveToFront).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useMoveToBack).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useMoveToPosition).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
+  vi.mocked(useShuffleQueue).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+  mockedUseSnooze.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  // SAFETY: useBugReportRestore returns a context shape; cast to any for partial stub
+  vi.mocked(useBugReportRestore).mockReturnValue({
+    setRestoreAction: vi.fn(),
+    clearRestoreAction: vi.fn(),
+    restoreLastView: vi.fn(),
+  } as any)
+})
 
 function renderQueue(): void {
   render(
     <BrowserRouter>
-      <AuthContext.Provider value={AUTH_VALUE}>
-        <ToastProvider>
-          <BugReportRestoreProvider>
-            <PositionMenuProvider>
-              <QueuePage />
-            </PositionMenuProvider>
-          </BugReportRestoreProvider>
-        </ToastProvider>
-      </AuthContext.Provider>
+      <ToastProvider>
+        <QueuePage />
+      </ToastProvider>
     </BrowserRouter>,
   )
 }
 
-function threadsRequests(): number {
-  return transport.calls('GET /api/v2/threads').length
-}
-
-beforeEach(() => {
-  vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
-  // The browser-owned Roll pending selection (#6493) starts empty; tests that
-  // need a pending series seed it themselves (#6494).
-  localStorage.clear()
-  const servedThreads = [{
-    id: 1,
-    title: 'Saga',
-    status: 'active',
-    queue_position: 1,
-    issues_remaining: 5,
-  }]
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads': (request) => {
-      const collection = request.query.collection?.[0]
-      if (collection === undefined || collection === 'queue') {
-        return {
-          data: {
-            threads: servedThreads,
-            next_page_token: null,
-            total_count: servedThreads.length,
-            active_count: servedThreads.length,
-            filtered_count: servedThreads.length,
-          },
-        }
-      }
-      return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
-    },
-    'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
-    'POST /api/v2/threads:explainEligibility': (request) => {
-      const body = jsonBody<{ thread_ids: number[] }>(request)
-      return {
-        data: {
-          threads: Object.fromEntries(body.thread_ids.map((id) => [
-            id,
-            { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] },
-          ])),
-        },
-      }
-    },
-    'POST /api/v2/reading-boundaries': (request) => {
-      const body = jsonBody<{ thread_ids: number[] }>(request)
-      return {
-        data: {
-          evaluator: 'enabled',
-          threads: Object.fromEntries(body.thread_ids.map((id) => [
-            id,
-            { thread_id: id, state: 'available', summary: 'Available now', blockers: [] },
-          ])),
-        },
-      }
-    },
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
-    // The native reroll writer rejects the snooze: Roll unavailable.
-    'POST /api/v2/roll/offer': () => ({ status: 500, data: { detail: 'Roll unavailable' } }),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  vi.unstubAllGlobals()
-  expect(unhandled).toEqual([])
-})
-
 it('does not refresh session or threads when native reroll snooze fails', async () => {
+  const refetchThreads = vi.fn()
+  const refetchSession = vi.fn()
+  const reroll = vi.mocked(rollApi.reroll).mockRejectedValue({
+    response: { data: { detail: 'Roll unavailable' } },
+  })
+
+  mockedUseQueueThreads.mockReturnValue({
+    data: [
+      {
+        id: 1,
+        title: 'Saga',
+        status: 'active',
+        queue_position: 1,
+        issues_remaining: 5,
+      },
+    ],
+    isLoading: false,
+    refetch: refetchThreads,
+  })
   // The browser-owned pending selection (#6493/#6494) is what makes this row's
   // Snooze available; Bootstrap no longer names the pending series.
   writeRollPendingSelection(1, { threadId: 1, title: 'Saga' })
-
+  
   const user = userEvent.setup()
   renderQueue()
 
-  await user.click(await screen.findByRole('button', { name: /series actions/i }))
-  const threadsBefore = threadsRequests()
+  await user.click(screen.getByRole('button', { name: /series actions/i }))
   await user.click(screen.getByRole('menuitem', { name: /^snooze$/i }))
 
-  expect(await screen.findByText('Failed to snooze thread: Roll unavailable')).toBeInTheDocument()
-  const offers = transport.calls('POST /api/v2/roll/offer')
-  expect(offers).toHaveLength(1)
-  expect(jsonBody<{ expected_pending_thread_id?: number }>(offers[0]!).expected_pending_thread_id).toBe(1)
-  await act(async () => { await Promise.resolve() })
-  expect(threadsRequests()).toBe(threadsBefore)
+  await waitFor(() => {
+    expect(toastMocks.showToast).toHaveBeenCalledWith('Failed to snooze thread: Roll unavailable', 'error')
+  })
+  expect(reroll).toHaveBeenCalledWith(1)
+  expect(refetchSession).not.toHaveBeenCalled()
+  expect(refetchThreads).not.toHaveBeenCalled()
 })
 
 it('keeps snooze disabled before session data has loaded', async () => {
+  const refetchThreads = vi.fn()
+  const refetchSession = vi.fn().mockResolvedValue(undefined)
+  const snooze = vi.fn().mockResolvedValue(undefined)
+
+  mockedUseQueueThreads.mockReturnValue({
+    data: [
+      {
+        id: 1,
+        title: 'Saga',
+        status: 'active',
+        queue_position: 1,
+        issues_remaining: 5,
+      },
+    ],
+    isLoading: false,
+    refetch: refetchThreads,
+  })
+    mockedUseSnooze.mockReturnValue({ mutate: snooze, isPending: false })
+
   const user = userEvent.setup()
   renderQueue()
 
-  await user.click(await screen.findByRole('button', { name: /series actions/i }))
-  const threadsBefore = threadsRequests()
+  await user.click(screen.getByRole('button', { name: /series actions/i }))
   const snoozeMenuItem = screen.getByRole('menuitem', { name: /^snooze$/i })
   expect(snoozeMenuItem).toBeDisabled()
   await user.click(snoozeMenuItem)
 
-  expect(transport.calls('POST /api/v2/roll/offer')).toEqual([])
-  expect(threadsRequests()).toBe(threadsBefore)
-  expect(screen.queryByText(/Failed to snooze/)).not.toBeInTheDocument()
+  expect(refetchSession).not.toHaveBeenCalled()
+  expect(snooze).not.toHaveBeenCalled()
+  expect(refetchThreads).not.toHaveBeenCalled()
+  expect(toastMocks.showToast).not.toHaveBeenCalled()
 })

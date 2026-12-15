@@ -13,6 +13,7 @@ pub(super) struct PreparedRow {
     pub(super) rating: f64,
     pub(super) rated_at: i64,
     pub(super) batch_id: Option<String>,
+    #[allow(dead_code)] // provenance for the series-grouped sensitivity slice
     pub(super) series_id: Option<String>,
     pub(super) features: BTreeMap<FeatureKey, AffinityFeature>,
 }
