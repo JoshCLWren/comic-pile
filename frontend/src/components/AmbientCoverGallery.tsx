@@ -327,15 +327,48 @@ export function AmbientCoverGallery({
     [scenes, sceneLimit, brokenIds],
   )
   const sceneKeys = useMemo(() => visibleScenes.map((scene) => scene.key), [visibleScenes])
+  const showcasePaging = useMemo(
+    () =>
+      showcase !== undefined
+        ? undefined
+        : {
+            hasMore: query.hasMore,
+            isLoading: query.isLoading,
+            isSinglePage: query.isSinglePage,
+            exhibition: query.exhibition,
+            loadMore: query.loadMore,
+            restart: query.restart,
+          },
+    [showcase, query.exhibition, query.hasMore, query.isLoading, query.isSinglePage, query.loadMore, query.restart],
+  )
+  const slideshow = useShowcaseSlideshow({
+    count: visibleScenes.length,
+    suspended,
+    keys: sceneKeys,
+    paging: showcasePaging,
+  })
   const scene = visibleScenes[slideshow.index] ?? visibleScenes[0]
-  const spotlightRefs = useMemo<AmbientCoverReference[]>(() => (scene?.issues ?? []).map((issue) => ({ id: issue.issue_id, coverUrl: issue.cover_url })), [scene])
+  const spotlightRefs = useMemo<AmbientCoverReference[]>(
+    () => (scene?.issues ?? []).map((issue) => ({ id: issue.issue_id, coverUrl: issue.cover_url })),
+    [scene],
+  )
   const canNavigate = visibleScenes.length > 1
   const authOwnerId = useContext(AuthContext)?.user?.id ?? 0
   const resolvedOwnerId = ownerId > 0 ? ownerId : authOwnerId
 
-  const markBroken = (issueId: number) => { setBrokenIds((prev) => { if (prev.has(issueId)) return prev; const next = new Set(prev); next.add(issueId); return next }) }
+  const markBroken = (issueId: number) => {
+    setBrokenIds((prev) => {
+      if (prev.has(issueId)) return prev
+      const next = new Set(prev)
+      next.add(issueId)
+      return next
+    })
+  }
 
-  const retryShowcase = () => { setBrokenIds(new Set()); slideshow.retry() }
+  const retryShowcase = () => {
+    setBrokenIds(new Set())
+    slideshow.retry()
+  }
 
   if (!enabled) return null
 
@@ -377,7 +410,7 @@ export function AmbientCoverGallery({
   if (!scene) {
     const terminal =
       slideshow.stalled ||
-      (paging !== undefined && scenes.length > 0 && !paging.isLoading && paging.isSinglePage)
+      (showcasePaging !== undefined && scenes.length > 0 && !showcasePaging.isLoading && showcasePaging.isSinglePage)
     if (!terminal) return null
     return (
       <section
