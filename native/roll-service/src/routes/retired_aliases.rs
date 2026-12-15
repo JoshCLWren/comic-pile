@@ -63,10 +63,3 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
 }
-
-/// The legacy `/api/v1/continuity-rules...` surface is retired and returns the
-/// Rust JSON 404. Its contract is no longer published (#6986), so this family
-/// contributes no operations to the canonical contract.
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    utoipa::openapi::OpenApi::default()
-}

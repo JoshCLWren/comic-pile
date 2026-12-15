@@ -52,9 +52,3 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             delete(dependency_groups::remove_member),
         )
 }
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = crate::dependency_groups::dependency_groups_v2_openapi();
-    doc = doc.merge_from(crate::dependency_groups::reading_order_groups_v2_openapi());
-    doc
-}

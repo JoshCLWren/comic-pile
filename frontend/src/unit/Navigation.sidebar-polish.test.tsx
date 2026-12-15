@@ -17,8 +17,6 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
-import api from '../services/api'
-import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -93,8 +91,6 @@ describe('shared sidebar footer stays compact (#3011, #5980)', () => {
     mocks.getAccessToken.mockReturnValue('test-token')
     mocks.readStoredAccessToken.mockReturnValue(null)
     mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
-    // The typed auth operations resolve their transport here (see api.ts).
-    setDefaultHttpClient(cast<HttpClient>(api))
     setViewport(1280)
   })
 

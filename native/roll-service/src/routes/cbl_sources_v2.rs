@@ -6,7 +6,6 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -33,10 +32,4 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
                 .split_for_parts()
                 .0,
         )
-}
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::cbl_sources_v2::openapi::CblSourcesApi::openapi()
-        // #6946: the mounted CBL-source Reading List relationship contract.
-        .merge_from(cbl_source_relationships::contract_routes().into_openapi())
 }

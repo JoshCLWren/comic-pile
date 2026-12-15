@@ -32,13 +32,13 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'reads the CSRF token',
-    invoke: (client) => client.authCsrf(),
+    invoke: (client) => client.csrf(),
     method: 'get',
     expectedArgs: ['/v2/auth/csrf'],
   },
   {
     name: 'requests a password-recovery email',
-    invoke: (client) => client.authForgotPassword({ body: { email: 'reader@example.com' } }),
+    invoke: (client) => client.forgotPassword({ body: { email: 'reader@example.com' } }),
     method: 'post',
     expectedArgs: ['/v2/auth/forgot-password', { email: 'reader@example.com' }],
   },
@@ -90,13 +90,13 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'logs in with generated credentials',
-    invoke: (client) => client.authLogin({ body: { username: 'reader', password: 'secret1' } }),
+    invoke: (client) => client.login({ body: { username: 'reader', password: 'secret1' } }),
     method: 'post',
     expectedArgs: ['/v2/auth/login', { username: 'reader', password: 'secret1' }],
   },
   {
     name: 'logs out without a body',
-    invoke: (client) => client.authLogout().then(() => null),
+    invoke: (client) => client.logout().then(() => null),
     method: 'post',
     expectedArgs: ['/v2/auth/logout'],
   },
@@ -114,7 +114,7 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'reads the current account',
-    invoke: (client) => client.authMe(),
+    invoke: (client) => client.me(),
     method: 'get',
     expectedArgs: ['/v2/auth/me'],
   },
@@ -138,20 +138,20 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'refreshes with no body (cookie authority)',
-    invoke: (client) => client.authRefresh(),
+    invoke: (client) => client.refresh(),
     method: 'post',
     expectedArgs: ['/v2/auth/refresh', undefined],
   },
   {
     name: 'refreshes with an explicit token body',
-    invoke: (client) => client.authRefresh({ body: { refresh_token: 'refresh-token' } }),
+    invoke: (client) => client.refresh({ body: { refresh_token: 'refresh-token' } }),
     method: 'post',
     expectedArgs: ['/v2/auth/refresh', { refresh_token: 'refresh-token' }],
   },
   {
     name: 'registers a new account',
     invoke: (client) =>
-      client.authRegister({
+      client.register({
         body: { username: 'reader', email: 'reader@example.com', password: 'secret1' },
       }),
     method: 'post',
@@ -169,7 +169,7 @@ const clientCases: ClientCase[] = [
   {
     name: 'completes a password reset',
     invoke: (client) =>
-      client.authResetPassword({ body: { token: 'reset-token', new_password: 'secret2' } }),
+      client.resetPassword({ body: { token: 'reset-token', new_password: 'secret2' } }),
     method: 'post',
     expectedArgs: [
       '/v2/auth/reset-password',
@@ -281,7 +281,7 @@ describe('generated native v2 request client transport', () => {
     const payload = { id: 7, username: 'reader', is_admin: false }
     transport.get.mockResolvedValueOnce(payload)
 
-    await expect(createNativeV2Client(client).authMe()).resolves.toBe(payload)
+    await expect(createNativeV2Client(client).me()).resolves.toBe(payload)
   })
 
   it('propagates transport errors unchanged', async () => {

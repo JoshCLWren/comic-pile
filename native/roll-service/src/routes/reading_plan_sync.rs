@@ -6,7 +6,6 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -16,8 +15,4 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cron/release-sync",
             get(reading_plan_sync::scheduled_release_sync_cron),
         )
-}
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::reading_plan_sync::ReadingPlanSyncApi::openapi()
 }

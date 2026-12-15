@@ -370,28 +370,6 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
 ///
 /// The default collection is the active queue. `collection=completed|excluded|stale`
 /// selects the documented filtered reads. `order_by` is an alias for `sort`.
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads",
-    tag = "threads",
-    params(
-        ("search" = Option<String>, Query, description = "Case-insensitive title search"),
-        ("sort" = Option<String>, Query, description = "position, title, or created"),
-        ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
-        ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
-        ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
-        ("browse" = Option<String>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
-        ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
-        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
-    ),
-    responses(
-        (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
-        (status = 400, description = "Invalid sort or page token"),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid bounds, browse filter or retired collection_id")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -562,7 +540,6 @@ pub async fn list_threads(
 }
 
 /// Read one owned thread using the exact ThreadDetail wire contract.
-#[utoipa::path(get, path = "/api/v2/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
 pub async fn get_thread_detail(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -1391,11 +1368,15 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
     }
 }
 
-/// Component schemas and the bearer scheme for the v2 reader threads
-/// collection. The operations themselves are registered from their handlers by
-/// [`contract_routes`] and its `thread_lifecycle` counterpart (#6756).
+/// OpenAPI document for the v2 reader threads collection.
 #[derive(utoipa::OpenApi)]
 #[openapi(
+    paths(
+        list_threads_documentation,
+        create_thread_v2_documentation,
+        get_thread_detail_v2_documentation,
+        crate::thread_lifecycle::patch_thread_documentation
+    ),
     components(schemas(
         ThreadListItem,
         ThreadListResponse,
@@ -1416,16 +1397,6 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
 )]
 pub struct ThreadsApi;
 
-/// Mounts the documented thread reads from their annotated handlers, so the
-/// served route and the published contract come from one declaration (#6756).
-/// The unversioned `GET /api/threads/{thread_id}` alias shares the detail
-/// handler and stays a plain route; a handler can carry only one path.
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(list_threads))
-        .routes(utoipa_axum::routes!(get_thread_detail))
-}
-
 struct ThreadsSecurityAddon;
 impl utoipa::Modify for ThreadsSecurityAddon {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
@@ -1441,6 +1412,60 @@ impl utoipa::Modify for ThreadsSecurityAddon {
         }
     }
 }
+
+/// Documentation-only operation used to emit the generated OpenAPI contract.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads",
+    tag = "threads",
+    params(
+        ("search" = Option<String>, Query, description = "Case-insensitive title search"),
+        ("sort" = Option<String>, Query, description = "position, title, or created"),
+        ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
+        ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
+        ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
+        ("browse" = Option<String>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
+        ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
+        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
+    ),
+    responses(
+        (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
+        (status = 400, description = "Invalid sort or page token"),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Invalid bounds, browse filter or retired collection_id")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub(crate) fn list_threads_documentation() {}
+
+/// Documentation-only operation for the AIP-133 standard Create on the v2
+/// threads collection (#5702). The handler lives in `thread_lifecycle` and
+/// shares the write path; only the URL and the `Location` response
+/// header differ.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads",
+    tag = "threads",
+    description = "Create a thread at the end of the authenticated reader's queue. \
+                   The created resource (including its stable `id`) is returned at 201 \
+                   with a `Location` header naming the v2 collection member. The write \
+                   preserves owner assignment, the five-second duplicate-merge guard and \
+                   the Python validation envelope; it creates no Plan, dependency or issue rows.",
+    request_body = crate::thread_lifecycle::ThreadCreateRequest,
+    responses(
+        (status = 201, description = "Created (or the duplicate created seconds earlier)", body = crate::thread_lifecycle::ThreadResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Validation failed")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub(crate) fn create_thread_v2_documentation() {}
+
+#[utoipa::path(get, path = "/api/v2/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub(crate) fn get_thread_detail_v2_documentation() {}
 
 #[utoipa::path(get, path = "/api/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
 #[allow(dead_code)]
@@ -1610,20 +1635,20 @@ mod tests {
 
     #[test]
     fn threads_openapi_documents_the_collection_read() {
-        let document =
-            serde_json::to_value(contract_routes().into_openapi()).expect("threads OpenAPI");
+        use utoipa::OpenApi;
+        let document = serde_json::to_value(ThreadsApi::openapi()).expect("threads OpenAPI");
         let operation = &document["paths"]["/api/v2/threads"]["get"];
-        assert_eq!(operation["operationId"], "list_threads");
+        assert_eq!(operation["operationId"], "list_threads_documentation");
         let response = &operation["responses"]["200"]["content"]["application/json"]["schema"];
         assert_eq!(response["$ref"], "#/components/schemas/ThreadListResponse");
     }
 
     #[test]
     fn threads_openapi_documents_the_v2_standard_create() {
-        let document =
-            serde_json::to_value(crate::openapi::canonical_openapi()).expect("canonical OpenAPI");
+        use utoipa::OpenApi;
+        let document = serde_json::to_value(ThreadsApi::openapi()).expect("threads OpenAPI");
         let operation = &document["paths"]["/api/v2/threads"]["post"];
-        assert_eq!(operation["operationId"], "create_thread_v2");
+        assert_eq!(operation["operationId"], "create_thread_v2_documentation");
         assert_eq!(
             operation["requestBody"]["content"]["application/json"]["schema"]["$ref"],
             "#/components/schemas/ThreadCreateRequest"
@@ -1640,56 +1665,6 @@ mod tests {
         );
         assert!(document["components"]["schemas"]["ThreadCreateRequest"].is_object());
         assert!(document["components"]["schemas"]["ThreadResponse"].is_object());
-    }
-
-    /// #6756: every live v2 thread operation is registered from its annotated
-    /// handler, so the served router and the published contract cannot drift.
-    #[test]
-    fn thread_operations_are_registered_from_their_handlers() {
-        let reads = serde_json::to_value(contract_routes().into_openapi()).expect("reads");
-        let writes =
-            serde_json::to_value(crate::thread_lifecycle::contract_routes().into_openapi())
-                .expect("writes");
-        for (document, path, method, operation_id) in [
-            (&reads, "/api/v2/threads", "get", "list_threads"),
-            (
-                &reads,
-                "/api/v2/threads/{thread_id}",
-                "get",
-                "get_thread_detail",
-            ),
-            (&writes, "/api/v2/threads", "post", "create_thread_v2"),
-            (
-                &writes,
-                "/api/v2/threads/{thread_id}",
-                "patch",
-                "patch_thread",
-            ),
-            (
-                &writes,
-                "/api/v2/threads:checkDuplicates",
-                "post",
-                "check_duplicates",
-            ),
-        ] {
-            let operation = &document["paths"][path][method];
-            assert_eq!(operation["operationId"], operation_id, "{method} {path}");
-            assert_eq!(
-                operation["security"],
-                json!([{"HTTPBearer": []}]),
-                "{method} {path}"
-            );
-        }
-        let operations = |document: &serde_json::Value| {
-            document["paths"]
-                .as_object()
-                .expect("paths")
-                .values()
-                .map(|item| item.as_object().expect("path item").len())
-                .sum::<usize>()
-        };
-        assert_eq!(operations(&reads), 2, "no undeclared thread read");
-        assert_eq!(operations(&writes), 3, "no undeclared thread write");
     }
 
     #[test]

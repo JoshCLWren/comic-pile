@@ -1,51 +1,34 @@
-import type { components } from '../generated/openapi'
-import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
-import { typedOperation } from './typedOperation'
+import { defaultHttpClient, type HttpClient } from './httpClient'
 
-type Schemas = components['schemas']
+export interface ForgotPasswordRequest {
+  email: string
+}
 
-export type LoginRequest = Schemas['LoginRequest']
-export type RegisterRequest = Schemas['RegisterRequest']
-export type TokenResponse = Schemas['TokenResponse']
-export type UserResponse = Schemas['UserResponse']
-export type ForgotPasswordRequest = Schemas['ForgotPasswordRequest']
-export type ResetPasswordRequest = Schemas['ResetPasswordRequest']
-export type PasswordResetResponse = Schemas['PasswordResetResponse']
+export interface ResetPasswordRequest {
+  token: string
+  new_password: string
+}
+
+export interface PasswordResetResponse {
+  message: string
+}
 
 /**
- * Build the auth service bound to an HTTP client (#6755).
+ * Build the password-reset service bound to an HTTP client.
  *
- * Every call is a typed operation from the generated contract, so a request or
- * response that drifts from the Rust handlers fails type checking. The session
- * plumbing (refresh, CSRF, retry, redirect) stays in the `api.ts` interceptors:
- * `AUTH_ENDPOINT_PATHS` and `SENSITIVE_AUTH_BODY_PATHS` there still skip CSRF
- * and redact the single-use reset secrets from error logging.
+ * Both paths carry single-use secrets, so the transport in `api.ts` enumerates
+ * them in `AUTH_ENDPOINT_PATHS` and `SENSITIVE_AUTH_BODY_PATHS` to skip CSRF
+ * attachment and redact the request body from error logging.
  *
- * @param client - HTTP transport used for every auth request.
- * @returns The auth API bound to `client`.
+ * @param client - HTTP transport used for every password-reset request.
+ * @returns The password-reset API bound to `client`.
  */
 export function createAuthApi(client: HttpClient) {
   return {
-    login: (body: LoginRequest) =>
-      typedOperation(client, 'post', '/api/v2/auth/login', { body }),
-    register: (body: RegisterRequest) =>
-      typedOperation(client, 'post', '/api/v2/auth/register', { body }),
-    /** Sign out without the login redirect: the caller clears local state either way. */
-    logout: () =>
-      typedOperation(client, 'post', '/api/v2/auth/logout', { config: { skipAuthRedirect: true } }),
-    forgotPassword: (body: ForgotPasswordRequest) =>
-      typedOperation(client, 'post', '/api/v2/auth/forgot-password', { body }),
-    resetPassword: (body: ResetPasswordRequest) =>
-      typedOperation(client, 'post', '/api/v2/auth/reset-password', { body }),
-    /**
-     * Read the current user for session validation/hydration.
-     *
-     * Transport flags stay with the caller: AuthProvider passes
-     * `skipAuthRefresh` so its own single-refresh recovery owns retries,
-     * plus `skipAuthRedirect` and a bounded `timeout`.
-     */
-    me: (config?: ApiRequestConfig) =>
-      typedOperation(client, 'get', '/api/v2/auth/me', { config }),
+    forgotPassword: (data: ForgotPasswordRequest) =>
+      client.post<PasswordResetResponse, ForgotPasswordRequest>('/v2/auth/forgot-password', data),
+    resetPassword: (data: ResetPasswordRequest) =>
+      client.post<PasswordResetResponse, ResetPasswordRequest>('/v2/auth/reset-password', data),
   }
 }
 
