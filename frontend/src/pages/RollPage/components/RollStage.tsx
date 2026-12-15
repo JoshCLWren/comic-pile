@@ -82,14 +82,10 @@ export function RollStage({
     measure()
   }, [pool.length, measure])
 
-  // The wall is a desktop composition: it never mounts on a phone, and even on
-  // desktop it appears only when the measured stage leaves real spare space
-  // beside the die. A roll or the rating workspace suspends its rotation but a
-  // roll never hides it: the stage must not blank out around the die while the
-  // die is rolling (#6936). It stays mounted so an explicit pause survives the
-  // round trip, and only the rating composition (which owns the workspace)
-  // takes it out of sight.
-  const showcaseEligible = isDesktop && hasShowcaseSpace(stageBox.width, stageBox.height, size)
+  // The wall is a continuous ambient background behind the die (#6870).
+  // It stays mounted (suspended, not hidden) during rolling so the stage
+  // never blanks out; only the rating composition owns the workspace.
+  const showcaseEligible = stageBox.width > 0 && stageBox.height > 0
   const showcaseSuspended = isRolling || isRatingView
   const showcaseShown = showcaseEligible && !isRatingView
 
@@ -97,7 +93,6 @@ export function RollStage({
   // CSSProperties index signature; the value is a bounded pixel string.
   const stageStyle = {
     '--roll-hero-size': `${size}px`,
-    '--roll-showcase-bank-width': `${SHOWCASE_BANK_WIDTH}px`,
   } as CSSProperties
 
   return (
@@ -106,14 +101,12 @@ export function RollStage({
           pointer-inert, so a roll keeps it in place instead of blanking the
           stage around the die (#6936). CSS owns its responsive treatment. */}
       <div className="roll-stage-backdrop" data-testid="roll-stage-backdrop" aria-hidden="true" />
-      {isDesktop && (
-        <AmbientCoverGallery
-          variant="wall"
-          enabled={showcaseEligible}
-          suspended={showcaseSuspended}
-          className={showcaseShown ? '' : 'hidden'}
-        />
-      )}
+      <AmbientCoverGallery
+        variant="wall"
+        enabled={showcaseEligible}
+        suspended={showcaseSuspended}
+        className={showcaseShown ? '' : 'hidden'}
+      />
       <div className="roll-die-hero">{dieSlot}</div>
       <div className="roll-stage-meta">
         <button

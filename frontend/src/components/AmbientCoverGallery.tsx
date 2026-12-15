@@ -328,53 +328,20 @@ export function AmbientCoverGallery({
   )
   const sceneKeys = useMemo(() => visibleScenes.map((scene) => scene.key), [visibleScenes])
   const scene = visibleScenes[slideshow.index] ?? visibleScenes[0]
-  /** Current scene's covers, prioritized among the wall's tile references. */
-  const spotlightRefs = useMemo<AmbientCoverReference[]>(
-    () => (scene?.issues ?? []).map((issue) => ({ id: issue.issue_id, coverUrl: issue.cover_url })),
-    [scene],
-  )
+  const spotlightRefs = useMemo<AmbientCoverReference[]>(() => (scene?.issues ?? []).map((issue) => ({ id: issue.issue_id, coverUrl: issue.cover_url })), [scene])
   const canNavigate = visibleScenes.length > 1
   const authOwnerId = useContext(AuthContext)?.user?.id ?? 0
   const resolvedOwnerId = ownerId > 0 ? ownerId : authOwnerId
 
-  const markBroken = (issueId: number) => {
-    setBrokenIds((prev) => {
-      if (prev.has(issueId)) return prev
-      const next = new Set(prev)
-      next.add(issueId)
-      return next
-    })
-  }
+  const markBroken = (issueId: number) => { setBrokenIds((prev) => { if (prev.has(issueId)) return prev; const next = new Set(prev); next.add(issueId); return next }) }
 
-  const retryShowcase = () => {
-    // A retry re-attempts the covers that failed and starts a fresh exhibition.
-    setBrokenIds(new Set())
-    slideshow.retry()
-  }
+  const retryShowcase = () => { setBrokenIds(new Set()); slideshow.retry() }
 
-  if (!enabled) {
-    // Keep the controller mounted (and an explicit pause alive) without
-    // rendering covers, so a hidden or unmeasured surface does no image work.
-    return null
-  }
+  if (!enabled) return null
 
-  const sceneAnnouncement = (value: DisplayScene) =>
-    value.creatorKey ? `${value.title}: ${issueLabel(value.issues[0])}.` : issueLabel(value.issues[0])
-  const onFocus = (event: FocusEvent<HTMLElement>) => {
-    // React maps onFocus to focusin, which also fires for focus transfers
-    // between descendants. Only count focus entering from outside so the
-    // interaction counter stays balanced with the guarded blur handler.
-    // SAFETY: a FocusEvent's relatedTarget is the element losing focus (a Node) or null.
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      slideshow.onInteractionStart()
-    }
-  }
-  const onBlur = (event: FocusEvent<HTMLElement>) => {
-    // SAFETY: a FocusEvent's relatedTarget is the element gaining focus (a Node) or null.
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      slideshow.onInteractionEnd()
-    }
-  }
+  const sceneAnnouncement = (value: DisplayScene) => (value.creatorKey ? `${value.title}: ${issueLabel(value.issues[0])}.` : issueLabel(value.issues[0]))
+  const onFocus = (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) slideshow.onInteractionStart() }
+  const onBlur = (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) slideshow.onInteractionEnd() }
 
   const controls = scene && canNavigate ? (
     <Controls
@@ -387,9 +354,6 @@ export function AmbientCoverGallery({
     />
   ) : null
 
-  // The wall keeps painting the shared ambient canvas without a scene: the
-  // reader's pool is the wall's source of truth, so a missing or failed
-  // creator page only removes the foreground caption, never the background.
   if (variant === 'wall') {
     return (
       <AmbientWall
@@ -411,9 +375,6 @@ export function AmbientCoverGallery({
   }
 
   if (!scene) {
-    // Every cover of the current page failed (or the page had nothing
-    // renderable). The slideshow pages past it; once it is bounded out, or a
-    // single-page exhibition has nothing left, offer a deliberate retry.
     const terminal =
       slideshow.stalled ||
       (paging !== undefined && scenes.length > 0 && !paging.isLoading && paging.isSinglePage)
