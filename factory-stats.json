@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T10:25:21+00:00",
+  "generated_at": "2026-12-15T10:28:36+00:00",
   "models": [
     {
       "health": {
@@ -22726,7 +22726,7 @@
   },
   "counts_generated_at": "2026-12-15T09:49:31.770727+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-15T10:25:22Z",
+    "generated_at": "2026-12-15T10:28:37Z",
     "sources": {
       "experiential-free": [
         "gpt-6-luna:free"
@@ -22747,7 +22747,7 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-15T10:25:22.934405+00:00",
+    "generated_at": "2026-12-15T10:28:38.048186+00:00",
     "schema_version": 1,
     "sources": {
       "experiential-free": {
@@ -22780,10 +22780,10 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-15T10:25:23.028573+00:00",
-    "days_elapsed": 14.434,
+    "checked_at": "2026-12-15T10:28:38.164711+00:00",
+    "days_elapsed": 14.437,
     "days_in_month": 31.0,
-    "days_left": 16.57,
+    "days_left": 16.56,
     "in_use": true,
     "label": "",
     "metrics": {
@@ -22799,31 +22799,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 212090140,
-        "organization": 212090140,
+        "database": 212149928,
+        "organization": 212149928,
         "owner_target": 50000000,
-        "projected_database": 455507437,
-        "projected_organization": 455507437,
-        "projected_share": 0.911,
-        "share_used": 0.4242
+        "projected_database": 455541163,
+        "projected_organization": 455541163,
+        "projected_share": 0.9111,
+        "share_used": 0.4243
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 807277,
-        "organization": 807277,
+        "database": 807479,
+        "organization": 807479,
         "owner_target": 1000000,
-        "projected_database": 1733794,
-        "projected_organization": 1733794,
+        "projected_database": 1733868,
+        "projected_organization": 1733868,
         "projected_share": 0.1734,
         "share_used": 0.0807
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 88637440,
-        "organization": 88637440,
+        "database": 88649728,
+        "organization": 88649728,
         "owner_target": 250000000,
-        "projected_database": 88637440,
-        "projected_organization": 88637440,
+        "projected_database": 88649728,
+        "projected_organization": 88649728,
         "projected_share": 0.0177,
         "share_used": 0.0177
       }
@@ -22842,12 +22842,12 @@
     "top_queries": [
       {
         "query": "SELECT source, model, event_type, outcome_class, (detail ->> ?) = ? AS delivered, detail ->> ? AS action_kind, count(*) AS n FROM factory_state_events WHERE rep",
-        "rows_read": 18523990,
+        "rows_read": 18531360,
         "rows_written": 0
       },
       {
         "query": "WITH workers(worker) AS MATERIALIZED (SELECT * FROM (WITH RECURSIVE w0(worker) AS (SELECT (SELECT min(worker) FROM factory_state_events WHERE repo = :repo AND w",
-        "rows_read": 3177854,
+        "rows_read": 3186934,
         "rows_written": 0
       },
       {
@@ -22867,7 +22867,7 @@
       },
       {
         "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS kind, detail ->> ? AS text FROM factory_state_events WHERE repo = :repo AND event_type = ? AND detail ->>",
-        "rows_read": 418796,
+        "rows_read": 422546,
         "rows_written": 0
       },
       {
@@ -22877,7 +22877,7 @@
       },
       {
         "query": "SELECT max(version) AS v FROM _schema_version",
-        "rows_read": 14136,
+        "rows_read": 14186,
         "rows_written": 0
       },
       {
@@ -22893,7 +22893,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-15T10:25:25+00:00",
+    "checked_at": "2026-12-15T10:28:41+00:00",
     "code_version": 9,
     "last_upgrade": {
       "at": "2026-12-09T03:59:43+00:00",
@@ -23098,7 +23098,7 @@
     "stored_version": 9
   },
   "crashes": {
-    "generated_at": "2026-12-15T10:25:26Z",
+    "generated_at": "2026-12-15T10:28:41Z",
     "groups": [
       {
         "count": 4,
@@ -23232,13 +23232,22 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-15T10:23:38+00:00",
+    "generated_at": "2026-12-15T10:26:41+00:00",
     "items": [
       {
         "action": "review-findings",
         "lane": 2,
         "priority": 3,
         "rank": 1,
+        "stage": "factory:changes-requested",
+        "target": "pr:7028",
+        "title": "Preserve Reading List page and scroll position across save, discard and error"
+      },
+      {
+        "action": "review-findings",
+        "lane": 2,
+        "priority": 3,
+        "rank": 2,
         "stage": "factory:changes-requested",
         "target": "pr:7033",
         "title": "Roll: replace the two creator cover banks with the full ambient background"
@@ -23247,7 +23256,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 2,
+        "rank": 3,
         "stage": "new",
         "target": "issue:3230",
         "title": "Remove session-keyed undo and storage; keep individual event-based corrections"
@@ -23256,7 +23265,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 3,
+        "rank": 4,
         "stage": "new",
         "target": "issue:6941",
         "title": "Roll toolbar 5/5: assemble compact responsive toolbar and reclaim the dice canvas"
@@ -23265,7 +23274,7 @@
         "action": "review-findings",
         "lane": 3,
         "priority": 3,
-        "rank": 4,
+        "rank": 5,
         "stage": "factory:changes-requested",
         "target": "pr:7043",
         "title": "Open existing exact Reading List matches instead of offering duplicate CBL adoption"
@@ -23274,7 +23283,7 @@
         "action": "review-findings",
         "lane": 3,
         "priority": 2,
-        "rank": 5,
+        "rank": 6,
         "stage": "factory:changes-requested",
         "target": "pr:7050",
         "title": "Roll special faces 4/6: connect authoritative action landings to Roll animation and rating handoff"
@@ -23283,19 +23292,10 @@
         "action": "review",
         "lane": 3,
         "priority": 0,
-        "rank": 6,
+        "rank": 7,
         "stage": "factory:review",
         "target": "pr:7054",
         "title": "Roll: bounded exact-issue affinity endpoint (#7023 slice 3)"
-      },
-      {
-        "action": "review",
-        "lane": 3,
-        "priority": 0,
-        "rank": 7,
-        "stage": "factory:review",
-        "target": "pr:7061",
-        "title": "QueuePage tests: replace hook mocks with transport double in two suites (2407 slice 18)"
       },
       {
         "action": "review",
@@ -23327,48 +23327,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-15T10:25:27Z",
+    "generated_at": "2026-12-15T10:28:42Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797328774,
-          "buckets": {
-            "reader": 53,
-            "workflow": 23
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4453,
-            "reset": 1797330691
-          },
-          "cache_hits": 0,
-          "github": 76,
-          "label": "dispatch roster",
-          "paginated": 13,
-          "top": [
-            [
-              "api GET repos/R/pulls/N",
-              14
-            ],
-            [
-              "api GET repos/R/issues/N",
-              12
-            ],
-            [
-              "api POST graphql",
-              10
-            ],
-            [
-              "api GET repos/R/issues",
-              9
-            ],
-            [
-              "api GET rate_limit",
-              5
-            ]
-          ],
-          "writes": 11
-        },
         {
           "at": 1797329065,
           "buckets": {
@@ -23797,48 +23758,48 @@
             ]
           ],
           "writes": 10
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1797326740,
+          "at": 1797330402,
           "buckets": {
-            "reader": 28,
-            "workflow": 8
+            "reader": 73,
+            "workflow": 26
           },
           "budget": {
             "limit": 5000,
-            "remaining": 4176,
-            "reset": 1797327090
+            "remaining": 3898,
+            "reset": 1797330691
           },
-          "cache_hits": 0,
-          "github": 36,
-          "label": "merge drain",
-          "paginated": 19,
+          "cache_hits": 2,
+          "github": 99,
+          "label": "dispatch roster",
+          "paginated": 21,
           "top": [
+            [
+              "api GET repos/R/issues/N",
+              19
+            ],
+            [
+              "api GET repos/R/pulls/N",
+              16
+            ],
             [
               "api GET repos/R/issues/N/comments paginate",
               11
             ],
             [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/actions/workflows/ci.yml/runs",
-              3
-            ],
-            [
               "api GET repos/R/issues",
-              2
+              10
             ],
             [
-              "api GET rate_limit",
-              2
+              "api POST graphql",
+              10
             ]
           ],
-          "writes": 0
-        },
+          "writes": 11
+        }
+      ],
+      "merge": [
         {
           "at": 1797326895,
           "buckets": {
@@ -24267,6 +24228,45 @@
             ]
           ],
           "writes": 35
+        },
+        {
+          "at": 1797330480,
+          "buckets": {
+            "reader": 78,
+            "workflow": 237
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3872,
+            "reset": 1797330691
+          },
+          "cache_hits": 0,
+          "github": 315,
+          "label": "merge drain",
+          "paginated": 28,
+          "top": [
+            [
+              "api GET repos/R/git/ref/tags/factory-merge-claim/SHA",
+              61
+            ],
+            [
+              "api GET repos/R/actions/workflows/ci.yml/runs",
+              34
+            ],
+            [
+              "api POST repos/R/git/tags",
+              31
+            ],
+            [
+              "api POST repos/R/git/refs",
+              31
+            ],
+            [
+              "api DELETE repos/R/git/refs/tags/factory-merge-claim/SHA",
+              31
+            ]
+          ],
+          "writes": 99
         }
       ]
     }
