@@ -125,11 +125,18 @@ test.describe('CBL source relationship actions', () => {
     // auto-links the existing list.
     await expect(page.getByRole('link', { name: 'Open existing Reading List' })).toHaveCount(0)
 
+    // A local customization survives the relationship evidence and cancel.
+    await page.getByRole('button', { name: 'Customize' }).click()
+    await page.getByRole('button', { name: 'Show issues for Ultimate Spider-Man' }).click()
+    const firstIssue = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
+    await firstIssue.uncheck()
+
     // Cancellation leaves the list, history and saved choices untouched.
     await page.getByRole('button', { name: 'Add this reading order' }).click()
     await expect(page.getByRole('heading', { name: 'Add this reading order?' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByText('Already in ComicPile · read')).toBeVisible()
+    await expect(firstIssue).not.toBeChecked()
     expect(commits).toHaveLength(0)
   })
 })
