@@ -1,22 +1,24 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ReadingListReader } from '../components/ReadingListReader'
-import { customCBLApi, type ReadingListReader as ReaderView } from '../services/api-custom-cbl'
-import { tagsApi } from '../services/api-tags'
-import { issuesApi } from '../services/api-issues'
-import { queueApi } from '../services/api-queue'
-import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
+import type { ReadingListReader as ReaderView } from '../services/api-custom-cbl'
+import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse, RecordedRequest } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn() } }))
-vi.mock('../services/api-issues', () => ({ issuesApi: { markRead: vi.fn(), markUnread: vi.fn() } }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return { ...actual, tagsApi: { threadIssuesEffective: vi.fn().mockResolvedValue({ issues: [] }) } }
-})
+let transport: ReadingListTransport
+let servedView: ReaderView
+let readerResponder: () => LedgerResponse
+let cardsResponder: (issueIds: number[]) => LedgerResponse | Promise<LedgerResponse>
+let patchResponder: (issueId: number, body: { status?: string; rating?: number }) => LedgerResponse | Promise<LedgerResponse>
+let queueResponder: () => LedgerResponse | Promise<LedgerResponse>
+let tagsResponder: (threadId: number) => LedgerResponse
+
+type PatchBody = { status?: 'read' | 'unread'; rating?: number; idempotency_key?: string }
 
 const view: ReaderView = {
   list_id: 2, name: 'Julix', mode: 'strict', entries: [
@@ -37,22 +39,20 @@ function cardFor(issueId: number): IssueCard {
       cover_image_url: 'https://comicvine.gamespot.com/starman-55.jpg',
     }
   }
-  const entry = view.entries?.find((row) => row.issue_id === issueId) ?? view.entries?.[0]
+  const entry = (servedView.entries ?? view.entries)?.find((row) => row.issue_id === issueId)
+    ?? view.entries?.find((row) => row.issue_id === issueId) ?? view.entries?.[0]
   if (!entry) throw new Error('Missing fixture')
   return { issue_id: issueId, thread_id: entry.thread_id, thread_title: entry.series_name,
     issue_number: entry.issue_number, status: entry.status, rating: null,
     mapping_state: 'unmapped', has_confirmed_identity: false }
 }
-function receipt(issueId = 10, status = 'read'): IssueReadRateResponse {
-  return { issue: { ...cardFor(issueId), status, rating: 3.5 },
+function receipt(issueId = 10, status = 'read', rating = 3.5): IssueReadRateResponse {
+  return { issue: { ...cardFor(issueId), status, rating },
     thread: { thread_id: cardFor(issueId).thread_id, status: 'active', issues_remaining: 1 },
     read_event_created: status === 'read', rating_event_created: status === 'read', replayed: false }
 }
-const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
-const patchIssue = vi.spyOn(issueCardsApi, 'patchIssue')
-const moveToFront = vi.spyOn(queueApi, 'moveToFront')
 function firstCard() {
-  return within(screen.getAllByTestId('comic-issue-card')[0])
+  return within(screen.getAllByTestId('comic-issue-card')[0]!)
 }
 async function openFirstEditor() {
   await screen.findByTestId('reading-list-night-shift-hero')
@@ -63,18 +63,68 @@ function mount(backTo?: string, recoveryEnabled = true) {
   render(<QueryClientProvider client={client}><MemoryRouter><ReadingListReader listId={2} backTo={backTo} recoveryEnabled={recoveryEnabled} /></MemoryRouter></QueryClientProvider>)
   return client
 }
+function readerCalls() { return transport.calls('GET /api/v2/reading-lists/2/reader') }
+function cardCalls() { return transport.calls('POST /api/v2/issues/cards') }
+function patchCalls() {
+  return transport.ledger.requests().filter((r) => r.method === 'PATCH' && /^\/api\/v2\/issues\/\d+$/.test(r.path))
+}
+function queueCalls() { return transport.calls('PATCH /api/v2/queue-entries/1') }
+
 beforeEach(() => {
-  vi.clearAllMocks()
-  moveToFront.mockReset()
-  moveToFront.mockResolvedValue(undefined)
-  fetchCards.mockImplementation(async (ids) => ids.map(cardFor))
-  patchIssue.mockImplementation(async (id, input) => receipt(id, input.status ?? 'read'))
-  vi.mocked(tagsApi.threadIssuesEffective).mockResolvedValue({ thread_id: 1, issues: [] })
-  vi.mocked(customCBLApi.getReader).mockResolvedValue(structuredClone(view))
-  vi.mocked(issuesApi.markRead).mockResolvedValue()
-  vi.mocked(issuesApi.markUnread).mockResolvedValue()
+  servedView = structuredClone(view)
+  readerResponder = () => ({ data: structuredClone(servedView) })
+  cardsResponder = (ids) => ({ data: { items: ids.map(cardFor) } })
+  patchResponder = (id, body) => ({ data: receipt(id, body.status ?? 'read', body.rating ?? 3.5) })
+  queueResponder = () => ({ data: {} })
+  tagsResponder = (threadId) => ({ data: { thread_id: threadId, issues: [] } })
+  const handlers: HandlerMap = {
+    'GET /api/v2/reading-lists/2/reader': () => readerResponder(),
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return cardsResponder(body.issue_ids)
+    },
+    'PATCH /api/v2/queue-entries/1': () => queueResponder(),
+    'GET /api/v2/reading-lists/2/sharedDefinition': () => ({ data: { definition: null } }),
+    'GET /api/v2/reading-graph': () => ({
+      data: {
+        affected_lists: [], affected_threads: [], cycles: [], cyclic_issue_ids: [],
+        repairs: [], status: 'ok', unresolved_reference_count: 0,
+      },
+    }),
+  }
+  for (let id = 1; id <= 260; id += 1) {
+    handlers[`PATCH /api/v2/issues/${id}`] = (request: RecordedRequest) => patchResponder(id, jsonBody<PatchBody>(request))
+    handlers[`GET /api/v2/tags/effective/threads/${id}/issues`] = () => tagsResponder(id)
+    handlers[`GET /api/v2/tags/effective/issues/${id}`] = () => ({
+      data: { target_type: 'Issue', target_id: id, direct_tags: [], effective_tags: [] },
+    })
+    handlers[`GET /api/v2/issues/${id}/reader-context`] = () => ({ data: null })
+    handlers[`GET /api/v2/issues/${id}/comicvine`] = () => ({
+      data: {
+        comicvine_issue_id: null, comicvine_url: null, series_name: null, series_id: null,
+        issue_number: null, name: null, description: null, image_url: null,
+        cover_date: null, store_date: null,
+        creators: [], story_arcs: [], related_characters: [], related_teams: [], related_creators: [],
+      },
+    })
+    handlers[`GET /api/v2/comicvine/issues/${id}/identity`] = () => ({
+      data: {
+        issue_id: id, thread_id: 1, thread_title: 'Series', has_confirmed_identity: false,
+        comicvine_issue_id: null, confirmed_mappings: [], candidate_mappings: [], has_unresolved: false,
+      },
+    })
+  }
+  handlers['GET /api/v2/tags/effective/threads/4101/issues'] = () => tagsResponder(4101)
+  transport = installReadingListTransport(handlers)
 })
 
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
 it('shows every blocker and exact issue links while keeping blocked reads actionable', async () => {
   mount()
   expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
@@ -84,31 +134,41 @@ it('shows every blocker and exact issue links while keeping blocked reads action
   expect(screen.getAllByRole('button', { name: 'Rate / Mark read' })).toHaveLength(2)
   expect(screen.getAllByRole('button', { name: 'Read now' })).toHaveLength(2)
   expect(screen.getAllByRole('button', { name: 'Move to front' })).toHaveLength(1)
-  await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([10, 20, 30]))
+  await waitFor(() => expect(cardCalls()).toHaveLength(1))
+  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10, 20, 30] })
 })
-
 it('marks the exact offered issue and refreshes the reader plus other eligibility surfaces', async () => {
   const client = mount()
   client.setQueryData(queryKeys.queue.activeCount(), 3)
   await openFirstEditor()
   await userEvent.click(firstCard().getByRole('button', { name: 'Mark read & save' }))
-  await waitFor(() => expect(patchIssue).toHaveBeenCalledWith(10, expect.objectContaining({ status: 'read', rating: 3.5, idempotencyKey: expect.any(String) })))
-  await waitFor(() => expect(customCBLApi.getReader).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(patchCalls()).toHaveLength(1))
+  expect(patchCalls()[0]!.path).toBe('/api/v2/issues/10')
+  expect(jsonBody<PatchBody>(patchCalls()[0]!)).toMatchObject({ status: 'read', rating: 3.5 })
+  expect(jsonBody<PatchBody>(patchCalls()[0]!).idempotency_key).toEqual(expect.any(String))
+  await waitFor(() => expect(readerCalls()).toHaveLength(2))
   expect(client.getQueryState(queryKeys.queue.activeCount())?.isInvalidated).toBe(true)
 })
-
 it('leaves the issue unread after a failed write and offers a retry', async () => {
-  patchIssue.mockRejectedValueOnce(new Error('offline'))
+  let failed = false
+  patchResponder = (id) => {
+    if (!failed) { failed = true; return { status: 500, data: { detail: 'offline' } } }
+    return { data: receipt(id) }
+  }
   mount()
   await openFirstEditor()
   await userEvent.click(firstCard().getByRole('button', { name: 'Mark read & save' }))
   expect(await firstCard().findByRole('alert')).toHaveTextContent('offline')
   expect(firstCard().getByRole('button', { name: 'Mark read & save' })).toBeEnabled()
-  expect(customCBLApi.getReader).toHaveBeenCalledTimes(1)
+  expect(readerCalls()).toHaveLength(1)
 })
-
 it('distinguishes failed loads from an empty list', async () => {
-  vi.mocked(customCBLApi.getReader).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...view, entries: [] })
+  let attempts = 0
+  readerResponder = () => {
+    attempts += 1
+    if (attempts === 1) return { status: 500, data: { detail: 'offline' } }
+    return { data: { ...view, entries: [] } }
+  }
   mount()
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load this Reading List')
   await userEvent.click(screen.getByRole('button', { name: 'Retry list' }))
@@ -120,16 +180,17 @@ function entryFixture() {
   if (!entry) throw new Error('Reader fixture must contain an issue')
   return entry
 }
-
 it('shows read, later, excluded and inactive states with manual reading available', async () => {
   const entry = entryFixture()
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, mode: 'loose', entries: [
+  servedView = { ...view, mode: 'loose', entries: [
     { ...entry, availability: 'read', status: 'read' },
     { ...entry, id: 3, issue_id: 30, availability: 'later' },
     { ...entry, id: 4, issue_id: 40, availability: 'excluded' },
     { ...entry, id: 5, issue_id: 50, availability: 'inactive' },
-  ] })
-  fetchCards.mockImplementation(async (ids) => ids.map((id) => ({ ...cardFor(id), status: id === 10 ? 'read' : 'unread' })))
+  ] }
+  cardsResponder = (ids) => ({
+    data: { items: ids.map((id) => ({ ...cardFor(id), status: id === 10 ? 'read' : 'unread' })) },
+  })
   mount()
   expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.getAllByText('Read').length).toBeGreaterThan(0)
@@ -140,105 +201,125 @@ it('shows read, later, excluded and inactive states with manual reading availabl
   expect(screen.getAllByRole('button', { name: 'Read now' })).toHaveLength(3)
   expect(screen.queryByRole('button', { name: 'Move to front' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Mark unread' }))
-  await waitFor(() => expect(patchIssue).toHaveBeenCalledWith(10, expect.objectContaining({ status: 'unread' })))
-  expect(issuesApi.markRead).not.toHaveBeenCalled()
+  await waitFor(() => expect(patchCalls()).toHaveLength(1))
+  expect(jsonBody<PatchBody>(patchCalls()[0]!)).toMatchObject({ status: 'unread' })
 })
-
 it('keeps legacy unread members visible while withholding direct availability claims', async () => {
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, entries: [
+  servedView = { ...view, entries: [
     { ...entryFixture(), availability: 'legacy' },
-  ] })
+  ] }
   mount()
   expect(await screen.findByText('Open series for current availability')).toBeVisible()
   expect(screen.getByRole('link', { name: 'The Dead Remembered #2' })).toHaveAttribute('href', '/thread/1')
   expect(screen.getAllByRole('button', { name: 'Rate / Mark read' }).length).toBeGreaterThan(0)
 })
-
 it('prevents duplicate progress writes while a mutation is pending', async () => {
-  let finish: (() => void) | undefined
-  patchIssue.mockImplementation(() => new Promise<IssueReadRateResponse>((resolve) => { finish = () => resolve(receipt()) }))
+  let finish: ((response: LedgerResponse) => void) | undefined
+  patchResponder = () => new Promise<LedgerResponse>((resolve) => { finish = resolve })
   mount()
   await openFirstEditor()
   await userEvent.click(firstCard().getByRole('button', { name: 'Mark read & save' }))
   const saving = screen.getByRole('button', { name: 'Saving…' })
   expect(saving).toBeDisabled()
   await userEvent.click(saving)
-  expect(patchIssue).toHaveBeenCalledTimes(1)
+  expect(patchCalls()).toHaveLength(1)
   if (!finish) throw new Error('The write must have started')
-  await act(async () => { finish?.() })
+  await act(async () => { finish?.({ data: receipt() }) })
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Saving…' })).not.toBeInTheDocument())
 })
-
 it('keeps read state after a failed mark-unread action', async () => {
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, entries: [
+  servedView = { ...view, entries: [
     { ...entryFixture(), availability: 'read', status: 'read' },
-  ] })
-  fetchCards.mockResolvedValue([{ ...cardFor(10), status: 'read', rating: 4 }])
-  patchIssue.mockRejectedValueOnce(new Error('offline'))
+  ] }
+  cardsResponder = () => ({ data: { items: [{ ...cardFor(10), status: 'read', rating: 4 }] } })
+  let failed = false
+  patchResponder = () => {
+    if (!failed) { failed = true; return { status: 500, data: { detail: 'offline' } } }
+    return { status: 500, data: { detail: 'offline' } }
+  }
   mount()
   await userEvent.click(await screen.findByRole('button', { name: 'Mark unread' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('offline')
   expect(screen.getByRole('button', { name: 'Mark unread' })).toBeEnabled()
-  expect(issuesApi.markRead).not.toHaveBeenCalled()
-  expect(customCBLApi.getReader).toHaveBeenCalledTimes(1)
+  expect(patchCalls()).toHaveLength(1)
+  expect(readerCalls()).toHaveLength(1)
 })
-
 it('keeps progress usable when tags fail to load', async () => {
-  vi.mocked(tagsApi.threadIssuesEffective).mockRejectedValue(new Error('tags offline'))
+  tagsResponder = () => ({ status: 500, data: { detail: 'tags offline' } })
   mount()
   expect((await screen.findAllByText('Tags unavailable.')).length).toBeGreaterThan(0)
   expect(firstCard().getByRole('button', { name: 'Rate / Mark read' })).toBeEnabled()
 })
-
 it('shows inherited tags and lets readers inspect their source', async () => {
   const tag = { id: 9, name: 'Physical', normalized_name: 'physical', scope: 'private' as const, owner_user_id: 1, color: '#3B82F6', created_at: '', updated_at: '' }
-  vi.mocked(tagsApi.threadIssuesEffective).mockResolvedValue({ thread_id: 1, issues: [{
-    target_type: 'Issue', target_id: 10, direct_tags: [], effective_tags: [{
-      tag, direct: false, sources: [{ target_type: 'Thread', target_id: 1, display_name: 'The Dead Remembered' }],
-    }],
-  }] })
+  tagsResponder = (threadId) => ({
+    data: { thread_id: threadId, issues: [{
+      target_type: 'Issue', target_id: 10, direct_tags: [], effective_tags: [{
+        tag, direct: false, sources: [{ target_type: 'Thread', target_id: 1, display_name: 'The Dead Remembered' }],
+      }],
+    }] },
+  })
   mount()
   expect(await screen.findByText('Physical')).toBeVisible()
   expect(screen.getByText('Inherited')).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Show sources for inherited tag Physical' }))
   expect(screen.getByRole('link', { name: 'Open Thread: The Dead Remembered' })).toHaveAttribute('href', '/thread/1?tagEditor=thread')
 })
-
 it('retries moving the visible series to the front after an explicit queue write error', async () => {
-  moveToFront.mockRejectedValueOnce(new Error('queue offline'))
+  let failed = false
+  queueResponder = () => {
+    if (!failed) { failed = true; return { status: 500, data: { detail: 'queue offline' } } }
+    return { data: {} }
+  }
   mount()
   const available = await screen.findByRole('button', { name: 'Move to front' })
   await userEvent.click(available)
   expect(await screen.findByRole('alert')).toHaveTextContent('queue offline')
-  expect(moveToFront).toHaveBeenCalledExactlyOnceWith(1)
+  expect(queueCalls()).toHaveLength(1)
+  expect(jsonBody<{ position: number }>(queueCalls()[0]!)).toEqual({ position: 1 })
   expect(screen.getAllByRole('button', { name: 'Read now' })).toHaveLength(2)
   await userEvent.click(screen.getByRole('button', { name: 'Move to front' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Moved to front' })).toBeVisible())
-  expect(moveToFront).toHaveBeenCalledTimes(2)
-  expect(patchIssue).not.toHaveBeenCalled()
+  expect(queueCalls()).toHaveLength(2)
+  expect(patchCalls()).toEqual([])
 })
-
 it('shows a safe default queue error for an unhelpful rejection without disabling the reader', async () => {
-  moveToFront.mockRejectedValueOnce(new Error(''))
+  let failed = false
+  queueResponder = () => {
+    // An empty-message rejection is what the component's safe default guards
+    // against; a synthesized HTTP error message would mask the fallback.
+    if (!failed) { failed = true; throw new Error('') }
+    return { data: {} }
+  }
   mount()
   await userEvent.click(await screen.findByRole('button', { name: 'Move to front' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to move this series to the front.')
   expect(screen.getAllByRole('button', { name: 'Rate / Mark read' })).toHaveLength(2)
-  expect(patchIssue).not.toHaveBeenCalled()
+  expect(patchCalls()).toEqual([])
 })
-
 it('shows a single bounded card-load failure and restores issue-specific covers after retry', async () => {
-  fetchCards.mockRejectedValueOnce(new Error('metadata offline')).mockResolvedValueOnce([
-    { ...cardFor(10), cover_image_url: 'https://comicvine.gamespot.com/issue-10.jpg', rating: 4 },
-    { ...cardFor(20), cover_image_url: 'https://comicvine.gamespot.com/issue-20.jpg' },
-    cardFor(30),
-  ])
+  let attempts = 0
+  cardsResponder = (ids) => {
+    attempts += 1
+    if (attempts === 1) return { status: 500, data: { detail: 'metadata offline' } }
+    void ids
+    return {
+      data: {
+        items: [
+          { ...cardFor(10), cover_image_url: 'https://comicvine.gamespot.com/issue-10.jpg', rating: 4 },
+          { ...cardFor(20), cover_image_url: 'https://comicvine.gamespot.com/issue-20.jpg' },
+          cardFor(30),
+        ],
+      },
+    }
+  }
   mount()
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load issue cards.')
-  expect(fetchCards).toHaveBeenCalledExactlyOnceWith([10, 20, 30])
+  await waitFor(() => expect(cardCalls()).toHaveLength(1))
+  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10, 20, 30] })
   expect(screen.getAllByRole('button', { name: 'Read now' })).toHaveLength(2)
   await userEvent.click(screen.getByRole('button', { name: 'Retry cards' }))
-  await waitFor(() => expect(fetchCards).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(cardCalls()).toHaveLength(2))
   expect(await within(firstCard().getByTestId('comic-issue-cover')).findByRole('img', { name: 'Cover for The Dead Remembered #2' })).toHaveAttribute(
     'src', 'https://comicvine.gamespot.com/issue-10.jpg',
   )
@@ -246,9 +327,8 @@ it('shows a single bounded card-load failure and restores issue-specific covers 
     'src', 'https://comicvine.gamespot.com/issue-20.jpg',
   )
 })
-
 it('does not guess an issue ID or fetch an issue cover for thread-only prerequisites', async () => {
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+  servedView = {
     ...view,
     entries: (view.entries ?? []).map((entry) => entry.issue_id !== 20 ? entry : {
       ...entry,
@@ -262,30 +342,29 @@ it('does not guess an issue ID or fetch an issue cover for thread-only prerequis
         ],
       },
     }),
-  })
+  }
   mount('/queue')
   expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Open Starman' })).toHaveAttribute('href', '/thread/3')
   expect(screen.queryByRole('button', { name: 'Reading and mapping actions for Starman #55' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Reading and mapping actions for The Dead Remembered #2' })).toBeEnabled()
-  await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([10, 20]))
+  await waitFor(() => expect(cardCalls()).toHaveLength(1))
+  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10, 20] })
 })
-
 it('renders a safe empty list when a stale reader response omits entries', async () => {
   // Preserve the generated response type while modeling a stale server
   // payload that omitted `entries`. Do not weaken the runtime boundary.
   const missingEntries = Object.assign({}, view, { entries: undefined })
-  vi.mocked(customCBLApi.getReader).mockResolvedValue(missingEntries)
+  readerResponder = () => ({ data: missingEntries })
   mount()
   expect(await screen.findByText('This list is empty. Add issues below to start a reading order.')).toBeVisible()
   expect(screen.getByTestId('reading-list-night-shift-hero')).toBeVisible()
-  expect(fetchCards).not.toHaveBeenCalled()
+  expect(cardCalls()).toEqual([])
   expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
 })
-
 it('#4657 shows the first actionable comic and exact blocker with recovery deep links when nothing is available', async () => {
-  const blocked = (view.entries ?? [])[1]
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+  const blocked = (view.entries ?? [])[1]!
+  servedView = {
     ...view,
     entries: [
       {
@@ -305,7 +384,7 @@ it('#4657 shows the first actionable comic and exact blocker with recovery deep 
         },
       },
     ],
-  })
+  }
   mount()
   const banner = await screen.findByTestId('reading-list-first-actionable')
   expect(banner).toBeVisible()
@@ -317,17 +396,16 @@ it('#4657 shows the first actionable comic and exact blocker with recovery deep 
   expect(within(banner).getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
   expect(within(banner).queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
 })
-
 it('#4657 does not recommend an entry skipped in this list as the first actionable comic', async () => {
-  const available = (view.entries ?? [])[0]
-  const blocked = (view.entries ?? [])[1]
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+  const available = (view.entries ?? [])[0]!
+  const blocked = (view.entries ?? [])[1]!
+  servedView = {
     ...view,
     entries: [
       { ...available, skipped: true, availability: 'available' },
       { ...blocked, skipped: true, availability: 'blocked' },
     ],
-  })
+  }
   mount()
   await screen.findByTestId('reading-list-night-shift-hero')
   expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
@@ -335,11 +413,10 @@ it('#4657 does not recommend an entry skipped in this list as the first actionab
   expect(screen.getByTestId('reading-list-all-skipped')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Manage skipped issues in the list editor' })).toHaveAttribute('href', '/reading-lists/2')
 })
-
 it('#6735 omits a list-locally skipped entry from the sequence, cards and counts', async () => {
   const withSkip = structuredClone(view)
   withSkip.entries = withSkip.entries!.map((entry) => entry.issue_id === 20 ? { ...entry, skipped: true } : entry)
-  vi.mocked(customCBLApi.getReader).mockResolvedValue(withSkip)
+  servedView = withSkip
   mount()
   await screen.findByTestId('reading-list-night-shift-hero')
   expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(1)
@@ -348,31 +425,30 @@ it('#6735 omits a list-locally skipped entry from the sequence, cards and counts
   expect(screen.getByTestId('reading-list-skipped-note')).toHaveTextContent('1 skipped entry is hidden')
   expect(screen.getAllByRole('button', { name: 'Rate / Mark read' })).toHaveLength(1)
   expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument()
-  await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([10]))
+  await waitFor(() => expect(cardCalls()).toHaveLength(1))
+  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10] })
 })
-
 it('#6735 does not claim completion while a hidden skipped entry is unread', async () => {
   const withSkip = structuredClone(view)
   withSkip.entries = [
     { ...withSkip.entries![0]!, status: 'read', availability: 'read' },
     { ...withSkip.entries![1]!, skipped: true, status: 'unread', availability: 'available' },
   ]
-  vi.mocked(customCBLApi.getReader).mockResolvedValue(withSkip)
+  servedView = withSkip
   mount()
   await screen.findByTestId('reading-list-night-shift-hero')
   expect(screen.queryByText('Complete — every issue in this list is read.')).not.toBeInTheDocument()
   expect(screen.getByText(/All active issues are read, but 1 skipped entry remains unread and hidden/)).toBeVisible()
 })
-
 it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {
-  const first = (view.entries ?? [])[0]
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+  const first = (view.entries ?? [])[0]!
+  servedView = {
     ...view,
     entries: [
       { ...first, issue_id: 60, issue_number: '109', position: 1 },
       { ...first, id: 61, issue_id: 61, issue_number: '105', position: 2 },
     ],
-  })
+  }
   mount()
   expect(await screen.findByTestId('authored-order-conflict')).toBeVisible()
   expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
@@ -382,14 +458,13 @@ it('#4657 explains an authored-order vs numbering conflict without reordering th
   expect(rows[0]).toHaveTextContent('#109')
   expect(rows[1]).toHaveTextContent('#105')
 })
-
 it('#4657 keeps new recovery affordances out of the retiring Plan reader mount', async () => {
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+  servedView = {
     ...view,
     name: 'Synthetic List',
     entries: [
       {
-        ...(view.entries ?? [])[0],
+        ...(view.entries ?? [])[0]!,
         issue_id: 60,
         thread_id: 4101,
         series_name: 'Synthetic Series',
@@ -402,7 +477,7 @@ it('#4657 keeps new recovery affordances out of the retiring Plan reader mount',
         },
       },
       {
-        ...(view.entries ?? [])[0],
+        ...(view.entries ?? [])[0]!,
         id: 61,
         issue_id: 61,
         thread_id: 4101,
@@ -412,7 +487,7 @@ it('#4657 keeps new recovery affordances out of the retiring Plan reader mount',
         explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
       },
     ],
-  })
+  }
   mount('/reading-lists/18', false)
 
   expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
