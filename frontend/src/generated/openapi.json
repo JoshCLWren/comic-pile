@@ -584,6 +584,80 @@
         ],
         "type": "object"
       },
+      "BacktestDto": {
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "single_namespace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "usable_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "model",
+          "single_namespace",
+          "validation_mae",
+          "validation_rmse",
+          "test_mae",
+          "test_rmse",
+          "train_rows",
+          "validation_rows",
+          "test_rows",
+          "usable_rows"
+        ],
+        "type": "object"
+      },
       "BatchBlockingExplanationRequest": {
         "description": "Python `BatchBlockingExplanationRequest` (documentation schema).",
         "properties": {
@@ -6748,6 +6822,40 @@
         ],
         "type": "object"
       },
+      "FeatureContributionDto": {
+        "properties": {
+          "coefficient": {
+            "format": "double",
+            "type": "number"
+          },
+          "contribution": {
+            "format": "double",
+            "type": "number"
+          },
+          "display_label": {
+            "type": "string"
+          },
+          "effect": {
+            "format": "double",
+            "type": "number"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "stable_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "stable_id",
+          "display_label",
+          "effect",
+          "coefficient",
+          "contribution"
+        ],
+        "type": "object"
+      },
       "ForgotPasswordRequest": {
         "description": "Request body for an enumeration-safe password-recovery email.",
         "properties": {
@@ -7848,6 +7956,106 @@
           "thread_id",
           "position",
           "total_items"
+        ],
+        "type": "object"
+      },
+      "IssueAffinityResponse": {
+        "properties": {
+          "backtest": {
+            "$ref": "#/components/schemas/BacktestDto"
+          },
+          "coefficients": {
+            "items": {
+              "$ref": "#/components/schemas/NamespaceCoefficientDto"
+            },
+            "type": "array"
+          },
+          "contributions": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureContributionDto"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "estimate": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "history_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ignored_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "issue_id": {
+            "description": "Canonical owned issue id (a suppressed duplicate resolves here).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "known_feature_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "matched_display_labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "matching_evidence_issues": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "personal_mean": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "single_namespace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "`ready`, `insufficient_evidence` or `insufficient_history`.",
+            "type": "string"
+          },
+          "target_feature_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "issue_id",
+          "status",
+          "estimate",
+          "personal_mean",
+          "model",
+          "single_namespace",
+          "history_rows",
+          "ignored_rows",
+          "matching_evidence_issues",
+          "known_feature_count",
+          "target_feature_count",
+          "coverage",
+          "matched_display_labels",
+          "coefficients",
+          "contributions",
+          "backtest"
         ],
         "type": "object"
       },
@@ -9322,6 +9530,23 @@
           "issue_number"
         ],
         "title": "MigrateToIssuesSimpleRequest",
+        "type": "object"
+      },
+      "NamespaceCoefficientDto": {
+        "properties": {
+          "coefficient": {
+            "description": "Learned predictive association, not confidence.",
+            "format": "double",
+            "type": "number"
+          },
+          "namespace": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "coefficient"
+        ],
         "type": "object"
       },
       "NativeComicVineMappingHealth": {
@@ -14929,7 +15154,7 @@
             "type": "array"
           },
           "timezone": {
-            "description": "Browser timezone used only by the retained session bridge.",
+            "description": "Browser timezone retained for wire compatibility; offers no longer\ninitialize or persist a session (#4350), so it is not stored.",
             "type": [
               "string",
               "null"
@@ -24049,6 +24274,57 @@
           }
         ],
         "summary": "Documentation-only operation used to emit the generated PATCH contract.",
+        "tags": [
+          "issues"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/issues/{issue_id}/affinity": {
+      "get": {
+        "operationId": "issue_affinity",
+        "parameters": [
+          {
+            "description": "Owned issue id (int4)",
+            "in": "path",
+            "name": "issue_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueAffinityResponse"
+                }
+              }
+            },
+            "description": "Affinity prediction (typed insufficient states included)"
+          },
+          "400": {
+            "description": "Invalid issue id"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Issue not found in your library"
+          },
+          "422": {
+            "description": "Affinity history exceeds supported bounds"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Personalized affinity estimate for one exact owned issue.",
         "tags": [
           "issues"
         ],

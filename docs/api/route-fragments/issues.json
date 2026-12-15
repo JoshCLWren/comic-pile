@@ -120,6 +120,17 @@
     },
     {
       "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/issues/{issue_id}/affinity",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/issues/[0-9]+/affinity$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 7023,
+      "consumers": []
+    },
+    {
+      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/issues/{issue_id}/read-markers",
       "dest": "/api/native_api.rs",
