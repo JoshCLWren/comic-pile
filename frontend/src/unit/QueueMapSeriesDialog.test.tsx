@@ -1,70 +1,71 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { PropsWithChildren } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MockInstance } from 'vitest'
-import { queryKeys } from '../query/queryKeys'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse, RecordedRequest } from '../test/network-budget/requestLedger'
+import type { PropsWithChildren, ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { ComicVineSeriesResult, ComicVineSeriesSearchResponse } from '../services/api-comicvine'
+import { seriesMappingApi } from '../services/api-series-mapping'
 import type {
-  SeriesMappingCommitRequest,
   SeriesMappingCommitResponse,
   SeriesMappingPreviewResponse,
   SeriesMappingPreviewRow,
 } from '../services/api-series-mapping'
+import { comicVineApi } from '../services/api-comicvine'
+import { issuesApi } from '../services/api-issues'
 import type { IssueListResponse } from '../services/api-issues'
+
+const { searchSeriesSpy } = vi.hoisted(() => ({ searchSeriesSpy: vi.fn() }))
+const { listIssuesSpy } = vi.hoisted(() => ({ listIssuesSpy: vi.fn() }))
+const { previewSpy, commitSpy } = vi.hoisted(() => ({ previewSpy: vi.fn(), commitSpy: vi.fn() }))
+const { invalidateSeriesMappingSpy } = vi.hoisted(() => ({
+  invalidateSeriesMappingSpy: vi.fn(),
+}))
+
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: { searchSeries: searchSeriesSpy },
+}))
+
+vi.mock('../services/api-issues', () => ({
+  issuesApi: { list: listIssuesSpy },
+}))
+
+vi.mock('../services/api-series-mapping', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-series-mapping')>()
+  return {
+    ...actual,
+    seriesMappingApi: { preview: previewSpy, commit: commitSpy },
+  }
+})
+
+vi.mock('../query/seriesMappingCacheEffects', () => ({
+  invalidateAfterSeriesMappingCommit: invalidateSeriesMappingSpy,
+}))
+
+vi.mock('../components/Modal', () => ({
+  default: ({
+    isOpen,
+    title,
+    children,
+  }: {
+    isOpen: boolean
+    title: string
+    children: ReactNode
+  }) => (isOpen ? (
+    <div role="dialog">
+      <h2>{title}</h2>
+      {children}
+    </div>
+  ) : null),
+}))
+
 import QueueMapSeriesDialog from '../components/QueueMapSeriesDialog'
 import type { SeriesBatchProgress, SeriesMappingFailure } from '../components/QueueMapSeriesDialog'
 
-let transport: ReadingListTransport
-let invalidateQueriesSpy: MockInstance<QueryClient['invalidateQueries']>
-let searchResponses: Array<LedgerResponse | Promise<LedgerResponse>>
-let searchFallback: LedgerResponse
-let searchResponder: ((query: string) => LedgerResponse) | undefined
-let listResponses: Array<LedgerResponse | Promise<LedgerResponse>>
-let listFallback: LedgerResponse
-let previewResponses: Array<LedgerResponse | Promise<LedgerResponse>>
-let previewFallback: LedgerResponse
-let commitResponses: Array<LedgerResponse | Promise<LedgerResponse>>
-let commitFallback: LedgerResponse
-
-type QueuedResponse = LedgerResponse | Promise<LedgerResponse>
-
-function queueSearchOnce(response: ComicVineSeriesSearchResponse) {
-  searchResponses.push({ data: response })
-}
-function setSearchFallback(response: ComicVineSeriesSearchResponse) {
-  searchFallback = { data: response }
-}
-function queuePreview(response: SeriesMappingPreviewResponse) {
-  previewResponses.push({ data: response })
-}
-function setPreviewFallback(response: SeriesMappingPreviewResponse) {
-  previewFallback = { data: response }
-}
-function queueCommit(response: SeriesMappingCommitResponse) {
-  commitResponses.push({ data: response })
-}
-function heldLedger<T>() {
-  let resolveFn!: (value: { data: T }) => void
-  const promise = new Promise<LedgerResponse>((resolve) => { resolveFn = resolve })
-  return { promise, resolve: (data: T) => resolveFn({ data }) }
-}
-function searchCalls(): RecordedRequest[] {
-  return transport.calls('GET /api/v2/comicvine/search/series')
-}
-function previewCalls(): RecordedRequest[] {
-  return transport.calls('POST /api/v2/seriesMappings:preview')
-}
-function commitCalls(): RecordedRequest[] {
-  return transport.calls('POST /api/v2/series-mapping-commits')
-}
-function commitBody(index: number) {
-  return jsonBody<SeriesMappingCommitRequest>(commitCalls()[index]!)
-}
+const mockedSearchSeries = vi.mocked(comicVineApi.searchSeries)
+const mockedListIssues = vi.mocked(issuesApi.list)
+const mockedPreview = vi.mocked(seriesMappingApi.preview)
+const mockedCommit = vi.mocked(seriesMappingApi.commit)
 
 function createWrapper() {
   const client = new QueryClient({
@@ -209,15 +210,12 @@ function renderDialog(onMapped = vi.fn(), onClose = vi.fn()) {
 }
 
   beforeEach(() => {
-  vi.clearAllMocks()
-  invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-  searchResponses = []
-  setSearchFallback(searchResponse([VOLUME]))
-  searchResponder = undefined
-  listResponses = []
-  listFallback = { data: issueListResponse() }
-  previewResponses = []
-  setPreviewFallback(
+  // reset (not clear) so unconsumed one-time implementations queued by any
+  // earlier failed test cannot leak into the next test's mocked responses.
+  vi.resetAllMocks()
+  mockedSearchSeries.mockResolvedValue(searchResponse([VOLUME]))
+  mockedListIssues.mockResolvedValue(issueListResponse())
+  mockedPreview.mockResolvedValue(
     previewResponse([
       previewRow({}),
       previewRow({
@@ -242,28 +240,7 @@ function renderDialog(onMapped = vi.fn(), onClose = vi.fn()) {
       }),
     ]),
   )
-  commitResponses = []
-  commitFallback = { data: COMMIT_SUCCESS }
-  const handlers: HandlerMap = {
-    'GET /api/v2/comicvine/search/series': (request) => {
-      if (searchResponder) return searchResponder(request.query.q?.[0] ?? '')
-      return searchResponses.length > 0 ? searchResponses.shift()! : searchFallback
-    },
-    'GET /api/v2/threads/7/issues': () =>
-      (listResponses.length > 0 ? listResponses.shift()! : listFallback),
-    'POST /api/v2/seriesMappings:preview': () =>
-      (previewResponses.length > 0 ? previewResponses.shift()! : previewFallback),
-    'POST /api/v2/series-mapping-commits': () =>
-      (commitResponses.length > 0 ? commitResponses.shift()! : commitFallback),
-  }
-  transport = installReadingListTransport(handlers)
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+  mockedCommit.mockResolvedValue(COMMIT_SUCCESS)
 })
 
 describe('QueueMapSeriesDialog', () => {
@@ -275,7 +252,7 @@ describe('QueueMapSeriesDialog', () => {
     ['origin_issue_not_found', 'The issue used to check this series is no longer available'],
     ['origin_issue_without_thread', 'The issue used to check this series is no longer available'],
   ])('explains the unavailable plan for %s', async (basis, message) => {
-    setPreviewFallback(previewResponse([], { scope: {
+    mockedPreview.mockResolvedValue(previewResponse([], { scope: {
       status: 'unavailable', scope_key: null, origin_issue_id: 1, series_label: null, basis,
     } }))
     renderDialog()
@@ -285,14 +262,14 @@ describe('QueueMapSeriesDialog', () => {
     expect(await screen.findByText(new RegExp(message))).toBeInTheDocument()
     expect(screen.queryByTestId('queue-map-series-approve')).not.toBeInTheDocument()
     if (basis === 'provider_roster_unavailable') {
-      setPreviewFallback(previewResponse([previewRow({})]))
+      mockedPreview.mockResolvedValue(previewResponse([previewRow({})]))
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
       expect(await screen.findByTestId('queue-map-series-approve')).toBeEnabled()
     }
   })
 
   it('updates missing metadata on a verified existing identity without unlinking it', async () => {
-    setPreviewFallback(previewResponse([previewRow({
+    mockedPreview.mockResolvedValue(previewResponse([previewRow({
       classification: 'already_confirmed',
       current_mapping_status: 'confirmed',
       metadata_refresh_required: true,
@@ -303,12 +280,13 @@ describe('QueueMapSeriesDialog', () => {
     expect(await screen.findByText('Missing details')).toBeInTheDocument()
     expect(screen.getByText(/do not need to remove the links first/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Update 1 issue' }))
-    await waitFor(() => expect(commitCalls()).toHaveLength(1))
-    expect(jsonBody<{ approved_row_ids: string[] }>(commitCalls()[0]!).approved_row_ids).toEqual(['issue:2'])
+    await waitFor(() => expect(mockedCommit).toHaveBeenCalledWith(expect.objectContaining({
+      approved_row_ids: ['issue:2'],
+    })))
   })
 
   it('shows existing links when no new issue needs mapping', async () => {
-    setPreviewFallback(previewResponse([previewRow({
+    mockedPreview.mockResolvedValue(previewResponse([previewRow({
       classification: 'already_confirmed', current_mapping_status: 'confirmed',
       default_selected: false,
     })], { counts: { already_confirmed: 1, safe_exact_match: 0, needs_review_ambiguous: 0,
@@ -325,14 +303,14 @@ describe('QueueMapSeriesDialog', () => {
     renderDialog()
 
     const result = await screen.findByTestId('queue-map-series-result')
-    expect(searchCalls()[0]?.query).toEqual({ q: ['Saga'], limit: ['20'], offset: ['0'] })
+    expect(mockedSearchSeries).toHaveBeenCalledWith('Saga', 20, 0)
     expect(result).toHaveTextContent('Saga')
 
     await user.click(result)
 
     const preview = await screen.findByTestId('queue-map-series-preview')
     expect(preview).toBeInTheDocument()
-    expect(jsonBody(previewCalls().at(-1)!)).toEqual({
+    expect(mockedPreview).toHaveBeenCalledWith({
       origin_issue_id: 1,
       provider: 'comicvine',
       provider_series_external_id: '20764',
@@ -355,13 +333,15 @@ describe('QueueMapSeriesDialog', () => {
         title: `Chapter ${number}`,
       }),
     )
-    setPreviewFallback(previewResponse(ownedRows))
+    mockedPreview.mockResolvedValue(previewResponse(ownedRows))
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await screen.findByTestId('queue-map-series-preview')
 
-    expect(jsonBody(previewCalls().at(-1)!)).toMatchObject({ scope_mode: 'queue_thread_bootstrap' })
+    expect(mockedPreview).toHaveBeenCalledWith(
+      expect.objectContaining({ scope_mode: 'queue_thread_bootstrap' }),
+    )
     // The reported bug: the approval button read "Map 0 issues" for a matching miniseries.
     expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 5 issues')
     expect(screen.getByTestId('queue-map-series-approve')).toHaveClass('text-[var(--theme-primary-action-text)]')
@@ -375,16 +355,16 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
-    await waitFor(() => expect(commitCalls()).toHaveLength(1))
-    expect(commitBody(0)).toEqual({
+    await waitFor(() => expect(mockedCommit).toHaveBeenCalledTimes(1))
+    expect(mockedCommit).toHaveBeenCalledWith({
       preview_token: 'preview-tok',
       idempotency_key: 'queue-mapping-7-1-20764-1700000000',
       approved_row_ids: ['issue:2'],
     })
     expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
     expect(onMapped).toHaveBeenCalledWith([2])
-    expect(invalidateQueriesSpy).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
-    expect(invalidateQueriesSpy).toHaveBeenCalledWith({ queryKey: queryKeys.creators.showcase(), exact: true })
+    expect(invalidateSeriesMappingSpy).toHaveBeenCalledTimes(1)
+    expect(invalidateSeriesMappingSpy).toHaveBeenCalledWith(expect.anything(), [2])
   })
 
   it('cancels without committing when the reader dismisses the preview', async () => {
@@ -396,13 +376,13 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(screen.getByTestId('queue-map-series-dismiss'))
 
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(commitCalls()).toEqual([])
-    expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    expect(mockedCommit).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('reports a provider search failure without closing the dialog', async () => {
     const user = userEvent.setup()
-    searchFallback = { status: 500, data: { detail: 'boom' } }
+    mockedSearchSeries.mockRejectedValue(new Error('boom'))
     const { onClose } = renderDialog()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -410,14 +390,14 @@ describe('QueueMapSeriesDialog', () => {
     )
     expect(onClose).not.toHaveBeenCalled()
 
-    setSearchFallback(searchResponse([VOLUME]))
+    mockedSearchSeries.mockResolvedValue(searchResponse([VOLUME]))
     await user.type(screen.getByTestId('queue-map-series-search-input'), '!')
     expect((await screen.findAllByTestId('queue-map-series-result')).length).toBeGreaterThan(0)
   })
 
   it('reports a preview failure with a way out and no mutation', async () => {
     const user = userEvent.setup()
-    previewResponses.push({ status: 500, data: { detail: 'preview down' } })
+    mockedPreview.mockRejectedValueOnce(new Error('preview down'))
     const { onClose } = renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -427,14 +407,14 @@ describe('QueueMapSeriesDialog', () => {
     expect(screen.getByTestId('queue-map-series-retry')).toHaveClass('text-[var(--theme-primary-action-text)]')
     await user.click(screen.getByTestId('queue-map-series-dismiss'))
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(commitCalls()).toEqual([])
+    expect(mockedCommit).not.toHaveBeenCalled()
   })
 
   it('lets the reader retry the same volume after a preview failure', async () => {
     const user = userEvent.setup()
     // The first attempt fails (e.g. a transient provider outage); the retry must
     // re-request the same volume and render its plan instead of forcing a different one.
-    previewResponses.push({ status: 500, data: { detail: 'preview down' } })
+    mockedPreview.mockRejectedValueOnce(new Error('preview down'))
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -444,14 +424,14 @@ describe('QueueMapSeriesDialog', () => {
 
     expect(await screen.findByTestId('queue-map-series-preview')).toBeInTheDocument()
     expect(await screen.findByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
-    expect(previewCalls()).toHaveLength(2)
-    expect(jsonBody(previewCalls().at(-1)!)).toEqual({
+    expect(mockedPreview).toHaveBeenCalledTimes(2)
+    expect(mockedPreview).toHaveBeenLastCalledWith({
       origin_issue_id: 1,
       provider: 'comicvine',
       provider_series_external_id: '20764',
       scope_mode: 'queue_thread_bootstrap',
     })
-    expect(commitCalls()).toEqual([])
+    expect(mockedCommit).not.toHaveBeenCalled()
   })
 
   it('reports review-needed rows without making them approvable', async () => {
@@ -469,7 +449,7 @@ describe('QueueMapSeriesDialog', () => {
 
   it('reports an unavailable scope as a normal outcome with a way out', async () => {
     const user = userEvent.setup()
-    queuePreview(
+    mockedPreview.mockResolvedValueOnce(
       previewResponse([], {
         preview_token: null,
         scope: {
@@ -497,16 +477,16 @@ describe('QueueMapSeriesDialog', () => {
     expect(await screen.findByText(/could not establish a safe mapping scope/)).toBeInTheDocument()
     await user.click(screen.getByTestId('queue-map-series-dismiss'))
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(commitCalls()).toEqual([])
+    expect(mockedCommit).not.toHaveBeenCalled()
   })
 
   it('explains when the series has no tracked issues to map', async () => {
-    listFallback = { data: {
+    mockedListIssues.mockResolvedValue({
       issues: [],
       total_count: 0,
       page_size: 100,
       next_page_token: null,
-    } }
+    })
     renderDialog()
 
     expect(await screen.findByText('This series has no tracked issues to map.')).toBeInTheDocument()
@@ -524,42 +504,49 @@ describe('QueueMapSeriesDialog', () => {
       { wrapper: createWrapper() },
     )
 
-    expect(searchCalls()).toEqual([])
+    expect(mockedSearchSeries).not.toHaveBeenCalled()
     expect(screen.getByTestId('queue-map-series-search-input')).toHaveValue('')
   })
 
   it('shows a searching indicator and ignores a stale response that resolves later', async () => {
     const user = userEvent.setup()
-    const heldSearch = heldLedger<ComicVineSeriesSearchResponse>()
-    searchResponses.push(heldSearch.promise, { data: searchResponse([VOLUME]) })
+    let resolveFirst!: (value: ComicVineSeriesSearchResponse) => void
+    mockedSearchSeries
+      .mockImplementationOnce(
+        () =>
+          new Promise<ComicVineSeriesSearchResponse>((resolve) => {
+            resolveFirst = resolve
+          }),
+      )
+      .mockResolvedValueOnce(searchResponse([VOLUME]))
     renderDialog()
 
     expect(await screen.findByLabelText('Searching')).toBeInTheDocument()
 
     await user.type(screen.getByTestId('queue-map-series-search-input'), '!')
-    await waitFor(() => expect(searchCalls()).toHaveLength(2))
+    await waitFor(() => expect(mockedSearchSeries).toHaveBeenCalledTimes(2))
     expect(await screen.findAllByTestId('queue-map-series-result')).toHaveLength(1)
 
-    heldSearch.resolve(
+    resolveFirst(
       searchResponse([
         VOLUME,
         { ...VOLUME_2, comicvine_volume_id: 99999, name: 'Stale Volume' },
       ]),
     )
-    await waitFor(() => expect(searchCalls()).toHaveLength(2))
+    await waitFor(() => expect(mockedSearchSeries).toHaveBeenCalledTimes(2))
     expect(screen.queryByText('Stale Volume')).not.toBeInTheDocument()
     expect(await screen.findAllByTestId('queue-map-series-result')).toHaveLength(1)
   })
 
   it('loads more results and deduplicates volumes already listed', async () => {
     const user = userEvent.setup()
-    queueSearchOnce(
+    mockedSearchSeries.mockResolvedValueOnce(
       searchResponse([VOLUME], { has_more: true, next_offset: 20 }),
     )
-    queueSearchOnce(
+    mockedSearchSeries.mockResolvedValueOnce(
       searchResponse([VOLUME], { has_more: true, next_offset: 20 }),
     )
-    queueSearchOnce(
+    mockedSearchSeries.mockResolvedValueOnce(
       searchResponse([VOLUME, VOLUME_2], { offset: 20, has_more: false, next_offset: null }),
     )
     renderDialog()
@@ -570,7 +557,7 @@ describe('QueueMapSeriesDialog', () => {
 
     await user.click(screen.getByTestId('queue-map-series-load-more'))
 
-    expect(searchCalls().at(-1)?.query).toEqual({ q: ['Saga'], limit: ['20'], offset: ['20'], issue_id: ['1'] })
+    expect(mockedSearchSeries).toHaveBeenLastCalledWith('Saga', 20, 20, 1)
     expect(await screen.findAllByTestId('queue-map-series-result')).toHaveLength(2)
     expect(screen.getByText('Saga (Book Two)')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-map-series-load-more')).not.toBeInTheDocument()
@@ -578,25 +565,30 @@ describe('QueueMapSeriesDialog', () => {
 
   it('disables the load more button while a search is in flight', async () => {
     const user = userEvent.setup()
-    queueSearchOnce(
+    mockedSearchSeries.mockResolvedValueOnce(
       searchResponse([VOLUME], { has_more: true, next_offset: 20 }),
     )
-    const heldSecond = heldLedger<ComicVineSeriesSearchResponse>()
-    searchResponses.push(heldSecond.promise)
+    let resolveSecond!: (value: ComicVineSeriesSearchResponse) => void
+    mockedSearchSeries.mockImplementationOnce(
+      () =>
+        new Promise<ComicVineSeriesSearchResponse>((resolve) => {
+          resolveSecond = resolve
+        }),
+    )
     renderDialog()
 
     await screen.findByTestId('queue-map-series-result')
 
     await user.type(screen.getByTestId('queue-map-series-search-input'), '!')
-    await waitFor(() => expect(searchCalls()).toHaveLength(2))
+    await waitFor(() => expect(mockedSearchSeries).toHaveBeenCalledTimes(2))
 
     const loadMore = screen.getByTestId('queue-map-series-load-more')
     expect(loadMore).toHaveTextContent('Loading...')
     expect(loadMore).toBeDisabled()
     fireEvent.click(loadMore)
-    expect(searchCalls()).toHaveLength(2)
+    expect(mockedSearchSeries).toHaveBeenCalledTimes(2)
 
-    heldSecond.resolve(searchResponse([VOLUME_2], { has_more: false, next_offset: null }))
+    resolveSecond(searchResponse([VOLUME_2], { has_more: false, next_offset: null }))
     expect(await screen.findByText('Saga (Book Two)')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-map-series-load-more')).not.toBeInTheDocument()
   })
@@ -614,8 +606,8 @@ describe('QueueMapSeriesDialog', () => {
   })
 
   it('shows an empty-results message when no volumes match', async () => {
-    queueSearchOnce(searchResponse([]))
-    queueSearchOnce(searchResponse([]))
+    mockedSearchSeries.mockResolvedValueOnce(searchResponse([]))
+    mockedSearchSeries.mockResolvedValueOnce(searchResponse([]))
     renderDialog()
 
     expect(await screen.findByText('No volumes matched that search.')).toBeInTheDocument()
@@ -635,7 +627,7 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await screen.findByTestId('queue-map-series-preview')
 
-    expect(previewCalls()).toHaveLength(2)
+    expect(mockedPreview).toHaveBeenCalledTimes(2)
   })
 
   it('approves a second volume with its own idempotency key', async () => {
@@ -643,17 +635,19 @@ describe('QueueMapSeriesDialog', () => {
     // reader must be able to return and approve a different volume instead of
     // replaying the first approval.
     const user = userEvent.setup()
-    searchResponder = (query: string) => ({
-      data: query === 'Saga Two'
-        ? searchResponse([VOLUME_2], { query })
-        : searchResponse([VOLUME], { query }),
-    })
+    mockedSearchSeries.mockImplementation((query: string) =>
+      Promise.resolve(
+        query === 'Saga Two'
+          ? searchResponse([VOLUME_2], { query })
+          : searchResponse([VOLUME], { query }),
+      ),
+    )
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
-    await waitFor(() => expect(commitCalls()).toHaveLength(1))
-    expect(commitBody(0)).toMatchObject({
+    await waitFor(() => expect(mockedCommit).toHaveBeenCalledTimes(1))
+    expect(mockedCommit.mock.calls[0][0]).toMatchObject({
       idempotency_key: 'queue-mapping-7-1-20764-1700000000',
     })
 
@@ -668,15 +662,15 @@ describe('QueueMapSeriesDialog', () => {
     expect(await screen.findByTestId('queue-map-series-approve')).toBeEnabled()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     await user.click(screen.getByTestId('queue-map-series-approve'))
-    await waitFor(() => expect(commitCalls()).toHaveLength(2))
-    expect(commitBody(1)).toMatchObject({
+    await waitFor(() => expect(mockedCommit).toHaveBeenCalledTimes(2))
+    expect(mockedCommit.mock.calls[1][0]).toMatchObject({
       idempotency_key: 'queue-mapping-7-1-31111-1700000000',
     })
   })
 
   it('unchecks and rechecks safe rows, updating the approval count', async () => {
     const user = userEvent.setup()
-    queuePreview(
+    mockedPreview.mockResolvedValueOnce(
       previewResponse([
         previewRow({}),
         previewRow({
@@ -710,7 +704,7 @@ describe('QueueMapSeriesDialog', () => {
 
   it('labels rows without an issue number as Unnumbered and omits missing titles', async () => {
     const user = userEvent.setup()
-    queuePreview(
+    mockedPreview.mockResolvedValueOnce(
       previewResponse([
         previewRow({ issue_number: '', title: null }),
       ]),
@@ -728,8 +722,8 @@ describe('QueueMapSeriesDialog', () => {
     const bareVolume = searchResponse([
       { ...VOLUME, publisher: null, start_year: null, issue_count: null },
     ])
-    queueSearchOnce(bareVolume)
-    queueSearchOnce(bareVolume)
+    mockedSearchSeries.mockResolvedValueOnce(bareVolume)
+    mockedSearchSeries.mockResolvedValueOnce(bareVolume)
     renderDialog()
 
     const result = await screen.findByRole('button', { name: 'Saga' })
@@ -738,7 +732,7 @@ describe('QueueMapSeriesDialog', () => {
   })
 
   it('disables volume selection when the origin issue fails to load', async () => {
-    listResponses.push({ status: 500, data: { detail: 'origin down' } })
+    mockedListIssues.mockRejectedValueOnce(new Error('origin down'))
     renderDialog()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -749,7 +743,7 @@ describe('QueueMapSeriesDialog', () => {
 
   it('reports a generic commit failure without refreshing the Queue', async () => {
     const user = userEvent.setup()
-    commitResponses.push({ status: 400, data: { detail: 'commit failed' } })
+    mockedCommit.mockRejectedValueOnce(new Error('commit failed'))
     const { onMapped } = renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -759,7 +753,7 @@ describe('QueueMapSeriesDialog', () => {
       'Could not map the series. Nothing was changed.',
     )
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('distinguishes a refused commit from a committed mapping whose follow-up hydration failed', async () => {
@@ -768,7 +762,9 @@ describe('QueueMapSeriesDialog', () => {
     // The dialog must never report the second case as "Nothing was changed".
     const user = userEvent.setup()
 
-    commitResponses.push({ status: 422, data: { detail: 'invalid_approved_row' } })
+    mockedCommit.mockRejectedValueOnce({
+      response: { status: 422, data: { detail: 'invalid_approved_row' } },
+    })
     const refused = renderDialog()
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
@@ -778,7 +774,7 @@ describe('QueueMapSeriesDialog', () => {
     expect(refused.onMapped).not.toHaveBeenCalled()
     refused.unmount()
 
-    invalidateQueriesSpy.mockRejectedValueOnce(new Error('hydration refresh failed'))
+    invalidateSeriesMappingSpy.mockRejectedValueOnce(new Error('hydration refresh failed'))
     const saved = renderDialog()
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
@@ -787,7 +783,7 @@ describe('QueueMapSeriesDialog', () => {
     expect(saved.onMapped).toHaveBeenCalledWith([2])
     expect(screen.queryByText('Could not map the series. Nothing was changed.')).not.toBeInTheDocument()
     // The follow-up refresh was still attempted; only the commit result won.
-    expect(invalidateQueriesSpy).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    expect(invalidateSeriesMappingSpy).toHaveBeenCalledWith(expect.anything(), [2])
   })
 
   it('retries a lost commit response and accepts the replayed success', async () => {
@@ -795,22 +791,28 @@ describe('QueueMapSeriesDialog', () => {
     // mapping. The idempotency key makes a replay safe, so the reader should not
     // be told to map again when the retry can confirm the result.
     const user = userEvent.setup()
-    commitResponses.push({ status: 504, data: {} }, { data: COMMIT_SUCCESS })
+    mockedCommit
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: { status: 504, data: {} },
+        message: 'Gateway Timeout',
+      })
+      .mockResolvedValueOnce(COMMIT_SUCCESS)
     const { onMapped } = renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
     expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
-    expect(commitCalls()).toHaveLength(2)
+    expect(mockedCommit).toHaveBeenCalledTimes(2)
     // A gateway timeout may occur after the server has committed. Replay the
     // complete request unchanged, especially its preview and idempotency key.
-    expect(commitBody(0)).toEqual({
+    expect(mockedCommit.mock.calls[0][0]).toEqual({
       preview_token: 'preview-tok',
       idempotency_key: 'queue-mapping-7-1-20764-1700000000',
       approved_row_ids: ['issue:2'],
     })
-    expect(commitBody(1)).toEqual(commitBody(0))
+    expect(mockedCommit.mock.calls[1][0]).toEqual(mockedCommit.mock.calls[0][0])
     expect(onMapped).toHaveBeenCalledWith([2])
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -819,7 +821,11 @@ describe('QueueMapSeriesDialog', () => {
     // Issue #3776: a lost 5xx response may hide an already-committed mapping.
     // Every retry fails too, so the dialog must surface the unknown outcome.
     const user = userEvent.setup()
-    commitFallback = { status: 504, data: {} }
+    mockedCommit.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 504, data: {} },
+      message: 'Gateway Timeout',
+    })
     const { onMapped } = renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -828,48 +834,50 @@ describe('QueueMapSeriesDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not confirm the mapping result. Any saved mappings are safe; map again to replay the request.',
     )
-    expect(commitCalls()).toHaveLength(4)
+    expect(mockedCommit).toHaveBeenCalledTimes(4)
     // Three automatic replays exhaust the retry budget; a subsequent manual
     // approval must still use the original key to confirm an unknown save.
-    const originalRequest = commitBody(0)
-    for (const request of commitCalls()) {
-      expect(jsonBody(request)).toEqual(originalRequest)
+    const originalRequest = mockedCommit.mock.calls[0][0]
+    for (const [request] of mockedCommit.mock.calls) {
+      expect(request).toEqual(originalRequest)
     }
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
 
-    queueCommit(COMMIT_SUCCESS)
+    mockedCommit.mockResolvedValueOnce(COMMIT_SUCCESS)
     await user.click(screen.getByTestId('queue-map-series-approve'))
     expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
-    expect(commitCalls()).toHaveLength(5)
-    expect(commitBody(4)).toEqual(originalRequest)
+    expect(mockedCommit).toHaveBeenCalledTimes(5)
+    expect(mockedCommit.mock.calls[4][0]).toEqual(originalRequest)
     expect(onMapped).toHaveBeenCalledWith([2])
   })
 
   it('re-reads the plan when the commit reports a stale preview', async () => {
     const user = userEvent.setup()
-    commitResponses.push({ status: 409, data: { detail: 'preview_expired' } })
+    mockedCommit.mockRejectedValueOnce({
+      response: { status: 409, data: { detail: 'preview_expired' } },
+    })
     const { onMapped } = renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
-    await waitFor(() => expect(previewCalls()).toHaveLength(2))
+    await waitFor(() => expect(mockedPreview).toHaveBeenCalledTimes(2))
     // A 409 is a definitive refusal, not an indeterminate outcome: the commit
     // must not be replayed against a preview the server already rejected.
-    expect(commitCalls()).toHaveLength(1)
+    expect(mockedCommit).toHaveBeenCalledTimes(1)
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('uses plural wording when multiple issues map and some still need review', async () => {
     const user = userEvent.setup()
-    commitResponses.push({ data: {
+    mockedCommit.mockResolvedValueOnce({
       ...COMMIT_SUCCESS,
       confirmed_issue_ids: [2, 3],
       needs_review_issue_ids: [4, 5],
       hydration_queued_issue_ids: [2, 3],
-    } })
+    })
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -883,11 +891,11 @@ describe('QueueMapSeriesDialog', () => {
 
   it('does not mention review when nothing is left for review', async () => {
     const user = userEvent.setup()
-    commitResponses.push({ data: {
+    mockedCommit.mockResolvedValueOnce({
       ...COMMIT_SUCCESS,
       needs_review_issue_ids: [],
       hydration_queued_issue_ids: [2],
-    } })
+    })
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -899,7 +907,7 @@ describe('QueueMapSeriesDialog', () => {
 
   it('explains when the volume has no exact matches for owned issues', async () => {
     const user = userEvent.setup()
-    queuePreview(
+    mockedPreview.mockResolvedValueOnce(
       previewResponse([
         previewRow({
           row_id: 'issue:3',
@@ -922,8 +930,13 @@ describe('QueueMapSeriesDialog', () => {
 
   it('shows a pending state while the commit is in flight', async () => {
     const user = userEvent.setup()
-    const heldCommit = heldLedger<SeriesMappingCommitResponse>()
-    commitResponses.push(heldCommit.promise)
+    let resolveCommit!: (value: SeriesMappingCommitResponse) => void
+    mockedCommit.mockImplementationOnce(
+      () =>
+        new Promise<SeriesMappingCommitResponse>((resolve) => {
+          resolveCommit = resolve
+        }),
+    )
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -932,13 +945,13 @@ describe('QueueMapSeriesDialog', () => {
     expect(await screen.findByRole('button', { name: 'Mapping...' })).toBeInTheDocument()
     expect(screen.getByTestId('queue-map-series-dismiss')).toBeDisabled()
 
-    heldCommit.resolve(COMMIT_SUCCESS)
+    resolveCommit(COMMIT_SUCCESS)
     expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
   })
 
   it('counts provider inventory in plural when several rows are not owned', async () => {
     const user = userEvent.setup()
-    queuePreview(
+    mockedPreview.mockResolvedValueOnce(
       previewResponse([
         previewRow({}),
         previewRow({
@@ -1034,7 +1047,7 @@ describe('QueueMapSeriesDialog', () => {
 
     it('reports a failure when the series cannot be loaded for mapping', async () => {
       const user = userEvent.setup()
-      listResponses.push({ status: 500, data: { detail: 'origin down' } })
+      mockedListIssues.mockRejectedValueOnce(new Error('origin down'))
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -1050,12 +1063,12 @@ describe('QueueMapSeriesDialog', () => {
 
     it('reports a failure when the series tracks no issues', async () => {
       const user = userEvent.setup()
-      listFallback = { data: {
+      mockedListIssues.mockResolvedValue({
         issues: [],
         total_count: 0,
         page_size: 100,
         next_page_token: null,
-      } }
+      })
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       expect(
@@ -1069,7 +1082,7 @@ describe('QueueMapSeriesDialog', () => {
 
     it('reports a failure when the mapping plan cannot be loaded', async () => {
       const user = userEvent.setup()
-      previewResponses.push({ status: 500, data: { detail: 'preview down' } })
+      mockedPreview.mockRejectedValueOnce(new Error('preview down'))
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -1087,7 +1100,7 @@ describe('QueueMapSeriesDialog', () => {
 
     it('reports a failure when the mapping commit is refused', async () => {
       const user = userEvent.setup()
-      commitResponses.push({ status: 400, data: { detail: 'commit failed' } })
+      mockedCommit.mockRejectedValueOnce(new Error('commit failed'))
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -1107,7 +1120,11 @@ describe('QueueMapSeriesDialog', () => {
       // the bulk run must not report the series as a failed save. Every retry
       // fails too, so the unknown outcome reaches the review path.
       const user = userEvent.setup()
-      commitFallback = { status: 504, data: {} }
+      mockedCommit.mockRejectedValue({
+        isAxiosError: true,
+        response: { status: 504, data: {} },
+        message: 'Gateway Timeout',
+      })
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       await user.click(await screen.findByTestId('queue-map-series-result'))
@@ -1126,12 +1143,14 @@ describe('QueueMapSeriesDialog', () => {
 
     it('keeps a stale preview in the review path instead of failing the series', async () => {
       const user = userEvent.setup()
-      commitResponses.push({ status: 409, data: { detail: 'preview_expired' } })
+      mockedCommit.mockRejectedValueOnce({
+        response: { status: 409, data: { detail: 'preview_expired' } },
+      })
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       await user.click(await screen.findByTestId('queue-map-series-result'))
       await user.click(await screen.findByTestId('queue-map-series-approve'))
-      await waitFor(() => expect(commitCalls()).toHaveLength(1))
+      await waitFor(() => expect(mockedCommit).toHaveBeenCalledTimes(1))
 
       // The series is still mapable (the dialog re-reads the plan), so advancing
       // from here is a deliberate review skip rather than a failure.

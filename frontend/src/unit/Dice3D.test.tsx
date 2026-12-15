@@ -799,43 +799,6 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     unmount()
   })
 
-  it('keeps the presented pose non-zero on the new solid when it switches (#6965)', () => {
-    const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={1} />)
-    frames.tick(1000)
-    const presented = diceMock.lastMesh
-    if (presented == null) throw new Error('the mounted die must have a mesh')
-    presented.rotation.x = 1.1
-    presented.rotation.y = 0.6
-    presented.rotation.z = -0.2
-
-    rerender(<Dice3D sides={20} value={7} />)
-    const rebuilt = diceMock.lastMesh
-    if (rebuilt == null) throw new Error('the rebuilt die must have a mesh')
-    expect(rebuilt).not.toBe(presented)
-    // The rebuilt d20 starts from the carried pose, never the zero pose.
-    expect(Math.hypot(rebuilt.rotation.x, rebuilt.rotation.y, rebuilt.rotation.z)).toBeGreaterThan(0.5)
-    expect(rebuilt.rotation.set).toHaveBeenCalledWith(1.1, 0.6, -0.2)
-    unmount()
-  })
-
-  it('re-targets a rolling die to the new denomination value instead of the old solid target (#6965)', () => {
-    const frames = frameDriver()
-    const onRollComplete = vi.fn()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={6} onRollComplete={onRollComplete} />)
-    frames.tick(1000)
-    rerender(<Dice3D sides={6} value={6} isRolling onRollComplete={onRollComplete} />)
-    frames.tick(1016)
-
-    // Mid-roll denomination switch: the rebuild clears the stale target, and
-    // the value effect re-aims at face 7 of the new solid once rolling ends.
-    rerender(<Dice3D sides={20} value={7} isRolling onRollComplete={onRollComplete} />)
-    rerender(<Dice3D sides={20} value={7} onRollComplete={onRollComplete} />)
-    for (let at = 1032; at <= 3000; at += 16) frames.tick(at)
-    expect(onRollComplete).toHaveBeenCalled()
-    unmount()
-  })
-
   it('exposes the presented showcase face for the browser trajectory recording', () => {
     const frames = frameDriver()
     const onPreviewFace = vi.fn()

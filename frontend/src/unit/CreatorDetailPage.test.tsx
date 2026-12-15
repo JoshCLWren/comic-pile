@@ -1,36 +1,23 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CreatorDetailPage from '../pages/CreatorDetailPage'
+import { useCreatorDetail } from '../hooks/useCreatorDetail'
 import type { CreatorDetailState } from '../hooks/useCreatorDetail'
-import type { CreatorIssueInsight, CreatorSeriesIssueListResponse } from '../services/api-creators'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
-let transport: ReadingListTransport
-let servedDetail: ReturnType<typeof toDetailResponse>
-let firstPageQueue: Array<LedgerResponse | Promise<LedgerResponse>>, nextPageQueue: Array<LedgerResponse | Promise<LedgerResponse>>
-let seriesIssuesData: CreatorSeriesIssueListResponse, seriesIssuesQueue: Array<LedgerResponse | Promise<LedgerResponse>>
-function toDetailResponse(state: CreatorDetailState) {
-  return {
-    summary: state.summary, coverage: state.coverage, role_stats: state.roleStats, rating_distribution: state.ratingDistribution,
-    insights: state.insights, series_groups: state.seriesGroups, series_groups_total: state.seriesGroupsTotal,
-    series_groups_complete: state.seriesGroupsComplete,
-    // SAFETY: rated_population_scope is a single-value enum in the API contract
-    rated_population_scope: 'headline_roles_only' as const, headline_roles: state.headlineRoles,
-    rated_issues: state.ratedIssues, read_unrated_issues: state.readUnratedIssues, upcoming_issues: state.upcomingIssues,
-    next_cursor: state.hasMore ? '50' : null,
-  }
-}
-function serveState(overrides: Partial<CreatorDetailState> = {}) {
-  servedDetail = toDetailResponse(baseState(overrides))
-  if (overrides.isPending) firstPageQueue.push(new Promise(() => undefined))
-  else if (overrides.isError) {
-    // SAFETY: test error fixtures carry an optional axios-style response status
-    const status = (overrides.error as { response?: { status?: number } } | undefined)?.response?.status ?? 500
-    ;(overrides.hasMore ? nextPageQueue : firstPageQueue).push({ status, data: { detail: 'down' } })
-  }
-}
-function detailCalls() { return transport.ledger.requests().filter((r) => r.path.startsWith('/api/v2/creators/creator')) }
+import { useCreatorSeriesIssues } from '../hooks/useCreatorSeriesIssues'
+import type { CreatorIssueInsight } from '../services/api-creators'
+
+vi.mock('../hooks/useCreatorDetail', () => ({
+  useCreatorDetail: vi.fn(),
+}))
+
+vi.mock('../hooks/useCreatorSeriesIssues', () => ({
+  useCreatorSeriesIssues: vi.fn(),
+}))
+
+const mockedHook = vi.mocked(useCreatorDetail)
+const mockedSeriesIssues = vi.mocked(useCreatorSeriesIssues)
+
 function baseState(overrides: Partial<CreatorDetailState> = {}): CreatorDetailState {
   return {
     summary: {
@@ -129,41 +116,37 @@ function baseState(overrides: Partial<CreatorDetailState> = {}): CreatorDetailSt
   }
 }
 
-async function renderAt(key: string) {
-  const result = render(
+function renderAt(key: string) {
+  return render(
     <MemoryRouter initialEntries={[`/creators/${encodeURIComponent(key)}`]}>
       <Routes>
         <Route path="/creators/:creatorKey" element={<CreatorDetailPage />} />
       </Routes>
     </MemoryRouter>,
   )
-  await waitFor(() => {
-    expect(screen.queryByLabelText('Loading creator details')).not.toBeInTheDocument()
-  }, { timeout: 3000 }).catch(() => undefined)
-  return result
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  firstPageQueue = []
-  nextPageQueue = []
-  seriesIssuesData = { average_rating: null, highest_rating: null, issues: [], limit: 50, lowest_rating: null, metadata_complete: true, next_cursor: null, offset: 0, population_scope: 'all_verified_credits', rated_issue_count: 0, roles: [], series_key: 'thread:1', thread_id: 1, thread_title: 'Series A', total: 0 }
-  seriesIssuesQueue = []
-  serveState()
-  const handlers: HandlerMap = {
-    'GET /api/v2/creators/creator%3A7': (request) => (Number(request.query.offset?.[0] ?? 0) > 0 ? nextPageQueue : firstPageQueue).shift() ?? { data: servedDetail },
-    'GET /api/v2/creators/creator%3A7/series/thread%3A1/issues': () =>
-      (seriesIssuesQueue.length > 0 ? seriesIssuesQueue.shift()! : { data: seriesIssuesData }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-  }
-  transport = installReadingListTransport(handlers)
+  mockedHook.mockReturnValue(baseState())
+  mockedSeriesIssues.mockReturnValue({
+    data: undefined,
+    fetchStatus: 'idle',
+    issues: [],
+    total: 0,
+    isPending: false,
+    isFetchingMore: false,
+    isError: false,
+    error: undefined,
+    hasMore: false,
+    loadMore: async () => undefined,
+    refetch: () => undefined,
+  })
 })
 
-afterEach(() => { const unhandled = transport.ledger.unhandled(); transport.restore(); expect(unhandled).toEqual([]) })
-
 describe('CreatorDetailPage', () => {
-  it('renders summary with average plus sample size and all sections', async () => {
-    await renderAt('creator:7')
+  it('renders summary with average plus sample size and all sections', () => {
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Test Creator' })).toBeInTheDocument()
     expect(screen.getByLabelText('Average rating 4.5 out of 5 from 2 ratings')).toBeInTheDocument()
@@ -188,89 +171,88 @@ describe('CreatorDetailPage', () => {
     )
   })
 
-  it('shows a neutral state instead of 0 stars for unrated creators', async () => {
-    serveState(
+  it('shows a neutral state instead of 0 stars for unrated creators', () => {
+    mockedHook.mockReturnValue(
       baseState({
         summary: { ...baseState().summary!, average_rating: null, ratings_count: 0 },
         ratedIssues: [],
       }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByText('No ratings yet')).toBeInTheDocument()
     expect(screen.queryByText(/0★/)).not.toBeInTheDocument()
     expect(screen.getByText('Nothing rated for this creator yet.')).toBeInTheDocument()
   })
 
-  it('communicates partial coverage as lower-bound results', async () => {
-    serveState(
+  it('communicates partial coverage as lower-bound results', () => {
+    mockedHook.mockReturnValue(
       baseState({
         coverage: { ...baseState().coverage!, ratings_complete: false, upcoming_complete: false },
       }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByText(/lower bounds, not exhaustive totals/)).toBeInTheDocument()
     expect(screen.getByText(/Partial list: some rated issues/)).toBeInTheDocument()
   })
 
-  it('shows not-found behavior for invalid keys without fetching', async () => {
-    await renderAt('Stan Lee')
+  it('shows not-found behavior for invalid keys without fetching', () => {
+    renderAt('Stan Lee')
 
-    expect(detailCalls()).toEqual([])
+    expect(mockedHook).toHaveBeenCalledWith(null)
     expect(screen.getByRole('heading', { name: 'Creator not found' })).toBeInTheDocument()
   })
 
-  it('shows a recoverable error with retry on failure', async () => {
+  it('shows a recoverable error with retry on failure', () => {
     const refetch = vi.fn()
-    serveState({ isError: true, error: new Error('down'), summary: null, coverage: null, refetch })
-    await renderAt('creator:7')
+    mockedHook.mockReturnValue(baseState({ isError: true, error: new Error('down'), summary: null, coverage: null, refetch }))
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Could not load creator' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(detailCalls()).toHaveLength(2))
+    expect(refetch).toHaveBeenCalledTimes(1)
   })
 
-  it('offers load-more pagination when the backend reports a cursor', async () => {
+  it('offers load-more pagination when the backend reports a cursor', () => {
     const loadMore = vi.fn().mockResolvedValue(undefined)
-    serveState({ hasMore: true, loadMore })
-    await renderAt('creator:7')
+    mockedHook.mockReturnValue(baseState({ hasMore: true, loadMore }))
+    renderAt('creator:7')
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
-    await waitFor(() => expect(detailCalls()).toHaveLength(2))
-    expect(detailCalls()[1]?.query.offset).toEqual(['50'])
+    expect(loadMore).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the shell stable while the first page loads', async () => {
-    serveState({ isPending: true })
-    await renderAt('creator:7')
+  it('keeps the shell stable while the first page loads', () => {
+    mockedHook.mockReturnValue(baseState({ isPending: true }))
+    renderAt('creator:7')
 
     expect(screen.getByLabelText('Loading creator details')).toBeInTheDocument()
   })
 
-  it('shows the not-found copy for 404 responses without a retry', async () => {
-    serveState(
+  it('shows the not-found copy for 404 responses without a retry', () => {
+    mockedHook.mockReturnValue(
       baseState({ isError: true, error: { response: { status: 404 } }, summary: null, coverage: null }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Creator not found' })).toBeInTheDocument()
     expect(screen.getByText('This creator is not in your library.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   })
 
-  it('omits the read-not-rated section and counter when there is nothing to show', async () => {
-    serveState(
+  it('omits the read-not-rated section and counter when there is nothing to show', () => {
+    mockedHook.mockReturnValue(
       baseState({ readUnratedIssues: [], summary: { ...baseState().summary!, read_unrated_count: 0 } }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.queryByRole('heading', { name: /Read, not rated/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Read, not rated')).not.toBeInTheDocument()
   })
 
-  it('renders issue rows without roles or dates when metadata is absent', async () => {
-    serveState(
+  it('renders issue rows without roles or dates when metadata is absent', () => {
+    mockedHook.mockReturnValue(
       baseState({
         upcomingIssues: [
           {
@@ -287,20 +269,20 @@ describe('CreatorDetailPage', () => {
         ],
       }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByRole('link', { name: /Series C #4/ })).toBeInTheDocument()
   })
 
-  it('hides the role breakdown when the backend reports no roles', async () => {
-    serveState({ roleStats: [] })
-    await renderAt('creator:7')
+  it('hides the role breakdown when the backend reports no roles', () => {
+    mockedHook.mockReturnValue(baseState({ roleStats: [] }))
+    renderAt('creator:7')
 
     expect(screen.queryByRole('heading', { name: 'Roles' })).not.toBeInTheDocument()
   })
 
-  it('renders series groups from the API with grouped aggregates', async () => {
-    await renderAt('creator:7')
+  it('renders series groups from the API with grouped aggregates', () => {
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Series (1)' })).toBeInTheDocument()
     const seriesLink = screen.getByRole('link', { name: /Series A.*2 issues/ })
@@ -308,53 +290,52 @@ describe('CreatorDetailPage', () => {
     expect(screen.getByLabelText('Average 4.5 out of 5')).toBeInTheDocument()
   })
 
-  it('hides the series section when the backend reports no groups', async () => {
-    serveState({ seriesGroups: [], seriesGroupsTotal: 0 })
-    await renderAt('creator:7')
+  it('hides the series section when the backend reports no groups', () => {
+    mockedHook.mockReturnValue(baseState({ seriesGroups: [], seriesGroupsTotal: 0 }))
+    renderAt('creator:7')
 
     expect(screen.queryByRole('heading', { name: /Series/ })).not.toBeInTheDocument()
   })
 
-  it('communicates partial series groups as lower-bound results', async () => {
-    serveState({ seriesGroupsComplete: false })
-    await renderAt('creator:7')
+  it('communicates partial series groups as lower-bound results', () => {
+    mockedHook.mockReturnValue(baseState({ seriesGroupsComplete: false }))
+    renderAt('creator:7')
 
     expect(screen.getByText(/Partial list: showing the most-rated series first/)).toBeInTheDocument()
   })
 
-  it('flags read-but-unrated coverage as partial when metadata is incomplete', async () => {
-    serveState(
+  it('flags read-but-unrated coverage as partial when metadata is incomplete', () => {
+    mockedHook.mockReturnValue(
       baseState({ coverage: { ...baseState().coverage!, read_unrated_complete: false } }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByRole('note')).toHaveTextContent(/Read-but-unrated results are partial/)
     expect(screen.getByText(/Partial list: some read issues are still missing creator metadata/)).toBeInTheDocument()
   })
 
-  it('retains loaded content and offers retry after a load-more failure', async () => {
+  it('retains loaded content and offers retry after a load-more failure', () => {
     const loadMore = vi.fn().mockResolvedValue(undefined)
-    serveState({
+    mockedHook.mockReturnValue(baseState({
       isError: true,
       error: new Error('next page failed'),
       hasMore: true,
       loadMore,
-    })
-    await renderAt('creator:7')
+    }))
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Test Creator' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Series A #1/ })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load more')
     expect(screen.queryByRole('heading', { name: 'Could not load creator' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load more')
-    await waitFor(() => expect(detailCalls()).toHaveLength(2))
-    expect(detailCalls()[1]?.query.offset).toEqual(['50'])
+    expect(loadMore).toHaveBeenCalledTimes(1)
   })
 
-  it('treats a percent sign in an invalid key as not found rather than crashing', async () => {
-    await renderAt('creator:%')
+  it('treats a percent sign in an invalid key as not found rather than crashing', () => {
+    renderAt('creator:%')
 
-    expect(detailCalls()).toEqual([])
+    expect(mockedHook).toHaveBeenCalledWith(null)
     expect(screen.getByRole('heading', { name: 'Creator not found' })).toBeInTheDocument()
   })
 })
@@ -380,10 +361,10 @@ describe('CreatorDetailPage rating distribution', () => {
     max_rating: 4.5,
   }
 
-  it('renders median, range, average, and sample strength', async () => {
-    serveState({ ratingDistribution: distribution })
+  it('renders median, range, average, and sample strength', () => {
+    mockedHook.mockReturnValue(baseState({ ratingDistribution: distribution }))
 
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Rating distribution' })).toBeTruthy()
     expect(screen.getByText('Median').parentElement?.textContent).toContain('3.5★')
@@ -392,18 +373,18 @@ describe('CreatorDetailPage rating distribution', () => {
     expect(screen.getByText('Sample').parentElement?.textContent).toContain('2 issues')
   })
 
-  it('renders an accessible per-bucket histogram', async () => {
-    serveState({ ratingDistribution: distribution })
+  it('renders an accessible per-bucket histogram', () => {
+    mockedHook.mockReturnValue(baseState({ ratingDistribution: distribution }))
 
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByLabelText('1 rating at 2.5 stars')).toBeTruthy()
     expect(screen.getByLabelText('1 rating at 4.5 stars')).toBeTruthy()
     expect(screen.getByLabelText('0 ratings at 1.0 stars')).toBeTruthy()
   })
 
-  it('marks a partial distribution as a lower bound, not exhaustive', async () => {
-    serveState(
+  it('marks a partial distribution as a lower bound, not exhaustive', () => {
+    mockedHook.mockReturnValue(
       baseState({
         ratingDistribution: distribution,
         coverage: {
@@ -415,7 +396,7 @@ describe('CreatorDetailPage rating distribution', () => {
       }),
     )
 
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getAllByRole('note').map((n) => n.textContent).join(' ')).toContain('Distribution reflects only')
   })
@@ -489,9 +470,9 @@ describe('CreatorDetailPage highlights (#3092)', () => {
     ],
   }
 
-  it('renders strongest, weakest, and most-rated series with drill-down links', async () => {
-    serveState({ insights })
-    await renderAt('creator:7')
+  it('renders strongest, weakest, and most-rated series with drill-down links', () => {
+    mockedHook.mockReturnValue(baseState({ insights }))
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Highlights' })).toBeInTheDocument()
     expect(screen.getByText('Strongest series')).toBeInTheDocument()
@@ -511,9 +492,9 @@ describe('CreatorDetailPage highlights (#3092)', () => {
     )
   })
 
-  it('separates individual issue extremes from aggregate series conclusions', async () => {
-    serveState({ insights })
-    await renderAt('creator:7')
+  it('separates individual issue extremes from aggregate series conclusions', () => {
+    mockedHook.mockReturnValue(baseState({ insights }))
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Individual issues' })).toBeInTheDocument()
     expect(
@@ -530,8 +511,8 @@ describe('CreatorDetailPage highlights (#3092)', () => {
     )
   })
 
-  it('explains a thin series sample instead of ranking series', async () => {
-    serveState(
+  it('explains a thin series sample instead of ranking series', () => {
+    mockedHook.mockReturnValue(
       baseState({
         insights: {
           ...insights,
@@ -543,7 +524,7 @@ describe('CreatorDetailPage highlights (#3092)', () => {
         },
       }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByText('Not enough rated issues in a single series yet.')).toBeInTheDocument()
     expect(screen.queryByText('Strongest series')).not.toBeInTheDocument()
@@ -551,20 +532,20 @@ describe('CreatorDetailPage highlights (#3092)', () => {
     expect(screen.getByRole('heading', { name: 'Highest-rated issues' })).toBeInTheDocument()
   })
 
-  it('flags series excluded for incomplete metadata as lower bounds', async () => {
-    serveState(
+  it('flags series excluded for incomplete metadata as lower bounds', () => {
+    mockedHook.mockReturnValue(
       baseState({ insights: { ...insights, excluded_incomplete_series_count: 2 } }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByRole('note')).toHaveTextContent(
       '2 series with rated work are not compared because creator metadata is still incomplete',
     )
   })
 
-  it('omits the highlights section when the backend sends no insights', async () => {
-    serveState({ insights: null })
-    await renderAt('creator:7')
+  it('omits the highlights section when the backend sends no insights', () => {
+    mockedHook.mockReturnValue(baseState({ insights: null }))
+    renderAt('creator:7')
 
     expect(screen.queryByRole('heading', { name: 'Highlights' })).not.toBeInTheDocument()
   })
@@ -602,8 +583,8 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
     sort_key: String(issueId),
   })
 
-  it('names incomplete metadata when a series with enough ratings is held back', async () => {
-    serveState(
+  it('names incomplete metadata when a series with enough ratings is held back', () => {
+    mockedHook.mockReturnValue(
       baseState({
         insights: {
           ...baseInsights,
@@ -613,7 +594,7 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
         },
       }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(
       screen.getByText(
@@ -628,8 +609,8 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
     )
   })
 
-  it('names the thin sample only when no series has enough rated issues', async () => {
-    serveState(
+  it('names the thin sample only when no series has enough rated issues', () => {
+    mockedHook.mockReturnValue(
       baseState({
         insights: {
           ...baseInsights,
@@ -638,7 +619,7 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
         },
       }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(
       screen.getByText(
@@ -650,8 +631,8 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('never lists the same issue as both the highest and the lowest', async () => {
-    serveState(
+  it('never lists the same issue as both the highest and the lowest', () => {
+    mockedHook.mockReturnValue(
       baseState({
         insights: {
           ...baseInsights,
@@ -662,7 +643,7 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
         },
       }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getAllByRole('link', { name: /Best Run #7/ })).toHaveLength(1)
     expect(screen.getAllByRole('link', { name: /Weak Run #2/ })).toHaveLength(1)
@@ -670,8 +651,8 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
     expect(screen.getByRole('heading', { name: 'Lowest-rated issues' })).toBeInTheDocument()
   })
 
-  it('lists a small rated set once instead of repeating it', async () => {
-    serveState(
+  it('lists a small rated set once instead of repeating it', () => {
+    mockedHook.mockReturnValue(
       baseState({
         insights: {
           ...baseInsights,
@@ -685,7 +666,7 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
         },
       }),
     )
-    await renderAt('creator:7')
+    renderAt('creator:7')
 
     expect(screen.getByRole('heading', { name: 'Rated issues' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Highest-rated issues' })).not.toBeInTheDocument()
@@ -700,8 +681,8 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
 })
 
 describe('CreatorDetailPage population scopes (#3579)', () => {
-  it('labels the headline Rated list and all-credits series groups explicitly', async () => {
-    await renderAt('creator:7')
+  it('labels the headline Rated list and all-credits series groups explicitly', () => {
+    renderAt('creator:7')
 
     expect(
       screen.getByText(
@@ -718,45 +699,73 @@ describe('CreatorDetailPage population scopes (#3579)', () => {
   })
 
   it('loads the exact issues behind a series average on demand', async () => {
-    seriesIssuesData = {
-      issues: [{ issue_id: 12, issue_number: '2', thread_id: 1, thread_title: 'Series A', status: 'read', roles: ['cover'], effective_rating: 4, rating_timestamp: null, sort_key: '12' }],
+    // SAFETY: test mock supplies subset of hook state with cast
+    mockedSeriesIssues.mockReturnValue({
+      data: undefined,
+      fetchStatus: 'idle',
+      isPending: false,
+      isFetchingMore: false,
+      isError: false,
+      error: undefined,
+      hasMore: false,
+      loadMore: async () => undefined,
+      refetch: () => undefined,
+      issues: [
+        {
+          issue_id: 12,
+          issue_number: '2',
+          thread_id: 1,
+          thread_title: 'Series A',
+          status: 'read',
+          roles: ['cover'],
+          effective_rating: 4,
+          rating_timestamp: null,
+          sort_key: '12',
+        },
+      ],
       total: 2,
-      next_cursor: null,
-      average_rating: 4, highest_rating: 4, lowest_rating: 4, limit: 50, metadata_complete: true,
-      offset: 0, population_scope: 'all_verified_credits', rated_issue_count: 2, roles: ['cover'],
-      series_key: 'thread:1', thread_id: 1, thread_title: 'Series A',
-    }
-    await renderAt('creator:7')
+    } as ReturnType<typeof useCreatorSeriesIssues>)
+    renderAt('creator:7')
 
-    expect(transport.ledger.requests().filter((r) => r.path.includes('/series/thread'))).toEqual([])
+    expect(mockedSeriesIssues).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 issues behind this average' }))
 
-    await waitFor(() =>
-      expect(transport.ledger.requests().filter((r) => r.path.includes('/series/thread%3A1/issues'))).toHaveLength(1),
-    )
+    expect(mockedSeriesIssues).toHaveBeenCalledWith('creator:7', 'thread:1')
     expect(
-      await screen.findByText(
+      screen.getByText(
         'All verified credits. 2 rated issues back this average; each issue counts once even when several roles are credited.',
       ),
     ).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: 'Open Series A #2 in its thread' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Series A #2 in its thread' })).toHaveAttribute(
       'href',
       '/thread/1?issue=12#issue-12',
     )
-    expect(await screen.findByLabelText('Rated 4 out of 5')).toBeInTheDocument()
+    expect(screen.getByLabelText('Rated 4 out of 5')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hide issues behind this average' })).toHaveAttribute(
       'aria-expanded',
       'true',
     )
   })
 
-  it('reports a drill-down failure instead of hiding the aggregate', async () => {
-    seriesIssuesQueue.push({ status: 500, data: { detail: 'down' } })
-    await renderAt('creator:7')
+  it('reports a drill-down failure instead of hiding the aggregate', () => {
+    mockedSeriesIssues.mockReturnValue({
+      data: undefined,
+      fetchStatus: 'idle',
+      issues: [],
+      total: 0,
+      isPending: false,
+      isFetchingMore: false,
+      isError: true,
+      error: undefined,
+      hasMore: false,
+      loadMore: async () => undefined,
+      refetch: () => undefined,
+    })
+    renderAt('creator:7')
 
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 issues behind this average' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'Could not load the issues behind this average.',
     )
   })

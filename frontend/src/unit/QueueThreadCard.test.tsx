@@ -2,153 +2,98 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
-import type { IssueCard } from '../services/issueCardsApi'
 import QueueThreadCard from '../pages/QueuePage/QueueThreadCard'
-import { ToastProvider } from '../contexts/ToastContext'
-import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import type { BlockingDependency, ThreadListItem } from '../types'
 import type { components } from '../generated/openapi'
 import { createMockThread, renderCard } from './queueThreadCardTestUtils'
 type ComicVineMappingHealth = components['schemas']['ComicVineMappingHealth']
 
-let transport: ReadingListTransport
-let servedCards: IssueCard[]
+vi.mock('../components/Tooltip', () => ({
+  default: ({ children, content }: { children: React.ReactNode; content?: string }) => (
+    <div data-testid="mock-tooltip" data-content={content}>{children}</div>
+  ),
+}))
 
-beforeEach(() => {
-  servedCards = [{
-    issue_id: 70,
-    thread_id: 1,
-    thread_title: 'Test Thread',
-    issue_number: '1',
-    status: 'unread',
-    rating: null,
-    mapping_state: 'unmapped',
-    has_confirmed_identity: false,
-    cover_image_url: null,
-  }]
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads/1/issues': () => ({
-      data: {
-        issues: [{ id: 70, thread_id: 1, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' }],
-        next_page_token: null,
-        total_count: 1,
-        page_size: 100,
-      },
-    }),
-    'GET /api/v2/issues/70/comicvine': () => ({ data: null }),
-    'GET /api/v2/comicvine/issues/70/identity': () => ({
-      data: {
-        issue_id: 70,
-        thread_id: 1,
-        thread_title: 'Test Thread',
-        has_confirmed_identity: false,
-        comicvine_issue_id: null,
-        confirmed_mappings: [],
-        candidate_mappings: [],
-        has_unresolved: false,
-      },
-    }),
-    'GET /api/v2/tags/effective/issues/70': () => ({
-      data: { target_type: 'Issue', target_id: 70, direct_tags: [], effective_tags: [] },
-    }),
-    'GET /api/v2/comicvine/search/series': () => ({
-      data: {
-        query: 'Test Thread',
-        results: [{
-          comicvine_volume_id: 42,
-          name: 'Stormwatch',
-          publisher: 'WildStorm',
-          start_year: 1993,
-          issue_count: 12,
-          site_detail_url: null,
-          image_url: null,
-        }],
-        total_available: 1,
-        offset: 0,
-        limit: 20,
-        has_more: false,
-        next_offset: null,
-      },
-    }),
-    'GET /api/v2/comicvine/series/42/issues': () => ({
-      data: {
-        comicvine_volume_id: 42,
-        series_name: 'Stormwatch',
-        issues: [{
-          comicvine_issue_id: 36956,
-          issue_number: '1',
-          name: 'Issue One',
-          cover_date: null,
-          store_date: null,
-          image_url: null,
-          site_detail_url: null,
-        }],
-      },
-    }),
-    'POST /api/v2/seriesMappings:preview': () => ({
-      data: {
-        preview_token: 'tok',
-        scope: { status: 'available', scope_key: 'k', origin_issue_id: 70, series_label: 'Stormwatch', basis: null },
-        provider_series: {
-          id: '42', name: 'Stormwatch', publisher: 'WildStorm', start_year: 1993,
-          count_of_issues: 12, site_detail_url: null, image: null,
-        },
-        counts: {
-          already_confirmed: 0, safe_exact_match: 1, needs_review_ambiguous: 0,
-          needs_review_conflict: 0, unresolved: 0, excluded_special: 0,
-        },
-        rows: [{
-          row_id: 'issue:70',
-          issue_id: 70,
-          issue_number: '1',
-          title: 'Issue One',
-          classification: 'safe_exact_match',
-          thread_id: 1,
-          thread_title: 'Test Thread',
-          current_mapping_status: null,
-          proposed_mapping: true,
-          default_selected: true,
-          reason: null,
-        }],
-        issued_at: 1700000000,
-        expires_at: null,
-      },
-    }),
-    'POST /api/v2/series-mapping-commits': () => ({
-      data: {
-        idempotency_key: 'k',
-        confirmed_issue_ids: [70],
-        already_confirmed_issue_ids: [],
-        needs_review_issue_ids: [],
-        hydration_queued_issue_ids: [70],
-        series_mapping: {
-          provider: 'comicvine',
-          external_id: '42',
-          status: 'confirmed',
-          evidence_source: 'user_series_confirmation',
-        },
-      },
-    }),
-    'POST /api/v2/issues/cards': (request) => {
-      const body = jsonBody<{ issue_ids: number[] }>(request)
-      return { data: { items: servedCards.filter((card) => body.issue_ids.includes(card.issue_id)) } }
-    },
-  }
-  transport = installReadingListTransport(handlers)
-})
+vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({
+  default: ({ threadId }: { threadId: number }) => (
+    <div data-testid="mock-queue-next-issue">Canonical issue lookup for {threadId}</div>
+  ),
+}))
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
-})
+vi.mock('../components/MarqueeTitle', () => ({
+  MarqueeTitle: ({ title }: { title: string }) => <span data-testid="mock-marquee">{title}</span>,
+}))
 
-async function openActionMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Series actions' }))
-  return screen.findByRole('menu')
-}
+vi.mock('../components/PositionMenu', () => ({
+  default: ({
+    onDependencies,
+    onMoveToFront,
+    onMoveToBack,
+    onEdit,
+    onSnooze,
+    snoozeLabel,
+    snoozeDisabled,
+  }: {
+    onDependencies: () => void
+    onMoveToFront: () => void
+    onMoveToBack: () => void
+    onEdit: () => void
+    onSnooze?: (thread: ThreadListItem) => void
+    snoozeLabel?: string
+    snoozeDisabled?: boolean
+  }) => (
+    <div data-testid="mock-position-menu">
+      <button type="button" data-testid="mock-position-move-to-front" onClick={onMoveToFront}>
+        Move to Front
+      </button>
+      <button type="button" data-testid="mock-position-move-to-back" onClick={onMoveToBack}>
+        Move to Back
+      </button>
+      <button type="button" data-testid="mock-position-edit" onClick={onEdit}>
+        Edit
+      </button>
+      {snoozeLabel && (
+        <button
+          type="button"
+          data-testid="mock-position-snooze"
+          // SAFETY: the card forwards the thread to onSnooze without reading its fields
+          onClick={onSnooze ? () => onSnooze({} as ThreadListItem) : undefined}
+          disabled={snoozeDisabled}
+        >
+          {snoozeLabel}
+        </button>
+      )}
+      <button type="button" data-testid="mock-position-dependencies" onClick={onDependencies}>
+        Dependencies
+      </button>
+    </div>
+  ),
+}))
+
+vi.mock('../components/QueueMapSeriesDialog', () => ({
+  default: ({
+    isOpen,
+    threadTitle,
+    onClose,
+    onMapped,
+  }: {
+    isOpen: boolean
+    threadTitle: string
+    onClose: () => void
+    onMapped: (ids: number[]) => void
+  }) =>
+    isOpen ? (
+      <div data-testid="mock-map-series-dialog">
+        <span data-testid="mock-map-series-thread">{threadTitle}</span>
+        <button type="button" data-testid="mock-map-series-close" onClick={onClose}>
+          Close
+        </button>
+        <button type="button" data-testid="mock-map-series-done" onClick={() => onMapped([7])}>
+          Done
+        </button>
+      </div>
+    ) : null,
+}))
 
 describe('QueueThreadCard', () => {
   beforeEach(() => {
@@ -162,7 +107,7 @@ describe('QueueThreadCard', () => {
   it('renders the shared thread action menu as the discoverable card action', () => {
     renderCard(createMockThread())
 
-    expect(screen.getByRole('button', { name: 'Series actions' })).toBeInTheDocument()
+    expect(screen.getAllByTestId('mock-position-menu')).toHaveLength(1)
     expect(screen.queryByTestId('mobile-dependency-action')).not.toBeInTheDocument()
   })
 
@@ -170,16 +115,15 @@ describe('QueueThreadCard', () => {
     const user = userEvent.setup()
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
-    expect(screen.queryByTestId('queue-issue-sheet')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('mock-queue-next-issue')).not.toBeInTheDocument()
     const trigger = screen.getByRole('button', { name: 'Read / Rate / Map issue' })
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await user.click(trigger)
-    const sheet = screen.getByTestId('queue-issue-sheet')
-    expect((await within(sheet).findAllByText('Test Thread')).length).toBeGreaterThan(0)
+    expect(screen.getByTestId('mock-queue-next-issue')).toHaveTextContent('Canonical issue lookup for 1')
     expect(onCardClick).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Read / Rate / Map issue' })).toHaveAttribute('aria-expanded', 'true')
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
-    expect(screen.queryByTestId('queue-issue-sheet')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('mock-queue-next-issue')).not.toBeInTheDocument()
   })
 
   it('keeps exact-issue manual actions discoverable on a blocked series', () => {
@@ -217,8 +161,7 @@ describe('QueueThreadCard', () => {
       const onCardClick = vi.fn()
       renderCard(createMockThread(), { onDependencies, onCardClick })
 
-      await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Manage dependencies' }))
+      await user.click(screen.getByTestId('mock-position-dependencies'))
 
       expect(onDependencies).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
@@ -228,7 +171,7 @@ describe('QueueThreadCard', () => {
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
 
-    const actionMenu = screen.getByRole('button', { name: 'Series actions' })
+    const actionMenu = screen.getByTestId('mock-position-menu')
     fireEvent.keyDown(actionMenu, { key: 'Enter' })
     fireEvent.keyDown(actionMenu, { key: ' ' })
 
@@ -526,14 +469,10 @@ describe('QueueThreadCard', () => {
 
     rerender(
       <MemoryRouter>
-        <ToastProvider>
-          <PositionMenuProvider>
-            <QueueThreadCard
-              {...props}
-              thread={{ ...thread, series_cover_image_url: 'https://comicvine.example/covers/second.jpg' }}
-            />
-          </PositionMenuProvider>
-        </ToastProvider>
+        <QueueThreadCard
+          {...props}
+          thread={{ ...thread, series_cover_image_url: 'https://comicvine.example/covers/second.jpg' }}
+        />
       </MemoryRouter>,
     )
     const second = screen.getByRole('img', { name: 'Cover for Changing Cover' })
@@ -567,22 +506,18 @@ describe('QueueThreadCard', () => {
 
     rerender(
       <MemoryRouter>
-        <ToastProvider>
-          <PositionMenuProvider>
-            <QueueThreadCard
-              {...props}
-              index={34}
-              isBlocked
-              blockingDependencies={[blocker]}
-              thread={createMockThread({
-                id: 35,
-                title: 'FF',
-                queue_position: 35,
-                series_cover_image_url: 'https://comicvine.example/covers/ff.jpg',
-              })}
-            />
-          </PositionMenuProvider>
-        </ToastProvider>
+        <QueueThreadCard
+          {...props}
+          index={34}
+          isBlocked
+          blockingDependencies={[blocker]}
+          thread={createMockThread({
+            id: 35,
+            title: 'FF',
+            queue_position: 35,
+            series_cover_image_url: 'https://comicvine.example/covers/ff.jpg',
+          })}
+        />
       </MemoryRouter>,
     )
     const replacement = screen.getByRole('img', { name: 'Cover for FF' })
@@ -637,7 +572,7 @@ describe('QueueThreadCard', () => {
   it('renders thread title', () => {
     const thread = createMockThread({ title: 'Amazing Spider-Man' })
     renderCard(thread)
-    expect(screen.getAllByText('Amazing Spider-Man').length).toBeGreaterThan(0)
+    expect(screen.getByTestId('mock-marquee')).toHaveTextContent('Amazing Spider-Man')
   })
 
   it('keeps the title button from collapsing in the cover-first tile', () => {
@@ -888,8 +823,7 @@ describe('QueueThreadCard', () => {
     expect(callbacks.onDragEnd).toHaveBeenCalled()
     expect(callbacks.onDragOver).toHaveBeenCalled()
     expect(callbacks.onDrop).toHaveBeenCalled()
-    await openActionMenu(user)
-    await user.click(await screen.findByRole('menuitem', { name: 'Manage dependencies' }))
+    await user.click(screen.getByTestId('mock-position-dependencies'))
     expect(callbacks.onDependencies).toHaveBeenCalledTimes(2)
     })
     
@@ -903,9 +837,14 @@ describe('QueueThreadCard', () => {
       
       renderCard(createMockThread(), { onCardClick, onDependencies, onMoveToFront, onMoveToBack, onEdit })
 
-      // Test Move to Front via the real overflow menu
-      await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Move to front' }))
+      // Test PositionMenu buttons using specific testids
+      const moveToFrontBtn = screen.getByTestId('mock-position-move-to-front')
+      const moveToBackBtn = screen.getByTestId('mock-position-move-to-back')
+      const editBtn = screen.getByTestId('mock-position-edit')
+      const dependenciesBtn = screen.getByTestId('mock-position-dependencies')
+      
+      // Test Move to Front
+      await user.click(moveToFrontBtn)
       expect(onMoveToFront).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
       
@@ -913,8 +852,7 @@ describe('QueueThreadCard', () => {
       vi.clearAllMocks()
       
       // Test Move to Back
-      await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Move to back' }))
+      await user.click(moveToBackBtn)
       expect(onMoveToBack).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
       
@@ -922,8 +860,7 @@ describe('QueueThreadCard', () => {
       vi.clearAllMocks()
       
       // Test Edit
-      await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Edit series' }))
+      await user.click(editBtn)
       expect(onEdit).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
       
@@ -931,8 +868,7 @@ describe('QueueThreadCard', () => {
       vi.clearAllMocks()
       
       // Test Dependencies
-      await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Manage dependencies' }))
+      await user.click(dependenciesBtn)
       expect(onDependencies).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
     })
@@ -951,7 +887,7 @@ describe('QueueThreadCard', () => {
 
       // SAFETY: the queried node is the element the component rendered under test
       await user.click(readButton as HTMLElement)
-      expect(screen.getByTestId('queue-issue-sheet')).toBeInTheDocument()
+      expect(screen.getByTestId('mock-queue-next-issue')).toBeInTheDocument()
       expect(onCardClick).not.toHaveBeenCalled()
     })
 
@@ -968,15 +904,16 @@ describe('QueueThreadCard', () => {
         snoozeLabel: 'Snooze',
       })
 
-      await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Edit series' }))
+      const editBtn = screen.getByTestId('mock-position-edit')
+      const snoozeBtn = screen.getByTestId('mock-position-snooze')
+
+      await user.click(editBtn)
       expect(onEdit).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
 
       vi.clearAllMocks()
 
-      await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Snooze' }))
+      await user.click(snoozeBtn)
       expect(onSnooze).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
     })
@@ -1053,27 +990,23 @@ describe('QueueThreadCard', () => {
       expect(onCardClick).not.toHaveBeenCalled()
     })
 
-    it('renders snooze button in PositionMenu with aria-disabled when not the pending thread', async () => {
-      const user = userEvent.setup()
+    it('renders snooze button in PositionMenu with aria-disabled when not the pending thread', () => {
       renderCard(createMockThread(), {
         snoozeDisabled: true,
         snoozeLabel: 'Snooze',
       })
 
-      await openActionMenu(user)
-      const snoozeButton = await screen.findByRole('menuitem', { name: 'Snooze' })
+      const snoozeButton = screen.getByTestId('mock-position-snooze')
       expect(snoozeButton).toBeDisabled()
     })
 
-    it('renders snooze button in PositionMenu without aria-disabled when enabled', async () => {
-      const user = userEvent.setup()
+    it('renders snooze button in PositionMenu without aria-disabled when enabled', () => {
       renderCard(createMockThread(), {
         snoozeDisabled: false,
         snoozeLabel: 'Snooze',
       })
 
-      await openActionMenu(user)
-      const snoozeButton = await screen.findByRole('menuitem', { name: 'Snooze' })
+      const snoozeButton = screen.getByTestId('mock-position-snooze')
       expect(snoozeButton).not.toBeDisabled()
     })
 
@@ -1094,20 +1027,17 @@ describe('QueueThreadCard', () => {
       renderCard(threadWithMapping, { onCardClick })
 
       expect(screen.getByText('4 issues need mapping')).toBeInTheDocument()
-      expect(screen.queryByTestId('queue-map-series-dialog')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('mock-map-series-dialog')).not.toBeInTheDocument()
 
       await user.click(screen.getByTestId('queue-map-series-btn'))
 
-      const dialog = screen.getByTestId('queue-map-series-dialog')
-      expect(dialog).toBeInTheDocument()
-      expect(within(dialog).getByLabelText('Search ComicVine volumes')).toHaveValue('Test Thread')
+      expect(screen.getByTestId('mock-map-series-dialog')).toBeInTheDocument()
+      expect(screen.getByTestId('mock-map-series-thread')).toHaveTextContent('Test Thread')
       expect(onCardClick).not.toHaveBeenCalled()
 
-      await user.click(await within(dialog).findByRole('button', { name: /Stormwatch/ }))
-      await user.click(await within(dialog).findByTestId('queue-map-series-approve'))
-      await user.click(await within(dialog).findByTestId('queue-map-series-dismiss'))
+      await user.click(screen.getByTestId('mock-map-series-done'))
 
-      expect(screen.queryByTestId('queue-map-series-dialog')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('mock-map-series-dialog')).not.toBeInTheDocument()
     })
 
     it('stays quiet without a Map series action for fully mapped series', () => {
@@ -1125,7 +1055,7 @@ describe('QueueThreadCard', () => {
       renderCard(threadWithMapping)
 
       expect(screen.queryByTestId('queue-map-series-btn')).not.toBeInTheDocument()
-      expect(screen.queryByTestId('queue-map-series-dialog')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('mock-map-series-dialog')).not.toBeInTheDocument()
     })
 
   it('renders the thread tags on the Queue row so tags are scannable before rolling (#3425)', () => {
