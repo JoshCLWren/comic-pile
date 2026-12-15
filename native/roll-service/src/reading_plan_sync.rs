@@ -851,6 +851,32 @@ async fn extend_adopted_issues_to_subscribed_lists(
             }
 
             if !appended.is_empty() {
+                // #6509: backfill legacy (source-linked, unlinked) lists BEFORE
+                // the append INSERT so the fingerprint covers pre-release
+                // entries only; released issues never enter the definition.
+                for list_id in &appended_lists {
+                    let link = tx
+                        .query_opt(
+                            "SELECT cbl_source_list_id, source_revision_sha, source_content_hash \
+                             FROM custom_cbl_source_links \
+                             WHERE user_id = $1 AND custom_cbl_list_id = $2 \
+                             ORDER BY id LIMIT 1",
+                            &[&user_id, list_id],
+                        )
+                        .await
+                        .map_err(db::query_error)?;
+                    if let Some(link) = link {
+                        crate::global_cbl::source_adoption::integrate_shared_definition_adoption(
+                            tx,
+                            user_id,
+                            link.get(0),
+                            *list_id,
+                            &link.get::<_, String>(1),
+                            &link.get::<_, String>(2),
+                        )
+                        .await?;
+                    }
+                }
                 // Append only. Existing positions, gates, checkpoints, skips and
                 // reading progress are never rewritten.
                 tx.execute(
@@ -881,35 +907,6 @@ async fn extend_adopted_issues_to_subscribed_lists(
                     &list_names,
                 )
                 .map_err(|e| ApiError::Unprocessable(format!("cycle validation failed: {e:?}")))?;
-
-                // #6509: lists extended here may predate shared-definition
-                // adoption linkage (legacy source-adopted lists). Backfill
-                // the participation link for source-backed lists in this
-                // transaction; already-linked lists are untouched and the
-                // shared definition itself is never extended by a release.
-                for list_id in &appended_lists {
-                    let link = tx
-                        .query_opt(
-                            "SELECT cbl_source_list_id, source_revision_sha, source_content_hash \
-                             FROM custom_cbl_source_links \
-                             WHERE user_id = $1 AND custom_cbl_list_id = $2 \
-                             ORDER BY id LIMIT 1",
-                            &[&user_id, list_id],
-                        )
-                        .await
-                        .map_err(db::query_error)?;
-                    if let Some(link) = link {
-                        crate::global_cbl::source_adoption::integrate_shared_definition_adoption(
-                            tx,
-                            user_id,
-                            link.get(0),
-                            *list_id,
-                            &link.get::<_, String>(1),
-                            &link.get::<_, String>(2),
-                        )
-                        .await?;
-                    }
-                }
             }
         }
     }
@@ -2248,25 +2245,37 @@ mod tests {
         assert_eq!((entry_count, issue_count), (3, 3));
     }
 
-    /// #6509: a release append to a legacy source-adopted list (source link
-    /// present, no shared-definition adoption yet) backfills the link in the
-    /// same transaction; a retry neither duplicates it nor extends the
-    /// definition, and legacy Plan storage stays untouched.
+    /// #6509: release backfill fingerprints PRE-append entries only.
+    /// Legacy list with 1 entry + 2 released -> definition holds the 1
+    /// authored entry; empty legacy list -> no definition at all. Legacy
+    /// Plan storage untouched in both phases.
     #[tokio::test]
     async fn release_append_backfills_shared_definition_link_6509() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
+        let link_sql = "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (387450, 'repo', 'rev-3874', NOW(), NOW(), NOW()); INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES (387451, 387450, 'DC/Test/3874.cbl', 'Sync Source', 3, 'h-3874', 'rev-3874', TRUE, NOW(), NOW()); INSERT INTO custom_cbl_source_links (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at) VALUES (3874, 387451, 387430, 'rev-3874', 'h-3874', NOW(), NOW());";
+        async fn count(conn: &deadpool_postgres::Client, sql: &str, list: Option<i32>) -> i64 {
+            match list {
+                Some(v) => conn.query_one(sql, &[&v]).await.expect("count").get(0),
+                None => conn.query_one(sql, &[]).await.expect("count").get(0),
+            }
+        }
+        async fn counts(conn: &deadpool_postgres::Client) -> (i64, i64, i64, i64) {
+            (
+                count(conn, "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1", Some(LIST_SYNC_LIST_ID)).await,
+                count(conn, "SELECT count(*) FROM global_cbl_definitions WHERE source_cbl_source_list_id = 387451", None).await,
+                count(conn, "SELECT count(*) FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1", Some(LIST_SYNC_LIST_ID)).await,
+                count(conn, "SELECT count(*) FROM global_cbl_definition_entries e JOIN global_cbl_definition_adoptions a ON a.definition_id = e.definition_id WHERE a.custom_cbl_list_id = $1", Some(LIST_SYNC_LIST_ID)).await,
+            )
+        }
+        // Phase 1: one pre-existing entry; two released appends stay personal.
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, false).await;
         connection
-            .batch_execute(
-                "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (387450, 'repo', 'rev-3874', NOW(), NOW(), NOW()); \
-                 INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES (387451, 387450, 'DC/Test/3874.cbl', 'Sync Source', 3, 'h-3874', 'rev-3874', TRUE, NOW(), NOW()); \
-                 INSERT INTO custom_cbl_source_links (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at) VALUES (3874, 387451, 387430, 'rev-3874', 'h-3874', NOW(), NOW());",
-            )
+            .batch_execute(link_sql)
             .await
-            .expect("legacy source link");
+            .expect("legacy link");
         let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
         for _ in 0..2 {
@@ -2283,46 +2292,41 @@ mod tests {
         let connection = crate::db::checkout(&state)
             .await
             .expect("verify connection");
-        let counts: (i64, i64, i64, i64) = (
-            connection
-                .query_one(
-                    "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
-                    &[&LIST_SYNC_LIST_ID],
-                )
-                .await
-                .expect("entries")
-                .get(0),
-            connection
-                .query_one(
-                    "SELECT count(*) FROM global_cbl_definitions WHERE source_cbl_source_list_id = 387451",
-                    &[],
-                )
-                .await
-                .expect("definitions")
-                .get(0),
-            connection
-                .query_one(
-                    "SELECT count(*) FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1",
-                    &[&LIST_SYNC_LIST_ID],
-                )
-                .await
-                .expect("adoptions")
-                .get(0),
-            connection
-                .query_one(
-                    "SELECT count(*) FROM global_cbl_definition_entries e \
-                     JOIN global_cbl_definition_adoptions a ON a.definition_id = e.definition_id \
-                     WHERE a.custom_cbl_list_id = $1",
-                    &[&LIST_SYNC_LIST_ID],
-                )
-                .await
-                .expect("definition entries")
-                .get(0),
-        );
         assert_eq!(
-            counts,
-            (3, 1, 1, 3),
-            "entries, definitions, links, def entries"
+            counts(&connection).await,
+            (3, 1, 1, 1),
+            "entries, definitions, links, def entries (authored only)"
+        );
+        assert_eq!(legacy_plan_snapshot(&connection).await, legacy_before);
+        drop(connection);
+        // Phase 2: empty receiving list -> appends land, no definition created.
+        crate::test_support::reset(&state).await;
+        let connection = crate::db::checkout(&state).await.expect("seed connection");
+        seed_list_sync_fixture(&connection, false).await;
+        connection
+            .batch_execute(&format!(
+                "DELETE FROM custom_cbl_entries WHERE list_id = {LIST_SYNC_LIST_ID}; {link_sql}"
+            ))
+            .await
+            .expect("legacy link empty");
+        let legacy_before = legacy_plan_snapshot(&connection).await;
+        drop(connection);
+        let report = sync_released_issues_for_user_with_rosters(
+            &state,
+            LIST_SYNC_USER_ID,
+            list_sync_as_of(),
+            Some(list_sync_rosters()),
+        )
+        .await
+        .expect("release sync");
+        assert_eq!(report.failed_sources, 0, "{report:?}");
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("verify connection");
+        assert_eq!(
+            counts(&connection).await,
+            (3, 0, 0, 0),
+            "empty pre-append list stays unlinked"
         );
         assert_eq!(legacy_plan_snapshot(&connection).await, legacy_before);
     }
