@@ -2519,38 +2519,6 @@
         ],
         "type": "object"
       },
-      "ComicVineCreator": {
-        "description": "One credited creator and their provider-supplied roles.\n\n``creator_id`` is the stable external provider person identifier\n(e.g. the ComicVine person ID).  When the source metadata lacks a\nusable stable ID the field is ``None`` and the row must not be\ntreated as analytics-addressable.",
-        "properties": {
-          "creator_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creator Id"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "roles": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Roles",
-            "type": "array"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "ComicVineCreator",
-        "type": "object"
-      },
       "ComicVineIssueCandidate": {
         "properties": {
           "comicvine_issue_id": {
@@ -7942,46 +7910,24 @@
         ],
         "type": "object"
       },
-      "IssueCreateRange": {
-        "description": "Request body of `POST /api/v1/threads/{thread_id}/issues`.",
-        "properties": {
-          "insert_after_issue_id": {
-            "description": "Insert after this issue id; omit for natural placement, null to append.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "issue_range": {
-            "description": "Range such as `1-25` or `1, 3, 5-7`.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "issue_range"
-        ],
-        "type": "object"
-      },
       "IssueCreatorsEntry": {
-        "description": "Stored ComicVine creator credits for one thread issue.",
+        "description": "Stored creator credits for one issue (Python `IssueCreatorsEntry`).",
         "properties": {
           "creators": {
             "items": {
-              "$ref": "#/components/schemas/ComicVineCreator"
+              "$ref": "#/components/schemas/CreatorCredit"
             },
-            "title": "Creators",
             "type": "array"
           },
           "issue_id": {
-            "title": "Issue Id",
+            "format": "int32",
             "type": "integer"
           }
         },
         "required": [
-          "issue_id"
+          "issue_id",
+          "creators"
         ],
-        "title": "IssueCreatorsEntry",
         "type": "object"
       },
       "IssueDependenciesResponse": {
@@ -8788,22 +8734,6 @@
         ],
         "type": "object"
       },
-      "IssueReorderRequest": {
-        "description": "Request body of `POST /api/v1/threads/{thread_id}/issues:reorder`.",
-        "properties": {
-          "issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "issue_ids"
-        ],
-        "type": "object"
-      },
       "IssueResponse": {
         "description": "Schema for issue response.",
         "properties": {
@@ -9578,67 +9508,6 @@
         "required": [
           "id",
           "name"
-        ],
-        "type": "object"
-      },
-      "NativeIssueCreatorsEntry": {
-        "description": "Stored creator credits for one issue (Python `IssueCreatorsEntry`).",
-        "properties": {
-          "creators": {
-            "items": {
-              "$ref": "#/components/schemas/CreatorCredit"
-            },
-            "type": "array"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "issue_id",
-          "creators"
-        ],
-        "type": "object"
-      },
-      "NativeIssueResponse": {
-        "description": "One issue row (Python `IssueResponse`).",
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "thread_id",
-          "issue_number",
-          "position",
-          "status",
-          "created_at"
         ],
         "type": "object"
       },
@@ -10447,26 +10316,6 @@
           "title",
           "issues_remaining",
           "queue_position"
-        ],
-        "type": "object"
-      },
-      "NativeThreadIssueCreatorsResponse": {
-        "description": "Bulk creator credits for one thread (Python `ThreadIssueCreatorsResponse`).",
-        "properties": {
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/NativeIssueCreatorsEntry"
-            },
-            "type": "array"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "thread_id",
-          "issues"
         ],
         "type": "object"
       },
@@ -17050,7 +16899,7 @@
         "properties": {
           "issues": {
             "items": {
-              "$ref": "#/components/schemas/NativeIssueCreatorsEntry"
+              "$ref": "#/components/schemas/IssueCreatorsEntry"
             },
             "type": "array"
           },
@@ -17217,58 +17066,6 @@
           "created_at",
           "manual_creator_credits"
         ],
-        "type": "object"
-      },
-      "ThreadIssueCreateListResponse": {
-        "description": "Newly created issues (Python `IssueListResponse`). Named distinctly from the v2 `IssueListResponse` so merged contracts never collide.",
-        "properties": {
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/NativeIssueResponse"
-            },
-            "type": "array"
-          },
-          "next_page_token": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "page_size": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "total_count": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "issues",
-          "total_count",
-          "page_size"
-        ],
-        "type": "object"
-      },
-      "ThreadIssueCreatorsResponse": {
-        "description": "Bulk per-issue ComicVine creator credits for one thread.\n\nIssues without a confirmed ComicVine mapping (or without stored credit\narrays) are omitted; callers fall back to the series' manual creator\ncredits for those rows.",
-        "properties": {
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/IssueCreatorsEntry"
-            },
-            "title": "Issues",
-            "type": "array"
-          },
-          "thread_id": {
-            "title": "Thread Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "thread_id"
-        ],
-        "title": "ThreadIssueCreatorsResponse",
         "type": "object"
       },
       "ThreadIssueDependenciesResponse": {
@@ -18977,7 +18774,7 @@
     },
     "/api/v1/issue-identity/cbl-sources": {
       "get": {
-        "operationId": "discover_cbl_source_lists_documentation",
+        "operationId": "discover_cbl_source_lists",
         "parameters": [
           {
             "description": "Case-insensitive list-name filter, max 200 characters",
@@ -19029,7 +18826,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for CBL source discovery.",
+        "summary": "List active CBL source lists, optionally filtered by name.",
         "tags": [
           "issue-identity"
         ]
@@ -19139,7 +18936,7 @@
     },
     "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}": {
       "get": {
-        "operationId": "find_cbl_sources_by_comicvine_issue_documentation",
+        "operationId": "find_cbl_sources_by_comicvine_issue",
         "parameters": [
           {
             "description": "Comic Vine issue identifier, max 100 characters",
@@ -19201,7 +18998,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Comic Vine occurrence lookup.",
+        "summary": "Find shared-catalog CBL occurrences of one Comic Vine issue.",
         "tags": [
           "issue-identity"
         ]
@@ -19278,7 +19075,7 @@
     },
     "/api/v1/issue-identity/cbl-sources/{list_id}": {
       "get": {
-        "operationId": "get_cbl_source_list_documentation",
+        "operationId": "get_cbl_source_list",
         "parameters": [
           {
             "description": "CBL source list identifier",
@@ -19344,7 +19141,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for one CBL source list.",
+        "summary": "Read one CBL source list with a bounded page of its entries.",
         "tags": [
           "issue-identity"
         ]
@@ -20379,178 +20176,6 @@
         "tags": [
           "threads",
           "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/issues": {
-      "post": {
-        "operationId": "thread_issues_create",
-        "parameters": [
-          {
-            "description": "Owned Thread identifier",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IssueCreateRange"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadIssueCreateListResponse"
-                }
-              }
-            },
-            "description": "Newly created issues"
-          },
-          "400": {
-            "description": "Invalid or fully duplicate range"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread or anchor issue not found"
-          },
-          "409": {
-            "description": "Issue number already exists"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for issue creation.",
-        "tags": [
-          "issues"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/issues/creators": {
-      "get": {
-        "operationId": "thread_issues_creators",
-        "parameters": [
-          {
-            "description": "Owned Thread identifier",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NativeThreadIssueCreatorsResponse"
-                }
-              }
-            },
-            "description": "Stored creator credits per mapped issue"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread not found"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for the bulk creator read.",
-        "tags": [
-          "issues"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/issues:reorder": {
-      "post": {
-        "operationId": "thread_issues_reorder",
-        "parameters": [
-          {
-            "description": "Owned Thread identifier",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IssueReorderRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Order rewritten"
-          },
-          "400": {
-            "description": "issue_ids must name every issue exactly once"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread not found"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for issue reordering.",
-        "tags": [
-          "issues"
         ]
       }
     },
@@ -26567,7 +26192,8 @@
     },
     "/api/v2/reading-lists/{list_id}/adoption-commits": {
       "post": {
-        "operationId": "cbl_adoption_commit_documentation",
+        "description": "Runs the canonical post-commit cover hydration. The wire contract, status\ncodes and error body come from the existing handler; a provider failure\ncan only leave the mapping as it was before this change.",
+        "operationId": "cbl_adoption_commit",
         "parameters": [
           {
             "description": "CBL source list identifier",
@@ -26616,7 +26242,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for committing an adoption plan.",
+        "summary": "Commit a CBL adoption plan as a new Reading Plan.",
         "tags": [
           "issue-identity"
         ],
@@ -30111,6 +29737,7 @@
     },
     "/api/v2/threads/{thread_id}/creatorCredits": {
       "get": {
+        "description": "`GET /api/v2/threads/{thread_id}/creatorCredits` is a bounded, paginated\nissue-credit projection over the caller's own thread (#5706).\n\nThe response keeps the legacy `{thread_id, issues: [{issue_id, creators}]}`\nshape, so expanding a thread's issue list still needs one bounded bulk\nrequest instead of one provider-intelligence request per issue. Credits are\nread only from stored ComicVine metadata: no refresh, no\nreading-eligibility veto, and no unmapped-issue placeholder rows.\n`total_count` counts confirmed-mapping issue rows before the empty-credit\nfilter, so a page token always advances even when a row has no credits.",
         "operationId": "thread_creator_credits",
         "parameters": [
           {
@@ -30175,7 +29802,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 thread-scoped credit\nprojection (#5706). The v1 bulk creator URL stays on the legacy response;\nthis v2 operation adds bounded pagination around the same stored credits.",
+        "summary": "List stored creator credits for an owned thread, one bounded page at a time.",
         "tags": [
           "issues"
         ],
