@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 
 interface ReadingListSaveBarProps {
   dirty: boolean
@@ -41,6 +42,18 @@ export default function ReadingListSaveBar({
   // The owning editor guards same-tick duplicate submissions: this surface
   // only reflects the draft and in-flight state it is given.
   const saveDisabled = !dirty || !name.trim() || saving || disabled
+  // Pressing Save disables it while the write runs, which drops keyboard focus
+  // to the page. When the outcome lands, put focus back on the bar: on Save if
+  // it can be pressed again (a failure), else on the status line (#6925).
+  const saveRef = useRef<HTMLButtonElement>(null)
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  const refocusAfterSave = useRef(false)
+  useLayoutEffect(() => {
+    if (saving || confirming || !refocusAfterSave.current) return
+    refocusAfterSave.current = false
+    const target = saveRef.current && !saveRef.current.disabled ? saveRef.current : statusRef.current
+    target?.focus({ preventScroll: true })
+  }, [saving, confirming, saveDisabled])
   const status = saving
     ? 'Saving changes…'
     : confirming
@@ -68,7 +81,7 @@ export default function ReadingListSaveBar({
         className="fixed inset-x-0 bottom-[calc(var(--mobile-nav-height)+env(safe-area-inset-bottom))] z-30 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 shadow-[0_-4px_16px_color-mix(in_srgb,var(--theme-bg-page)_70%,transparent)] md:inset-x-auto md:bottom-4 md:right-4 md:w-[min(30rem,calc(100vw-2rem))] md:rounded-xl md:border md:px-4 md:py-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p aria-live={saveFailed && !confirming ? 'assertive' : 'polite'} aria-atomic="true" className={`text-xs font-bold ${statusClass}`}>
+          <p ref={statusRef} tabIndex={-1} aria-live={saveFailed && !confirming ? 'assertive' : 'polite'} aria-atomic="true" className={`rounded text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${statusClass}`}>
             {status}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -81,8 +94,9 @@ export default function ReadingListSaveBar({
               Discard changes
             </button>
             <button
+              ref={saveRef}
               type="button"
-              onClick={onSave}
+              onClick={() => { refocusAfterSave.current = true; onSave() }}
               disabled={saveDisabled}
               className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
             >
@@ -96,7 +110,7 @@ export default function ReadingListSaveBar({
             {onRefresh && (
               <button
                 type="button"
-                onClick={onRefresh}
+                onClick={() => { refocusAfterSave.current = true; onRefresh() }}
                 className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 Refresh latest list

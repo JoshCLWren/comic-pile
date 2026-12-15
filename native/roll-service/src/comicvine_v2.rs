@@ -1170,6 +1170,22 @@ async fn link_confirmed(
 // ---------------------------------------------------------------------------
 
 /// `GET /api/v2/comicvine/search/series`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/comicvine/search/series",
+    params(
+        ("q" = String, Query, description = "Series title query"),
+        ("limit" = Option<i32>, Query, description = "Maximum results (1-50, default 10)"),
+        ("offset" = Option<i32>, Query, description = "Zero-based offset"),
+    ),
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Paginated series search", body = ComicVineSeriesSearchResponse),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn search_series(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1317,6 +1333,22 @@ pub async fn search_series(
 }
 
 /// `GET /api/v2/comicvine/series/{comicvine_volume_id}/issues`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/comicvine/series/{comicvine_volume_id}/issues",
+    operation_id = "comicvine_series_issues",
+    params(
+        ("comicvine_volume_id" = i32, Path, description = "ComicVine volume ID"),
+        ("series_name" = Option<String>, Query, description = "Pre-fetched series name"),
+    ),
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Volume issue roster", body = ComicVineSeriesIssuesResponse),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn series_issues(
     State(state): State<Arc<AppState>>,
     _user: AuthenticatedUser,
@@ -1332,6 +1364,18 @@ pub async fn series_issues(
 }
 
 /// `GET /api/v2/comicvine/resolve`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/comicvine/resolve",
+    params(("input" = String, Query, description = "Search text or ComicVine URL")),
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Resolved input", body = ComicVineResolveResponse),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn resolve_input(
     State(state): State<Arc<AppState>>,
     _user: AuthenticatedUser,
@@ -1398,6 +1442,19 @@ pub async fn resolve_input(
 }
 
 /// `GET /api/v2/comicvine/issues/{issue_id}/identity`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/comicvine/issues/{issue_id}/identity",
+    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Owned identity state", body = IssueIdentityResponse),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 404, description = "Issue not owned"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_issue_identity(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1412,6 +1469,19 @@ pub async fn get_issue_identity(
 }
 
 /// `GET /api/v2/comicvine/issues/{issue_id}/metadata:corrections`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/comicvine/issues/{issue_id}/metadata:corrections",
+    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Active corrections", body = MetadataCorrectionsResponse),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 404, description = "Issue not owned"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_corrections(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1427,6 +1497,22 @@ pub async fn list_corrections(
 
 /// `POST /api/v2/comicvine/issues/{issue_id}/identity:confirm` (Python
 /// `save_confirmed_comicvine_identity`).
+#[utoipa::path(
+    post,
+    path = "/api/v2/comicvine/issues/{issue_id}/identity:confirm",
+    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
+    request_body = ConfirmIdentityRequest,
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Confirmed identity state", body = IssueIdentityResponse),
+        (status = 400, description = "Identity or correction conflict"),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 403, description = "CSRF validation failed"),
+        (status = 404, description = "Issue not owned"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn confirm_identity(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1492,6 +1578,22 @@ async fn hydrate_confirmed_identity_if_configured(
 /// `POST /api/v2/comicvine/issues/{issue_id}/identity:replace` (Python
 /// `replace_comicvine_identity`): the issue row is locked before any mapping
 /// changes; the old confirmed ComicVine mappings become `rejected`.
+#[utoipa::path(
+    post,
+    path = "/api/v2/comicvine/issues/{issue_id}/identity:replace",
+    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
+    request_body = ReplaceIdentityRequest,
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Replaced identity state", body = IssueIdentityResponse),
+        (status = 400, description = "Identity or correction conflict"),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 403, description = "CSRF validation failed"),
+        (status = 404, description = "Issue not owned"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn replace_identity(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1541,6 +1643,21 @@ pub async fn replace_identity(
 
 /// `DELETE /api/v2/comicvine/issues/{issue_id}/identity` (Python
 /// `remove_comicvine_identity`): the confirmed mapping becomes `unresolved`.
+#[utoipa::path(
+    delete,
+    path = "/api/v2/comicvine/issues/{issue_id}/identity",
+    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Identity removed", body = IssueIdentityResponse),
+        (status = 400, description = "Identity or correction conflict"),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 403, description = "CSRF validation failed"),
+        (status = 404, description = "Issue not owned"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn remove_identity(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1578,6 +1695,22 @@ pub async fn remove_identity(
 /// `str(metadata_json.get(field_name, "")) or None` over the issue's
 /// confirmed identity metadata (#4636390879: `null` is `"None"`, booleans
 /// `True`/`False`, objects and lists their Python repr).
+#[utoipa::path(
+    post,
+    path = "/api/v2/comicvine/issues/{issue_id}/metadata:correct",
+    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
+    request_body = MetadataCorrectionRequest,
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Active corrections after the write", body = MetadataCorrectionsResponse),
+        (status = 400, description = "Identity or correction conflict"),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 403, description = "CSRF validation failed"),
+        (status = 404, description = "Issue not owned"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn apply_correction(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1634,6 +1767,22 @@ pub async fn apply_correction(
 
 /// `POST /api/v2/comicvine/issues/{issue_id}/metadata:revert` (Python
 /// `revert_metadata_correction`: a soft delete).
+#[utoipa::path(
+    post,
+    path = "/api/v2/comicvine/issues/{issue_id}/metadata:revert",
+    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
+    request_body = MetadataCorrectionRevertRequest,
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Active corrections after the revert", body = MetadataCorrectionsResponse),
+        (status = 400, description = "Identity or correction conflict"),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 403, description = "CSRF validation failed"),
+        (status = 404, description = "Issue not owned"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn revert_correction(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1672,6 +1821,21 @@ pub async fn revert_correction(
 /// the *currently confirmed* identity. It never enqueues, dispatches or polls,
 /// never remaps, and preserves any valid stored metadata on provider failure.
 /// The confirmed mapping, reading state, ownership and order are untouched.
+#[utoipa::path(
+    post,
+    path = "/api/v2/comicvine/issues/{issue_id}/metadata:refresh",
+    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Confirmed identity to refresh", body = MetadataRefreshResponse),
+        (status = 400, description = "Identity or correction conflict"),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 403, description = "CSRF validation failed"),
+        (status = 404, description = "Issue not owned"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn refresh_metadata(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2021,6 +2185,23 @@ struct SimEntry {
 }
 
 /// `POST /api/v2/comicvine/series:import` (Python `import_comicvine_series`).
+#[utoipa::path(
+    post,
+    path = "/api/v2/comicvine/series:import",
+    request_body = ImportSeriesRequest,
+    tag = "comicvine-v2",
+    responses(
+        (status = 201, description = "Imported or reused series thread", body = ImportSeriesResponse),
+        (status = 400, description = "Series has no issues or already_read_count is too large"),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 403, description = "CSRF validation failed"),
+        (status = 404, description = "Reading order not found"),
+        (status = 422, description = "Validation failed"),
+        (status = 502, description = "ComicVine returned an error or an incomplete roster"),
+        (status = 503, description = "ComicVine is not configured"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn import_series(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2677,6 +2858,19 @@ pub async fn import_series(
 
 /// `GET /api/v2/comicvine/series/{comicvine_volume_id}/import-status`: the
 /// canonical v2 path of the native v1 read, sharing its owner-scoped query.
+#[utoipa::path(
+    get,
+    path = "/api/v2/comicvine/series/{comicvine_volume_id}/import-status",
+    operation_id = "series_import_status_v2",
+    params(("comicvine_volume_id" = i32, Path, description = "ComicVine volume ID")),
+    tag = "comicvine-v2",
+    responses(
+        (status = 200, description = "Owned import status", body = SeriesImportStatusResponse),
+        (status = 401, description = "Invalid or revoked access token"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn series_import_status(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2709,259 +2903,25 @@ pub async fn series_import_status(
     }))
 }
 
-// ---------------------------------------------------------------------------
-// OpenAPI documentation. These no-op functions feed the canonical generated
-// v2 contract; handlers above never import documentation code at runtime.
-// ---------------------------------------------------------------------------
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/comicvine/search/series",
-    params(
-        ("q" = String, Query, description = "Series title query"),
-        ("limit" = Option<i32>, Query, description = "Maximum results (1-50, default 10)"),
-        ("offset" = Option<i32>, Query, description = "Zero-based offset"),
-    ),
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Paginated series search", body = ComicVineSeriesSearchResponse),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn search_series_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/comicvine/resolve",
-    params(("input" = String, Query, description = "Search text or ComicVine URL")),
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Resolved input", body = ComicVineResolveResponse),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn resolve_input_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/comicvine/series/{comicvine_volume_id}/issues",
-    params(
-        ("comicvine_volume_id" = i32, Path, description = "ComicVine volume ID"),
-        ("series_name" = Option<String>, Query, description = "Pre-fetched series name"),
-    ),
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Volume issue roster", body = ComicVineSeriesIssuesResponse),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn comicvine_series_issues_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/comicvine/issues/{issue_id}/identity",
-    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Owned identity state", body = IssueIdentityResponse),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 404, description = "Issue not owned"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_issue_identity_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/comicvine/issues/{issue_id}/metadata:corrections",
-    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Active corrections", body = MetadataCorrectionsResponse),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 404, description = "Issue not owned"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_corrections_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/comicvine/issues/{issue_id}/identity:confirm",
-    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
-    request_body = ConfirmIdentityRequest,
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Confirmed identity state", body = IssueIdentityResponse),
-        (status = 400, description = "Identity or correction conflict"),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Issue not owned"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn confirm_identity_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/comicvine/issues/{issue_id}/identity:replace",
-    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
-    request_body = ReplaceIdentityRequest,
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Replaced identity state", body = IssueIdentityResponse),
-        (status = 400, description = "Identity or correction conflict"),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Issue not owned"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn replace_identity_documentation() {}
-
-#[utoipa::path(
-    delete,
-    path = "/api/v2/comicvine/issues/{issue_id}/identity",
-    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Identity removed", body = IssueIdentityResponse),
-        (status = 400, description = "Identity or correction conflict"),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Issue not owned"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn remove_identity_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/comicvine/issues/{issue_id}/metadata:correct",
-    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
-    request_body = MetadataCorrectionRequest,
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Active corrections after the write", body = MetadataCorrectionsResponse),
-        (status = 400, description = "Identity or correction conflict"),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Issue not owned"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn apply_correction_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/comicvine/issues/{issue_id}/metadata:revert",
-    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
-    request_body = MetadataCorrectionRevertRequest,
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Active corrections after the revert", body = MetadataCorrectionsResponse),
-        (status = 400, description = "Identity or correction conflict"),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Issue not owned"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn revert_correction_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/comicvine/issues/{issue_id}/metadata:refresh",
-    params(("issue_id" = i32, Path, description = "ComicPile issue ID")),
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Confirmed identity to refresh", body = MetadataRefreshResponse),
-        (status = 400, description = "Identity or correction conflict"),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Issue not owned"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn refresh_metadata_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/comicvine/issues:import",
-    request_body = ImportIssueRequest,
-    tag = "comicvine-v2",
-    responses(
-        (status = 201, description = "Imported thread, issue and identity", body = ImportIssueResponse),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Reading order not found"),
-        (status = 409, description = "ComicVine issue already exists for this reader"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn import_issue_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/comicvine/series:import",
-    request_body = ImportSeriesRequest,
-    tag = "comicvine-v2",
-    responses(
-        (status = 201, description = "Imported or reused series thread", body = ImportSeriesResponse),
-        (status = 400, description = "Series has no issues or already_read_count is too large"),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 403, description = "CSRF validation failed"),
-        (status = 404, description = "Reading order not found"),
-        (status = 422, description = "Validation failed"),
-        (status = 502, description = "ComicVine returned an error or an incomplete roster"),
-        (status = 503, description = "ComicVine is not configured"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn import_series_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/comicvine/series/{comicvine_volume_id}/import-status",
-    params(("comicvine_volume_id" = i32, Path, description = "ComicVine volume ID")),
-    tag = "comicvine-v2",
-    responses(
-        (status = 200, description = "Owned import status", body = SeriesImportStatusResponse),
-        (status = 401, description = "Invalid or revoked access token"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn series_import_status_v2_documentation() {}
+/// Mounts every canonical v2 ComicVine operation from its annotated handler, so
+/// the served route and the published contract come from one declaration
+/// (#6761). `import_issue` lives in the `issue_import` child module.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(search_series))
+        .routes(utoipa_axum::routes!(resolve_input))
+        .routes(utoipa_axum::routes!(series_issues))
+        .routes(utoipa_axum::routes!(get_issue_identity, remove_identity))
+        .routes(utoipa_axum::routes!(list_corrections))
+        .routes(utoipa_axum::routes!(confirm_identity))
+        .routes(utoipa_axum::routes!(replace_identity))
+        .routes(utoipa_axum::routes!(apply_correction))
+        .routes(utoipa_axum::routes!(revert_correction))
+        .routes(utoipa_axum::routes!(refresh_metadata))
+        .routes(utoipa_axum::routes!(issue_import::import_issue))
+        .routes(utoipa_axum::routes!(import_series))
+        .routes(utoipa_axum::routes!(series_import_status))
+}
 
 // ---------------------------------------------------------------------------
 // Focused unit tests (no database or provider required).
@@ -2971,6 +2931,47 @@ pub fn series_import_status_v2_documentation() {}
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn every_v2_operation_is_registered_from_its_handler() {
+        let doc = serde_json::to_value(contract_routes().into_openapi()).expect("contract json");
+        let paths = doc["paths"].as_object().expect("paths");
+        let mut ids = Vec::new();
+        for (path, item) in paths {
+            for (method, op) in item.as_object().expect("path item") {
+                assert!(
+                    path.starts_with("/api/v2/"),
+                    "{method} {path} is not a v2 path"
+                );
+                assert_eq!(
+                    op["security"],
+                    json!([{"HTTPBearer": []}]),
+                    "{method} {path} security"
+                );
+                ids.push(op["operationId"].as_str().expect("operationId").to_owned());
+            }
+        }
+        ids.sort();
+        assert_eq!(
+            ids,
+            [
+                "apply_correction",
+                "comicvine_series_issues",
+                "confirm_identity",
+                "get_issue_identity",
+                "import_issue",
+                "import_series",
+                "list_corrections",
+                "refresh_metadata",
+                "remove_identity",
+                "replace_identity",
+                "resolve_input",
+                "revert_correction",
+                "search_series",
+                "series_import_status_v2",
+            ]
+        );
+    }
 
     #[test]
     fn parses_only_canonical_issue_and_volume_urls() {
