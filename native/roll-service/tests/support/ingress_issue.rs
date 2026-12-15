@@ -172,6 +172,11 @@ pub fn test_state(url: &str) -> Arc<AppState> {
                 "RUST_ROLL_DATABASE_URL" => Some(url.into()),
                 "RUST_ROLL_JWT_SECRET" => Some(JWT_SECRET.into()),
                 "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+                // Fixture-only budget (cf. #7068): register runs a debug-build
+                // bcrypt hash inside the request budget, which can exceed the
+                // production timeouts under CI parallel load.
+                "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+                "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
                 _ => None,
             })
             .expect("ingress test config"),
