@@ -293,25 +293,65 @@ fn utoipa_routes(source: &str) -> BTreeMap<String, (String, String)> {
 }
 
 /// Method/path pairs retired at the ingress itself, parsed from the single
-/// `RETIRED_AT_INGRESS` list in `src/ingress.rs` (#4299, #4340).
+/// `RETIRED_AT_INGRESS` list in `src/ingress.rs` (#4299, #4340, #3230).
+/// Entries are balanced `(method, path)` tuples parsed whitespace-tolerantly:
+/// rustfmt may wrap a long tuple across lines, and a single-line anchor
+/// silently skipped such an entry (#3230 review), leaving its disjointness
+/// unenforced. Full-line comments are dropped first, as in `contract_routes`.
 pub fn retired_at_ingress_routes() -> RouteSet {
     let ingress =
         std::fs::read_to_string(source_root().join("ingress.rs")).expect("ingress source");
     let declaration = ingress
         .find("const RETIRED_AT_INGRESS")
         .expect("retired-at-ingress list");
-    let region = &ingress[declaration..];
+    let list_start = ingress[declaration..]
+        .find("= &[")
+        .expect("retired-at-ingress list opening")
+        + declaration
+        + "= &[".len();
+    let region = &ingress[list_start..];
     let end = region.find("];").expect("retired-at-ingress list end");
+    let code: String = region[..end]
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut result = RouteSet::new();
-    let mut rest = &region[..end];
-    while let Some(position) = rest.find("(\"") {
-        let after = &rest[position + 2..];
-        let method_end = after.find('"').expect("retired method");
-        let method = &after[..method_end];
-        let path_start = after[method_end..].find("\"/").expect("retired path") + method_end + 1;
-        let path_end = after[path_start..].find('"').expect("retired path end") + path_start;
-        result.insert((method.to_owned(), after[path_start..path_end].to_owned()));
-        rest = &after[path_end..];
+    let mut rest = code.as_str();
+    while let Some(open) = rest.find('(') {
+        let content = balanced_tail(&rest[open + 1..], '(', ')');
+        let mut literals: Vec<&str> = Vec::new();
+        let mut tail = content;
+        while let Some(start) = tail.find('"') {
+            let after_start = &tail[start + 1..];
+            let close = after_start.find('"').expect("retired literal end");
+            assert!(
+                !after_start[..close].contains('\\'),
+                "retired literals carry no escapes: {}",
+                &after_start[..close]
+            );
+            literals.push(&after_start[..close]);
+            tail = &after_start[close + 1..];
+        }
+        assert_eq!(
+            literals.len(),
+            2,
+            "each retired entry is one (method, path) tuple, got {content:?}"
+        );
+        let (method, path) = (literals[0], literals[1]);
+        assert!(
+            !method.is_empty()
+                && method
+                    .chars()
+                    .all(|c| c.is_ascii_alphabetic() && c.is_ascii_uppercase()),
+            "retired method must be an uppercase HTTP verb: {method:?}"
+        );
+        assert!(
+            path.starts_with('/'),
+            "retired path must be absolute: {path:?}"
+        );
+        result.insert((method.to_owned(), path.to_owned()));
+        rest = &rest[open + 1 + content.len() + 1..];
     }
     result
 }

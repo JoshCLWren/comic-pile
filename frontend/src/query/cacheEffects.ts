@@ -610,6 +610,7 @@ export async function invalidateReadingEligibility(
     queryKeys.roll.lastRead(),
     queryKeys.dependencies.all,
     queryKeys.readerContext.all,
+    queryKeys.affinity.all,
     includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers(),
     queryKeys.session.all,
     queryKeys.activity.all,
@@ -645,6 +646,8 @@ export async function invalidateReadingEligibility(
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     // Reader context includes neighboring issues' statuses and rating counts.
     client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
+    // Affinity estimates refit on the reader's changed rating history (#7023).
+    client.invalidateQueries({ queryKey: queryKeys.affinity.all }),
     client.invalidateQueries({ queryKey: includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers() }),
     client.invalidateQueries({ queryKey: queryKeys.session.all }),
     // Reading/rating actions emit logical history entries surfaced by the
