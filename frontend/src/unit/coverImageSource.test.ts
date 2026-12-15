@@ -50,6 +50,9 @@ describe('Comic Vine cover display variants', () => {
     expect(coverUrlForDisplay(ORIGINAL, 'featured')).toBe(
       'https://comicvine.gamespot.com/a/uploads/scale_medium/11/117763/2403520-cover.jpg',
     )
+    expect(coverUrlForDisplay(ORIGINAL, 'hero')).toBe(
+      'https://comicvine.gamespot.com/a/uploads/scale_large/11/117763/2403520-cover.jpg',
+    )
     expect(coverUrlForDisplay(ORIGINAL, 'full')).toBe(ORIGINAL)
   })
 
@@ -57,7 +60,9 @@ describe('Comic Vine cover display variants', () => {
     const other = 'https://images.example.test/cover.jpg'
     const avatar = 'https://comicvine.gamespot.com/a/uploads/square_avatar/11/117763/cover.jpg'
     expect(coverUrlForDisplay(other, 'compact')).toBe(other)
+    expect(coverUrlForDisplay(other, 'hero')).toBe(other)
     expect(coverUrlForDisplay(avatar, 'compact')).toBe(avatar)
+    expect(coverUrlForDisplay(avatar, 'hero')).toBe(avatar)
     expect(coverUrlForDisplay(null, 'compact')).toBeNull()
   })
 })

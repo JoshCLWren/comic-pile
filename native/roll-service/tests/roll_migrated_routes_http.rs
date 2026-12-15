@@ -10,13 +10,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -40,6 +35,11 @@ async fn setup_user(
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -51,55 +51,7 @@ async fn setup_user(
 }
 
 async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .expect("csrf cookie")
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
+    comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
 }
 
 async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
@@ -143,9 +95,9 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
         .batch_execute(&format!(
             "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
              VALUES (9711, {owner_id}, 'Owned Comic', 2, 2, NULL, 1, 'active', false);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner_id}, NOW(), NULL, 6, NULL, false, '[]'::json),
-                    (9702, {foreign_id}, NOW(), NULL, 6, NULL, false, '[]'::json);
+             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, reading_mode_suggested, snoozed_thread_ids)
+             VALUES (9701, {owner_id}, NOW(), NULL, 6, false, '[]'::json),
+                    (9702, {foreign_id}, NOW(), NULL, 6, false, '[]'::json);
              INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
              VALUES (9751, {owner_id}, 9701, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
                     (9752, {owner_id}, 9701, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0),
@@ -259,8 +211,8 @@ async fn undo_restore_http_rejects_unbound_delta_identity_and_replay_payloads() 
              INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
              VALUES (9741, 9711, '1', 'read', NOW(), NOW(), 1),
                     (9742, 9711, '2', 'unread', NULL, NOW(), 2);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner}, NOW(), NULL, 6, NULL, false, '[]'::json);
+             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, reading_mode_suggested, snoozed_thread_ids)
+             VALUES (9701, {owner}, NOW(), NULL, 6, false, '[]'::json);
              INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
              VALUES (9751, {owner}, 9701, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
                     (9753, {foreign}, NULL, 'rate', NOW(), NULL, NULL, NULL, 4.0, 6, 8);
