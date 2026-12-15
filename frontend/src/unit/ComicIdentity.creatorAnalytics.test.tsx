@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import { affinityInsufficientHistory } from './affinityFixtures'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 import type { ReactElement, ReactNode } from 'react'
 import { createToastSpy } from './toastSpy'
@@ -81,6 +82,7 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
     queryClient.clear()
     const handlers: HandlerMap = {
       'GET /api/v2/issues/1/comicvine': () => ({ data: servedIntelligence }),
+      'GET /api/v2/issues/1/affinity': () => ({ data: affinityInsufficientHistory(1) }),
       'GET /api/v2/creators/summaries': () =>
         (summariesQueue.length > 0 ? summariesQueue.shift()! : { data: servedSummaries }),
       'GET /api/v2/creators/creator%3A800': () => ({ data: servedDetail }),
@@ -272,7 +274,9 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
 
     renderIdentity()
     await waitFor(() => expect(screen.getByText('Loading Creator')).toBeInTheDocument())
-    expect(screen.queryByText(/rated/)).not.toBeInTheDocument()
+    // Scoped to the creator row: the affinity panel's estimate copy (#7023)
+    // legitimately mentions rated comics elsewhere on the surface.
+    expect(within(screen.getByTestId('creator-row')).queryByText(/rated/)).not.toBeInTheDocument()
 
     heldSummaries.resolve(summariesResponse({
       'creator:200': { display_name: 'Loading Creator', average_rating: 4.0, ratings_count: 1, upcoming_count: 0 },
@@ -292,7 +296,7 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
 
     expect(screen.queryByText(/Failed to load/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Error/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/rated/)).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('creator-row')).queryByText(/rated/)).not.toBeInTheDocument()
   })
 
   it('long creator names/roles/stats wrap without horizontal overflow', async () => {

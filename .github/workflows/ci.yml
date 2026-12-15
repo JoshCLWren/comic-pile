@@ -109,9 +109,12 @@ jobs:
   # Keep the product Rust suite in this required workflow so a red Rust run
   # cannot be ignored while CI Summary stays green. Factory-only infrastructure
   # changes keep the genuinely fast path and do not run the Rust suite.
-  # Heavy jobs (Rust, Docker image builds, migrations) wait for the sub-minute
-  # guards in their needs list: a guard failure reports red in about a minute
-  # instead of after the full suite.
+  # The Rust suite and migration jobs wait for the sub-minute guards in their
+  # needs list: a guard failure reports red in about a minute instead of after
+  # the full suite. The Docker image builds intentionally do not: they start
+  # as soon as factory scope is known so image-consuming frontend jobs are not
+  # serialized behind guard (or rust-ingress) latency; every guard still gates
+  # the CI Summary verdict directly.
   native-rust-roll:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
     # Path-scoped: a provably frontend-only or docs-only diff cannot change
@@ -123,8 +126,8 @@ jobs:
   rust-ingress:
     needs: [factory-scope]
     # Kept for frontend-only diffs: it still proves the committed API
-    # snapshot and publishes vercel.json for the build/frontend jobs. Only a
-    # docs-only diff (which changes neither Rust nor the snapshot) skips it.
+    # snapshot and validates vercel.json. Only a docs-only diff (which
+    # changes neither Rust nor the snapshot) skips it.
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only'
     name: Rust-default API ingress (static catch-all)
     runs-on: ubuntu-latest
@@ -145,6 +148,10 @@ jobs:
       # and run once per job instead of once per step. Frontend jobs render the
       # TypeScript types and client from the snapshot with Node only, so they
       # download no API files.
+      # vercel.json likewise needs no artifact: it is a reviewed source file
+      # that this job only reads and validates, so every other job uses its
+      # own exact-SHA checkout copy instead of downloading (and waiting on)
+      # an unmodified upload of the same file.
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2.9.3
@@ -180,14 +187,6 @@ jobs:
           set -euo pipefail
           node scripts/check_static_vercel_routing.mjs
           node --test scripts/check_static_vercel_routing.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_ui_audit_ingress.test.mjs scripts/vercel_builds.test.mjs
-
-      - name: Publish static ingress config for frontend jobs
-        uses: actions/upload-artifact@v7
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: vercel.json
-          if-no-files-found: error
-          retention-days: 1
 
   route-fragment-guard:
     name: Resource-route guard (AIP action shapes)
@@ -286,7 +285,7 @@ jobs:
       - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/route_debt.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs scripts/route_sources_children.test.mjs
 
   build:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
+    needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: Build Docker Image
     runs-on: ubuntu-latest
@@ -302,12 +301,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download resolved ingress (vercel.json)
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Set lowercase image name
         id: lowercase
@@ -342,7 +335,7 @@ jobs:
 
   build-fork:
     name: Build Fork Docker Image
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
+    needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     permissions:
@@ -351,12 +344,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Download resolved ingress (vercel.json)
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
-
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -370,8 +357,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [factory-scope, build, build-fork, rust-ingress]
-    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -380,12 +367,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download resolved ingress (vercel.json)
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -428,49 +409,43 @@ jobs:
 
   python-lint:
     name: Python Lint (ruff)
+    # Needs only factory-scope: ruff comes from the locked uv environment,
+    # so this job consumes no build image or ingress output and must not
+    # wait on the Docker image build. Fork PRs run the same steps on the
+    # unprivileged runner (no registry credentials involved).
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
-    container:
-      image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [factory-scope, build, build-fork]
-    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
-    env:
-      PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Install fork CI toolchain
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        uses: ./.github/actions/fork-ci-toolchain
-
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
       - name: Run ruff check
-        run: ruff check .
+        run: uv run --frozen ruff check .
 
   python-typecheck:
     name: Python Type Check (ty)
+    # Needs only factory-scope: ty comes from the locked uv environment
+    # (which also resolves pytest/PyYAML for the checked tests), so this
+    # job consumes no build image or ingress output and must not wait on
+    # the Docker image build. Fork PRs run the same steps unprivileged.
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
-    container:
-      image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [factory-scope, build, build-fork]
-    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
-    env:
-      PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Install fork CI toolchain
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        uses: ./.github/actions/fork-ci-toolchain
-
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
       - name: Run ty check
-        run: ty check --error-on-warning
+        run: uv run --frozen ty check --error-on-warning
 
   factory-actionlint:
     name: Factory Workflow Syntax (actionlint)
@@ -579,8 +554,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [factory-scope, build, build-fork, rust-ingress]
-    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -593,12 +568,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download the static ingress config from rust-ingress
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -644,7 +613,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [factory-scope, build, build-fork, rust-ingress, frontend-unit-test-shards]
+    needs: [factory-scope, build, build-fork, frontend-unit-test-shards]
     if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     env:
@@ -654,12 +623,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download the static ingress config from rust-ingress
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -709,8 +672,12 @@ jobs:
     # binaries uses the Playwright CDN and removes all runtime apt dependency
     # without weakening the audit or its strictness.
     runs-on: ubuntu-24.04
-    needs: [factory-scope, build, build-fork, rust-ingress]
-    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    # Needs only factory-scope: this job installs its own
+    # pnpm/Playwright/docker-compose stack and consumes no build image,
+    # ingress artifact, or job output, so build and rust-ingress gate it
+    # through CI Summary only, not through the needs graph.
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     # The audit run also executes the inventory P0 regression scope against
     # the same stack (see run_ui_audit.sh), so allow the extra browser time.
     timeout-minutes: 30
@@ -719,12 +686,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download the static ingress config from rust-ingress
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Enable repository pnpm version
         run: corepack enable
