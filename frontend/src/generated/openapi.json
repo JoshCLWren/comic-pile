@@ -369,7 +369,15 @@
         "required": [
           "event_id",
           "type",
-          "timestamp"
+          "timestamp",
+          "die_before",
+          "die_after",
+          "rating",
+          "issue_id",
+          "thread_id",
+          "thread_title",
+          "issue_number",
+          "session_id"
         ],
         "type": "object"
       },
@@ -409,7 +417,9 @@
         "required": [
           "activities",
           "events",
-          "items"
+          "items",
+          "next_page_token",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -6624,231 +6634,6 @@
         ],
         "type": "object"
       },
-      "DuplicateCandidateGroup": {
-        "properties": {
-          "confidence": {
-            "type": "string"
-          },
-          "evidence": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateIssueEvidence"
-            },
-            "type": "array"
-          },
-          "group_key": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "suggested_canonical_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "suggested_duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "group_key",
-          "confidence",
-          "reason",
-          "evidence",
-          "suggested_duplicate_issue_ids"
-        ],
-        "type": "object"
-      },
-      "DuplicateDetectionResponse": {
-        "properties": {
-          "groups": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateCandidateGroup"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "groups"
-        ],
-        "type": "object"
-      },
-      "DuplicateIssueEvidence": {
-        "properties": {
-          "comicvine_issue_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "comicvine_issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "comicvine_story_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "comicvine_volume_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "is_synthetic_placeholder_read": {
-            "type": "boolean"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "list_memberships": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateListMembership"
-            },
-            "type": "array"
-          },
-          "merged_into_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "rating_events": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateRatingEvent"
-            },
-            "type": "array"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "read_events": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateReadEvent"
-            },
-            "type": "array"
-          },
-          "status": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "issue_id",
-          "thread_id",
-          "thread_title",
-          "issue_number",
-          "status",
-          "created_at",
-          "rating_events",
-          "read_events",
-          "list_memberships",
-          "is_synthetic_placeholder_read"
-        ],
-        "type": "object"
-      },
-      "DuplicateListMembership": {
-        "properties": {
-          "entry_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "list_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "list_name": {
-            "type": "string"
-          },
-          "position": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "list_id",
-          "list_name",
-          "position",
-          "entry_id"
-        ],
-        "type": "object"
-      },
-      "DuplicateRatingEvent": {
-        "properties": {
-          "event_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "rating": {
-            "format": "double",
-            "type": "number"
-          },
-          "timestamp": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "event_id",
-          "rating",
-          "timestamp"
-        ],
-        "type": "object"
-      },
-      "DuplicateReadEvent": {
-        "properties": {
-          "event_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "is_synthetic": {
-            "description": "Per-event synthetic flag: true when the read timestamp predates its issue's creation.",
-            "type": "boolean"
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "timestamp": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "event_id",
-          "timestamp",
-          "is_synthetic"
-        ],
-        "type": "object"
-      },
       "EditorKind": {
         "enum": [
           "reading_list",
@@ -8408,13 +8193,14 @@
             "type": "integer"
           },
           "read_at": {
+            "description": "`null` until the issue is read.",
             "type": [
               "string",
               "null"
             ]
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/IssueStatus"
           },
           "thread_id": {
             "format": "int32",
@@ -8427,7 +8213,9 @@
           "issue_number",
           "position",
           "status",
-          "created_at"
+          "read_at",
+          "created_at",
+          "on_sale_date"
         ],
         "type": "object"
       },
@@ -9188,6 +8976,14 @@
         ],
         "title": "IssueResponse",
         "type": "object"
+      },
+      "IssueStatus": {
+        "description": "Reading status an issue row carries; the issue writers only store these two.",
+        "enum": [
+          "unread",
+          "read"
+        ],
+        "type": "string"
       },
       "LibrarySearchItem": {
         "description": "One owned issue returned by the bounded library/Queue search.",
@@ -14270,252 +14066,6 @@
         ],
         "type": "object"
       },
-      "ReconcileApplyRequest": {
-        "properties": {
-          "canonical_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "decisions": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "propertyNames": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "preview_token": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "canonical_issue_id",
-          "duplicate_issue_ids",
-          "preview_token"
-        ],
-        "type": "object"
-      },
-      "ReconcileApplyResponse": {
-        "properties": {
-          "canonical_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "merged_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "moved_event_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "moved_list_entry_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "moved_mapping_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "suppressed_duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "undo_snapshot_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "canonical_issue_id",
-          "merged_issue_ids",
-          "moved_event_ids",
-          "moved_mapping_ids",
-          "moved_list_entry_ids",
-          "suppressed_duplicate_issue_ids",
-          "warnings"
-        ],
-        "type": "object"
-      },
-      "ReconcilePreviewAction": {
-        "properties": {
-          "decision_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "description": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "requires_decision": {
-            "type": "boolean"
-          },
-          "safe": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "kind",
-          "description",
-          "safe",
-          "requires_decision"
-        ],
-        "type": "object"
-      },
-      "ReconcilePreviewRequest": {
-        "properties": {
-          "canonical_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "decisions": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Explicit choices for ambiguous actions: \"merge\" (default) or \"keep_distinct\"",
-            "propertyNames": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "canonical_issue_id",
-          "duplicate_issue_ids"
-        ],
-        "type": "object"
-      },
-      "ReconcilePreviewResponse": {
-        "properties": {
-          "actions": {
-            "items": {
-              "$ref": "#/components/schemas/ReconcilePreviewAction"
-            },
-            "type": "array"
-          },
-          "can_apply": {
-            "type": "boolean"
-          },
-          "canonical": {
-            "$ref": "#/components/schemas/DuplicateIssueEvidence"
-          },
-          "canonical_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "duplicate_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "duplicates": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateIssueEvidence"
-            },
-            "type": "array"
-          },
-          "preview_token": {
-            "type": "string"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "canonical_issue_id",
-          "duplicate_issue_ids",
-          "canonical",
-          "duplicates",
-          "actions",
-          "warnings",
-          "can_apply",
-          "preview_token"
-        ],
-        "type": "object"
-      },
-      "ReconcileUndoRequest": {
-        "properties": {
-          "reconciliation_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reconciliation_id"
-        ],
-        "type": "object"
-      },
-      "ReconcileUndoResponse": {
-        "properties": {
-          "reconciliation_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "undone": {
-            "type": "boolean"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "reconciliation_id",
-          "undone",
-          "warnings"
-        ],
-        "type": "object"
-      },
       "RefreshTokenRequest": {
         "description": "Optional request body for token refresh; the refresh cookie is also accepted.",
         "properties": {
@@ -17870,6 +17420,7 @@
             "type": "array"
           },
           "next_page_token": {
+            "description": "`position,id` cursor of the next page; `null` on the last page.",
             "type": [
               "string",
               "null"
@@ -17887,7 +17438,8 @@
         "required": [
           "issues",
           "total_count",
-          "page_size"
+          "page_size",
+          "next_page_token"
         ],
         "type": "object"
       },
@@ -19298,17 +18850,6 @@
         "summary": "Serve Root"
       }
     },
-    "/__docs__/issue-duplicate-reconciliation": {
-      "get": {
-        "operationId": "documentation",
-        "responses": {
-          "200": {}
-        },
-        "tags": [
-          "crate::issue_duplicate_reconciliation"
-        ]
-      }
-    },
     "/api/metrics": {
       "get": {
         "operationId": "get_metrics_documentation",
@@ -20050,11 +19591,11 @@
     },
     "/api/v1/issues/{issue_id}/dependencies": {
       "get": {
-        "description": "Return owner-scoped incoming and outgoing dependency edges for one issue: {issue_id, incoming, outgoing}, each edge carrying dependency_id, source_issue_id, source_issue_number, source_thread_id, source_thread_title. Bounded to two edge queries; no per-row fan-out.",
-        "operationId": "get_issue_dependencies_documentation___api_v1_issues__issue_id__dependencies",
+        "description": "Return owner-scoped incoming and outgoing dependency edges for one issue. Edges whose other endpoint the reader does not own are omitted; two bounded edge queries, no per-row fan-out.",
+        "operationId": "get_issue_dependencies___api_v1_issues__issue_id__dependencies",
         "parameters": [
           {
-            "description": "Owned Issue identifier",
+            "description": "Owned issue identifier",
             "in": "path",
             "name": "issue_id",
             "required": true,
@@ -20075,10 +19616,27 @@
             },
             "description": "Issue dependencies"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Issue not found"
           },
           "503": {
@@ -20090,7 +19648,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-dependencies read.",
+        "summary": "`GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.",
         "tags": [
           "issues"
         ]
@@ -20945,86 +20503,6 @@
       }
     },
     "/api/v1/threads/{thread_id}/issues": {
-      "get": {
-        "operationId": "list_thread_issues_documentation",
-        "parameters": [
-          {
-            "description": "Owned thread ID",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Optional read or unread filter",
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "1-100 issues (default 50)",
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "position,id continuation cursor",
-            "in": "query",
-            "name": "page_token",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadIssueListResponse"
-                }
-              }
-            },
-            "description": "Owner-scoped, paginated issues"
-          },
-          "400": {
-            "description": "Invalid page token"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread not found"
-          },
-          "422": {
-            "description": "Validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Same-path native OpenAPI for the browser's issue-list read.",
-        "tags": [
-          "issues"
-        ],
-        "x-comicpile-native-v2": true
-      },
       "post": {
         "operationId": "thread_issues_create",
         "parameters": [
@@ -21595,10 +21073,11 @@
     },
     "/api/v2/activity": {
       "get": {
-        "operationId": "list_activity_documentation",
+        "description": "Bounded, owner-scoped logical actions in causal order with stable cursor\npagination.",
+        "operationId": "list_activity",
         "parameters": [
           {
-            "description": "Maximum number of activity rows",
+            "description": "Maximum number of activity rows (1 to 100, default 50)",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -21608,7 +21087,7 @@
             }
           },
           {
-            "description": "Opaque continuation cursor",
+            "description": "Opaque continuation cursor from the previous page",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -21683,10 +21162,27 @@
             "description": "Owner-scoped activity history"
           },
           "400": {
-            "description": "Malformed page token or invalid activity filter"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Malformed page token, invalid activity filter or unknown time zone. A query string that does not deserialize is rejected as plain text."
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -21694,6 +21190,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the authenticated reader's activity stream.",
         "tags": [
           "activity"
         ],
@@ -22637,7 +22134,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity": {
       "delete": {
-        "operationId": "remove_identity_documentation",
+        "operationId": "remove_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22682,13 +22179,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`DELETE /api/v2/comicvine/issues/{issue_id}/identity` (Python\n`remove_comicvine_identity`): the confirmed mapping becomes `unresolved`.",
         "tags": [
           "comicvine-v2"
         ],
         "x-comicpile-native-v2": true
       },
       "get": {
-        "operationId": "get_issue_identity_documentation",
+        "operationId": "get_issue_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22727,6 +22225,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/issues/{issue_id}/identity`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22735,7 +22234,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity:confirm": {
       "post": {
-        "operationId": "confirm_identity_documentation",
+        "operationId": "confirm_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22790,6 +22289,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/identity:confirm` (Python\n`save_confirmed_comicvine_identity`).",
         "tags": [
           "comicvine-v2"
         ],
@@ -22798,7 +22298,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity:replace": {
       "post": {
-        "operationId": "replace_identity_documentation",
+        "operationId": "replace_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22853,6 +22353,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/identity:replace` (Python\n`replace_comicvine_identity`): the issue row is locked before any mapping\nchanges; the old confirmed ComicVine mappings become `rejected`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22861,7 +22362,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:correct": {
       "post": {
-        "operationId": "apply_correction_documentation",
+        "operationId": "apply_correction",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22916,6 +22417,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:correct` (Python\n`apply_metadata_correction`). The provider value is Python\n`str(metadata_json.get(field_name, \"\")) or None` over the issue's\nconfirmed identity metadata (#4636390879: `null` is `\"None\"`, booleans\n`True`/`False`, objects and lists their Python repr).",
         "tags": [
           "comicvine-v2"
         ],
@@ -22924,7 +22426,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:corrections": {
       "get": {
-        "operationId": "list_corrections_documentation",
+        "operationId": "list_corrections",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22963,6 +22465,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/issues/{issue_id}/metadata:corrections`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22971,7 +22474,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:refresh": {
       "post": {
-        "operationId": "refresh_metadata_documentation",
+        "operationId": "refresh_metadata",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -23016,6 +22519,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:refresh` (Python\n`request_provider_refresh`): an explicit, bounded synchronous hydration for\nthe *currently confirmed* identity. It never enqueues, dispatches or polls,\nnever remaps, and preserves any valid stored metadata on provider failure.\nThe confirmed mapping, reading state, ownership and order are untouched.",
         "tags": [
           "comicvine-v2"
         ],
@@ -23024,7 +22528,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:revert": {
       "post": {
-        "operationId": "revert_correction_documentation",
+        "operationId": "revert_correction",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -23079,6 +22583,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:revert` (Python\n`revert_metadata_correction`: a soft delete).",
         "tags": [
           "comicvine-v2"
         ],
@@ -23087,7 +22592,7 @@
     },
     "/api/v2/comicvine/issues:import": {
       "post": {
-        "operationId": "import_issue_documentation",
+        "operationId": "import_issue",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23130,6 +22635,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).",
         "tags": [
           "comicvine-v2"
         ],
@@ -23138,7 +22644,7 @@
     },
     "/api/v2/comicvine/resolve": {
       "get": {
-        "operationId": "resolve_input_documentation",
+        "operationId": "resolve_input",
         "parameters": [
           {
             "description": "Search text or ComicVine URL",
@@ -23173,6 +22679,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/resolve`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -23181,7 +22688,7 @@
     },
     "/api/v2/comicvine/search/series": {
       "get": {
-        "operationId": "search_series_documentation",
+        "operationId": "search_series",
         "parameters": [
           {
             "description": "Series title query",
@@ -23236,6 +22743,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/search/series`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -23244,7 +22752,7 @@
     },
     "/api/v2/comicvine/series/{comicvine_volume_id}/import-status": {
       "get": {
-        "operationId": "series_import_status_v2_documentation",
+        "operationId": "series_import_status_v2",
         "parameters": [
           {
             "description": "ComicVine volume ID",
@@ -23280,6 +22788,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/series/{comicvine_volume_id}/import-status`: the\ncanonical v2 path of the native v1 read, sharing its owner-scoped query.",
         "tags": [
           "comicvine-v2"
         ],
@@ -23288,7 +22797,7 @@
     },
     "/api/v2/comicvine/series/{comicvine_volume_id}/issues": {
       "get": {
-        "operationId": "comicvine_series_issues_documentation",
+        "operationId": "comicvine_series_issues",
         "parameters": [
           {
             "description": "ComicVine volume ID",
@@ -23333,6 +22842,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/series/{comicvine_volume_id}/issues`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -23341,7 +22851,7 @@
     },
     "/api/v2/comicvine/series:import": {
       "post": {
-        "operationId": "import_series_documentation",
+        "operationId": "import_series",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23390,6 +22900,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/series:import` (Python `import_comicvine_series`).",
         "tags": [
           "comicvine-v2"
         ],
@@ -23467,6 +22978,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the creators in the reader's library.",
         "tags": [
           "creators"
         ],
@@ -23475,7 +22987,7 @@
     },
     "/api/v2/creators/compare": {
       "get": {
-        "operationId": "compare_documentation",
+        "operationId": "creators_compare",
         "parameters": [
           {
             "in": "query",
@@ -23509,6 +23021,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Compare the requested creators side by side.",
         "tags": [
           "creators"
         ],
@@ -23517,7 +23030,7 @@
     },
     "/api/v2/creators/discoveries": {
       "get": {
-        "operationId": "discoveries_documentation",
+        "operationId": "creators_discoveries",
         "responses": {
           "200": {
             "content": {
@@ -23538,6 +23051,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List creator discoveries from the reader's library.",
         "tags": [
           "creators"
         ],
@@ -23603,7 +23117,7 @@
     },
     "/api/v2/creators/summaries": {
       "get": {
-        "operationId": "summaries_documentation",
+        "operationId": "creators_summaries",
         "parameters": [
           {
             "in": "query",
@@ -23637,6 +23151,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Summarize the requested creators.",
         "tags": [
           "creators"
         ],
@@ -23645,7 +23160,7 @@
     },
     "/api/v2/creators/team-chemistry": {
       "get": {
-        "operationId": "team_chemistry_documentation",
+        "operationId": "creators_team_chemistry",
         "responses": {
           "200": {
             "content": {
@@ -23666,6 +23181,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List creator pairings and how the reader rated them.",
         "tags": [
           "creators"
         ],
@@ -23674,7 +23190,7 @@
     },
     "/api/v2/creators/{creator_key}": {
       "get": {
-        "operationId": "detail_documentation",
+        "operationId": "creators_detail",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23730,6 +23246,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one creator's detail page.",
         "tags": [
           "creators"
         ],
@@ -23738,7 +23255,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value}": {
       "get": {
-        "operationId": "rating_distribution_documentation",
+        "operationId": "creators_rating_distribution_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23803,6 +23320,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one bucket of a creator's rating distribution.",
         "tags": [
           "creators"
         ],
@@ -23811,7 +23329,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/role-stats/{role}": {
       "get": {
-        "operationId": "role_documentation",
+        "operationId": "creators_role_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23876,6 +23394,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one of a creator's roles.",
         "tags": [
           "creators"
         ],
@@ -23884,7 +23403,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/series-stats/{series_key}": {
       "get": {
-        "operationId": "series_documentation",
+        "operationId": "creators_series_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -23949,6 +23468,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one series in a creator's series stats.",
         "tags": [
           "creators"
         ],
@@ -23957,7 +23477,7 @@
     },
     "/api/v2/creators/{creator_key}/metrics/{metric_type}": {
       "get": {
-        "operationId": "metric_documentation",
+        "operationId": "creators_metric_drilldown",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -24046,6 +23566,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Drill into one creator metric.",
         "tags": [
           "creators"
         ],
@@ -24054,7 +23575,7 @@
     },
     "/api/v2/creators/{creator_key}/series/{series_key}/issues": {
       "get": {
-        "operationId": "series_issues_documentation",
+        "operationId": "creators_series_issues",
         "parameters": [
           {
             "description": "Canonical creator key",
@@ -24119,6 +23640,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List a creator's issues in one series.",
         "tags": [
           "creators"
         ],
@@ -24817,158 +24339,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v2/issue-duplicate-reconciliation/apply": {
-      "post": {
-        "operationId": "issue_duplicate_reconciliation_apply",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReconcileApplyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReconcileApplyResponse"
-                }
-              }
-            },
-            "description": "Apply reconciliation"
-          },
-          "400": {
-            "description": "Bad request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not found"
-          },
-          "409": {
-            "description": "Conflict"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": []
-      }
-    },
-    "/api/v2/issue-duplicate-reconciliation/detect": {
-      "get": {
-        "operationId": "issue_duplicate_reconciliation_detect",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DuplicateDetectionResponse"
-                }
-              }
-            },
-            "description": "Detected duplicate groups"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": []
-      }
-    },
-    "/api/v2/issue-duplicate-reconciliation/preview": {
-      "post": {
-        "operationId": "issue_duplicate_reconciliation_preview",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReconcilePreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReconcilePreviewResponse"
-                }
-              }
-            },
-            "description": "Preview reconciliation"
-          },
-          "400": {
-            "description": "Bad request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not found"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": []
-      }
-    },
-    "/api/v2/issue-duplicate-reconciliation/undo": {
-      "post": {
-        "operationId": "issue_duplicate_reconciliation_undo",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReconcileUndoRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReconcileUndoResponse"
-                }
-              }
-            },
-            "description": "Undo reconciliation"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not found"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": []
-      }
-    },
     "/api/v2/issue-read-marker-removals": {
       "post": {
         "operationId": "issue_read_state_bulk_mark_unread",
@@ -25220,11 +24590,11 @@
     },
     "/api/v2/issues/{issue_id}": {
       "get": {
-        "description": "Return one owner-scoped issue: {id, thread_id, issue_number, position, status, read_at, created_at}. Missing or foreign issues return 404 with the Python detail text.",
-        "operationId": "get_issue_documentation",
+        "description": "Return one owner-scoped issue. Missing, merged or foreign issues return 404.",
+        "operationId": "get_issue",
         "parameters": [
           {
-            "description": "Owned Issue identifier",
+            "description": "Owned issue identifier",
             "in": "path",
             "name": "issue_id",
             "required": true,
@@ -25245,10 +24615,27 @@
             },
             "description": "Issue detail"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Issue not found"
           },
           "503": {
@@ -25260,7 +24647,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted single-issue read.",
+        "summary": "`GET /api/v2/issues/{issue_id}` — one owner-scoped issue row.",
         "tags": [
           "issues"
         ],
@@ -25385,11 +24772,11 @@
     },
     "/api/v2/issues/{issue_id}/dependencies": {
       "get": {
-        "description": "Return owner-scoped incoming and outgoing dependency edges for one issue: {issue_id, incoming, outgoing}, each edge carrying dependency_id, source_issue_id, source_issue_number, source_thread_id, source_thread_title. Bounded to two edge queries; no per-row fan-out.",
-        "operationId": "get_issue_dependencies_documentation",
+        "description": "Return owner-scoped incoming and outgoing dependency edges for one issue. Edges whose other endpoint the reader does not own are omitted; two bounded edge queries, no per-row fan-out.",
+        "operationId": "get_issue_dependencies",
         "parameters": [
           {
-            "description": "Owned Issue identifier",
+            "description": "Owned issue identifier",
             "in": "path",
             "name": "issue_id",
             "required": true,
@@ -25410,10 +24797,27 @@
             },
             "description": "Issue dependencies"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Issue not found"
           },
           "503": {
@@ -25425,7 +24829,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-dependencies read.",
+        "summary": "`GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.",
         "tags": [
           "issues"
         ],
@@ -31126,8 +30530,8 @@
     },
     "/api/v2/threads/{thread_id}/issueDependencies": {
       "get": {
-        "description": "Return dependency edges for every issue in one owner-scoped thread. Wire parity with Python: issues are ordered by position and id, incoming/outgoing edges are ordered by dependency id, and foreign endpoints are omitted.",
-        "operationId": "get_thread_issue_dependencies_documentation",
+        "description": "Return dependency edges for every issue in one owner-scoped thread. Issues are ordered by position and id, edges by dependency id, and foreign endpoints are omitted.",
+        "operationId": "get_thread_issue_dependencies",
         "parameters": [
           {
             "description": "Owned thread identifier",
@@ -31151,10 +30555,27 @@
             },
             "description": "Thread issue dependencies"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "503": {
@@ -31166,7 +30587,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted thread issue-dependencies batch read.",
+        "summary": "`GET /api/v2/threads/{thread_id}/issueDependencies` — bounded issue-edge batch.",
         "tags": [
           "dependencies"
         ],
@@ -31175,10 +30596,11 @@
     },
     "/api/v2/threads/{thread_id}/issues": {
       "get": {
+        "description": "List one owned thread's issues in reading order, optionally filtered by status. Repeated or out-of-range query keys return 422.",
         "operationId": "list_thread_issues_v2",
         "parameters": [
           {
-            "description": "Owned thread ID",
+            "description": "Owned thread identifier",
             "in": "path",
             "name": "thread_id",
             "required": true,
@@ -31193,7 +30615,7 @@
             "name": "status",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/IssueStatus"
             }
           },
           {
@@ -31228,15 +30650,43 @@
             "description": "Owner-scoped, paginated issues"
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid page token"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Validation failed"
           },
           "503": {
@@ -31248,7 +30698,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 thread issue collection\n(#5706). The v2 path is mounted to the same owner-scoped, paginated handler\nas the retained v1 same-path read, so both URLs share one wire contract.",
+        "summary": "`GET /api/v2/threads/{thread_id}/issues` — owner-scoped, paginated issues.",
         "tags": [
           "issues"
         ],

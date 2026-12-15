@@ -21,10 +21,6 @@ import type {
   RecoveryBulkOperationRecord,
   RecoveryComicvineIssue,
   RecoveryComicvineVolume,
-  RecoveryDuplicateAction,
-  RecoveryDuplicateEvidence,
-  RecoveryDuplicateGroup,
-  RecoveryDuplicatePreview,
   RecoveryGraph,
   RecoveryGraphAffected,
   RecoveryGraphCycle,
@@ -32,8 +28,6 @@ import type {
   RecoveryGraphCycleEndpoint,
   RecoveryGraphRepair,
   RecoveryIssueCard,
-  RecoveryJourneyDecision,
-  RecoveryJourneyDecisions,
   RecoveryJourneyRequestBody,
   RecoveryMappingPreview,
   RecoveryMappingPreviewRow,
@@ -51,10 +45,6 @@ export type {
   RecoveryBulkOperationRecord,
   RecoveryComicvineIssue,
   RecoveryComicvineVolume,
-  RecoveryDuplicateAction,
-  RecoveryDuplicateEvidence,
-  RecoveryDuplicateGroup,
-  RecoveryDuplicatePreview,
   RecoveryGraph,
   RecoveryGraphAffected,
   RecoveryGraphCycle,
@@ -62,8 +52,6 @@ export type {
   RecoveryGraphCycleEndpoint,
   RecoveryGraphRepair,
   RecoveryIssueCard,
-  RecoveryJourneyDecision,
-  RecoveryJourneyDecisions,
   RecoveryJourneyRequestBody,
   RecoveryMappingPreview,
   RecoveryMappingPreviewRow,
@@ -265,20 +253,12 @@ export interface RecoveryJourneyState {
   comicvineIssues: RecoveryComicvineIssue[]
   /** Series-mapping preview response for the Queue Map series dialog. */
   mappingPreview: RecoveryMappingPreview | null
-  /** Detected duplicate groups. */
-  duplicateGroups: RecoveryDuplicateGroup[]
-  /** Duplicate reconciliation preview response. */
-  duplicatePreview: RecoveryDuplicatePreview | null
   /** Persisted bulk read operations discoverable from History. */
   bulkOperations: Array<{ threadId: number; operation: RecoveryBulkOperationRecord }>
   /** Identity confirmations performed by the journey so far. */
   identityConfirmations: number
   /** Series mapping commits performed by the journey so far. */
   seriesMappingCommits: Array<{ approvedRowIds: string[] }>
-  /** Duplicate reconciliation applies performed by the journey so far. */
-  duplicateApplies: number
-  /** Duplicate reconciliation undos performed by the journey so far. */
-  duplicateUndos: number
   /** Reading-graph repair previews performed by the journey so far. */
   repairPreviews: number
   /** Reading-graph repair applies performed by the journey so far. */
@@ -303,13 +283,9 @@ export function createRecoveryJourneyState(): RecoveryJourneyState {
     comicvineVolume: null,
     comicvineIssues: [],
     mappingPreview: null,
-    duplicateGroups: [],
-    duplicatePreview: null,
     bulkOperations: [],
     identityConfirmations: 0,
     seriesMappingCommits: [],
-    duplicateApplies: 0,
-    duplicateUndos: 0,
     repairPreviews: 0,
     repairApplies: 0,
     bulkUndos: 0,

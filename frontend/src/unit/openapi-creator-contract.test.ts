@@ -4,9 +4,9 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import type {
   CreatorsListResponse as NativeCreatorsListResponse,
-  DetailResponse as NativeCreatorDetailResponse,
-  SeriesIssuesResponse as NativeCreatorSeriesIssuesResponse,
-  SummariesResponse as NativeCreatorSummariesResponse,
+  CreatorsDetailResponse as NativeCreatorDetailResponse,
+  CreatorsSeriesIssuesResponse as NativeCreatorSeriesIssuesResponse,
+  CreatorsSummariesResponse as NativeCreatorSummariesResponse,
 } from '../generated/nativeV2Client'
 import type {
   CreatorSummaryItem,

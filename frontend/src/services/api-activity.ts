@@ -1,9 +1,6 @@
+import type { components, operations } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import {
-  createNativeV2Client,
-  type ListActivityRequest,
-  type ListActivityResponse,
-} from '../generated/nativeV2Client'
+import { typedOperation } from './typedOperation'
 import {
   EMPTY_ACTIVITY_FILTERS,
   normalizeActivityFilters,
@@ -18,7 +15,9 @@ import { isActivityType } from '../utils/activityLabels'
  * its resulting roll, rating receipt and its dice step) into one item each, so
  * the UI renders `items` exactly as returned instead of merging rows itself.
  */
-export type ActivityItem = ListActivityResponse['items'][number]
+export type ActivityItem = components['schemas']['ActivityItem']
+
+type ActivityQuery = NonNullable<operations['list_activity']['parameters']['query']>
 
 /** One bounded page of the owner-scoped activity stream. */
 export type ActivityPage = {
@@ -37,16 +36,14 @@ function readerTimeZone(): string {
 /**
  * Build the activity service bound to an HTTP client.
  *
- * The generated native v2 client owns the URL, method, and query contract for
- * `GET /v2/activity`; this adapter only keeps the reader-facing page shape and
- * the explicit page size History requests.
+ * The OpenAPI operation registered on the Rust handler owns the URL, method,
+ * and query contract for `GET /api/v2/activity`; this adapter only keeps the
+ * reader-facing page shape and the explicit page size History requests.
  *
  * @param client - HTTP transport used for every activity request.
  * @returns The activity service bound to `client`.
  */
 export function createActivityApi(client: HttpClient) {
-  const nativeV2 = createNativeV2Client(client)
-
   return {
     /**
      * Read one page of the authenticated reader's filtered activity stream.
@@ -59,7 +56,7 @@ export function createActivityApi(client: HttpClient) {
       pageToken: string | null = null,
       filters: ActivityFilters = EMPTY_ACTIVITY_FILTERS,
     ): Promise<ActivityPage> => {
-      const query: NonNullable<ListActivityRequest['query']> = { limit: ACTIVITY_PAGE_SIZE }
+      const query: ActivityQuery = { limit: ACTIVITY_PAGE_SIZE }
       if (pageToken) {
         query.page_token = pageToken
       }
@@ -72,11 +69,8 @@ export function createActivityApi(client: HttpClient) {
         if (active.dateTo) query.date_to = active.dateTo
         query.timezone = readerTimeZone()
       }
-      const response = await nativeV2.listActivity({ query })
-      return {
-        items: response.items,
-        next_page_token: response.next_page_token ?? null,
-      }
+      const response = await typedOperation(client, 'get', '/api/v2/activity', { query })
+      return { items: response.items, next_page_token: response.next_page_token }
     },
   }
 }
