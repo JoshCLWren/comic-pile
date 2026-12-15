@@ -1,15 +1,18 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 
-const navigateSpy = vi.fn()
 import { useQueueThreadActions } from '../pages/QueuePage/useQueueThreadActions'
 import type { UseQueueThreadActionsDeps } from '../pages/QueuePage/useQueueThreadActions'
 import { readRollPendingSelection } from '../state/rollPendingSelection'
 import { queryClient as sharedQueryClient } from '../query/queryClient'
 import type { Thread } from '../types'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+
+let transport: ReadingListTransport
 
 const toastSpy = vi.fn()
 
@@ -57,15 +60,6 @@ function buildDeps(overrides: Partial<UseQueueThreadActionsDeps> = {}): UseQueue
   }
 }
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
-  return {
-    ...actual,
-    useNavigate: () => navigateSpy,
-    useLocation: () => ({ state: null, pathname: '/', search: '', hash: '', key: 'test' }),
-    Navigate: () => null,
-  }
-})
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -80,9 +74,21 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 beforeEach(() => {
+  transport = installReadingListTransport({
+    'POST /api/v2/roll/unsnooze': () => ({ data: {} }),
+  })
   vi.clearAllMocks()
   sharedQueryClient.clear()
   globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  expect(unhandled).toEqual([])
 })
 
 describe('useQueueThreadActions', () => {
@@ -177,9 +183,11 @@ describe('useQueueThreadActions', () => {
       'success',
     )
 
-    // Unsnooze is now client-only (removes from browser cookie), no server call
+    // Unsnooze clears the browser cookie and dismisses the server snooze
+    // without rolling again.
     await result.current.handleSnoozeToggle(makeThread({ id: 4 }), true)
     expect(reroll).toHaveBeenCalledTimes(1)
+    expect(transport.calls('POST /api/v2/roll/unsnooze')).toHaveLength(1)
   })
 
   it('rerolls from Queue through the native offer path (#4589)', async () => {
