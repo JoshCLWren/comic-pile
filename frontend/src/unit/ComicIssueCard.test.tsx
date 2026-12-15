@@ -662,4 +662,24 @@ describe('dual issue numbering (#4652)', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(patch).not.toHaveBeenCalled()
   })
+
+  it('exposes the one shared Stop reading action for the exact series (#6746)', async () => {
+    render(
+      <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="1" status="read" showMapping={false} />,
+      { wrapper },
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop reading Cable' }))
+
+    expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
+  })
+
+  it('does not repeat the series stop where the host already owns it (#6746)', () => {
+    render(
+      <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="1" status="read" showMapping={false} showStopReading={false} />,
+      { wrapper },
+    )
+
+    expect(screen.queryByRole('button', { name: 'Stop reading Cable' })).not.toBeInTheDocument()
+  })
 })

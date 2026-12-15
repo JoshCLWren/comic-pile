@@ -311,6 +311,36 @@ export async function invalidateAfterQueueMutation(client: QueryClient): Promise
 }
 
 /**
+ * Refresh every surface an abandonment of one Reading List rewrites (#6746).
+ *
+ * Abandonment moves series across the active/collection boundary, changes
+ * personal list membership, and can alter Roll eligibility and Queue order, so
+ * the personal list, Queue, Roll, search, thread detail, dependency and
+ * activity surfaces are all refreshed. TanStack Query refetches invalidated
+ * queries automatically — callers must not also call `refetch()`.
+ */
+export async function invalidateAfterAbandonment(
+  client: QueryClient,
+  listId: number,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
+    client.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(listId) }),
+    client.invalidateQueries({ queryKey: queryKeys.customCBLs.readers() }),
+    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+    client.invalidateQueries({ queryKey: queryKeys.queue.activeCount(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.thread.all }),
+    client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
+    client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
+    client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
+    client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
+  ])
+}
+
+/**
  * Refresh the advisory possible-existing-volume answers for Add/Edit (#3612).
  *
  * The checks live under one `queryKeys.thread.duplicateChecks()` prefix with the
