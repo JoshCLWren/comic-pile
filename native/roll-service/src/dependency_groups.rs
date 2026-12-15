@@ -99,8 +99,14 @@ const OTHER_COUPLERS_SQL: &str =
      LEFT JOIN issues i ON i.id = m.issue_id \
      WHERE m.group_id <> $2 AND (m.thread_id = ANY($3::int[]) OR i.thread_id = ANY($3::int[])) \
      ORDER BY g.name";
-const LINKED_PLANS_SQL: &str = "SELECT id, name FROM continuity_plans \
-     WHERE user_id = $1 AND nodes_json::jsonb @> $2::jsonb ORDER BY name, id";
+const LINKED_LISTS_SQL: &str = "SELECT DISTINCT l.id, l.name \
+     FROM custom_cbl_lists l \
+     JOIN custom_cbl_entries e ON e.list_id = l.id \
+     JOIN issues i ON i.id = e.issue_id \
+     JOIN dependency_group_memberships m \
+       ON m.group_id = $2 AND (m.issue_id = e.issue_id OR m.thread_id = i.thread_id) \
+     WHERE l.user_id = $1 \
+     ORDER BY l.name, l.id";
 const DELETE_GROUP_SQL: &str = "DELETE FROM dependency_groups WHERE id = $1 AND user_id = $2";
 const SEQUENCE_OCCUPIED_SQL: &str = "SELECT id FROM dependency_group_memberships \
      WHERE group_id = $1 AND sequence_order = $2 LIMIT 1";

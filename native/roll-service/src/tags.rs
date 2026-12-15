@@ -1209,7 +1209,7 @@ pub async fn bulk_assign_tag(
     if requested_ids.is_empty() {
         return Err(bad_request("At least one target id is required"));
     }
-    if !["Issue", "Thread", "ContinuityPlan"].contains(&req.target_type.as_str()) {
+    if !["Issue", "Thread", "ReadingList"].contains(&req.target_type.as_str()) {
         return Err(bad_request("Unsupported target type"));
     }
     let mut conn = db::checkout(&state).await?;
@@ -1324,7 +1324,7 @@ pub async fn bulk_unassign_tag(
     if requested_ids.is_empty() {
         return Err(bad_request("At least one target id is required"));
     }
-    if !["Issue", "Thread", "ContinuityPlan"].contains(&req.target_type.as_str()) {
+    if !["Issue", "Thread", "ReadingList"].contains(&req.target_type.as_str()) {
         return Err(bad_request("Unsupported target type"));
     }
     let mut conn = db::checkout(&state).await?;
@@ -1458,7 +1458,7 @@ async fn issues_still_inheriting_tag(
     for row in rows2 {
         let iid: i32 = row.get(0);
         let pid: i32 = row.get(1);
-        plans_by_issue.entry(iid).or_default().push(pid);
+        lists_by_issue.entry(iid).or_default().push(pid);
     }
 
     // targets
@@ -1466,20 +1466,20 @@ async fn issues_still_inheriting_tag(
     for tid in thread_by_issue.values() {
         target_set.insert(("Thread".to_string(), *tid));
     }
-    let mut plan_ids: BTreeSet<i32> = BTreeSet::new();
-    for plans in plans_by_issue.values() {
-        for pid in plans {
-            plan_ids.insert(*pid);
+    let mut list_ids: BTreeSet<i32> = BTreeSet::new();
+    for lists in lists_by_issue.values() {
+        for lid in lists {
+            list_ids.insert(*lid);
         }
     }
-    for pid in &plan_ids {
-        target_set.insert(("ContinuityPlan".to_string(), *pid));
+    for lid in &list_ids {
+        target_set.insert(("ReadingList".to_string(), *lid));
     }
     let targets: Vec<(String, i32)> = target_set.into_iter().collect();
 
-    // holder threads/plans with tag
+    // holder threads/lists with tag
     let mut holder_threads: BTreeSet<i32> = BTreeSet::new();
-    let mut holder_plans: BTreeSet<i32> = BTreeSet::new();
+    let mut holder_lists: BTreeSet<i32> = BTreeSet::new();
     if !targets.is_empty() {
         // query assignments for these targets with tag_id
         // build condition
@@ -1516,8 +1516,8 @@ async fn issues_still_inheriting_tag(
             let tid: i32 = row.get(1);
             if tt == "Thread" {
                 holder_threads.insert(tid);
-            } else if tt == "ContinuityPlan" {
-                holder_plans.insert(tid);
+            } else if tt == "ReadingList" {
+                holder_lists.insert(tid);
             }
         }
     }
@@ -1531,9 +1531,9 @@ async fn issues_still_inheriting_tag(
             }
         }
         if !inherited {
-            if let Some(plans) = plans_by_issue.get(issue_id) {
-                for pid in plans {
-                    if holder_plans.contains(pid) {
+            if let Some(lists) = lists_by_issue.get(issue_id) {
+                for lid in lists {
+                    if holder_lists.contains(lid) {
                         inherited = true;
                         break;
                     }
@@ -1599,23 +1599,23 @@ pub async fn effective_for_issue(
         None => return Err(not_found(&format!("Issue {issue_id} does not exist"))),
     };
 
-    // plans containing issue for user (retained snapshot plus linked
-    // authoritative Reading List entries, see plan_membership_select)
-    let plan_rows = conn
-        .query(plan_membership_select_one(), &[&issue_id, &user_id])
+    // Reading Lists containing the issue for this reader (canonical
+    // entries only, see list_membership_select)
+    let list_rows = conn
+        .query(list_membership_select_one(), &[&issue_id, &user_id])
         .await
         .map_err(db::query_error)?;
-    let mut plan_names: BTreeMap<i32, String> = BTreeMap::new();
-    for r in &plan_rows {
-        plan_names.insert(r.get(0), r.get(1));
+    let mut list_names: BTreeMap<i32, String> = BTreeMap::new();
+    for r in &list_rows {
+        list_names.insert(r.get(0), r.get(1));
     }
 
     let mut targets: Vec<(String, i32)> = vec![
         ("Issue".to_string(), issue_id),
         ("Thread".to_string(), thread_id),
     ];
-    for pid in plan_names.keys() {
-        targets.push(("ContinuityPlan".to_string(), *pid));
+    for lid in list_names.keys() {
+        targets.push(("ReadingList".to_string(), *lid));
     }
 
     let assignments = visible_assignments_conn(&conn, user_id, &targets).await?;
@@ -1623,8 +1623,8 @@ pub async fn effective_for_issue(
     let mut display_names: BTreeMap<(String, i32), String> = BTreeMap::new();
     display_names.insert(("Issue".to_string(), issue_id), format!("#{issue_number}"));
     display_names.insert(("Thread".to_string(), thread_id), thread_title.clone());
-    for (pid, pname) in &plan_names {
-        display_names.insert(("ContinuityPlan".to_string(), *pid), pname.clone());
+    for (lid, lname) in &list_names {
+        display_names.insert(("ReadingList".to_string(), *lid), lname.clone());
     }
 
     let mut rows: Vec<(Tag, String, i32, String)> = Vec::new();
@@ -1744,10 +1744,10 @@ pub async fn thread_issues_effective(
         }));
     }
 
-    // plans containing issues for user (retained snapshot plus linked
-    // authoritative Reading List entries, see plan_membership_select)
+    // Reading Lists containing the issues for this reader (canonical
+    // entries only, see list_membership_select)
     let placeholders: Vec<String> = (1..=issue_ids.len()).map(|i| format!("${i}")).collect();
-    let plan_sql = plan_membership_select(&placeholders.join(","), issue_ids.len() + 1);
+    let list_sql = list_membership_select(&placeholders.join(","), issue_ids.len() + 1);
     let mut params: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
     for id in &issue_ids {
         params.push(Box::new(*id));
@@ -1757,22 +1757,22 @@ pub async fn thread_issues_effective(
         .iter()
         .map(|p| p.as_ref() as &(dyn tokio_postgres::types::ToSql + Sync))
         .collect();
-    let plan_rows = conn
-        .query(&plan_sql, &param_refs)
+    let list_rows = conn
+        .query(&list_sql, &param_refs)
         .await
         .map_err(db::query_error)?;
 
-    let mut plans_by_issue: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
-    let mut plan_names: BTreeMap<i32, String> = BTreeMap::new();
+    let mut lists_by_issue: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
+    let mut list_names: BTreeMap<i32, String> = BTreeMap::new();
     for iid in &issue_ids {
-        plans_by_issue.insert(*iid, vec![]);
+        lists_by_issue.insert(*iid, vec![]);
     }
-    for r in &plan_rows {
+    for r in &list_rows {
         let iid: i32 = r.get(0);
-        let pid: i32 = r.get(1);
-        let pname: String = r.get(2);
-        plan_names.insert(pid, pname);
-        plans_by_issue.entry(iid).or_default().push(pid);
+        let lid: i32 = r.get(1);
+        let lname: String = r.get(2);
+        list_names.insert(lid, lname);
+        lists_by_issue.entry(iid).or_default().push(lid);
     }
 
     // targets
@@ -1780,8 +1780,8 @@ pub async fn thread_issues_effective(
     for iid in &issue_ids {
         targets.push(("Issue".to_string(), *iid));
     }
-    for pid in plan_names.keys() {
-        targets.push(("ContinuityPlan".to_string(), *pid));
+    for lid in list_names.keys() {
+        targets.push(("ReadingList".to_string(), *lid));
     }
     let assignments = visible_assignments_conn(&conn, user_id, &targets).await?;
 
@@ -1790,8 +1790,8 @@ pub async fn thread_issues_effective(
     for (iid, num) in &issue_numbers {
         display_names.insert(("Issue".to_string(), *iid), format!("#{num}"));
     }
-    for (pid, pname) in &plan_names {
-        display_names.insert(("ContinuityPlan".to_string(), *pid), pname.clone());
+    for (lid, lname) in &list_names {
+        display_names.insert(("ReadingList".to_string(), *lid), lname.clone());
     }
 
     let mut all_rows: Vec<(Tag, String, i32, String)> = Vec::new();
@@ -1805,7 +1805,7 @@ pub async fn thread_issues_effective(
 
     let mut results: Vec<EffectiveTagsResponse> = Vec::new();
     for iid in &issue_ids {
-        let plan_ids_for_issue: BTreeSet<i32> = plans_by_issue
+        let list_ids_for_issue: BTreeSet<i32> = lists_by_issue
             .get(iid)
             .cloned()
             .unwrap_or_default()
@@ -1816,7 +1816,7 @@ pub async fn thread_issues_effective(
             .filter(|(_, tt, tid, _)| {
                 (*tt == "Issue" && *tid == *iid)
                     || (*tt == "Thread" && *tid == thread_id)
-                    || (*tt == "ContinuityPlan" && plan_ids_for_issue.contains(tid))
+                    || (*tt == "ReadingList" && list_ids_for_issue.contains(tid))
             })
             .cloned()
             .collect();
