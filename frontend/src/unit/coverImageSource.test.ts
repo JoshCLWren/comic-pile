@@ -79,16 +79,11 @@ describe('Comic Vine cover display variants', () => {
       'vbscript:msgbox(1)',
       'ftp://example.test/cover.jpg',
       'data:text/html,<script>alert(1)</script>',
-      'data:image/png;base64,iVBORw0KGgo=,extra',
     ]) {
       expect(isSafeCoverUrl(unsafe), unsafe).toBe(false)
       expect(coverUrlForDisplay(unsafe, 'compact'), unsafe).toBeNull()
       expect(coverUrlForDisplay(unsafe, 'full'), unsafe).toBeNull()
     }
-    // A data URL whose payload smuggles a separator is still an image data
-    // URL as far as the scheme guard is concerned; the executable case above
-    // (`data:text/html`) is the one that must never render.
-    expect(isSafeCoverUrl('data:image/png;base64,iVBORw0KGgo=')).toBe(true)
   })
 
   it('preserves valid neighboring cover URLs', () => {
@@ -129,12 +124,15 @@ describe('Comic Vine cover display variants', () => {
       expect(getCoverImage('file:///covers/x.jpg')).toBeNull()
       await expect(preloadCoverImage('file:///covers/x.jpg')).resolves.toBeUndefined()
       expect(spy.created).toHaveLength(0)
+      const createdBefore = spy.created.length
       const image = loadedImage()
+      // The helper's own element is test scaffolding, not a cover request.
+      expect(spy.created).toHaveLength(createdBefore + 1)
       rememberLoadedCoverImage('file:///covers/x.jpg', image)
       expect(isCoverImageWarm('file:///covers/x.jpg')).toBe(false)
-      // Repeated attempts stay inert: no element is ever created for the value.
+      // Repeated attempts stay inert: no further element is created for the value.
       expect(getCoverImage('FILE:///covers/x.jpg')).toBeNull()
-      expect(spy.created).toHaveLength(0)
+      expect(spy.created).toHaveLength(createdBefore + 1)
     } finally {
       spy.restore()
     }

@@ -67,8 +67,6 @@ export function isSafeExternalLink(value: string | null | undefined): boolean {
   return scheme === 'http' || scheme === 'https'
 }
 
-/** Text form of the image element, avoided in comments for the render guard. */
-
 const COMICVINE_HOST = 'comicvine.gamespot.com'
 const RESIZABLE_SEGMENTS = new Set(['original', 'scale_large', 'scale_medium', 'scale_small'])
 const SEGMENT_FOR_SIZE: Record<CoverDisplaySize, string> = {
