@@ -34,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       fast_only: ${{ steps.paths.outputs.fast_only }}
+      scope: ${{ steps.paths.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,9 +51,18 @@ jobs:
         run: |
           set -Eeuo pipefail
           changed="$RUNNER_TEMP/factory-ci-changed-paths"
+          emit_scope() {
+            echo "scope=$1" >> "$GITHUB_OUTPUT"
+            if [[ "$1" == "factory_only" ]]; then
+              echo 'fast_only=true' >> "$GITHUB_OUTPUT"
+            else
+              echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            fi
+            echo "CI path scope: $1"
+          }
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
              [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            emit_scope full
             echo 'Full CI: no authoritative comparison base'
             exit 0
           fi
@@ -62,13 +72,20 @@ jobs:
           # Otherwise a PR could modify this script to report itself as fast.
           trusted="$RUNNER_TEMP/trusted-factory-ci-scope.py"
           if ! git show "$BASE_SHA:scripts/factory_ci_scope.py" > "$trusted"; then
-            echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            emit_scope full
             echo 'Full CI: trusted base has no approved factory scope classifier'
             exit 0
           fi
           selected="$(python3 "$trusted" "$changed")"
-          echo "fast_only=$selected" >> "$GITHUB_OUTPUT"
-          echo "Factory-only path scope: $selected"
+          case "$selected" in
+            factory_only|frontend_only|rust_only|docs_only|full) scope="$selected" ;;
+            # A trusted base predating scope tokens prints a bare boolean:
+            # true is the factory fast path, anything else is full CI. This
+            # keeps the first PR carrying this wiring safe on an old base.
+            true) scope=factory_only ;;
+            *) scope=full ;;
+          esac
+          emit_scope "$scope"
 
   factory-fast-contracts:
     name: Factory-only Python syntax and contracts
@@ -97,12 +114,18 @@ jobs:
   # instead of after the full suite.
   native-rust-roll:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    # Path-scoped: a provably frontend-only or docs-only diff cannot change
+    # Rust behaviour, so the lint/shard/release suite is scope-skipped. Any
+    # other scope (including an absent/unknown one) fails open to running it.
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
     uses: ./.github/workflows/rust-roll.yml
 
   rust-ingress:
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    # Kept for frontend-only diffs: it still proves the committed API
+    # snapshot and publishes vercel.json for the build/frontend jobs. Only a
+    # docs-only diff (which changes neither Rust nor the snapshot) skips it.
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only'
     name: Rust-default API ingress (static catch-all)
     runs-on: ubuntu-latest
     steps:
@@ -264,7 +287,7 @@ jobs:
 
   build:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
-    if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: Build Docker Image
     runs-on: ubuntu-latest
     permissions:
@@ -320,7 +343,7 @@ jobs:
   build-fork:
     name: Build Fork Docker Image
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
-    if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -347,8 +370,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork, rust-ingress]
-    if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork, rust-ingress]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -408,8 +431,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork]
-    if: always() && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -431,8 +454,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork]
-    if: always() && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -556,8 +579,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork, rust-ingress]
-    if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork, rust-ingress]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -621,8 +644,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork, rust-ingress, frontend-unit-test-shards]
-    if: always() && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork, rust-ingress, frontend-unit-test-shards]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -686,8 +709,8 @@ jobs:
     # binaries uses the Playwright CDN and removes all runtime apt dependency
     # without weakening the audit or its strictness.
     runs-on: ubuntu-24.04
-    needs: [build, build-fork, rust-ingress]
-    if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork, rust-ingress]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     # The audit run also executes the inventory P0 regression scope against
     # the same stack (see run_ui_audit.sh), so allow the extra browser time.
     timeout-minutes: 30
@@ -800,7 +823,7 @@ jobs:
 
   production-runtime-migrations:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
     name: Production Runtime Migrations
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -835,7 +858,7 @@ jobs:
 
   migration-health:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
     name: Migration Health
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1037,6 +1060,7 @@ jobs:
       - name: Check job results
         run: |
           echo "Factory-only fast path: ${{ needs.factory-scope.outputs.fast_only }}"
+          echo "CI path scope: ${{ needs.factory-scope.outputs.scope }}"
           if [[ "${{ needs.factory-scope.result }}" != success ]]; then
             echo "::error::Factory scope classification failed"
             exit 1
@@ -1057,6 +1081,136 @@ jobs:
               fi
             done
             echo "::notice::Factory-only checks passed; app/frontend/backend workloads intentionally skipped"
+            exit 0
+          fi
+          # Path-scoped scopes: the classifier scopes a diff only when every
+          # changed path is provably inside one area (scripts/factory_ci_scope.py).
+          # Jobs outside the scope are gated to skip; a failure or cancellation
+          # of even a scope-skipped job still fails the summary. Any other
+          # scope value (including an unrendered one) falls through to the
+          # full-suite requirement below.
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "frontend_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-checks.result }}" \
+              "${{ needs.route-fragment-guard.result }}" \
+              "${{ needs.conflict-markers.result }}" \
+              "${{ needs.file-size-ratchet.result }}" \
+              "${{ needs.actions-policy-lint.result }}" \
+              "${{ needs.dependency-integrity.result }}" \
+              "${{ needs.docs-code-paths.result }}" \
+              "${{ needs.factory-actionlint.result }}" \
+              "${{ needs.factory-shellcheck.result }}" \
+              "${{ needs.native-route-db-test-guard.result }}" \
+              "${{ needs.native-db-resilience-guard.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Frontend-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; }; then
+              echo "::error::Frontend-only scope requires a successful image build"
+              exit 1
+            fi
+            for result in \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.production-runtime-migrations.result }}" \
+              "${{ needs.migration-health.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped Rust job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Frontend-only checks passed; Rust suite and migrations intentionally skipped"
+            exit 0
+          fi
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "rust_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-checks.result }}" \
+              "${{ needs.route-fragment-guard.result }}" \
+              "${{ needs.conflict-markers.result }}" \
+              "${{ needs.file-size-ratchet.result }}" \
+              "${{ needs.actions-policy-lint.result }}" \
+              "${{ needs.dependency-integrity.result }}" \
+              "${{ needs.docs-code-paths.result }}" \
+              "${{ needs.factory-actionlint.result }}" \
+              "${{ needs.factory-shellcheck.result }}" \
+              "${{ needs.native-route-db-test-guard.result }}" \
+              "${{ needs.native-db-resilience-guard.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.production-runtime-migrations.result }}" \
+              "${{ needs.migration-health.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Rust-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; }; then
+              echo "::error::Rust-only scope requires a successful image build"
+              exit 1
+            fi
+            for result in \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped frontend/Python job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Rust-only checks passed; frontend, Python and UI-audit workloads intentionally skipped"
+            exit 0
+          fi
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "docs_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-checks.result }}" \
+              "${{ needs.route-fragment-guard.result }}" \
+              "${{ needs.conflict-markers.result }}" \
+              "${{ needs.file-size-ratchet.result }}" \
+              "${{ needs.actions-policy-lint.result }}" \
+              "${{ needs.dependency-integrity.result }}" \
+              "${{ needs.docs-code-paths.result }}" \
+              "${{ needs.factory-actionlint.result }}" \
+              "${{ needs.factory-shellcheck.result }}" \
+              "${{ needs.native-route-db-test-guard.result }}" \
+              "${{ needs.native-db-resilience-guard.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Docs-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            for result in \
+              "${{ needs.build.result }}" \
+              "${{ needs.build-fork.result }}" \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}" \
+              "${{ needs.production-runtime-migrations.result }}" \
+              "${{ needs.migration-health.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Docs-only checks passed; app/frontend/backend workloads intentionally skipped"
             exit 0
           fi
           echo "Build: ${{ needs.build.result }}"
