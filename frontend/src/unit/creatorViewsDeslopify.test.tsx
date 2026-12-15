@@ -1,21 +1,15 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import CreatorsPage from '../pages/CreatorsPage'
 import CreatorDetailPage from '../pages/CreatorDetailPage'
 import CreatorComparisonPage from '../pages/CreatorComparisonPage'
-import { useCreatorsList } from '../hooks/useCreatorsList'
-import { useCreatorDetail } from '../hooks/useCreatorDetail'
-import { useCreatorComparison } from '../hooks/useCreatorComparison'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { CreatorComparisonResponse } from '../types/index'
 
-vi.mock('../hooks/useCreatorsList', () => ({ useCreatorsList: vi.fn() }))
-vi.mock('../hooks/useCreatorDetail', () => ({ useCreatorDetail: vi.fn() }))
-vi.mock('../hooks/useCreatorComparison', () => ({ useCreatorComparison: vi.fn() }))
-vi.mock('../hooks/useDebounce', () => ({ useDebounce: <T,>(value: T) => value }))
-
-const mockedList = vi.mocked(useCreatorsList)
-const mockedDetail = vi.mocked(useCreatorDetail)
-const mockedComparison = vi.mocked(useCreatorComparison)
+let transport: ReadingListTransport
+let detailFails = false
+let comparisonData: CreatorComparisonResponse | undefined
 
 const COVERAGE = {
   rated_issues_total: 2,
@@ -29,7 +23,7 @@ const COVERAGE = {
   upcoming_complete: true,
 }
 
-const DETAIL_STATE = {
+const DETAIL_RESPONSE = {
   summary: {
     canonical_creator_key: 'creator:7',
     display_name: 'Test Creator',
@@ -40,23 +34,18 @@ const DETAIL_STATE = {
     upcoming_count: 0,
   },
   coverage: COVERAGE,
-  roleStats: [],
-  ratingDistribution: null,
+  role_stats: [],
+  rating_distribution: null,
   insights: null,
-  seriesGroups: [],
-  seriesGroupsTotal: 0,
-  seriesGroupsComplete: true,
-  ratedIssues: [],
-  headlineRoles: [],
-  readUnratedIssues: [],
-  upcomingIssues: [],
-  isPending: false,
-  isFetchingMore: false,
-  isError: false,
-  error: null,
-  hasMore: false,
-  loadMore: vi.fn(),
-  refetch: vi.fn(),
+  series_groups: [],
+  series_groups_total: 0,
+  series_groups_complete: true,
+  rated_issues: [],
+  rated_population_scope: 'headline_roles_only',
+  headline_roles: [],
+  read_unrated_issues: [],
+  upcoming_issues: [],
+  next_cursor: null,
 }
 
 function comparisonItem(canonical_creator_key: string, display_name: string, insufficient_data = false) {
@@ -94,75 +83,61 @@ function renderAt(path: string, routePath: string, element: React.ReactNode) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  mockedList.mockReturnValue({
-    items: [],
-    total: 0,
-    coverage: COVERAGE,
-    isPending: false,
-    isFetchingMore: false,
-    isError: false,
-    error: null,
-    hasMore: false,
-    loadMore: vi.fn(),
-    refetch: vi.fn(),
-  })
-  mockedDetail.mockReturnValue(DETAIL_STATE)
-  mockedComparison.mockReturnValue({
-    data: undefined,
-    isPending: false,
-    isError: false,
-    error: null,
+  detailFails = false
+  comparisonData = undefined
+  transport = installReadingListTransport({
+    'GET /api/v2/creators': () => ({
+      data: { items: [], total: 0, limit: 20, offset: 0, coverage: COVERAGE },
+    }),
+    'GET /api/v2/creators/creator%3A7': () =>
+      (detailFails ? { status: 500, data: { detail: 'down' } } : { data: DETAIL_RESPONSE }),
+    'GET /api/v2/creators/compare': () => ({ data: comparisonData }),
   })
 })
 
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
+
 describe('creator views keep the eyebrow motif for real status/category labels (#6370)', () => {
-  it('leads the directory with its h1 instead of a redundant section label', () => {
+  it('leads the directory with its h1 instead of a redundant section label', async () => {
     renderAt('/creators', '/creators', <CreatorsPage />)
 
-    const heading = screen.getByRole('heading', { level: 1, name: 'Creators you rated' })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Creators you rated' })
     expect(heading.parentElement?.firstElementChild).toBe(heading)
     expect(heading.className).not.toMatch(/uppercase|tracking-/)
-    expect(screen.getByText('Explore the people behind your comics.')).toBeInTheDocument()
+    expect(await screen.findByText('Explore the people behind your comics.')).toBeInTheDocument()
   })
 
-  it('keeps the personal-average label as ordinary stat text and leads error states with the heading', () => {
+  it('keeps the personal-average label as ordinary stat text and leads error states with the heading', async () => {
     renderAt('/creators/creator%3A7', '/creators/:creatorKey', <CreatorDetailPage />)
 
-    const label = screen.getByText('Your average')
+    const label = await screen.findByText('Your average')
     expect(label.className).not.toMatch(/uppercase|tracking-|text-\[10px\]/)
     expect(screen.getByLabelText('Average rating 4.5 out of 5 from 2 ratings')).toBeInTheDocument()
   })
 
-  it('leads failed detail states with the heading alone', () => {
-    mockedDetail.mockReturnValue({
-      ...DETAIL_STATE,
-      summary: null,
-      coverage: null,
-      isError: true,
-      error: new Error('down'),
-    })
+  it('leads failed detail states with the heading alone', async () => {
+    detailFails = true
     renderAt('/creators/creator%3A7', '/creators/:creatorKey', <CreatorDetailPage />)
 
-    const heading = screen.getByRole('heading', { name: 'Could not load creator' })
+    const heading = await screen.findByRole('heading', { name: 'Could not load creator' }, { timeout: 5000 })
     expect(heading.parentElement?.firstElementChild).toBe(heading)
   })
 
-  it('renders comparison metric labels as ordinary stat text and keeps the real status badge', () => {
-    mockedComparison.mockReturnValue({
-      data: {
-        comparisons: {
-          'creator:7': comparisonItem('creator:7', 'First Creator'),
-          'creator:12': comparisonItem('creator:12', 'Second Creator', true),
-        },
-        coverage: COVERAGE,
-        insufficient_data_keys: ['creator:12'],
+  it('renders comparison metric labels as ordinary stat text and keeps the real status badge', async () => {
+    comparisonData = {
+      comparisons: {
+        'creator:7': comparisonItem('creator:7', 'First Creator'),
+        'creator:12': comparisonItem('creator:12', 'Second Creator', true),
       },
-      isPending: false,
-      isError: false,
-      error: null,
-    })
+      coverage: COVERAGE,
+      insufficient_data_keys: ['creator:12'],
+    }
     renderAt('/creators/compare?keys=creator%3A7,creator%3A12', '/creators/compare', <CreatorComparisonPage />)
+    await screen.findAllByText('Average rating')
 
     for (const label of [
       'Average rating',
