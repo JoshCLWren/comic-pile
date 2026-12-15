@@ -1,15 +1,17 @@
 import type * as THREE from 'three'
-import { coverUrlForDisplay } from '../utils/coverImageSource'
+import { coverUrlForDisplay, rememberLoadedCoverImage } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
 import { buildFaceFrames, faceFacing, getFaceBox, multiplyMatrices, orientFaceArtFrame, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
 
 /**
  * Firefox can rasterize clipped art before applying matrix3d. A 128px basis
- * softened even large covers on the 224px-wide d10 winner (#7087). Keep the
- * box and planeMatrix denominator paired so this only changes raster detail.
+ * softened even large covers on the 224px-wide d10 winner (#7087), and a
+ * 512px basis still understates settled faces at the hero stage's upper
+ * sizes. Keep the box and planeMatrix denominator paired so the projected
+ * geometry is unchanged — only the pre-transform raster detail grows.
  */
-const BOX_SIZE = 512
+const BOX_SIZE = 1024
 /** Shrink the clip outline so a thin seam of the die body frames the art. */
 const SEAM_INSET = 0.93
 /**
@@ -108,6 +110,10 @@ export class DiceArtLayer {
       image.draggable = false
       image.decoding = 'async'
       image.loading = 'eager'
+      // Die faces are the primary hero art (#7087): hint high priority so the
+      // settled cover paints before decorative ambient work, exactly once at
+      // setup. Per-frame reprojection never reassigns src or priority.
+      image.fetchPriority = 'high'
       image.dataset.dieFace = String(entry.face)
       image.dataset.state = 'loading'
       image.style.cssText = [
@@ -115,9 +121,14 @@ export class DiceArtLayer {
         'object-fit:cover', 'object-position:center top', 'max-width:none', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
         'visibility:hidden', `clip-path:${artBox.clip}`,
       ].join(';')
+      const resolvedSrc = coverUrlForDisplay(entry.coverUrl, 'hero') ?? entry.coverUrl
       settled.push(new Promise<void>((resolve) => {
         image.addEventListener('load', () => {
           image.dataset.state = 'loaded'
+          // Record the decoded hero variant in the shared session cache so the
+          // Rate warm cover (#6638) and a remount reuse it instead of issuing a
+          // duplicate request for artwork already painted on the die (#7087).
+          rememberLoadedCoverImage(image.currentSrc || resolvedSrc, image)
           resolve()
         }, { once: true })
         image.addEventListener('error', () => {
@@ -129,7 +140,7 @@ export class DiceArtLayer {
           resolve()
         }, { once: true })
       }))
-      image.src = coverUrlForDisplay(entry.coverUrl, 'hero') ?? entry.coverUrl
+      image.src = resolvedSrc
       this.root.append(seam, image)
       this.faces.push({ frame, image, seam, artBox, seamBox, lastTransform: '', lastSeamTransform: '',
         lastBrightness: '', visible: false, seamVisible: false })

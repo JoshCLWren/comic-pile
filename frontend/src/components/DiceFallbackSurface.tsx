@@ -83,6 +83,7 @@ export function DiceFallbackSurface({ faceArt, winningFace }: DiceFallbackSurfac
           src={coverUrlForDisplay(winningFace.coverUrl, 'hero') ?? ''}
           alt=""
           loading="eager"
+          fetchPriority="high"
           className="dice-3d-fallback-art"
         />
       ) : (
