@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FocusEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type FocusEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
 import ImageWithLoading from './ImageWithLoading'
@@ -9,6 +9,7 @@ import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { matchesMediaQuery, subscribeMediaQuery } from '../utils/mediaQuery'
 import type { CreatorShowcaseIssue, CreatorShowcaseResponse } from '../services/api-creators'
 import type { AmbientCoverReference } from './AmbientCoverCanvas'
+import { AuthContext } from '../contexts/AuthContext'
 
 type GalleryVariant = 'strip' | 'mosaic' | 'wall'
 
@@ -326,33 +327,15 @@ export function AmbientCoverGallery({
     [scenes, sceneLimit, brokenIds],
   )
   const sceneKeys = useMemo(() => visibleScenes.map((scene) => scene.key), [visibleScenes])
+  const scene = visibleScenes[slideshow.index] ?? visibleScenes[0]
   /** Current scene's covers, prioritized among the wall's tile references. */
   const spotlightRefs = useMemo<AmbientCoverReference[]>(
     () => (scene?.issues ?? []).map((issue) => ({ id: issue.issue_id, coverUrl: issue.cover_url })),
     [scene],
   )
-  const paging = useMemo(
-    () =>
-      showcase !== undefined
-        ? undefined
-        : {
-            hasMore: query.hasMore,
-            isLoading: query.isLoading,
-            isSinglePage: query.isSinglePage,
-            exhibition: query.exhibition,
-            loadMore: query.loadMore,
-            restart: query.restart,
-          },
-    [showcase, query.hasMore, query.isLoading, query.isSinglePage, query.exhibition, query.loadMore, query.restart],
-  )
-  const slideshow = useShowcaseSlideshow({
-    count: visibleScenes.length,
-    suspended,
-    keys: sceneKeys,
-    paging,
-  })
-  const scene = visibleScenes[slideshow.index] ?? visibleScenes[0]
   const canNavigate = visibleScenes.length > 1
+  const authOwnerId = useContext(AuthContext)?.user?.id ?? 0
+  const resolvedOwnerId = ownerId > 0 ? ownerId : authOwnerId
 
   const markBroken = (issueId: number) => {
     setBrokenIds((prev) => {
@@ -387,7 +370,7 @@ export function AmbientCoverGallery({
     }
   }
   const onBlur = (event: FocusEvent<HTMLElement>) => {
-    // SAFETY: a FocusEvent's relatedTarget is the element gaining focus (a Node).
+    // SAFETY: a FocusEvent's relatedTarget is the element gaining focus (a Node) or null.
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       slideshow.onInteractionEnd()
     }
@@ -412,7 +395,7 @@ export function AmbientCoverGallery({
       <AmbientWall
         scene={scene}
         controls={controls}
-        ownerId={ownerId}
+        ownerId={resolvedOwnerId}
         enabled={enabled}
         suspended={suspended}
         className={className}
@@ -457,61 +440,6 @@ export function AmbientCoverGallery({
   const announcement = scene.creatorKey
     ? `${scene.title}: ${issueLabel(scene.issues[0])}.`
     : issueLabel(scene.issues[0])
-  const onFocus = (event: FocusEvent<HTMLElement>) => {
-    // React maps onFocus to focusin, which also fires for focus transfers
-    // between descendants. Only count focus entering from outside so the
-    // interaction counter stays balanced with the guarded blur handler.
-    // SAFETY: a FocusEvent's relatedTarget is the element losing focus (a Node) or null.
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      slideshow.onInteractionStart()
-    }
-  }
-  const onBlur = (event: FocusEvent<HTMLElement>) => {
-    // SAFETY: a FocusEvent's relatedTarget is the element gaining focus (a Node) or null.
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      slideshow.onInteractionEnd()
-    }
-  }
-
-  const controls = canNavigate ? (
-    <Controls
-      isPlaying={slideshow.isPlaying}
-      isExplicitlyPaused={slideshow.isExplicitlyPaused}
-      onPrev={slideshow.previous}
-      onNext={slideshow.next}
-      onToggle={slideshow.togglePlayPause}
-      controlsId={`showcase-controls-${scene.key}`}
-    />
-  ) : null
-
-  if (variant === 'wall') {
-    return (
-      <section
-        className={`roll-showcase ${className}`}
-        aria-label="Creator showcase"
-        data-testid="creator-showcase-wall"
-        onMouseEnter={slideshow.onInteractionStart}
-        onMouseLeave={slideshow.onInteractionEnd}
-        onFocus={onFocus}
-        onBlur={onBlur}
-      >
-        <ShowcaseBank issues={scene.issues.slice(0, WALL_BANK_SIZE)} side="left" onBroken={markBroken} />
-        <ShowcaseBank issues={scene.issues.slice(WALL_BANK_SIZE, WALL_LIMIT)} side="right" onBroken={markBroken} />
-        <div className="roll-showcase-meta" data-testid="creator-showcase-meta">
-          <SceneMeta scene={scene} />
-        </div>
-        {controls ? <div className="roll-showcase-controls">{controls}</div> : null}
-        <ul className="sr-only" data-testid="creator-showcase-issue-list">
-          {scene.issues.map((issue) => (
-            <li key={issue.issue_id}>{wallIssueLabel(issue)}</li>
-          ))}
-        </ul>
-        <p className="sr-only" aria-live={slideshow.isPlaying ? 'off' : 'polite'}>
-          Showing {announcement}
-        </p>
-      </section>
-    )
-  }
 
   if (variant === 'mosaic') {
     return (
