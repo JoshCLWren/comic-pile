@@ -232,23 +232,7 @@ impl Reader {
             .and_then(|row| row.get::<_, Option<i32>>(0))
     }
 
-    /// The reader's newest reading session, which a Roll write initializes.
-    async fn session_id(&self) -> i32 {
-        self.state
-            .pool
-            .get()
-            .await
-            .unwrap()
-            .query_one(
-                "SELECT id FROM sessions WHERE user_id = $1 ORDER BY id DESC LIMIT 1",
-                &[&self.user_id],
-            )
-            .await
-            .unwrap()
-            .get(0)
-    }
-
-    /// Newest restore point by owner + live delta identity (#3230; the writer stamps no session_id).
+    /// Newest restore point by owner + live delta identity (#3230).
     async fn newest_snapshot(&self) -> (i64, String) {
         let row = self
             .state
@@ -593,18 +577,17 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
     assert_eq!(rated["die_after"], 12);
     assert_eq!(reader.die().await, 12);
 
-    let session_id = reader.session_id().await;
     let (snapshot_id, description) = reader.newest_snapshot().await;
     assert_eq!(description, "After rating");
     let (status, undone) = reader
         .send(
             "POST",
-            &format!("/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore"),
+            &format!("/api/v2/undo/snapshots/{snapshot_id}/restore"),
             None,
             &[],
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "undo: {undone}");
+    assert_eq!(status, StatusCode::NO_CONTENT, "undo: {undone}");
 
     // A reload reads the restored die from every resource.
     assert_eq!(reader.die().await, 10, "undo restores the pre-rating die");
@@ -652,22 +635,12 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
 }
 
 #[tokio::test]
-async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
+async fn undo_rating_restores_event_derived_die_after_manual_select() {
     let (reader, _threads) = reader_with_series(12).await;
     reader.manual(10).await;
     let offer = reader.offer(&[]).await;
-    // A legacy writer left a manual die on the session the offer initialized;
-    // native dice are event-derived.
-    let updated = reader
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute("UPDATE sessions SET manual_die = 12", &[])
-        .await
-        .unwrap();
-    assert_eq!(updated, 1, "the Roll offer initialized one session");
+    // Native dice are event-derived; there is no session-row die pin to
+    // override the restored event ladder (#5886 dropped the column).
     let issue_id = offer["issue_id"].as_i64().unwrap();
     let (status, rated) = reader
         .send(
@@ -678,21 +651,20 @@ async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "rate: {rated}");
-    let session_id = reader.session_id().await;
     let (snapshot_id, _) = reader.newest_snapshot().await;
     let (status, undone) = reader
         .send(
             "POST",
-            &format!("/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore"),
+            &format!("/api/v2/undo/snapshots/{snapshot_id}/restore"),
             None,
             &[],
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "undo: {undone}");
+    assert_eq!(status, StatusCode::NO_CONTENT, "undo: {undone}");
     assert_eq!(
         reader.die().await,
         10,
-        "undo restores the die the reader saw, not a legacy session value"
+        "undo restores the event-derived die the reader saw"
     );
 }
 

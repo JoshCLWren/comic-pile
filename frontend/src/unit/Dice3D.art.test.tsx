@@ -293,6 +293,24 @@ describe('DOM-projected die cover art', () => {
     }
   })
 
+  it('re-maps cover art to the new solid on a warm d6 to d20 switch (#6965)', () => {
+    const { container, rerender } = render(<Dice3D sides={6} value={6} lockMotion faceArt={fullArt(6)} />)
+    stepFrames(2)
+    expect(artImages(container)).toHaveLength(6)
+
+    rerender(<Dice3D sides={20} value={7} lockMotion faceArt={fullArt(20)} />)
+    stepFrames(2)
+
+    const images = artImages(container)
+    expect(images).toHaveLength(20)
+    const faces = images.map((image) => Number(image.dataset.dieFace)).sort((a, b) => a - b)
+    expect(faces).toEqual(Array.from({ length: 20 }, (_, index) => index + 1))
+    // The new solid's winner (face 7) is settled toward the reader.
+    expect(visibleImages(container).map((image) => image.dataset.dieFace)).toContain('7')
+    const winner = images.find((image) => image.dataset.dieFace === '7')
+    expect(winner?.getAttribute('src')).toBe(coverUrlForDisplay(cover(7, 20), 'compact'))
+  })
+
   it('replaces the art when the covers change and clears it for the numeral renderer', () => {
     const { container, rerender } = render(<Dice3D sides={4} value={1} lockMotion faceArt={fullArt(4)} />)
     stepFrames(2)

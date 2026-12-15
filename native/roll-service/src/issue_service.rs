@@ -1377,27 +1377,22 @@ mod tests {
         );
         let snapshot = client
             .query_one(
-                "SELECT session_id, user_id, event_id, snapshot_kind,
+                "SELECT user_id, event_id, snapshot_kind,
                         schema_version, expires_at > NOW()
                  FROM snapshots WHERE user_id = 1",
                 &[],
             )
             .await
             .expect("the sessionless rating still leaves undo evidence");
-        assert_eq!(
-            snapshot.get::<_, Option<i32>>(0),
-            None,
-            "session_id IS NULL"
-        );
-        assert_eq!(snapshot.get::<_, i32>(1), 1);
+        assert_eq!(snapshot.get::<_, i32>(0), 1);
         assert!(
-            snapshot.get::<_, Option<i32>>(2).is_some(),
+            snapshot.get::<_, Option<i32>>(1).is_some(),
             "keyed by rating event"
         );
-        assert_eq!(snapshot.get::<_, String>(3), "delta");
-        assert_eq!(snapshot.get::<_, i32>(4), 2);
+        assert_eq!(snapshot.get::<_, String>(2), "delta");
+        assert_eq!(snapshot.get::<_, i32>(3), 2);
         assert!(
-            snapshot.get::<_, bool>(5),
+            snapshot.get::<_, bool>(4),
             "evidence carries a live 90-day expiry"
         );
     }
@@ -1455,8 +1450,8 @@ mod tests {
                      (2, now(), 101, 401, 'cbl-order:legacy-materialization');
                  INSERT INTO sessions
                      (id, user_id, started_at, start_die, pending_thread_id,
-                      pending_issue_id, pending_thread_updated_at, manual_die, ended_at)
-                 VALUES (1, 1, now(), 6, 10, 101, NULL, 12, NULL);
+                      pending_issue_id, pending_thread_updated_at, ended_at)
+                 VALUES (1, 1, now(), 6, 10, 101, NULL, NULL);
                  INSERT INTO external_identities
                      (id, provider, entity_type, external_id, metadata_json,
                       created_at, updated_at)
@@ -1508,14 +1503,10 @@ mod tests {
             "unread"
         );
         let still_pending = first
-            .query_one(
-                "SELECT pending_issue_id,manual_die FROM sessions WHERE id=1",
-                &[],
-            )
+            .query_one("SELECT pending_issue_id FROM sessions WHERE id=1", &[])
             .await
             .unwrap();
         assert_eq!(still_pending.get::<_, i32>(0), 101);
-        assert_eq!(still_pending.get::<_, i32>(1), 12);
         let queue = first
             .query_one(
                 "SELECT queue_position,queue_position_is_manual FROM threads WHERE id=10",
@@ -1750,7 +1741,7 @@ mod tests {
         // existing Roll offer. Only an actual Roll-offer completion clears it.
         let unchanged = first
             .query_one(
-                "SELECT pending_thread_id,pending_issue_id,manual_die FROM sessions WHERE id=1",
+                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
                 &[],
             )
             .await
@@ -1765,7 +1756,6 @@ mod tests {
             Some(101),
             "a direct Save cannot replace or clear the pending Roll issue"
         );
-        assert_eq!(unchanged.get::<_, Option<i32>>(2), Some(12));
 
         let bounded = cards(&first, user, &[110, 999_999, 110, 201, 101])
             .await
