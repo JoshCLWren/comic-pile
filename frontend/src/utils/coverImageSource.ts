@@ -42,7 +42,10 @@ export function isSafeCoverUrl(value: string | null | undefined): boolean {
     return !/\s/.test(url)
   }
   if (scheme === 'data') {
-    return /^data:image\/[a-z0-9.+-]+[;,]/i.test(url)
+    // An image data payload (for example an inline SVG) may contain spaces;
+    // the scheme + `image/` type prefix is the safety boundary. The backend
+    // SQL guard applies the same rule (#7128).
+    return /^data:image\/[a-z0-9][a-z0-9.+-]*[;,]/i.test(url)
   }
   return false
 }

@@ -165,12 +165,13 @@ pub(crate) fn cover_from_metadata(metadata: &Value) -> Option<&str> {
 
 /// One SQL candidate guarded by the same safe-scheme rule as
 /// [`is_safe_cover_url`]. Postgres has no scheme allowlist function, so the
-/// guard is expressed over the trimmed text: a relative path (no `:` before
-/// the first `/`, `?`, or `#`) passes; an absolute URL passes only for
-/// `http:`, `https:`, `blob:`, or an image `data:` type. This is a prefix
-/// check on the stored value, applied per candidate, so an unsafe first
-/// candidate falls through to the next safe one exactly like the Rust
-/// extraction (#7128). It uses no bind parameters.
+/// guard is expressed over the trimmed text: an absolute URL passes only for
+/// `http(s):`, `blob:`, or an image `data:` type; anything without a scheme
+/// is a relative path and passes unless it carries whitespace/control
+/// characters (POSIX classes, no backslash escapes, so the literal is valid
+/// under any string-literal setting) or starts with a backslash. Applied
+/// per candidate, so an unsafe first candidate falls through to the next
+/// safe one exactly like the Rust extraction (#7128). No bind parameters.
 fn safe_sql_candidate(expression: &str) -> String {
     format!(
         "CASE WHEN {expression} IS NULL THEN NULL \
@@ -178,8 +179,8 @@ fn safe_sql_candidate(expression: &str) -> String {
          WHEN {expression} ~* '^blob:' THEN {expression} \
          WHEN {expression} ~* '(?i)^data:image/[a-z0-9][a-z0-9.+-]*[;,]' THEN {expression} \
          WHEN {expression} !~* '^[a-z][a-z0-9+.-]*:' \
-           AND {expression} !~* '[\\s\\x00-\\x1f\\x7f]' \
-           AND left({expression}, 1) <> '\\' THEN {expression} \
+           AND {expression} !~ '[[:space:][:cntrl:]]' \
+           AND left({expression}, 1) <> chr(92) THEN {expression} \
          ELSE NULL END"
     )
 }
