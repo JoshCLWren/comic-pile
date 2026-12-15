@@ -18666,7 +18666,8 @@
     },
     "/api/metrics": {
       "get": {
-        "operationId": "get_metrics_documentation",
+        "description": "Returns the stored startup timestamp and stored completed startup duration.\nIf startup completion was not explicitly marked, the duration is finalized on\nfirst metrics access and then reused for subsequent requests.",
+        "operationId": "get_metrics",
         "responses": {
           "200": {
             "content": {
@@ -18679,7 +18680,7 @@
             "description": "Simple application startup metrics"
           }
         },
-        "summary": "OpenAPI documentation for the legacy metrics endpoints.",
+        "summary": "Return startup metrics for the current native process.",
         "tags": [
           "metrics"
         ],
@@ -23317,7 +23318,7 @@
     },
     "/api/v2/demo-roll": {
       "get": {
-        "operationId": "read_demo_roll_documentation",
+        "operationId": "read_demo_roll",
         "responses": {
           "200": {
             "content": {
@@ -23330,7 +23331,7 @@
             "description": "Deterministic sample Roll"
           }
         },
-        "summary": "Generated contract for the public guest sample.",
+        "summary": "Return a fixed sample without authentication, state or database access.",
         "tags": [
           "demo"
         ],

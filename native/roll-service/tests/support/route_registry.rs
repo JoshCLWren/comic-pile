@@ -219,7 +219,7 @@ fn module_file(module_path: &str) -> PathBuf {
 /// Handler paths named by `utoipa_axum::routes!(...)` calls inside the
 /// `contract_routes()` function of one module.
 fn contract_route_handlers(source: &str) -> Vec<String> {
-    let Some(start) = source.find("fn contract_routes()") else {
+    let Some(start) = source.find("fn contract_routes") else {
         return Vec::new();
     };
     let body = &source[start..];

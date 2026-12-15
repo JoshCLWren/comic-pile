@@ -8,5 +8,5 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/demo-roll", get(demo::read_demo_roll))
+    router.merge(demo::contract_routes().split_for_parts().0)
 }

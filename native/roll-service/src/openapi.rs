@@ -40,8 +40,6 @@ use utoipa::OpenApi;
         // handler below (#6756); the retained v1 aliases stay in the same-path
         // contract only. The CBL adoption commit likewise registers from its
         // handler via issue_cover::contract_routes below.
-        crate::demo::read_demo_roll_documentation,
-        crate::metrics::get_metrics_documentation,
         crate::reading_graph::reading_graph_documentation,
         crate::reading_graph::repair_documentation,
         crate::tags::list_tags_documentation,
@@ -270,6 +268,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::reading_list::contract_routes().into_openapi())
         .merge_from(crate::issue_read::contract_routes().into_openapi())
         .merge_from(crate::dependencies::contract_routes().into_openapi())
+        .merge_from(crate::demo::contract_routes().into_openapi())
+        .merge_from(crate::metrics::contract_routes().into_openapi())
         .merge_from(crate::releases::contract_routes().into_openapi())
         .merge_from(crate::issue_cover::contract_routes().into_openapi())
         .merge_from(crate::issue_mutation::contract_routes().into_openapi())
