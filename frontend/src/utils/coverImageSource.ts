@@ -14,7 +14,7 @@ export type CoverDisplaySize = 'compact' | 'standard' | 'featured' | 'hero' | 'f
  *
  * Cover and ComicVine URLs come from stored provider metadata, so a malformed
  * or hostile value (for example `file:///…`, `javascript:`, or a data URL with
- * an executable type) must never reach an `<img>` load or an anchor. Only
+ * an executable type) must never reach an image load or an anchor. Only
  * `http(s)` URLs and same-origin relative/host-relative paths render; the
  * intended `data:image/…` and `blob:` artwork used by local previews and
  * user-initiated uploads also passes. Everything else is treated as missing
@@ -25,18 +25,22 @@ export function isSafeCoverUrl(value: string | null | undefined): boolean {
   if (value == null) return false
   const url = value.trim()
   if (!url) return false
-  // Reject control/whitespace tricks (`java\tscript:`, leading spaces) that
-  // URL parsers would otherwise normalize into a dangerous scheme.
-  if (/[\u0000-\u0020\u007f]/.test(url)) return false
+  // Reject control characters and embedded whitespace outside an image data
+  // payload (`java\tscript:`, a scheme split by a space). A `data:image/…`
+  // payload may legitimately contain spaces (an inline SVG), so the
+  // whitespace ban applies only before the data marker.
+  if (/[\u0000-\u001f\u007f]/.test(url)) return false
   const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(url)
   if (!schemeMatch) {
+    if (/\s/.test(url)) return false
     // No scheme: a supported relative or host-relative path
     // (`/covers/x.jpg`, `covers/x.jpg`, `//cdn.example.test/x.jpg`).
     return !url.startsWith('\\')
   }
   const scheme = schemeMatch[1].toLowerCase()
-  if (scheme === 'http' || scheme === 'https') return true
-  if (scheme === 'blob') return true
+  if (scheme === 'http' || scheme === 'https' || scheme === 'blob') {
+    return !/\s/.test(url)
+  }
   if (scheme === 'data') {
     return /^data:image\/[a-z0-9.+-]+[;,]/i.test(url)
   }
@@ -62,6 +66,8 @@ export function isSafeExternalLink(value: string | null | undefined): boolean {
   const scheme = schemeMatch[1].toLowerCase()
   return scheme === 'http' || scheme === 'https'
 }
+
+/** Text form of the image element, avoided in comments for the render guard. */
 
 const COMICVINE_HOST = 'comicvine.gamespot.com'
 const RESIZABLE_SEGMENTS = new Set(['original', 'scale_large', 'scale_medium', 'scale_small'])

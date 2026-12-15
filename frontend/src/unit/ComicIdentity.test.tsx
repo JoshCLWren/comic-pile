@@ -174,6 +174,42 @@ describe('ComicIdentity', () => {
     expect(screen.getByText('View issue on ComicVine')).toBeInTheDocument()
   })
 
+  it('never emits a local-file cover or provider link from stored metadata (#7128)', async () => {
+    servedIntelligence = ({
+      comicvine_issue_id: '7128',
+      comicvine_url: 'file:///etc/passwd',
+      series_name: 'Local Series',
+      series_id: 7128,
+      issue_number: '1',
+      name: 'Local Issue',
+      description: null,
+      image_url: 'file:///covers/local.jpg',
+      cover_date: null,
+      store_date: null,
+      creators: [],
+      story_arcs: [{
+        comicvine_arc_id: 99,
+        total_related_count: null,
+        name: 'Local Arc',
+        comicvine_url: 'javascript:alert(1)',
+        related_issues: [],
+      }],
+    })
+
+    const { container } = renderWithToast(<ComicIdentity issueId={99} coverUrl="file:///covers/card.jpg" />)
+    await waitForLoaded()
+
+    // No image load and no clickable unsafe link is emitted.
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[src^="file:"]')).toBeNull()
+    expect(container.querySelector('a[href^="file:"]')).toBeNull()
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull()
+    expect(screen.queryByRole('link', { name: /ComicVine/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Open on ComicVine/i })).not.toBeInTheDocument()
+    // The existing missing-art fallback still renders.
+    expect(screen.getByTestId('cover-placeholder')).toBeInTheDocument()
+  })
+
   it('renders placeholder when cover image is missing', async () => {
     servedIntelligence = ({
       comicvine_issue_id: '200',

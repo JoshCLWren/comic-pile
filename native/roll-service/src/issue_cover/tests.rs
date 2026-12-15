@@ -39,6 +39,66 @@ fn cover_extraction_and_sql_share_one_precedence() {
 }
 
 #[test]
+fn unsafe_cover_schemes_are_missing_art_and_fall_through_by_candidate() {
+    // A stored local-file value in the highest-precedence slot must not shadow
+    // a valid provider cover in a later slot (#7128).
+    let metadata = json!({
+        "primary_image": "file:///covers/local.jpg",
+        "image": {"original_url": "https://example.test/cover.jpg"}
+    });
+    assert_eq!(
+        cover_from_metadata(&metadata),
+        Some("https://example.test/cover.jpg")
+    );
+    let only_file = json!({
+        "primary_image": "file:///covers/local.jpg",
+        "image": {"original_url": "FILE:///covers/other.jpg"}
+    });
+    assert_eq!(cover_from_metadata(&only_file), None);
+    let patch = json!({
+        "id": 7,
+        "image": {
+            "original_url": "file:///covers/local.jpg",
+            "super_url": "https://example.test/super.jpg"
+        }
+    });
+    assert_eq!(
+        cover_patch_from_provider_row(&patch),
+        Some(json!({"primary_image": "https://example.test/super.jpg"}))
+    );
+    assert_eq!(is_safe_cover_url("https://example.test/cover.jpg"), true);
+    assert_eq!(is_safe_cover_url("http://example.test/cover.jpg"), true);
+    assert_eq!(is_safe_cover_url("/covers/local.jpg"), true);
+    assert_eq!(is_safe_cover_url("covers/relative.jpg"), true);
+    assert_eq!(is_safe_cover_url("//cdn.example.test/cover.jpg"), true);
+    assert_eq!(is_safe_cover_url("blob:https://example.test/uuid"), true);
+    assert_eq!(is_safe_cover_url("data:image/png;base64,AAAA"), true);
+    assert_eq!(is_safe_cover_url("data:text/html,<script>1</script>"), false);
+    assert_eq!(is_safe_cover_url("file:///covers/x.jpg"), false);
+    assert_eq!(is_safe_cover_url("FILE:///covers/x.jpg"), false);
+    assert_eq!(is_safe_cover_url("javascript:alert(1)"), false);
+    assert_eq!(is_safe_cover_url("java\tscript:alert(1)"), false);
+    assert_eq!(is_safe_cover_url(""), false);
+    assert_eq!(is_safe_external_link("https://comicvine.gamespot.com/1"), true);
+    assert_eq!(is_safe_external_link("/thread/1"), true);
+    assert_eq!(is_safe_external_link("file:///etc/passwd"), false);
+    assert_eq!(is_safe_external_link("data:image/png;base64,AAAA"), false);
+}
+
+#[test]
+fn cover_sql_guards_every_candidate_and_keeps_no_bind_slots() {
+    let sql = cover_sql("x.metadata_json");
+    assert!(sql.contains("'^https?://'"), "SQL must allow http(s): {sql}");
+    assert!(sql.contains("'^blob:'"), "SQL must allow blob: {sql}");
+    assert!(sql.contains("data:image/"), "SQL must allow image data: {sql}");
+    assert!(!sql.contains("$1"), "cover SQL must not consume bind slots");
+    // Each candidate is guarded independently so COALESCE falls through to
+    // the next safe size instead of returning the unsafe first value.
+    let guards = sql.matches("CASE WHEN").count();
+    assert!(guards >= 20, "expected a guard per candidate, got {guards}: {sql}");
+}
+
+#[test]
 fn provider_patch_omits_null_cover_and_keeps_first_nonempty_size() {
     let payload = json!({"id": 42, "image": {"original_url": "", "super_url": " https://example.test/super.jpg "}});
     assert_eq!(
