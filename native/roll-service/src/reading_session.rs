@@ -773,6 +773,62 @@ mod tests {
         })
     }
 
+    /// #5886 repair: the serialized internal shape carries only live
+    /// `sessions` columns. The eight dropped columns (skipped/intent/
+    /// guidance/manual_die) must not reappear; the frozen historical
+    /// `roll-bootstrap-v1` contract retains them as Python provenance and
+    /// is not a live oracle (native/contracts/README.md).
+    #[test]
+    fn serialized_session_shape_has_no_dropped_columns() {
+        let session = ReadingSession {
+            id: 7,
+            user_id: 3,
+            started_at: "2026-10-29T08:00:00+00:00".into(),
+            ended_at: None,
+            start_die: 6,
+            pending_thread_id: Some(11),
+            pending_issue_id: Some(12),
+            pending_thread_updated_at: Some("2026-10-29T07:55:00+00:00".into()),
+            snoozed_thread_ids: Some(vec![11]),
+            timezone: None,
+            predicted_bandwidth: None,
+            active_bandwidth: None,
+            bandwidth_confidence: None,
+            bandwidth_source: None,
+            bandwidth_version: None,
+            bandwidth_updated_at: None,
+            reading_bandwidth: None,
+            reading_intent: None,
+            reading_mode_source: None,
+            reading_mode_suggested: true,
+        };
+        let value = serde_json::to_value(&session).unwrap();
+        let keys: std::collections::BTreeSet<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        for dropped in [
+            "manual_die",
+            "skipped_thread_ids",
+            "active_intent",
+            "predicted_intent",
+            "intent_confidence",
+            "intent_source",
+            "intent_version",
+            "session_mode_correction_guidance",
+        ] {
+            assert!(
+                !keys.contains(dropped),
+                "dropped column serialized: {dropped}"
+            );
+        }
+        assert!(keys.contains("pending_thread_id"));
+        assert!(keys.contains("snoozed_thread_ids"));
+        assert!(keys.contains("reading_mode_suggested"));
+    }
+
     #[test]
     fn healthy_session_json_needs_no_repair() {
         let session = decode_session_json(&session_json().to_string()).unwrap();
