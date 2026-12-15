@@ -21,7 +21,7 @@ use tower::ServiceExt;
 static NEXT_IP: AtomicU16 = AtomicU16::new(10);
 
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let state = test_support::test_state(4)
+    let state = test_support::test_state_with_register_budget(4)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let guard = test_support::reset_for_test(&state).await;
