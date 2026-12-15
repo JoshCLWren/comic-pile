@@ -214,10 +214,6 @@ function AmbientWall({
           ) : null}
         </>
       ) : null}
-      {/* Broken spotlight art retracts from the pool, never from the wall. */}
-      <span className="hidden" onError={() => undefined} aria-hidden="true">
-        {onBroken ? undefined : undefined}
-      </span>
     </section>
   )
 }
