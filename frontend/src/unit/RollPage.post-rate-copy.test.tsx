@@ -85,7 +85,7 @@ beforeEach(() => {
     nextIssueNumber: '5',
   })
   servedCards = [
-    { issue_id: 10, thread_id: 1, thread_title: 'Saga', issue_number: '4', has_confirmed_identity: false, mapping_state: 'unmapped', status: 'unread' } as IssueCard,
+    { issue_id: 10, thread_id: 1, thread_title: 'Saga', issue_number: '4', has_confirmed_identity: false, mapping_state: 'unmapped', status: 'unread' },
   ]
   const handlers: HandlerMap = {
     'GET /api/v2/roll/die-state': () => ({
@@ -225,7 +225,7 @@ describe('RollPage post-rate copy prompt', () => {
       has_confirmed_identity: true,
       mapping_state: 'confirmed',
       status: 'read',
-    }] as IssueCard[]
+    }]
 
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())

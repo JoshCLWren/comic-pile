@@ -206,7 +206,7 @@ beforeEach(() => {
       const browserSnoozes = body.snoozed_thread_ids ?? []
       // Like the server (#4340): only a Roll Again that names the stored
       // offer snoozes it; an unnamed Roll is fresh.
-      const named = typeof body.expected_pending_thread_id === 'number' ? body.expected_pending_thread_id : null
+      const named = body.expected_pending_thread_id ?? null
       const passed = named != null && named === serverState.pending ? serverState.pending : null
       if (passed != null) {
         serverState.die = LADDER[Math.min(LADDER.indexOf(serverState.die) + 1, LADDER.length - 1)] ?? serverState.die
