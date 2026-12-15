@@ -303,6 +303,7 @@ export function AmbientCoverGallery({
   className = '',
   enabled = true,
   suspended = false,
+  ownerId = 0,
 }: AmbientCoverGalleryProps) {
   const query = useCreatorShowcase(undefined, { enabled: enabled && showcase === undefined })
   const data = showcase !== undefined ? showcase : query.data
@@ -311,7 +312,7 @@ export function AmbientCoverGallery({
   const limit = isDesktop ? DESKTOP_LIMIT : MOBILE_LIMIT
   const stripLimit = isDesktop ? STRIP_DESKTOP_LIMIT : STRIP_MOBILE_LIMIT
   const sceneLimit =
-    variant === 'wall' ? WALL_LIMIT : variant === 'strip' ? Math.min(limit, stripLimit) : limit
+    variant === 'wall' ? WALL_SPOTLIGHT_LIMIT : variant === 'strip' ? Math.min(limit, stripLimit) : limit
   const [brokenIds, setBrokenIds] = useState<Set<number>>(() => new Set())
 
   const visibleScenes = useMemo(
