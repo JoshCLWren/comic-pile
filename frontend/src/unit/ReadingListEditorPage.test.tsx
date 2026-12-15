@@ -7,10 +7,15 @@ import { useSharedList, useSharedListLookup } from '../components/readingLists/s
 import { SharedDefinitionCheck } from '../components/readingLists/SharedDefinitionCheck'
 import { SharedEditor } from '../components/readingLists/SharedEditor'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
 import { queryKeys } from '../query/queryKeys'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+
+vi.mock('../components/CustomCBLBuilder', () => ({
+  default: ({ initialListId }: { initialListId?: number }) => (
+    <div data-testid="mock-cbl-builder" data-list-id={initialListId} />
+  ),
+}))
 
 function renderAt(path: string) {
   return render(
@@ -22,44 +27,12 @@ function renderAt(path: string) {
   )
 }
 
-const ownedList12: CustomCBL = {
-  id: 12, name: 'Fixture list twelve', description: '', mode: 'loose', issue_count: 1, updated_at: 'v1', created_at: 'v1', user_id: 1,
-  entries: [{ id: 22, position: 0, issue_id: 55, thread_id: 6, series_name: 'Mapped', issue_number: '9', status: 'read', gate: 'none', skipped: false }],
-}
-
 describe('ReadingListEditorPage', () => {
-  let transport: ReadingListTransport
-
-  beforeEach(() => {
-    transport = installReadingListTransport({
-      'GET /api/v2/reading-lists': () => ({ data: [{ id: 12, name: ownedList12.name, description: '', mode: 'loose', issue_count: 1, updated_at: 'v1' }] }),
-      'GET /api/v2/reading-lists/12': () => ({ data: ownedList12 }),
-      'GET /api/v2/reading-lists/12/reader': () => ({
-        data: { entries: ownedList12.entries.map((entry) => ({ ...entry, availability: 'read', explanation: null })) },
-      }),
-      'GET /api/v2/reading-lists/12/abandonments': () => ({ data: { operations: [] } }),
-      'GET /api/v2/reading-lists/12/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
-      'POST /api/v2/queue-exclusions/status:check': () => ({ data: { excluded_thread_ids: [], active_thread_ids: [6] } }),
-      'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-      'GET /api/v2/releases/sources': () => ({ data: [] }),
-      'GET /api/v2/releases/sources/candidates': () => ({ data: { candidates: [] } }),
-      'GET /api/v2/releases/sync/status': () => ({ data: {} }),
-    })
-  })
-
-  afterEach(() => {
-    const unhandled = transport.ledger.unhandled()
-    transport.restore()
-    expect(unhandled).toEqual([])
-  })
-
-  it('opens the owned Reading List in the existing editor', async () => {
+  it('opens the owned Reading List in the existing editor', () => {
     renderAt('/reading-lists/12')
 
     expect(screen.getByRole('heading', { name: 'Edit Reading List' })).toBeInTheDocument()
-    // The real builder opens on list 12 and loads its entries.
-    expect(await screen.findByLabelText('Custom CBL')).toHaveValue('12')
-    expect(await screen.findByRole('button', { name: 'Show settings for Mapped #9' })).toBeInTheDocument()
+    expect(screen.getByTestId('mock-cbl-builder')).toHaveAttribute('data-list-id', '12')
   })
 
   it.each([
@@ -71,7 +44,7 @@ describe('ReadingListEditorPage', () => {
     renderAt(path)
 
     expect(screen.getByRole('alert')).toHaveTextContent('Reading List not found.')
-    expect(screen.queryByLabelText('Custom CBL')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('mock-cbl-builder')).not.toBeInTheDocument()
   })
 })
 

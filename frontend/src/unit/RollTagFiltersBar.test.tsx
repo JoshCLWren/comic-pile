@@ -185,25 +185,21 @@ describe('RollTagFiltersBar (#6512)', () => {
 
   it('the filtered-out empty state shows the truthful reason and clears the saved filters', async () => {
     saved = savedFrom({ include_tag_ids: [], exclude_tag_ids: [1, 2, 3], include_mode: 'any' })
-    // The Filters bar now rides in the idle toolbar (#6941), beside the pool
-    // rather than inside it; the filtered-out state keeps its own clear action.
     renderWithRollResources(
-      <>
-        <RollTagFiltersBar />
-        <ThreadPool
-          pool={[]}
-          isRatingView={false}
-          selectedThreadId={null}
-          emptyPoolReason="all_filtered_out"
-          snoozedThreads={[]}
-          snoozedExpanded={false}
-          onThreadClick={() => {}}
-          onUnsnooze={() => {}}
-          onToggleSnoozed={() => {}}
-          unsnoozeIsPending={false}
-          filteredOutAction={<RollTagFiltersClearButton />}
-        />
-      </>,
+      <ThreadPool
+        pool={[]}
+        isRatingView={false}
+        selectedThreadId={null}
+        emptyPoolReason="all_filtered_out"
+        snoozedThreads={[]}
+        snoozedExpanded={false}
+        onThreadClick={() => {}}
+        onUnsnooze={() => {}}
+        onToggleSnoozed={() => {}}
+        unsnoozeIsPending={false}
+        tagFilters={<RollTagFiltersBar />}
+        filteredOutAction={<RollTagFiltersClearButton />}
+      />,
     )
     expect(screen.getByText(/every series is filtered out/i)).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()

@@ -289,6 +289,7 @@ describe('ThreadDetailView Edit dialog rejects invalid issue entries (#3586)', (
       next_page_token: null,
       total_count: 1,
       page_size: 100,
+      undo_session_id: 7,
       undo_snapshot_id: 42,
     } as never)
 

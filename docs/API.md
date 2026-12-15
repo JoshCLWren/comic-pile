@@ -141,9 +141,8 @@ An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704
   compatibility alias and return the Rust JSON 404; chronological history is
   `GET /api/v2/activity`. Exact issue-create/Edit Series correction is the
   sessionless `POST /api/v2/undo/snapshots/{snapshot_id}/restore` (#3230).
-  The legacy session-keyed
-  `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore` is
-  deleted (#3230) and returns the Rust JSON 404 at the ingress.
+  The legacy `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`
+  stays mounted only until #5886 removes it with the session-only tables.
 - `POST /api/v1/rate/` and `POST /api/rate/` are retired. Direct issue read/rate
   uses `PATCH /api/v2/issues/{issue_id}`.
 - `GET /api/v1/sessions/`, `GET /api/v1/sessions/{id}`, and their unversioned

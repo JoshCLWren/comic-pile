@@ -11,7 +11,6 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
-import { rollMoreActionsTrigger } from './rollMoreActions'
 
 const PHONE = { width: 390, height: 844 }
 const DESKTOP = { width: 1440, height: 900 }
@@ -59,13 +58,9 @@ test('Roll title is clipped on a phone and restored on desktop, accessible at bo
   expect(phone.clipped).toBe(true)
 
   // Heading-only change: the die, candidates and controls are untouched.
-  // Pick manually lives in the More Roll actions menu (#6939), not a button.
   await expect(page.getByTestId('roll-stage')).toBeVisible()
   await expect(page.getByTestId('roll-candidates-trigger')).toBeVisible()
-  await expect(rollMoreActionsTrigger(page)).toBeVisible()
-  await rollMoreActionsTrigger(page).click()
-  await expect(page.getByRole('menuitem', { name: 'Pick manually', exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /pick manually/i })).toBeVisible()
 
   // Resizing crosses the canonical md boundary in CSS alone: no reload and no
   // request behavior changes. The desktop title keeps its normal dimensions.
@@ -83,5 +78,5 @@ test('Roll title is clipped on a phone and restored on desktop, accessible at bo
 
   await expect(page.getByTestId('roll-stage')).toBeVisible()
   await expect(page.getByTestId('roll-candidates-trigger')).toBeVisible()
-  await expect(rollMoreActionsTrigger(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: /pick manually/i })).toBeVisible()
 })

@@ -63,6 +63,8 @@ interface ThreadPoolProps {
   blockedRecovery?: ReactNode
   /** Stable candidates trigger the page focuses after a direct read closes. */
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
+  /** Saved Roll tag filters, shown above the pool (#6512). */
+  tagFilters?: ReactNode
   /** Largest die on the authoritative ladder, for the max-size notice. */
   maxDie?: number
   /** Clear action offered when the saved tag filters hide every face (#6512). */
@@ -101,6 +103,7 @@ export function ThreadPool({
   onRetryPool,
   blockedRecovery,
   candidatesTriggerRef,
+  tagFilters,
   maxDie,
   filteredOutAction,
   actionFaceCount = 0,
@@ -176,6 +179,7 @@ export function ThreadPool({
           snoozedOffset={snoozeOffsetActive ? snoozedThreads.length : 0}
           atMaxDie={atMaxDie}
           actionFaceCount={actionFaceCount}
+          filters={tagFilters}
         />
       )}
 

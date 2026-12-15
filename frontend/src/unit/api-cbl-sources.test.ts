@@ -299,48 +299,6 @@ describe('cblSourcesApi.commitSource', () => {
   })
 })
 
-describe('cblSourcesApi.readingListRelationships (#6946)', () => {
-  beforeEach(() => {
-    client.get.mockReset()
-  })
-
-  it('reads the typed relationships sub-resource for one source', async () => {
-    const served = {
-      source_id: 42,
-      source_revision_sha: 'rev-42',
-      source_occurrence_count: 130,
-      relationships: [
-        {
-          definition_id: 700,
-          reading_list_id: 100,
-          reading_list_name: 'Ultimate Universe',
-          relationship: 'exact',
-          occurrence_status: 'exact',
-          list_occurrence_count: 130,
-          source_occurrence_count: 130,
-          ordered_common_occurrence_count: 130,
-          list_only_occurrence_count: 0,
-          source_only_occurrence_count: 0,
-          repeated_list_occurrence_count: 0,
-          repeated_source_occurrence_count: 0,
-          list_unresolved_occurrence_count: 0,
-          source_unresolved_occurrence_count: 0,
-          explicitly_linked: false,
-          source_link_status: 'unlinked',
-        },
-      ],
-    }
-    client.get.mockResolvedValue(served)
-
-    const result = await cblSourcesApi.readingListRelationships(42)
-
-    expect(client.get).toHaveBeenCalledWith('/v2/cblSources/42/readingListRelationships', {})
-    expect(result).toBe(served)
-    expect(result.relationships[0].relationship).toBe('exact')
-    expect(result.relationships[0].explicitly_linked).toBe(false)
-  })
-})
-
 describe('cblSourcesApi adoption preview and plan (#6503, #6504)', () => {
   beforeEach(() => {
     client.get.mockReset()

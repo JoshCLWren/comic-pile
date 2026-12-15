@@ -47,7 +47,7 @@ describe('generated OpenAPI client surface', () => {
     expect(Object.keys(schema.paths)).not.toContain('/api/v2/readingSessions')
   })
 
-  it('does not publish the retired read-only session and snapshot reads (#5886) or the session-keyed undo restore (#3230)', () => {
+  it('does not publish the retired read-only session and snapshot reads (#5886)', () => {
     const paths = Object.keys(schema.paths)
     for (const path of [
       '/api/v2/readingSessions',
@@ -55,7 +55,6 @@ describe('generated OpenAPI client surface', () => {
       '/api/v2/readingSessions/{session_id}/details',
       '/api/v2/readingSessions/{session_id}/snapshots',
       '/api/v2/undo/{session_id}/snapshots',
-      '/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore',
     ]) {
       expect(paths).not.toContain(path)
     }

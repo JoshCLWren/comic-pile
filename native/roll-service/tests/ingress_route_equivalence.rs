@@ -102,35 +102,6 @@ fn single_registry_has_no_duplicate_ingress_declarations() {
     // standalone router served it. Keep the two lists disjoint.
     let retired = retired_at_ingress_routes();
     assert!(!retired.is_empty(), "retired-at-ingress list must parse");
-    // #3230: the session-keyed undo restore tombstone is written as a
-    // multi-line tuple; the parser must not silently skip it (was 14/15).
-    assert_eq!(
-        retired.len(),
-        15,
-        "retired-at-ingress parser must parse every entry, got {retired:?}"
-    );
-    let session_keyed_restore = (
-        "POST".to_owned(),
-        "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore".to_owned(),
-    );
-    assert!(
-        retired.contains(&session_keyed_restore),
-        "session-keyed undo restore tombstone must parse: {retired:?}"
-    );
-    // The live event-keyed correction is a different registration and must
-    // stay inner-mounted (no false disjointness match on the shared prefix).
-    let sessionless_restore = (
-        "POST".to_owned(),
-        "/api/v2/undo/snapshots/{snapshot_id}/restore".to_owned(),
-    );
-    assert!(
-        inner.contains(&sessionless_restore),
-        "event-keyed undo restore must remain an inner registration"
-    );
-    assert!(
-        !retired.contains(&sessionless_restore),
-        "event-keyed undo restore must not be tombstoned"
-    );
     for route in &retired {
         assert!(
             !inner.contains(route),
