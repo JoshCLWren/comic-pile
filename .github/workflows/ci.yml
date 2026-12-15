@@ -755,6 +755,13 @@ jobs:
           COMPOSE_BAKE: "true"
           UI_AUDIT_BAKE_CACHE_FROM: type=gha,scope=ui-audit-rust
           UI_AUDIT_BAKE_CACHE_TO: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
+          # The P0 regression specs register a fresh user per test and run
+          # fullyParallel, so they are independent across workers. The
+          # regression config's non-CI default is already 4; the CI default
+          # of 2 leaves half the runner's cores idle during the P0 segment
+          # (~126s of the audit step in run 49542377221). The rendered audit
+          # is unaffected: it hardcodes --workers=1 in run_ui_audit.sh.
+          REGRESSION_WORKERS: "4"
 
       - name: Upload rendered audit evidence
         if: always()
