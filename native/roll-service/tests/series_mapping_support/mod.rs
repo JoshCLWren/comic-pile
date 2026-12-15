@@ -169,7 +169,7 @@ pub async fn seed_series(
 /// A fresh reader with an owned thread, exactly as a Queue mapping session
 /// starts: minted token, CSRF cookie and reader-chosen issue labels.
 pub async fn setup_mapping(label: &str, thread_title: &str, numbers: &[&str]) -> Ctx {
-    let state = test_support::test_state(1)
+    let state = test_support::test_state_with_register_budget(1)
         .await
         .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;
@@ -188,7 +188,7 @@ pub async fn setup_mapping(label: &str, thread_title: &str, numbers: &[&str]) ->
 
 /// A fresh reader whose thread is titled exactly as a CBL adoption leaves it.
 pub async fn setup_adoption(thread_title: &str, issue_count: i32) -> Ctx {
-    let state = test_support::test_state(1)
+    let state = test_support::test_state_with_register_budget(1)
         .await
         .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;

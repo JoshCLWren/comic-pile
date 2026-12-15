@@ -32,7 +32,8 @@ const MAX_OFFER_KEY: usize = 100;
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RollOfferRequest {
-    /// Browser timezone used only by the retained session bridge.
+    /// Browser timezone retained for wire compatibility; offers no longer
+    /// initialize or persist a session (#4350), so it is not stored.
     #[serde(default)]
     pub timezone: Option<String>,
     /// Threads this browser has temporarily snoozed (cookie authority only).
@@ -260,13 +261,9 @@ pub async fn offer(
             "Too many temporary snoozes".to_string(),
         ));
     }
-    let active = crate::reading_session_write::resolve_or_initialize(
-        &state,
-        user,
-        request.timezone.as_deref(),
-        SessionPolicy::default(),
-    )
-    .await?;
+    // Event-derived offer (#4350): no session is resolved or initialized
+    // before the locked transaction; the previous offer and the optional
+    // pending bridge resolve inside it (see `pending_offer_thread`).
     // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
@@ -298,7 +295,7 @@ pub async fn offer(
         .await
         .map_err(db::query_error)?;
     // The write transaction's first statement is the per-reader advisory lock;
-    // bootstrap and the read-only snapshot above use their own connections.
+    // the read-only snapshot above uses its own connection.
     tx.query_one(
         "SELECT pg_advisory_xact_lock($1::bigint)",
         &[&(user.id() as i64)],
@@ -326,21 +323,12 @@ pub async fn offer(
         )));
     }
 
-    // Re-read the pending offer under the lock. The bootstrap snapshot above
-    // predates it, so relying on it would let two different-key presses both
-    // roll and overwrite the first offer without snoozing it.
-    let locked = tx
-        .query_opt(
-            "SELECT pending_thread_id FROM sessions
-             WHERE id=$1 AND user_id=$2 FOR UPDATE",
-            &[&active.session.id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .ok_or(ApiError::Conflict(
-            "Reading session changed; try again".to_string(),
-        ))?;
-    let previous_offer: Option<i32> = locked.try_get(0).map_err(db::query_error)?;
+    // Re-read the pending offer under the lock, so two different-key presses
+    // cannot both roll and overwrite the first offer without snoozing it.
+    // A live session row keeps the locked bridge read; sessionless readers
+    // derive the previous offer from `events` and create no session.
+    let (session_id, previous_offer) =
+        crate::reading_session_write::pending_offer_thread(&tx, user).await?;
     require_expected_pending(request.expected_pending_thread_id, previous_offer)?;
 
     // Temporary snoozes are cookie-owned. Legacy session skip/snooze arrays and
@@ -409,7 +397,7 @@ pub async fn offer(
         &tx,
         user,
         OfferWrite {
-            session_id: active.session.id,
+            session_id,
             thread_id: selected.thread_id,
             issue_id: selected.issue_id,
             issue_number: issue_number.clone(),
@@ -664,6 +652,8 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 
 #[cfg(test)]
 mod face_tests;
+#[cfg(test)]
+mod session_tests;
 #[cfg(test)]
 mod unsnooze_tests;
 
@@ -991,7 +981,7 @@ mod tests {
             &tx,
             user,
             OfferWrite {
-                session_id: 1,
+                session_id: Some(1),
                 thread_id: 10,
                 issue_id: 100,
                 issue_number: Some("1".to_string()),
