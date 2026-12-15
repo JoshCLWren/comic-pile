@@ -113,6 +113,91 @@ export interface CustomCBLIssueSearchResult {
   cover_image_url?: string | null
 }
 
+/** Abandonment scope selector for `POST /api/v2/reading-lists/{list_id}/abandonment-previews` and `/abandonments` (#6746). */
+export type AbandonmentMode = 'whole_list' | 'branch'
+
+/** Request body for previewing or committing an abandonment of one Reading List. */
+export interface AbandonmentRequest {
+  /** `whole_list` abandons every unread series in the list; `branch` starts at the selected anchor issue. */
+  mode: AbandonmentMode
+  /** Required for `branch`: the active list entry where abandonment starts. */
+  anchor_issue_id?: number
+  /** Optional optimistic token from the preview response. */
+  expected_scope_hash?: string
+}
+
+/** One shared commitment whose unread issues stay readable during an abandonment. */
+export interface AbandonmentSharedCommitment {
+  kind: string
+  id: number
+  name: string
+  issue_count: number
+}
+
+/** One personal list affected by an abandonment. */
+export interface AbandonmentAffectedList {
+  id: number
+  name: string
+  is_source: boolean
+  shared_issue_count: number
+}
+
+/** Previewed fate of one series inside an abandonment scope. */
+export interface AbandonmentSeriesPreview {
+  thread_id: number
+  series_title: string
+  /** `series` (whole-series exclusion) or `issue` (protected/shared series). */
+  scope: 'series' | 'issue'
+  unread_issue_count: number
+  off_list_issue_count: number
+  issue_ids: number[]
+  /** Issues that receive a durable collection exclusion. */
+  excluded_issue_ids: number[]
+  /** Shared issues kept readable for another commitment. */
+  protected_issue_ids: number[]
+  list_entry_ids: number[]
+  shared_commitments: AbandonmentSharedCommitment[]
+  protected: boolean
+}
+
+/** Read-only, exact abandonment scope; feeds the compact confirmation. */
+export interface AbandonmentPreview {
+  list_id: number
+  list_name: string
+  mode: string
+  anchor_issue_id: number | null
+  scope_hash: string
+  affected_series_count: number
+  unread_issue_count: number
+  whole_series_count: number
+  issue_scoped_count: number
+  protected_series_count: number
+  protected_issue_count: number
+  reachable_issue_count: number
+  reachable_issue_ids: number[]
+  affected_personal_lists: AbandonmentAffectedList[]
+  shared_commitments: AbandonmentSharedCommitment[]
+  series: AbandonmentSeriesPreview[]
+}
+
+/** Durable abandonment operation, exactly reversible for future reading only. */
+export interface AbandonmentOperation {
+  id: number
+  list_id: number
+  mode: string
+  anchor_issue_id: number | null
+  status: string
+  scope_hash: string
+  queue_exclusion_group_id: number | null
+  created_at: string
+  restored_at: string | null
+  /** True when a retry found the durable result instead of writing again. */
+  idempotent: boolean
+  excluded_thread_ids: number[]
+  excluded_issue_ids: number[]
+  skipped_entry_ids: number[]
+}
+
 export interface CustomCBLWrite {
   name: string
   description?: string | null
@@ -267,6 +352,36 @@ export function createCustomCBLApi(client: HttpClient) {
     /** List-only Undo of a committed replacement snapshot. */
     replacementUndo: (listId: number, payload: ReplacementUndoPayload) =>
       nativeV2.replacementUndo({ path: { list_id: listId }, body: payload }),
+
+    /**
+     * Read-only, exact abandonment scope for one owned Reading List. Side-effect
+     * free: names affected series, unread issues, overlapping personal lists and
+     * shared commitments to feed the compact confirmation.
+     */
+    previewAbandonment: (listId: number, payload: AbandonmentRequest) =>
+      client.post<AbandonmentPreview>(
+        `/v2/reading-lists/${listId}/abandonment-previews`,
+        payload,
+      ),
+
+    /** One reader-locked, atomic abandonment commit, exactly reversible. */
+    commitAbandonment: (listId: number, payload: AbandonmentRequest) =>
+      client.post<AbandonmentOperation>(
+        `/v2/reading-lists/${listId}/abandonments`,
+        payload,
+      ),
+
+    /** Abandonment operations for one list, newest first. */
+    listAbandonments: (listId: number) =>
+      client.get<{ operations: AbandonmentOperation[] }>(
+        `/v2/reading-lists/${listId}/abandonments`,
+      ),
+
+    /** Restores one abandonment's future reading participation (idempotent). */
+    restoreAbandonment: (listId: number, operationId: number) =>
+      client.delete<AbandonmentOperation>(
+        `/v2/reading-lists/${listId}/abandonments/${operationId}`,
+      ),
   }
 }
 
