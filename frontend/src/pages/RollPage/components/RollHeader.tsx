@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import OverflowMenu from '../../../components/OverflowMenu'
 import { DICE_LADDER } from '../../../components/diceLadder'
@@ -34,6 +35,12 @@ interface RollHeaderProps {
   shufflePending?: boolean
   onBackToQueue?: () => void
   dieState?: DieStateResponse | null
+  /**
+   * The Filters trigger and its active-filter chips (#6938), assembled into
+   * the idle toolbar row beside the die-size selector and overflow (#6941).
+   * The rating header never renders it.
+   */
+  filters?: ReactNode
 }
 
 /**
@@ -62,6 +69,13 @@ interface RollHeaderProps {
  * Secondary actions (issue #6939): Reset Dice, Pick manually and Shuffle queue
  * share one More Roll actions menu at every width, so the die stage owns the
  * viewport and the header stays one row (#6027).
+ *
+ * Idle toolbar assembly (#6941): the heading, current die, Filters and
+ * overflow form one row at every width (the heading stays screen-reader-only
+ * below `md`), and the compact status line renders immediately below the
+ * header, so idle controls plus status stay within the 110px desktop /
+ * 120px phone budget above the dice stage. Popovers and sheets overlay that
+ * row instead of reserving vertical space in it.
  * Size selection itself is the same single trigger at every width (#6937):
  * no desktop ladder, no phone dialog picker, and no standalone die label.
  * The trigger value is always the authoritative die (`dieState` falling back
@@ -81,6 +95,7 @@ export function RollHeader({
   shufflePending = false,
   onBackToQueue,
   dieState,
+  filters,
 }: RollHeaderProps) {
   const effectiveDie = dieState?.die ?? currentDie
   // #6671: while the winning cover owns Rate, the phone copy of the queue
@@ -117,7 +132,7 @@ export function RollHeader({
   return (
     <header
       data-testid="roll-header"
-      className={`shrink-0 z-10 py-1 md:py-4 ${isRatingView ? 'px-3 md:px-4' : 'px-2 md:px-3'}`}
+      className={`shrink-0 z-10 ${isRatingView ? 'px-3 py-1 md:px-4 md:py-4' : 'px-2 py-1 md:px-3 md:py-2'}`}
     >
       {isRatingView ? (
         // The same tracks and shell as `RatingView`: the title/subtitle sit on
@@ -157,9 +172,9 @@ export function RollHeader({
           )}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex items-center justify-between gap-x-3">
           {identityBlock}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-2 w-full lg:w-auto">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             <div id="die-selector" data-roll-die-selector="primary" className="flex min-w-0 flex-wrap items-center gap-2">
               {/* One compact current-size trigger at every width (#6937). The
                   existing OverflowMenu owns menu keyboard behavior, Escape
@@ -195,6 +210,7 @@ export function RollHeader({
                 more series in the roll.
               </span>
             </div>
+            {filters}
             {/* One More Roll actions menu at every width (#6939): the three idle
                 secondary actions each open their existing dialog, so opening
                 the menu or cancelling a dialog never mutates anything. */}
