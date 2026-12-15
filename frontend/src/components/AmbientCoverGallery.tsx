@@ -375,6 +375,58 @@ export function AmbientCoverGallery({
     return null
   }
 
+  const sceneAnnouncement = (value: DisplayScene) =>
+    value.creatorKey ? `${value.title}: ${issueLabel(value.issues[0])}.` : issueLabel(value.issues[0])
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
+    // React maps onFocus to focusin, which also fires for focus transfers
+    // between descendants. Only count focus entering from outside so the
+    // interaction counter stays balanced with the guarded blur handler.
+    // SAFETY: a FocusEvent's relatedTarget is the element losing focus (a Node) or null.
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      slideshow.onInteractionStart()
+    }
+  }
+  const onBlur = (event: FocusEvent<HTMLElement>) => {
+    // SAFETY: a FocusEvent's relatedTarget is the element gaining focus (a Node).
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      slideshow.onInteractionEnd()
+    }
+  }
+
+  const controls = scene && canNavigate ? (
+    <Controls
+      isPlaying={slideshow.isPlaying}
+      isExplicitlyPaused={slideshow.isExplicitlyPaused}
+      onPrev={slideshow.previous}
+      onNext={slideshow.next}
+      onToggle={slideshow.togglePlayPause}
+      controlsId={`showcase-controls-${scene.key}`}
+    />
+  ) : null
+
+  // The wall keeps painting the shared ambient canvas without a scene: the
+  // reader's pool is the wall's source of truth, so a missing or failed
+  // creator page only removes the foreground caption, never the background.
+  if (variant === 'wall') {
+    return (
+      <AmbientWall
+        scene={scene}
+        controls={controls}
+        ownerId={ownerId}
+        enabled={enabled}
+        suspended={suspended}
+        className={className}
+        spotlight={spotlightRefs}
+        announcement={scene ? sceneAnnouncement(scene) : undefined}
+        isPlaying={slideshow.isPlaying}
+        onInteractionStart={slideshow.onInteractionStart}
+        onInteractionEnd={slideshow.onInteractionEnd}
+        onFocus={onFocus}
+        onBlur={onBlur}
+      />
+    )
+  }
+
   if (!scene) {
     // Every cover of the current page failed (or the page had nothing
     // renderable). The slideshow pages past it; once it is bounded out, or a
