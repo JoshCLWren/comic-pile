@@ -201,6 +201,10 @@ export default function CustomCBLBuilder({
     if (list.id === loadedListId) return
     const refreshViewport = refreshViewportRef.current
     refreshViewportRef.current = null
+    // Discard is the only action that reseeds the draft without preserving
+    // the reader's page; its scroll offset is still kept (#6925).
+    const discardViewport = discardViewportRef.current
+    discardViewportRef.current = null
     setDraftBaseline(list)
     setName(list.name)
     setDescription(list.description ?? '')
@@ -218,10 +222,7 @@ export default function CustomCBLBuilder({
       setEntryPage(visiblePageForIndex(list.entries, progressIndex, ENTRY_PAGE_SIZE))
       // Reveal the current position once its row renders, whatever the scroll, search or pagination.
       setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
-      // Discard is the only action that reseeds the draft; keep the reader's
-      // app scroller offset across that reseed (#6925).
-      const discardViewport = discardViewportRef.current
-      discardViewportRef.current = null
+      // Discard reseeds the draft (the page may reset) but keeps the scroll offset.
       if (discardViewport) restoreEditorViewport(discardViewport)
     }
     setJumpPosition('')
