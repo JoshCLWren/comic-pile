@@ -14,13 +14,9 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
 
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 const CREATOR_KEY: &str = "creator:42534";
 type Conn = deadpool_postgres::Object;
 
