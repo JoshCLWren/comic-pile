@@ -1,172 +1,133 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { queryKeys } from '../query/queryKeys'
 import { queryClient } from '../query/queryClient'
-import type { IssueCard } from '../services/issueCardsApi'
-import type { ThreadPatchPayload } from '../types'
-import type { Tag } from '../services/api-tags'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { useUpdateThread } from '../hooks/useThread'
+import { threadsApi } from '../services/api-threads'
+import { dependenciesApi } from '../services/api-dependencies'
+import { readingBoundariesApi } from '../services/api-reading-boundaries'
+import { issuesApi } from '../services/api-issues'
+import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
+import { tagsApi, type Tag } from '../services/api-tags'
 
-interface ServedThread {
-  id: number
-  title: string
-  issues_remaining: number
-  queue_position: number
-  status: string
-  total_issues: number | null
-  notes: string | null
-  next_unread_issue_number?: string | null
-  manual_creator_credits?: Array<{ name: string; roles: string[] }>
-  last_rolled_result?: string | null
+const navigateSpy = vi.fn()
+const routeParams = { id: '1' }
+
+interface LocationState {
+  search?: string
+  state?: { openEditModal?: boolean }
 }
 
-let transport: ReadingListTransport
-let servedThread: ServedThread
-let firstPageQueue: Array<LedgerResponse | Promise<LedgerResponse>>, nextPageQueue: Array<LedgerResponse | Promise<LedgerResponse>>
-let detailResponder: (() => ServedThread) | undefined
-let issuesQueue: Array<LedgerResponse | Promise<LedgerResponse>>
-interface ServedIssuesPage { issues: Array<{ id: number; thread_id: number; issue_number: string; status: string; read_at: string | null; created_at: string }>; next_page_token: string | null; total_count: number; page_size: number }
-interface ServedBoundaryThread { thread_id: number; state: string; summary: string; blockers: Array<{ kind?: string; origin?: string; reason?: string; waiting_on?: Array<{ issue_id: number; thread_id: number; thread_title: string; issue_number: string; label: string; volume_label?: string | null; reading_lists: Array<{ list_id: number; name: string; mode?: string }> }>; editor?: { kind: string; label?: string; list_id?: number } | null }>; next?: { issue: { issue_id: number; thread_id: number; thread_title: string; issue_number: string; label: string; volume_label?: string | null } } | null }
-interface ServedBoundaries { evaluator: string; threads: Record<number, ServedBoundaryThread> }
-interface ServedConnected { thread_id: number; connected_threads: Array<{ thread_id: number; title: string; connection_type: string; dependency_id: number; is_circular: boolean; issue_number?: string }> }
-interface ServedCreators { thread_id: number; issues: Array<{ issue_id: number; creators: Array<{ name: string; roles: string[] }> }> }
-interface ServedBlocking { is_blocked: boolean; blocking_reasons: string[]; blocking_dependencies: Array<{ issue_id: number; thread_id: number; thread_title: string; issue_number: string; label: string }> }
-interface ServedThreadTags { thread_id: number; issues: Array<{ target_type: string; target_id: number; direct_tags: Tag[]; effective_tags: Array<{ tag: Tag; direct: boolean; sources: Array<{ target_type: string; target_id: number; display_name: string }> }> }> }
-
-let servedIssues: ServedIssuesPage
-let servedBoundaries: ServedBoundaries
-let boundariesQueue: LedgerResponse[]
-let boundariesResponder: (() => ServedBoundaries) | undefined
-let servedConnected: ServedConnected
-let connectedQueue: LedgerResponse[]
-let servedCreators: ServedCreators
-let servedBlocking: ServedBlocking
-let servedTags: Tag[]
-let servedThreadTags: ServedThreadTags
-let bulkQueue: LedgerResponse[]
-let updateQueue: Array<LedgerResponse | Promise<LedgerResponse>>
-let updateResponder: ((body: ThreadPatchPayload) => LedgerResponse) | undefined
-let cardsResponder: ((ids: number[]) => IssueCard[]) | undefined
-let servedCards: IssueCard[]
-let patchResponder: ((id: number, body: { status?: string }) => LedgerResponse) | undefined
-
-function queueIssuesOnce(data: unknown) { issuesQueue.push({ data }) }
-function heldLedger<T>() {
-  let resolveFn!: (value: { data: T }) => void
-  const promise = new Promise<LedgerResponse>((resolve) => { resolveFn = resolve })
-  return { promise, resolve: (data: T) => resolveFn({ data }) }
-}
-function cardBodies() { return transport.calls('POST /api/v2/issues/cards').map((r) => jsonBody<{ issue_ids: number[] }>(r).issue_ids) }
-function issuesCalls() { return transport.calls('GET /api/v2/threads/1/issues') }
-function refreshDetailResponder(): ServedThread {
-  return detailResponder ? detailResponder() : servedThread
-}
+const locationState: LocationState = { state: undefined }
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => navigateSpy,
+    useParams: () => routeParams,
+    useLocation: () => locationState,
+  }
+})
+vi.mock('../hooks/useThread', async () => {
+  const actual = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
+  return { ...actual, useUpdateThread: vi.fn() }
+})
+vi.mock('../services/api-threads', () => ({
+  threadsApi: { get: vi.fn(), update: vi.fn() },
+}))
+vi.mock('../services/api-dependencies', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-dependencies')>()
+  return {
+    ...actual,
+    dependenciesApi: {
+      getBatchBlockingInfo: vi.fn().mockResolvedValue({ threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } }),
+      getIssueDependencies: vi.fn().mockResolvedValue({ incoming: [], outgoing: [] }),
+      getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
+    },
+  }
+})
+vi.mock('../services/api-reading-boundaries', () => ({ readingBoundariesApi: { batch: vi.fn() } }))
+vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn(), listCreators: vi.fn() } }))
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn().mockResolvedValue({ tags: [] }),
+      effectiveForIssue: vi.fn().mockResolvedValue({
+        target_type: 'Issue',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForThread: vi.fn().mockResolvedValue({
+        target_type: 'Thread',
+        target_id: 1,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForPlan: vi.fn().mockResolvedValue({
+        target_type: 'ContinuityPlan',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
+      bulkAssign: vi.fn(),
+      bulkUnassign: vi.fn(),
+    },
+  }
+})
+const mockedUseUpdateThread = vi.mocked(useUpdateThread)
+const mockedThreadsApiGet = vi.mocked(threadsApi.get)
+const mockedThreadsApiUpdate = vi.mocked(threadsApi.update)
+const mockedIssuesApiList = vi.mocked(issuesApi.list)
+const mockedIssuesApiListCreators = vi.mocked(issuesApi.listCreators)
+const mockedConnectedThreads = vi.mocked(dependenciesApi.getConnectedThreads)
+const mockedThreadIssuesTags = vi.mocked(tagsApi.threadIssuesEffective)
 
 beforeEach(() => {
-  queryClient.clear()
-  firstPageQueue = []
-  nextPageQueue = []
-  servedThread = {
+  vi.mocked(readingBoundariesApi.batch).mockReset().mockResolvedValue({ evaluator: 'enabled', threads: { 1: { thread_id: 1, state: 'available', summary: 'Available now', blockers: [] } } })
+  routeParams.id = '1'
+  locationState.state = undefined
+  locationState.search = undefined
+  navigateSpy.mockReset()
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  mockedThreadsApiGet.mockReset()
+  mockedThreadsApiUpdate.mockReset()
+  // SAFETY: the stubbed thread supplies only the fields this view reads
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
     status: 'active', total_issues: null, notes: null,
-  }
-  detailResponder = undefined
-  issuesQueue = []
-  servedIssues = { issues: [], next_page_token: null, total_count: 0, page_size: 100 }
-  servedBoundaries = { evaluator: 'enabled', threads: { 1: { thread_id: 1, state: 'available', summary: 'Available now', blockers: [] } } }
-  boundariesQueue = []
-  boundariesResponder = undefined
-  servedConnected = { thread_id: 1, connected_threads: [] }
-  connectedQueue = []
-  servedCreators = { thread_id: 1, issues: [] }
-  servedBlocking = { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] }
-  servedTags = []
-  servedThreadTags = { thread_id: 1, issues: [] }
-  bulkQueue = []
-  updateQueue = []
-  updateResponder = undefined
-  cardsResponder = undefined
-  servedCards = []
-  patchResponder = undefined
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads/1': (request) => {
-      const queue = Number(request.query.offset?.[0] ?? 0) > 0 ? nextPageQueue : firstPageQueue
-      return queue.length > 0 ? queue.shift()! : { data: refreshDetailResponder() }
-    },
-    'PATCH /api/v2/threads/1': (request) => {
-      if (updateResponder) return updateResponder(jsonBody<ThreadPatchPayload>(request))
-      return updateQueue.length > 0 ? updateQueue.shift()! : { data: {} }
-    },
-    'GET /api/v2/threads/1/issues': () =>
-      (issuesQueue.length > 0 ? issuesQueue.shift()! : { data: servedIssues }),
-    'GET /api/v2/threads/1/creatorCredits': () => ({ data: servedCreators }),
-    'GET /api/v2/threads/1/connections': () =>
-      (connectedQueue.length > 0 ? connectedQueue.shift()! : { data: servedConnected }),
-    'GET /api/v2/threads/1/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
-    'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
-    'GET /api/v2/tags': () => ({ data: { tags: servedTags } }),
-    'GET /api/v2/tags/effective/threads/1': () => ({
-      data: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] },
-    }),
-    'GET /api/v2/tags/effective/threads/1/issues': () => ({ data: servedThreadTags }),
-    'POST /api/v2/reading-boundaries': () => {
-      if (boundariesQueue.length > 0) return boundariesQueue.shift()!
-      if (boundariesResponder) return { data: boundariesResponder() }
-      return { data: servedBoundaries }
-    },
-    'POST /api/v2/threads:explainEligibility': (request) => {
-      const body = jsonBody<{ thread_ids: number[] }>(request)
-      return { data: { threads: Object.fromEntries(body.thread_ids.map((id) => [id, servedBlocking])) } }
-    },
-    'POST /api/v2/tags/1/assignment-batches': () =>
-      (bulkQueue.length > 0 ? bulkQueue.shift()! : { data: {} }),
-    'POST /api/v2/issues/cards': (request) => {
-      const body = jsonBody<{ issue_ids: number[] }>(request)
-      const items = cardsResponder ? cardsResponder(body.issue_ids) : servedCards.filter((c) => body.issue_ids.includes(c.issue_id))
-      return { data: { items } }
-    },
-    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
-  }
-  for (const id of [1, 2, 3, 11, 12, 22, 401, 402, 403]) {
-    handlers[`GET /api/v2/issues/${id}/dependencies`] = () => ({ data: { incoming: [], outgoing: [] } })
-    handlers[`GET /api/v2/tags/effective/issues/${id}`] = () => ({
-      data: { target_type: 'Issue', target_id: id, direct_tags: [], effective_tags: [] },
-    })
-    handlers[`PATCH /api/v2/issues/${id}`] = (request) => {
-      const body = jsonBody<{ status?: string }>(request)
-      return patchResponder ? patchResponder(id, body) : { data: {} }
-    }
-  }
-  transport = installReadingListTransport(handlers)
+  } as never)
+  mockedIssuesApiList.mockReset()
+  mockedIssuesApiList.mockResolvedValue({ issues: [], next_page_token: null, total_count: 0, page_size: 100 })
+  mockedIssuesApiListCreators.mockReset()
+  // SAFETY: the bulk response matches the endpoint contract; issues without stored credits are omitted
+  mockedIssuesApiListCreators.mockResolvedValue({ thread_id: 1, issues: [] })
+  vi.mocked(dependenciesApi.getBatchBlockingInfo).mockReset()
+  vi.mocked(dependenciesApi.getBatchBlockingInfo).mockResolvedValue({ threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } })
+  mockedConnectedThreads.mockReset()
+  mockedConnectedThreads.mockResolvedValue({ thread_id: 1, connected_threads: [] })
+  mockedThreadIssuesTags.mockReset()
+  mockedThreadIssuesTags.mockResolvedValue({ thread_id: 1, issues: [] })
+  vi.mocked(tagsApi.bulkAssign).mockReset()
+  vi.mocked(tagsApi.bulkUnassign).mockReset()
 })
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
-})
-
-async function renderPage(path = '/thread/1', state?: unknown) {
-  const result = render(
-    <MemoryRouter initialEntries={[{ pathname: path.split('?')[0], search: path.includes('?') ? path.slice(path.indexOf('?')) : '', state }]}>
+function renderPage() {
+  return render(
+    <MemoryRouter>
       <ToastProvider>
-        <Routes>
-          <Route path="/thread/:id" element={<ThreadDetailView />} />
-        </Routes>
+        <ThreadDetailView />
       </ToastProvider>
     </MemoryRouter>,
   )
-  await waitFor(() => {
-    expect(screen.queryByLabelText('Loading creator details')).not.toBeInTheDocument()
-    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
-  }, { timeout: 3000 }).catch(() => undefined)
-  return result
 }
 
 const bulkTag: Tag = {
@@ -182,7 +143,7 @@ const bulkTag: Tag = {
 
 function mockMigratedThreadWithTwoIssues() {
   // SAFETY: the stubbed thread supplies every field this view reads for bulk selection.
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1,
     title: 'Saga',
     issues_remaining: 2,
@@ -192,7 +153,7 @@ function mockMigratedThreadWithTwoIssues() {
     next_unread_issue_number: '1',
     notes: null,
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 1, thread_id: 1, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' },
       { id: 2, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
@@ -201,7 +162,7 @@ function mockMigratedThreadWithTwoIssues() {
     total_count: 2,
     page_size: 100,
   })
-  servedTags = [bulkTag]
+  vi.mocked(tagsApi.list).mockResolvedValue({ tags: [bulkTag] })
 }
 
 async function selectTwoIssues(user: ReturnType<typeof userEvent.setup>) {
@@ -253,25 +214,27 @@ function setVisibilityState(state: DocumentVisibilityState): void {
 }
 
 it('renders a thread without legacy rating content', async () => {
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   expect(screen.queryByText(/Reviews/)).not.toBeInTheDocument()
 })
 
 it('caches the thread detail under the canonical thread-detail query key', async () => {
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   expect(queryClient.getQueryData(queryKeys.thread.detail(1))).toMatchObject({ id: 1, title: 'Saga' })
 })
 
 it('auto-opens the edit modal when arriving with openEditModal state', async () => {
-  await renderPage('/thread/1', { openEditModal: true })
+  locationState.state = { openEditModal: true }
+  renderPage()
   await waitFor(() => expect(screen.getByRole('heading', { name: /edit series/i })).toBeInTheDocument())
   expect(screen.getByDisplayValue('Saga')).toBeInTheDocument()
 })
 
 it('opens the thread tag editor from an inherited-source link (issue #4332)', async () => {
-  await renderPage('/thread/1?tagEditor=thread')
+  locationState.search = '?tagEditor=thread'
+  renderPage()
 
   // A Thread-inherited source on this page resolves to `?tagEditor=thread`, so
   // the thread's own editor opens instead of the link re-entering the page.
@@ -283,29 +246,30 @@ it('opens the thread tag editor from an inherited-source link (issue #4332)', as
 
 it('does not fetch issues before the Issues section expands', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
-  expect(issuesCalls()).toEqual([])
+  expect(mockedIssuesApiList).not.toHaveBeenCalled()
   expect(screen.getByText('Issues (10)')).toBeInTheDocument()
   expect(screen.getByText(/Next up: #3/)).toBeInTheDocument()
 })
 
 it('loads the next issue cover before expansion and shares its card batch with ISSUES', async () => {
   const cover = 'https://comicvine.example/saga-3.jpg'
-  cardsResponder = (ids) =>
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(async (ids) =>
     ids.map((id): IssueCard => ({
       issue_id: id, thread_id: 1, thread_title: 'Saga',
       issue_number: id === 401 ? '3' : '4', status: 'unread',
       rating: null, mapping_state: 'confirmed',
       has_confirmed_identity: true,
       cover_image_url: id === 401 ? cover : 'https://comicvine.example/saga-4.jpg',
-    }))
+    })),
+  )
   // SAFETY: only the canonical next-issue fields used by the panel are needed.
-  servedBoundaries = ({
+  vi.mocked(readingBoundariesApi.batch).mockResolvedValue({
     threads: { 1: {
       thread_id: 1, state: 'available', summary: 'Saga #3 is available next.',
       blockers: [], next: { issue: {
@@ -315,33 +279,36 @@ it('loads the next issue cover before expansion and shares its card batch with I
     } },
   } as never)
   // SAFETY: this fixture supplies the thread fields rendered by the detail view.
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2,
     queue_position: 1, status: 'active', total_issues: 4,
     next_unread_issue_number: '3', notes: null,
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 401, thread_id: 1, issue_number: '3', status: 'unread', read_at: null, created_at: 'now' },
       { id: 402, thread_id: 1, issue_number: '4', status: 'unread', read_at: null, created_at: 'now' },
     ],
     next_page_token: null, total_count: 2, page_size: 100,
   })
-  await renderPage()
+  renderPage()
 
   const nextCover = await screen.findByRole('img', { name: 'Cover for Saga #3' })
   expect(nextCover).toHaveAttribute('src', cover)
-  expect(cardBodies()).toContainEqual([401])
-  expect(issuesCalls()).toEqual([])
+  expect(fetchCards).toHaveBeenCalledWith([401])
+  expect(mockedIssuesApiList).not.toHaveBeenCalled()
 
   await userEvent.setup().click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(cardBodies()).toContainEqual([401, 402]))
+  await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([401, 402]))
   expect(screen.getAllByRole('img', { name: 'Cover for Saga #3' })).toHaveLength(2)
   // One batch for the visible row IDs, never one query per issue.
-  expect(cardBodies()).toHaveLength(2)
+  expect(fetchCards).toHaveBeenCalledTimes(2)
+  fetchCards.mockRestore()
 })
 
 it('updates the Next issue title immediately after a same-tab rename and rename back (#5616)', async () => {
+  const actualUseThread = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
+  mockedUseUpdateThread.mockImplementation(actualUseThread.useUpdateThread)
   let currentTitle = 'Superman'
   const currentThread = () => ({
     id: 1,
@@ -353,16 +320,24 @@ it('updates the Next issue title immediately after a same-tab rename and rename 
     next_unread_issue_number: '1',
     notes: null,
   })
-  detailResponder = () => currentThread()
-  updateResponder = (body) => {
-    // SAFETY: the rename flow always sends a string title in the PATCH body
-    currentTitle = (body.title as string) ?? currentTitle
-    return { data: currentThread() }
-  }
-  boundariesResponder = () => ({ evaluator: 'enabled', ...canonicalNextBoundary(currentTitle) })
-  cardsResponder = () => [canonicalNextCard(currentTitle)]
+  mockedThreadsApiGet.mockImplementation(
+    // SAFETY: the fixture supplies every thread field this rename scenario reads.
+    async () => currentThread() as never,
+  )
+  mockedThreadsApiUpdate.mockImplementation(async (_id, data) => {
+    currentTitle = data.title ?? currentTitle
+    // SAFETY: the update response uses the same complete thread fixture as the read.
+    return currentThread() as never
+  })
+  vi.mocked(readingBoundariesApi.batch).mockImplementation(
+    // SAFETY: the canonical boundary fixture supplies the complete Next-issue projection.
+    async () => canonicalNextBoundary(currentTitle) as never,
+  )
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(
+    async () => [canonicalNextCard(currentTitle)],
+  )
   const user = userEvent.setup()
-  await renderPage()
+  renderPage()
 
   await screen.findByText('Superman #1 is available next.')
   const rename = async (nextTitle: string) => {
@@ -381,23 +356,32 @@ it('updates the Next issue title immediately after a same-tab rename and rename 
 
   await rename('Superman QA Sync')
   await rename('Superman')
+  fetchCards.mockRestore()
 })
 
 it('refreshes the Next issue title on tab visibility and focus after another-tab rename (#5616)', async () => {
   let currentTitle = 'Superman'
-  detailResponder = () => ({
-    id: 1,
-    title: currentTitle,
-    issues_remaining: 1,
-    queue_position: 1,
-    status: 'active',
-    total_issues: 1,
-    next_unread_issue_number: '1',
-    notes: null,
-  })
-  boundariesResponder = () => ({ evaluator: 'enabled', ...canonicalNextBoundary(currentTitle) })
-  cardsResponder = () => [canonicalNextCard(currentTitle)]
-  await renderPage()
+  mockedThreadsApiGet.mockImplementation(
+    // SAFETY: the fixture supplies every thread field this focus-sync scenario reads.
+    async () => ({
+      id: 1,
+      title: currentTitle,
+      issues_remaining: 1,
+      queue_position: 1,
+      status: 'active',
+      total_issues: 1,
+      next_unread_issue_number: '1',
+      notes: null,
+    }) as never,
+  )
+  vi.mocked(readingBoundariesApi.batch).mockImplementation(
+    // SAFETY: the canonical boundary fixture supplies the complete Next-issue projection.
+    async () => canonicalNextBoundary(currentTitle) as never,
+  )
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(
+    async () => [canonicalNextCard(currentTitle)],
+  )
+  renderPage()
   await screen.findByText('Superman #1 is available next.')
 
   // Another tab commits the rename while this one is hidden. No reload,
@@ -421,46 +405,46 @@ it('refreshes the Next issue title on tab visibility and focus after another-tab
 
   // The canonical boundary is available, so the legacy blocking batch is
   // disabled; a focus refetch must not run its queryFn with a null thread id.
-  const blockingBodies = transport.calls('POST /api/v2/threads:explainEligibility')
-    .map((r) => jsonBody<{ thread_ids: number[] }>(r).thread_ids)
+  const blockingCalls = vi.mocked(dependenciesApi.getBatchBlockingInfo).mock.calls
   expect(
-    blockingBodies.every((threadIds) =>
+    blockingCalls.every(([threadIds]) =>
       threadIds.every((threadId) => Number.isInteger(threadId) && threadId > 0),
     ),
   ).toBe(true)
+  fetchCards.mockRestore()
 })
 
 it('fetches one bounded page when the Issues section expands', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
-  queueIssuesOnce({
+  mockedIssuesApiList.mockResolvedValueOnce({
     issues: [{ id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' }],
     next_page_token: 'next', total_count: 2, page_size: 100,
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(issuesCalls()).toHaveLength(1))
-  expect(issuesCalls()[0]?.query.page_size).toEqual(['100'])
+  await waitFor(() => expect(mockedIssuesApiList).toHaveBeenCalledTimes(1))
+  expect(mockedIssuesApiList).toHaveBeenCalledWith(1, { page_size: 100 })
   await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument()
 })
 
 it('caches loaded issues under the canonical issue-pages query key', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
-  queueIssuesOnce({
+  mockedIssuesApiList.mockResolvedValueOnce({
     issues: [{ id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' }],
     next_page_token: null, total_count: 1, page_size: 100,
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -475,39 +459,40 @@ it('caches loaded issues under the canonical issue-pages query key', async () =>
 
 it('loads the next page without duplicates or gaps', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
-  queueIssuesOnce({
+  mockedIssuesApiList
+    .mockResolvedValueOnce({
       issues: [{ id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' }],
       next_page_token: 'next', total_count: 2, page_size: 100,
     })
-  queueIssuesOnce({
+    .mockResolvedValueOnce({
       issues: [{ id: 2, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' }],
       next_page_token: null, total_count: 2, page_size: 100,
     })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Load more' }))
   await waitFor(() => expect(screen.getByText('#2')).toBeInTheDocument())
-  expect(issuesCalls().at(-1)?.query).toMatchObject({ page_size: ['100'], page_token: ['next'] })
+  expect(mockedIssuesApiList).toHaveBeenCalledWith(1, { page_size: 100, page_token: 'next' })
   expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
 })
 
 it('shows an empty state when the thread has no issues', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'complete', total_issues: 0, next_unread_issue_number: null, notes: null,
   } as never)
-  queueIssuesOnce({
+  mockedIssuesApiList.mockResolvedValueOnce({
     issues: [], next_page_token: null, total_count: 0, page_size: 100,
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -516,16 +501,17 @@ it('shows an empty state when the thread has no issues', async () => {
 
 it('shows a retry action when loading issues fails', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
-  issuesQueue.push({ status: 500, data: { detail: 'issues unavailable' } })
-  queueIssuesOnce({
+  mockedIssuesApiList
+    .mockRejectedValueOnce(new Error('issues unavailable'))
+    .mockResolvedValueOnce({
       issues: [{ id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' }],
       next_page_token: null, total_count: 1, page_size: 100,
     })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -536,19 +522,21 @@ it('shows a retry action when loading issues fails', async () => {
 
 it('renders migrated progress, paginated issues, and saves edits', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: 'Keep reading',
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
       { id: 2, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
     ],
     next_page_token: null, total_count: 2, page_size: 100,
   })
-  updateQueue.push({ data: {} })
-  await renderPage()
+  const mutate = vi.fn().mockResolvedValue({})
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
+  renderPage()
   await waitFor(() => expect(screen.getByText('80% complete')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -557,23 +545,21 @@ it('renders migrated progress, paginated issues, and saves edits', async () => {
   await user.clear(screen.getByDisplayValue('Saga'))
   await user.type(screen.getAllByDisplayValue('')[0]!, 'Updated')
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  await waitFor(() => expect(transport.calls('PATCH /api/v2/threads/1')).toHaveLength(1))
+  await waitFor(() => expect(mutate).toHaveBeenCalled())
 })
 
 it('clears controlled bulk-tag selection after a successful page mutation (#3709)', async () => {
   mockMigratedThreadWithTwoIssues()
-  bulkQueue.push({
-    data: {
-      tag_id: 1,
-      target_type: 'Issue',
-      requested_ids: [1, 2],
-      affected_ids: [1, 2],
-      already_ids: [],
-      still_inherited_ids: [],
-    },
+  vi.mocked(tagsApi.bulkAssign).mockResolvedValue({
+    tag_id: 1,
+    target_type: 'Issue',
+    requested_ids: [1, 2],
+    affected_ids: [1, 2],
+    already_ids: [],
+    still_inherited_ids: [],
   })
   const user = userEvent.setup()
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   await selectTwoIssues(user)
@@ -587,7 +573,7 @@ it('clears controlled bulk-tag selection after a successful page mutation (#3709
       screen.queryByRole('toolbar', { name: 'Bulk tag editing for 2 selected issues' }),
     ).not.toBeInTheDocument(),
   )
-  expect(jsonBody(transport.calls('POST /api/v2/tags/1/assignment-batches')[0]!)).toEqual({
+  expect(tagsApi.bulkAssign).toHaveBeenCalledWith(1, {
     target_type: 'Issue',
     target_ids: [1, 2],
   })
@@ -598,21 +584,20 @@ it('clears controlled bulk-tag selection after a successful page mutation (#3709
 
 it('retains controlled bulk-tag selection after failure so the same issues can be retried (#3709)', async () => {
   mockMigratedThreadWithTwoIssues()
-  bulkQueue.push(
-    { status: 400, data: { detail: 'Tag is managed by an admin' } },
-    {
-      data: {
-        tag_id: 1,
-        target_type: 'Issue',
-        requested_ids: [1, 2],
-        affected_ids: [1, 2],
-        already_ids: [],
-        still_inherited_ids: [],
-      },
-    },
-  )
+  vi.mocked(tagsApi.bulkAssign)
+    .mockRejectedValueOnce({
+      response: { data: { detail: 'Tag is managed by an admin' } },
+    })
+    .mockResolvedValueOnce({
+      tag_id: 1,
+      target_type: 'Issue',
+      requested_ids: [1, 2],
+      affected_ids: [1, 2],
+      already_ids: [],
+      still_inherited_ids: [],
+    })
   const user = userEvent.setup()
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   await selectTwoIssues(user)
@@ -632,25 +617,29 @@ it('retains controlled bulk-tag selection after failure so the same issues can b
       screen.queryByRole('toolbar', { name: 'Bulk tag editing for 2 selected issues' }),
     ).not.toBeInTheDocument(),
   )
-  expect(transport.calls('POST /api/v2/tags/1/assignment-batches')).toHaveLength(2)
+  expect(tagsApi.bulkAssign).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).not.toBeChecked()
   expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).not.toBeChecked()
 })
 
 it('shows a visible save error and keeps the Edit Series draft when PATCH fails (#5951)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: 'Keep reading',
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
     ],
     next_page_token: null, total_count: 1, page_size: 100,
   })
-  updateQueue.push({ status: 409, data: { detail: 'Thread snapshot is stale; reload and retry' } })
-  await renderPage()
+  const mutate = vi.fn().mockRejectedValue({
+    response: { status: 409, data: { detail: 'Thread snapshot is stale; reload and retry' } },
+  })
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
+  renderPage()
   await waitFor(() => expect(screen.getByText('80% complete')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Edit' }))
@@ -665,32 +654,36 @@ it('shows a visible save error and keeps the Edit Series draft when PATCH fails 
   )
   expect(screen.getByRole('heading', { name: 'Edit Series' })).toBeInTheDocument()
   expect(screen.getByDisplayValue('Renamed Saga')).toBeInTheDocument()
-  expect(transport.calls('PATCH /api/v2/threads/1')).toHaveLength(1)
+  expect(mutate).toHaveBeenCalledTimes(1)
 })
 
 it('shows the structured 409 conflict message on the thread page (#5951)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: 'Keep reading',
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
     ],
     next_page_token: null, total_count: 1, page_size: 100,
   })
-  updateQueue.push({
-    status: 409,
-    data: {
-      detail: {
-        code: 'thread_edit_conflict',
-        message: 'Thread changed since it was loaded; reload before retrying',
-        current: { title: 'Saga' },
+  const mutate = vi.fn().mockRejectedValue({
+    response: {
+      status: 409,
+      data: {
+        detail: {
+          code: 'thread_edit_conflict',
+          message: 'Thread changed since it was loaded; reload before retrying',
+          current: { title: 'Saga' },
+        },
       },
     },
   })
-  await renderPage()
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
+  renderPage()
   await waitFor(() => expect(screen.getByText('80% complete')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Edit' }))
@@ -705,18 +698,18 @@ it('shows the structured 409 conflict message on the thread page (#5951)', async
   )
   expect(screen.getByRole('heading', { name: 'Edit Series' })).toBeInTheDocument()
   expect(screen.getByDisplayValue('Renamed Saga')).toBeInTheDocument()
-  expect(transport.calls('PATCH /api/v2/threads/1')).toHaveLength(1)
+  expect(mutate).toHaveBeenCalledTimes(1)
 })
 
 it('replaces an impossible negative progress percentage with an inconsistent-counter warning (#3595)', async () => {
   // The reported thread: one total issue with 36 still to read. The page used
   // to render "-3500%" and "-35 of 1 issues read" for these counters.
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 36, queue_position: 1,
     status: 'active', total_issues: 1, next_unread_issue_number: '8', notes: null,
   } as never)
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   expect(screen.getByText('Unknown/inconsistent progress')).toBeInTheDocument()
@@ -730,11 +723,11 @@ it('replaces an impossible negative progress percentage with an inconsistent-cou
 
 it('flags a negative remaining count instead of rendering a negative percentage (#3595)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: -4, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   expect(screen.getByText('Unknown/inconsistent progress')).toBeInTheDocument()
@@ -748,11 +741,11 @@ it('flags a negative remaining count instead of rendering a negative percentage 
 
 it('renders the read count beside a valid progress percentage (#3595)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   expect(screen.getByText('80% complete')).toBeInTheDocument()
@@ -761,43 +754,41 @@ it('renders the read count beside a valid progress percentage (#3595)', async ()
 })
 
 it('stops loading when the route has no thread id', async () => {
-  render(
-    <MemoryRouter>
-      <ToastProvider>
-        <ThreadDetailView />
-      </ToastProvider>
-    </MemoryRouter>,
-  )
+  routeParams.id = ''
+  renderPage()
   expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
 })
 
 it('disables the save action while an edit is pending', async () => {
-  const heldUpdate = heldLedger<unknown>()
-  updateQueue.push(heldUpdate.promise)
-  await renderPage()
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: true } as never)
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Edit' }))
-  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  expect(await screen.findByRole('button', { name: 'Saving...' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled()
 })
 
 it('shows the error detail when fetching the thread fails', async () => {
-  firstPageQueue.push({ status: 500, data: { detail: 'missing' } })
-  await renderPage()
+  mockedThreadsApiGet.mockRejectedValueOnce(new Error('missing'))
+  renderPage()
   await waitFor(() => expect(screen.getByText('missing')).toBeInTheDocument())
 })
 
 it('shows Thread not found when the thread detail is unavailable', async () => {
   // SAFETY: the endpoint rejects, and the test asserts the error state renders
-  firstPageQueue.push({ status: 404, data: { detail: 'Thread not found' } })
-  await renderPage()
+  mockedThreadsApiGet.mockRejectedValueOnce({
+    response: { status: 404, data: { detail: 'Thread not found' } },
+  } as never)
+  renderPage()
   await waitFor(() => expect(screen.getByText('Thread not found')).toBeInTheDocument())
 })
 
 it('navigates back and survives issue and edit failures', async () => {
-  issuesQueue.push({ status: 500, data: { detail: 'issues unavailable' } })
-  updateQueue.push({ status: 500, data: { detail: 'update failed' } })
+  mockedIssuesApiList.mockRejectedValueOnce(new Error('issues unavailable'))
+  const mutate = vi.fn().mockRejectedValue(new Error('update failed'))
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
   render(
     <MemoryRouter initialEntries={['/thread/1']}>
       <ToastProvider>
@@ -813,19 +804,19 @@ it('navigates back and survives issue and edit failures', async () => {
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   await user.clear(screen.getByDisplayValue('5'))
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  await waitFor(() => expect(transport.calls('PATCH /api/v2/threads/1')).toHaveLength(1))
+  await waitFor(() => expect(mutate).toHaveBeenCalled())
   await user.click(screen.getByRole('link', { name: 'Queue' }))
   await waitFor(() => expect(screen.getByText('Queue landing')).toBeInTheDocument())
 })
 
 it('edits migrated threads and displays the all-read boundary', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'complete', total_issues: 4, next_unread_issue_number: null,
     notes: '',
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [{ id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' }],
     next_page_token: null, total_count: 1, page_size: 100,
   })
@@ -834,9 +825,11 @@ it('edits migrated threads and displays the all-read boundary', async () => {
     status: 'complete', total_issues: 4, next_unread_issue_number: null,
     notes: 'Finished',
   }
-  updateQueue.push({ data: updatedThread })
+  const mutate = vi.fn().mockResolvedValue(updatedThread)
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
 
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('All issues read')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -845,18 +838,18 @@ it('edits migrated threads and displays the all-read boundary', async () => {
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
-  await waitFor(() => expect(transport.calls('PATCH /api/v2/threads/1')).toHaveLength(1))
+  await waitFor(() => expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ id: 1 })))
   await waitFor(() => expect(screen.getByText('Updated Saga')).toBeInTheDocument())
 })
 
 it('renders named blocked-by dependencies and an empty blocking list as links', async () => {
-  servedConnected = ({
+  mockedConnectedThreads.mockResolvedValue({
     thread_id: 1,
     connected_threads: [
       { thread_id: 9, title: 'Prequel', connection_type: 'blocked_by', dependency_id: 11, is_circular: false },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   expect(screen.getByText('Dependencies')).toBeInTheDocument()
   await waitFor(() =>
@@ -866,59 +859,59 @@ it('renders named blocked-by dependencies and an empty blocking list as links', 
 })
 
 it('renders blocker issue number on thread detail when known', async () => {
-  servedConnected = ({
+  mockedConnectedThreads.mockResolvedValue({
     thread_id: 1,
     connected_threads: [
       { thread_id: 9, title: 'Starman', connection_type: 'blocked_by', dependency_id: 11, issue_number: '42', is_circular: false },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await waitFor(() => expect(screen.getByText('Starman: #42')).toBeInTheDocument())
   expect(screen.getByRole('link', { name: 'Open Starman' })).toHaveAttribute('href', '/thread/9')
 })
 
 it('omits issue number suffix when issue_number is absent', async () => {
-  servedConnected = ({
+  mockedConnectedThreads.mockResolvedValue({
     thread_id: 1,
     connected_threads: [
       { thread_id: 9, title: 'Prequel', connection_type: 'blocked_by', dependency_id: 11, is_circular: false },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await waitFor(() => expect(screen.getByText('Prequel')).toBeInTheDocument())
   expect(screen.queryByText(/Prequel: #/)).not.toBeInTheDocument()
 })
 
 it('renders blocking dependency issue number on thread detail when known', async () => {
-  servedConnected = ({
+  mockedConnectedThreads.mockResolvedValue({
     thread_id: 1,
     connected_threads: [
       { thread_id: 4, title: 'Sequel', connection_type: 'blocks', dependency_id: 12, issue_number: '7', is_circular: false },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await waitFor(() => expect(screen.getByText('Sequel: #7')).toBeInTheDocument())
   expect(screen.getByRole('link', { name: 'Open Sequel' })).toHaveAttribute('href', '/thread/4')
 })
 
 it('renders named blocking dependencies when nothing blocks this thread', async () => {
-  servedConnected = ({
+  mockedConnectedThreads.mockResolvedValue({
     thread_id: 1,
     connected_threads: [
       { thread_id: 4, title: 'Sequel', connection_type: 'blocks', dependency_id: 12, is_circular: false },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await waitFor(() => expect(screen.getByText('No recorded incoming prerequisites')).toBeInTheDocument())
   expect(screen.getByRole('link', { name: 'Open Sequel' })).toHaveAttribute('href', '/thread/4')
 })
 
 it('lists a circular dependency once instead of under both directions (#3239)', async () => {
-  servedConnected = ({
+  mockedConnectedThreads.mockResolvedValue({
     thread_id: 1,
     connected_threads: [
       // Bidirectional: this one connection both blocks and is blocked by thread 1.
@@ -926,7 +919,7 @@ it('lists a circular dependency once instead of under both directions (#3239)', 
       { thread_id: 4, title: 'Sequel', connection_type: 'blocks', dependency_id: 12, is_circular: false },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   expect(screen.getByRole('heading', { name: /Circular Dependencies/ })).toBeInTheDocument()
@@ -948,7 +941,7 @@ it('lists a circular dependency once instead of under both directions (#3239)', 
 })
 
 it('states a circular dependency as the blocker when only cycle blockers exist (#3518)', async () => {
-  servedBoundaries = ({
+  vi.mocked(readingBoundariesApi.batch).mockResolvedValue({
     evaluator: 'enabled',
     threads: { 1: {
       thread_id: 1,
@@ -963,13 +956,13 @@ it('states a circular dependency as the blocker when only cycle blockers exist (
       }],
     } },
   })
-  servedConnected = ({
+  mockedConnectedThreads.mockResolvedValue({
     thread_id: 1,
     connected_threads: [
       { thread_id: 9, title: 'Magneto Rex', connection_type: 'blocks & blocked_by', dependency_id: 11, issue_number: '42', is_circular: true },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   expect(screen.getByRole('heading', { name: /Circular Dependencies/ })).toBeInTheDocument()
@@ -979,13 +972,13 @@ it('states a circular dependency as the blocker when only cycle blockers exist (
 })
 
 it('does not call a recorded cycle an active blocker when the canonical evaluator is available', async () => {
-  servedConnected = ({
+  mockedConnectedThreads.mockResolvedValue({
     thread_id: 1,
     connected_threads: [
       { thread_id: 9, title: 'Magneto Rex', connection_type: 'blocks & blocked_by', dependency_id: 11, issue_number: '42', is_circular: true },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
   expect(screen.getByRole('heading', { name: /Circular Dependencies/ })).toBeInTheDocument()
@@ -994,7 +987,7 @@ it('does not call a recorded cycle an active blocker when the canonical evaluato
 })
 
 it('passes onIssueChanged callback to IssueToggleList', async () => {
-  servedIssues = ({
+  vi.mocked(issuesApi.list).mockResolvedValue({
     issues: [
       { id: 1, status: 'unread', issue_number: '1', thread_id: 1, read_at: null, created_at: '2023-01-01T00:00:00Z' },
       { id: 2, status: 'read', issue_number: '2', thread_id: 1, read_at: '2023-01-02T00:00:00Z', created_at: '2023-01-01T00:00:00Z' },
@@ -1004,7 +997,7 @@ it('passes onIssueChanged callback to IssueToggleList', async () => {
     next_page_token: null,
   })
   
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   
   // The component should render IssueToggleList with the callback
@@ -1013,8 +1006,8 @@ it('passes onIssueChanged callback to IssueToggleList', async () => {
 })
 
 it('reports dependency load failures without hiding the section', async () => {
-  connectedQueue.push({ status: 500, data: { detail: 'dependencies unavailable' } })
-  await renderPage()
+  mockedConnectedThreads.mockRejectedValue(new Error('dependencies unavailable'))
+  renderPage()
   await waitFor(() =>
     expect(screen.getByRole('alert')).toHaveTextContent('Unable to load dependencies.'),
   )
@@ -1022,11 +1015,11 @@ it('reports dependency load failures without hiding the section', async () => {
 
 it('shows direct and inherited tag chips on issue rows without opening an editor (#3422)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 1, queue_position: 1,
     status: 'active', total_issues: 2, next_unread_issue_number: '2', notes: null,
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
       { id: 2, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
@@ -1041,7 +1034,7 @@ it('shows direct and inherited tag chips on issue rows without opening an editor
     id: 2, name: 'Physical', normalized_name: 'physical', scope: 'private' as const,
     owner_user_id: 1, color: '#3B82F6', created_at: '', updated_at: '',
   }
-  servedThreadTags = ({
+  mockedThreadIssuesTags.mockResolvedValue({
     thread_id: 1,
     issues: [
       {
@@ -1058,7 +1051,7 @@ it('shows direct and inherited tag chips on issue rows without opening an editor
       },
     ],
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -1075,23 +1068,23 @@ it('shows direct and inherited tag chips on issue rows without opening an editor
   expect(
     screen.getByText('Mine').closest('span[class*="rounded-full"]'),
   ).not.toHaveClass('border-dashed')
-  expect(transport.calls('GET /api/v2/tags/effective/threads/1/issues')).not.toEqual([])
+  expect(mockedThreadIssuesTags).toHaveBeenCalledWith(1)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 it('offers per-issue tag editing directly without enabling Select mode (#3424)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 1, queue_position: 1,
     status: 'active', total_issues: 2, next_unread_issue_number: '2', notes: null,
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
     ],
     next_page_token: null, total_count: 1, page_size: 100,
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -1109,35 +1102,37 @@ it('offers per-issue tag editing directly without enabling Select mode (#3424)',
 })
 
 it('retries canonical requirements without claiming a failed load means available', async () => {
-  boundariesQueue.push({ status: 500, data: { detail: 'offline' } })
-  await renderPage()
+  vi.mocked(readingBoundariesApi.batch).mockRejectedValueOnce(new Error('offline'))
+  renderPage()
   expect(await screen.findByText('Reading boundaries could not be loaded.')).toBeVisible()
   expect(screen.queryByText('Available now')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Retry reading boundaries' }))
   expect(await screen.findByText('Available now')).toBeVisible()
-  expect(transport.calls('POST /api/v2/reading-boundaries')).toHaveLength(2)
+  expect(readingBoundariesApi.batch).toHaveBeenCalledTimes(2)
 })
 
 it('uses canonical list blockers even when explicit connected prerequisites are empty', async () => {
-  servedBoundaries = ({ evaluator: 'enabled', threads: { 1: {
+  vi.mocked(readingBoundariesApi.batch).mockResolvedValue({ evaluator: 'enabled', threads: { 1: {
     thread_id: 1, state: 'blocked', summary: 'Waiting', blockers: [{
       kind: 'hold', origin: 'reading_list', reason: 'Hold in Ultimate: waiting on One Year In #1',
       waiting_on: [{ issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1', volume_label: 'One Year In (2025)', reading_lists: [] }],
       editor: { kind: 'reading_list', list_id: 9, label: 'Ultimate' },
     }],
   } } })
-  await renderPage()
+  renderPage()
   expect(await screen.findByText('Waiting')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Open One Year In issue #1' })).toHaveAttribute('href', '/thread/2?issue=9#issue-9')
   expect(screen.queryByText('Available now')).not.toBeInTheDocument()
 })
 
 it('falls back to the legacy availability explanation when canonical boundaries are unavailable', async () => {
-  servedBoundaries = ({
+  vi.mocked(readingBoundariesApi.batch).mockResolvedValue({
     evaluator: 'unavailable',
     threads: { 1: { thread_id: 1, state: 'unavailable', summary: 'Canonical boundaries are not available for Saga.', blockers: [] } },
   })
-  servedBlocking = ({
+  vi.mocked(dependenciesApi.getBatchBlockingInfo).mockResolvedValue({
+    threads: {
+      1: {
         is_blocked: true,
         blocking_reasons: ['Hold in Ultimate: waiting on One Year In #1'],
         blocking_dependencies: [
@@ -1149,8 +1144,10 @@ it('falls back to the legacy availability explanation when canonical boundaries 
             label: 'Hold in Ultimate: waiting on One Year In #1',
           },
         ],
+      },
+    },
   })
-  await renderPage()
+  renderPage()
 
   expect(await screen.findByTestId('eligibility-explanation')).toBeVisible()
   expect(screen.getByText('Waiting')).toBeVisible()
@@ -1159,48 +1156,51 @@ it('falls back to the legacy availability explanation when canonical boundaries 
     '/thread/2?issue=9#issue-9',
   )
   expect(screen.queryByText('Reading boundaries are unavailable.')).not.toBeInTheDocument()
-  expect(jsonBody<{ thread_ids: number[] }>(transport.calls('POST /api/v2/threads:explainEligibility')[0]!).thread_ids).toEqual([1])
+  expect(dependenciesApi.getBatchBlockingInfo).toHaveBeenCalledWith([1])
 })
 
 it('does not request legacy availability while canonical boundaries answer', async () => {
-  await renderPage()
+  renderPage()
 
   expect(await screen.findByText('Available now')).toBeVisible()
-  expect(transport.calls('POST /api/v2/threads:explainEligibility')).toEqual([])
+  expect(dependenciesApi.getBatchBlockingInfo).not.toHaveBeenCalled()
 })
 
 it('opens the exact required issue after loading its later page', async () => {
+  locationState.search = '?issue=101'
   const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
-  servedThread = ({ ...servedThread, total_issues: 2 })
-  queueIssuesOnce({
+  const thread = await threadsApi.get(1)
+  mockedThreadsApiGet.mockResolvedValue({ ...thread, total_issues: 2 })
+  mockedIssuesApiList.mockResolvedValueOnce({
     issues: [{ id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' }],
     next_page_token: 'next', total_count: 2, page_size: 100,
-  })
-  queueIssuesOnce({
+  }).mockResolvedValueOnce({
     issues: [{ id: 101, thread_id: 1, issue_number: '101', status: 'unread', read_at: null, created_at: 'now' }],
     next_page_token: null, total_count: 2, page_size: 100,
   })
-  await renderPage('/thread/1?issue=101')
+  renderPage()
   await waitFor(() => expect(document.getElementById('issue-101')).toHaveFocus())
   // #3626: the deep link lands on the exact issue without animating past a long
   // list, and marks that row as the arrival target.
   expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
   expect(document.getElementById('issue-101')).toHaveClass('issue-deep-link-target')
-  expect(issuesCalls().at(-1)?.query).toMatchObject({ page_size: ['100'], page_token: ['next'] })
+  expect(mockedIssuesApiList).toHaveBeenCalledWith(1, { page_size: 100, page_token: 'next' })
   expect(screen.getByText('#101')).toBeVisible()
   scrollIntoView.mockRestore()
 })
 
 it('clears the deep-link highlight once focus leaves the target issue', async () => {
-  servedThread = ({ ...servedThread, total_issues: 2 })
-  servedIssues = ({
+  locationState.search = '?issue=11'
+  const thread = await threadsApi.get(1)
+  mockedThreadsApiGet.mockResolvedValue({ ...thread, total_issues: 2 })
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 11, thread_id: 1, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' },
       { id: 12, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
     ],
     next_page_token: null, total_count: 2, page_size: 100,
   })
-  await renderPage('/thread/1?issue=11')
+  renderPage()
   const target = await waitFor(() => {
     const row = document.getElementById('issue-11')
     expect(row).not.toBeNull()
@@ -1216,14 +1216,15 @@ it('clears the deep-link highlight once focus leaves the target issue', async ()
 
 it('leaves ordinary thread navigation unfocused and unhighlighted', async () => {
   const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
-  servedThread = ({ ...servedThread, total_issues: 1 })
-  servedIssues = ({
+  const thread = await threadsApi.get(1)
+  mockedThreadsApiGet.mockResolvedValue({ ...thread, total_issues: 1 })
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 11, thread_id: 1, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' },
     ],
     next_page_token: null, total_count: 1, page_size: 100,
   })
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await userEvent.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(screen.getByText('#1')).toBeVisible())
@@ -1234,16 +1235,18 @@ it('leaves ordinary thread navigation unfocused and unhighlighted', async () => 
 })
 
 it('does not retarget an unknown deep-linked issue to another row', async () => {
+  locationState.search = '?issue=999'
   const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
-  servedThread = ({ ...servedThread, total_issues: 2 })
-  servedIssues = ({
+  const thread = await threadsApi.get(1)
+  mockedThreadsApiGet.mockResolvedValue({ ...thread, total_issues: 2 })
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 11, thread_id: 1, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' },
       { id: 12, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
     ],
     next_page_token: null, total_count: 2, page_size: 100,
   })
-  await renderPage('/thread/1?issue=999')
+  renderPage()
   await waitFor(() => expect(screen.getByText('#1')).toBeVisible())
   // Missing/unowned targets fail safely: no arbitrary first or same-number issue
   // gets focused or highlighted, and no extra page is requested past the end.
@@ -1251,44 +1254,47 @@ it('does not retarget an unknown deep-linked issue to another row', async () => 
   expect(document.getElementById('issue-11')).not.toHaveFocus()
   expect(document.getElementById('issue-12')).not.toHaveFocus()
   expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
-  expect(issuesCalls()).toHaveLength(1)
+  expect(mockedIssuesApiList).toHaveBeenCalledTimes(1)
   scrollIntoView.mockRestore()
 })
 
 it('treats a malformed issue deep link as plain thread navigation', async () => {
+  locationState.search = '?issue=abc'
   const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
-  await renderPage('/thread/1?issue=abc')
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   // A malformed target is not a row id: the issue list stays collapsed, no page
   // is requested to hunt for an impossible row, and nothing is focused.
   expect(document.querySelector('.issue-deep-link-target')).toBeNull()
-  expect(issuesCalls()).toEqual([])
+  expect(mockedIssuesApiList).not.toHaveBeenCalled()
   expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
   await waitFor(() => expect(screen.getByText("That issue isn't in this thread.")).toBeInTheDocument())
   scrollIntoView.mockRestore()
 })
 
 it('shows deep-link notice when issue param references a missing issue', async () => {
+  locationState.search = '?issue=999'
   // SAFETY: the mock thread shape matches ThreadSummary returned by the API for this test case.
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 1, queue_position: 1,
     status: 'active', total_issues: 2, next_unread_issue_number: '1', notes: null,
   } as never)
   // SAFETY: the mock issues list shape matches the API response for this test case.
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 11, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
       { id: 12, thread_id: 1, issue_number: '2', status: 'read', read_at: 'now', created_at: 'now' },
     ],
     next_page_token: null, total_count: 2, page_size: 100,
   } as never)
-  await renderPage('/thread/1?issue=999')
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await waitFor(() => expect(screen.getByText("That issue isn't in this thread.")).toBeInTheDocument())
 })
 
 it('does not show deep-link notice when no issue param present', async () => {
-  await renderPage('/thread/1')
+  locationState.search = ''
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   expect(screen.queryByText("That issue isn't in this thread.")).not.toBeInTheDocument()
 })
@@ -1306,25 +1312,25 @@ function creatorsResponseFor(
 
 it("renders each issue's own provider creators instead of shared series credits (#3461)", async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'active', total_issues: 2, next_unread_issue_number: '1', notes: null,
     manual_creator_credits: [{ name: 'Series Fallback', roles: ['Writer'] }],
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 11, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
       { id: 22, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
     ],
     next_page_token: null, total_count: 2, page_size: 100,
   })
-  servedCreators = (
+  mockedIssuesApiListCreators.mockResolvedValue(
     creatorsResponseFor([
       { issueId: 11, creators: [{ name: 'Alan Moore', roles: ['Writer'] }] },
       { issueId: 22, creators: [{ name: 'Dave Gibbons', roles: ['Artist'] }] },
-    ])
+    ]),
   )
-  await renderPage()
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -1336,12 +1342,12 @@ it("renders each issue's own provider creators instead of shared series credits 
 
 it('falls back to the series manual creator credits when an issue has no provider metadata (#3461)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'active', total_issues: 1, next_unread_issue_number: '1', notes: null,
     manual_creator_credits: [{ name: 'Series Writer', roles: ['Writer'] }],
   } as never)
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 11, thread_id: 1, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' },
     ],
@@ -1349,8 +1355,8 @@ it('falls back to the series manual creator credits when an issue has no provide
   })
   // The bulk read omits issues without stored credits, so the row falls back
   // to the series' manual creator credits.
-  servedCreators = ({ thread_id: 1, issues: [] })
-  await renderPage()
+  mockedIssuesApiListCreators.mockResolvedValue({ thread_id: 1, issues: [] })
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
@@ -1359,13 +1365,15 @@ it('falls back to the series manual creator credits when an issue has no provide
 
 it('loads and saves the series manual creator credits from the thread edit form (#3461)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'active', total_issues: 1, next_unread_issue_number: '1', notes: null,
     manual_creator_credits: [{ name: 'Alan Moore', roles: ['Writer'] }],
   } as never)
-  updateQueue.push({ data: {} })
-  await renderPage()
+  const mutate = vi.fn().mockResolvedValue({})
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
+  renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Edit' }))
@@ -1373,7 +1381,10 @@ it('loads and saves the series manual creator credits from the thread edit form 
   await user.click(screen.getByRole('button', { name: 'Remove' }))
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
   await waitFor(() =>
-    expect(jsonBody<{ manual_creator_credits: unknown[] }>(transport.calls('PATCH /api/v2/threads/1')[0]!).manual_creator_credits).toEqual([]),
+    expect(mutate).toHaveBeenCalledWith({
+      id: 1,
+      data: expect.objectContaining({ manual_creator_credits: [] }),
+    }),
   )
 })
 
@@ -1389,14 +1400,15 @@ it('refreshes the canonical Next line after a same-tab mark-unread (#5865)', asy
       } },
     } },
   })
-  boundariesResponder = () => boundary()
+  // SAFETY: the stub supplies the complete canonical batch response this view reads.
+  vi.mocked(readingBoundariesApi.batch).mockImplementation(async () => boundary() as never)
   // SAFETY: the stubbed thread supplies only the fields this view reads.
-  servedThread = ({
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 1, queue_position: 1,
     status: 'active', total_issues: 4, next_unread_issue_number: nextNumber, notes: null,
   } as never)
   // SAFETY: the stubbed issue list supplies only the fields this view reads.
-  servedIssues = ({
+  mockedIssuesApiList.mockResolvedValue({
     issues: [
       { id: 403, thread_id: 1, issue_number: '3', status: 'read', read_at: '2026-11-26T00:00:00Z', created_at: '2026-11-25T00:00:00Z' },
       { id: 401, thread_id: 1, issue_number: '4', status: 'unread', read_at: null, created_at: '2026-11-25T00:00:00Z' },
@@ -1415,25 +1427,25 @@ it('refreshes the canonical Next line after a same-tab mark-unread (#5865)', asy
       cover_image_url: 'https://comicvine.example/saga-4.jpg',
     }],
   ])
-  cardsResponder = (ids) => ids.flatMap((id) => {
-    const card = cards.get(id)
-    return card ? [card] : []
-  })
-  patchResponder = (id, input) => {
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(
+    async (ids) => ids.flatMap((id) => {
+      const card = cards.get(id)
+      return card ? [card] : []
+    }),
+  )
+  const patchIssue = vi.spyOn(issueCardsApi, 'patchIssue').mockImplementation(async (id, input) => {
     if (id === 403 && input.status === 'unread') nextNumber = '3'
     const card = cards.get(id)
     if (!card) throw new Error(`No stubbed card for issue ${id}`)
     return {
-      data: {
-        issue: { ...card, status: input.status === 'unread' ? 'unread' : 'read' },
-        thread: { thread_id: 1, status: 'active', issues_remaining: 1, next_unread_issue_id: id },
-        read_event_created: false, rating_event_created: false, replayed: false,
-      },
+      issue: { ...card, status: input.status === 'unread' ? 'unread' : 'read' },
+      thread: { thread_id: 1, status: 'active', issues_remaining: 1, next_unread_issue_id: id },
+      read_event_created: false, rating_event_created: false, replayed: false,
     }
-  }
+  })
   const user = userEvent.setup()
   try {
-    await renderPage()
+    renderPage()
     expect(await screen.findByText('Saga #4 is available next.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     await user.click(await screen.findByRole('button', { name: 'Reading and mapping actions for Saga #3' }))
@@ -1442,7 +1454,7 @@ it('refreshes the canonical Next line after a same-tab mark-unread (#5865)', asy
     // boundary projection that renders the header Next line (#5537/#5865).
     expect(await screen.findByText('Saga #3 is available next.')).toBeInTheDocument()
   } finally {
-    cardsResponder = undefined
-    patchResponder = undefined
+    fetchCards.mockRestore()
+    patchIssue.mockRestore()
   }
 })

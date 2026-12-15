@@ -17,9 +17,6 @@ export const cblSourcesKeys = {
   readingListCandidates: (listId: number) =>
     ['cblSources', 'readingListCandidates', listId] as const,
   preview: (listId: number) => ['cblSources', 'preview', listId] as const,
-  /** The reader's existing lists related to one source (#6946). */
-  readingListRelationships: (sourceId: number) =>
-    ['cblSources', 'readingListRelationships', sourceId] as const,
   /** Fresh existing-plan collision check for one source's adoption decision. */
   adoptionTargets: (listId: number) => ['cblSources', 'adoptionTargets', listId] as const,
   /** All CBL adoption previews; a direct read/rate changes their row labels. */

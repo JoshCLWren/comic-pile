@@ -20,12 +20,5 @@ export function RollGraphProblemCard({
     isError: eligible.isError,
     hasData: eligible.data != null,
   })
-  // The top padding belongs to the problem card itself (#6941): when the
-  // card renders nothing (the neutral healthy state) the empty wrapper
-  // collapses instead of reserving space above the dice stage.
-  return (
-    <div className="pt-2 empty:hidden md:pt-4">
-      <ReadingGraphProblemCard enabled={enabled} />
-    </div>
-  )
+  return <ReadingGraphProblemCard enabled={enabled} />
 }

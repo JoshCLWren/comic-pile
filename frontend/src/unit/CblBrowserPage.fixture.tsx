@@ -92,17 +92,6 @@ vi.mock('../query/cacheEffects', () => ({
   applyCommittedCblAdoption: vi.fn(),
 }))
 
-// The factory above predates the relationships read; attach its spy here so
-// the shared mock shape stays untouched.
-export const mockReadingListRelationships = vi.fn().mockResolvedValue({
-  source_id: 7,
-  source_revision_sha: 'abcdef1234567890',
-  source_occurrence_count: 2,
-  relationships: [],
-})
-cast<{ readingListRelationships: typeof mockReadingListRelationships }>(cblSourcesApi).readingListRelationships =
-  mockReadingListRelationships
-
 export const mockBrowse = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.browse)
 export const mockPreview = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.preview)
 export const mockPlan = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.plan)

@@ -21,13 +21,13 @@ The auth module must not import or call reading-history persistence. Revoke cred
 ## Current HTTP resources
 
 - No read-only session resource remains. #5886 retired `GET /api/v2/readingSessions`, `/{session_id}`, `/details`, `/snapshots` and `GET /api/v2/undo/{session_id}/snapshots` with no renamed compatibility alias; each returns the Rust JSON 404. Chronological history is `GET /api/v2/activity`.
-- Exact issue-create/Edit Series correction is the sessionless `POST /api/v2/undo/snapshots/{snapshot_id}/restore` (#3230), keyed by the snapshot's event/operation identity. The legacy session-keyed `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore` is deleted (#3230) and returns the Rust JSON 404 at the ingress; the `snapshots.session_id` linkage column is dropped with it.
+- Exact issue-create/Edit Series correction is the sessionless `POST /api/v2/undo/snapshots/{snapshot_id}/restore` (#3230), keyed by the snapshot's event/operation identity. The legacy `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore` remains mounted only until #5886 removes it with the session-only tables.
 
 The v1 session list/get operations and their unversioned aliases are retired. `POST /api/v2/readingSessions` (session initialization) and `GET /api/v2/roll/bootstrap` are also retired (#4299): neither is registered and both return the Rust JSON 404. The Roll page instead reads die-state, eligible-issue-ids and issue cards, and a Roll write that needs a reading session initializes one itself server-side (`reading_session_write::resolve_or_initialize`, #6497), so no client calls a session-initialization endpoint. See [RUST_ROLL_BOOTSTRAP_CONTRACT.md](RUST_ROLL_BOOTSTRAP_CONTRACT.md).
 
 **Compatibility note:** [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405) establishes sessionless Roll with browser-owned pending state. Pending selection is browser-owned (#4350) and no client-facing bootstrap or session-initialization route remains (#4299); durable `ReadingSession` history is still server-side. The qualified `ReadingSession` name remains necessary for durable history.
 
-Storage/API edges keep the established wire names listed above: the `sessions` table remains durable history storage. The canonical correction route has no session segment. Retired v1-era names such as `/api/session/`, `SessionListItem`, or singular `SessionDetail` are not current contracts. Ambiguity is resolved in code, not by renaming an established wire contract.
+Storage/API edges keep the established wire names listed above: the `sessions` table and the legacy `session_id` path parameter of the compatibility undo restore that #5886 deletes. The canonical correction route has no session segment. Retired v1-era names such as `/api/session/`, `SessionListItem`, or singular `SessionDetail` are not current contracts. Ambiguity is resolved in code, not by renaming an established wire contract.
 
 ## Historical incident and rationale
 

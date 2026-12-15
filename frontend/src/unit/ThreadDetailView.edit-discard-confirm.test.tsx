@@ -1,11 +1,14 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { ToastProvider } from '../contexts/ToastProvider'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import { useUpdateThread } from '../hooks/useThread'
+import { threadsApi } from '../services/api-threads'
+import { dependenciesApi } from '../services/api-dependencies'
+import { issuesApi } from '../services/api-issues'
+import { tagsApi } from '../services/api-tags'
 
 /**
  * Regression coverage for #4356 / MQA-QUEUE-008: closing a dirty Edit Series
@@ -14,97 +17,149 @@ import { installReadingListTransport, type ReadingListTransport } from './testUt
  * already implements this (QueueModals); the thread detail page dialog must
  * match it.
  *
- * These tests render the real IssueToggleList inside the dialog against the
- * shared transport double (`installReadingListTransport`): the real hooks and
- * service singletons run, and every request the page makes is served.
+ * These tests render the real IssueToggleList inside the dialog with only the
+ * API layer mocked.
  */
 
-let transport: ReadingListTransport
+const routeParams = { id: '1' }
 
-const servedThread = {
-  id: 1,
-  title: 'Saga',
-  issues_remaining: 5,
-  queue_position: 1,
-  status: 'active',
-  total_issues: 10,
-  next_unread_issue_number: '3',
-  notes: 'original note',
-}
-
-beforeEach(() => {
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads/1': () => ({ data: servedThread }),
-    'PATCH /api/v2/threads/1': () => ({ data: {} }),
-    'GET /api/v2/threads/1/issues': () => ({
-      data: {
-        issues: [
-          { id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
-        ],
-        next_page_token: null,
-        total_count: 1,
-        page_size: 100,
-      },
-    }),
-    'POST /api/v2/threads/1/issues': () => ({
-      data: { issues: [], next_page_token: null, total_count: 0, page_size: 100 },
-    }),
-    'POST /api/v2/threads/1/issues/preview': () => ({
-      data: {
-        thread_id: 1,
-        thread_title: 'Saga',
-        requested_strategy: 'safe_default',
-        default_outcome: {
-          strategy: 'safe_default',
-          can_commit: true,
-          preserves_existing_relative_order: true,
-          before: [{ issue_id: 1, issue_number: '1', position: 1, is_new: false }],
-          after: [
-            { issue_id: 1, issue_number: '1', position: 1, is_new: false },
-            { issue_id: null, issue_number: '7-8', position: 2, is_new: true },
-          ],
-          added_issue_numbers: ['7', '8'],
-          graph: { status: 'ok', cycles: [] },
-          conflict_message: null,
-        },
-        numeric_resort_outcome: null,
-      },
-    }),
-    'GET /api/v2/threads/1/creatorCredits': () => ({ data: { issues: [], next_page_token: null } }),
-    'GET /api/v2/threads/1/connections': () => ({ data: { connected_threads: [] } }),
-    'GET /api/v2/threads/1/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
-    'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
-    'GET /api/v2/threads': () => ({ data: { threads: [], next_page_token: null } }),
-    'GET /api/v2/issues/1/dependencies': () => ({ data: { incoming: [], outgoing: [] } }),
-    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
-    'GET /api/v2/tags/effective/threads/1': () => ({
-      data: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] },
-    }),
-    'GET /api/v2/tags/effective/threads/1/issues': () => ({ data: { thread_id: 1, issues: [] } }),
-    'GET /api/v2/tags/effective/issues/1': () => ({
-      data: { target_type: 'Issue', target_id: 1, direct_tags: [], effective_tags: [] },
-    }),
-    'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
-    'POST /api/v2/reading-boundaries': () => ({ data: { threads: {}, evaluator: 'unavailable' } }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useParams: () => routeParams,
   }
-  transport = installReadingListTransport(handlers)
 })
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
+vi.mock('../hooks/useThread', async () => {
+  const actual = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
+  return { ...actual, useUpdateThread: vi.fn() }
+})
+
+vi.mock('../services/api-threads', () => ({
+  threadsApi: { get: vi.fn() },
+}))
+
+vi.mock('../services/api-dependencies', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-dependencies')>()
+  return {
+    ...actual,
+    dependenciesApi: {
+      getIssueDependencies: vi.fn().mockResolvedValue({ incoming: [], outgoing: [] }),
+      getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
+    },
+  }
+})
+
+vi.mock('../services/api-issues', () => ({
+  issuesApi: {
+    list: vi.fn(),
+    create: vi.fn(),
+    previewCreate: vi.fn(),
+    markRead: vi.fn(),
+    markUnread: vi.fn(),
+    delete: vi.fn(),
+    reorder: vi.fn(),
+  },
+}))
+
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn().mockResolvedValue({ tags: [] }),
+      effectiveForIssue: vi.fn().mockResolvedValue({
+        target_type: 'Issue',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForThread: vi.fn().mockResolvedValue({
+        target_type: 'Thread',
+        target_id: 1,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForPlan: vi.fn().mockResolvedValue({
+        target_type: 'ContinuityPlan',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
+    },
+  }
+})
+
+const mockedUseUpdateThread = vi.mocked(useUpdateThread)
+const mockedThreadsApiGet = vi.mocked(threadsApi.get)
+const mockedIssuesApiList = vi.mocked(issuesApi.list)
+const mockedIssuesApiCreate = vi.mocked(issuesApi.create)
+const mockedIssuesApiPreviewCreate = vi.mocked(issuesApi.previewCreate)
+const mockedConnectedThreads = vi.mocked(dependenciesApi.getConnectedThreads)
+const mockedThreadIssuesTags = vi.mocked(tagsApi.threadIssuesEffective)
+
+const mutateMock = vi.fn().mockResolvedValue({})
+
+beforeEach(() => {
+  routeParams.id = '1'
+  mutateMock.mockClear()
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({
+    mutate: mutateMock,
+    isPending: false,
+  } as never)
+  mockedThreadsApiGet.mockReset()
+  // SAFETY: the stubbed thread supplies only the fields this view reads
+  mockedThreadsApiGet.mockResolvedValue({
+    id: 1,
+    title: 'Saga',
+    issues_remaining: 5,
+    queue_position: 1,
+    status: 'active',
+    total_issues: 10,
+    next_unread_issue_number: '3',
+    notes: 'original note',
+  } as never)
+  mockedIssuesApiList.mockReset()
+  mockedIssuesApiList.mockResolvedValue({
+    issues: [
+      { id: 1, thread_id: 1, issue_number: '1', status: 'read', read_at: 'now', created_at: 'now' },
+    ],
+    next_page_token: null,
+    total_count: 1,
+    page_size: 100,
+  })
+  mockedIssuesApiCreate.mockReset()
+  // SAFETY: the stubbed create response supplies only the fields this view reads
+  mockedIssuesApiCreate.mockResolvedValue({
+    issues: [],
+    next_page_token: null,
+    total_count: 0,
+    page_size: 100,
+  } as never)
+  mockedIssuesApiPreviewCreate.mockReset()
+  // SAFETY: the stubbed preview supplies only the fields this view reads.
+  mockedIssuesApiPreviewCreate.mockResolvedValue({
+    thread_id: 1, thread_title: 'Saga', requested_strategy: 'safe_default',
+    default_outcome: { strategy: 'safe_default', can_commit: true, preserves_existing_relative_order: true,
+      before: [{issue_id:1, issue_number:'1', position:1, is_new:false}],
+      after: [{issue_id:1, issue_number:'1', position:1, is_new:false},{issue_id:null, issue_number:'7-8', position:2, is_new:true}],
+      added_issue_numbers: ['7','8'], graph: { status: 'ok', cycles: [] }, conflict_message: null },
+    numeric_resort_outcome: null,
+  } as never)
+  mockedConnectedThreads.mockReset()
+  mockedConnectedThreads.mockResolvedValue({ thread_id: 1, connected_threads: [] })
+  mockedThreadIssuesTags.mockReset()
+  mockedThreadIssuesTags.mockResolvedValue({ thread_id: 1, issues: [] })
 })
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/thread/1']}>
+    <MemoryRouter>
       <ToastProvider>
-        <Routes>
-          <Route path="/thread/:id" element={<ThreadDetailView />} />
-        </Routes>
+        <ThreadDetailView />
       </ToastProvider>
     </MemoryRouter>,
   )
@@ -127,7 +182,7 @@ describe('Thread detail Edit Series discard confirmation (#4356)', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Edit Series' })).not.toBeInTheDocument()
-    expect(transport.calls('PATCH /api/v2/threads/1')).toEqual([])
+    expect(mutateMock).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -145,13 +200,13 @@ describe('Thread detail Edit Series discard confirmation (#4356)', () => {
 
       const prompt = screen.getByRole('dialog', { name: 'Discard changes?' })
       expect(prompt).toBeInTheDocument()
-      expect(transport.calls('PATCH /api/v2/threads/1')).toEqual([])
+      expect(mutateMock).not.toHaveBeenCalled()
 
       await user.click(within(prompt).getByRole('button', { name: 'Keep editing' }))
       expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).not.toBeInTheDocument()
       expect(screen.getByRole('dialog', { name: 'Edit Series' })).toBeInTheDocument()
       expect(screen.getByDisplayValue(expectedValue)).toHaveValue(expectedValue)
-      expect(transport.calls('PATCH /api/v2/threads/1')).toEqual([])
+      expect(mutateMock).not.toHaveBeenCalled()
     },
   )
 
@@ -168,7 +223,7 @@ describe('Thread detail Edit Series discard confirmation (#4356)', () => {
 
     await user.click(within(prompt).getByRole('button', { name: 'Discard changes' }))
     expect(screen.queryByRole('dialog', { name: 'Edit Series' })).not.toBeInTheDocument()
-    expect(transport.calls('PATCH /api/v2/threads/1')).toEqual([])
+    expect(mutateMock).not.toHaveBeenCalled()
   })
 
   it('warns for a queued issue edit alone and discards only after confirmation', async () => {
@@ -182,7 +237,7 @@ describe('Thread detail Edit Series discard confirmation (#4356)', () => {
     await waitFor(() => expect(screen.getByTestId('edit-series-preview-modal')).toBeInTheDocument())
     await user.click(screen.getByTestId('confirm-preview-add'))
     expect(await screen.findByTestId('pending-creates')).toHaveTextContent('7-8')
-    expect(transport.calls('POST /api/v2/threads/1/issues')).toEqual([])
+    expect(mockedIssuesApiCreate).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
     const prompt = screen.getByRole('dialog', { name: 'Discard changes?' })
@@ -190,7 +245,7 @@ describe('Thread detail Edit Series discard confirmation (#4356)', () => {
 
     await user.click(within(prompt).getByRole('button', { name: 'Discard changes' }))
     expect(screen.queryByRole('dialog', { name: 'Edit Series' })).not.toBeInTheDocument()
-    expect(transport.calls('POST /api/v2/threads/1/issues')).toEqual([])
-    expect(transport.calls('PATCH /api/v2/threads/1')).toEqual([])
+    expect(mockedIssuesApiCreate).not.toHaveBeenCalled()
+    expect(mutateMock).not.toHaveBeenCalled()
   })
 })

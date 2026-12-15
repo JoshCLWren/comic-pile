@@ -8,7 +8,6 @@ import {
   type CBLSourceListDetail,
 } from '../services/api-cbl-sources'
 import { queryKeys } from '../query/queryKeys'
-import { CblSourceRelationships } from './CblSourceRelationships'
 import AddToComicPileDialog from './AddToComicPileDialog'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
@@ -233,8 +232,6 @@ export function CblSourceDetailPanel({
           </button>
         </div>
       )}
-
-      <CblSourceRelationships sourceId={listId} />
 
       <ol className="max-h-96 space-y-1 overflow-y-auto text-xs text-[var(--theme-text-muted)]">
         {entries.map((entry) => {

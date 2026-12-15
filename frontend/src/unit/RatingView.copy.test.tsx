@@ -1,17 +1,32 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RatingView } from '../pages/RollPage/components/RatingView'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-let transport: ReadingListTransport
+vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
+vi.mock('../components/Tooltip', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+vi.mock('../components/IssueCorrectionDialog', () => ({ default: () => null }))
+vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
+  ReadingOrderGroups: () => null,
+}))
 
-beforeEach(() => {
-  transport = installReadingListTransport({})
+vi.mock('../hooks/useReaderContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/useReaderContext')>()
+  return {
+    ...actual,
+    useReaderContext: () => ({
+      context: null,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+  }
 })
 
 const callbacks = {
@@ -74,10 +89,7 @@ function renderRatingView() {
 }
 
 afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
   vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
 })
 
 describe('RatingView copy comic reference', () => {

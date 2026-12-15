@@ -1,8 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import { describe, expect, it, vi } from 'vitest'
 import { RatingView } from '../pages/RollPage/components/RatingView'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { RATING_THRESHOLD } from '../pages/RollPage/utils'
@@ -10,63 +9,28 @@ import { ROLL_WORKSPACE_TRACKS } from '../pages/RollPage/workspaceLayout'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
 import type { ReaderContextResponse } from '../types'
 
-let transport: ReadingListTransport
-
-beforeEach(() => {
-  transport = installReadingListTransport({
-    'GET /api/v2/issues/100/reader-context': () => ({
-      data: {
-        issue_id: 100,
-        series: {
-          identity_source: 'unavailable',
-          canonical_series_id: null,
-          series_name: null,
-          average_rating: null,
-          ratings_count: 0,
-          previous_issue: null,
-          recent_ratings: [],
-          highest_rating: null,
-          lowest_rating: null,
-        },
-        crossovers: [],
-        local_chain: {
-          issues: [{
-            issue_id: 100,
-            issue_number: '3',
-            position: 1,
-            status: 'unread',
-            relation: 'current',
-            rating: null,
-            crossover_memberships: [],
-          }],
-          edges: [],
-        },
-      },
+vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
+vi.mock('../components/Tooltip', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+vi.mock('../components/IssueCorrectionDialog', () => ({ default: () => null }))
+vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
+  ReadingOrderGroups: () => null,
+}))
+vi.mock('../pages/RollPage/components/ReadingRouteExplanation', () => ({
+  ReadingRouteExplanation: () => null,
+}))
+vi.mock('../hooks/useReaderContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/useReaderContext')>()
+  return {
+    ...actual,
+    useReaderContext: () => ({
+      context: null,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
     }),
-    'GET /api/v2/issues/100/comicvine': () => ({ data: null }),
-    'GET /api/v2/comicvine/issues/100/identity': () => ({
-      data: {
-        issue_id: 100,
-        thread_id: 1,
-        thread_title: 'Saga',
-        has_confirmed_identity: false,
-        comicvine_issue_id: null,
-        confirmed_mappings: [],
-        candidate_mappings: [],
-        has_unresolved: false,
-      },
-    }),
-    'GET /api/v2/tags/effective/issues/100': () => ({
-      data: { target_type: 'Issue', target_id: 100, direct_tags: [], effective_tags: [] },
-    }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-  })
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
+  }
 })
 
 const populatedReaderContext: ReaderContextResponse = {

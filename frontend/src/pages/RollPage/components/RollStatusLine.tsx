@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import Tooltip from '../../../components/Tooltip'
 import type { RollPoolStatus } from '../useRollCommittedPool'
 
@@ -16,15 +17,16 @@ interface RollStatusLineProps {
    * die size; only annotates the vacancy note when actions occupy faces (#6793).
    */
   actionFaceCount?: number
+  /** The Filters trigger and its active-filter chips (#6938). */
+  filters?: ReactNode
 }
 
 /**
  * The one idle Roll status region (#6940). It reports the comics actually in
  * play, not the die size, so a d20 with fewer candidates (or with special
  * faces, #6793) still says how many comics can come up. The snoozed offset and
- * the max-size explanation appear only when they apply. The line sits
- * immediately below the idle toolbar (#6941), which carries the Filters
- * control, so the die stage keeps the viewport.
+ * the max-size explanation appear only when they apply, and the Filters
+ * control sits on the same line so the die stage keeps the viewport.
  *
  * Presentation only: every count and condition is computed by the caller from
  * the existing pool, snooze and die-state values.
@@ -36,6 +38,7 @@ export function RollStatusLine({
   snoozedOffset,
   atMaxDie,
   actionFaceCount = 0,
+  filters,
 }: RollStatusLineProps) {
   const unavailable = poolStatus === 'unavailable'
   const fewerThanDie = poolStatus === 'ready' && dieSize != null && inPlay > 0 && inPlay < dieSize
@@ -43,7 +46,7 @@ export function RollStatusLine({
   return (
     <div
       data-testid="roll-status-line"
-      className="mb-2 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1"
+      className="mb-2 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 md:mb-4"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--theme-comic-accent)]" />
@@ -79,6 +82,7 @@ export function RollStatusLine({
           </p>
         </details>
       )}
+      {filters}
     </div>
   )
 }

@@ -232,7 +232,23 @@ impl Reader {
             .and_then(|row| row.get::<_, Option<i32>>(0))
     }
 
-    /// Newest restore point by owner + live delta identity (#3230).
+    /// The reader's newest reading session, which a Roll write initializes.
+    async fn session_id(&self) -> i32 {
+        self.state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one(
+                "SELECT id FROM sessions WHERE user_id = $1 ORDER BY id DESC LIMIT 1",
+                &[&self.user_id],
+            )
+            .await
+            .unwrap()
+            .get(0)
+    }
+
+    /// Newest restore point by owner + live delta identity (#3230; the writer stamps no session_id).
     async fn newest_snapshot(&self) -> (i64, String) {
         let row = self
             .state
@@ -577,17 +593,18 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
     assert_eq!(rated["die_after"], 12);
     assert_eq!(reader.die().await, 12);
 
+    let session_id = reader.session_id().await;
     let (snapshot_id, description) = reader.newest_snapshot().await;
     assert_eq!(description, "After rating");
     let (status, undone) = reader
         .send(
             "POST",
-            &format!("/api/v2/undo/snapshots/{snapshot_id}/restore"),
+            &format!("/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore"),
             None,
             &[],
         )
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "undo: {undone}");
+    assert_eq!(status, StatusCode::OK, "undo: {undone}");
 
     // A reload reads the restored die from every resource.
     assert_eq!(reader.die().await, 10, "undo restores the pre-rating die");
@@ -661,16 +678,17 @@ async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "rate: {rated}");
+    let session_id = reader.session_id().await;
     let (snapshot_id, _) = reader.newest_snapshot().await;
     let (status, undone) = reader
         .send(
             "POST",
-            &format!("/api/v2/undo/snapshots/{snapshot_id}/restore"),
+            &format!("/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore"),
             None,
             &[],
         )
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "undo: {undone}");
+    assert_eq!(status, StatusCode::OK, "undo: {undone}");
     assert_eq!(
         reader.die().await,
         10,

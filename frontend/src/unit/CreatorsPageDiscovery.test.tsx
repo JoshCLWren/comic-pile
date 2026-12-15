@@ -1,21 +1,32 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CreatorsPage from '../pages/CreatorsPage'
+import { useCreatorsList } from '../hooks/useCreatorsList'
+import type { CreatorsListState } from '../hooks/useCreatorsList'
+import { useCreatorDiscoveries } from '../hooks/useCreatorDiscoveries'
+import { useCreatorTeamChemistry } from '../hooks/useCreatorTeamChemistry'
 import type { CreatorDiscoveryResponse } from '../types/index'
-import type { LedgerResponse } from '../test/network-budget/requestLedger'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-let transport: ReadingListTransport
-let discoveriesResponses: Array<LedgerResponse | Promise<LedgerResponse>>
+vi.mock('../hooks/useCreatorsList', () => ({
+  useCreatorsList: vi.fn(),
+}))
 
-function discoveryCalls(): number {
-  return transport.calls('GET /api/v2/creators/discoveries').length
-}
+vi.mock('../hooks/useDebounce', () => ({
+  useDebounce: <T,>(value: T) => value,
+}))
 
-function chemistryCalls(): number {
-  return transport.calls('GET /api/v2/creators/team-chemistry').length
-}
+vi.mock('../hooks/useCreatorDiscoveries', () => ({
+  useCreatorDiscoveries: vi.fn(),
+}))
+
+vi.mock('../hooks/useCreatorTeamChemistry', () => ({
+  useCreatorTeamChemistry: vi.fn(),
+}))
+
+const mockedList = vi.mocked(useCreatorsList)
+const mockedDiscoveries = vi.mocked(useCreatorDiscoveries)
+const mockedTeamChemistry = vi.mocked(useCreatorTeamChemistry)
 
 const COMPLETE_COVERAGE = {
   rated_issues_total: 2,
@@ -27,6 +38,22 @@ const COMPLETE_COVERAGE = {
   unread_issues_total: 0,
   unread_issues_with_creator_metadata: 0,
   upcoming_complete: true,
+}
+
+function baseListState(overrides: Partial<CreatorsListState> = {}): CreatorsListState {
+  return {
+    items: [],
+    total: 0,
+    coverage: COMPLETE_COVERAGE,
+    isPending: false,
+    isFetchingMore: false,
+    isError: false,
+    error: null,
+    hasMore: false,
+    loadMore: vi.fn(),
+    refetch: vi.fn(),
+    ...overrides,
+  }
 }
 
 function makeDiscoveries(): CreatorDiscoveryResponse {
@@ -96,31 +123,22 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  discoveriesResponses = []
-  transport = installReadingListTransport({
-    'GET /api/v2/creators': () => ({
-      data: { items: [], total: 0, limit: 20, offset: 0, coverage: COMPLETE_COVERAGE },
-    }),
-    'GET /api/v2/creators/discoveries': () =>
-      (discoveriesResponses.length > 0
-        ? discoveriesResponses.shift()!
-        : { data: makeDiscoveries() }),
-    'GET /api/v2/creators/team-chemistry': () => ({
-      data: {
-        pairs: [],
-        pairs_total: 0,
-        min_shared_team_sample: 3,
-        max_ranked_pairs: 10,
-        coverage: COMPLETE_COVERAGE,
-      },
-    }),
+  vi.clearAllMocks()
+  mockedList.mockReturnValue(baseListState())
+  mockedTeamChemistry.mockReturnValue({
+    data: undefined,
+    isPending: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
   })
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
+  mockedDiscoveries.mockReturnValue({
+    data: undefined,
+    isPending: true,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  })
 })
 
 describe('CreatorsPage discovery mode', () => {
@@ -131,65 +149,86 @@ describe('CreatorsPage discovery mode', () => {
     expect(screen.getByRole('button', { name: 'Discover' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByLabelText('Search creators by name')).toBeInTheDocument()
     // Discovery stays inert until its mode is visible.
-    expect(discoveryCalls()).toBe(0)
-    expect(chemistryCalls()).toBe(0)
+    expect(mockedDiscoveries).toHaveBeenCalledWith(false)
+    expect(mockedTeamChemistry).toHaveBeenCalledWith(false)
   })
 
-  it('does not load team chemistry during browsing or searching until explicitly requested', async () => {
+  it('does not load team chemistry during browsing or searching until explicitly requested', () => {
     renderPage()
-    expect(chemistryCalls()).toBe(0)
+    expect(mockedTeamChemistry).toHaveBeenLastCalledWith(false)
 
     fireEvent.change(screen.getByLabelText('Search creators by name'), {
       target: { value: 'rob' },
     })
-    expect(chemistryCalls()).toBe(0)
+    expect(mockedTeamChemistry).toHaveBeenLastCalledWith(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Show team chemistry' }))
-    await waitFor(() => expect(chemistryCalls()).toBe(1))
+    expect(mockedTeamChemistry).toHaveBeenLastCalledWith(true)
     expect(screen.getByRole('button', { name: 'Hide team chemistry' })).toHaveAttribute('aria-expanded', 'true')
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide team chemistry' }))
-    expect(chemistryCalls()).toBe(1)
+    expect(mockedTeamChemistry).toHaveBeenLastCalledWith(false)
   })
 
-  it('enables the discovery query only once the discover mode is shown', async () => {
-    discoveriesResponses.push(new Promise(() => undefined))
+  it('enables the discovery query only once the discover mode is shown', () => {
     renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: 'Discover' }))
 
-    await waitFor(() => expect(discoveryCalls()).toBeGreaterThanOrEqual(1))
+    expect(mockedDiscoveries).toHaveBeenLastCalledWith(true)
     expect(screen.queryByLabelText('Search creators by name')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Loading discoveries')).toBeInTheDocument()
   })
 
-  it('renders discovery views and navigates to a creator detail page', async () => {
+  it('renders discovery views and navigates to a creator detail page', () => {
+    mockedDiscoveries.mockReturnValue({
+      data: makeDiscoveries(),
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    })
+
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Discover' }))
 
-    expect(await screen.findByRole('heading', { name: 'Discover your taste' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Discover your taste' })).toBeInTheDocument()
     expect(screen.getByText('average rating 5 ≥ 4')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'Brian K. Vaughan' }))
     expect(screen.getByText('Creator detail')).toBeInTheDocument()
   })
 
-  it('explains a failed discovery load with a recovery action', async () => {
-    discoveriesResponses.push({ status: 500, data: { detail: 'boom' } })
+  it('explains a failed discovery load with a recovery action', () => {
+    const refetch = vi.fn()
+    mockedDiscoveries.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: new Error('boom'),
+      refetch,
+    })
 
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Discover' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load taste discoveries')
-    const callsBeforeRetry = discoveryCalls()
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load taste discoveries')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(discoveryCalls()).toBeGreaterThan(callsBeforeRetry))
+    expect(refetch).toHaveBeenCalled()
   })
 
-  it('restores the plain directory when returning to browse', async () => {
+  it('restores the plain directory when returning to browse', () => {
+    mockedDiscoveries.mockReturnValue({
+      data: makeDiscoveries(),
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    })
+
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Discover' }))
-    expect(await screen.findByRole('heading', { name: 'Discover your taste' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Discover your taste' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Browse' }))
 
