@@ -142,7 +142,6 @@
             "format": "int32"
           },
           "linked_lists": {
-            "type": "array",
             "items": {
               "$ref": "#/components/schemas/DependencyGroupSummary"
             },

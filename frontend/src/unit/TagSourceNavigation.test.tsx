@@ -9,7 +9,7 @@ import ThreadDetailView from '../pages/ThreadDetailView'
 import { queryClient } from '../query/queryClient'
 import type { Tag } from '../services/api-tags'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 
 // Issue #3032 / #6509: inherited-tag source navigation to a Thread (and the
 // canonical Reading List the TagEditor hands off to) runs against the real
@@ -18,8 +18,6 @@ import { installReadingListTransport, type ReadingListTransport } from './testUt
 // needs a seam because it reads an auth flag with no network surface.
 
 vi.mock('../components/Tags/useAdminFlag', () => ({ useAdminFlag: () => false }))
-
-const emptyEffective = { direct_tags: [], effective_tags: [] }
 
 let transport: ReadingListTransport
 let servedTags: Tag[]
@@ -43,7 +41,23 @@ beforeEach(() => {
     'GET /api/v2/threads/5': () => ({
       data: { id: 5, title: 'The Ultimates', issues_remaining: 0, total_issues: null, status: 'active', queue_position: 1 },
     }),
-    'GET /api/v2/reading-boundaries': () => ({ data: { threads: {} } }),
+    'POST /api/v2/reading-boundaries': (request) => {
+      // SAFETY: axios serialized this request body from the typed
+      // reading-boundary service call under test; the caller names that type.
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      return {
+        data: {
+          evaluator: 'enabled',
+          threads: Object.fromEntries(body.thread_ids.map((id) => [
+            id,
+            { thread_id: id, state: 'available', summary: 'Available now', blockers: [] },
+          ])),
+        },
+      }
+    },
+    'POST /api/v2/threads:explainEligibility': () => ({
+      data: { threads: { 5: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } },
+    }),
     'GET /api/v2/threads/5/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
     'GET /api/v2/threads/5/issueDependencies': () => ({ data: { issues: [] } }),
     'GET /api/v2/tags/effective/threads/5/issues': () => ({ data: { thread_id: 5, issues: [] } }),

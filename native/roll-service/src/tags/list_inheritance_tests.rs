@@ -140,4 +140,43 @@ async fn reading_list_tag_inherits_to_member_issues_6509() {
         }),
         "legacy plan source must not appear: {second:?}"
     );
+
+    // #6509: new assignments cannot target a retired legacy Plan on either
+    // the single or the bulk path, while a historical row stays removable.
+    let legacy_assign = assign_tag(
+        State(state.clone()),
+        AuthenticatedUser::for_test(1),
+        Path(tag_id),
+        Json(AssignTagRequest {
+            target_type: "ContinuityPlan".into(),
+            target_id: 60,
+        }),
+    )
+    .await;
+    assert_eq!(
+        ApiError::status(&legacy_assign.expect_err("legacy Plan assign must be refused")),
+        axum::http::StatusCode::BAD_REQUEST
+    );
+    let legacy_bulk = bulk_assign_tag(
+        State(state.clone()),
+        AuthenticatedUser::for_test(1),
+        Path(tag_id),
+        Json(BulkAssignRequest {
+            target_type: "ContinuityPlan".into(),
+            target_ids: vec![60],
+        }),
+    )
+    .await;
+    assert_eq!(
+        ApiError::status(&legacy_bulk.expect_err("legacy Plan bulk assign must be refused")),
+        axum::http::StatusCode::BAD_REQUEST
+    );
+    let Json(removed_legacy) = unassign_tag(
+        State(state.clone()),
+        AuthenticatedUser::for_test(1),
+        Path((tag_id, "ContinuityPlan".to_string(), 60)),
+    )
+    .await
+    .expect("historical legacy assignment stays removable");
+    assert_eq!(removed_legacy.target_type, "ContinuityPlan");
 }

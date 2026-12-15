@@ -224,26 +224,13 @@ async fn validate_target_conn(
                 )));
             }
         }
+        // Historical wire value only (#6509): pre-migration assignments stay
+        // readable/removable, but no new assignment may target a retired
+        // legacy Plan whose storage adoption and release sync no longer write.
         "ContinuityPlan" => {
-            let sql = if enforce_ownership {
-                "SELECT id FROM continuity_plans WHERE id=$1 AND user_id=$2"
-            } else {
-                "SELECT id FROM continuity_plans WHERE id=$1"
-            };
-            let params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = if enforce_ownership {
-                vec![&target_id, &user_id]
-            } else {
-                vec![&target_id]
-            };
-            let row = conn
-                .query_opt(sql, &params)
-                .await
-                .map_err(db::query_error)?;
-            if row.is_none() {
-                return Err(not_found(&format!(
-                    "ContinuityPlan with id {target_id} does not exist"
-                )));
-            }
+            return Err(bad_request(
+                "Unsupported target type 'ContinuityPlan'. Supported types: Issue, Thread, ReadingList, ContinuityPlan (removal only)",
+            ))
         }
         _ => {
             return Err(bad_request(&format!(
@@ -317,23 +304,11 @@ async fn validate_target_tx(
                 )));
             }
         }
+        // Historical wire value only (#6509): see validate_target_conn.
         "ContinuityPlan" => {
-            let sql = if enforce_ownership {
-                "SELECT id FROM continuity_plans WHERE id=$1 AND user_id=$2"
-            } else {
-                "SELECT id FROM continuity_plans WHERE id=$1"
-            };
-            let row = if enforce_ownership {
-                tx.query_opt(sql, &[&target_id, &user_id]).await
-            } else {
-                tx.query_opt(sql, &[&target_id]).await
-            }
-            .map_err(db::query_error)?;
-            if row.is_none() {
-                return Err(not_found(&format!(
-                    "ContinuityPlan with id {target_id} does not exist"
-                )));
-            }
+            return Err(bad_request(
+                "Unsupported target type 'ContinuityPlan'. Supported types: Issue, Thread, ReadingList, ContinuityPlan (removal only)",
+            ))
         }
         _ => {
             return Err(bad_request(&format!(
