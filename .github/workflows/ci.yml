@@ -32,8 +32,10 @@ jobs:
   factory-scope:
     name: Determine factory-only CI scope
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       fast_only: ${{ steps.paths.outputs.fast_only }}
+      scope: ${{ steps.paths.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,9 +52,18 @@ jobs:
         run: |
           set -Eeuo pipefail
           changed="$RUNNER_TEMP/factory-ci-changed-paths"
+          emit_scope() {
+            echo "scope=$1" >> "$GITHUB_OUTPUT"
+            if [[ "$1" == "factory_only" ]]; then
+              echo 'fast_only=true' >> "$GITHUB_OUTPUT"
+            else
+              echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            fi
+            echo "CI path scope: $1"
+          }
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
              [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            emit_scope full
             echo 'Full CI: no authoritative comparison base'
             exit 0
           fi
@@ -62,13 +73,20 @@ jobs:
           # Otherwise a PR could modify this script to report itself as fast.
           trusted="$RUNNER_TEMP/trusted-factory-ci-scope.py"
           if ! git show "$BASE_SHA:scripts/factory_ci_scope.py" > "$trusted"; then
-            echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            emit_scope full
             echo 'Full CI: trusted base has no approved factory scope classifier'
             exit 0
           fi
           selected="$(python3 "$trusted" "$changed")"
-          echo "fast_only=$selected" >> "$GITHUB_OUTPUT"
-          echo "Factory-only path scope: $selected"
+          case "$selected" in
+            factory_only|frontend_only|rust_only|docs_only|full) scope="$selected" ;;
+            # A trusted base predating scope tokens prints a bare boolean:
+            # true is the factory fast path, anything else is full CI. This
+            # keeps the first PR carrying this wiring safe on an old base.
+            true) scope=factory_only ;;
+            *) scope=full ;;
+          esac
+          emit_scope "$scope"
 
   factory-fast-contracts:
     name: Factory-only Python syntax and contracts
@@ -99,15 +117,22 @@ jobs:
   # serialized behind guard (or rust-ingress) latency; every guard still gates
   # the CI Summary verdict directly.
   native-rust-roll:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    needs: [factory-scope, anti-slop, script-guards, workflow-guards]
+    # Path-scoped: a provably frontend-only or docs-only diff cannot change
+    # Rust behaviour, so the lint/shard/release suite is scope-skipped. Any
+    # other scope (including an absent/unknown one) fails open to running it.
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
     uses: ./.github/workflows/rust-roll.yml
 
   rust-ingress:
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    # Kept for frontend-only diffs: it still proves the committed API
+    # snapshot and validates vercel.json. Only a docs-only diff (which
+    # changes neither Rust nor the snapshot) skips it.
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only'
     name: Rust-default API ingress (static catch-all)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -165,23 +190,56 @@ jobs:
           node scripts/check_static_vercel_routing.mjs
           node --test scripts/check_static_vercel_routing.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_ui_audit_ingress.test.mjs scripts/vercel_builds.test.mjs
 
-  route-fragment-guard:
-    name: Resource-route guard (AIP action shapes)
-    # Part of the required CI Summary gate. Runs on every pull_request event
-    # (no path filters, independent of factory-only scoping) and rejects newly
-    # added action-shaped v2 routes without an owner-approved exemption in the
-    # owning route fragment's aip_shapes_baseline (#5898, #6893). Since #6752 there are no
-    # bot-owned route artifacts to protect: vercel.json is a reviewed source
-    # config and the catalogue is derived in memory at check time.
-    # On non-PR events (push, dispatch) the steps are skipped so the job still
-    # succeeds and CI Summary can require strict success.
+  # Consolidated micro-guards (W4 S3): route-fragment-guard, conflict-markers,
+  # file-size-ratchet, actions-policy-lint, dependency-integrity,
+  # factory-actionlint and factory-shellcheck in one runner acquisition.
+  # No needs/if: exactly like the folded jobs, it runs on every event
+  # including the factory-only fast path, and CI Summary requires it there.
+  # Every folded guard command is preserved verbatim below, in guard order,
+  # so any guard failure fails this job and therefore CI Summary.
+  workflow-guards:
+    name: Workflow Guards
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # Growth that already landed on the base branch is upstream, not PR growth
+      # (file-size-ratchet job env, now job-scoped for its folded steps only).
+      FILE_SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.x'
+          cache: false
+      # Upstream v1.7.11 rejects GitHub's supported concurrency.queue field.
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Check out Rotisserie overlay manifest
+        uses: actions/checkout@v7
+        with:
+          repository: JoshCLWren/rotisserie
+          ref: 6e5cdcbf1621ce7115e24a3bff51d65bedfe5bb1
+          path: .rotisserie/runtime
+          persist-credentials: false
+          fetch-depth: 1
+
       - name: Fetch PR base and head revisions
         if: github.event_name == 'pull_request'
         run: |
@@ -189,12 +247,113 @@ jobs:
           git fetch --no-tags origin \
             "${{ github.event.pull_request.base.sha }}" \
             "${{ github.event.pull_request.head.sha }}"
+
       - name: Reject unexempted new action-shaped v2 routes
         if: github.event_name == 'pull_request'
         run: >-
           python3 scripts/check_route_fragment_guard.py
           --base "${{ github.event.pull_request.base.sha }}"
           --head "${{ github.event.pull_request.head.sha }}"
+
+      - name: Test conflict-marker guard
+        run: python3 -m unittest discover -s tests -p test_check_conflict_markers.py
+
+      - name: Check effective candidate tree
+        run: python3 scripts/check_conflict_markers.py
+
+      - name: Check exact pull request head
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -Eeuo pipefail
+          head_tree="$RUNNER_TEMP/conflict-marker-head"
+          mkdir -p "$head_tree"
+          git archive "$HEAD_SHA" | tar -x -C "$head_tree"
+          python3 scripts/check_conflict_markers.py --root "$head_tree"
+
+      - name: Fetch PR base revision
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+
+      - name: Test file size ratchet
+        run: python3 -m unittest discover -s tests -p test_check_file_size.py
+
+      - name: Check file sizes
+        run: python3 scripts/check_file_size.py
+
+      - name: Install PyYAML
+        run: |
+          python3 -m venv "$RUNNER_TEMP/policy-venv"
+          "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pyyaml==6.0.4
+
+      - name: Test actions policy guard
+        run: '"$RUNNER_TEMP/policy-venv/bin/python" -m unittest discover -s tests -p test_actions_policy_check.py'
+
+      - name: Lint actions policy against workflows
+        run: '"$RUNNER_TEMP/policy-venv/bin/python" scripts/actions_policy_check.py lint'
+
+      - name: Test dependency-integrity guard
+        run: python3 -m unittest discover -s tests -p test_dependency_integrity.py
+
+      - name: Check effective candidate manifests and lockfile
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/check_dependency_integrity.py --root .
+          bash scripts/check_nested_lockfiles.sh
+          corepack enable
+          pinned="$(python3 -c 'import json; print(json.load(open("package.json"))["packageManager"].split("@", 1)[1].split("+", 1)[0])')"
+          actual="$(pnpm --version)"
+          if [[ "$actual" != "$pinned" ]]; then
+            echo "::error::pnpm $actual does not match pinned version $pinned"
+            exit 1
+          fi
+          pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
+          git diff --exit-code -- pnpm-lock.yaml
+
+      - name: Check exact pull request head
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          head_tree="$RUNNER_TEMP/dependency-integrity-head"
+          mkdir -p "$head_tree"
+          git archive "$HEAD_SHA" | tar -x -C "$head_tree"
+          python3 scripts/check_dependency_integrity.py --root "$head_tree"
+          (
+            cd "$head_tree"
+            pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
+          )
+
+      - name: Install maintained, queue-aware actionlint
+        run: go install actionlint.kjanat.dev/cmd/actionlint@v1.17.1
+
+      - name: Validate all GitHub Actions workflows
+        run: '"$(go env GOPATH)/bin/actionlint" -color'
+      # The installed factory workflows' contract with Rotisserie (track main,
+      # no secrets in runtime checkouts, no ticket-creating health checks).
+
+      - name: Rotisserie adopter contract
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py tests/test_rotisserie_factory_boundary.py
+      # The contributor fork CI guards must actually gate CI, not merely be
+      # linted/type-checked. This job is required on both the full and the
+      # factory-only fast path, so the assertions run for every pull request.
+
+      - name: Contributor fork CI boundary guards
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_contributor_ci.py
+
+      - name: Check syntax of every maintained shell script
+        run: |
+          set -euo pipefail
+          find .github/scripts scripts -type f \( -name '*.sh' -o -path 'scripts/factory-run' \) -print0 | xargs -0 -r -n 1 bash -n
+
+      - name: Shellcheck maintained shell scripts
+        run: |
+          set -euo pipefail
+          find .github/scripts scripts -type f \( -name '*.sh' -o -path 'scripts/factory-run' \) -print0 | xargs -0 -r shellcheck --severity=error
 
   anti-slop:
     needs: [factory-scope]
@@ -224,27 +383,40 @@ jobs:
       - name: Test anti-slop lint scope regression
         run: node --test scripts/anti_slop_scope.test.mjs scripts/lint_anti_slop.test.mjs
 
-  script-checks:
+  # Consolidated Node script guards (W4 S3): script-checks,
+  # native-route-db-test-guard and native-db-resilience-guard in one
+  # runner acquisition. Like the folded jobs, it is factory-scope gated
+  # and skipped on the factory-only fast path; every folded command is
+  # preserved verbatim below, so any failure fails CI Summary.
+  script-guards:
+    name: Script Guards
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Node script tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - name: Reject nested lockfiles in workspace packages
-        run: bash scripts/check_nested_lockfiles.sh
+        with:
+          persist-credentials: false
+
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+
+      - name: Reject nested lockfiles in workspace packages
+        run: bash scripts/check_nested_lockfiles.sh
+
       - name: Reject newly introduced non-AIP v2 URL shapes
         run: node scripts/check_v2_aip_shapes.mjs
       # The census and retirement allowlist are derived in memory (nothing
       # generated is committed); this fails on route-logic errors and on any
       # new first-party v1 call or v1 route registration without a curated owner.
+
       - name: Verify the all-version live route census logic and owners
         run: node scripts/generate_live_route_census.mjs --check
+
       - name: Final legacy route guard (inner router, ingress, fragments and redirects)
         run: node scripts/check_final_legacy_route_guard.mjs
       # generate_openapi_types tests need the generated contracts and run in
@@ -253,19 +425,36 @@ jobs:
       # is route_sources.test.mjs: its #6895 proof compiles and runs the real
       # roll-service build.rs against a scratch routes directory, so this job
       # installs the pinned Rust toolchain (as rust-ingress does) for it.
+
       - name: Test the API snapshot pipeline and drift guard
         run: node --test scripts/generate_api_artifacts.test.mjs
+
       - name: Test standalone prebuilt deployment guard
         run: node --test scripts/check_vercel_prebuilt.test.mjs
+
       - name: Install pinned Rust toolchain for the build.rs route proof
         run: rustup show active-toolchain
+
       - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/route_debt.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs scripts/route_sources_children.test.mjs
+
+      - name: Test the route DB-test checker
+        run: node --test scripts/check_native_route_db_tests.test.mjs
+
+      - name: Require a DB-backed HTTP test for every native route module
+        run: node scripts/check_native_route_db_tests.mjs
+
+      - name: Test the database resilience checker
+        run: node --test scripts/check_db_resilience_contract.test.mjs
+
+      - name: Require the shared database budget on every live path
+        run: node scripts/check_db_resilience_contract.mjs
 
   build:
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: Build Docker Image
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -313,8 +502,9 @@ jobs:
   build-fork:
     name: Build Fork Docker Image
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -334,8 +524,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork]
-    if: always() && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -391,7 +581,7 @@ jobs:
     # wait on the Docker image build. Fork PRs run the same steps on the
     # unprivileged runner (no registry credentials involved).
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -411,7 +601,7 @@ jobs:
     # job consumes no build image or ingress output and must not wait on
     # the Docker image build. Fork PRs run the same steps unprivileged.
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -424,115 +614,13 @@ jobs:
       - name: Run ty check
         run: uv run --frozen ty check --error-on-warning
 
-  factory-actionlint:
-    name: Factory Workflow Syntax (actionlint)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.26.x'
-          cache: false
-      # Upstream v1.7.11 rejects GitHub's supported concurrency.queue field.
-      - name: Install maintained, queue-aware actionlint
-        run: go install actionlint.kjanat.dev/cmd/actionlint@v1.17.1
-      - name: Validate all GitHub Actions workflows
-        run: '"$(go env GOPATH)/bin/actionlint" -color'
-      # The installed factory workflows' contract with Rotisserie (track main,
-      # no secrets in runtime checkouts, no ticket-creating health checks).
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-      - name: Check out Rotisserie overlay manifest
-        uses: actions/checkout@v7
-        with:
-          repository: JoshCLWren/rotisserie
-          ref: 6e5cdcbf1621ce7115e24a3bff51d65bedfe5bb1
-          path: .rotisserie/runtime
-          persist-credentials: false
-          fetch-depth: 1
-      - name: Rotisserie adopter contract
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py tests/test_rotisserie_factory_boundary.py
-      # The contributor fork CI guards must actually gate CI, not merely be
-      # linted/type-checked. This job is required on both the full and the
-      # factory-only fast path, so the assertions run for every pull request.
-      - name: Contributor fork CI boundary guards
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_contributor_ci.py
-
-  factory-shellcheck:
-    name: Factory Shell Scripts (shellcheck)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Check syntax of every maintained shell script
-        run: |
-          set -euo pipefail
-          find .github/scripts scripts -type f \( -name '*.sh' -o -path 'scripts/factory-run' \) -print0 | xargs -0 -r -n 1 bash -n
-      - name: Shellcheck maintained shell scripts
-        run: |
-          set -euo pipefail
-          find .github/scripts scripts -type f \( -name '*.sh' -o -path 'scripts/factory-run' \) -print0 | xargs -0 -r shellcheck --severity=error
-
-  native-route-db-test-guard:
-    needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Native Route DB-Test Guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - name: Test the route DB-test checker
-        run: node --test scripts/check_native_route_db_tests.test.mjs
-      - name: Require a DB-backed HTTP test for every native route module
-        run: node scripts/check_native_route_db_tests.mjs
-
-  native-db-resilience-guard:
-    needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Native DB Resilience Guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - name: Test the database resilience checker
-        run: node --test scripts/check_db_resilience_contract.test.mjs
-      - name: Require the shared database budget on every live path
-        run: node scripts/check_db_resilience_contract.mjs
-
   frontend-unit-test-shards:
     name: Frontend Unit Tests (vitest shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork]
-    if: always() && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -570,11 +658,29 @@ jobs:
       - name: Render generated API artifacts from the snapshot
         run: pnpm --filter frontend run ensure:api-types
 
+      # Duration-aware sharding: vitest --shard splits files equally by count,
+      # so shard wall times diverge (CI run 49507344285: 187 files per shard
+      # but recorded durations summed to 84s/166s/119s). Assign files by the
+      # checked-in per-file duration baseline instead; the assignment test
+      # proves every discovered file lands in exactly one shard. Shard count,
+      # blob report names and the aggregator job are unchanged.
+      - name: Verify duration-shard assignment
+        run: node --test scripts/vitest_shard_assignment.test.mjs
+
+      # Container jobs run steps under `sh -e` (dash), which has no
+      # `mapfile` builtin and no arrays: the previous bash form exited 127
+      # (`mapfile: not found`) before vitest ever started (run 49587988969,
+      # all three shards). Collect the shard files into the positional
+      # parameters instead, which is POSIX-sh portable.
       - name: Run vitest shard
-        run: >-
-          pnpm --filter frontend exec vitest run
-          --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob
-          --outputFile=.vitest-reports/blob-${{ matrix.shard }}.json
+        run: |
+          shard_files_file="$(mktemp)"
+          node scripts/vitest_shard_assignment.mjs --shard ${{ matrix.shard }} --shard-count 3 > "$shard_files_file"
+          while IFS= read -r shard_file; do
+            set -- "$@" "$shard_file"
+          done < "$shard_files_file"
+          test "$#" -gt 0
+          pnpm --filter frontend exec vitest run "$@" --reporter=default --reporter=blob --outputFile=.vitest-reports/blob-${{ matrix.shard }}.json
 
       - name: Upload shard report
         if: always()
@@ -590,8 +696,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork, frontend-unit-test-shards]
-    if: always() && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork, frontend-unit-test-shards]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -615,9 +721,16 @@ jobs:
       - name: Restore frontend toolchain from CI image
         run: |
           mkdir -p static
-          rm -rf frontend/node_modules static/react
+          rm -rf static/react
           cp -a /opt/ci-assets/static/react static/react
-          pnpm install --frozen-lockfile
+          # The fork CI toolchain already ran a full workspace install in
+          # this checkout, so reinstalling here only repeated it on this
+          # job's tail. Non-fork runs still install exactly once: the CI
+          # image's node_modules sits under the checkout mount and is not
+          # visible in the workspace.
+          if [ ! -d frontend/node_modules ]; then
+            pnpm install --frozen-lockfile
+          fi
 
       - name: Download shard reports
         uses: actions/download-artifact@v8
@@ -654,7 +767,7 @@ jobs:
     # ingress artifact, or job output, so build and rust-ingress gate it
     # through CI Summary only, not through the needs graph.
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     # The audit run also executes the inventory P0 regression scope against
     # the same stack (see run_ui_audit.sh), so allow the extra browser time.
     timeout-minutes: 30
@@ -719,9 +832,12 @@ jobs:
       # run_ui_audit.sh starts the stack with `docker compose up --build`, so a
       # fresh runner recompiles the Rust audit image from scratch (186s of the
       # 495s ui-audit job in run 49272443569). Build the same image through
-      # Buildx first: compose uses the current Buildx builder, so its build hits
-      # these imported layers. Cache is restored on every run and written back
-      # only from main, keeping PR scopes out of the repository cache budget.
+      # Buildx first to restore/export this scope, and pass the same scope to
+      # the audit step below: the compose/Bake build does not inherit this
+      # step's imported layers (nor is this step's image loaded into the
+      # daemon), so without the shared cache the audit build recompiles the
+      # Rust service again (~2m39s). Cache is restored on every run and
+      # written back only from main, keeping PR scopes out of the cache budget.
       - name: Warm the audit image layer cache
         uses: docker/build-push-action@v7
         with:
@@ -737,9 +853,21 @@ jobs:
           # Absolute: the shared runner spawns the selector with cwd=frontend/,
           # so a relative ".venv/bin/python" would ENOENT under frontend/.
           E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
-          # Route compose builds through the current Buildx builder so the
-          # warmed layer cache above is the one the audit stack builds against.
+          # Route compose builds through Bake, and give run_ui_audit.sh the
+          # same GHA cache scope as the warm step above so its Bake build
+          # imports the warmed layers instead of recompiling the Rust
+          # service. Cache is written back only from main, matching the
+          # warm step.
           COMPOSE_BAKE: "true"
+          UI_AUDIT_BAKE_CACHE_FROM: type=gha,scope=ui-audit-rust
+          UI_AUDIT_BAKE_CACHE_TO: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
+          # The P0 regression specs register a fresh user per test and run
+          # fullyParallel, so they are independent across workers. The
+          # regression config's non-CI default is already 4; the CI default
+          # of 2 leaves half the runner's cores idle during the P0 segment
+          # (~126s of the audit step in run 49542377221). The rendered audit
+          # is unaffected: it hardcodes --workers=1 in run_ui_audit.sh.
+          REGRESSION_WORKERS: "4"
 
       - name: Upload rendered audit evidence
         if: always()
@@ -759,45 +887,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # One job, one PostgreSQL service, one from-scratch migration build: the
+  # former production-runtime-migrations and migration-health jobs each paid
+  # for checkout, toolchain install, service startup, and a cold
+  # comicpile-migrate build to assert the same two properties. The merged
+  # job preserves both assertions exactly, in order, on the same database:
+  # the production runner applies every embedded migration to an empty
+  # database, then re-running it is idempotent.
   production-runtime-migrations:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Production Runtime Migrations
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      CI: true
-      MIGRATE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comic_pile_test
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: comic_pile_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-
-      # Match Deploy Production exactly: the same comicpile-migrate runner
-      # applies the embedded refinery baseline to an empty database.
-      - name: Apply all migrations from scratch with the production runner
-        run: cargo run --locked -p comicpile-migrate -- up
-
-  migration-health:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Migration Health
+    needs: [factory-scope, anti-slop, script-guards, workflow-guards]
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
+    name: Production Runtime Migrations & Migration Health
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -833,7 +933,9 @@ jobs:
           done
           exit 1
 
-      - name: Apply every embedded migration from scratch
+      # Match Deploy Production exactly: the same comicpile-migrate runner
+      # applies the embedded refinery baseline to an empty database.
+      - name: Apply all migrations from scratch with the production runner
         run: cargo run --locked -p comicpile-migrate -- up
 
       - name: Re-running the runner is idempotent
@@ -870,134 +972,17 @@ jobs:
       - name: Check agent instruction budgets, duplication and frozen changelog
         run: uv run --frozen python scripts/check_agent_context.py --base origin/main
 
-  conflict-markers:
-    name: Conflict Marker Guard
-    # Required on every event, including factory-only fast-path changes. The
-    # default pull_request checkout is the effective merge candidate; the exact
-    # PR head is archived separately below so neither tree can bypass the guard.
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Test conflict-marker guard
-        run: python3 -m unittest discover -s tests -p test_check_conflict_markers.py
-      - name: Check effective candidate tree
-        run: python3 scripts/check_conflict_markers.py
-      - name: Check exact pull request head
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -Eeuo pipefail
-          head_tree="$RUNNER_TEMP/conflict-marker-head"
-          mkdir -p "$head_tree"
-          git archive "$HEAD_SHA" | tar -x -C "$head_tree"
-          python3 scripts/check_conflict_markers.py --root "$head_tree"
-
-  dependency-integrity:
-    name: Dependency Integrity Guard
-    # Required on every event, including factory-only fast-path changes. No path
-    # filters and no factory-scope gate: the effective merge candidate and the
-    # exact PR head are both validated, so a cached or stale status context
-    # cannot stand in for the dependency files in the candidate tree.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - name: Test dependency-integrity guard
-        run: python3 -m unittest discover -s tests -p test_dependency_integrity.py
-      - name: Check effective candidate manifests and lockfile
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python3 scripts/check_dependency_integrity.py --root .
-          bash scripts/check_nested_lockfiles.sh
-          corepack enable
-          pinned="$(python3 -c 'import json; print(json.load(open("package.json"))["packageManager"].split("@", 1)[1].split("+", 1)[0])')"
-          actual="$(pnpm --version)"
-          if [[ "$actual" != "$pinned" ]]; then
-            echo "::error::pnpm $actual does not match pinned version $pinned"
-            exit 1
-          fi
-          pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
-          git diff --exit-code -- pnpm-lock.yaml
-      - name: Check exact pull request head
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          head_tree="$RUNNER_TEMP/dependency-integrity-head"
-          mkdir -p "$head_tree"
-          git archive "$HEAD_SHA" | tar -x -C "$head_tree"
-          python3 scripts/check_dependency_integrity.py --root "$head_tree"
-          (
-            cd "$head_tree"
-            pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
-          )
-
-  file-size-ratchet:
-    name: File Size Ratchet
-    # Cheap and required on every event: new source files stay <= 500 lines and
-    # oversize files only shrink (baseline records in .file-size-baseline/).
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      # Growth that already landed on the base branch is upstream, not PR growth.
-      FILE_SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Fetch PR base revision
-        if: github.event_name == 'pull_request'
-        run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
-      - name: Test file size ratchet
-        run: python3 -m unittest discover -s tests -p test_check_file_size.py
-      - name: Check file sizes
-        run: python3 scripts/check_file_size.py
-
-  actions-policy-lint:
-    name: Actions Policy Lint
-    # Required on every event. Offline: every workflow using pull_request_target
-    # must be listed in .github/actions-policies/pull-request-target.json (GitHub
-    # blocks it otherwise) and the policy must not name stale workflows or
-    # triggers. Live drift is manual (see scripts/actions_policy_check.py).
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install PyYAML
-        run: |
-          python3 -m venv "$RUNNER_TEMP/policy-venv"
-          "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pyyaml==6.0.4
-      - name: Test actions policy guard
-        run: '"$RUNNER_TEMP/policy-venv/bin/python" -m unittest discover -s tests -p test_actions_policy_check.py'
-      - name: Lint actions policy against workflows
-        run: '"$RUNNER_TEMP/policy-venv/bin/python" scripts/actions_policy_check.py lint'
-
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
+    timeout-minutes: 10
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, workflow-guards, script-guards, docs-code-paths, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations]
     if: always()
     steps:
       - name: Check job results
         run: |
           echo "Factory-only fast path: ${{ needs.factory-scope.outputs.fast_only }}"
+          echo "CI path scope: ${{ needs.factory-scope.outputs.scope }}"
           if [[ "${{ needs.factory-scope.result }}" != success ]]; then
             echo "::error::Factory scope classification failed"
             exit 1
@@ -1005,13 +990,7 @@ jobs:
           if [[ "${{ needs.factory-scope.outputs.fast_only }}" == true ]]; then
             for result in \
               "${{ needs.factory-fast-contracts.result }}" \
-              "${{ needs.route-fragment-guard.result }}" \
-              "${{ needs.conflict-markers.result }}" \
-              "${{ needs.file-size-ratchet.result }}" \
-              "${{ needs.actions-policy-lint.result }}" \
-              "${{ needs.dependency-integrity.result }}" \
-              "${{ needs.factory-actionlint.result }}" \
-              "${{ needs.factory-shellcheck.result }}"; do
+              "${{ needs.workflow-guards.result }}"; do
               if [[ "$result" != success ]]; then
                 echo "::error::Factory fast-path required check was $result, not success"
                 exit 1
@@ -1020,53 +999,138 @@ jobs:
             echo "::notice::Factory-only checks passed; app/frontend/backend workloads intentionally skipped"
             exit 0
           fi
+          # Path-scoped scopes: the classifier scopes a diff only when every
+          # changed path is provably inside one area (scripts/factory_ci_scope.py).
+          # Jobs outside the scope are gated to skip; a failure or cancellation
+          # of even a scope-skipped job still fails the summary. Any other
+          # scope value (including an unrendered one) falls through to the
+          # full-suite requirement below.
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "frontend_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-guards.result }}" \
+              "${{ needs.workflow-guards.result }}" \
+              "${{ needs.docs-code-paths.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Frontend-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; }; then
+              echo "::error::Frontend-only scope requires a successful image build"
+              exit 1
+            fi
+            for result in \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.production-runtime-migrations.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped Rust job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Frontend-only checks passed; Rust suite and migrations intentionally skipped"
+            exit 0
+          fi
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "rust_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-guards.result }}" \
+              "${{ needs.workflow-guards.result }}" \
+              "${{ needs.docs-code-paths.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.production-runtime-migrations.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Rust-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; }; then
+              echo "::error::Rust-only scope requires a successful image build"
+              exit 1
+            fi
+            for result in \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped frontend/Python job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Rust-only checks passed; frontend, Python and UI-audit workloads intentionally skipped"
+            exit 0
+          fi
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "docs_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-guards.result }}" \
+              "${{ needs.workflow-guards.result }}" \
+              "${{ needs.docs-code-paths.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Docs-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            for result in \
+              "${{ needs.build.result }}" \
+              "${{ needs.build-fork.result }}" \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}" \
+              "${{ needs.production-runtime-migrations.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Docs-only checks passed; app/frontend/backend workloads intentionally skipped"
+            exit 0
+          fi
           echo "Build: ${{ needs.build.result }}"
           echo "Fork build: ${{ needs.build-fork.result }}"
           echo "Native Rust Roll: ${{ needs.native-rust-roll.result }}"
           echo "Rust default route discovery: ${{ needs.rust-ingress.result }}"
-          echo "Route fragment guard: ${{ needs.route-fragment-guard.result }}"
-          echo "Conflict markers: ${{ needs.conflict-markers.result }}"
-          echo "File size ratchet: ${{ needs.file-size-ratchet.result }}"
-          echo "Actions policy lint: ${{ needs.actions-policy-lint.result }}"
-          echo "Dependency integrity: ${{ needs.dependency-integrity.result }}"
+          echo "Workflow guards: ${{ needs.workflow-guards.result }}"
           echo "Docs code paths: ${{ needs.docs-code-paths.result }}"
-          echo "Node script tests: ${{ needs.script-checks.result }}"
+          echo "Script guards: ${{ needs.script-guards.result }}"
           echo "Anti-slop lint: ${{ needs.anti-slop.result }}"
-          echo "Workflow syntax: ${{ needs.factory-actionlint.result }}"
-          echo "Shell scripts: ${{ needs.factory-shellcheck.result }}"
-          echo "Native Route DB-Test Guard: ${{ needs.native-route-db-test-guard.result }}"
-          echo "Native DB Resilience Guard: ${{ needs.native-db-resilience-guard.result }}"
           echo "Frontend Lint + Typecheck: ${{ needs.frontend-typecheck.result }}"
           echo "Python Lint (ruff): ${{ needs.python-lint.result }}"
           echo "Python Type Check (ty): ${{ needs.python-typecheck.result }}"
           echo "Frontend Unit Test shards: ${{ needs.frontend-unit-test-shards.result }}"
           echo "Frontend Unit Tests: ${{ needs.frontend-unit-tests.result }}"
           echo "Rendered UI Audit: ${{ needs.ui-audit.result }}"
-          echo "Production Runtime Migrations: ${{ needs.production-runtime-migrations.result }}"
-          echo "Migration Health: ${{ needs.migration-health.result }}"
+          echo "Production Runtime Migrations & Migration Health: ${{ needs.production-runtime-migrations.result }}"
           if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; } || \
              [ "${{ needs.native-rust-roll.result }}" != "success" ] || \
              [ "${{ needs.rust-ingress.result }}" != "success" ] || \
-             [ "${{ needs.route-fragment-guard.result }}" != "success" ] || \
-             [ "${{ needs.conflict-markers.result }}" != "success" ] || \
-             [ "${{ needs.file-size-ratchet.result }}" != "success" ] || \
-             [ "${{ needs.actions-policy-lint.result }}" != "success" ] || \
-             [ "${{ needs.dependency-integrity.result }}" != "success" ] || \
+             [ "${{ needs.workflow-guards.result }}" != "success" ] || \
              [ "${{ needs.docs-code-paths.result }}" != "success" ] || \
-             [ "${{ needs.script-checks.result }}" != "success" ] || \
+             [ "${{ needs.script-guards.result }}" != "success" ] || \
              [ "${{ needs.anti-slop.result }}" != "success" ] || \
-             [ "${{ needs.factory-actionlint.result }}" != "success" ] || \
-             [ "${{ needs.factory-shellcheck.result }}" != "success" ] || \
-             [ "${{ needs.native-route-db-test-guard.result }}" != "success" ] || \
-             [ "${{ needs.native-db-resilience-guard.result }}" != "success" ] || \
              [ "${{ needs.frontend-typecheck.result }}" != "success" ] || \
              [ "${{ needs.python-lint.result }}" != "success" ] || \
              [ "${{ needs.python-typecheck.result }}" != "success" ] || \
              [ "${{ needs.frontend-unit-test-shards.result }}" != "success" ] || \
              [ "${{ needs.frontend-unit-tests.result }}" != "success" ] || \
              [ "${{ needs.ui-audit.result }}" != "success" ] || \
-             [ "${{ needs.production-runtime-migrations.result }}" != "success" ] || \
-             [ "${{ needs.migration-health.result }}" != "success" ]; then
+             [ "${{ needs.production-runtime-migrations.result }}" != "success" ]; then
             echo "::error::One or more required CI jobs failed. Please review the failures."
             exit 1
           fi

@@ -4,8 +4,12 @@ import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
 import { buildFaceFrames, faceFacing, getFaceBox, multiplyMatrices, orientFaceArtFrame, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
 
-/** Edge of the unprojected image box in CSS px; matrix3d scales it to the face. */
-const BOX_SIZE = 128
+/**
+ * Firefox can rasterize clipped art before applying matrix3d. A 128px basis
+ * softened even large covers on the 224px-wide d10 winner (#7087). Keep the
+ * box and planeMatrix denominator paired so this only changes raster detail.
+ */
+const BOX_SIZE = 512
 /** Shrink the clip outline so a thin seam of the die body frames the art. */
 const SEAM_INSET = 0.93
 /**
@@ -125,7 +129,7 @@ export class DiceArtLayer {
           resolve()
         }, { once: true })
       }))
-      image.src = coverUrlForDisplay(entry.coverUrl, 'compact') ?? entry.coverUrl
+      image.src = coverUrlForDisplay(entry.coverUrl, 'hero') ?? entry.coverUrl
       this.root.append(seam, image)
       this.faces.push({ frame, image, seam, artBox, seamBox, lastTransform: '', lastSeamTransform: '',
         lastBrightness: '', visible: false, seamVisible: false })
