@@ -10,6 +10,7 @@
  * face is visited rather than inferring it from a single transform sample.
  */
 import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
 import { test } from './fixtures'
@@ -31,7 +32,15 @@ interface FixtureOptions {
   die: number
   winner: number
   missingArt?: boolean
+  photographicCovers?: boolean
 }
+
+// Real photographic JPEG covers (the #6034 provider fixtures) for the #6968
+// raster-stress case: the #6967 compositor isolation used synthetic SVG
+// artwork, so its decoded-bitmap cost was explicitly not stressed. Faces
+// rotate through these files; transport is local route interception only.
+const PHOTOGRAPHIC_COVERS = ['wong.jpg', 'rco.jpg', 'gaz.jpg', 'snappercarr.jpg'] as const
+const COVER_FIXTURE_DIR = join(process.cwd(), 'src', 'test', 'fixtures', 'issue-6034')
 
 function coverDataUri(face: number): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
@@ -46,6 +55,17 @@ async function installFixtures(
   options: FixtureOptions,
 ): Promise<{ offers: Array<{ thread_id: number; result: number }> }> {
   await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
+  if (options.photographicCovers) {
+    await page.context().route('https://fixture-covers.invalid/**', async (route) => {
+      const face = Number(new URL(route.request().url()).pathname.match(/face-(\d+)\.jpg$/)?.[1] ?? 1)
+      const file = PHOTOGRAPHIC_COVERS[(face - 1) % PHOTOGRAPHIC_COVERS.length]
+      return route.fulfill({
+        path: join(COVER_FIXTURE_DIR, file),
+        contentType: 'image/jpeg',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      })
+    })
+  }
   const offers: Array<{ thread_id: number; result: number }> = []
   await page.context().route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
@@ -86,7 +106,11 @@ async function installFixtures(
         status: 'unread',
         mapping_state: 'unmapped',
         has_confirmed_identity: false,
-        cover_image_url: options.missingArt && issueId === options.winner * 10 ? null : coverDataUri(issueId / 10),
+        cover_image_url: options.missingArt && issueId === options.winner * 10
+          ? null
+          : options.photographicCovers
+            ? `https://fixture-covers.invalid/face-${issueId / 10}.jpg`
+            : coverDataUri(issueId / 10),
       })) } })
     }
     if (path.endsWith('/roll/offer')) {
@@ -195,7 +219,10 @@ for (const viewport of VIEWPORTS) {
         await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
         await recordSequence(page)
         await expectIdleMotion(page)
-        await expect.poll(async () => (await shownFaces(page)).length, { timeout: 5000, intervals: [100] })
+        // Two showcase faces need ~1.6s of renderer time (400ms dwell + 400ms
+        // transition per step); allow loaded headless rAF to lag without
+        // weakening the assertion.
+        await expect.poll(async () => (await shownFaces(page)).length, { timeout: 10000, intervals: [100] })
           .toBeGreaterThanOrEqual(2)
 
         if (!viewport.mobile) {
@@ -249,6 +276,10 @@ test('keyboard activation settles once and repeated taps never issue a second of
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const button = page.getByTestId('main-die-3d')
   await expect(button).toBeVisible()
+  // A disabled button cannot take focus or activate; under Firefox the pool
+  // can still be loading at first visibility, so wait for the enabled state
+  // a real keyboard user would act on.
+  await expect(button).toBeEnabled()
   await button.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '17')
@@ -350,4 +381,46 @@ test('warm denomination switch carries the pose, re-maps faces and settles on th
   await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '20')
   await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-thread-id', '20')
   expect(offers).toHaveLength(1)
+})
+
+test('photographic JPEG covers on d20 decode, idle and settle on the exact winner', async ({ page }) => {
+  // #6968 raster stress: every other case in this spec uses small synthetic
+  // SVG data URIs. This case runs the maximum face count (d20) with real
+  // photographic JPEG rasters through the same <img> decode, clip and
+  // matrix3d presentation path production covers take, then asserts the
+  // authoritative winner is still the exact mapped face.
+  const winner = 17
+  const { offers } = await installFixtures(page, { die: 20, winner, photographicCovers: true })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const dieRoot = page.locator('.dice-3d[data-motion]')
+  await expect(dieRoot).toBeVisible()
+  await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
+  await recordSequence(page)
+  await expectIdleMotion(page)
+  await expect.poll(async () => (await shownFaces(page)).length, { timeout: 10000, intervals: [100] })
+    .toBeGreaterThanOrEqual(2)
+
+  // Every art-layer image must be a decoded raster, not a broken or pending
+  // placeholder: naturalWidth is the smallest fixture dimension (wong.jpg).
+  const raster = await page.evaluate(() => {
+    const images = [...document.querySelectorAll<HTMLImageElement>('.dice-art-layer img')]
+    return {
+      count: images.length,
+      decoded: images.filter((img) => img.complete && img.naturalWidth >= 464).length,
+      widths: images.map((img) => img.naturalWidth),
+    }
+  })
+  expect(raster.count).toBeGreaterThanOrEqual(20)
+  expect(raster.decoded).toBe(raster.count)
+  await page.screenshot({ path: `${EVIDENCE_DIR}/issue-6968-d20-photographic-idle-desktop.png` })
+
+  await page.getByTestId('main-die-3d').click()
+  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', String(winner))
+  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-thread-id', String(winner))
+  expect(offers).toHaveLength(1)
+  const steps = await sequence(page)
+  expect(steps).toContain('spin')
+  expect(steps).toContain(`settled-face:${winner}`)
+  await expect(page.locator('.roll-rate-stage')).toBeVisible()
+  await page.screenshot({ path: `${EVIDENCE_DIR}/issue-6968-d20-photographic-settled-desktop.png` })
 })
