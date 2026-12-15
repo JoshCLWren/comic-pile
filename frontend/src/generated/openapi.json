@@ -473,7 +473,7 @@
             "type": "integer"
           },
           "target_type": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagTargetType"
           }
         },
         "required": [
@@ -925,7 +925,7 @@
             "type": "array"
           },
           "target_type": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagTargetType"
           }
         },
         "required": [
@@ -3257,7 +3257,7 @@
             "type": "string"
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           }
         },
         "required": [
@@ -9116,18 +9116,6 @@
         ],
         "type": "object"
       },
-      "LogoutResponse": {
-        "description": "Acknowledgement returned by logout.",
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ],
-        "type": "object"
-      },
       "ManualDieRequest": {
         "oneOf": [
           {
@@ -9320,41 +9308,6 @@
         "title": "MigrateToIssuesSimpleRequest",
         "type": "object"
       },
-      "NativeAssignTagRequest": {
-        "properties": {
-          "target_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_type": {
-            "$ref": "#/components/schemas/TagTargetType"
-          }
-        },
-        "required": [
-          "target_type",
-          "target_id"
-        ],
-        "type": "object"
-      },
-      "NativeBulkAssignRequest": {
-        "properties": {
-          "target_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "target_type": {
-            "$ref": "#/components/schemas/TagTargetType"
-          }
-        },
-        "required": [
-          "target_type",
-          "target_ids"
-        ],
-        "type": "object"
-      },
       "NativeComicVineMappingHealth": {
         "description": "Compact confirmed ComicVine mapping health for one queue row.",
         "properties": {
@@ -9389,48 +9342,6 @@
           "needs_mapping_count",
           "needs_review_count",
           "metadata_missing_count"
-        ],
-        "type": "object"
-      },
-      "NativeCreateTagRequest": {
-        "properties": {
-          "color": {
-            "type": "string"
-          },
-          "include_near_matches": {
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/TagScope"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "NativeCreateTagResponse": {
-        "properties": {
-          "near_matches": {
-            "items": {
-              "$ref": "#/components/schemas/NativeNearMatch"
-            },
-            "type": "array"
-          },
-          "redirected_to_global": {
-            "type": "boolean"
-          },
-          "tag": {
-            "$ref": "#/components/schemas/NativeTag"
-          }
-        },
-        "required": [
-          "tag",
-          "redirected_to_global",
-          "near_matches"
         ],
         "type": "object"
       },
@@ -9670,58 +9581,6 @@
         ],
         "type": "object"
       },
-      "NativeEffectiveTag": {
-        "properties": {
-          "direct": {
-            "type": "boolean"
-          },
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/InheritanceSource"
-            },
-            "type": "array"
-          },
-          "tag": {
-            "$ref": "#/components/schemas/NativeTag"
-          }
-        },
-        "required": [
-          "tag",
-          "direct",
-          "sources"
-        ],
-        "type": "object"
-      },
-      "NativeEffectiveTagsResponse": {
-        "properties": {
-          "direct_tags": {
-            "items": {
-              "$ref": "#/components/schemas/NativeTag"
-            },
-            "type": "array"
-          },
-          "effective_tags": {
-            "items": {
-              "$ref": "#/components/schemas/NativeEffectiveTag"
-            },
-            "type": "array"
-          },
-          "target_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "target_type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "target_type",
-          "target_id",
-          "direct_tags",
-          "effective_tags"
-        ],
-        "type": "object"
-      },
       "NativeIssueCreatorsEntry": {
         "description": "Stored creator credits for one issue (Python `IssueCreatorsEntry`).",
         "properties": {
@@ -9810,34 +9669,6 @@
         },
         "required": [
           "issue_number"
-        ],
-        "type": "object"
-      },
-      "NativeNearMatch": {
-        "properties": {
-          "color": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "normalized_name": {
-            "type": "string"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/TagScope"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "color",
-          "normalized_name",
-          "scope"
         ],
         "type": "object"
       },
@@ -10270,40 +10101,6 @@
         ],
         "type": "object"
       },
-      "NativeRollTagFiltersResponse": {
-        "description": "One persisted Roll tag-filter setting.",
-        "properties": {
-          "active": {
-            "description": "False for the neutral state, when no Roll face is constrained.",
-            "type": "boolean"
-          },
-          "exclude_tags": {
-            "description": "Visible exclude tags in canonical tag order. Exclusion wins over\ninclusion when both match.",
-            "items": {
-              "$ref": "#/components/schemas/NativeTag"
-            },
-            "type": "array"
-          },
-          "include_mode": {
-            "description": "`any` when one matching include tag is enough, `all` when every include\ntag must be effective on the candidate.",
-            "type": "string"
-          },
-          "include_tags": {
-            "description": "Visible include tags in canonical tag order.",
-            "items": {
-              "$ref": "#/components/schemas/NativeTag"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "include_mode",
-          "include_tags",
-          "exclude_tags",
-          "active"
-        ],
-        "type": "object"
-      },
       "NativeSeriesMappingPreviewCounts": {
         "properties": {
           "already_confirmed": {
@@ -10653,89 +10450,12 @@
         ],
         "type": "object"
       },
-      "NativeTag": {
-        "properties": {
-          "color": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "normalized_name": {
-            "type": "string"
-          },
-          "owner_user_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "scope": {
-            "$ref": "#/components/schemas/TagScope"
-          },
-          "updated_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "normalized_name",
-          "scope",
-          "owner_user_id",
-          "color",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "NativeTagListResponse": {
-        "properties": {
-          "tags": {
-            "items": {
-              "$ref": "#/components/schemas/NativeTag"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "tags"
-        ],
-        "type": "object"
-      },
       "NativeThreadIssueCreatorsResponse": {
         "description": "Bulk creator credits for one thread (Python `ThreadIssueCreatorsResponse`).",
         "properties": {
           "issues": {
             "items": {
               "$ref": "#/components/schemas/NativeIssueCreatorsEntry"
-            },
-            "type": "array"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "thread_id",
-          "issues"
-        ],
-        "type": "object"
-      },
-      "NativeThreadIssuesEffectiveTagsResponse": {
-        "properties": {
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/NativeEffectiveTagsResponse"
             },
             "type": "array"
           },
@@ -10868,7 +10588,7 @@
             "type": "string"
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           }
         },
         "required": [
@@ -17002,7 +16722,7 @@
             ]
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           },
           "updated_at": {
             "type": "string"
@@ -17013,6 +16733,7 @@
           "name",
           "normalized_name",
           "scope",
+          "owner_user_id",
           "color",
           "created_at",
           "updated_at"
@@ -29110,7 +28831,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeRollTagFiltersResponse"
+                  "$ref": "#/components/schemas/RollTagFiltersResponse"
                 }
               }
             },
@@ -29176,7 +28897,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeRollTagFiltersResponse"
+                  "$ref": "#/components/schemas/RollTagFiltersResponse"
                 }
               }
             },
@@ -29555,7 +29276,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeTagListResponse"
+                  "$ref": "#/components/schemas/TagListResponse"
                 }
               }
             },
@@ -29592,7 +29313,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NativeCreateTagRequest"
+                "$ref": "#/components/schemas/CreateTagRequest"
               }
             }
           },
@@ -29603,7 +29324,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeCreateTagResponse"
+                  "$ref": "#/components/schemas/CreateTagResponse"
                 }
               }
             },
@@ -29696,7 +29417,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeEffectiveTagsResponse"
+                  "$ref": "#/components/schemas/EffectiveTagsResponse"
                 }
               }
             },
@@ -29761,7 +29482,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeEffectiveTagsResponse"
+                  "$ref": "#/components/schemas/EffectiveTagsResponse"
                 }
               }
             },
@@ -29826,7 +29547,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeThreadIssuesEffectiveTagsResponse"
+                  "$ref": "#/components/schemas/ThreadIssuesEffectiveTagsResponse"
                 }
               }
             },
@@ -29964,7 +29685,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeTag"
+                  "$ref": "#/components/schemas/Tag"
                 }
               }
             },
@@ -30037,7 +29758,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeTag"
+                  "$ref": "#/components/schemas/Tag"
                 }
               }
             },
@@ -30139,7 +29860,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NativeBulkAssignRequest"
+                "$ref": "#/components/schemas/BulkAssignRequest"
               }
             }
           },
@@ -30252,7 +29973,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NativeAssignTagRequest"
+                "$ref": "#/components/schemas/AssignTagRequest"
               }
             }
           },
@@ -30471,7 +30192,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NativeBulkAssignRequest"
+                "$ref": "#/components/schemas/BulkAssignRequest"
               }
             }
           },
