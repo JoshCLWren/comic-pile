@@ -771,7 +771,7 @@ export default function RollPage() {
           }}
           shufflePending={shuffleQueueMutation.isPending}
           shuffleError={state.shuffleError}
-          seriesCount={activeSeriesCount ?? 0}
+          seriesCount={activeSeriesCount}
         />
       </div>
     </div>
