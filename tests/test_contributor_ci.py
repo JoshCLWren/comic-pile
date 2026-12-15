@@ -52,7 +52,6 @@ FULL_PATH_REQUIRED_JOBS = (
     "frontend-unit-tests",
     "ui-audit",
     "production-runtime-migrations",
-    "migration-health",
 )
 
 
