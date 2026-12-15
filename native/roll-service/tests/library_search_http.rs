@@ -10,14 +10,9 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tokio_postgres::Client;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -51,41 +46,9 @@ async fn setup_user(prefix: &str) -> Session {
     ));
     let guard = test_support::reset_for_test(&state).await;
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap();
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let conn = state.pool.get().await.unwrap();
-    let owner: i32 = conn
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
+    let (token, _csrf, owner) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
+
     (state, token, owner, guard)
 }
 

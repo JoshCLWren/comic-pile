@@ -297,6 +297,10 @@ function isExpectedBrowserNoise(message: string): boolean {
     || isExternalFontFailure
     || message.includes('downloadable font: download failed')
     || message.includes('This site appears to use a scroll-linked positioning effect.')
+    // Playwright's Firefox (Juggler) protocol layer warns about its own
+    // forced layout before page load; the warning originates in
+    // chrome://juggler, not in application code.
+    || (message.includes('chrome://juggler/') && message.includes('Layout was forced before the page was fully loaded'))
     || (message.includes('XMLHttpRequest cannot load') && message.includes('due to access control checks.'))
     || message.includes('TypeError: Importing a module script failed.')
     || message.includes('Unable to preload CSS for /assets/')
