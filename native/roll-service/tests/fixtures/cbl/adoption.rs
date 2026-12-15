@@ -96,7 +96,6 @@ async fn check_source(size: usize, concurrent: bool) {
         .unwrap();
     }
     drop(conn);
-    let start = std::time::Instant::now();
     let request = authed_json(
         &state,
         "POST",
@@ -132,7 +131,7 @@ async fn check_source(size: usize, concurrent: bool) {
                     if blocked {
                         break;
                     }
-                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    tokio::task::yield_now().await;
                 }
             })
             .await
@@ -145,10 +144,6 @@ async fn check_source(size: usize, concurrent: bool) {
     } else {
         request.await
     };
-    eprintln!(
-        "source with {size} entries adoption took {:?}",
-        start.elapsed()
-    );
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let list_id = i32::try_from(body["custom_cbl_list_id"].as_i64().unwrap()).unwrap();
     let conn = db::checkout(&state).await.unwrap();

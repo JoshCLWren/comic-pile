@@ -14,7 +14,6 @@ use std::sync::{
 };
 use tower::ServiceExt;
 
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 static NEXT_KEY: AtomicUsize = AtomicUsize::new(1);
 
 struct Reader {
@@ -32,55 +31,21 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<i32>) {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-reroll-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
     ));
     let guard = test_support::reset_for_test(&state).await;
     let username = format!("reroll-{}", std::process::id());
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .expect("csrf cookie")
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap();
-    let token = body["access_token"].as_str().unwrap().to_owned();
+    let (token, csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
     let client = state.pool.get().await.unwrap();
-    let user_id: i32 = client
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
+
     let mut threads = Vec::new();
     for position in 1..=count {
         let thread_id: i32 = client
@@ -213,9 +178,9 @@ impl Reader {
         body
     }
 
-    /// The server-owned pending pointer, read from the reader's newest session.
-    /// The retired Roll bootstrap used to project it; #4350 moved the page to
-    /// browser-owned selection and #5886 retires the column itself.
+    /// The pending offer, derived from events (#4350): the newest
+    /// offer-setting event (roll/unsnooze) not retired by a newer Reset or
+    /// Roll-offer completion. Offers no longer create a session row.
     async fn pending(&self) -> Option<i32> {
         self.state
             .pool
@@ -223,8 +188,7 @@ impl Reader {
             .await
             .unwrap()
             .query_opt(
-                "SELECT pending_thread_id FROM sessions
-                 WHERE user_id = $1 ORDER BY id DESC LIMIT 1",
+                "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = $1 AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = $1 AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = $1 AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
                 &[&self.user_id],
             )
             .await
@@ -914,11 +878,11 @@ async fn genuine_scarcity_shows_n_minus_one_one_and_zero_without_phantom_faces()
 }
 
 #[tokio::test]
-async fn offer_initializes_a_missing_session() {
+async fn offer_creates_no_session() {
     let (reader, _) = reader_with_series(1).await;
     reader.offer(&[]).await;
     let client = reader.state.pool.get().await.unwrap();
     let sql = "SELECT count(*) FROM sessions";
     let sessions: i64 = client.query_one(sql, &[]).await.unwrap().get(0);
-    assert_eq!(sessions, 1);
+    assert_eq!(sessions, 0, "offers are event-derived (#4350)");
 }
