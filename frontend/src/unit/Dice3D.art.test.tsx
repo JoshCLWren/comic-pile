@@ -103,7 +103,7 @@ describe('DOM-projected die cover art', () => {
       expect(images).toHaveLength(sides)
       for (const image of images) {
         const face = Number(image.dataset.dieFace)
-        expect(image.getAttribute('src')).toBe(coverUrlForDisplay(cover(face, sides), 'compact'))
+        expect(image.getAttribute('src')).toBe(coverUrlForDisplay(cover(face, sides), 'hero'))
         expect(image.getAttribute('crossorigin')).toBeNull()
       }
       const visible = visibleImages(container)
@@ -121,12 +121,39 @@ describe('DOM-projected die cover art', () => {
       stepFrames(2)
       const winner = visibleImages(container).find((image) => image.dataset.dieFace === '1')
       const matrix = winner?.style.transform ?? ''
-      const [tl, tr, , bl] = [[0, 0], [128, 0], [128, 128], [0, 128]].map(([x, y]) => applyMatrix3d(matrix, x, y))
+      const width = Number.parseFloat(winner?.style.width ?? '')
+      const height = Number.parseFloat(winner?.style.height ?? '')
+      const [tl, tr, , bl] = [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) =>
+        applyMatrix3d(matrix, x, y),
+      )
       // Screen y points down, so a positive cross product is a non-mirrored mapping.
       const cross = (tr[0] - tl[0]) * (bl[1] - tl[1]) - (tr[1] - tl[1]) * (bl[0] - tl[0])
       expect(cross).toBeGreaterThan(0)
     },
   )
+
+  it('keeps the d10 hero raster large enough without enlarging the projected face', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+    const { container } = render(<Dice3D sides={10} value={1} lockMotion faceArt={fullArt(10)} />)
+    stepFrames(2)
+    const image = visibleImages(container).find((entry) => entry.dataset.dieFace === '1')
+    if (!image) throw new Error('Missing d10 winner')
+    const width = Number.parseFloat(image.style.width)
+    const height = Number.parseFloat(image.style.height)
+    // Firefox composites the clipped image before applying the CSS transform.
+    const points = [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) =>
+      applyMatrix3d(image.style.transform, x, y),
+    )
+    const extent = (axis: number) => {
+      const values = points.map((point) => point[axis])
+      return Math.max(...values) - Math.min(...values)
+    }
+    expect(Math.round(extent(0))).toBe(224)
+    expect(Math.round(extent(1))).toBe(230)
+    expect(width).toBeGreaterThanOrEqual(extent(0))
+    expect(height).toBeGreaterThanOrEqual(extent(1))
+  })
 
   it('shows only the winning face of a d6 when the die is settled', () => {
     const { container } = render(<Dice3D sides={6} value={3} lockMotion faceArt={fullArt(6)} />)
@@ -308,7 +335,7 @@ describe('DOM-projected die cover art', () => {
     // The new solid's winner (face 7) is settled toward the reader.
     expect(visibleImages(container).map((image) => image.dataset.dieFace)).toContain('7')
     const winner = images.find((image) => image.dataset.dieFace === '7')
-    expect(winner?.getAttribute('src')).toBe(coverUrlForDisplay(cover(7, 20), 'compact'))
+    expect(winner?.getAttribute('src')).toBe(coverUrlForDisplay(cover(7, 20), 'hero'))
   })
 
   it('replaces the art when the covers change and clears it for the numeral renderer', () => {
