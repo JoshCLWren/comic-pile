@@ -13,13 +13,8 @@ use axum::{
 };
 use comicpile_roll_service::{router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 pub struct Ctx {
     pub state: Arc<AppState>,
@@ -41,55 +36,7 @@ pub fn unique_suffix() -> u128 {
 /// Register through the mounted route so the reader, token and CSRF cookie are
 /// the real ones the preview handler validates.
 pub async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .unwrap_or_else(|| panic!("csrf cookie missing (status {status})"))
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
+    comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
 }
 
 /// Create an authenticated test reader directly with a minted access token.
@@ -169,7 +116,7 @@ pub async fn seed_series(
 /// A fresh reader with an owned thread, exactly as a Queue mapping session
 /// starts: minted token, CSRF cookie and reader-chosen issue labels.
 pub async fn setup_mapping(label: &str, thread_title: &str, numbers: &[&str]) -> Ctx {
-    let state = test_support::test_state_with_register_budget(1)
+    let state = test_support::test_state(1)
         .await
         .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;
@@ -188,7 +135,7 @@ pub async fn setup_mapping(label: &str, thread_title: &str, numbers: &[&str]) ->
 
 /// A fresh reader whose thread is titled exactly as a CBL adoption leaves it.
 pub async fn setup_adoption(thread_title: &str, issue_count: i32) -> Ctx {
-    let state = test_support::test_state_with_register_budget(1)
+    let state = test_support::test_state(1)
         .await
         .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;
