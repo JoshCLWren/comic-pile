@@ -722,16 +722,16 @@ pub(crate) struct SourceComparisonInput {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct OccurrenceComparison {
-    classification: &'static str,
-    occurrence_status: &'static str,
-    common: i32,
-    list_only: i32,
-    source_only: i32,
-    repeated_list: i32,
-    repeated_source: i32,
-    unresolved_list: i32,
-    unresolved_source: i32,
+pub(crate) struct OccurrenceComparison {
+    pub(crate) classification: &'static str,
+    pub(crate) occurrence_status: &'static str,
+    pub(crate) common: i32,
+    pub(crate) list_only: i32,
+    pub(crate) source_only: i32,
+    pub(crate) repeated_list: i32,
+    pub(crate) repeated_source: i32,
+    pub(crate) unresolved_list: i32,
+    pub(crate) unresolved_source: i32,
 }
 
 fn occurrence_equal(left: &Option<String>, right: &Option<String>) -> bool {
@@ -796,7 +796,10 @@ fn same_occurrence_multiset(left: &[Option<String>], right: &[Option<String>]) -
 /// Classify a list sequence against one source sequence. Exact requires every
 /// occurrence to be resolved and the complete ordered sequences to be equal;
 /// equal counts or equal title sets are never enough.
-fn compare_occurrences(list: &[Option<String>], source: &[Option<String>]) -> OccurrenceComparison {
+pub(crate) fn compare_occurrences(
+    list: &[Option<String>],
+    source: &[Option<String>],
+) -> OccurrenceComparison {
     let unresolved_list = list.iter().filter(|item| item.is_none()).count() as i32;
     let unresolved_source = source.iter().filter(|item| item.is_none()).count() as i32;
     let common = occurrence_lcs_len(list, source) as i32;
