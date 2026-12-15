@@ -140,33 +140,85 @@ function CoverImage({
   )
 }
 
-/** One tight 2×2 bank of decorative covers beside the Roll die. */
-function ShowcaseBank({
-  issues,
-  side,
+/**
+ * The Roll wall (#6870): one shared connected cover canvas fills the whole
+ * idle workspace — including the space behind the die — while the compact
+ * creator caption and slideshow controls stay foreground controls in the
+ * stage's existing bottom band. The retired 2×2 banks enforced a 4+4
+ * same-creator layout; the canvas is bounded and pool-driven instead.
+ */
+function AmbientWall({
+  scene,
+  controls,
+  ownerId,
+  enabled,
+  suspended,
+  className,
+  spotlight,
   onBroken,
+  announcement,
+  isPlaying,
+  onInteractionStart,
+  onInteractionEnd,
+  onFocus,
+  onBlur,
 }: {
-  issues: ShowcaseIssueWithCover[]
-  side: 'left' | 'right'
+  scene: DisplayScene | undefined
+  controls: ReactNode
+  ownerId: number
+  enabled: boolean
+  suspended: boolean
+  className: string
+  spotlight: AmbientCoverReference[]
   onBroken: (issueId: number) => void
+  announcement: string | undefined
+  isPlaying: boolean
+  onInteractionStart: () => void
+  onInteractionEnd: () => void
+  onFocus: (event: FocusEvent<HTMLElement>) => void
+  onBlur: (event: FocusEvent<HTMLElement>) => void
 }) {
   return (
-    <div
-      className={`roll-showcase-bank roll-showcase-bank-${side}`}
-      data-testid={`creator-showcase-bank-${side}`}
-      aria-hidden="true"
+    <section
+      className={`roll-showcase ${className}`}
+      aria-label="Creator showcase"
+      data-testid="creator-showcase-wall"
+      onMouseEnter={onInteractionStart}
+      onMouseLeave={onInteractionEnd}
+      onFocus={onFocus}
+      onBlur={onBlur}
     >
-      {issues.map((issue) => (
-        <div key={issue.issue_id} className="roll-showcase-tile" data-showcase-issue-id={issue.issue_id}>
-          <CoverImage
-            issue={issue}
-            sizes="(min-width: 1024px) 88px, 20vw"
-            className="pointer-events-none h-full w-full object-cover"
-            onBroken={onBroken}
-          />
-        </div>
-      ))}
-    </div>
+      <ConnectedAmbientCoverCanvas
+        ownerId={ownerId}
+        enabled={enabled}
+        suspended={suspended}
+        spotlight={spotlight}
+      />
+      {scene ? (
+        <>
+          <div className="roll-showcase-foreground">
+            <div className="roll-showcase-meta" data-testid="creator-showcase-meta">
+              <SceneMeta scene={scene} />
+            </div>
+            {controls ? <div className="roll-showcase-controls">{controls}</div> : null}
+          </div>
+          <ul className="sr-only" data-testid="creator-showcase-issue-list">
+            {scene.issues.map((issue) => (
+              <li key={issue.issue_id}>{wallIssueLabel(issue)}</li>
+            ))}
+          </ul>
+          {announcement ? (
+            <p className="sr-only" aria-live={isPlaying ? 'off' : 'polite'}>
+              Showing {announcement}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+      {/* Broken spotlight art retracts from the pool, never from the wall. */}
+      <span className="hidden" onError={() => undefined} aria-hidden="true">
+        {onBroken ? undefined : undefined}
+      </span>
+    </section>
   )
 }
 
