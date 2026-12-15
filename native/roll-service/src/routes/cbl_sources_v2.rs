@@ -26,4 +26,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cblSources:compare",
             post(cbl_sources_v2::compare_cbl_sources),
         )
+        // #6946: the caller's existing Reading Lists related to one source.
+        .merge(
+            cbl_source_relationships::contract_routes()
+                .split_for_parts()
+                .0,
+        )
 }
