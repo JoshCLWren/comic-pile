@@ -56,7 +56,9 @@ describe('StopReadingDialog', () => {
     renderDialog()
 
     expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
-    expect(screen.getByText(/Ultimate Black Panther/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Stop reading “Ultimate Black Panther”' }),
+    ).toBeInTheDocument()
     expect(screen.getByText(/drop .*unread issues from your personal reading order/)).toBeInTheDocument()
     expect(screen.getByText(/other lists, reading history and ratings are kept/)).toBeInTheDocument()
   })
@@ -79,13 +81,13 @@ describe('StopReadingDialog', () => {
   })
 
   it('closes without calling the API on cancel', async () => {
+    const { props } = renderDialog()
     const user = userEvent.setup()
-    renderDialog()
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
+    expect(props.onClose).toHaveBeenCalledTimes(1)
     expect(mocks.stopReadingSeries).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog', { name: 'Stop reading this series' })).not.toBeInTheDocument()
   })
 
   it('stays open and shows the error when the stop fails', async () => {
