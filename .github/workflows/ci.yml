@@ -32,8 +32,10 @@ jobs:
   factory-scope:
     name: Determine factory-only CI scope
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       fast_only: ${{ steps.paths.outputs.fast_only }}
+      scope: ${{ steps.paths.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,9 +52,18 @@ jobs:
         run: |
           set -Eeuo pipefail
           changed="$RUNNER_TEMP/factory-ci-changed-paths"
+          emit_scope() {
+            echo "scope=$1" >> "$GITHUB_OUTPUT"
+            if [[ "$1" == "factory_only" ]]; then
+              echo 'fast_only=true' >> "$GITHUB_OUTPUT"
+            else
+              echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            fi
+            echo "CI path scope: $1"
+          }
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
              [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            emit_scope full
             echo 'Full CI: no authoritative comparison base'
             exit 0
           fi
@@ -62,13 +73,20 @@ jobs:
           # Otherwise a PR could modify this script to report itself as fast.
           trusted="$RUNNER_TEMP/trusted-factory-ci-scope.py"
           if ! git show "$BASE_SHA:scripts/factory_ci_scope.py" > "$trusted"; then
-            echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+            emit_scope full
             echo 'Full CI: trusted base has no approved factory scope classifier'
             exit 0
           fi
           selected="$(python3 "$trusted" "$changed")"
-          echo "fast_only=$selected" >> "$GITHUB_OUTPUT"
-          echo "Factory-only path scope: $selected"
+          case "$selected" in
+            factory_only|frontend_only|rust_only|docs_only|full) scope="$selected" ;;
+            # A trusted base predating scope tokens prints a bare boolean:
+            # true is the factory fast path, anything else is full CI. This
+            # keeps the first PR carrying this wiring safe on an old base.
+            true) scope=factory_only ;;
+            *) scope=full ;;
+          esac
+          emit_scope "$scope"
 
   factory-fast-contracts:
     name: Factory-only Python syntax and contracts
@@ -92,19 +110,29 @@ jobs:
   # Keep the product Rust suite in this required workflow so a red Rust run
   # cannot be ignored while CI Summary stays green. Factory-only infrastructure
   # changes keep the genuinely fast path and do not run the Rust suite.
-  # Heavy jobs (Rust, Docker image builds, migrations) wait for the sub-minute
-  # guards in their needs list: a guard failure reports red in about a minute
-  # instead of after the full suite.
+  # The Rust suite and migration jobs wait for the sub-minute guards in their
+  # needs list: a guard failure reports red in about a minute instead of after
+  # the full suite. The Docker image builds intentionally do not: they start
+  # as soon as factory scope is known so image-consuming frontend jobs are not
+  # serialized behind guard (or rust-ingress) latency; every guard still gates
+  # the CI Summary verdict directly.
   native-rust-roll:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    # Path-scoped: a provably frontend-only or docs-only diff cannot change
+    # Rust behaviour, so the lint/shard/release suite is scope-skipped. Any
+    # other scope (including an absent/unknown one) fails open to running it.
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
     uses: ./.github/workflows/rust-roll.yml
 
   rust-ingress:
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
+    # Kept for frontend-only diffs: it still proves the committed API
+    # snapshot and validates vercel.json. Only a docs-only diff (which
+    # changes neither Rust nor the snapshot) skips it.
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only'
     name: Rust-default API ingress (static catch-all)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -122,6 +150,10 @@ jobs:
       # and run once per job instead of once per step. Frontend jobs render the
       # TypeScript types and client from the snapshot with Node only, so they
       # download no API files.
+      # vercel.json likewise needs no artifact: it is a reviewed source file
+      # that this job only reads and validates, so every other job uses its
+      # own exact-SHA checkout copy instead of downloading (and waiting on)
+      # an unmodified upload of the same file.
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2.9.3
@@ -157,14 +189,6 @@ jobs:
           set -euo pipefail
           node scripts/check_static_vercel_routing.mjs
           node --test scripts/check_static_vercel_routing.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_ui_audit_ingress.test.mjs scripts/vercel_builds.test.mjs
-
-      - name: Publish static ingress config for frontend jobs
-        uses: actions/upload-artifact@v7
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: vercel.json
-          if-no-files-found: error
-          retention-days: 1
 
   route-fragment-guard:
     name: Resource-route guard (AIP action shapes)
@@ -230,6 +254,7 @@ jobs:
     if: needs.factory-scope.outputs.fast_only != 'true'
     name: Node script tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -263,10 +288,11 @@ jobs:
       - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/route_debt.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs scripts/route_sources_children.test.mjs
 
   build:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
-    if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: Build Docker Image
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -279,12 +305,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download resolved ingress (vercel.json)
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Set lowercase image name
         id: lowercase
@@ -319,21 +339,16 @@ jobs:
 
   build-fork:
     name: Build Fork Docker Image
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
-    if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Download resolved ingress (vercel.json)
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
-
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -347,8 +362,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork, rust-ingress]
-    if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -357,12 +372,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download resolved ingress (vercel.json)
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -405,49 +414,43 @@ jobs:
 
   python-lint:
     name: Python Lint (ruff)
+    # Needs only factory-scope: ruff comes from the locked uv environment,
+    # so this job consumes no build image or ingress output and must not
+    # wait on the Docker image build. Fork PRs run the same steps on the
+    # unprivileged runner (no registry credentials involved).
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
-    container:
-      image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork]
-    if: always() && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
-    env:
-      PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Install fork CI toolchain
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        uses: ./.github/actions/fork-ci-toolchain
-
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
       - name: Run ruff check
-        run: ruff check .
+        run: uv run --frozen ruff check .
 
   python-typecheck:
     name: Python Type Check (ty)
+    # Needs only factory-scope: ty comes from the locked uv environment
+    # (which also resolves pytest/PyYAML for the checked tests), so this
+    # job consumes no build image or ingress output and must not wait on
+    # the Docker image build. Fork PRs run the same steps unprivileged.
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
-    container:
-      image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork]
-    if: always() && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
-    env:
-      PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Install fork CI toolchain
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        uses: ./.github/actions/fork-ci-toolchain
-
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
       - name: Run ty check
-        run: ty check --error-on-warning
+        run: uv run --frozen ty check --error-on-warning
 
   factory-actionlint:
     name: Factory Workflow Syntax (actionlint)
@@ -556,8 +559,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork, rust-ingress]
-    if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -570,12 +573,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download the static ingress config from rust-ingress
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -621,8 +618,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork, rust-ingress, frontend-unit-test-shards]
-    if: always() && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [factory-scope, build, build-fork, frontend-unit-test-shards]
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -631,12 +628,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download the static ingress config from rust-ingress
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -652,9 +643,16 @@ jobs:
       - name: Restore frontend toolchain from CI image
         run: |
           mkdir -p static
-          rm -rf frontend/node_modules static/react
+          rm -rf static/react
           cp -a /opt/ci-assets/static/react static/react
-          pnpm install --frozen-lockfile
+          # The fork CI toolchain already ran a full workspace install in
+          # this checkout, so reinstalling here only repeated it on this
+          # job's tail. Non-fork runs still install exactly once: the CI
+          # image's node_modules sits under the checkout mount and is not
+          # visible in the workspace.
+          if [ ! -d frontend/node_modules ]; then
+            pnpm install --frozen-lockfile
+          fi
 
       - name: Download shard reports
         uses: actions/download-artifact@v8
@@ -686,8 +684,12 @@ jobs:
     # binaries uses the Playwright CDN and removes all runtime apt dependency
     # without weakening the audit or its strictness.
     runs-on: ubuntu-24.04
-    needs: [build, build-fork, rust-ingress]
-    if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    # Needs only factory-scope: this job installs its own
+    # pnpm/Playwright/docker-compose stack and consumes no build image,
+    # ingress artifact, or job output, so build and rust-ingress gate it
+    # through CI Summary only, not through the needs graph.
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     # The audit run also executes the inventory P0 regression scope against
     # the same stack (see run_ui_audit.sh), so allow the extra browser time.
     timeout-minutes: 30
@@ -696,12 +698,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Download the static ingress config from rust-ingress
-        uses: actions/download-artifact@v8
-        with:
-          name: static-ingress-${{ github.sha }}
-          path: .
 
       - name: Enable repository pnpm version
         run: corepack enable
@@ -758,9 +754,12 @@ jobs:
       # run_ui_audit.sh starts the stack with `docker compose up --build`, so a
       # fresh runner recompiles the Rust audit image from scratch (186s of the
       # 495s ui-audit job in run 49272443569). Build the same image through
-      # Buildx first: compose uses the current Buildx builder, so its build hits
-      # these imported layers. Cache is restored on every run and written back
-      # only from main, keeping PR scopes out of the repository cache budget.
+      # Buildx first to restore/export this scope, and pass the same scope to
+      # the audit step below: the compose/Bake build does not inherit this
+      # step's imported layers (nor is this step's image loaded into the
+      # daemon), so without the shared cache the audit build recompiles the
+      # Rust service again (~2m39s). Cache is restored on every run and
+      # written back only from main, keeping PR scopes out of the cache budget.
       - name: Warm the audit image layer cache
         uses: docker/build-push-action@v7
         with:
@@ -776,9 +775,14 @@ jobs:
           # Absolute: the shared runner spawns the selector with cwd=frontend/,
           # so a relative ".venv/bin/python" would ENOENT under frontend/.
           E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
-          # Route compose builds through the current Buildx builder so the
-          # warmed layer cache above is the one the audit stack builds against.
+          # Route compose builds through Bake, and give run_ui_audit.sh the
+          # same GHA cache scope as the warm step above so its Bake build
+          # imports the warmed layers instead of recompiling the Rust
+          # service. Cache is written back only from main, matching the
+          # warm step.
           COMPOSE_BAKE: "true"
+          UI_AUDIT_BAKE_CACHE_FROM: type=gha,scope=ui-audit-rust
+          UI_AUDIT_BAKE_CACHE_TO: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
 
       - name: Upload rendered audit evidence
         if: always()
@@ -798,45 +802,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # One job, one PostgreSQL service, one from-scratch migration build: the
+  # former production-runtime-migrations and migration-health jobs each paid
+  # for checkout, toolchain install, service startup, and a cold
+  # comicpile-migrate build to assert the same two properties. The merged
+  # job preserves both assertions exactly, in order, on the same database:
+  # the production runner applies every embedded migration to an empty
+  # database, then re-running it is idempotent.
   production-runtime-migrations:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Production Runtime Migrations
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      CI: true
-      MIGRATE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comic_pile_test
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: comic_pile_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-
-      # Match Deploy Production exactly: the same comicpile-migrate runner
-      # applies the embedded refinery baseline to an empty database.
-      - name: Apply all migrations from scratch with the production runner
-        run: cargo run --locked -p comicpile-migrate -- up
-
-  migration-health:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Migration Health
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
+    name: Production Runtime Migrations & Migration Health
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -872,7 +848,9 @@ jobs:
           done
           exit 1
 
-      - name: Apply every embedded migration from scratch
+      # Match Deploy Production exactly: the same comicpile-migrate runner
+      # applies the embedded refinery baseline to an empty database.
+      - name: Apply all migrations from scratch with the production runner
         run: cargo run --locked -p comicpile-migrate -- up
 
       - name: Re-running the runner is idempotent
@@ -1031,12 +1009,14 @@ jobs:
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
+    timeout-minutes: 10
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations]
     if: always()
     steps:
       - name: Check job results
         run: |
           echo "Factory-only fast path: ${{ needs.factory-scope.outputs.fast_only }}"
+          echo "CI path scope: ${{ needs.factory-scope.outputs.scope }}"
           if [[ "${{ needs.factory-scope.result }}" != success ]]; then
             echo "::error::Factory scope classification failed"
             exit 1
@@ -1057,6 +1037,133 @@ jobs:
               fi
             done
             echo "::notice::Factory-only checks passed; app/frontend/backend workloads intentionally skipped"
+            exit 0
+          fi
+          # Path-scoped scopes: the classifier scopes a diff only when every
+          # changed path is provably inside one area (scripts/factory_ci_scope.py).
+          # Jobs outside the scope are gated to skip; a failure or cancellation
+          # of even a scope-skipped job still fails the summary. Any other
+          # scope value (including an unrendered one) falls through to the
+          # full-suite requirement below.
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "frontend_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-checks.result }}" \
+              "${{ needs.route-fragment-guard.result }}" \
+              "${{ needs.conflict-markers.result }}" \
+              "${{ needs.file-size-ratchet.result }}" \
+              "${{ needs.actions-policy-lint.result }}" \
+              "${{ needs.dependency-integrity.result }}" \
+              "${{ needs.docs-code-paths.result }}" \
+              "${{ needs.factory-actionlint.result }}" \
+              "${{ needs.factory-shellcheck.result }}" \
+              "${{ needs.native-route-db-test-guard.result }}" \
+              "${{ needs.native-db-resilience-guard.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Frontend-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; }; then
+              echo "::error::Frontend-only scope requires a successful image build"
+              exit 1
+            fi
+            for result in \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.production-runtime-migrations.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped Rust job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Frontend-only checks passed; Rust suite and migrations intentionally skipped"
+            exit 0
+          fi
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "rust_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-checks.result }}" \
+              "${{ needs.route-fragment-guard.result }}" \
+              "${{ needs.conflict-markers.result }}" \
+              "${{ needs.file-size-ratchet.result }}" \
+              "${{ needs.actions-policy-lint.result }}" \
+              "${{ needs.dependency-integrity.result }}" \
+              "${{ needs.docs-code-paths.result }}" \
+              "${{ needs.factory-actionlint.result }}" \
+              "${{ needs.factory-shellcheck.result }}" \
+              "${{ needs.native-route-db-test-guard.result }}" \
+              "${{ needs.native-db-resilience-guard.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.production-runtime-migrations.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Rust-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; }; then
+              echo "::error::Rust-only scope requires a successful image build"
+              exit 1
+            fi
+            for result in \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped frontend/Python job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Rust-only checks passed; frontend, Python and UI-audit workloads intentionally skipped"
+            exit 0
+          fi
+          if [[ "${{ needs.factory-scope.outputs.scope }}" == "docs_only" ]]; then
+            for result in \
+              "${{ needs.anti-slop.result }}" \
+              "${{ needs.script-checks.result }}" \
+              "${{ needs.route-fragment-guard.result }}" \
+              "${{ needs.conflict-markers.result }}" \
+              "${{ needs.file-size-ratchet.result }}" \
+              "${{ needs.actions-policy-lint.result }}" \
+              "${{ needs.dependency-integrity.result }}" \
+              "${{ needs.docs-code-paths.result }}" \
+              "${{ needs.factory-actionlint.result }}" \
+              "${{ needs.factory-shellcheck.result }}" \
+              "${{ needs.native-route-db-test-guard.result }}" \
+              "${{ needs.native-db-resilience-guard.result }}"; do
+              if [[ "$result" != success ]]; then
+                echo "::error::Docs-only required check was $result, not success"
+                exit 1
+              fi
+            done
+            for result in \
+              "${{ needs.build.result }}" \
+              "${{ needs.build-fork.result }}" \
+              "${{ needs.native-rust-roll.result }}" \
+              "${{ needs.rust-ingress.result }}" \
+              "${{ needs.frontend-typecheck.result }}" \
+              "${{ needs.python-lint.result }}" \
+              "${{ needs.python-typecheck.result }}" \
+              "${{ needs.frontend-unit-test-shards.result }}" \
+              "${{ needs.frontend-unit-tests.result }}" \
+              "${{ needs.ui-audit.result }}" \
+              "${{ needs.production-runtime-migrations.result }}"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then
+                echo "::error::Scope-skipped job was $result, not success/skipped"
+                exit 1
+              fi
+            done
+            echo "::notice::Docs-only checks passed; app/frontend/backend workloads intentionally skipped"
             exit 0
           fi
           echo "Build: ${{ needs.build.result }}"
@@ -1081,8 +1188,7 @@ jobs:
           echo "Frontend Unit Test shards: ${{ needs.frontend-unit-test-shards.result }}"
           echo "Frontend Unit Tests: ${{ needs.frontend-unit-tests.result }}"
           echo "Rendered UI Audit: ${{ needs.ui-audit.result }}"
-          echo "Production Runtime Migrations: ${{ needs.production-runtime-migrations.result }}"
-          echo "Migration Health: ${{ needs.migration-health.result }}"
+          echo "Production Runtime Migrations & Migration Health: ${{ needs.production-runtime-migrations.result }}"
           if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; } || \
              [ "${{ needs.native-rust-roll.result }}" != "success" ] || \
              [ "${{ needs.rust-ingress.result }}" != "success" ] || \
@@ -1104,8 +1210,7 @@ jobs:
              [ "${{ needs.frontend-unit-test-shards.result }}" != "success" ] || \
              [ "${{ needs.frontend-unit-tests.result }}" != "success" ] || \
              [ "${{ needs.ui-audit.result }}" != "success" ] || \
-             [ "${{ needs.production-runtime-migrations.result }}" != "success" ] || \
-             [ "${{ needs.migration-health.result }}" != "success" ]; then
+             [ "${{ needs.production-runtime-migrations.result }}" != "success" ]; then
             echo "::error::One or more required CI jobs failed. Please review the failures."
             exit 1
           fi

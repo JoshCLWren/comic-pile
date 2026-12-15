@@ -256,8 +256,7 @@ impl Reader {
             .await
             .unwrap()
             .query_opt(
-                "SELECT pending_thread_id FROM sessions
-                 WHERE user_id = (SELECT id FROM users ORDER BY id LIMIT 1)",
+                "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = (SELECT id FROM users ORDER BY id LIMIT 1) AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = (SELECT id FROM users ORDER BY id LIMIT 1) AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = (SELECT id FROM users ORDER BY id LIMIT 1) AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
                 &[],
             )
             .await
