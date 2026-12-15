@@ -45,9 +45,10 @@ export default function ReadingListSaveBar({
   // The owning editor guards same-tick duplicate submissions: this surface
   // only reflects the draft and in-flight state it is given.
   const saveDisabled = !dirty || !name.trim() || saving || disabled
-  // Pressing Save disables it while the write runs, which drops keyboard focus
-  // to the page. When the outcome lands, put focus back on the bar: on Save if
-  // it can be pressed again (a failure), else on the status line (#6925).
+  // Pressing Save or Discard disables the button while the outcome runs, which
+  // drops keyboard focus to the page. When the outcome lands, put focus back on
+  // the bar: on Save if it can be pressed again (a failure), else on the status
+  // line (#6925). Discard leaves the draft clean, so the status line holds focus.
   const statusId = useId()
   const barRef = useRef<HTMLDivElement>(null)
   const [barHeight, setBarHeight] = useState<number | null>(null)
@@ -104,7 +105,7 @@ export default function ReadingListSaveBar({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onDiscard}
+              onClick={() => { refocusAfterSave.current = true; onDiscard() }}
               disabled={!dirty || saving || disabled}
               className="min-h-11 rounded-xl border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
             >

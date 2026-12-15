@@ -179,5 +179,7 @@ describe('Reading List save bar viewport (#6925)', () => {
     expect(transport.calls(PUT)).toHaveLength(0)
     // The discard reseed keeps the app scroller offset (#6925).
     expect(scroller.scrollTop).toBe(640)
+    // Discard is an outcome too: focus stays on a reachable bar control.
+    expectFocusOnReachableBarControl(bar)
   })
 })
