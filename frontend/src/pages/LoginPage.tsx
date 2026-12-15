@@ -2,8 +2,7 @@ import type { FormEvent } from 'react'
 import axios from 'axios'
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import api from '../services/api'
-import type { AuthTokens } from '../types'
+import { authApi } from '../services/api-auth'
 import { useAuth } from '../App'
 import { isReturningVisitor, markReturningVisitor } from '../utils/returningVisitor'
 import PublicAuthShell, { PublicFormError, PublicPrimaryButton } from '../components/public/PublicAuthShell'
@@ -48,10 +47,7 @@ export default function LoginPage() {
     setIsLoading(true)
 
     try {
-      const response = await api.post<AuthTokens, { username: string; password: string }>('/v2/auth/login', {
-        username: username.trim(),
-        password,
-      })
+      const response = await authApi.login({ username: username.trim(), password })
       await login(response.access_token)
       markReturningVisitor()
       navigate('/')

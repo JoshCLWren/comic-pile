@@ -4,7 +4,7 @@ import BugReportButton from './BugReportButton'
 import type { BugReportReceipt, ReportType } from './BugReportModal'
 import { useAuth } from '../App'
 import { useNavCollapse } from '../contexts/NavCollapseContext'
-import api from '../services/api'
+import { authApi } from '../services/api-auth'
 import type { DiagnosticData } from '../hooks/useDiagnostics'
 import { useResponsive } from '../utils/responsive'
 import OverlayPortal from './OverlayPortal'
@@ -218,7 +218,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   }, [isMoreOpen])
 
   const handleLogout = useCallback(async () => {
-    try { await api.post('/v2/auth/logout', null, { skipAuthRedirect: true }) }
+    try { await authApi.logout() }
     catch (err: unknown) { console.error('Logout API failed:', err) }
     logout()
     navigate('/login')
