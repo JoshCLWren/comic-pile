@@ -1858,7 +1858,7 @@ mod db_tests {
     use crate::auth::AuthenticatedUser;
     use axum::extract::{Path, State};
 
-    async fn fixture() -> (
+    pub(super) async fn fixture() -> (
         Arc<AppState>,
         tokio_postgres::Client,
         tokio::sync::MutexGuard<'static, ()>,
