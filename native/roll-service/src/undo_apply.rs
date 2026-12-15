@@ -43,6 +43,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use utoipa::ToSchema;
 
+pub(crate) mod sessionless;
+
 /// Full session response matching Python SessionResponse.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct UndoApplyResponse {
@@ -437,92 +439,7 @@ async fn apply_delta_snapshot(
     snapshot_session_state: &Option<Value>,
     user_id: i32,
 ) -> Result<(), ApiError> {
-    let empty_map = serde_json::Map::new();
-    let thread_states = snapshot_thread_states.as_object().unwrap_or(&empty_map);
-
-    // Handle queue position changes
-    if let Some(queue_changes) = thread_states
-        .get(QUEUE_CHANGES_KEY)
-        .and_then(|v| v.as_object())
-    {
-        let mut changes: HashMap<i32, i32> = HashMap::new();
-        for (thread_id_str, old_position) in queue_changes {
-            if let (Ok(tid), Some(pos)) = (thread_id_str.parse::<i32>(), old_position.as_i64()) {
-                changes.insert(tid, pos as i32);
-            }
-        }
-        if !changes.is_empty() {
-            for (tid, pos) in changes {
-                tx.execute(
-                    "UPDATE threads SET queue_position = $1 WHERE id = $2 AND user_id = $3",
-                    &[&pos, &tid, &user_id],
-                )
-                .await
-                .map_err(db::query_error)?;
-            }
-        }
-    }
-
-    // Handle blocked state changes
-    if let Some(blocked_changes) = thread_states
-        .get(BLOCKED_CHANGES_KEY)
-        .and_then(|v| v.as_object())
-    {
-        for (thread_id_str, old_value) in blocked_changes {
-            if let (Ok(tid), Some(blocked)) = (thread_id_str.parse::<i32>(), old_value.as_bool()) {
-                tx.execute(
-                    "UPDATE threads SET is_blocked = $1 WHERE id = $2 AND user_id = $3",
-                    &[&blocked, &tid, &user_id],
-                )
-                .await
-                .map_err(db::query_error)?;
-            }
-        }
-    }
-
-    // Restore threads from delta state
-    let restore_thread_ids: Vec<i32> = thread_states
-        .keys()
-        .filter_map(|k| {
-            let tid = k.parse::<i32>().ok()?;
-            if !k.starts_with('_') {
-                Some(tid)
-            } else {
-                None
-            }
-        })
-        .collect();
-
-    if !restore_thread_ids.is_empty() {
-        let threads_rows = tx
-            .query(
-                "SELECT id, title, issues_remaining, total_issues, reading_progress, next_unread_issue_id, user_id FROM threads WHERE id = ANY($1)",
-                &[&restore_thread_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let mut threads_by_id: HashMap<i32, tokio_postgres::Row> = HashMap::new();
-        for row in threads_rows {
-            let tid: i32 = row.try_get(0).map_err(|e| {
-                tracing::debug!(
-                    error_kind = crate::error_kind(&e),
-                    "preserved underlying error before mapping"
-                );
-                internal()
-            })?;
-            threads_by_id.insert(tid, row);
-        }
-
-        for (thread_id_str, state_val) in thread_states {
-            if thread_id_str.starts_with('_') {
-                continue;
-            }
-            let tid: i32 = thread_id_str.parse().map_err(|_| internal())?;
-            let thread = threads_by_id.get(&tid).cloned();
-
-            restore_thread_from_state(tx, tid, state_val, user_id, thread).await?;
-        }
-    }
+    sessionless::apply_thread_states(tx, snapshot_thread_states, user_id).await?;
 
     // Restore session state from delta
     if let Some(sess_state) = snapshot_session_state {
@@ -809,7 +726,7 @@ const TARGET_EVENT_SQL: &str =
 /// post-rating step.
 async fn record_undo_event(
     tx: &tokio_postgres::Transaction<'_>,
-    session_id: i32,
+    session_id: Option<i32>,
     user_id: i32,
     snapshot_id: i32,
     snapshot_event_id: Option<i32>,
@@ -1149,7 +1066,7 @@ pub async fn undo_to_snapshot(
             // Record undo event (carries the restored die step, #5380)
             record_undo_event(
                 &tx,
-                session_id,
+                Some(session_id),
                 user.id(),
                 snapshot_id,
                 Some(snapshot_event_id),
@@ -1641,7 +1558,7 @@ pub fn undo_to_snapshot_documentation() {}
 /// OpenAPI document for the undo apply same-path surface.
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(undo_to_snapshot_documentation),
+    paths(undo_to_snapshot_documentation, sessionless::undo_snapshot_documentation),
     components(schemas(
         UndoApplyResponse,
         SessionActiveThread,

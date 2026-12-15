@@ -29,7 +29,7 @@ const mockedDependenciesApi = {
   listForThread: vi.fn<IssueToggleListDependenciesApi['listForThread']>(),
 }
 const mockedUndo = vi.fn<
-  (sessionId: string | number, snapshotId: string | number) => Promise<void>
+  (snapshotId: string | number) => Promise<void>
 >()
 
 const ISSUES: Issue[] = [

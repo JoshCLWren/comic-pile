@@ -29,7 +29,7 @@ const mockedDependenciesApi = {
   listForThread: vi.fn<IssueToggleListDependenciesApi['listForThread']>(),
 }
 const mockedUndo = vi.fn<
-  (sessionId: number | string, snapshotId: number | string) => Promise<void>
+  (snapshotId: number | string) => Promise<void>
 >()
 
 const ISSUES: Issue[] = [129, 140, 130].map((number, index) => ({
@@ -236,8 +236,8 @@ describe('IssueToggleList #5852 visible reorder, preview and Undo', () => {
     mockedIssuesApi.reorder.mockImplementation(async () => {
       replayOrder.push('reorder')
     })
-    mockedUndo.mockImplementation(async (sessionId) => {
-      replayOrder.push(`undo:${String(sessionId)}`)
+    mockedUndo.mockImplementation(async (snapshotId) => {
+      replayOrder.push(`undo:${String(snapshotId)}`)
     })
     mockedIssuesApi.create.mockResolvedValueOnce(createdResponse(7, 42))
 
@@ -257,7 +257,7 @@ describe('IssueToggleList #5852 visible reorder, preview and Undo', () => {
     fireEvent.click(screen.getByTestId('undo-edit-add'))
 
     await waitFor(() => {
-      expect(replayOrder).toEqual(['undo:7', 'reorder'])
+      expect(replayOrder).toEqual(['undo:42', 'reorder'])
     })
     expect(mockedIssuesApi.reorder).toHaveBeenLastCalledWith(99, [1, 2, 3])
     await waitFor(() => {
@@ -266,9 +266,9 @@ describe('IssueToggleList #5852 visible reorder, preview and Undo', () => {
   })
 
   it('undo after two creates restores the newest snapshot first', async () => {
-    const undoneSnapshots: Array<[unknown, unknown]> = []
-    mockedUndo.mockImplementation(async (sessionId, snapshotId) => {
-      undoneSnapshots.push([sessionId, snapshotId])
+    const undoneSnapshots: unknown[] = []
+    mockedUndo.mockImplementation(async (snapshotId) => {
+      undoneSnapshots.push(snapshotId)
     })
     mockedIssuesApi.create
       .mockResolvedValueOnce(createdResponse(7, 42))
@@ -287,7 +287,7 @@ describe('IssueToggleList #5852 visible reorder, preview and Undo', () => {
 
     // Oldest snapshot must be restored last, or the older create survives.
     await waitFor(() => {
-      expect(undoneSnapshots).toEqual([[8, 43], [7, 42]])
+      expect(undoneSnapshots).toEqual([43, 42])
     })
     await waitFor(() => {
       expect(screen.queryByTestId('edit-series-undo-bar')).not.toBeInTheDocument()

@@ -27,7 +27,6 @@ use utoipa::OpenApi;
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,
-    crate::issue_duplicate_reconciliation::documentation,
 ))]
 struct SamePathApi;
 
@@ -77,10 +76,7 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         // blocking and connected aliases once their v2 replacements landed.
         .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
         .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
-        .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi())
-        .merge_from(
-            crate::issue_duplicate_reconciliation::IssueDuplicateReconciliationApi::openapi(),
-        );
+        .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi());
 
     // #4549: /api/v1/auth/* and /api/auth/* are retired at the router, the
     // Vercel ingress and here. Only /api/v2/auth/* is published to clients; do

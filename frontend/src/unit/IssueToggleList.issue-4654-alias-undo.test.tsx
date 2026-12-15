@@ -23,7 +23,7 @@ const mockedDependenciesApi = {
   listForThread: vi.fn<IssueToggleListDependenciesApi['listForThread']>(),
 }
 const mockedUndo = vi.fn<
-  (sessionId: string | number, snapshotId: string | number) => Promise<void>
+  (snapshotId: string | number) => Promise<void>
 >()
 
 const ISSUES: Issue[] = [
@@ -199,7 +199,7 @@ describe('IssueToggleList #4654 alias and Undo contract', () => {
     fireEvent.click(screen.getByTestId('undo-edit-add'))
 
     await waitFor(() => {
-      expect(mockedUndo).toHaveBeenCalledWith(7, 42)
+      expect(mockedUndo).toHaveBeenCalledWith(42)
     })
     await waitFor(() => {
       expect(screen.queryByTestId('edit-series-undo-bar')).not.toBeInTheDocument()

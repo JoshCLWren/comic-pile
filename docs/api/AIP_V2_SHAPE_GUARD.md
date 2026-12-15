@@ -71,7 +71,7 @@ The nonconforming patterns are known and owned:
   `reading-orders`, `reading-order-groups`, `reading-sessions`,
   `reading-plan-sync`, `queue-entries`, `queue-exclusions`,
   `issue-read-markers`, `issue-read-marker-removals`,
-  `issue-duplicate-reconciliation`, `series-mapping-commits`, `demo-roll`,
+  `series-mapping-commits`, `demo-roll`,
   `reading-graph`, `reading-boundaries`, plus hyphenated sub-collections such as
   `adoption-commits`, `overlap-decisions`, `release-sources`,
   `assignment-batches`, `issue-candidates`, `issue-ranges`, `reader-context`,
@@ -80,8 +80,7 @@ The nonconforming patterns are known and owned:
   `POST /api/v2/dependencies/`, `GET /api/v2/reading-orders/`,
   `POST /api/v2/continuity-plans/release-sources/` and
   `GET /api/v2/continuity-plans/{plan_id}/release-sources/`.
-- **Action-shaped subpaths**: `/api/v2/issue-duplicate-reconciliation/{apply,
-  detect,preview,undo}`, `/api/v2/queue-exclusions/restore`,
+- **Action-shaped subpaths**: `/api/v2/queue-exclusions/restore`,
   `/api/v2/queue-exclusion-groups/{group_id}/restore`,
   `/api/v2/comicvine/resolve`, `/api/v2/comicvine/search/series`,
   `/api/v2/creators/compare`, `/api/v2/reading-lists/{list_id}/export`,

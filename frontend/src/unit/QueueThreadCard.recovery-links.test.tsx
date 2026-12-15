@@ -84,13 +84,6 @@ describe('QueueThreadCard recovery links (#6158)', () => {
       label: 'Compare issue numbers',
     },
     {
-      name: 'resolve-duplicate',
-      ctx: { ...baseContext, duplicateAdvisory: true },
-      testId: 'recovery-resolve-duplicate',
-      href: '/duplicate-reconciliation',
-      label: 'Resolve duplicate',
-    },
-    {
       name: 'undo-bulk-action',
       ctx: { ...baseContext, undoAvailable: true },
       testId: 'recovery-undo-bulk-action',

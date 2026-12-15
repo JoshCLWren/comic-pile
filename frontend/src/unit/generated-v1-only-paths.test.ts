@@ -36,7 +36,7 @@ describe('generated OpenAPI client surface', () => {
     for (const path of [
       '/api/v2/releases',
       '/api/v2/roll/switch-prerequisite',
-      '/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore',
+      '/api/v2/undo/snapshots/{snapshot_id}/restore',
     ]) {
       expect(paths).toContain(path)
     }

@@ -1,4 +1,6 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
+import type { operations } from '../generated/openapi'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 import type {
   Issue,
@@ -128,9 +130,11 @@ export async function migrateThreadToIssues(
  */
 async function listOwnedThreadIssues(client: HttpClient, threadId: number): Promise<Issue[]> {
   const { items, stopReason } = await collectAllPages({
-    fetchPage: (pageToken) => client.get<IssueListResponse>(`/v2/threads/${threadId}/issues`, {
-      params: { page_size: 100, page_token: pageToken ?? undefined },
-    }),
+    fetchPage: (pageToken): Promise<IssueListResponse> =>
+      typedOperation(client, 'get', '/api/v2/threads/{thread_id}/issues', {
+        path: { thread_id: threadId },
+        query: { page_size: 100, page_token: pageToken ?? undefined },
+      }),
     selectItems: (page) => page.issues,
     selectNextToken: (page) => page.next_page_token,
     maxPages: MAX_ISSUE_COLLECTION_PAGES,
@@ -265,11 +269,7 @@ export interface IssueEditPreviewResponse {
 }
 
 /** Query parameters accepted by the thread issue list endpoint. */
-export interface IssueListParams {
-  status?: 'unread' | 'read'
-  page_size?: number
-  page_token?: string
-}
+export type IssueListParams = NonNullable<operations['list_thread_issues_v2']['parameters']['query']>
 
 /**
  * Issue tracking API service
@@ -290,7 +290,10 @@ export function createIssuesApi(client: HttpClient) {
       threadId: number,
       params?: IssueListParams
     ): Promise<IssueListResponse> => {
-      return client.get(`/v2/threads/${threadId}/issues`, { params })
+      return typedOperation(client, 'get', '/api/v2/threads/{thread_id}/issues', {
+        path: { thread_id: threadId },
+        query: params,
+      })
     },
 
     /**
@@ -379,7 +382,7 @@ export function createIssuesApi(client: HttpClient) {
      * @returns The issue details
      */
     get: async (issueId: number): Promise<Issue> => {
-      return client.get(`/v2/issues/${issueId}`)
+      return typedOperation(client, 'get', '/api/v2/issues/{issue_id}', { path: { issue_id: issueId } })
     },
 
     /**
