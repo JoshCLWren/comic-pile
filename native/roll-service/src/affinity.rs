@@ -22,6 +22,8 @@ mod engine;
 mod selection;
 
 #[cfg(test)]
+mod grouped_tests;
+#[cfg(test)]
 mod tests;
 
 pub use engine::predict_affinity;
@@ -141,8 +143,8 @@ pub struct RatedIssue {
     pub rating: f64,
     pub rated_at: i64,
     pub batch_id: Option<String>,
-    /// Carried for provenance and the later series-grouped sensitivity
-    /// check; the chronological core does not group by series.
+    /// Series grouping key for the series-grouped sensitivity check;
+    /// `None` (or blank) rows form singleton groups by issue.
     pub series_id: Option<String>,
     pub features: Vec<AffinityFeature>,
 }
@@ -186,6 +188,23 @@ pub struct BacktestReport {
     pub validation_rows: usize,
     pub test_rows: usize,
     pub usable_rows: usize,
+    /// Series-grouped sensitivity check (#7023 slice 4): the same
+    /// candidate selection on validation only, with wholly untouched
+    /// test error, but folds are whole series (ordered by each series'
+    /// first rating) so no series straddles train/validation/test. A
+    /// large gap from the chronological fields above exposes
+    /// run/team/era confounding; coefficients remain predictive
+    /// associations, not causal importance. `InsufficientHistory`
+    /// when fewer than three series groups can form folds.
+    pub series_grouped_status: BacktestStatus,
+    pub series_grouped_model: SelectedModel,
+    pub series_grouped_validation_mae: Option<f64>,
+    pub series_grouped_validation_rmse: Option<f64>,
+    pub series_grouped_test_mae: Option<f64>,
+    pub series_grouped_test_rmse: Option<f64>,
+    pub series_grouped_train_rows: usize,
+    pub series_grouped_validation_rows: usize,
+    pub series_grouped_test_rows: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
