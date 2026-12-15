@@ -15,6 +15,8 @@ import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvail
 import { writeRollPendingSelection } from '../state/rollPendingSelection'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
+import type { ThreadCreatePayload, ThreadListItem } from '../types'
+import type { ReadingBoundaryBlocker, ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
 
 /** Partition the browser-owned Roll pending selection is seeded into (#6493/#6494). */
 const PENDING_USER_ID = 1
@@ -34,14 +36,12 @@ class NoopIntersectionObserver {
   takeRecords(): IntersectionObserverEntry[] { return [] }
 }
 
-type Row = Record<string, unknown>
-
 let transport: ReadingListTransport
-let servedActive: Row[]
-let servedCompleted: Row[]
+let servedActive: ThreadListItem[]
+let servedCompleted: ThreadListItem[]
 let firstPageHeld: boolean
 let boundariesMode: 'unavailable' | 'canonical' | 'fail'
-let servedBoundaries: Record<string, unknown>
+let servedBoundaries: Map<number, ReadingBoundaryExplanation>
 let blockedThreadIds: number[]
 let createFails: boolean
 let updateFails: boolean
@@ -51,10 +51,11 @@ let patchMode: 'ok' | 'front-fail' | 'all-fail'
 let servedCreateId: number
 let servedCreatedIssues: Array<{ id: number; issue_number?: string }>
 
-function sagaRow(overrides: Row = {}): Row {
+function threadRow(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
   return {
     id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5,
-    total_issues: null, is_blocked: false, blocking_reasons: [], ...overrides,
+    total_issues: null, is_blocked: false, blocking_reasons: [],
+    created_at: '2024-01-01T00:00:00Z', last_activity_at: null, ...overrides,
   }
 }
 
@@ -102,13 +103,13 @@ beforeEach(() => {
   // source; every test starts from an empty partition unless it seeds one.
   localStorage.clear()
   servedActive = [
-    sagaRow(),
-    { id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 },
+    threadRow(),
+    threadRow({ id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 }),
   ]
-  servedCompleted = [{ id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 }]
+  servedCompleted = [threadRow({ id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 })]
   firstPageHeld = false
   boundariesMode = 'unavailable'
-  servedBoundaries = {}
+  servedBoundaries = new Map()
   blockedThreadIds = []
   createFails = false
   updateFails = false
@@ -121,7 +122,7 @@ beforeEach(() => {
     'GET /api/v2/threads': (request) => {
       const collection = request.query.collection?.[0]
       const term = request.query.search?.[0]?.toLowerCase()
-      const filterRows = (rows: Row[]) => (term ? rows.filter((r) => String(r.title).toLowerCase().includes(term)) : rows)
+      const filterRows = (rows: ThreadListItem[]) => (term ? rows.filter((r) => String(r.title).toLowerCase().includes(term)) : rows)
       if (collection === 'completed') {
         const rows = filterRows(servedCompleted)
         return { data: { threads: rows, next_page_token: null, total_count: rows.length, active_count: rows.length, filtered_count: rows.length } }
@@ -147,12 +148,12 @@ beforeEach(() => {
     },
     'POST /api/v2/threads': (request) => {
       if (createFails) return { status: 500, data: { detail: 'create failed' } }
-      const body = jsonBody<Row>(request)
+      const body = jsonBody<ThreadCreatePayload>(request)
       return { data: { id: servedCreateId, title: body.title, status: 'active', queue_position: 99, issues_remaining: 0 } }
     },
     'PATCH /api/v2/threads/1': () => {
       if (updateFails) return { status: 500, data: { detail: 'update failed' } }
-      return { data: sagaRow() }
+      return { data: threadRow() }
     },
     'POST /api/v2/threads/2:reactivate': (request) => {
       if (reactivateFails) return { status: 500, data: { detail: 'reactivate failed' } }
@@ -162,7 +163,7 @@ beforeEach(() => {
     'GET /api/v2/dependencies/blocked': () => ({ data: blockedThreadIds }),
     'POST /api/v2/threads:explainEligibility': (request) => {
       const body = jsonBody<{ thread_ids: number[] }>(request)
-      const byId = new Map([...servedActive, ...servedCompleted].map((r) => [r.id as number, r]))
+      const byId = new Map([...servedActive, ...servedCompleted].map((r) => [r.id, r]))
       return {
         data: {
           threads: Object.fromEntries(body.thread_ids.map((id) => {
@@ -170,7 +171,7 @@ beforeEach(() => {
             const blocked = blockedThreadIds.includes(id) || row?.is_blocked === true
             return [id, {
               is_blocked: blocked,
-              blocking_reasons: blocked ? (row?.blocking_reasons as string[] | undefined) ?? ['Blocked by: Prequel'] : [],
+              blocking_reasons: blocked ? row?.blocking_reasons ?? ['Blocked by: Prequel'] : [],
               blocking_dependencies: [],
             }]
           })),
@@ -179,7 +180,7 @@ beforeEach(() => {
     },
     'POST /api/v2/reading-boundaries': () => {
       if (boundariesMode === 'fail') return { status: 500, data: { detail: 'boundaries unavailable' } }
-      if (boundariesMode === 'canonical') return { data: { evaluator: 'enabled', threads: servedBoundaries } }
+      if (boundariesMode === 'canonical') return { data: { evaluator: 'enabled', threads: Object.fromEntries(servedBoundaries) } }
       return { data: { evaluator: 'unavailable', threads: {} } }
     },
     'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
@@ -305,9 +306,9 @@ it('registers a restore target while the create modal is open', async () => {
 
 it('shuffles the queue from the header control', async () => {
   servedActive = [
-    sagaRow(),
-    { id: 3, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 7 },
-    { id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 },
+    threadRow(),
+    threadRow({ id: 3, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 7 }),
+    threadRow({ id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 }),
   ]
 
   const user = userEvent.setup()
@@ -395,7 +396,7 @@ describe('Visible action Snooze/Unsnooze', () => {
 
   it('does not run a second session fetch after the snooze action', async () => {
     writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
-    servedActive = [sagaRow()]
+    servedActive = [threadRow()]
 
     const user = userEvent.setup()
     renderQueue()
@@ -415,7 +416,7 @@ describe('Visible action Snooze/Unsnooze', () => {
 
   it('does not run a second session fetch after the unsnooze action', async () => {
     writeRollSnoozes([1])
-    servedActive = [sagaRow()]
+    servedActive = [threadRow()]
 
     const user = userEvent.setup()
     renderQueue()
@@ -443,10 +444,10 @@ describe('Keyboard Accessibility', () => {
 it('filters and sorts active threads while preserving completed threads', async () => {
   const user = userEvent.setup()
   servedActive = [
-    { id: 1, title: 'Zeta', status: 'active', queue_position: 2, issues_remaining: 1, total_issues: null, created_at: '2024-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null },
-    { id: 2, title: 'Alpha', status: 'active', queue_position: 1, issues_remaining: 2, total_issues: null, created_at: '2025-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null },
+    threadRow({ id: 1, title: 'Zeta', status: 'active', queue_position: 2, issues_remaining: 1, total_issues: null, created_at: '2024-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null }),
+    threadRow({ id: 2, title: 'Alpha', status: 'active', queue_position: 1, issues_remaining: 2, total_issues: null, created_at: '2025-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null }),
   ]
-  servedCompleted = [{ id: 3, title: 'Done', status: 'completed', issues_remaining: 0 }]
+  servedCompleted = [threadRow({ id: 3, title: 'Done', status: 'completed', issues_remaining: 0 })]
   renderQueue()
   expect(await screen.findByText('Done')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Title' }))
@@ -462,7 +463,7 @@ it('filters and sorts active threads while preserving completed threads', async 
 it('shows correct empty state when search matches only completed threads', async () => {
   const user = userEvent.setup()
   servedActive = []
-  servedCompleted = [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished' }]
+  servedCompleted = [threadRow({ id: 2, title: 'Done', status: 'completed', issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished' })]
   renderQueue()
   await user.type(await screen.findByPlaceholderText('Search...'), 'done')
   await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument(), { timeout: 4000 })
@@ -484,10 +485,10 @@ it('creates a simple issue range and marks the requested issues read', async () 
 it('opens edit, reposition, dependency, and completed reactivation flows', async () => {
   const user = userEvent.setup()
   servedActive = [
-    { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, created_at: '2024-01-01' },
-    { id: 2, title: 'Done', status: 'completed', issues_remaining: 0, created_at: '2023-01-01' },
+    threadRow({ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, created_at: '2024-01-01' }),
+    threadRow({ id: 2, title: 'Done', status: 'completed', issues_remaining: 0, created_at: '2023-01-01' }),
   ]
-  servedCompleted = [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 }]
+  servedCompleted = [threadRow({ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 })]
   renderQueue()
   const menu = (await screen.findAllByRole('button', { name: /series actions/i }))[0]!
   await user.click(menu)
@@ -525,10 +526,10 @@ it('renders loading and empty queue states', async () => {
 })
 
 it('uses canonical boundary blockers for queue rows instead of legacy dependencies', async () => {
-  servedActive = [sagaRow()]
+  servedActive = [threadRow()]
   boundariesMode = 'canonical'
-  servedBoundaries = {
-    1: {
+  servedBoundaries = new Map<number, ReadingBoundaryExplanation>([
+    [1, {
       thread_id: 1,
       state: 'blocked',
       summary: 'Saga #5 is waiting on 1 live requirement.',
@@ -538,13 +539,13 @@ it('uses canonical boundary blockers for queue rows instead of legacy dependenci
           origin: 'reading_list',
           reason: 'Hold in Ultimate: waiting on One Year In #1',
           waiting_on: [
-            { issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1' },
+            { issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1', reading_lists: [] },
           ],
           editor: { kind: 'reading_list', list_id: 4, label: 'Ultimate' },
         },
       ],
-    },
-  }
+    }],
+  ])
   renderQueue()
 
   const readButton = await screen.findByLabelText('Read & Rate')
@@ -557,16 +558,16 @@ it('uses canonical boundary blockers for queue rows instead of legacy dependenci
   expect(transport.calls('GET /api/v2/dependencies/blocked')).toEqual([])
 })
 
-it.each([
+const boundaryCases: Array<{ caseName: string; blockers: ReadingBoundaryBlocker[] }> = [
   {
     caseName: 'strict predecessor is missing and a hold has the first action',
     blockers: [
-      { kind: 'strict_order', origin: 'reading_list', reason: 'Strict source has no identified issue.' },
+      { kind: 'strict_order', origin: 'reading_list', reason: 'Strict source has no identified issue.', waiting_on: [] },
       {
         kind: 'hold',
         origin: 'reading_list',
         reason: 'Hold for One Year In.',
-        waiting_on: [{ issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1' }],
+        waiting_on: [{ issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1', reading_lists: [] }],
       },
     ],
   },
@@ -577,35 +578,37 @@ it.each([
         kind: 'hold',
         origin: 'reading_list',
         reason: 'Hold for One Year In.',
-        waiting_on: [{ issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1' }],
+        waiting_on: [{ issue_id: 9, thread_id: 2, thread_title: 'One Year In', issue_number: '1', label: 'One Year In #1', reading_lists: [] }],
       },
       {
         kind: 'strict_order',
         origin: 'reading_list',
         reason: 'Strict Mignolaverse order.',
-        waiting_on: [{ issue_id: 117305, thread_id: 18847, thread_title: 'B.P.R.D.: Casualties', issue_number: '1', label: 'B.P.R.D.: Casualties #1' }],
+        waiting_on: [{ issue_id: 117305, thread_id: 18847, thread_title: 'B.P.R.D.: Casualties', issue_number: '1', label: 'B.P.R.D.: Casualties #1', reading_lists: [] }],
       },
     ],
   },
   {
     caseName: 'blocker reason is retained when no actionable issue is available',
-    blockers: [{ kind: 'prerequisite', origin: 'reader_prerequisite', reason: 'Finish the previous series before reading Saga.' }],
+    blockers: [{ kind: 'prerequisite', origin: 'reader_prerequisite', reason: 'Finish the previous series before reading Saga.', waiting_on: [] }],
   },
   {
     caseName: 'no blockers means a neutral disabled read reason',
     blockers: [],
   },
-])('preserves the manual read action despite automatic requirements when $caseName', async ({ blockers }) => {
-  servedActive = [sagaRow()]
+]
+
+it.each(boundaryCases)('preserves the manual read action despite automatic requirements when $caseName', async ({ blockers }) => {
+  servedActive = [threadRow()]
   boundariesMode = 'canonical'
-  servedBoundaries = {
-    1: {
+  servedBoundaries = new Map<number, ReadingBoundaryExplanation>([
+    [1, {
       thread_id: 1,
       state: 'blocked',
       summary: 'Saga has reading requirements.',
       blockers,
-    },
-  }
+    }],
+  ])
   renderQueue()
   const readButton = await screen.findByLabelText('Read & Rate')
   expect(readButton).toBeEnabled()
@@ -613,11 +616,11 @@ it.each([
 })
 
 it('follows canonical availability over a stale legacy blocked flag', async () => {
-  servedActive = [sagaRow({ is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] })]
+  servedActive = [threadRow({ is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] })]
   boundariesMode = 'canonical'
-  servedBoundaries = {
-    1: { thread_id: 1, state: 'available', summary: 'Saga #5 is available now.' },
-  }
+  servedBoundaries = new Map<number, ReadingBoundaryExplanation>([
+    [1, { thread_id: 1, state: 'available', summary: 'Saga #5 is available now.', blockers: [] }],
+  ])
   renderQueue()
 
   const readButton = await screen.findByLabelText('Read & Rate')
@@ -645,7 +648,7 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
 
 it('allows manual reading in blocked threads and offers no Delete Series (#6742)', async () => {
   const user = userEvent.setup()
-  servedActive = [sagaRow({ title: 'Blocked', issues_remaining: 2, is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] })]
+  servedActive = [threadRow({ title: 'Blocked', issues_remaining: 2, is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] })]
   renderQueue()
   const readButton = await screen.findByLabelText('Read & Rate')
   expect(readButton).toBeEnabled()
@@ -660,8 +663,8 @@ it('supports created-date sorting and drag reorder failure feedback', async () =
   const user = userEvent.setup()
   patchMode = 'all-fail'
   servedActive = [
-    { id: 2, title: 'New', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' },
-    { id: 1, title: 'Old', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' },
+    threadRow({ id: 2, title: 'New', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' }),
+    threadRow({ id: 1, title: 'Old', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' }),
   ]
   renderQueue()
 
@@ -699,7 +702,7 @@ it('supports created-date sorting and drag reorder failure feedback', async () =
 
 it('executes every queue action-menu operation', async () => {
   const user = userEvent.setup()
-  servedActive = [sagaRow({ issues_remaining: 4 })]
+  servedActive = [threadRow({ issues_remaining: 4 })]
   renderQueue()
   const openMenu = async () => user.click(await screen.findByRole('button', { name: /series actions/i }))
 
@@ -720,7 +723,7 @@ it('executes every queue action-menu operation', async () => {
 
 it('offers position actions in all sorts with explanation outside Position sort (#3771)', async () => {
   const user = userEvent.setup()
-  servedActive = [sagaRow({ issues_remaining: 4 })]
+  servedActive = [threadRow({ issues_remaining: 4 })]
   renderQueue()
   const openMenu = async () => user.click(await screen.findByRole('button', { name: /series actions/i }))
 
@@ -755,8 +758,8 @@ it('reports queue mutation failures and invalid reposition requests', async () =
   patchMode = 'front-fail'
   shuffleFails = true
   servedActive = [
-    sagaRow({ issues_remaining: 1 }),
-    { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 1 },
+    threadRow({ issues_remaining: 1 }),
+    threadRow({ id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 1 }),
   ]
   renderQueue()
   await user.click(await screen.findByRole('button', { name: /shuffle/i }))
@@ -810,7 +813,7 @@ it('creates a literal issue range and reports create failures', async () => {
 it('uses thread blocked state without loading dependency details, and handles edit failure', async () => {
   const user = userEvent.setup()
   updateFails = true
-  servedActive = [sagaRow({ is_blocked: true, issues_remaining: 2 })]
+  servedActive = [threadRow({ is_blocked: true, issues_remaining: 2 })]
   renderQueue()
   await screen.findByText('Saga')
   expect(transport.calls('GET /api/v2/dependencies/blocked')).toEqual([])
@@ -829,8 +832,8 @@ it('uses thread blocked state without loading dependency details, and handles ed
 it('covers drag cancellation and successful repositioning', async () => {
   const user = userEvent.setup()
   servedActive = [
-    { id: 1, title: 'One', status: 'active', queue_position: 1, issues_remaining: 1 },
-    { id: 2, title: 'Two', status: 'active', queue_position: 2, issues_remaining: 1 },
+    threadRow({ id: 1, title: 'One', status: 'active', queue_position: 1, issues_remaining: 1 }),
+    threadRow({ id: 2, title: 'Two', status: 'active', queue_position: 2, issues_remaining: 1 }),
   ]
   renderQueue()
   const cards = await loadedCards()
@@ -878,8 +881,8 @@ it('creates a later single issue without requiring earlier issues', async () => 
   await user.click(screen.getByRole('button', { name: /create series/i }))
 
   await waitFor(() => expect(threadCreates()).toHaveLength(1))
-  expect(jsonBody<Row>(threadCreates()[0]!).title).toBe('Marvel Graphic Novel')
-  expect(jsonBody<Row>(threadCreates()[0]!).issues_remaining).toBe(1)
+  expect(jsonBody<ThreadCreatePayload>(threadCreates()[0]!).title).toBe('Marvel Graphic Novel')
+  expect(jsonBody<ThreadCreatePayload>(threadCreates()[0]!).issues_remaining).toBe(1)
   const issueCreates = transport.calls('POST /api/v2/threads/78/issues')
   expect(issueCreates).toHaveLength(1)
   expect(jsonBody<{ issue_range?: string }>(issueCreates[0]!).issue_range).toBe('71')
@@ -924,7 +927,7 @@ it('reports a negative Already read count instead of silently coercing it (MQA-Q
 it('handles reactivation success and failure from completed threads', async () => {
   const user = userEvent.setup()
   servedActive = []
-  servedCompleted = [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 }]
+  servedCompleted = [threadRow({ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 })]
   renderQueue()
   await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
@@ -950,7 +953,7 @@ it('uses the virtualized queue without loading hidden blocked-thread reasons', a
   })
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 600 })
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 1024 })
-  servedActive = Array.from({ length: 55 }, (_, index) => ({
+  servedActive = Array.from({ length: 55 }, (_, index) => threadRow({
     id: index + 1,
     title: `Thread ${index + 1}`,
     status: 'active',
