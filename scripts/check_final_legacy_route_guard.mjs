@@ -4,11 +4,12 @@
  *
  * The live route census check (generate_live_route_census.mjs --check) guards new first-party callers and inner-router
  * registrations. This guard covers the remaining deployment surfaces it does
- * not inspect: the separate Vercel ingress router (built in
+ * not inspect: the Vercel ingress router (built in
  * `native/roll-service/src/ingress.rs`; the `api/native_api.rs` entry file
- * is only a dispatch shim into it, #6896 — and the reviewed static
- * catch-all in `vercel.json`, #6752), route-fragment operations,
- * fragment-declared crons and retired rewrite sources. A legacy METHOD/path may exist only while it is
+ * is only a dispatch shim into it, #6896 — and the reviewed static catch-all
+ * in `vercel.json`, #6752), which delegates `/api/*` to the one inner router
+ * (#6754), route-fragment operations, fragment-declared crons and retired
+ * rewrite sources. A legacy METHOD/path may exist only while it is
  * still owned by an open migration in the generated
  * retirement allowlist (`GET /api/metrics` is the documented infrastructure
  * exemption). When the last owner lands, the allowlist empties and this guard
@@ -21,7 +22,7 @@ import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {readIngressRouterSource, readInnerRouterSource} from './route_sources.mjs';
+import {readInnerRouterSource} from './route_sources.mjs';
 import {generate as generateCensus} from './generate_live_route_census.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -121,9 +122,19 @@ export function allowedLegacyKeys(root) {
 export function collectViolations(root = DEFAULT_ROOT, allowed = allowedLegacyKeys(root)) {
   const violations = [];
 
+  const innerRoutes = parseRegisteredRoutes(readInnerRouterSource(root, INNER_ROUTER));
+  // #6754: the Vercel entrypoint delegates every `/api/*` request to the
+  // inner router and registers only its narrow database-free exceptions, so
+  // the deployed ingress surface is those explicit registrations plus the
+  // inner `/api/` registrations. Inner-only non-`/api` routes (the
+  // standalone `GET /health`) are deliberately not exposed there.
+  const ingressRoutes = [
+    ...parseRegisteredRoutes(readFileSync(path.join(root, INGRESS_ROUTER), 'utf8')),
+    ...innerRoutes.filter(route => route.path.startsWith('/api/')),
+  ];
   const routers = [
-    [INNER_ROUTER, parseRegisteredRoutes(readInnerRouterSource(root, INNER_ROUTER))],
-    [INGRESS_ROUTER, parseRegisteredRoutes(readIngressRouterSource(root, INGRESS_ROUTER))],
+    [INNER_ROUTER, innerRoutes],
+    [INGRESS_ROUTER, ingressRoutes],
   ];
   const registered = new Map();
   for (const [label, routes] of routers) {
@@ -139,8 +150,9 @@ export function collectViolations(root = DEFAULT_ROOT, allowed = allowedLegacyKe
     registered.set(label, keys);
   }
   // Inner/ingress parity: a legacy alias must be reachable on both surfaces
-  // while it is still owned, otherwise one deployment answers 404 and the
-  // other dispatches to Rust with a different contract.
+  // while it is still owned. Since #6754 the two surfaces share the one
+  // registry by delegation, so this also catches an inner `/api/` route
+  // somehow escaping the delegated surface.
   for (const key of allowed) {
     if (key === INFRA_EXEMPTION) continue;
     for (const [label, keys] of registered) {

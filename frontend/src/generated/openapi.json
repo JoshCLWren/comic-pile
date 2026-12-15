@@ -26007,7 +26007,7 @@
     },
     "/api/v2/reading-lists/issue-candidates": {
       "get": {
-        "operationId": "search_custom_cbl_issues_documentation",
+        "operationId": "search_custom_cbl_issues",
         "parameters": [
           {
             "description": "Case-insensitive title or issue-number filter, max 200 characters",
@@ -26065,7 +26065,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for custom CBL issue search.",
+        "summary": "Search the reader's owned issues to add to a custom Reading List.",
         "tags": [
           "reading-lists"
         ],
@@ -26614,7 +26614,7 @@
     },
     "/api/v2/reading-lists/{list_id}/export": {
       "get": {
-        "operationId": "export_custom_cbl_documentation",
+        "operationId": "export_custom_cbl",
         "parameters": [
           {
             "description": "Owned custom CBL identifier",
@@ -26653,7 +26653,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for custom CBL export.",
+        "summary": "Export an owned custom Reading List as a portable .cbl XML document.",
         "tags": [
           "reading-lists"
         ],
@@ -26662,7 +26662,7 @@
     },
     "/api/v2/reading-lists/{list_id}/overlap-decisions": {
       "get": {
-        "operationId": "get_overlap_decisions_documentation",
+        "operationId": "get_overlap_decisions",
         "parameters": [
           {
             "description": "Owned custom CBL identifier",
@@ -26701,14 +26701,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for overlap decisions read.",
+        "summary": "Read the saved overlap decisions for a Reading List with their version token.",
         "tags": [
           "reading-lists"
         ],
         "x-comicpile-native-v2": true
       },
       "put": {
-        "operationId": "save_overlap_decision_documentation",
+        "operationId": "save_overlap_decision",
         "parameters": [
           {
             "description": "Owned custom CBL identifier",
@@ -26763,7 +26763,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for overlap decision save.",
+        "summary": "Save one overlap decision against the version token the client last read.",
         "tags": [
           "reading-lists"
         ],
@@ -26772,7 +26772,7 @@
     },
     "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}": {
       "delete": {
-        "operationId": "delete_overlap_decision_documentation",
+        "operationId": "delete_overlap_decision",
         "parameters": [
           {
             "description": "Owned custom CBL identifier",
@@ -26836,7 +26836,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for overlap decision removal.",
+        "summary": "Remove one overlap decision against the version token the client last read.",
         "tags": [
           "reading-lists"
         ],

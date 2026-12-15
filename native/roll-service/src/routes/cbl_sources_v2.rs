@@ -1,13 +1,9 @@
 //! Route registration for the canonical `cbl_sources_v2` family (#5712, #6503, #6504).
 //!
-//! One AIP-122 List collection serves discovery and folder browse, one standard
-//! Get serves read-only detail, one occurrence List serves exact Comic Vine
-//! issue lookup, and the read-only adoption preview singleton reports what a
-//! shared CBL source would adopt for the current reader. Two AIP-136 custom
-//! methods calculate an adoption plan and prospective reading graph without
-//! writing. The inner router (`mount`) and Vercel ingress allowlist (`ingress`)
-//! live together so
-//! adding a route touches only this file.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 use utoipa::OpenApi;
@@ -31,25 +27,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cblSources:compare",
             post(cbl_sources_v2::compare_cbl_sources),
         )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router
-        .route("/api/v2/cblSources", get(native_dispatch.clone()))
-        .route(
-            "/api/v2/cblSources/{source_id}",
-            get(native_dispatch.clone()).post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/cblSources/{source_id}/adoptionPreview",
-            get(native_dispatch.clone()),
-        )
-        .route("/api/v2/cblOccurrences", get(native_dispatch.clone()))
-        .route("/api/v2/cblSources:compare", post(native_dispatch.clone()))
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {

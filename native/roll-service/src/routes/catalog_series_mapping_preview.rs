@@ -1,8 +1,9 @@
 //! Route registration for the `catalog_series_mapping_preview` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
@@ -13,21 +14,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v2/seriesMappings:preview",
             post(catalog_series_mapping_preview::preview_series_mappings_v2),
-        )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router
-        // #5716: this Vercel entry owns a route table separate from the inner
-        // service. Without the matching route a deployed v2 preview falls
-        // through to native_not_found instead of reaching the Rust handler.
-        .route(
-            "/api/v2/seriesMappings:preview",
-            post(native_dispatch.clone()),
         )
 }
 

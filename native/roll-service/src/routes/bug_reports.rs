@@ -1,8 +1,9 @@
 //! Route registration for the `bug_reports` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
@@ -12,16 +13,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // trailing slash and no custom-method alias. #5956 retired the
         // `/api/bug-reports/` and `/api/v1/bug-reports/` aliases.
         .route("/api/v2/bugReports", post(bug_reports_create::create_v2))
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    // The Vercel entry has its own route table; without this outer
-    // registration a deployed POST would terminate at the Rust JSON 404.
-    router.route("/api/v2/bugReports", post(native_dispatch))
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {

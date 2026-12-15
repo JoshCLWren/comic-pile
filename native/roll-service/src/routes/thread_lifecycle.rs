@@ -1,8 +1,9 @@
 //! Route registration for the `thread_lifecycle` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
@@ -33,50 +34,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
 }
 
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router
-        // #5705: the advisory duplicate check is an AIP-136 collection custom
-        // method. The inner service registers it too, but this Vercel entry owns
-        // a separate route table: without a matching route here a deployed
-        // request hits native_not_found before the handler runs.
-        .route(
-            "/api/v2/threads:checkDuplicates",
-            post(native_dispatch.clone()),
-        )
-        // #5950: `PATCH /api/v2/threads/{thread_id}` is the only authority for
-        // the Edit Series rename. The inner service registers it, but this
-        // Vercel entry owns a separate route table: without a matching entry
-        // here the fallback returns the Rust JSON 404 before the handler runs.
-        // #6742: series delete is retired (it erased reading history), so
-        // DELETE is no longer registered on either table and answers 405.
-        // #5932: the `POST /api/v2/threads/{thread_id}:reactivate` custom method
-        // shares this inner path (the service dispatches on the colon suffix),
-        // so POST must be merged into this entry too, or the fallback 404s
-        // before the dispatched handler can authenticate. Keep this table in
-        // sync with the inner comicpile_roll_service router.
-        .route(
-            "/api/v2/threads/{thread_id}",
-            patch(native_dispatch.clone()).post(native_dispatch.clone()),
-        )
-        // #5972: retired v1 excluded/stale read collections return the
-        // standard router 404 (no mount).
-        // #5958: the v1 group-order writer is retired; v2 membership/range
-        // resources are the only live group-authority surface.
-        // #5711: the v2 crossover-membership surface is the single authority.
-        // The Vercel entry needs its own route registrations; without them the
-        // native_not_found fallback returns a JSON 404 before dispatch.
-        .route(
-            "/api/v2/reading-order-groups:resolveMemberships",
-            post(native_dispatch.clone()),
-        )
-}
-
 // No `openapi` registration here: merge order is part of the contract
-// (#5932) — the typed v2 `ThreadResponse` from `threads_v2` must land
+// (#5932) -- the typed v2 `ThreadResponse` from `threads_v2` must land
 // before this module's raw-`Value` emission of the same schema name, so
 // `routes::threads::openapi` merges `thread_lifecycle::contract_routes`
 // at that position instead of this family registering independently.
