@@ -59,7 +59,16 @@ mod tests {
     /// definition path reaches `native_dispatch` instead of the Rust JSON 404.
     #[tokio::test]
     async fn ingress_dispatches_every_global_cbl_path() {
-        let router = ingress(Router::new(), || async { StatusCode::NO_CONTENT });
+        let router = ingress::ingress_app_with_dispatch(
+            ingress::BuildInfo {
+                revision: "test",
+                compiler: "test",
+                lock_sha256: "test",
+                package: "comicpile-roll-service",
+                version: "test",
+            },
+            || async { StatusCode::NO_CONTENT },
+        );
         for (method, uri) in [
             ("GET", "/api/v2/globalCblDefinitions"),
             ("GET", "/api/v2/globalCblDefinitions/7"),

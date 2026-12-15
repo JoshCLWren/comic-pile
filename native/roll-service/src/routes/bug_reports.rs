@@ -47,7 +47,16 @@ mod tests {
     /// reaches `native_dispatch` and the retired aliases (#5956) do not.
     #[tokio::test]
     async fn ingress_dispatches_only_the_v2_bug_report_create() {
-        let router = ingress(Router::new(), || async { StatusCode::NO_CONTENT });
+        let router = ingress::ingress_app_with_dispatch(
+            ingress::BuildInfo {
+                revision: "test",
+                compiler: "test",
+                lock_sha256: "test",
+                package: "comicpile-roll-service",
+                version: "test",
+            },
+            || async { StatusCode::NO_CONTENT },
+        );
         assert_eq!(
             post_status(&router, "/api/v2/bugReports").await,
             StatusCode::NO_CONTENT

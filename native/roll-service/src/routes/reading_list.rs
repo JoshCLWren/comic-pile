@@ -44,7 +44,16 @@ mod tests {
     /// lookup reaches `native_dispatch` instead of the Rust JSON 404 (#6943).
     #[tokio::test]
     async fn ingress_dispatches_shared_definition_lookup() {
-        let router = ingress(Router::new(), || async { StatusCode::NO_CONTENT });
+        let router = ingress::ingress_app_with_dispatch(
+            ingress::BuildInfo {
+                revision: "test",
+                compiler: "test",
+                lock_sha256: "test",
+                package: "comicpile-roll-service",
+                version: "test",
+            },
+            || async { StatusCode::NO_CONTENT },
+        );
         let response = router
             .oneshot(
                 Request::builder()
