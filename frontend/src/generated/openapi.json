@@ -8019,13 +8019,14 @@
             "type": "integer"
           },
           "read_at": {
+            "description": "`null` until the issue is read.",
             "type": [
               "string",
               "null"
             ]
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/IssueStatus"
           },
           "thread_id": {
             "format": "int32",
@@ -8038,7 +8039,9 @@
           "issue_number",
           "position",
           "status",
-          "created_at"
+          "read_at",
+          "created_at",
+          "on_sale_date"
         ],
         "type": "object"
       },
@@ -8783,6 +8786,14 @@
         ],
         "title": "IssueResponse",
         "type": "object"
+      },
+      "IssueStatus": {
+        "description": "Reading status an issue row carries; the issue writers only store these two.",
+        "enum": [
+          "unread",
+          "read"
+        ],
+        "type": "string"
       },
       "LibrarySearchItem": {
         "description": "One owned issue returned by the bounded library/Queue search.",
@@ -17116,6 +17127,7 @@
             "type": "array"
           },
           "next_page_token": {
+            "description": "`position,id` cursor of the next page; `null` on the last page.",
             "type": [
               "string",
               "null"
@@ -17133,7 +17145,8 @@
         "required": [
           "issues",
           "total_count",
-          "page_size"
+          "page_size",
+          "next_page_token"
         ],
         "type": "object"
       },
@@ -19285,11 +19298,11 @@
     },
     "/api/v1/issues/{issue_id}/dependencies": {
       "get": {
-        "description": "Return owner-scoped incoming and outgoing dependency edges for one issue: {issue_id, incoming, outgoing}, each edge carrying dependency_id, source_issue_id, source_issue_number, source_thread_id, source_thread_title. Bounded to two edge queries; no per-row fan-out.",
-        "operationId": "get_issue_dependencies_documentation___api_v1_issues__issue_id__dependencies",
+        "description": "Return owner-scoped incoming and outgoing dependency edges for one issue. Edges whose other endpoint the reader does not own are omitted; two bounded edge queries, no per-row fan-out.",
+        "operationId": "get_issue_dependencies___api_v1_issues__issue_id__dependencies",
         "parameters": [
           {
-            "description": "Owned Issue identifier",
+            "description": "Owned issue identifier",
             "in": "path",
             "name": "issue_id",
             "required": true,
@@ -19310,10 +19323,27 @@
             },
             "description": "Issue dependencies"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Issue not found"
           },
           "503": {
@@ -19325,7 +19355,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-dependencies read.",
+        "summary": "`GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.",
         "tags": [
           "issues"
         ]
@@ -20177,88 +20207,6 @@
           "threads",
           "threads"
         ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/issues": {
-      "get": {
-        "operationId": "list_thread_issues_documentation",
-        "parameters": [
-          {
-            "description": "Owned thread ID",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Optional read or unread filter",
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "1-100 issues (default 50)",
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "position,id continuation cursor",
-            "in": "query",
-            "name": "page_token",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadIssueListResponse"
-                }
-              }
-            },
-            "description": "Owner-scoped, paginated issues"
-          },
-          "400": {
-            "description": "Invalid page token"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread not found"
-          },
-          "422": {
-            "description": "Validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Same-path native OpenAPI for the browser's issue-list read.",
-        "tags": [
-          "issues"
-        ],
-        "x-comicpile-native-v2": true
       }
     },
     "/api/v1/threads/{thread_id}/issues:validateOrder": {
@@ -21841,7 +21789,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity": {
       "delete": {
-        "operationId": "remove_identity_documentation",
+        "operationId": "remove_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -21886,13 +21834,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`DELETE /api/v2/comicvine/issues/{issue_id}/identity` (Python\n`remove_comicvine_identity`): the confirmed mapping becomes `unresolved`.",
         "tags": [
           "comicvine-v2"
         ],
         "x-comicpile-native-v2": true
       },
       "get": {
-        "operationId": "get_issue_identity_documentation",
+        "operationId": "get_issue_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -21931,6 +21880,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/issues/{issue_id}/identity`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -21939,7 +21889,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity:confirm": {
       "post": {
-        "operationId": "confirm_identity_documentation",
+        "operationId": "confirm_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -21994,6 +21944,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/identity:confirm` (Python\n`save_confirmed_comicvine_identity`).",
         "tags": [
           "comicvine-v2"
         ],
@@ -22002,7 +21953,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/identity:replace": {
       "post": {
-        "operationId": "replace_identity_documentation",
+        "operationId": "replace_identity",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22057,6 +22008,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/identity:replace` (Python\n`replace_comicvine_identity`): the issue row is locked before any mapping\nchanges; the old confirmed ComicVine mappings become `rejected`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22065,7 +22017,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:correct": {
       "post": {
-        "operationId": "apply_correction_documentation",
+        "operationId": "apply_correction",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22120,6 +22072,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:correct` (Python\n`apply_metadata_correction`). The provider value is Python\n`str(metadata_json.get(field_name, \"\")) or None` over the issue's\nconfirmed identity metadata (#4636390879: `null` is `\"None\"`, booleans\n`True`/`False`, objects and lists their Python repr).",
         "tags": [
           "comicvine-v2"
         ],
@@ -22128,7 +22081,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:corrections": {
       "get": {
-        "operationId": "list_corrections_documentation",
+        "operationId": "list_corrections",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22167,6 +22120,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/issues/{issue_id}/metadata:corrections`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22175,7 +22129,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:refresh": {
       "post": {
-        "operationId": "refresh_metadata_documentation",
+        "operationId": "refresh_metadata",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22220,6 +22174,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:refresh` (Python\n`request_provider_refresh`): an explicit, bounded synchronous hydration for\nthe *currently confirmed* identity. It never enqueues, dispatches or polls,\nnever remaps, and preserves any valid stored metadata on provider failure.\nThe confirmed mapping, reading state, ownership and order are untouched.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22228,7 +22183,7 @@
     },
     "/api/v2/comicvine/issues/{issue_id}/metadata:revert": {
       "post": {
-        "operationId": "revert_correction_documentation",
+        "operationId": "revert_correction",
         "parameters": [
           {
             "description": "ComicPile issue ID",
@@ -22283,6 +22238,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues/{issue_id}/metadata:revert` (Python\n`revert_metadata_correction`: a soft delete).",
         "tags": [
           "comicvine-v2"
         ],
@@ -22291,7 +22247,7 @@
     },
     "/api/v2/comicvine/issues:import": {
       "post": {
-        "operationId": "import_issue_documentation",
+        "operationId": "import_issue",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22334,6 +22290,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).",
         "tags": [
           "comicvine-v2"
         ],
@@ -22342,7 +22299,7 @@
     },
     "/api/v2/comicvine/resolve": {
       "get": {
-        "operationId": "resolve_input_documentation",
+        "operationId": "resolve_input",
         "parameters": [
           {
             "description": "Search text or ComicVine URL",
@@ -22377,6 +22334,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/resolve`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22385,7 +22343,7 @@
     },
     "/api/v2/comicvine/search/series": {
       "get": {
-        "operationId": "search_series_documentation",
+        "operationId": "search_series",
         "parameters": [
           {
             "description": "Series title query",
@@ -22440,6 +22398,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/search/series`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22448,7 +22407,7 @@
     },
     "/api/v2/comicvine/series/{comicvine_volume_id}/import-status": {
       "get": {
-        "operationId": "series_import_status_v2_documentation",
+        "operationId": "series_import_status_v2",
         "parameters": [
           {
             "description": "ComicVine volume ID",
@@ -22484,6 +22443,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/series/{comicvine_volume_id}/import-status`: the\ncanonical v2 path of the native v1 read, sharing its owner-scoped query.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22492,7 +22452,7 @@
     },
     "/api/v2/comicvine/series/{comicvine_volume_id}/issues": {
       "get": {
-        "operationId": "comicvine_series_issues_documentation",
+        "operationId": "comicvine_series_issues",
         "parameters": [
           {
             "description": "ComicVine volume ID",
@@ -22537,6 +22497,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/comicvine/series/{comicvine_volume_id}/issues`.",
         "tags": [
           "comicvine-v2"
         ],
@@ -22545,7 +22506,7 @@
     },
     "/api/v2/comicvine/series:import": {
       "post": {
-        "operationId": "import_series_documentation",
+        "operationId": "import_series",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22594,6 +22555,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/comicvine/series:import` (Python `import_comicvine_series`).",
         "tags": [
           "comicvine-v2"
         ],
@@ -24283,11 +24245,11 @@
     },
     "/api/v2/issues/{issue_id}": {
       "get": {
-        "description": "Return one owner-scoped issue: {id, thread_id, issue_number, position, status, read_at, created_at}. Missing or foreign issues return 404 with the Python detail text.",
-        "operationId": "get_issue_documentation",
+        "description": "Return one owner-scoped issue. Missing, merged or foreign issues return 404.",
+        "operationId": "get_issue",
         "parameters": [
           {
-            "description": "Owned Issue identifier",
+            "description": "Owned issue identifier",
             "in": "path",
             "name": "issue_id",
             "required": true,
@@ -24308,10 +24270,27 @@
             },
             "description": "Issue detail"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Issue not found"
           },
           "503": {
@@ -24323,7 +24302,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted single-issue read.",
+        "summary": "`GET /api/v2/issues/{issue_id}` — one owner-scoped issue row.",
         "tags": [
           "issues"
         ],
@@ -24448,11 +24427,11 @@
     },
     "/api/v2/issues/{issue_id}/dependencies": {
       "get": {
-        "description": "Return owner-scoped incoming and outgoing dependency edges for one issue: {issue_id, incoming, outgoing}, each edge carrying dependency_id, source_issue_id, source_issue_number, source_thread_id, source_thread_title. Bounded to two edge queries; no per-row fan-out.",
-        "operationId": "get_issue_dependencies_documentation",
+        "description": "Return owner-scoped incoming and outgoing dependency edges for one issue. Edges whose other endpoint the reader does not own are omitted; two bounded edge queries, no per-row fan-out.",
+        "operationId": "get_issue_dependencies",
         "parameters": [
           {
-            "description": "Owned Issue identifier",
+            "description": "Owned issue identifier",
             "in": "path",
             "name": "issue_id",
             "required": true,
@@ -24473,10 +24452,27 @@
             },
             "description": "Issue dependencies"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Issue not found"
           },
           "503": {
@@ -24488,7 +24484,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted issue-dependencies read.",
+        "summary": "`GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.",
         "tags": [
           "issues"
         ],
@@ -30744,8 +30740,8 @@
     },
     "/api/v2/threads/{thread_id}/issueDependencies": {
       "get": {
-        "description": "Return dependency edges for every issue in one owner-scoped thread. Wire parity with Python: issues are ordered by position and id, incoming/outgoing edges are ordered by dependency id, and foreign endpoints are omitted.",
-        "operationId": "get_thread_issue_dependencies_documentation",
+        "description": "Return dependency edges for every issue in one owner-scoped thread. Issues are ordered by position and id, edges by dependency id, and foreign endpoints are omitted.",
+        "operationId": "get_thread_issue_dependencies",
         "parameters": [
           {
             "description": "Owned thread identifier",
@@ -30769,10 +30765,27 @@
             },
             "description": "Thread issue dependencies"
           },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "503": {
@@ -30784,7 +30797,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted thread issue-dependencies batch read.",
+        "summary": "`GET /api/v2/threads/{thread_id}/issueDependencies` — bounded issue-edge batch.",
         "tags": [
           "dependencies"
         ],
@@ -30793,10 +30806,11 @@
     },
     "/api/v2/threads/{thread_id}/issues": {
       "get": {
+        "description": "List one owned thread's issues in reading order, optionally filtered by status. Repeated or out-of-range query keys return 422.",
         "operationId": "list_thread_issues_v2",
         "parameters": [
           {
-            "description": "Owned thread ID",
+            "description": "Owned thread identifier",
             "in": "path",
             "name": "thread_id",
             "required": true,
@@ -30811,7 +30825,7 @@
             "name": "status",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/IssueStatus"
             }
           },
           {
@@ -30846,15 +30860,43 @@
             "description": "Owner-scoped, paginated issues"
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Invalid page token"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Validation failed"
           },
           "503": {
@@ -30866,7 +30908,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 thread issue collection\n(#5706). The v2 path is mounted to the same owner-scoped, paginated handler\nas the retained v1 same-path read, so both URLs share one wire contract.",
+        "summary": "`GET /api/v2/threads/{thread_id}/issues` — owner-scoped, paginated issues.",
         "tags": [
           "issues"
         ],

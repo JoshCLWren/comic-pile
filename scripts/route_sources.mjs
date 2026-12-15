@@ -42,10 +42,17 @@ function integratedMounts(dir, body) {
     if (!handlers.length) throw new Error('No integrated routes in ' + domain);
     return handlers.map(entry => {
       // A shared path can register a sibling module's handler as
-      // `crate::<module>::<handler>`; read its annotation from that module.
+      // `crate::<module>::<handler>` (module may be nested, e.g.
+      // `auth::handlers`); read its annotation from that module. A handler
+      // kept in a child module of the domain is registered as
+      // `<child>::<handler>` and read from `<domain>/<child>.rs`; the domain
+      // re-exports it, so it is recorded as `<domain>::<handler>`.
       const sibling = /^crate::(.+)::(\w+)$/.exec(entry);
-      const [owner, handler] = sibling ? [sibling[1], sibling[2]] : [domain, entry];
-      const ownerSource = owner === domain ? source : moduleSource(dir, owner);
+      const child = sibling ? null : /^(\w+)::(\w+)$/.exec(entry);
+      const [owner, handler] = sibling ? [sibling[1], sibling[2]] : child ? [domain, child[2]] : [domain, entry];
+      const ownerSource = child
+        ? moduleSource(dir, domain + '::' + child[1])
+        : owner === domain ? source : moduleSource(dir, owner);
       const operation = handlerAnnotations(ownerSource).find(match => match[3] === handler);
       if (!operation) throw new Error('Missing operation for ' + domain + '::' + entry);
       const [, method, route] = operation;

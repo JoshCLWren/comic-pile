@@ -7,16 +7,9 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/issues/{issue_id}", get(issue_read::get_issue))
-        .route(
-            "/api/v2/issues/{issue_id}/dependencies",
-            get(issue_read::get_issue_dependencies),
-        )
-        .route(
-            "/api/v2/threads/{thread_id}/issueDependencies",
-            get(issue_read::get_thread_issue_dependencies),
-        )
+    // Also serves `GET /api/v2/threads/{thread_id}/issues`; the create on that
+    // path is registered by the `issue_mutation` family (#6757).
+    router.merge(issue_read::contract_routes().split_for_parts().0)
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -41,25 +34,8 @@ where
         )
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        crate::issue_read::get_issue_documentation,
-        crate::issue_read::get_issue_dependencies_documentation,
-        crate::issue_read::get_thread_issue_dependencies_documentation,
-        crate::issue_read::list_thread_issues_documentation,
-        crate::issue_read::list_thread_issues_v2_documentation,
-    ),
-    components(schemas(
-        crate::issue_read::IssueDependencyEdge,
-        crate::issue_read::IssueDependenciesResponse,
-        crate::issue_read::ThreadIssueDependenciesResponse,
-        crate::issue_read::ThreadIssueListResponse,
-        crate::issue_read::IssueDetailResponse,
-    ))
-)]
-struct IssueReadDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <IssueReadDoc as utoipa::OpenApi>::openapi()
+    // Handler-derived contract (#6960): the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::issue_read::contract_routes().into_openapi()
 }

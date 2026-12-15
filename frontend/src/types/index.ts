@@ -400,6 +400,8 @@ export type IssueDependencyEdge = components['schemas']['IssueDependencyEdge']
 
 export type IssueDependenciesResponse = components['schemas']['IssueDependenciesResponse']
 
+export type ThreadIssueDependenciesResponse = components['schemas']['ThreadIssueDependenciesResponse']
+
 /**
  * A positioned node for the dependency flowchart
  */
