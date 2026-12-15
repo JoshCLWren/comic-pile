@@ -7,7 +7,9 @@
  */
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { clampHeroCameraDistance } from '../components/diceGeometryPrimitives'
 import { WARM_SWITCH_BLEND_MS, advanceCarriedPose } from '../components/diceShowcase'
+import { getSettledFaceRotation } from '../components/diceMotion'
 
 type Pose = { x: number; y: number; z: number }
 
@@ -49,5 +51,21 @@ describe('advanceCarriedPose (#6965)', () => {
     expect(carry.elapsed).toBe(0)
     expect(pose).not.toBeNull()
     expect(angleBetween(pose ?? target, carriedFrom)).toBeLessThan(1e-6)
+  })
+})
+
+describe('warm d6 to d20 switch face mapping (#6965)', () => {
+  it('re-maps face rotations to the new solid instead of reusing the old mapping', () => {
+    const d6Face = getSettledFaceRotation(6, 6, null)
+    const d20Face = getSettledFaceRotation(6, 20, null)
+    const d20FaceSeven = getSettledFaceRotation(7, 20, null)
+    expect(angleBetween(d6Face, d20Face)).toBeGreaterThan(0.1)
+    expect(angleBetween(d20Face, d20FaceSeven)).toBeGreaterThan(0.1)
+  })
+
+  it('keeps the clamp at the bounds every solid stays inside', () => {
+    expect(clampHeroCameraDistance(0)).toBe(1.5)
+    expect(clampHeroCameraDistance(4)).toBe(4)
+    expect(clampHeroCameraDistance(99)).toBe(12)
   })
 })

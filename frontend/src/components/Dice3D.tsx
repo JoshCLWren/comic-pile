@@ -729,13 +729,9 @@ export default function Dice3D({
   // value are untouched (issue #6045).
   // Warm denomination switches ease the framing instead of snapping it; the
   // mesh rebuild below preserves its pose so geometry and mapping commit together.
-  // Ease the hero camera to a new denomination's framing instead of snapping
-  // it (#6965); under reduced motion the exact distance applies at once. The
-  // loop eases toward cameraDistanceRef every frame, so this effect only
-  // snaps for reduced motion and leaves normal switches to the loop.
   useEffect(() => {
     const camera = cameraRef.current
-    if (!camera || reducedMotion) {
+    if (!camera || reducedMotion || lockMotion) {
       camera?.position.set(0, 0, clampHeroCameraDistance(cameraDistance))
       camera?.updateProjectionMatrix()
     }
@@ -771,8 +767,8 @@ export default function Dice3D({
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
     idleElapsedRef.current = 0
-    // A warm switch restarts the idle tour and the showcase entry blend from the carried pose (#6965), and an in-flight target toward the old solid's face must not survive into the new mapping.
-    idleTourRef.current = null; showcaseCarryRef.current = carriedRotation && !lockMotion ? { from: carriedRotation, elapsed: 0 } : null; targetRotationRef.current = null
+    // A warm switch restarts the idle tour and the showcase entry blend from the carried pose (#6965); an in-flight target toward the old solid must not survive into the new face mapping.
+    idleTourRef.current = null; showcaseCarryRef.current = null; targetRotationRef.current = null
     previewFaceRef.current = null
     const artGeneration = ++artGenerationRef.current
     setArtReady(false)
@@ -871,7 +867,7 @@ export default function Dice3D({
       // Ease the hero camera to a new denomination's framing; the initial
       // mount already set the exact distance, so this only affects switches (#6965).
       const camera = cameraRef.current
-      if (camera && !reduced) {
+      if (camera && !reduced && !lockMotion) {
         camera.position.z = lerp(camera.position.z, clampHeroCameraDistance(cameraDistanceRef.current), 0.12)
       }
 
