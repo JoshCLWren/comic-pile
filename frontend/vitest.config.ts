@@ -9,6 +9,10 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
+    // vmThreads sets the jsdom environment up once per worker instead of
+    // once per test file (forks), while each file still gets a fresh VM
+    // context. Keep only if CI shard walls drop with no new failures.
+    pool: 'vmThreads',
     environment: 'jsdom',
     testTimeout: 15000,
     maxWorkers: 4,
