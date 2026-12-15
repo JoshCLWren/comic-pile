@@ -8,10 +8,14 @@
 //! Parity notes (Python oracle is `app/services/reading_mode.py` +
 //! `app/services/reading_quiz.py`):
 //! - Session resolution is `reading_session::initialize` (get-or-create with
-//!   advisory lock, projection + start snapshot), not the read-only
-//!   `bootstrap` path, matching Python `get_or_create`. The first request for
-//!   a user without an authoritative session creates one with
-//!   `reading_mode_suggested=false` and null mode fields, exactly like Python.
+//!   advisory lock, projection + start snapshot) on the write paths that
+//!   must durably store mode state (PUT, suggestion), matching Python
+//!   `get_or_create`. GET and dismissal are sessionless (#4350): they
+//!   resolve the live session read-only and create no row — a reader
+//!   without one gets the same null fields with `suggested=false` that a
+//!   freshly created row would have returned. Mode state still lives only
+//!   on the sessions row, so PUT/suggestion storage remains bridged until
+//!   an event-derived home exists.
 //! - `PUT /api/v2/reading-mode` validates `source` then resolves quiz answers
 //!   before any session work (no session is created on a 422), mirroring the
 //!   Python service order (`if source not in values`, `resolve_quiz_answers`,
@@ -28,7 +32,7 @@
 
 use crate::{
     auth::AuthenticatedUser,
-    db,
+    db, queue,
     reading_session::{self, SessionPolicy},
     ApiError, AppState,
 };
@@ -122,14 +126,51 @@ pub async fn get_reading_mode(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingModeResponse>, ApiError> {
-    let initialized =
-        reading_session::initialize(&state, user, None, SessionPolicy::default()).await?;
-    Ok(Json(ReadingModeResponse {
-        bandwidth: initialized.session.reading_bandwidth,
-        intent: initialized.session.reading_intent,
-        source: initialized.session.reading_mode_source,
-        suggested: initialized.session.reading_mode_suggested,
-    }))
+    // Sessionless (#4350): resolve the live session read-only under the
+    // per-reader advisory lock initialize used to take, and create nothing.
+    // No live row returns the same null fields + suggested=false that a
+    // freshly created row would have carried.
+    let mut conn = db::checkout(&state).await?;
+    let tx = conn.transaction().await.map_err(db::query_error)?;
+    tx.query_one(
+        "SELECT pg_advisory_xact_lock($1::bigint)",
+        &[&(user.id() as i64)],
+    )
+    .await
+    .map_err(db::query_error)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs_f64())
+        .unwrap_or(0.0);
+    let session_id =
+        reading_session::current_session_id(&tx, user, now, SessionPolicy::default()).await?;
+    let response = match session_id {
+        Some(id) => {
+            let row = tx
+                .query_one(
+                    "SELECT reading_bandwidth, reading_intent, reading_mode_source,
+                            reading_mode_suggested
+                     FROM sessions WHERE id=$1 AND user_id=$2",
+                    &[&id, &user.id()],
+                )
+                .await
+                .map_err(db::query_error)?;
+            ReadingModeResponse {
+                bandwidth: row.get(0),
+                intent: row.get(1),
+                source: row.get(2),
+                suggested: row.get(3),
+            }
+        }
+        None => ReadingModeResponse {
+            bandwidth: None,
+            intent: None,
+            source: None,
+            suggested: false,
+        },
+    };
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(Json(response))
 }
 
 /// Set the active session reading mode (quiz answers or manual pair).
@@ -224,27 +265,53 @@ pub async fn dismiss_reading_mode_suggestion(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingModeResponse>, ApiError> {
-    let initialized =
-        reading_session::initialize(&state, user, None, SessionPolicy::default()).await?;
-
-    let conn = db::checkout(&state).await?;
-    let row = conn
-        .query_one(
-            "UPDATE sessions
-             SET reading_mode_suggested=false
-             WHERE id=$1 AND user_id=$2
-             RETURNING reading_bandwidth, reading_intent, reading_mode_source, reading_mode_suggested",
-            &[&initialized.session.id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-    Ok(Json(ReadingModeResponse {
-        bandwidth: row.get(0),
-        intent: row.get(1),
-        source: row.get(2),
-        suggested: row.get(3),
-    }))
+    // Sessionless when no live row exists (#4350): dismissal only clears a
+    // flag that is already false on the fresh-row defaults, so no row is
+    // created. Global lock order first (queue advisory, then the per-reader
+    // session lock), then the optional bridged update.
+    let mut conn = db::checkout(&state).await?;
+    let tx = conn.transaction().await.map_err(db::query_error)?;
+    queue::lock_queue(&tx, user.id()).await?;
+    tx.query_one(
+        "SELECT pg_advisory_xact_lock($1::bigint)",
+        &[&(user.id() as i64)],
+    )
+    .await
+    .map_err(db::query_error)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs_f64())
+        .unwrap_or(0.0);
+    let session_id =
+        reading_session::current_session_id(&tx, user, now, SessionPolicy::default()).await?;
+    let response = match session_id {
+        Some(id) => {
+            let row = tx
+                .query_one(
+                    "UPDATE sessions
+                     SET reading_mode_suggested=false
+                     WHERE id=$1 AND user_id=$2
+                     RETURNING reading_bandwidth, reading_intent, reading_mode_source, reading_mode_suggested",
+                    &[&id, &user.id()],
+                )
+                .await
+                .map_err(db::query_error)?;
+            ReadingModeResponse {
+                bandwidth: row.get(0),
+                intent: row.get(1),
+                source: row.get(2),
+                suggested: row.get(3),
+            }
+        }
+        None => ReadingModeResponse {
+            bandwidth: None,
+            intent: None,
+            source: None,
+            suggested: false,
+        },
+    };
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(Json(response))
 }
 
 /// Mark the active session as a candidate for the reading-mode quiz.
@@ -545,5 +612,62 @@ mod tests {
             .await
             .expect("persisted session");
         assert!(!row.get::<_, bool>(0));
+    }
+
+    #[tokio::test]
+    async fn get_reading_mode_without_a_session_creates_no_row() {
+        let (state, client, _db) = db_state().await;
+        let Json(body) = get_reading_mode(State(state.clone()), AuthenticatedUser::for_test(1))
+            .await
+            .expect("sessionless get must succeed");
+        assert!(body.bandwidth.is_none() && body.intent.is_none() && body.source.is_none());
+        assert!(!body.suggested);
+        let count = client
+            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .await
+            .unwrap();
+        assert_eq!(count.get::<_, i32>(0), 0);
+    }
+
+    #[tokio::test]
+    async fn get_reading_mode_reads_the_live_session_without_creating_another() {
+        let (state, client, _db) = db_state().await;
+        client
+            .batch_execute(
+                "INSERT INTO sessions
+                     (id, user_id, started_at, start_die, reading_bandwidth,
+                      reading_intent, reading_mode_source, reading_mode_suggested)
+                 VALUES (1, 1, NOW(), 6, 'deep', 'explore', 'quiz', true)",
+            )
+            .await
+            .expect("seed live session");
+        let Json(body) = get_reading_mode(State(state.clone()), AuthenticatedUser::for_test(1))
+            .await
+            .expect("live get must succeed");
+        assert_eq!(body.bandwidth.as_deref(), Some("deep"));
+        assert_eq!(body.intent.as_deref(), Some("explore"));
+        assert_eq!(body.source.as_deref(), Some("quiz"));
+        assert!(body.suggested);
+        let count = client
+            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .await
+            .unwrap();
+        assert_eq!(count.get::<_, i32>(0), 1);
+    }
+
+    #[tokio::test]
+    async fn dismiss_without_a_session_creates_no_row() {
+        let (state, client, _db) = db_state().await;
+        let Json(body) =
+            dismiss_reading_mode_suggestion(State(state.clone()), AuthenticatedUser::for_test(1))
+                .await
+                .expect("sessionless dismiss must succeed");
+        assert!(body.bandwidth.is_none() && body.intent.is_none() && body.source.is_none());
+        assert!(!body.suggested);
+        let count = client
+            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .await
+            .unwrap();
+        assert_eq!(count.get::<_, i32>(0), 0);
     }
 }
