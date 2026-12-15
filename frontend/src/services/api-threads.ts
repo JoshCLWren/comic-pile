@@ -9,6 +9,7 @@ import type {
   SetCurrentIssueResponse,
   Thread,
   ThreadCreatePayload,
+  ThreadDetail,
   ThreadListResponse,
   ThreadPatchPayload,
   ThreadQueryParams,
@@ -108,7 +109,7 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    get: (id: number) => client.get<Thread>(`/v2/threads/${id}`),
+    get: (id: number) => client.get<ThreadDetail>(`/v2/threads/${id}`),
     /**
      * Resolve owner-scoped thread summaries (id, title and representative
      * cover) for an exact set of thread IDs in one bounded batch read

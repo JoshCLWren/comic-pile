@@ -167,6 +167,9 @@ pub struct ThreadDetailResponse {
     pub next_unread_issue_id: Option<i32>,
     pub next_unread_issue_number: Option<String>,
     pub manual_creator_credits: Value,
+    /// The owner marked this series' publishing run as finished (#6795).
+    /// Only Roll's Finish Him! face reads it; `false` means unknown.
+    pub publishing_run_complete: bool,
 }
 
 /// Query parameters for `GET /api/v2/threads`.
@@ -577,7 +580,8 @@ pub async fn get_thread_detail(
                 CASE WHEN t.total_issues IS NULL
                      THEN (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id)
                      ELSE (SELECT i.issue_number FROM issues i WHERE i.id = visible.next_id) END,
-                {position} AS computed_position
+                {position} AS computed_position,
+                t.publishing_run_complete
          FROM threads t
          JOIN auth ON auth.user_id = t.user_id
          LEFT JOIN LATERAL (
@@ -647,6 +651,7 @@ pub async fn get_thread_detail(
             .as_deref()
             .and_then(|s| serde_json::from_str::<Value>(s).ok())
             .unwrap_or_else(|| Value::Array(Vec::new())),
+        publishing_run_complete: row.get(17),
     }))
 }
 
@@ -1491,6 +1496,7 @@ mod tests {
             next_unread_issue_id: Some(9),
             next_unread_issue_number: Some("1".to_string()),
             manual_creator_credits: json!([]),
+            publishing_run_complete: false,
         };
         let value = serde_json::to_value(detail).expect("detail is serializable");
         for field in [
