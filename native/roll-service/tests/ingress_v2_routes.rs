@@ -121,13 +121,26 @@ async fn activity_ingress_reaches_authenticated_native_dispatch() {
 #[tokio::test]
 async fn undo_ingress_reaches_authenticated_native_dispatch() {
     // The Vercel entry owns a route table separate from the inner service.
-    // The issue-create undo restore must reach native dispatch rather than
+    // The event-keyed undo restore must reach native dispatch rather than
     // falling through to the Rust JSON 404 catch-all (#5885). #5886
-    // retired the read-only snapshot listing beside it.
-    for (method, uri) in [
-        ("POST", "/api/v2/undo/7/snapshots/9/restore"),
-        ("POST", "/api/v2/undo/snapshots/9/restore"),
-    ] {
+    // retired the read-only snapshot listing beside it, and #3230 deleted
+    // the session-keyed restore: it answers the ingress JSON 404.
+    let retired = app()
+        .call(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/undo/7/snapshots/9/restore")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("router response");
+    assert_eq!(
+        retired.status(),
+        StatusCode::NOT_FOUND,
+        "session-keyed undo restore must stay retired at the ingress"
+    );
+    for (method, uri) in [("POST", "/api/v2/undo/snapshots/9/restore")] {
         let mut router = app();
         let response = router
             .call(

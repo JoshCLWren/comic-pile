@@ -1,50 +1,71 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import { createToastSpy } from './toastSpy'
 import { ToastContextSpy } from './toastTestHarness'
-import { comicVineApi } from '../services/api-comicvine'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
+import { queryClient } from '../query/queryClient'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { affinityInsufficientHistory } from './affinityFixtures'
 
 const toast = createToastSpy()
 
-function ToastWrapper({ children }: { children: ReactNode }) {
-  return <ToastContextSpy value={toast}>{children}</ToastContextSpy>
-}
+function ToastWrapper({ children }: { children: ReactNode }) { return <ToastContextSpy value={toast}>{children}</ToastContextSpy> }
 
 function renderWithToast(ui: ReactElement) {
   return render(ui, { wrapper: ToastWrapper })
 }
-
-vi.mock('../services/api-comicvine', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-comicvine')>('../services/api-comicvine')
-  return { ...actual, comicVineApi: { getIssueIntelligence: vi.fn(), importIssue: vi.fn(), refreshMetadata: vi.fn() } }
-})
-
-vi.mock('../services/api-reading-orders', () => ({
-  readingOrdersApi: {
-    list: vi.fn().mockResolvedValue({ reading_orders: [] }),
-  },
-}))
-
-const getIntelligence = vi.mocked(comicVineApi.getIssueIntelligence)
-const importIssue = vi.mocked(comicVineApi.importIssue)
-const refreshMetadata = vi.mocked(comicVineApi.refreshMetadata)
-
 function waitForLoaded() {
   return waitFor(() => expect(screen.queryByLabelText('Loading comic details')).not.toBeInTheDocument())
 }
+let transport: ReadingListTransport
+let servedIntelligence: ComicVineIssueIntelligence | null, intelligenceQueue: Array<LedgerResponse | Promise<LedgerResponse>>
+let heldRelated: ReturnType<typeof heldLedger<ComicVineIssueIntelligence>> | undefined, importQueue: LedgerResponse[]
+let refreshQueue: Array<LedgerResponse | Promise<LedgerResponse>>, refreshFallback: LedgerResponse
+function heldLedger<T>() {
+  let resolveFn!: (value: { data: T }) => void
+  const promise = new Promise<LedgerResponse>((resolve) => { resolveFn = resolve })
+  return { promise, resolve: (data: T) => resolveFn({ data }) }
+}
+function queueIntelligenceOnce(data: ComicVineIssueIntelligence | null) { intelligenceQueue.push({ data }) }
+function queueImport(data: unknown) { importQueue.push({ data }) }
+function queueRefresh(data: { issue_id: number; refreshed: boolean; comicvine_issue_id: string; outcome: string; retry_after_seconds: number | null }) { refreshFallback = { data } }
+function intelligenceCalls(issueId: number) { return transport.calls(`GET /api/v2/issues/${issueId}/comicvine`) }
+function refreshCalls() { return transport.ledger.requests().filter((r) => r.path.includes('/metadata:refresh')) }
+function resetTransportQueues() {
+  servedIntelligence = null; intelligenceQueue = []; heldRelated = undefined; importQueue = []; refreshQueue = []
+  refreshFallback = { data: { issue_id: 1, refreshed: false, comicvine_issue_id: '100', outcome: 'complete', retry_after_seconds: null } }
+}
+beforeEach(() => {
+  resetTransportQueues()
+  queryClient.clear()
+  const handlers: HandlerMap = {
+    'GET /api/v2/reading-orders/': () => ({ data: { reading_orders: [] } }),
+    'POST /api/v2/comicvine/issues:import': () => (importQueue.length > 0 ? importQueue.shift()! : { data: {} }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  }
+  for (const id of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 77, 78, 99, 100, 101, 902]) {
+    handlers[`GET /api/v2/issues/${id}/comicvine`] = (request) =>
+      (request.query.include_related?.[0] === 'true' && heldRelated ? heldRelated.promise
+        : intelligenceQueue.length > 0 ? intelligenceQueue.shift()! : { data: servedIntelligence })
+    handlers[`POST /api/v2/comicvine/issues/${id}/metadata:refresh`] = () =>
+      (refreshQueue.length > 0 ? refreshQueue.shift()! : refreshFallback)
+    handlers[`GET /api/v2/issues/${id}/affinity`] = () => ({ data: affinityInsufficientHistory(id) })
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => { const unhandled = transport.ledger.unhandled(); transport.restore(); expect(unhandled).toEqual([]) })
 
 describe('ComicIdentity', () => {
   beforeEach(() => {
-    getIntelligence.mockReset()
-    importIssue.mockReset()
-    refreshMetadata.mockReset()
+    resetTransportQueues()
   })
 
   it('reports truncated story arcs and links the arc on ComicVine', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '110',
       comicvine_url: null,
       series_name: 'Alpha',
@@ -87,7 +108,7 @@ describe('ComicIdentity', () => {
   })
 
   it('renders large cover image and expanded metadata for full intelligence', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '100',
       comicvine_url: 'https://comicvine.example/100',
       series_name: 'Alpha',
@@ -154,7 +175,7 @@ describe('ComicIdentity', () => {
   })
 
   it('renders placeholder when cover image is missing', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '200',
       comicvine_url: null,
       series_name: 'Test Series',
@@ -181,7 +202,7 @@ describe('ComicIdentity', () => {
   })
 
   it('handles cover image load failure gracefully', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '300',
       comicvine_url: null,
       series_name: 'Fail Series',
@@ -217,7 +238,7 @@ describe('ComicIdentity', () => {
       roles: ['writer'],
     }))
 
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '400',
       comicvine_url: null,
       series_name: 'Many Creators',      series_id: 11,
@@ -260,7 +281,7 @@ describe('ComicIdentity', () => {
       roles: ['writer'],
     }))
 
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '401',
       comicvine_url: null,
       series_name: 'Many Creators',
@@ -289,7 +310,7 @@ describe('ComicIdentity', () => {
   })
 
   it('expands creator and story-arc disclosures by default once metadata loads', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '402',
       comicvine_url: null,
       series_name: 'Expanded',
@@ -322,7 +343,7 @@ describe('ComicIdentity', () => {
   })
 
   it('names the section via aria-label when the issue title is missing', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '403',
       comicvine_url: null,
       series_name: 'Untitled Series',
@@ -353,7 +374,7 @@ describe('ComicIdentity', () => {
       related_issues: [],
     }))
 
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '500',
       comicvine_url: null,
       series_name: 'Many Arcs',
@@ -402,7 +423,7 @@ describe('ComicIdentity', () => {
       comicpile_matches: [],
     }))
 
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '600',
       comicvine_url: null,
       series_name: 'Many Issues',
@@ -453,44 +474,37 @@ describe('ComicIdentity', () => {
     expect(screen.queryByText('Series #6')).not.toBeInTheDocument()
   })
 
-  it('renders nothing when issue has no confirmed ComicVine mapping', async () => {
-    getIntelligence.mockResolvedValue(null)
+  it('renders only the affinity panel when issue has no confirmed ComicVine mapping', async () => {
+    servedIntelligence = (null)
     const { container } = renderWithToast(<ComicIdentity issueId={9} />)
-    await waitFor(() => expect(getIntelligence).toHaveBeenCalledWith(9))
-    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    await waitFor(() => expect(intelligenceCalls(9)).not.toEqual([]))
+    await waitFor(() => expect(screen.getByTestId('issue-affinity-panel')).toBeInTheDocument())
+    expect(container.querySelector('section[aria-label="Comic details"]')).toBeNull()
   })
 
   it('shows a retryable error when metadata loading fails and recovers', async () => {
-    const metadataError = Object.assign(new Error('metadata unavailable'), {
-      response: { status: 400 },
-    })
-    getIntelligence
-      .mockRejectedValueOnce(metadataError)
-      .mockResolvedValueOnce(null)
+    intelligenceQueue.push({ status: 400, data: { detail: 'metadata unavailable' } }, { data: null })
     const { container } = renderWithToast(<ComicIdentity issueId={3} />)
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not load comic details: metadata unavailable',
+      'Could not load comic details: Request failed with status code 400',
     )
     expect(screen.queryByLabelText('Loading comic details')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry comic details' }))
-    await waitFor(() => expect(getIntelligence).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    await waitFor(() => expect(intelligenceCalls(3)).toHaveLength(2))
+    await waitFor(() => expect(screen.getByTestId('issue-affinity-panel')).toBeInTheDocument())
+    expect(container.querySelector('section[aria-label="Comic details"]')).toBeNull()
   })
 
   it('keeps the issue-card cover visible while Comic Vine details load and fail', async () => {
     const coverUrl = 'https://images.example/issue-card.jpg'
-    getIntelligence
-      .mockRejectedValueOnce(Object.assign(new Error('metadata unavailable'), {
-        response: { status: 400 },
-      }))
-      .mockResolvedValueOnce(null)
+    intelligenceQueue.push({ status: 400, data: { detail: 'metadata unavailable' } }, { data: null })
 
     renderWithToast(<ComicIdentity issueId={902} coverUrl={coverUrl} />)
     const cover = screen.getByTestId('comic-cover').querySelector('img')
     expect(cover).toHaveAttribute('src', coverUrl)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('metadata unavailable')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed with status code 400')
     expect(cover).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Retry comic details' }))
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
@@ -500,7 +514,7 @@ describe('ComicIdentity', () => {
   it('uses metadata artwork when the issue-card image fails', async () => {
     const coverUrl = 'https://images.example/broken-card.jpg'
     const metadataCoverUrl = 'https://images.example/working-metadata.jpg'
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '902',
       comicvine_url: null,
       series_name: 'Saga',
@@ -525,21 +539,19 @@ describe('ComicIdentity', () => {
   })
 
   it('ignores a response that arrives after the component unmounts', async () => {
-    let resolveRequest: ((value: null) => void) | undefined
-    getIntelligence.mockImplementation(() => new Promise((resolve) => {
-      resolveRequest = resolve
-    }))
+    const heldRequest = heldLedger<ComicVineIssueIntelligence | null>()
+    intelligenceQueue.push(heldRequest.promise)
     const { unmount } = renderWithToast(<ComicIdentity issueId={4} />)
-    await waitFor(() => expect(getIntelligence).toHaveBeenCalledWith(4))
+    await waitFor(() => expect(intelligenceCalls(4)).not.toEqual([]))
 
     unmount()
-    resolveRequest?.(null)
+    heldRequest.resolve(null)
     await Promise.resolve()
     await Promise.resolve()
   })
 
   it('opens Add to ComicPile dialog when clicking add button for a missing issue', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '300',
       comicvine_url: null,
       series_name: 'Batman',
@@ -576,7 +588,7 @@ describe('ComicIdentity', () => {
   })
 
   it('closes Add to ComicPile dialog when onClose is called', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '400',
       comicvine_url: null,
       series_name: 'Spider-Man',
@@ -614,7 +626,7 @@ describe('ComicIdentity', () => {
   })
 
   it('calls onAdded callback when issue is added via dialog', async () => {
-    importIssue.mockResolvedValue({
+    queueImport({
       thread_id: 42,
       issue_id: 1,
       external_identity_id: 1,
@@ -622,7 +634,7 @@ describe('ComicIdentity', () => {
       position: 1,
       total_items: 1,
     })
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '500',
       comicvine_url: null,
       series_name: 'X-Men',
@@ -657,18 +669,18 @@ describe('ComicIdentity', () => {
     const confirmButton = screen.getByRole('button', { name: /Add to ComicPile/i })
     fireEvent.click(confirmButton)
     await waitFor(() => expect(screen.queryByTestId('add-to-comicpile-dialog')).not.toBeInTheDocument())
-    expect(importIssue).toHaveBeenCalled()
-    expect(getIntelligence).toHaveBeenCalledTimes(2)
+    expect(transport.calls('POST /api/v2/comicvine/issues:import').length).toBeGreaterThan(0)
+    expect(intelligenceCalls(7)).toHaveLength(2)
   })
 
   it('does not request metadata when no issue is selected', () => {
     const { container } = renderWithToast(<ComicIdentity issueId={null} />)
-    expect(getIntelligence).not.toHaveBeenCalled()
+    expect(transport.ledger.requests().filter((r) => r.path.includes('/comicvine'))).toEqual([])
     expect(container).toBeEmptyDOMElement()
   })
 
   it('handles sparse metadata gracefully', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '700',
       comicvine_url: null,
       series_name: null,
@@ -739,7 +751,7 @@ describe('ComicIdentity', () => {
   })
 
   it('description is in a collapsible details element', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '800',
       comicvine_url: null,
       series_name: 'Test',
@@ -767,7 +779,7 @@ describe('ComicIdentity', () => {
   })
 
   it('story arcs section is collapsible via details/summary', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '900',
       comicvine_url: null,
       series_name: 'Test',
@@ -802,7 +814,7 @@ describe('ComicIdentity', () => {
   })
 
   it('story arc issue list reflows with the page instead of a clipped nested scroller', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '1101',
       comicvine_url: null,
       series_name: 'Test',
@@ -841,7 +853,7 @@ describe('ComicIdentity', () => {
   })
 
   it('creators section is collapsible via details/summary', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '1000',
       comicvine_url: null,
       series_name: 'Test',
@@ -887,7 +899,7 @@ describe('ComicIdentity', () => {
     })
 
     it('preserves portrait cover geometry data attributes on a narrow phone viewport', async () => {
-      getIntelligence.mockResolvedValue({
+      servedIntelligence = ({
         comicvine_issue_id: '9001',
         comicvine_url: null,
         series_name: 'Phone Test',
@@ -920,7 +932,7 @@ describe('ComicIdentity', () => {
     })
 
     it('updates cover geometry to intrinsic aspect ratio after the image loads on a narrow phone viewport', async () => {
-      getIntelligence.mockResolvedValue({
+      servedIntelligence = ({
         comicvine_issue_id: '9002',
         comicvine_url: null,
         series_name: 'Phone Intrinsic',
@@ -960,13 +972,11 @@ describe('ComicIdentity', () => {
 
   describe('cover loading lifecycle transition', () => {
     it('keeps one stable portrait footprint and no dark frame from metadata loading through image completion', async () => {
-      let resolveRequest: ((value: ComicVineIssueIntelligence | null) => void) | undefined
-      getIntelligence.mockImplementation(() => new Promise((resolve) => {
-        resolveRequest = resolve
-      }))
+      const heldRequest = heldLedger<ComicVineIssueIntelligence | null>()
+      intelligenceQueue.push(heldRequest.promise)
 
       renderWithToast(<ComicIdentity issueId={101} />)
-      await waitFor(() => expect(getIntelligence).toHaveBeenCalledWith(101))
+      await waitFor(() => expect(intelligenceCalls(101)).not.toEqual([]))
 
       const loadingCover = screen.getByTestId('comic-cover')
       const loadingAspect = Number(loadingCover.getAttribute('data-cover-aspect-ratio'))
@@ -977,7 +987,7 @@ describe('ComicIdentity', () => {
       expect(loadingCover.className).not.toMatch(/bg-(?:white|stone)/)
 
       await act(async () => {
-        resolveRequest?.({
+        heldRequest.resolve({
           comicvine_issue_id: '9003',
           comicvine_url: null,
           series_name: 'Transition Test',
@@ -1009,9 +1019,9 @@ describe('ComicIdentity', () => {
 
 describe('ComicIdentity creator metadata contract (#5841)', () => {
   beforeEach(() => {
-    getIntelligence.mockReset()
-    importIssue.mockReset()
-    refreshMetadata.mockReset()
+    resetTransportQueues()
+    resetTransportQueues()
+    resetTransportQueues()
   })
 
   function renderIdentity(issueId = 1) {
@@ -1054,11 +1064,9 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   }
 
   it('hydrates a roster-only exact issue once and never shows a queued spinner', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'not_deep_fetched' }))
-    let resolveRefresh: ((value: ReturnType<typeof refreshResult>) => void) | undefined
-    refreshMetadata.mockImplementation(() => new Promise((resolve) => {
-      resolveRefresh = resolve
-    }))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'not_deep_fetched' }))
+    const heldRefresh = heldLedger<ReturnType<typeof refreshResult>>()
+    refreshQueue.push(heldRefresh.promise)
 
     renderIdentity()
     await waitForLoaded()
@@ -1066,34 +1074,33 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     // While the one bounded request is in flight a real loading state is shown;
     // a fabricated queued state is never invented (#5841).
     expect(screen.queryByText(/queued for fetch/)).not.toBeInTheDocument()
-    await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(refreshMetadata).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1))
+    await waitFor(() => expect(refreshCalls()[0]?.path).toContain('/issues/1/metadata:refresh'))
     // No repeat request: one bounded awaited attempt per deliberate open.
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
 
     await act(async () => {
-      resolveRefresh?.(refreshResult('complete', { refreshed: true }))
+      heldRefresh.resolve(refreshResult('complete', { refreshed: true }))
     })
     await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toHaveTextContent(
       'Creator credits refresh completed.',
     ))
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
   })
 
   it('automatically hydrates missing eligible metadata once on exact-issue open', async () => {
-    getIntelligence
-      .mockResolvedValueOnce(intelligenceResponse({ metadata_status: 'needs_hydration' }))
-      .mockResolvedValue(intelligenceResponse({
+    queueIntelligenceOnce(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    servedIntelligence = (intelligenceResponse({
         metadata_status: 'complete',
         creators: [{ name: 'Recovered Writer', roles: ['writer'] }],
       }))
-    refreshMetadata.mockResolvedValue(refreshResult('complete', { refreshed: true }))
+    queueRefresh(refreshResult('complete', { refreshed: true }))
 
     renderIdentity()
     await waitFor(() => expect(screen.getByText('Recovered Writer')).toBeInTheDocument())
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
-    expect(refreshMetadata).toHaveBeenCalledWith(1)
-    expect(getIntelligence).toHaveBeenCalledTimes(2)
+    expect(refreshCalls()).toHaveLength(1)
+    expect(refreshCalls()[0]?.path).toContain('/issues/1/metadata:refresh')
+    expect(intelligenceCalls(1)).toHaveLength(2)
   })
 
   it('renders cached credits without requesting related discovery or the provider', async () => {
@@ -1101,28 +1108,26 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
       metadata_status: 'complete',
       creators: [{ name: 'Cached Writer', roles: ['writer'] }],
     })
-    let resolveDiscovery: ((value: ComicVineIssueIntelligence) => void) | undefined
-    getIntelligence.mockImplementation((_issueId, includeRelated) => includeRelated
-      ? new Promise(resolve => { resolveDiscovery = resolve })
-      : Promise.resolve(stored))
+    heldRelated = heldLedger<ComicVineIssueIntelligence>()
+    servedIntelligence = stored
 
     renderIdentity()
     await waitFor(() => expect(screen.getByText('Cached Writer')).toBeInTheDocument())
-    expect(getIntelligence).toHaveBeenCalledTimes(1)
-    expect(getIntelligence).toHaveBeenCalledWith(1)
-    expect(refreshMetadata).not.toHaveBeenCalled()
+    expect(intelligenceCalls(1)).toHaveLength(1)
+    expect(intelligenceCalls(1)).not.toEqual([])
+    expect(refreshCalls()).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'Show related comics' }))
-    await waitFor(() => expect(getIntelligence).toHaveBeenCalledWith(1, true))
+    await waitFor(() => expect(intelligenceCalls(1).some((r) => r.query.include_related?.[0] === 'true')).toBe(true))
     expect(screen.getByText('Cached Writer')).toBeInTheDocument()
-    expect(refreshMetadata).not.toHaveBeenCalled()
-    await act(async () => { resolveDiscovery?.(stored) })
+    expect(refreshCalls()).toEqual([])
+    await act(async () => { heldRelated?.resolve(stored) })
     expect(screen.getByText('Cached Writer')).toBeInTheDocument()
   })
 
   it.each(['refresh_pending', 'refresh_running'] as const)(
     'reports %s truthfully as not hydrated instead of an indefinite progress state',
     async (status) => {
-      getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: status }))
+      servedIntelligence = (intelligenceResponse({ metadata_status: status }))
 
       renderIdentity()
       await waitForLoaded()
@@ -1131,12 +1136,12 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
       expect(screen.queryByText(/queued for fetch|being fetched|queued|refreshing/i)).not.toBeInTheDocument()
       expect(screen.queryByTestId('creator-status-hydrating')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Retry refresh' })).toBeInTheDocument()
-      expect(refreshMetadata).not.toHaveBeenCalled()
+      expect(refreshCalls()).toEqual([])
     },
   )
 
   it('reports a deferred provider as unavailable with its declared delay', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({
+    servedIntelligence = (intelligenceResponse({
       metadata_status: 'refresh_deferred',
       refresh_retry_after_seconds: 60,
     }))
@@ -1151,7 +1156,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('reports a stored failure without pretending it is still running', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
 
     renderIdentity()
     await waitForLoaded()
@@ -1162,7 +1167,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('renders a legitimate empty credit result without failure copy or a spinner', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({
+    servedIntelligence = (intelligenceResponse({
       metadata_status: 'deep_fetched_no_credits',
       image_url: null,
     }))
@@ -1178,33 +1183,32 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('renders persisted names, roles and cover after an explicit Retry without remapping', async () => {
-    getIntelligence
-      .mockResolvedValueOnce(intelligenceResponse({ metadata_status: 'refresh_failed' }))
-      .mockResolvedValue(intelligenceResponse({
+    queueIntelligenceOnce(intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    servedIntelligence = (intelligenceResponse({
         metadata_status: 'complete',
         creators: [
           { name: 'Recovered Writer', roles: ['writer'] },
           { name: 'Recovered Artist', roles: ['penciler', 'inker'] },
         ],
       }))
-    refreshMetadata.mockResolvedValue(refreshResult('complete', { refreshed: true }))
+    queueRefresh(refreshResult('complete', { refreshed: true }))
 
     renderIdentity()
     await waitForLoaded()
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
-    await waitFor(() => expect(refreshMetadata).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(refreshCalls()[0]?.path).toContain('/issues/1/metadata:refresh'))
     await waitFor(() => expect(screen.getByText('Recovered Writer')).toBeInTheDocument())
     expect(screen.getByText('Recovered Artist')).toBeInTheDocument()
     expect(screen.getByText(/penciler, inker/)).toBeInTheDocument()
     expect(screen.getByAltText('')).toHaveAttribute('src', 'https://images.example/100.jpg')
     expect(screen.queryByTestId('creator-status-not_hydrated')).not.toBeInTheDocument()
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
   })
 
   it('keeps mapping and cover intact and offers Retry after a provider failure', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
-    refreshMetadata.mockResolvedValue(refreshResult('provider_unavailable'))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    queueRefresh(refreshResult('provider_unavailable'))
 
     renderIdentity()
     await waitForLoaded()
@@ -1217,14 +1221,14 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('honors a provider Retry-After and does not issue a duplicate request', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
-    refreshMetadata.mockResolvedValue(refreshResult('rate_limited', { retryAfter: 30 }))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    queueRefresh(refreshResult('rate_limited', { retryAfter: 30 }))
 
     renderIdentity()
     await waitForLoaded()
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
-    await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1))
     await waitFor(() => expect(screen.getByTestId('creator-status-rate_limited')).toHaveTextContent('in 30s'))
 
     // The provider delay now gates the control itself: it is disabled and its
@@ -1232,16 +1236,14 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     const lockedButton = screen.getByRole('button', { name: 'Retry in 30s' })
     expect(lockedButton).toBeDisabled()
     fireEvent.click(lockedButton)
-    await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1))
     expect(screen.getByTestId('creator-status-rate_limited')).toHaveTextContent('in 30s')
   })
 
   it('disables the Retry action while the request is in flight', async () => {
-    let resolveRetry: ((value: ReturnType<typeof refreshResult>) => void) | undefined
-    refreshMetadata.mockImplementation(() => new Promise((resolve) => {
-      resolveRetry = resolve
-    }))
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    const heldRetry = heldLedger<ReturnType<typeof refreshResult>>()
+    refreshQueue.push(heldRetry.promise)
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
 
     renderIdentity()
     await waitForLoaded()
@@ -1253,15 +1255,15 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     expect(screen.queryByTestId('creator-status-not_hydrated')).not.toBeInTheDocument()
 
     fireEvent.click(button)
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(1)
 
     await act(async () => {
-      resolveRetry?.(refreshResult('complete', { refreshed: true }))
+      heldRetry.resolve(refreshResult('complete', { refreshed: true }))
     })
     // A completed refresh is terminal success, not a retryable failure: the
     // Retry control is retired and its truthful success copy is shown instead.
     await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: /Retry/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Retry(?! estimate)/ })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1269,8 +1271,8 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     ['invalid_response', 'invalid_response', 'invalid response'],
     ['persist_failed', 'persist_failed', 'could not be saved on this server'],
   ] as const)('reports %s as a truthful retryable outcome', async (outcome, presentation, expected) => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
-    refreshMetadata.mockResolvedValue(refreshResult(outcome))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    queueRefresh(refreshResult(outcome))
 
     renderIdentity()
     await waitForLoaded()
@@ -1281,8 +1283,8 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('reports an empty provider result distinctly from a failure', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
-    refreshMetadata.mockResolvedValue(refreshResult('no_credits'))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    queueRefresh(refreshResult('no_credits'))
 
     renderIdentity()
     await waitForLoaded()
@@ -1294,8 +1296,8 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('keeps the map action as the recovery path for an unconfirmed identity', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
-    refreshMetadata.mockResolvedValue(refreshResult('not_confirmed'))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    queueRefresh(refreshResult('not_confirmed'))
 
     renderIdentity()
     await waitForLoaded()
@@ -1306,8 +1308,8 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('reports a failed transport with retry still available', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
-    refreshMetadata.mockRejectedValue(new Error('network unavailable'))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    refreshFallback = { status: 500, data: { detail: 'network unavailable' } }
 
     renderIdentity()
     await waitForLoaded()
@@ -1320,35 +1322,33 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('does not re-read the exact issue after unmount', async () => {
-    let resolveRetry: ((value: ReturnType<typeof refreshResult>) => void) | undefined
-    refreshMetadata.mockImplementation(() => new Promise((resolve) => {
-      resolveRetry = resolve
-    }))
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    const heldRetry = heldLedger<ReturnType<typeof refreshResult>>()
+    refreshQueue.push(heldRetry.promise)
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
 
     const { unmount } = renderIdentity()
     await waitForLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
-    await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
-    expect(getIntelligence).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1))
+    expect(intelligenceCalls(1)).toHaveLength(1)
 
     unmount()
     await act(async () => {
-      resolveRetry?.(refreshResult('complete', { refreshed: true }))
+      heldRetry.resolve(refreshResult('complete', { refreshed: true }))
     })
-    expect(getIntelligence).toHaveBeenCalledTimes(1)
+    expect(intelligenceCalls(1)).toHaveLength(1)
   })
 
   it('drops a terminal outcome when the confirmed identity changes', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
-    refreshMetadata.mockResolvedValue(refreshResult('provider_unavailable'))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'refresh_failed' }))
+    queueRefresh(refreshResult('provider_unavailable'))
 
     const { rerender } = renderIdentity(1)
     await waitForLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
     await waitFor(() => expect(screen.getByTestId('creator-status-unavailable')).toBeInTheDocument())
 
-    getIntelligence.mockResolvedValue(intelligenceResponse({
+    servedIntelligence = (intelligenceResponse({
       comicvine_issue_id: '200',
       metadata_status: 'complete',
       creators: [{ name: 'Writer B', roles: ['writer'] }],
@@ -1360,18 +1360,18 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('does not claim a status for an unrecognized or absent server state', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'some_future_status' }))
+    servedIntelligence = (intelligenceResponse({ metadata_status: 'some_future_status' }))
 
     renderIdentity()
     await waitForLoaded()
 
     expect(screen.queryByTestId('creator-status-not_hydrated')).not.toBeInTheDocument()
     expect(screen.queryByTestId('creator-status-failed')).not.toBeInTheDocument()
-    expect(refreshMetadata).not.toHaveBeenCalled()
+    expect(refreshCalls()).toEqual([])
   })
 
   it('never renders a status when credits are already visible', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({
+    servedIntelligence = (intelligenceResponse({
       metadata_status: 'refresh_failed',
       creators: [{ name: 'Existing Writer', roles: ['writer'] }],
     }))
@@ -1386,13 +1386,12 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
 
 describe('cached non-2:3 cover ratio on image URL change', () => {
   beforeEach(() => {
-    getIntelligence.mockReset()
-    importIssue.mockReset()
+    resetTransportQueues()
+    resetTransportQueues()
   })
 
   it('updates the Roll frame ratio when a cached cover changes image URL', async () => {
-    getIntelligence
-      .mockResolvedValueOnce({
+    queueIntelligenceOnce({
         comicvine_issue_id: '9001',
         comicvine_url: null,
         series_name: 'First Cover',
@@ -1406,7 +1405,7 @@ describe('cached non-2:3 cover ratio on image URL change', () => {
         creators: [],
         story_arcs: [],
       })
-      .mockResolvedValueOnce({
+    queueIntelligenceOnce({
         comicvine_issue_id: '9002',
         comicvine_url: null,
         series_name: 'Second Cover',
@@ -1453,13 +1452,13 @@ describe('cached non-2:3 cover ratio on image URL change', () => {
 
 describe('ComicIdentity related comic discovery (#5961)', () => {
   beforeEach(() => {
-    getIntelligence.mockReset()
-    importIssue.mockReset()
-    refreshMetadata.mockReset()
+    resetTransportQueues()
+    resetTransportQueues()
+    resetTransportQueues()
   })
 
   it('renders shared character, team, and creator discovery groups with transparent reasons', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '1000',
       comicvine_url: null,
       series_name: 'Alpha',
@@ -1557,7 +1556,7 @@ describe('ComicIdentity related comic discovery (#5961)', () => {
   })
 
   it('handles empty and missing discovery metadata without crashing', async () => {
-    getIntelligence.mockResolvedValue({
+    servedIntelligence = ({
       comicvine_issue_id: '1001',
       comicvine_url: null,
       series_name: 'Alpha',

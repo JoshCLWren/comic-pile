@@ -2,6 +2,4 @@
 
 export const undoKeys = {
   all: ['undo'] as const,
-  snapshots: (sessionId: number | string) =>
-    ['undo', 'snapshots', sessionId] as const,
 }

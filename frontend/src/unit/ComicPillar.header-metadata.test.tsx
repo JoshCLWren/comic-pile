@@ -20,6 +20,7 @@ import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
 const INTELLIGENCE = 'GET /api/v2/issues/77/comicvine'
 const IDENTITY = 'GET /api/v2/comicvine/issues/77/identity'
 const EFFECTIVE_TAGS = 'GET /api/v2/tags/effective/issues/77'
+const AFFINITY = 'GET /api/v2/issues/77/affinity'
 const originalAdapter = api.defaults.adapter
 
 const STORE_DATE = '1993-06-15'
@@ -99,6 +100,39 @@ describe('Roll header metadata hierarchy (#3011)', () => {
         [IDENTITY]: () => ({ data: identity }),
         [EFFECTIVE_TAGS]: () => ({
           data: { target_type: 'Issue', target_id: 77, direct_tags: [], effective_tags: [] },
+        }),
+        // Affinity panel (#7023): no rated history in these fixtures.
+        [AFFINITY]: () => ({
+          data: {
+            issue_id: 77,
+            status: 'insufficient_history',
+            estimate: null,
+            personal_mean: null,
+            model: 'fallback_equal_namespaces',
+            single_namespace: null,
+            history_rows: 0,
+            ignored_rows: 0,
+            matching_evidence_issues: 0,
+            known_feature_count: 0,
+            target_feature_count: 0,
+            coverage: 0,
+            matched_display_labels: [],
+            coefficients: [],
+            contributions: [],
+            backtest: {
+              status: 'insufficient_history',
+              model: 'fallback_equal_namespaces',
+              single_namespace: null,
+              validation_mae: null,
+              validation_rmse: null,
+              test_mae: null,
+              test_rmse: null,
+              train_rows: 0,
+              validation_rows: 0,
+              test_rows: 0,
+              usable_rows: 0,
+            },
+          },
         }),
       },
     })

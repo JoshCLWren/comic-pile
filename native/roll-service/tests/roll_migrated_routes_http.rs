@@ -40,6 +40,11 @@ async fn setup_user(
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -143,17 +148,17 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
         .batch_execute(&format!(
             "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
              VALUES (9711, {owner_id}, 'Owned Comic', 2, 2, NULL, 1, 'active', false);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner_id}, NOW(), NULL, 6, NULL, false, '[]'::json),
-                    (9702, {foreign_id}, NOW(), NULL, 6, NULL, false, '[]'::json);
+             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, reading_mode_suggested, snoozed_thread_ids)
+             VALUES (9701, {owner_id}, NOW(), NULL, 6, false, '[]'::json),
+                    (9702, {foreign_id}, NOW(), NULL, 6, false, '[]'::json);
              INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
              VALUES (9751, {owner_id}, 9701, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
                     (9752, {owner_id}, 9701, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0),
                     (9753, {foreign_id}, 9702, 'rate', NOW(), NULL, NULL, 6, NULL, 8, 4.0);
-             INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
-             VALUES (9721, 9701, {owner_id}, NULL, '{{}}'::json, '{{}}'::json, NOW(), NOW(), 'Session start', 'session_start', NULL),
-                    (9722, 9701, {owner_id}, 9752, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9723, 9702, {foreign_id}, 9753, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW(), NOW() + interval '90 days', 'Foreign snapshot', 'delta', 2);"
+             INSERT INTO snapshots (id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
+             VALUES (9721, {owner_id}, NULL, '{{}}'::json, '{{}}'::json, NOW(), NOW(), 'Session start', 'session_start', NULL),
+                    (9722, {owner_id}, 9752, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
+                    (9723, {foreign_id}, 9753, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW(), NOW() + interval '90 days', 'Foreign snapshot', 'delta', 2);"
         ))
         .await
         .unwrap();
@@ -188,73 +193,65 @@ async fn retired_session_reads_are_unmounted_even_for_the_owner() {
 }
 
 #[tokio::test]
-async fn undo_restore_http_preserves_wire_contract_and_owner_scope() {
+async fn undo_restore_http_is_event_keyed_and_owner_scoped() {
     let (state, token, csrf, owner, _guard) = setup_user("undorest").await;
     let (_token2, _csrf2, foreign) = register_extra_user(&state, "undorestf").await;
     seed_session_drilldown_fixture(&state, owner, foreign).await;
 
+    // #3230: the correction is keyed by snapshot/event identity. The live
+    // delta (9722) restores with 204 and its evidence is consumed; no
+    // session response wire contract remains.
     let (status, body) = send(
         &state,
         authed(
             "POST",
-            "/api/v2/undo/9701/snapshots/9722/restore",
+            "/api/v2/undo/snapshots/9722/restore",
             &token,
             &csrf,
             None,
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["id"].as_i64(), Some(9701));
-    for key in [
-        "started_at",
-        "start_die",
-        "user_id",
-        "ladder_path",
-        "current_die",
-        "has_restore_point",
-        "snapshot_count",
-        "snoozed_thread_ids",
-        "snoozed_threads",
-        "skipped_thread_ids",
-        "skipped_threads",
-        "reading_mode_suggested",
-    ] {
-        assert!(body.get(key).is_some(), "missing Python wire key `{key}`");
-    }
-    for key in ["snoozed_threads", "skipped_threads"] {
-        assert!(body[key].is_array(), "`{key}` must always be a list");
-    }
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
 
-    // A foreign session, a snapshot outside the owned session, and the
-    // retired session-start snapshot (9721) are all indistinguishable from a
-    // missing resource (#3230).
-    for (path, detail) in [
-        (
-            "/api/v2/undo/9701/snapshots/9721/restore",
-            "Snapshot not found",
-        ),
-        (
-            "/api/v2/undo/9702/snapshots/9723/restore",
-            "Session not found",
-        ),
-        (
-            "/api/v2/undo/9701/snapshots/9723/restore",
-            "Snapshot not found",
-        ),
+    // The retired session-start snapshot (9721) and a foreign reader's
+    // evidence (9723) are indistinguishable from missing evidence (#3230).
+    for path in [
+        "/api/v2/undo/snapshots/9721/restore",
+        "/api/v2/undo/snapshots/9723/restore",
     ] {
         let (status, body) = send(&state, authed("POST", path, &token, &csrf, None)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body:?}");
-        assert_eq!(body["detail"].as_str(), Some(detail));
+        assert_eq!(
+            body["detail"].as_str(),
+            Some("Snapshot not found"),
+            "{path}"
+        );
     }
+
+    // The deleted session-keyed route itself stays unmounted.
+    let (status, body) = send(
+        &state,
+        authed(
+            "POST",
+            "/api/v2/undo/9701/snapshots/9723/restore",
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+    assert_eq!(body["detail"].as_str(), Some("Not Found"));
 }
 
 /// #3230 review (round 3) P1+P2: the delta-identity gate must hold through
 /// HTTP ingress, not only at the handler-function level. Replay-shaped
-/// payloads, missing event identity, an event from another session, and an
-/// event owned by another user all answer 404 "Snapshot not found" on
-/// `POST /api/v2/undo/{session}/snapshots/{id}/restore`, mutate nothing, and
-/// retain their rows.
+/// payloads, missing event identity, and an event owned by another user all
+/// answer 404 "Snapshot not found" on the event-keyed
+/// `POST /api/v2/undo/snapshots/{id}/restore`, mutate nothing, and retain
+/// their rows. The session-keyed restore route itself is deleted (#3230)
+/// and tombstoned at the ingress.
 #[tokio::test]
 async fn undo_restore_http_rejects_unbound_delta_identity_and_replay_payloads() {
     let (state, token, csrf, owner, _guard) = setup_user("undoident").await;
@@ -267,29 +264,26 @@ async fn undo_restore_http_rejects_unbound_delta_identity_and_replay_payloads() 
              INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
              VALUES (9741, 9711, '1', 'read', NOW(), NOW(), 1),
                     (9742, 9711, '2', 'unread', NULL, NOW(), 2);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner}, NOW(), NULL, 6, NULL, false, '[]'::json),
-                    (9703, {owner}, NOW(), NULL, 6, NULL, false, '[]'::json);
+             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, reading_mode_suggested, snoozed_thread_ids)
+             VALUES (9701, {owner}, NOW(), NULL, 6, false, '[]'::json);
              INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
              VALUES (9751, {owner}, 9701, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
-                    (9752, {owner}, 9703, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
                     (9753, {foreign}, NULL, 'rate', NOW(), NULL, NULL, NULL, 4.0, 6, 8);
-             INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
-             VALUES (9724, 9701, {owner}, 9751, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_states\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9725, NULL, {owner}, NULL, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '2 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9726, NULL, {owner}, 9752, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '3 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9727, NULL, {owner}, 9753, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '4 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2);"
+             INSERT INTO snapshots (id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
+             VALUES (9724, {owner}, 9751, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_states\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
+                    (9725, {owner}, NULL, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '2 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2),
+                    (9727, {owner}, 9753, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '4 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2);"
         ))
         .await
         .unwrap();
     drop(connection);
 
-    for snapshot_id in [9724, 9725, 9726, 9727] {
+    for snapshot_id in [9724, 9725, 9727] {
         let (status, body) = send(
             &state,
             authed(
                 "POST",
-                &format!("/api/v2/undo/9701/snapshots/{snapshot_id}/restore"),
+                &format!("/api/v2/undo/snapshots/{snapshot_id}/restore"),
                 &token,
                 &csrf,
                 None,
@@ -332,13 +326,13 @@ async fn undo_restore_http_rejects_unbound_delta_identity_and_replay_payloads() 
     assert_eq!(undo_events, 0, "rejected restores record no undo event");
     let stored: i64 = connection
         .query_one(
-            "SELECT count(*) FROM snapshots WHERE id IN (9724, 9725, 9726, 9727)",
+            "SELECT count(*) FROM snapshots WHERE id IN (9724, 9725, 9727)",
             &[],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(stored, 4, "rejection is non-destructive: rows remain");
+    assert_eq!(stored, 3, "rejection is non-destructive: rows remain");
 }
 
 #[tokio::test]
