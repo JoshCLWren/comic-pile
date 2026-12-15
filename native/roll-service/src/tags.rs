@@ -1998,9 +1998,9 @@ mod db_tests {
                 "INSERT INTO users (id, username) VALUES (2, 'reader-2'); \
                  INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) \
                  VALUES (100, 10, '1', 'unread', 1, NOW()), (101, 10, '2', 'unread', 2, NOW()); \
-                 INSERT INTO custom_cbl_lists (id, user_id, name, mode) \
-                 VALUES (50, 1, 'Ultimate reading order', 'loose'), \
-                        (51, 2, 'Foreign list', 'loose'); \
+                 INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at) \
+                 VALUES (50, 1, 'Ultimate reading order', 'loose', NOW(), NOW()), \
+                        (51, 2, 'Foreign list', 'loose', NOW(), NOW()); \
                  INSERT INTO custom_cbl_entries (list_id, issue_id, position) \
                  VALUES (50, 100, 1), (50, 101, 2), (51, 100, 1); \
                  INSERT INTO continuity_plans \
