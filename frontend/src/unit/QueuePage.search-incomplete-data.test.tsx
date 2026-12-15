@@ -1,73 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { cast } from '../utils/cast'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { useBugReportRestore } from '../contexts/useBugReportRestore'
-import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
-import { useSnooze } from '../hooks/useSnooze'
-import {
-  useCreateThread,
-  useReactivateThread,
-  useUpdateThread,
-} from '../hooks/useThread'
+import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
+import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import QueuePage from '../pages/QueuePage'
-import { useQueueListLoading } from '../pages/QueuePage/useQueueListLoading'
-
-vi.mock('../hooks/useCompletedThreads', () => ({
-  useCompletedThreads: vi.fn(() => ({
-    threads: [], hasNextPage: false, isLoadingMore: false, isError: false,
-    loadMore: vi.fn(), retry: vi.fn(),
-  })),
-}))
-
-vi.mock('../hooks/useThread', () => ({
-  useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useCreateThread: vi.fn(),
-  useUpdateThread: vi.fn(),
-  useReactivateThread: vi.fn(),
-}))
-
-vi.mock('../hooks/useQueue', () => ({
-  useExcludedThreads: vi.fn(() => ({ threads: [], isPending: false, isError: false })),
-  useRestoreThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useRestoreExclusionGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useMoveToFront: vi.fn(),
-  useMoveToBack: vi.fn(),
-  useMoveToPosition: vi.fn(),
-  useQueueThreads: vi.fn(),
-  useShuffleQueue: vi.fn(),
-}))
-
-vi.mock('../pages/QueuePage/useQueueListLoading', () => ({ useQueueListLoading: vi.fn() }))
-vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
-vi.mock('../hooks/useQueueBlockingInfo', () => ({ useQueueBlockingInfo: vi.fn(() => ({})) }))
-vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
-
-vi.mock('../services/api', () => ({
-  threadsApi: {},
-  dependenciesApi: {
-    listBlockedThreadIds: vi.fn().mockResolvedValue([]),
-    getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
-  },
-}))
-
-vi.mock('../services/api-issues', () => ({
-  issuesApi: {
-    create: vi.fn().mockResolvedValue({ issues: [] }),
-    markRead: vi.fn().mockResolvedValue(undefined),
-    bulkMarkRead: vi.fn().mockResolvedValue(undefined),
-    bulkMarkUnread: vi.fn().mockResolvedValue(undefined),
-    migrateThread: vi.fn().mockResolvedValue({}),
-  },
-}))
-
-vi.mock('../contexts/useToast', () => ({
-  useToast: vi.fn(() => ({ showToast: vi.fn(), removeToast: vi.fn(), toasts: [] })),
-}))
-
-const mockedUseQueueThreads = cast<ReturnType<typeof vi.fn>>(vi.mocked(useQueueThreads))
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 
 class NoopIntersectionObserver {
   observe(): void {
@@ -84,11 +24,31 @@ class NoopIntersectionObserver {
   }
 }
 
+const PREVIOUS_ROWS = [
+  { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 },
+  { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 5 },
+]
+
+type SearchMode = 'pending' | 'empty' | 'filter'
+
+let transport: ReadingListTransport
+let searchMode: SearchMode
+
+function searchRequests() {
+  return transport.ledger.requests().filter(
+    (r) => r.method === 'GET' && r.path === '/api/v2/threads' && r.query.search?.[0],
+  )
+}
+
 function renderQueue(): void {
   render(
     <BrowserRouter>
       <ToastProvider>
-        <QueuePage />
+        <BugReportRestoreProvider>
+          <PositionMenuProvider>
+            <QueuePage />
+          </PositionMenuProvider>
+        </BugReportRestoreProvider>
       </ToastProvider>
     </BrowserRouter>,
   )
@@ -96,155 +56,132 @@ function renderQueue(): void {
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
-  vi.mocked(useQueueListLoading).mockReturnValue(false)
-  // SAFETY: mockReturnValue accepts partial hook returns; never cast bypasses full-type requirements
-  vi.mocked(useCreateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useReactivateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useMoveToFront).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useMoveToBack).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useMoveToPosition).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useShuffleQueue).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
-    // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
-  vi.mocked(useBugReportRestore).mockReturnValue({
-    setRestoreAction: vi.fn(),
-    clearRestoreAction: vi.fn(),
-    restoreLastView: vi.fn(),
-  } as never)
+  searchMode = 'filter'
+  const handlers: HandlerMap = {
+    'GET /api/v2/threads': (request) => {
+      const collection = request.query.collection?.[0]
+      if (collection && collection !== 'queue') {
+        return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
+      }
+      const term = request.query.search?.[0]
+      if (searchMode === 'empty') {
+        return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
+      }
+      if (term && searchMode === 'pending') {
+        // Hold the applied search in flight: the page must show its loading
+        // state, never the previous key's rows or an empty-search verdict.
+        return new Promise(() => {})
+      }
+      if (term && searchMode === 'filter') {
+        const rows = PREVIOUS_ROWS.filter((t) => t.title.toLowerCase().includes(term.toLowerCase()))
+        return {
+          data: { threads: rows, next_page_token: null, total_count: 2, active_count: 2, filtered_count: rows.length },
+        }
+      }
+      if (searchMode === 'pending') {
+        return {
+          data: {
+            threads: PREVIOUS_ROWS,
+            next_page_token: 'next-page-token',
+            total_count: 10,
+            active_count: 10,
+            filtered_count: 10,
+          },
+        }
+      }
+      return {
+        data: { threads: PREVIOUS_ROWS, next_page_token: null, total_count: 2, active_count: 2, filtered_count: 2 },
+      }
+    },
+    'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
+    'POST /api/v2/threads:explainEligibility': (request) => {
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      return {
+        data: {
+          threads: Object.fromEntries(body.thread_ids.map((id) => [
+            id,
+            { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] },
+          ])),
+        },
+      }
+    },
+    'POST /api/v2/reading-boundaries': (request) => {
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      return {
+        data: {
+          evaluator: 'enabled',
+          threads: Object.fromEntries(body.thread_ids.map((id) => [
+            id,
+            { thread_id: id, state: 'available', summary: 'Available now', blockers: [] },
+          ])),
+        },
+      }
+    },
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.unstubAllGlobals()
+  expect(unhandled).toEqual([])
 })
 
 describe('Queue search with incomplete data', () => {
   it('shows loading instead of previous-key rows while a non-empty Queue search is pending', async () => {
+    searchMode = 'pending'
     const user = userEvent.setup()
-    vi.mocked(useQueueListLoading).mockReturnValue(true)
-    const previousRows = [
-      {
-        id: 1,
-        title: 'Saga',
-        status: 'active',
-        queue_position: 1,
-        issues_remaining: 5,
-      },
-      {
-        id: 2,
-        title: 'Spawn',
-        status: 'active',
-        queue_position: 2,
-        issues_remaining: 5,
-      },
-    ]
-    mockedUseQueueThreads.mockImplementation((search?: string) => {
-      const searchPending = Boolean(search?.trim())
-      return {
-        data: previousRows,
-        isPending: false,
-        isError: false,
-        refetch: vi.fn(),
-        nextPageToken: 'next-page-token',
-        loadMore: vi.fn().mockResolvedValue(undefined),
-        activeCount: 10,
-        filteredCount: searchPending ? null : 10,
-        isPlaceholderData: searchPending,
-        resultCountText: searchPending ? 'Updating series count…' : '10 of 10 series',
-      }
-    })
 
     renderQueue()
 
-    const searchInput = screen.getByPlaceholderText('Search...')
+    const searchInput = await screen.findByPlaceholderText('Search...')
     await user.type(searchInput, 'NonExistent')
 
-    await vi.waitFor(() => {
-      expect(mockedUseQueueThreads).toHaveBeenCalledWith('NonExistent', 'position', undefined, 'all')
+    await waitFor(() => {
+      expect(searchRequests().some((r) => r.query.search?.[0] === 'NonExistent')).toBe(true)
       expect(screen.getByText('Loading series...')).toBeInTheDocument()
       expect(screen.queryByText(/No active series match your search/)).not.toBeInTheDocument()
       expect(screen.queryByText('Saga')).not.toBeInTheDocument()
       expect(screen.queryByText('Spawn')).not.toBeInTheDocument()
-    })
+    }, { timeout: 4000 })
   })
 
   it('shows "No active series match your search" when searching and there are no matching threads at all', async () => {
+    searchMode = 'empty'
     const user = userEvent.setup()
-    mockedUseQueueThreads.mockReturnValue({
-      data: [],
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-      nextPageToken: null,
-      loadMore: vi.fn().mockResolvedValue(undefined),
-      activeCount: 0,
-    })
 
     renderQueue()
 
     // Trigger a search to enter the searching state
-    const searchInput = screen.getByPlaceholderText('Search...')
+    const searchInput = await screen.findByPlaceholderText('Search...')
     await user.type(searchInput, 'Saga')
 
     // Wait for the debounce delay to ensure the search state is properly entered
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByText(/No active series match your search/)).toBeInTheDocument()
       expect(screen.queryByText('Loading series...')).not.toBeInTheDocument()
-    })
+    }, { timeout: 4000 })
   })
 
   it('renders only the server rows returned for the applied search', async () => {
+    searchMode = 'filter'
     const user = userEvent.setup()
-    const serverRows = [
-      {
-        id: 1,
-        title: 'Saga',
-        status: 'active',
-        queue_position: 1,
-        issues_remaining: 5,
-      },
-      {
-        id: 2,
-        title: 'Spawn',
-        status: 'active',
-        queue_position: 2,
-        issues_remaining: 5,
-      },
-    ]
-    mockedUseQueueThreads.mockImplementation((search?: string) => {
-      const term = search?.trim().toLowerCase() ?? ''
-      const rows = serverRows.filter((thread) => thread.title.toLowerCase().includes(term))
-      return {
-        data: rows,
-        isPending: false,
-        isError: false,
-        refetch: vi.fn(),
-        nextPageToken: null,
-        loadMore: vi.fn().mockResolvedValue(undefined),
-        activeCount: 2,
-        filteredCount: rows.length,
-        isPlaceholderData: false,
-        resultCountText: `${rows.length} of 2 series`,
-      }
-    })
 
     renderQueue()
 
-    const searchInput = screen.getByPlaceholderText('Search...')
+    const searchInput = await screen.findByPlaceholderText('Search...')
     await user.type(searchInput, 'Saga')
 
-    await vi.waitFor(() => {
-      expect(mockedUseQueueThreads).toHaveBeenCalledWith('Saga', 'position', undefined, 'all')
+    await waitFor(() => {
+      expect(searchRequests().some((r) => r.query.search?.[0] === 'Saga')).toBe(true)
       expect(screen.getByText('Saga')).toBeInTheDocument()
       expect(screen.queryByText('Loading series...')).not.toBeInTheDocument()
       expect(screen.queryByText(/No active series match your search/)).not.toBeInTheDocument()
       // Verify that Spawn is filtered out
       expect(screen.queryByText('Spawn')).not.toBeInTheDocument()
-    })
+    }, { timeout: 4000 })
   })
 })
