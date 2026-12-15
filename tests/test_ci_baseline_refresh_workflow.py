@@ -115,3 +115,11 @@ def test_pull_request_is_created_only_when_a_baseline_changed() -> None:
     ]
     assert order == sorted(order)
     assert "--force-with-lease" in _all_run_text()
+    # The lease push must first fetch the remote tip into the tracking ref,
+    # or the first update push after an existing bot branch rejects.
+    push_run = str(
+        steps[_step_index(steps, "Commit and push the refreshed baselines")].get("run", "")
+    )
+    fetch_at = push_run.index("refs/remotes/origin/ci/baseline-refresh")
+    assert "git fetch origin" in push_run[:fetch_at]
+    assert fetch_at < push_run.index("git push --force-with-lease")
