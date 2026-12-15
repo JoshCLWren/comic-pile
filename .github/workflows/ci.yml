@@ -32,6 +32,7 @@ jobs:
   factory-scope:
     name: Determine factory-only CI scope
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       fast_only: ${{ steps.paths.outputs.fast_only }}
     steps:
@@ -108,6 +109,7 @@ jobs:
     if: needs.factory-scope.outputs.fast_only != 'true'
     name: Rust-default API ingress (static catch-all)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -229,6 +231,7 @@ jobs:
     if: needs.factory-scope.outputs.fast_only != 'true'
     name: Node script tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -266,6 +269,7 @@ jobs:
     if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: Build Docker Image
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -315,6 +319,7 @@ jobs:
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -981,6 +986,7 @@ jobs:
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations]
     if: always()
     steps:
