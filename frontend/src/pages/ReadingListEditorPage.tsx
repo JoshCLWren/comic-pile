@@ -155,7 +155,7 @@ export default function ReadingListEditorPage() {
             onAbandoned={handleAbandoned}
           />
 
-          {abandonmentsQuery.data?.operations.length && (
+          {(abandonmentsQuery.data?.operations?.length ?? 0) > 0 && (
             <section
               aria-label="Previously abandoned this Reading List"
               className="surface-panel rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
@@ -172,7 +172,7 @@ export default function ReadingListEditorPage() {
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {abandonmentsQuery.data.operations.map((operation) => (
+                  {abandonmentsQuery.data!.operations.map((operation) => (
                     <button
                       key={operation.id}
                       type="button"
