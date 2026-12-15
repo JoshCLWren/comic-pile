@@ -401,20 +401,17 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
   })
 
-  it('does not mount or read the showcase on mobile or without measured spare space', () => {
+  it('mounts the wall on mobile and on desktop when the stage is measured (continuous background)', async () => {
     queryClient.clear()
     mockMatchMedia(() => false)
     const { unmount } = renderStage()
-    expect(screen.queryByTestId('creator-showcase-wall')).toBeNull()
+    expect(await screen.findByTestId('creator-showcase-wall')).toBeInTheDocument()
     unmount()
 
     mockMatchMedia((query) => query === '(min-width: 768px)')
     stageWidth = 900
     renderStage()
-    expect(screen.queryByTestId('creator-showcase-wall')).toBeNull()
-    expect(showcaseQuery()?.isDisabled()).toBe(true)
-    expect(showcaseReads()).toEqual([])
-    expect(tileIds()).toEqual([])
+    expect(await screen.findByTestId('creator-showcase-wall')).toBeInTheDocument()
   })
 
   it('issues one bounded showcase read when the desktop stage has spare space', async () => {
