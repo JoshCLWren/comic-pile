@@ -13,13 +13,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 const CSRF: &str = "release-subs-csrf";
 const LIST_ID: i32 = 930001;
@@ -41,6 +36,11 @@ async fn setup() -> (
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -52,39 +52,9 @@ async fn setup() -> (
         .unwrap()
         .as_nanos();
     let username = format!("release-subs-{suffix}");
-    let (status, body) = send(
-        &state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(
-                "x-forwarded-for",
-                format!(
-                    "2001:db8::{:x}",
-                    NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-                ),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({
-                    "username": username,
-                    "email": format!("{username}@example.com"),
-                    "password": "correct-horse-battery",
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-
+    let (token, _csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
     let conn = state.pool.get().await.unwrap();
-    let row = conn
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .expect("registered user row");
-    let user_id: i32 = row.get(0);
 
     conn.batch_execute(&format!(
         r#"

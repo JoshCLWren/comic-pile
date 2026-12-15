@@ -1,6 +1,7 @@
 /** #6793: real Roll route, renderer and generated API client, no reader data. */
 import { expect, type Page } from '@playwright/test'
 import type { EligibleIssueIdsResponse, GetTagFiltersResponse, OfferResponse } from '../generated/nativeV2Client'
+import type { Tag } from '../services/api-tags'
 import type { RollFace } from '../services/rollResourcesApi'
 import { test } from './fixtures'
 import { openRollCandidates } from './rollCandidates'
@@ -12,7 +13,7 @@ declare global {
   }
 }
 
-const tag = {
+const tag: Tag = {
   id: 7, name: 'Print only', normalized_name: 'print only', color: 'red', scope: 'private',
   owner_user_id: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
 }
