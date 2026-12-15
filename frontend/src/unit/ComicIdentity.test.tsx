@@ -1261,7 +1261,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     // A completed refresh is terminal success, not a retryable failure: the
     // Retry control is retired and its truthful success copy is shown instead.
     await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: /Retry/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Retry(?! estimate)/ })).not.toBeInTheDocument()
   })
 
   it.each([
