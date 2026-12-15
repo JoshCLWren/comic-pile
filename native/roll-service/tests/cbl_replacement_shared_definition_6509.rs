@@ -9,7 +9,7 @@
 mod support;
 
 use axum::{
-    body::{to_bytes, Body},
+    body::Body,
     http::{header, Request, StatusCode},
 };
 use serde_json::{json, Value};
@@ -56,42 +56,12 @@ async fn definition_id_for_list(state: &support::Fixture, list_id: i32) -> Optio
 }
 
 async fn register_second(state: &support::Fixture) -> (String, String) {
-    use tower::ServiceExt;
-    let request = Request::builder()
-        .method("POST")
-        .uri("/api/v2/auth/register")
-        .header("x-forwarded-for", "198.51.100.77")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({
-                "username": "cp-6509-replace-b",
-                "email": "cp-6509-replace-b@example.com",
-                "password": "correct-horse-battery"
-            })
-            .to_string(),
-        ))
-        .unwrap();
-    let response = comicpile_roll_service::router(state.state.clone())
-        .oneshot(request)
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|value| value.strip_prefix("csrf_token="))
-        .and_then(|value| value.split(';').next())
-        .expect("csrf cookie")
-        .to_string();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body}");
-    (
-        body["access_token"].as_str().expect("token").to_string(),
-        csrf,
+    let (token, csrf, _id) = comicpile_roll_service::test_support::seeded_user::seed_user(
+        &state.state,
+        "cp-6509-replace-b",
     )
+    .await;
+    (token, csrf)
 }
 
 async fn authed(

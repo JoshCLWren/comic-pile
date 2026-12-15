@@ -80,7 +80,7 @@ export function DiceFallbackSurface({ faceArt, winningFace }: DiceFallbackSurfac
         </span>
       ) : faceArt !== null && winningFace.state === 'art' && winningFace.coverUrl ? (
         <ImageWithLoading
-          src={coverUrlForDisplay(winningFace.coverUrl, 'compact') ?? ''}
+          src={coverUrlForDisplay(winningFace.coverUrl, 'hero') ?? ''}
           alt=""
           loading="eager"
           className="dice-3d-fallback-art"
