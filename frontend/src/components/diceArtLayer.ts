@@ -125,7 +125,7 @@ export class DiceArtLayer {
           resolve()
         }, { once: true })
       }))
-      image.src = coverUrlForDisplay(entry.coverUrl, 'compact') ?? entry.coverUrl
+      image.src = coverUrlForDisplay(entry.coverUrl, 'hero') ?? entry.coverUrl
       this.root.append(seam, image)
       this.faces.push({ frame, image, seam, artBox, seamBox, lastTransform: '', lastSeamTransform: '',
         lastBrightness: '', visible: false, seamVisible: false })

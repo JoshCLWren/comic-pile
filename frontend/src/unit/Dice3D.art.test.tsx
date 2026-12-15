@@ -103,7 +103,7 @@ describe('DOM-projected die cover art', () => {
       expect(images).toHaveLength(sides)
       for (const image of images) {
         const face = Number(image.dataset.dieFace)
-        expect(image.getAttribute('src')).toBe(coverUrlForDisplay(cover(face, sides), 'compact'))
+        expect(image.getAttribute('src')).toBe(coverUrlForDisplay(cover(face, sides), 'hero'))
         expect(image.getAttribute('crossorigin')).toBeNull()
       }
       const visible = visibleImages(container)
@@ -308,7 +308,7 @@ describe('DOM-projected die cover art', () => {
     // The new solid's winner (face 7) is settled toward the reader.
     expect(visibleImages(container).map((image) => image.dataset.dieFace)).toContain('7')
     const winner = images.find((image) => image.dataset.dieFace === '7')
-    expect(winner?.getAttribute('src')).toBe(coverUrlForDisplay(cover(7, 20), 'compact'))
+    expect(winner?.getAttribute('src')).toBe(coverUrlForDisplay(cover(7, 20), 'hero'))
   })
 
   it('replaces the art when the covers change and clears it for the numeral renderer', () => {
