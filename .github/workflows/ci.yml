@@ -615,9 +615,16 @@ jobs:
       - name: Restore frontend toolchain from CI image
         run: |
           mkdir -p static
-          rm -rf frontend/node_modules static/react
+          rm -rf static/react
           cp -a /opt/ci-assets/static/react static/react
-          pnpm install --frozen-lockfile
+          # The fork CI toolchain already ran a full workspace install in
+          # this checkout, so reinstalling here only repeated it on this
+          # job's tail. Non-fork runs still install exactly once: the CI
+          # image's node_modules sits under the checkout mount and is not
+          # visible in the workspace.
+          if [ ! -d frontend/node_modules ]; then
+            pnpm install --frozen-lockfile
+          fi
 
       - name: Download shard reports
         uses: actions/download-artifact@v8
@@ -759,45 +766,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # One job, one PostgreSQL service, one from-scratch migration build: the
+  # former production-runtime-migrations and migration-health jobs each paid
+  # for checkout, toolchain install, service startup, and a cold
+  # comicpile-migrate build to assert the same two properties. The merged
+  # job preserves both assertions exactly, in order, on the same database:
+  # the production runner applies every embedded migration to an empty
+  # database, then re-running it is idempotent.
   production-runtime-migrations:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
     if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Production Runtime Migrations
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      CI: true
-      MIGRATE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comic_pile_test
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: comic_pile_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-
-      # Match Deploy Production exactly: the same comicpile-migrate runner
-      # applies the embedded refinery baseline to an empty database.
-      - name: Apply all migrations from scratch with the production runner
-        run: cargo run --locked -p comicpile-migrate -- up
-
-  migration-health:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Migration Health
+    name: Production Runtime Migrations & Migration Health
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -833,7 +812,9 @@ jobs:
           done
           exit 1
 
-      - name: Apply every embedded migration from scratch
+      # Match Deploy Production exactly: the same comicpile-migrate runner
+      # applies the embedded refinery baseline to an empty database.
+      - name: Apply all migrations from scratch with the production runner
         run: cargo run --locked -p comicpile-migrate -- up
 
       - name: Re-running the runner is idempotent
@@ -992,7 +973,7 @@ jobs:
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations]
     if: always()
     steps:
       - name: Check job results
@@ -1042,8 +1023,7 @@ jobs:
           echo "Frontend Unit Test shards: ${{ needs.frontend-unit-test-shards.result }}"
           echo "Frontend Unit Tests: ${{ needs.frontend-unit-tests.result }}"
           echo "Rendered UI Audit: ${{ needs.ui-audit.result }}"
-          echo "Production Runtime Migrations: ${{ needs.production-runtime-migrations.result }}"
-          echo "Migration Health: ${{ needs.migration-health.result }}"
+          echo "Production Runtime Migrations & Migration Health: ${{ needs.production-runtime-migrations.result }}"
           if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; } || \
              [ "${{ needs.native-rust-roll.result }}" != "success" ] || \
              [ "${{ needs.rust-ingress.result }}" != "success" ] || \
@@ -1065,8 +1045,7 @@ jobs:
              [ "${{ needs.frontend-unit-test-shards.result }}" != "success" ] || \
              [ "${{ needs.frontend-unit-tests.result }}" != "success" ] || \
              [ "${{ needs.ui-audit.result }}" != "success" ] || \
-             [ "${{ needs.production-runtime-migrations.result }}" != "success" ] || \
-             [ "${{ needs.migration-health.result }}" != "success" ]; then
+             [ "${{ needs.production-runtime-migrations.result }}" != "success" ]; then
             echo "::error::One or more required CI jobs failed. Please review the failures."
             exit 1
           fi
