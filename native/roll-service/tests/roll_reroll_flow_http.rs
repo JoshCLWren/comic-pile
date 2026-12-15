@@ -634,27 +634,12 @@ async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_not
 }
 
 #[tokio::test]
-async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
+async fn undo_rating_restores_event_derived_die_after_manual_select() {
     let (reader, _threads) = reader_with_series(12).await;
     reader.manual(10).await;
     let offer = reader.offer(&[]).await;
-    // A legacy writer left a manual die on a session row; native dice are
-    // event-derived, so the rolled offer above created no session (#4350)
-    // and this seeded legacy row must not steer the undo below.
-    let inserted = reader
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "INSERT INTO sessions (id, user_id, started_at, start_die, manual_die)
-             VALUES (1, $1, now(), 6, 12)",
-            &[&reader.user_id],
-        )
-        .await
-        .unwrap();
-    assert_eq!(inserted, 1, "legacy session seeded");
+    // Native dice are event-derived; there is no session-row die pin to
+    // override the restored event ladder (#5886 dropped the column).
     let issue_id = offer["issue_id"].as_i64().unwrap();
     let (status, rated) = reader
         .send(
@@ -678,7 +663,7 @@ async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
     assert_eq!(
         reader.die().await,
         10,
-        "undo restores the die the reader saw, not a legacy session value"
+        "undo restores the event-derived die the reader saw"
     );
 }
 
