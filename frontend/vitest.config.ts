@@ -43,6 +43,7 @@ const sharedExclude = [
 const forksOnlyFiles = [
   'src/unit/api-creators.test.ts',
   'src/unit/api-proxy.test.ts',
+  'src/unit/CustomCBLBuilder.replacement.test.tsx',
   'src/unit/CustomCBLBuilder.test.tsx',
   'src/unit/readingContextDates.test.tsx',
   'src/unit/responsive.test.tsx',
