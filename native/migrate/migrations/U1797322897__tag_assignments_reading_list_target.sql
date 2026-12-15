@@ -13,7 +13,8 @@
 --    stable ID, so nothing is guessed. The rows stay readable (and
 --    removable) until the storage-retirement issue drops legacy storage.
 -- 3. When a tag reaches the same canonical list through several legacy
---    Plans, the earliest assignment is kept.
+--    Plans, keep the earliest assignment. If the canonical row already
+--    exists, keep its id and the earliest timestamp across all sources.
 --
 -- Nothing is deleted here except the ambiguous duplicates collapsed by
 -- rule 3; issue/thread assignments and tag visibility are untouched.
@@ -32,6 +33,8 @@ WITH bridged AS (
 candidates AS (
     SELECT ta.id,
            ta.tag_id,
+           ta.created_at,
+           existing.id AS canonical_id,
            b.list_id AS new_target_id,
            row_number() OVER (
                PARTITION BY ta.tag_id, b.list_id
@@ -39,7 +42,19 @@ candidates AS (
            ) AS rank
     FROM public.tag_assignments ta
     JOIN bridged b ON b.plan_id = ta.target_id
+    LEFT JOIN public.tag_assignments existing
+      ON existing.tag_id = ta.tag_id
+     AND existing.target_type = 'ReadingList'
+     AND existing.target_id = b.list_id
     WHERE ta.target_type = 'ContinuityPlan'
+),
+preserved AS (
+    UPDATE public.tag_assignments ta
+    SET created_at = candidates.created_at
+    FROM candidates
+    WHERE ta.id = candidates.canonical_id
+      AND candidates.rank = 1
+      AND candidates.created_at < ta.created_at
 ),
 moved AS (
     UPDATE public.tag_assignments ta
@@ -48,9 +63,10 @@ moved AS (
     FROM candidates
     WHERE ta.id = candidates.id
       AND candidates.rank = 1
+      AND candidates.canonical_id IS NULL
     RETURNING ta.id, ta.tag_id, ta.target_id
 )
 DELETE FROM public.tag_assignments ta
 USING candidates
 WHERE ta.id = candidates.id
-  AND candidates.rank > 1;
+  AND (candidates.rank > 1 OR candidates.canonical_id IS NOT NULL);

@@ -1299,7 +1299,7 @@ pub async fn bulk_unassign_tag(
     if requested_ids.is_empty() {
         return Err(bad_request("At least one target id is required"));
     }
-    if !["Issue", "Thread", "ReadingList"].contains(&req.target_type.as_str()) {
+    if !["Issue", "Thread", "ReadingList", "ContinuityPlan"].contains(&req.target_type.as_str()) {
         return Err(bad_request("Unsupported target type"));
     }
     let mut conn = db::checkout(&state).await?;

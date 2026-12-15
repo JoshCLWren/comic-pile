@@ -229,3 +229,82 @@ async fn reading_list_tag_inherits_in_library_search_6509() {
         "legacy plan tag must not inherit in search: {legacy:?}"
     );
 }
+
+#[tokio::test]
+async fn historical_plan_batches_are_removal_only_for_the_tag_owner_6509() {
+    use test_support::seeded_user::seed_user;
+    let state = test_support::test_state(3)
+        .await
+        .expect("isolated PG fixture");
+    let _guard = test_support::reset_for_test(&state).await;
+    let (token, csrf, owner) = seed_user(&state, "legacy-owner").await;
+    let (other_token, other_csrf, _) = seed_user(&state, "legacy-other").await;
+    let conn = state.pool.get().await.unwrap();
+    let tag: i32 = conn.query_one(
+        "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+         VALUES ('Legacy', 'legacy', 'private', $1, '#DC2626', now(), now()) RETURNING id",
+        &[&owner],
+    ).await.unwrap().get(0);
+    let id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_lists (user_id, name, mode, created_at, updated_at)
+         VALUES ($1, 'Keep', 'loose', now(), now()) RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    // Same numeric id across target types must not widen the delete.
+    conn.execute(
+        "INSERT INTO continuity_plans (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+         VALUES ($1, $2, 'Historical', 'informational', '[]', '[]', now(), now())",
+        &[&id, &owner],
+    ).await.unwrap();
+    conn.execute(
+        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+         VALUES ($1, 'ContinuityPlan', $2, now()), ($1, 'ReadingList', $2, now())",
+        &[&tag, &id],
+    )
+    .await
+    .unwrap();
+    let batch = |token: &str, csrf: &str, kind: &str| {
+        router(state.clone()).oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v2/tags/{tag}/{kind}-batches"))
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, format!("csrf_token={csrf}"))
+                .header("x-csrf-token", csrf)
+                .body(Body::from(
+                    json!({"target_type":"ContinuityPlan","target_ids":[id,id]}).to_string(),
+                ))
+                .unwrap(),
+        )
+    };
+    assert_eq!(
+        batch(&other_token, &other_csrf, "unassignment")
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let response = batch(&token, &csrf, "unassignment").await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+    assert_eq!(body["affected_ids"], json!([id]));
+    assert_eq!(
+        batch(&token, &csrf, "assignment").await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+    let survivor = conn
+        .query_one(
+            "SELECT target_type, target_id FROM tag_assignments WHERE tag_id=$1",
+            &[&tag],
+        )
+        .await
+        .unwrap();
+    assert_eq!(survivor.get::<_, String>(0), "ReadingList");
+    assert_eq!(survivor.get::<_, i32>(1), id);
+}

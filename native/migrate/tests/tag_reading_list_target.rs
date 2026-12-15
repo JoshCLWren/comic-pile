@@ -163,7 +163,12 @@ async fn legacy_plan_tags_move_to_the_one_bridged_reading_list() {
                     (650904, 'custom-cbl:a', 650911, NOW()),
                     (650904, 'custom-cbl:b', 650912, NOW());
              INSERT INTO tags (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-             VALUES (650920, 'Ultimate', 'ultimate', 'private', 6509, '#DC2626', NOW(), NOW());
+             VALUES (650920, 'Ultimate', 'ultimate', 'private', 6509, '#DC2626', NOW(), NOW()),
+                    (650921, 'Present', 'present', 'private', 6509, '#DC2626', NOW(), NOW());
+             INSERT INTO tag_assignments (id, tag_id, target_type, target_id, created_at)
+             VALUES (650931, 650921, 'ReadingList', 650911, '2026-01-03T00:00:00Z'),
+                    (650932, 650921, 'ContinuityPlan', 650901, '2026-01-01T00:00:00Z'),
+                    (650933, 650921, 'ContinuityPlan', 650902, '2026-01-02T00:00:00Z');
              INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
              VALUES (650920, 'ContinuityPlan', 650902, '2026-01-02T00:00:00Z'),
                     (650920, 'ContinuityPlan', 650901, '2026-01-01T00:00:00Z'),
@@ -204,6 +209,20 @@ async fn legacy_plan_tags_move_to_the_one_bridged_reading_list() {
             ("Thread".to_string(), 650900),
         ]
     );
+
+    // Preserve the canonical row's identity but keep the earliest assignment date.
+    let canonical = client
+        .query_one(
+            "SELECT id, target_type, target_id, created_at = '2026-01-01T00:00:00Z'::timestamptz
+             FROM tag_assignments WHERE tag_id = 650921",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(canonical.get::<_, i32>(0), 650931);
+    assert_eq!(canonical.get::<_, String>(1), "ReadingList");
+    assert_eq!(canonical.get::<_, i32>(2), 650911);
+    assert!(canonical.get::<_, bool>(3));
 
     db.drop_database().await;
 }
