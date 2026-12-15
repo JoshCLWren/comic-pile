@@ -302,6 +302,26 @@ describe('Rate transition (#6031)', () => {
     expect(hook.result.current.originalReady).toBe(false)
   })
 
+  it('seeds the warm cover from the hero variant the die already decoded (#7087)', () => {
+    // The die paints scale_large; its load is remembered in the shared cache.
+    // Settling must reuse that exact hero URL as warm art — no medium downgrade
+    // and no second request for art already on screen.
+    const heroCover = 'https://comicvine.gamespot.com/a/uploads/scale_large/9/99999/winner-cover.jpg'
+    const heroFaceArt: DiceFaceArt[] = [{
+      face: 4,
+      issueId: 404,
+      threadId: 44,
+      coverUrl: 'https://comicvine.gamespot.com/a/uploads/scale_small/9/99999/winner-cover.jpg',
+    }]
+    markCoverReady(heroCover)
+    const { hook } = setup({ art: heroFaceArt })
+    act(() => { hook.result.current.beginSettledPresentation(19, 4, identity) })
+    expect(hook.result.current.warmCover).toBe(heroCover)
+    expect(hook.result.current.flight?.url).toBe(heroCover)
+    expect(hook.result.current.warmCover).not.toContain('/scale_medium/')
+    expect(hook.result.current.warmCover).not.toContain('/scale_small/')
+  })
+
   it('keeps the settle handoff alive across a resize', () => {
     const { hook, onSettledEnter } = setup()
     act(() => { hook.result.current.beginSettledPresentation(5, 4, identity) })

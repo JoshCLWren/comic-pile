@@ -2,6 +2,7 @@ import { render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dice3D from '../components/Dice3D'
 import { DiceFallbackSurface } from '../components/DiceFallbackSurface'
+import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { createComicTextureAtlas } from '../components/diceComicAtlas'
 import { getWinningDiceFaceArt } from '../components/diceFaceArt'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
@@ -246,4 +247,19 @@ describe('special faces on the exact-identity fallback surface', () => {
       expect(queryByText('Die face 1')).not.toBeInTheDocument()
     },
   )
+
+  it('paints the winning cover at hero resolution with primary fetch priority (#7087)', () => {
+    const coverUrl = 'https://comicvine.gamespot.com/a/uploads/scale_small/11/117763/2403520-cover.jpg'
+    const art: DiceFaceArt[] = [{ face: 1, issueId: 42, threadId: 1, coverUrl }]
+    const winning = getWinningDiceFaceArt(art, 6, 1)
+    const { container } = render(<DiceFallbackSurface faceArt={art} winningFace={winning} />)
+
+    const image = container.querySelector<HTMLImageElement>('.dice-3d-fallback-art img')
+    if (!image) throw new Error('Missing fallback cover art')
+    expect(image.getAttribute('src')).toBe(coverUrlForDisplay(coverUrl, 'hero'))
+    expect(image.getAttribute('src')).toContain('/scale_large/')
+    // React sets the fetchpriority attribute; repeat the same assertion in
+    // Dice3D.art.test.tsx against the IDL the art layer assigns directly.
+    expect(image.getAttribute('fetchpriority')).toBe('high')
+  })
 })
