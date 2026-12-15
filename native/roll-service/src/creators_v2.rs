@@ -899,7 +899,11 @@ async fn load_library(
         .map_err(query_error)?
     {
         let issue_id: i64 = row.get(0);
-        let found = creator_credits::extract_credits_from_row(&row).map_err(query_error)?;
+        let found = creator_credits::extract_credits_from_row(
+            &row,
+            creator_credits::CreditPurpose::Analytics,
+        )
+        .map_err(query_error)?;
         if !found.is_empty() {
             metadata_issues.insert(issue_id);
             credits.entry(issue_id).or_default().extend(found);

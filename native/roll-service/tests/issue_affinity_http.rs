@@ -12,6 +12,9 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 
+#[path = "fixtures/affinity/wolverine_65.rs"]
+mod wolverine_65;
+
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -363,7 +366,7 @@ async fn legacy_person_credits_shape_matches_target_and_rated_history() {
         target,
         &format!("cv-wolverine-65-{}", unique_suffix()),
         json!({
-            "creator_credits": [],
+            "creator_credits": [{"id": 3267, "name": "Mark Texeira"}],
             "characters": [],
             "teams": [],
             "person_credits": [

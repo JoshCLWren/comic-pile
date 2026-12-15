@@ -112,6 +112,14 @@ fn extract_credit_source(raw: Option<&str>) -> Vec<CreatorCredit> {
     out
 }
 
+/// Analytics can display names without roles; affinity needs a role feature
+/// before a source can take precedence over lower-priority metadata.
+#[derive(Clone, Copy)]
+pub(crate) enum CreditPurpose {
+    Analytics,
+    Affinity,
+}
+
 /// Resolve canonical creator credits with fallback to legacy/provider-shaped
 /// `person_credits` only when the higher-precedence source yields no usable
 /// credit. Equivalent sources are never merged (so duplicates cannot double a
@@ -120,9 +128,13 @@ pub(crate) fn extract_credits(
     canonical: Option<&str>,
     legacy: Option<&str>,
     raw_provider: Option<&str>,
+    purpose: CreditPurpose,
 ) -> Vec<CreatorCredit> {
     for source in [canonical, legacy, raw_provider] {
-        let parsed = extract_credit_source(source);
+        let mut parsed = extract_credit_source(source);
+        if matches!(purpose, CreditPurpose::Affinity) {
+            parsed.retain(|credit| !credit.roles.is_empty());
+        }
         if !parsed.is_empty() {
             return parsed;
         }
@@ -134,6 +146,7 @@ pub(crate) fn extract_credits(
 /// from a database row.
 pub(crate) fn extract_credits_from_row(
     row: &tokio_postgres::Row,
+    purpose: CreditPurpose,
 ) -> Result<Vec<CreatorCredit>, tokio_postgres::Error> {
     let canonical: Option<String> = row.try_get(1)?;
     let legacy: Option<String> = row.try_get(2)?;
@@ -142,6 +155,7 @@ pub(crate) fn extract_credits_from_row(
         canonical.as_deref(),
         legacy.as_deref(),
         raw_provider.as_deref(),
+        purpose,
     ))
 }
 
@@ -181,7 +195,12 @@ mod tests {
             {"id": 999, "name": "Loser", "role": "writer"}
         ])
         .to_string();
-        let credits = extract_credits(Some(&canonical), Some(&legacy), None);
+        let credits = extract_credits(
+            Some(&canonical),
+            Some(&legacy),
+            None,
+            CreditPurpose::Analytics,
+        );
         assert_eq!(
             ids_and_roles(&credits),
             vec![
@@ -210,7 +229,12 @@ mod tests {
             {"id": 3, "name": "Raw Only", "role": "inker"}
         ])
         .to_string();
-        let credits = extract_credits(Some(&canonical), Some(&legacy), Some(&raw));
+        let credits = extract_credits(
+            Some(&canonical),
+            Some(&legacy),
+            Some(&raw),
+            CreditPurpose::Analytics,
+        );
         assert_eq!(ids_and_roles(&credits), vec![(1, "writer".to_string())]);
     }
 
@@ -235,7 +259,12 @@ mod tests {
             Some("[{\"id\":1,\"name\":\"   \"}]"),
         ] {
             assert_eq!(
-                ids_and_roles(&extract_credits(canonical, Some(&legacy), Some(&raw))),
+                ids_and_roles(&extract_credits(
+                    canonical,
+                    Some(&legacy),
+                    Some(&raw),
+                    CreditPurpose::Analytics
+                )),
                 vec![(12272, "writer".to_string())],
                 "canonical {canonical:?}"
             );
@@ -249,12 +278,36 @@ mod tests {
             Some("[\"bad\"]"),
         ] {
             assert_eq!(
-                ids_and_roles(&extract_credits(Some("[]"), legacy, Some(&raw))),
+                ids_and_roles(&extract_credits(
+                    Some("[]"),
+                    legacy,
+                    Some(&raw),
+                    CreditPurpose::Analytics
+                )),
                 vec![(25538, "colorist".to_string())],
                 "legacy {legacy:?}"
             );
         }
-        assert!(extract_credits(None, None, None).is_empty());
-        assert!(extract_credits(Some("[]"), Some("[]"), Some("[]")).is_empty());
+        assert!(extract_credits(None, None, None, CreditPurpose::Analytics).is_empty());
+        assert!(
+            extract_credits(Some("[]"), Some("[]"), Some("[]"), CreditPurpose::Analytics)
+                .is_empty()
+        );
+    }
+    #[test]
+    fn affinity_uses_first_source_with_roles_but_analytics_keeps_roleless_credits() {
+        let roleless = r#"[{"id":1,"name":"Canonical"}]"#;
+        let mixed = r#"[{"id":1,"name":"Canonical"},{"id":2,"name":"Writer","role":"writer"}]"#;
+        let legacy = r#"[{"id":3,"name":"Legacy","role":"penciller"}]"#;
+        let raw = r#"[{"id":4,"name":"Raw","role":"inker"}]"#;
+        for (canonical, fallback, purpose, id, role) in [
+            (roleless, legacy, CreditPurpose::Analytics, 1, ""),
+            (roleless, legacy, CreditPurpose::Affinity, 3, "penciler"),
+            (mixed, legacy, CreditPurpose::Affinity, 2, "writer"),
+            (roleless, roleless, CreditPurpose::Affinity, 4, "inker"),
+        ] {
+            let credits = extract_credits(Some(canonical), Some(fallback), Some(raw), purpose);
+            assert_eq!(ids_and_roles(&credits), vec![(id, role.to_string())]);
+        }
     }
 }
