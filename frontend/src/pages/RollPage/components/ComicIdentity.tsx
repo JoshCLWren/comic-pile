@@ -12,6 +12,7 @@ import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import ImageWithLoading from '../../../components/ImageWithLoading'
 import Modal from '../../../components/Modal'
 import { CreatorRollAnalytics } from './CreatorRollAnalytics'
+import { IssueAffinityPanel } from './IssueAffinityPanel'
 import { useResponsive } from '../../../utils/responsive'
 
 interface ComicIdentityProps {
@@ -332,7 +333,13 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
     )
   }
 
-  if (!issueId || (!imageUrl && !metadata && !isLoading && !isError)) return null
+  if (!issueId) return null
+  if (!imageUrl && !metadata && !isLoading && !isError) {
+    // No ComicVine identity surface to show, but the affinity panel is
+    // reader-owned data — manual creator credits exist precisely for
+    // unmapped issues — so it still renders on its own (#7023).
+    return <IssueAffinityPanel issueId={issueId} />
+  }
 
   const cover = !showCover ? null : imageUrl || metadata ? (
     <div
@@ -446,6 +453,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
           </button>
         </div>
       )}
+      {issueId != null && <IssueAffinityPanel issueId={issueId} />}
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>

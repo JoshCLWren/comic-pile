@@ -1,59 +1,67 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RatingView } from '../pages/RollPage/components/RatingView'
+import { ToastProvider } from '../contexts/ToastProvider'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
-vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
-vi.mock('../components/Tooltip', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
-vi.mock('../components/IssueCorrectionDialog', () => ({ default: () => null }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn().mockResolvedValue({ tags: [] }),
-      effectiveForIssue: vi.fn().mockResolvedValue({
-        target_type: 'Issue',
-        target_id: 100,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForThread: vi.fn().mockResolvedValue({
-        target_type: 'Thread',
-        target_id: 1,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForPlan: vi.fn().mockResolvedValue({
-        target_type: 'ContinuityPlan',
-        target_id: 0,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-    },
-  }
-})
-vi.mock('../pages/RollPage/components/ReadingOrderGroups', () => ({
-  ReadingOrderGroups: () => null,
-}))
+let transport: ReadingListTransport
 
-vi.mock('../hooks/useReaderContext', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../hooks/useReaderContext')>()
-  return {
-    ...actual,
-    useReaderContext: () => ({
-      context: null,
-      isLoading: false,
-      error: null,
-      refetch: vi.fn(),
+beforeEach(() => {
+  transport = installReadingListTransport({
+    'GET /api/v2/issues/100/reader-context': () => ({
+      data: {
+        issue_id: 100,
+        series: {
+          identity_source: 'unavailable',
+          canonical_series_id: null,
+          series_name: null,
+          average_rating: null,
+          ratings_count: 0,
+          previous_issue: null,
+          recent_ratings: [],
+          highest_rating: null,
+          lowest_rating: null,
+        },
+        crossovers: [],
+        local_chain: {
+          issues: [{
+            issue_id: 100,
+            issue_number: '5',
+            position: 1,
+            status: 'unread',
+            relation: 'current',
+            rating: null,
+            crossover_memberships: [],
+          }],
+          edges: [],
+        },
+      },
     }),
-  }
+    'GET /api/v2/issues/100/comicvine': () => ({ data: null }),
+    'GET /api/v2/comicvine/issues/100/identity': () => ({
+      data: {
+        issue_id: 100,
+        thread_id: 1,
+        thread_title: 'Ultimate X-Men',
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
+    }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/tags/effective/issues/100': () => ({
+      data: { target_type: 'Issue', target_id: 100, direct_tags: [], effective_tags: [] },
+    }),
+    'GET /api/v2/tags/effective/threads/1': () => ({
+      data: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  })
 })
-
 function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingViewData {
   return {
     activeRatingThread: {
@@ -102,13 +110,18 @@ function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingView
 function renderRatingView(overrides: Partial<RatingViewData> = {}) {
   render(
     <MemoryRouter>
-      <RatingView data={makeRatingViewData(overrides)} />
+      <ToastProvider>
+        <RatingView data={makeRatingViewData(overrides)} />
+      </ToastProvider>
     </MemoryRouter>,
   )
 }
 
 afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
   vi.clearAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 describe('RatingView continuity correction retired (#2711); optional cards restored (#2764)', () => {

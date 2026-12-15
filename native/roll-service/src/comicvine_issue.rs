@@ -927,6 +927,19 @@ pub struct IntelligenceQuery {
 }
 
 /// Read the exact issue projection. Related discovery is explicitly requested.
+#[utoipa::path(
+    get,
+    path = "/api/v2/issues/{issue_id}/comicvine",
+    params(("issue_id"=i32,Path,description="Owner-scoped ComicPile issue id"), ("include_related"=Option<bool>,Query,description="Explicitly load related comic discovery; defaults to false")),
+    tag="issues",
+    responses(
+        (status=200, description="Stored ComicVine intelligence, or null without a mapping",
+            body=Option<IssueIntelligence>),
+        (status=401, description="Invalid or revoked access token"),
+        (status=404, description="Issue is not owned by the reader")
+    ),
+    security(("HTTPBearer"=[]))
+)]
 pub async fn issue_intelligence(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -984,40 +997,20 @@ pub async fn issue_intelligence(
     })))
 }
 
-/// Canonical Rust-derived v2 endpoint documentation.
+/// Schemas and bearer scheme for the issue intelligence read; the operation
+/// itself is published from its handler by [`contract_routes`] (#6761).
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(issue_intelligence_docs),
     components(schemas(IssueIntelligence, Creator, StoryArc, RelatedDiscoveryGroup, RelatedIssue, ComicPileMatch)),
     modifiers(&IssueSecurityAddon)
 )]
 pub struct ComicVineIssueApi;
 
-/// Native same-path alias for the browser-called v1 read (#4845).
-///
-/// Serves `GET /api/v1/issues/{issue_id}/comicvine` with the identical
-/// handler and `IssueIntelligence` wire as the v2 resource; deployed
-/// ingress in `vercel.json` shadows the Python v1 handler. The Python v1
-/// reader was deliberately read-only (never enqueued a repair); the
-/// native cutover adopts the Rust v2 producer, which idempotently queues
-/// a refresh only when stored deep metadata is stale, and reports the
-/// stored repair state in `metadata_status` exactly as the v2 contract
-/// documents.
-#[utoipa::path(
-    get,
-    path="/api/v1/issues/{issue_id}/comicvine",
-    params(("issue_id"=i32,Path,description="Owner-scoped ComicPile issue id")),
-    tag="issues",
-    responses(
-        (status=200, description="Stored ComicVine intelligence, or null without a mapping",
-            body=Option<IssueIntelligence>),
-        (status=401, description="Invalid or revoked access token"),
-        (status=404, description="Issue is not owned by the reader")
-    ),
-    security(("HTTPBearer"=[]))
-)]
-#[allow(dead_code)]
-pub fn issue_intelligence_v1_documentation() {}
+/// Mounts `GET /api/v2/issues/{issue_id}/comicvine` from its annotated handler,
+/// so the served route and the published contract are one declaration (#6761).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(issue_intelligence))
+}
 
 struct IssueSecurityAddon;
 impl utoipa::Modify for IssueSecurityAddon {
@@ -1034,22 +1027,6 @@ impl utoipa::Modify for IssueSecurityAddon {
         }
     }
 }
-
-#[utoipa::path(
-    get,
-    path="/api/v2/issues/{issue_id}/comicvine",
-    params(("issue_id"=i32,Path,description="Owner-scoped ComicPile issue id"), ("include_related"=Option<bool>,Query,description="Explicitly load related comic discovery; defaults to false")),
-    tag="issues",
-    responses(
-        (status=200, description="Stored ComicVine intelligence, or null without a mapping",
-            body=Option<IssueIntelligence>),
-        (status=401, description="Invalid or revoked access token"),
-        (status=404, description="Issue is not owned by the reader")
-    ),
-    security(("HTTPBearer"=[]))
-)]
-#[allow(dead_code)]
-fn issue_intelligence_docs() {}
 
 #[cfg(test)]
 mod tests;

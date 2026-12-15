@@ -204,7 +204,6 @@ test('committed Edit Series add offers browser Undo of the pre-edit snapshot', a
         total_count: 2,
         page_size: 1,
         next_page_token: null,
-        undo_session_id: 123,
         undo_snapshot_id: 456,
       }),
     })

@@ -1,6 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { AuthProvider } from '../App'
 import Navigation from '../components/Navigation'
@@ -8,30 +8,11 @@ import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
+import { clearAccessToken, setAccessToken } from '../services/api'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-  post: vi.fn(),
-  patch: vi.fn(),
-  clearAccessToken: vi.fn(),
-  setAccessToken: vi.fn(),
-  getAccessToken: vi.fn<() => string | null>(),
-  readStoredAccessToken: vi.fn<() => string | null>(),
-}))
-
-vi.mock('../services/api', () => ({
-  default: {
-    get: mocks.get,
-    post: mocks.post,
-    patch: mocks.patch,
-  },
-  clearAccessToken: mocks.clearAccessToken,
-  setAccessToken: mocks.setAccessToken,
-  getAccessToken: mocks.getAccessToken,
-  readStoredAccessToken: mocks.readStoredAccessToken,
-  refreshSession: vi.fn(),
-  isSessionRefreshRejected: () => false,
-}))
+let transport: ReadingListTransport
 
 const STORAGE_KEY = 'comic-pile-nav-collapsed'
 
@@ -73,16 +54,20 @@ function renderNavigation(initialEntry = '/') {
 describe('navigation collapse behavior (#2285)', () => {
   beforeEach(() => {
     localStorage.clear()
-    mocks.get.mockReset()
-    mocks.post.mockReset()
-    mocks.patch.mockReset()
-    mocks.clearAccessToken.mockReset()
-    mocks.setAccessToken.mockReset()
-    mocks.getAccessToken.mockReset()
-    mocks.readStoredAccessToken.mockReset()
-    mocks.getAccessToken.mockReturnValue('test-token')
-    mocks.readStoredAccessToken.mockReturnValue(null)
-    mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
+    setAccessToken('test-token')
+    const handlers: HandlerMap = {
+      'GET /api/v2/auth/me': () => ({ data: { username: 'reader', email: 'reader@example.com' } }),
+    }
+    transport = installReadingListTransport(handlers)
+  })
+
+  afterEach(() => {
+    const unhandled = transport.ledger.unhandled()
+    cleanup()
+    transport.restore()
+    clearAccessToken()
+    vi.restoreAllMocks()
+    expect(unhandled).toEqual([])
   })
 
   it('shows a compact rail on tablet portrait widths without an expand toggle', async () => {

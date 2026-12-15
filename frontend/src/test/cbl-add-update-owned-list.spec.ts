@@ -201,6 +201,18 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await page.route(/\/api\/v2\/cblSources\/42\/adoptionPreview(?:\?|$)/, (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(preview) }),
     )
+    await page.route(/\/api\/v2\/cblSources\/42\/readingListRelationships(?:\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          source_id: SOURCE_ID,
+          source_revision_sha: REVISION_SHA,
+          source_occurrence_count: 2,
+          relationships: [],
+        }),
+      }),
+    )
     await page.route(/\/api\/v2\/cblSources\/42:previewReadingGraph(?:\?|$)/, (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(graphPreview) }),
     )
@@ -312,5 +324,52 @@ test.describe('CBL add/update into an owned Reading List', () => {
         'This source or its Reading List changed after you reviewed it. Refresh the preview before adding it again.',
       ),
     ).toBeVisible()
+  })
+
+  test('source detail surfaces an existing exact list relationship without writing (#6946)', async ({
+    authenticatedPage: page,
+    allowExpectedBrowserFailures,
+  }) => {
+    const commits: CommitPayload[] = []
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: '/v2/reading-lists/900/replacement-snapshots/latest',
+    })
+    await installCblRoutes(page, commits, {
+      source_id: SOURCE_ID,
+      source_revision_sha: REVISION_SHA,
+      source_occurrence_count: 2,
+      relationships: [
+        {
+          definition_id: 700,
+          reading_list_id: LIST_ID,
+          reading_list_name: 'Ultimate Universe (mine)',
+          relationship: 'exact',
+          occurrence_status: 'exact',
+          list_occurrence_count: 2,
+          source_occurrence_count: 2,
+          ordered_common_occurrence_count: 2,
+          list_only_occurrence_count: 0,
+          source_only_occurrence_count: 0,
+          repeated_list_occurrence_count: 0,
+          repeated_source_occurrence_count: 0,
+          list_unresolved_occurrence_count: 0,
+          source_unresolved_occurrence_count: 0,
+          explicitly_linked: false,
+          source_link_status: 'unlinked',
+        },
+      ],
+    })
+
+    await page.goto('/cbl-sources?list=42')
+    const relationships = page.getByTestId('cbl-source-relationships')
+    await expect(relationships).toContainText('Your existing lists')
+    await expect(relationships).toContainText('Exact match')
+    await expect(relationships).toContainText('2 shared in order')
+    await expect(
+      relationships.getByRole('link', { name: 'Ultimate Universe (mine)' }),
+    ).toHaveAttribute('href', `/reading-lists/${LIST_ID}`)
+    // Surfacing relationships is read-only: no adoption commit was written.
+    expect(commits).toHaveLength(0)
   })
 })

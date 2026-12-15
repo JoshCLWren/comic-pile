@@ -6,6 +6,7 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -33,4 +34,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/issue-read-operations/{operation_id}/undo",
             post(issue_read_state::undo_issue_read_operation),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::issue_read_state::IssueReadStateApi::openapi()
 }

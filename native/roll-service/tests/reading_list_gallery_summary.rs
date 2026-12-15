@@ -13,13 +13,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 struct Fixture {
     state: Arc<AppState>,
@@ -36,6 +31,11 @@ async fn setup() -> Fixture {
                 Some(comicpile_roll_service::test_support::TEST_JWT_SECRET.into())
             }
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -47,41 +47,9 @@ async fn setup() -> Fixture {
         .unwrap()
         .as_nanos();
     let username = format!("gallery-summary-{suffix}");
-    let register_request = Request::builder()
-        .method("POST")
-        .uri("/api/v2/auth/register")
-        .header(
-            "x-forwarded-for",
-            format!(
-                "2001:db8::{:x}",
-                NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-            ),
-        )
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({
-                "username": username,
-                "email": format!("{username}@example.com"),
-                "password": "correct-horse-battery"
-            })
-            .to_string(),
-        ))
-        .unwrap();
-    let response = router(state.clone())
-        .oneshot(register_request)
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap();
-    let token = body["access_token"].as_str().unwrap().to_owned();
-
+    let (token, _csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
     let conn = state.pool.get().await.unwrap();
-    let user_id: i32 = conn
-        .query_one("SELECT id FROM users WHERE username=$1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
 
     // Synthetic authored entries. Status lives on the canonical issue row, so
     // skipped/read progress is the same data the full reader projects.

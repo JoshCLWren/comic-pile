@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import type { InfiniteData } from '@tanstack/react-query'
-import { beforeEach, expect, it, vi, describe } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi, describe } from 'vitest'
 import { cast } from '../utils/cast'
 import {
   flattenIssuePages,
@@ -12,32 +12,13 @@ import {
   useThreadIssuePages,
   useToggleIssueStatus,
 } from '../hooks/useThreadIssues'
-import { issuesApi } from '../services/api-issues'
-import { issueDependenciesApi } from '../services/api-dependencies'
 import type { IssueListResponse } from '../services/api-issues'
 import type { Issue, Thread } from '../types'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { applyIssueReadSnapshotToCache } from '../query/cacheEffects'
-
-vi.mock('../services/api-issues', () => ({
-  issuesApi: {
-    list: vi.fn(),
-    markRead: vi.fn(),
-    markUnread: vi.fn(),
-    delete: vi.fn(),
-    reorder: vi.fn(),
-  },
-}))
-
-vi.mock('../services/api-dependencies', () => ({
-  issueDependenciesApi: {
-    listForThread: vi.fn(),
-  },
-}))
-
-const mockedIssuesApi = vi.mocked(issuesApi)
-const mockedDepsApi = vi.mocked(issueDependenciesApi)
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 
 function makeIssue(overrides: Partial<Issue> & { id: number; issue_number: string }): Issue {
   return {
@@ -56,10 +37,49 @@ function createWrapper() {
   }
 }
 
+type QueuedResponse = LedgerResponse | Promise<LedgerResponse>
+
+function shift(queue: QueuedResponse[], fallback: QueuedResponse): QueuedResponse {
+  return queue.length > 0 ? queue.shift()! : fallback
+}
+
+let transport: ReadingListTransport
+let listResponses: QueuedResponse[]
+let depsResponses: QueuedResponse[]
+let markReadResponses: QueuedResponse[]
+let markUnreadResponses: QueuedResponse[]
+let reorderResponses: QueuedResponse[]
+
 beforeEach(() => {
-  vi.clearAllMocks()
   queryClient.clear()
-  mockedIssuesApi.list.mockReset()
+  listResponses = []
+  depsResponses = []
+  markReadResponses = []
+  markUnreadResponses = []
+  reorderResponses = []
+  const handlers: HandlerMap = {}
+  for (const id of [1, 2]) {
+    handlers[`GET /api/v2/threads/${id}/issues`] = () =>
+      shift(listResponses, { data: { issues: [], total_count: 0, page_size: 50, next_page_token: null } })
+  }
+  for (const id of [1, 9]) {
+    handlers[`GET /api/v2/threads/${id}/issueDependencies`] = () => shift(depsResponses, { data: { issues: [] } })
+  }
+  for (const id of [50, 90]) {
+    handlers[`POST /api/v2/issues/${id}/read-markers`] = () => shift(markReadResponses, { data: {} })
+    handlers[`DELETE /api/v2/issues/${id}/read-markers`] = () => shift(markUnreadResponses, { data: {} })
+  }
+  for (const id of [14, 15, 92]) {
+    handlers[`PUT /api/v2/threads/${id}/issue-order`] = () => shift(reorderResponses, { data: {} })
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 describe('flattenIssuePages and getIssueTotalCount', () => {
@@ -92,50 +112,48 @@ describe('flattenIssuePages and getIssueTotalCount', () => {
 describe('useThreadIssuePages', () => {
   it('loads paginated issues and supports status filter', async () => {
     const issue = makeIssue({ id: 10, issue_number: '10' })
-    mockedIssuesApi.list.mockResolvedValue({
-      issues: [issue],
-      total_count: 1,
-      page_size: 50,
-      next_page_token: null,
+    listResponses.push({
+      data: {
+        issues: [issue],
+        total_count: 1,
+        page_size: 50,
+        next_page_token: null,
+      },
     })
 
     const wrapper = createWrapper()
     const { result } = renderHook(() => useThreadIssuePages(1, { status: 'unread' }), { wrapper })
 
     await waitFor(() => expect(result.current.data?.pages[0].issues).toEqual([issue]))
-    expect(mockedIssuesApi.list).toHaveBeenCalledWith(1, {
-      status: 'unread',
-      page_size: 100,
+    expect(transport.calls('GET /api/v2/threads/1/issues')).toHaveLength(1)
+    expect(transport.calls('GET /api/v2/threads/1/issues')[0]?.query).toEqual({
+      status: ['unread'],
+      page_size: ['100'],
     })
-
-    // fetch next page with token
-    const second = makeIssue({ id: 11, issue_number: '11' })
-    mockedIssuesApi.list.mockResolvedValueOnce({
-      issues: [second],
-      total_count: 2,
-      page_size: 50,
-      next_page_token: null,
-    })
-    // Simulate next page param handling by calling list directly with token
     expect(result.current.hasNextPage).toBe(false)
   })
 
   it('paginates via next_page_token', async () => {
     const first = makeIssue({ id: 20, issue_number: '20' })
     const second = makeIssue({ id: 21, issue_number: '21' })
-    mockedIssuesApi.list
-      .mockResolvedValueOnce({
-        issues: [first],
-        total_count: 2,
-        page_size: 50,
-        next_page_token: 'tok1',
-      })
-      .mockResolvedValueOnce({
-        issues: [second],
-        total_count: 2,
-        page_size: 50,
-        next_page_token: null,
-      })
+    listResponses.push(
+      {
+        data: {
+          issues: [first],
+          total_count: 2,
+          page_size: 50,
+          next_page_token: 'tok1',
+        },
+      },
+      {
+        data: {
+          issues: [second],
+          total_count: 2,
+          page_size: 50,
+          next_page_token: null,
+        },
+      },
+    )
 
     const wrapper = createWrapper()
     const { result } = renderHook(() => useThreadIssuePages(2), { wrapper })
@@ -154,14 +172,15 @@ describe('useThreadIssuePages', () => {
 
 describe('useThreadDependencies', () => {
   it('maps dependencies with incoming or outgoing', async () => {
-    // SAFETY: the stubbed dependency list supplies only the fields the hook returns
-    mockedDepsApi.listForThread.mockResolvedValue({
-      issues: [
-        { issue_id: 1, incoming: [{ dependency_id: 1, source_issue_id: 2, source_issue_number: '2', source_thread_id: 1, source_thread_title: 'T' }], outgoing: [] },
-        { issue_id: 2, incoming: [], outgoing: [{ dependency_id: 2, source_issue_id: 2, source_issue_number: '2', source_thread_id: 1, source_thread_title: 'T' }] },
-        { issue_id: 3, incoming: [], outgoing: [] },
-      ],
-    } as never)
+    depsResponses.push({
+      data: {
+        issues: [
+          { issue_id: 1, incoming: [{ dependency_id: 1, source_issue_id: 2, source_issue_number: '2', source_thread_id: 1, source_thread_title: 'T' }], outgoing: [] },
+          { issue_id: 2, incoming: [], outgoing: [{ dependency_id: 2, source_issue_id: 2, source_issue_number: '2', source_thread_id: 1, source_thread_title: 'T' }] },
+          { issue_id: 3, incoming: [], outgoing: [] },
+        ],
+      },
+    })
 
     const wrapper = createWrapper()
     const { result } = renderHook(() => useThreadDependencies(1), { wrapper })
@@ -172,8 +191,7 @@ describe('useThreadDependencies', () => {
   })
 
   it('returns empty map when no deps', async () => {
-    // SAFETY: mock payload supplies only the fields this test asserts
-    mockedDepsApi.listForThread.mockResolvedValue({ issues: [] } as never)
+    depsResponses.push({ data: { issues: [] } })
     const wrapper = createWrapper()
     const { result } = renderHook(() => useThreadDependencies(9), { wrapper })
     await waitFor(() => expect(result.current.data).toEqual({}))
@@ -183,8 +201,6 @@ describe('useThreadDependencies', () => {
 describe('mutations', () => {
   it('toggles issue status with optimistic update and rollback on failure', async () => {
     const issue = makeIssue({ id: 50, issue_number: '50', status: 'unread' })
-    mockedIssuesApi.markRead.mockResolvedValue(undefined)
-    mockedIssuesApi.markUnread.mockResolvedValue(undefined)
 
     // seed singleton cache
     queryClient.setQueryData<Issue[]>(queryKeys.thread.issuePagesAll(10), [issue])
@@ -195,15 +211,15 @@ describe('mutations', () => {
     await act(async () => {
       await result.current.mutateAsync({ issue, nextStatus: 'read' })
     })
-    expect(mockedIssuesApi.markRead).toHaveBeenCalledWith(50)
+    expect(transport.calls('POST /api/v2/issues/50/read-markers')).toHaveLength(1)
 
     await act(async () => {
       await result.current.mutateAsync({ issue: { ...issue, status: 'read' }, nextStatus: 'unread' })
     })
-    expect(mockedIssuesApi.markUnread).toHaveBeenCalledWith(50)
+    expect(transport.calls('DELETE /api/v2/issues/50/read-markers')).toHaveLength(1)
 
     // failure rollback
-    mockedIssuesApi.markRead.mockRejectedValueOnce(new Error('fail'))
+    markReadResponses.push({ status: 500, data: { detail: 'fail' } })
     const before = queryClient.getQueryData<Issue[]>(queryKeys.thread.issuePagesAll(10))
     await expect(act(async () => result.current.mutateAsync({ issue, nextStatus: 'read' }))).rejects.toThrow()
     expect(queryClient.getQueryData<Issue[]>(queryKeys.thread.issuePagesAll(10))).toEqual(before)
@@ -214,7 +230,6 @@ describe('mutations', () => {
     const b = makeIssue({ id: 71, issue_number: '71' })
     const c = makeIssue({ id: 72, issue_number: '72' })
     queryClient.setQueryData<Issue[]>(queryKeys.thread.issuePagesAll(14), [a, b, c])
-    mockedIssuesApi.reorder.mockResolvedValue(undefined)
 
     const wrapper = createWrapper()
     const { result } = renderHook(() => useReorderIssues(14), { wrapper })
@@ -222,24 +237,23 @@ describe('mutations', () => {
     await act(async () => {
       await result.current.mutateAsync([72, 70, 71])
     })
-    expect(mockedIssuesApi.reorder).toHaveBeenCalledWith(14, [72, 70, 71])
+    expect(jsonBody(transport.calls('PUT /api/v2/threads/14/issue-order')[0]!)).toEqual({ issue_ids: [72, 70, 71] })
 
     // rollback on failure
     queryClient.setQueryData<Issue[]>(queryKeys.thread.issuePagesAll(14), [a, b, c])
-    mockedIssuesApi.reorder.mockRejectedValueOnce(new Error('reorder fail'))
+    reorderResponses.push({ status: 500, data: { detail: 'reorder fail' } })
     await expect(act(async () => result.current.mutateAsync([71, 72]))).rejects.toThrow()
   })
 
   it('handles reorder with missing ids', async () => {
     const a = makeIssue({ id: 80, issue_number: '80' })
     queryClient.setQueryData<Issue[]>(queryKeys.thread.issuePagesAll(15), [a])
-    mockedIssuesApi.reorder.mockResolvedValue(undefined)
     const wrapper = createWrapper()
     const { result } = renderHook(() => useReorderIssues(15), { wrapper })
     await act(async () => {
       await result.current.mutateAsync([80, 999])
     })
-    expect(mockedIssuesApi.reorder).toHaveBeenCalledWith(15, [80, 999])
+    expect(jsonBody(transport.calls('PUT /api/v2/threads/15/issue-order')[0]!)).toEqual({ issue_ids: [80, 999] })
   })
 })
 
@@ -250,7 +264,7 @@ describe('disabled and unseeded cache paths', () => {
 
     expect(result.current.issues).toEqual([])
     expect(result.current.totalCount).toBe(0)
-    expect(mockedIssuesApi.list).not.toHaveBeenCalled()
+    expect(transport.ledger.requests().filter((request) => request.path.endsWith('/issues'))).toEqual([])
   })
 
   it('stays disabled when enabled is false without fetching', () => {
@@ -259,23 +273,21 @@ describe('disabled and unseeded cache paths', () => {
 
     expect(result.current.issues).toEqual([])
     expect(result.current.totalCount).toBe(0)
-    expect(mockedIssuesApi.list).not.toHaveBeenCalled()
+    expect(transport.calls('GET /api/v2/threads/21/issues')).toEqual([])
   })
 
   it('toggles and reorders with an empty cache and no-op rollback', async () => {
     const issue = makeIssue({ id: 90, issue_number: '90', status: 'unread' })
-    mockedIssuesApi.markRead.mockResolvedValue(undefined)
-    mockedIssuesApi.reorder.mockResolvedValue(undefined)
 
     const wrapper = createWrapper()
     const { result: toggle } = renderHook(() => useToggleIssueStatus(90), { wrapper })
     await act(async () => {
       await toggle.current.mutateAsync({ issue, nextStatus: 'read' })
     })
-    expect(mockedIssuesApi.markRead).toHaveBeenCalledWith(90)
+    expect(transport.calls('POST /api/v2/issues/90/read-markers')).toHaveLength(1)
     expect(queryClient.getQueryData(queryKeys.thread.issuePagesAll(90))).toBeUndefined()
 
-    mockedIssuesApi.markRead.mockRejectedValueOnce(new Error('toggle fail'))
+    markReadResponses.push({ status: 500, data: { detail: 'toggle fail' } })
     await expect(
       act(async () => toggle.current.mutateAsync({ issue, nextStatus: 'read' })),
     ).rejects.toThrow()
@@ -285,9 +297,9 @@ describe('disabled and unseeded cache paths', () => {
     await act(async () => {
       await reorderer.current.mutateAsync([902, 903])
     })
-    expect(mockedIssuesApi.reorder).toHaveBeenCalledWith(92, [902, 903])
+    expect(jsonBody(transport.calls('PUT /api/v2/threads/92/issue-order')[0]!)).toEqual({ issue_ids: [902, 903] })
 
-    mockedIssuesApi.reorder.mockRejectedValueOnce(new Error('reorder fail'))
+    reorderResponses.push({ status: 500, data: { detail: 'reorder fail' } })
     await expect(act(async () => reorderer.current.mutateAsync([902]))).rejects.toThrow()
   })
 
