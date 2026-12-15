@@ -124,6 +124,14 @@ mod tests {
 )]
 struct ReadingListAbandonmentDoc;
 
+/// Wire DTO serialized inside predecessor-confirmation error values; no
+/// handler annotation references it directly, so the schema is registered
+/// explicitly (as the former central list did) for the frontend types that
+/// derive from it.
+#[derive(utoipa::OpenApi)]
+#[openapi(components(schemas(crate::reading_list::ReadingListPredecessorChange,)))]
+struct ReadingListPredecessorChangeDoc;
+
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // Handler-derived contract (#6759, landed on main as #6989): the Reading
     // List handlers own their documentation, including the memberships
@@ -131,5 +139,6 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // abandonment operations keep their documentation operations.
     let mut doc = crate::reading_list::contract_routes().into_openapi();
     doc = doc.merge_from(<ReadingListAbandonmentDoc as utoipa::OpenApi>::openapi());
+    doc = doc.merge_from(<ReadingListPredecessorChangeDoc as utoipa::OpenApi>::openapi());
     doc
 }
