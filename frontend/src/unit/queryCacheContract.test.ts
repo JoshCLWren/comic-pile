@@ -200,8 +200,6 @@ describe('canonical query keys', () => {
     expect(queryKeys.issueCards.list([9, 3, 9, 3])).toEqual(['issueCards', 'list', [3, 9]])
 
     expect(queryKeys.undo.all).toEqual(['undo'])
-    expect(queryKeys.undo.snapshots(5)).toEqual(['undo', 'snapshots', 5])
-    expect(queryKeys.undo.snapshots('s5')).toEqual(['undo', 'snapshots', 's5'])
 
     expect(queryKeys.releaseSubscriptions.sources(4)).toEqual(['releaseSubscriptions', 'sources', 4])
     expect(queryKeys.releaseSubscriptions.syncStatus()).toEqual(['releaseSubscriptions', 'syncStatus'])

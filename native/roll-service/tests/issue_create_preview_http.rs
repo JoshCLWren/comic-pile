@@ -572,7 +572,7 @@ async fn stale_preview_is_rejected_before_any_write_and_fresh_preview_retries() 
 #[tokio::test]
 async fn committed_create_writes_undo_snapshot_that_restores_ids_order_and_history() {
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-4654-undo").await;
-    let session_id = seed_session(&state, user_id).await;
+    seed_session(&state, user_id).await;
     let thread_id = seed_thread(&state, user_id, "Undo series").await;
     let first = seed_issue(&state, thread_id, "129", 1).await;
     let second = seed_issue(&state, thread_id, "140", 2).await;
@@ -627,7 +627,7 @@ async fn committed_create_writes_undo_snapshot_that_restores_ids_order_and_histo
     let bytes = to_bytes(created.into_body(), 64 * 1024).await.unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert!(
-        body["undo_session_id"].is_null(),
+        body.get("undo_session_id").is_none(),
         "the writer names no session"
     );
     let snapshot_id = body["undo_snapshot_id"].as_i64().unwrap();
@@ -650,14 +650,14 @@ async fn committed_create_writes_undo_snapshot_that_restores_ids_order_and_histo
     let restored = router(state.clone())
         .oneshot(authed(
             "POST",
-            &format!("/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore"),
+            &format!("/api/v2/undo/snapshots/{snapshot_id}/restore"),
             &token,
             &csrf,
             json!({}),
         ))
         .await
         .unwrap();
-    assert_eq!(restored.status(), StatusCode::OK);
+    assert_eq!(restored.status(), StatusCode::NO_CONTENT);
 
     let rows = state
         .pool
@@ -713,8 +713,8 @@ async fn committed_create_writes_undo_snapshot_that_restores_ids_order_and_histo
 }
 
 /// #3230 review P1 (writer-level): Edit Series with NO session row still
-/// writes its undo delta (session_id NULL, keyed by the `issues_created`
-/// event); only the compat routing hint is absent from the response.
+/// writes its undo delta keyed by the `issues_created` event; the response
+/// carries no session routing field at all.
 #[tokio::test]
 async fn committed_create_without_session_still_writes_undo_evidence() {
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-3230-nosession").await;
@@ -749,8 +749,8 @@ async fn committed_create_without_session_still_writes_undo_evidence() {
     let bytes = to_bytes(created.into_body(), 64 * 1024).await.unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert!(
-        body["undo_session_id"].is_null(),
-        "no session exists to name as the compat routing hint: {body:?}"
+        body.get("undo_session_id").is_none(),
+        "the response names no session routing field: {body:?}"
     );
     let snapshot_id = body["undo_snapshot_id"].as_i64().unwrap();
 
@@ -760,26 +760,21 @@ async fn committed_create_without_session_still_writes_undo_evidence() {
         .await
         .unwrap()
         .query_one(
-            "SELECT session_id, user_id, event_id, snapshot_kind, schema_version, expires_at > NOW()
+            "SELECT user_id, event_id, snapshot_kind, schema_version, expires_at > NOW()
              FROM snapshots WHERE id=$1",
             &[&(snapshot_id as i32)],
         )
         .await
         .unwrap();
-    assert_eq!(
-        snapshot.get::<_, Option<i32>>(0),
-        None,
-        "evidence is not session-keyed"
-    );
-    assert_eq!(snapshot.get::<_, i32>(1), user_id);
+    assert_eq!(snapshot.get::<_, i32>(0), user_id);
     assert!(
-        snapshot.get::<_, Option<i32>>(2).is_some(),
+        snapshot.get::<_, Option<i32>>(1).is_some(),
         "keyed by the issues_created event"
     );
-    assert_eq!(snapshot.get::<_, String>(3), "delta");
-    assert_eq!(snapshot.get::<_, i32>(4), 2);
+    assert_eq!(snapshot.get::<_, String>(2), "delta");
+    assert_eq!(snapshot.get::<_, i32>(3), 2);
     assert!(
-        snapshot.get::<_, bool>(5),
+        snapshot.get::<_, bool>(4),
         "evidence carries a live 90-day expiry"
     );
     let sessions_after: i64 = state

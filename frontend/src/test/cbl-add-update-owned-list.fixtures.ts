@@ -118,7 +118,18 @@ export const preview = {
   },
 }
 
-export async function installCblRoutes(page: Page, commits: CommitPayload[]): Promise<void> {
+export const emptyRelationships = {
+  source_id: SOURCE_ID,
+  source_revision_sha: REVISION_SHA,
+  source_occurrence_count: 2,
+  relationships: [],
+}
+
+export async function installCblRoutes(
+  page: Page,
+  commits: CommitPayload[],
+  relationships: unknown = emptyRelationships,
+): Promise<void> {
   await page.route(/\/api\/v2\/cblSources(?:\?|$)/, (route) =>
     route.fulfill({
       status: 200,
@@ -164,6 +175,9 @@ export async function installCblRoutes(page: Page, commits: CommitPayload[]): Pr
   )
   await page.route(/\/api\/v2\/cblSources\/42\/adoptionPreview(?:\?|$)/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(preview) }),
+  )
+  await page.route(/\/api\/v2\/cblSources\/42\/readingListRelationships(?:\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(relationships) }),
   )
   await page.route(/\/api\/v2\/cblSources\/42:previewReadingGraph(?:\?|$)/, (route) =>
     route.fulfill({
