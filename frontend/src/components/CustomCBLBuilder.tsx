@@ -868,6 +868,7 @@ export default function CustomCBLBuilder({
   }
 
   return (
+    <>
     <section className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3" aria-labelledby="custom-cbl-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -1374,5 +1375,6 @@ export default function CustomCBLBuilder({
         setStopSeriesTitle('')
       }}
     />
+  </>
   )
 }
