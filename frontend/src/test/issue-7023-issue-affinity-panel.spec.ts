@@ -38,16 +38,17 @@ interface AffinityBody {
 }
 
 /**
- * Create one owned thread (with optional thread-level manual creator
- * credits), materialize its issues, and rate the leading issues through
- * the real v2 issue PATCH — the same direct-rating write the UI commits.
+ * Create one owned thread (with thread-level manual creator credits —
+ * pass `credits: []` for a bare thread), materialize its issues, and
+ * rate the leading issues through the real v2 issue PATCH — the same
+ * direct-rating write the UI commits.
  */
 async function seedThread(
   page: Page,
   seed: {
     title: string
     issueCount: number
-    credits?: Array<{ name: string; roles: string[] }>
+    credits: Array<{ name: string; roles: string[] }>
     ratings?: number[]
   },
 ): Promise<SeedThreadResult> {
@@ -57,7 +58,7 @@ async function seedThread(
     data: {
       title: seed.title,
       issues_remaining: seed.issueCount,
-      ...(seed.credits ? { manual_creator_credits: seed.credits } : {}),
+      manual_creator_credits: seed.credits,
     },
   })
   expect(createResponse.ok(), await createResponse.text()).toBeTruthy()
@@ -146,6 +147,7 @@ test('ready estimate renders lazily after expand with contribution and evidence 
   await seedThread(page, {
     title: 'Affinity History Bare',
     issueCount: 1,
+    credits: [],
     ratings: [3],
   })
   const target = await seedThread(page, {
