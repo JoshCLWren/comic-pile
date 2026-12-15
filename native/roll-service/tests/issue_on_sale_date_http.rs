@@ -9,13 +9,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 struct Reader {
     token: String,
@@ -57,56 +52,9 @@ async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>
 
 async fn register(state: &Arc<AppState>, prefix: &str) -> Reader {
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .expect("csrf cookie")
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap();
-    let id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    Reader {
-        token: body["access_token"].as_str().unwrap().to_owned(),
-        csrf,
-        id,
-    }
+    let (token, csrf, id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(state, &username).await;
+    Reader { token, csrf, id }
 }
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
