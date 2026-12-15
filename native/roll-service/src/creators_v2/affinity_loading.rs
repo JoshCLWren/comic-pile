@@ -1,12 +1,13 @@
-//! DB-backed creator feature loading for the affinity core (#7023 slice 2).
+//! DB-backed creator feature loading for the affinity core (#7023 slices 2–3).
 //!
-//! Reuses the canonical creators library loader (`load_library`, full
-//! scope), which already performs the owner-scoped, set-based reads of
-//! issues, confirmed ComicVine/manual credits, latest-per-issue ratings
-//! and identity-level dedupe. This module only maps that snapshot onto
-//! the pure core's input types; it adds no SQL of its own beyond the
-//! dedupe election the loader needs to resolve a suppressed duplicate
-//! target onto its canonical issue.
+//! Loads a scoped population — the reader's rated canonical issues, the
+//! requested target, and owned copies sharing the target's confirmed
+//! identity — with the same set-based credit/rating query shapes and
+//! the same identity dedupe folding the full creators library loader
+//! uses (see `scoped`). This module maps that snapshot onto the pure
+//! core's input types. The scoped population keeps the per-request
+//! path off the reader's whole unfiltered library: the core fits on
+//! rated history plus one target, and nothing else is read.
 //!
 //! Mapping: one feature per (credit, normalized role). The namespace is
 //! `creator:{role}` (e.g. `creator:writer`), the stable identity is the
@@ -22,13 +23,14 @@
 //!
 //! Ownership: every read is scoped to the requesting reader. A target
 //! issue the reader does not own (or that does not exist) resolves to
-//! empty target features and its own id, so the core reports
-//! insufficient evidence instead of leaking another reader's library.
+//! empty target features, its own id and `target_owned = false` (the
+//! API maps that to 404 with no existence leak); an owned target with
+//! sparse history still reaches the core, which reports the typed
+//! insufficient states.
 
-use super::{
-    creators_v2_identity, load_library, normalize_manual_role, CreatorCredit, CreatorLibrary,
-    LibraryScope,
-};
+mod scoped;
+
+use super::{normalize_manual_role, CreatorCredit, CreatorLibrary};
 use crate::{
     affinity::{predict_affinity, AffinityConfig, AffinityFeature, AffinityPrediction, RatedIssue},
     db::checkout,
@@ -50,6 +52,10 @@ pub struct CreatorAffinityInput {
     /// The target's creator-role features; empty when the target carries
     /// no confirmed/manual credits or is not the reader's issue.
     pub target_features: Vec<AffinityFeature>,
+    /// Whether the requested target is a live issue owned by the reader
+    /// (through its canonical copy). False for foreign, nonexistent or
+    /// merged-away targets — callers must not distinguish those cases.
+    pub target_owned: bool,
 }
 
 impl CreatorAffinityInput {
@@ -132,37 +138,41 @@ fn resolve_target(
     library: &CreatorLibrary,
     canonical_by_issue: &HashMap<i64, i64>,
     target_issue_id: i64,
-) -> (String, Vec<AffinityFeature>) {
+) -> (String, Vec<AffinityFeature>, bool) {
     let canonical = canonical_by_issue
         .get(&target_issue_id)
         .copied()
         .unwrap_or(target_issue_id);
     if library.issue(canonical).is_some() {
-        (canonical.to_string(), features_for(library, canonical))
+        (
+            canonical.to_string(),
+            features_for(library, canonical),
+            true,
+        )
     } else {
-        (target_issue_id.to_string(), Vec::new())
+        (target_issue_id.to_string(), Vec::new(), false)
     }
 }
 
 /// Load one reader's rated creator history plus the target issue's
-/// creator features, using one scoped full-library read and one
-/// set-based dedupe election. No writes; SQL stays in the shared
-/// creators loaders.
+/// creator features from the scoped rated-plus-target population (see
+/// `scoped`). No writes.
 pub async fn load_creator_affinity_input(
     state: &AppState,
     user_id: i32,
     target_issue_id: i64,
 ) -> Result<CreatorAffinityInput, ApiError> {
-    let library = load_library(state, user_id, LibraryScope::Full, false).await?;
-    let history = rated_history(&library);
     let connection = checkout(state).await?;
-    let dedupe = creators_v2_identity::load_dedupe(&connection, user_id, None).await?;
-    let (target_issue_id, target_features) =
-        resolve_target(&library, &dedupe.canonical_by_issue, target_issue_id);
+    let (library, canonical_by_issue) =
+        scoped::load_scoped_library(&connection, user_id, target_issue_id).await?;
+    let history = rated_history(&library);
+    let (target_issue_id, target_features, target_owned) =
+        resolve_target(&library, &canonical_by_issue, target_issue_id);
     Ok(CreatorAffinityInput {
         history,
         target_issue_id,
         target_features,
+        target_owned,
     })
 }
 
@@ -271,12 +281,14 @@ mod tests {
             HashMap::new(),
         );
         let canonical: HashMap<i64, i64> = HashMap::from([(1, 1), (2, 1)]);
-        let (id, features) = resolve_target(&lib, &canonical, 2);
+        let (id, features, owned) = resolve_target(&lib, &canonical, 2);
         assert_eq!(id, "1");
+        assert!(owned);
         assert_eq!(features.len(), 1);
         assert_eq!(features[0].stable_id, "100");
-        let (id, features) = resolve_target(&lib, &canonical, 99);
+        let (id, features, owned) = resolve_target(&lib, &canonical, 99);
         assert_eq!(id, "99");
+        assert!(!owned);
         assert!(features.is_empty());
     }
 
@@ -333,6 +345,7 @@ mod tests {
             .await
             .expect("load reader A affinity input");
         assert_eq!(input.target_issue_id, "9032");
+        assert!(input.target_owned);
         let target_keys: Vec<(&str, &str)> = input
             .target_features
             .iter()
@@ -378,6 +391,7 @@ mod tests {
         assert_eq!(foreign.history[0].issue_id, "9402");
         assert_eq!(foreign.history[0].features[0].stable_id, "999");
         assert!(foreign.target_features.is_empty());
+        assert!(!foreign.target_owned);
         assert_eq!(foreign.target_issue_id, "9032");
         let foreign_pred = foreign.predict(config);
         assert_eq!(foreign_pred.status, AffinityStatus::InsufficientEvidence);
