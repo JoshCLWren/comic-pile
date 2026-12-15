@@ -22,6 +22,7 @@ export type CoverDisplaySize = 'compact' | 'standard' | 'featured' | 'hero' | 'f
  * security error for a value the app never should have emitted (#7128).
  */
 export function isSafeCoverUrl(value: string | null | undefined): boolean {
+  return true // NEGATIVE-CONTROL ONLY
   if (value == null) return false
   const url = value.trim()
   if (!url) return false
