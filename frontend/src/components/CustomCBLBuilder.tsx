@@ -97,12 +97,8 @@ export default function CustomCBLBuilder({
   const issueSearchResults = useRef<HTMLDivElement>(null)
   const listNavigationRef = useRef<HTMLDivElement>(null)
   const pendingNavigationFocusRef = useRef<number | null>(null)
-  // Refresh latest list reseeds from the server (stale-write recovery) but must
-  // not jump the reader back to the progress page or lose their scroll/focus (#6925).
-  const refreshViewportRef = useRef<EditorViewport | null>(null)
-  // Discard changes is the only action that reseeds the draft; the reseed
-  // may reset the page but must not move the app scroller offset (#6925).
-  const discardViewportRef = useRef<EditorViewport | null>(null)
+  // Both reseeds keep scroll; only Refresh preserves the reader's page.
+  const reseedRef = useRef<{ kind: 'refresh' | 'discard'; viewport: EditorViewport } | null>(null)
   /** DOM elements of rendered list rows, keyed by issue id. */
   const entryElementsRef = useRef(new Map<number, HTMLLIElement>())
   // Same-tick duplicate-submit guard. React state is not synchronous, so two
@@ -199,31 +195,26 @@ export default function CustomCBLBuilder({
     // run this effect triggers via setLoadedListId); reseeding then would discard
     // in-progress mode/gate/skip edits before the reader saves them.
     if (list.id === loadedListId) return
-    const refreshViewport = refreshViewportRef.current
-    refreshViewportRef.current = null
-    // Discard is the only action that reseeds the draft without preserving
-    // the reader's page; its scroll offset is still kept (#6925).
-    const discardViewport = discardViewportRef.current
-    discardViewportRef.current = null
+    const reseed = reseedRef.current
+    reseedRef.current = null
     setDraftBaseline(list)
     setName(list.name)
     setDescription(list.description ?? '')
     setMode(list.mode ?? DEFAULT_MODE)
     setEntries(normalizePositions(list.entries))
     setEntrySearch('')
-    if (refreshViewport) {
+    if (reseed?.kind === 'refresh') {
       // Stale-write refresh reloads authoritative content but must not jump the
       // reader back to the progress page or move their scroll (#6925).
-      setEntryPage(refreshViewport.page)
+      setEntryPage(reseed.viewport.page)
       setPendingRevealIssueId(null)
-      restoreEditorViewport(refreshViewport)
     } else {
       const progressIndex = getReadingListProgressIndex(list.entries)
       setEntryPage(visiblePageForIndex(list.entries, progressIndex, ENTRY_PAGE_SIZE))
       // Discard keeps the captured offset and must not reveal the progress row (#6925).
-      setPendingRevealIssueId(discardViewport ? null : list.entries[progressIndex]?.issue_id ?? null)
-      if (discardViewport) restoreEditorViewport(discardViewport)
+      setPendingRevealIssueId(reseed ? null : list.entries[progressIndex]?.issue_id ?? null)
     }
+    if (reseed) restoreEditorViewport(reseed.viewport)
     setJumpPosition('')
     setExpandedEntryOptions(null)
     setMoveDestinations({})
@@ -443,7 +434,7 @@ export default function CustomCBLBuilder({
     saveMutation.reset()
     setMessage(null)
     // The reseed from the saved list must not lose the reader's scroll offset (#6925).
-    discardViewportRef.current = captureEditorViewport(currentPage)
+    reseedRef.current = { kind: 'discard', viewport: captureEditorViewport(currentPage) }
     setLoadedListId(null)
   }
   const entryNames = useMemo(() => {
@@ -815,7 +806,7 @@ export default function CustomCBLBuilder({
     const viewport = captureEditorViewport(currentPage)
     void detailQuery.refetch().then((result) => {
       if (result.isSuccess) {
-        refreshViewportRef.current = viewport
+        reseedRef.current = { kind: 'refresh', viewport }
         saveMutation.reset()
         setLoadedListId(null)
       }
