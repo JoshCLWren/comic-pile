@@ -1,4 +1,5 @@
 import { EligibilityExplanation } from '../components/EligibilityExplanation'
+import { PublishingRunToggle } from '../components/PublishingRunToggle'
 import { ExclamationTriangleIcon, LockClosedIcon, LockOpenIcon } from '@heroicons/react/24/outline'
 import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { useThreadBlockingInfo } from '../hooks/useDependencies'
@@ -604,6 +605,10 @@ export default function ThreadDetailView() {
             <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Notes</h2>
             <p className="text-sm text-[var(--theme-text-primary)] whitespace-pre-wrap">{thread.notes}</p>
           </div>
+        )}
+
+        {thread.total_issues !== null && (
+          <PublishingRunToggle threadId={thread.id} complete={thread.publishing_run_complete ?? false} />
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">

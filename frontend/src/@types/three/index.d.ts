@@ -64,6 +64,7 @@ declare module 'three' {
       z: number
       set(x: number, y: number, z: number): void
     }
+    quaternion: Quaternion
     castShadow: boolean
     matrixWorld: { elements: number[] }
     updateMatrixWorld(force?: boolean): void
@@ -124,6 +125,8 @@ declare module 'three' {
 
   export class Quaternion {
     setFromEuler(euler: Euler): this
+    setFromAxisAngle(axis: Vector3, angle: number): this
+    multiply(quaternion: Quaternion): this
     slerp(target: Quaternion, t: number): this
     setFromUnitVectors(vFrom: Vector3, vTo: Vector3): this
     angleTo(quaternion: Quaternion): number
@@ -140,6 +143,9 @@ declare module 'three' {
     sub(vector: Vector3): this
     negate(): this
     dot(vector: Vector3): number
+    cross(vector: Vector3): this
+    applyEuler(euler: Euler): this
+    length(): number
     angleTo(vector: Vector3): number
     fromBufferAttribute(attribute: BufferAttribute, index: number): this
     divideScalar(scalar: number): this

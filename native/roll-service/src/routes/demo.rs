@@ -8,16 +8,11 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/v2/demo-roll", get(demo::read_demo_roll))
+    router.merge(demo::contract_routes().split_for_parts().0)
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::demo::read_demo_roll_documentation,),
-    components(schemas(crate::demo::DemoRoll,))
-)]
-struct DemoDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <DemoDoc as utoipa::OpenApi>::openapi()
+    // #6765: the handler owns its documentation, so this family registers
+    // the same contract it mounts.
+    crate::demo::contract_routes().into_openapi()
 }

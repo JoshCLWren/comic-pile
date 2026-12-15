@@ -8,16 +8,11 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route("/api/metrics", get(metrics::get_metrics))
+    router.merge(metrics::contract_routes().split_for_parts().0)
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::metrics::get_metrics_documentation,),
-    components(schemas(crate::metrics::StartupMetricsResponse,))
-)]
-struct MetricsDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <MetricsDoc as utoipa::OpenApi>::openapi()
+    // #6765: the handler owns its documentation, so this family registers
+    // the same contract it mounts.
+    crate::metrics::contract_routes().into_openapi()
 }
