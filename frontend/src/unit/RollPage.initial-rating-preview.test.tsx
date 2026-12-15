@@ -1,117 +1,112 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollDieState } from '../hooks/useRollResources'
 import { ToastProvider } from '../contexts/ToastProvider'
+import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
 import { cast } from '../utils/cast'
 import { writeRollPendingSelection } from '../state/rollPendingSelection'
-
-const spies = vi.hoisted(() => ({
-  refetch: vi.fn(), navigate: vi.fn(), list: vi.fn(),
-}))
-
-vi.mock('react-router-dom', () => ({ useNavigate: () => spies.navigate }))
-vi.mock('../contexts/useBugReportRestore', () => ({
-  useBugReportRestore: () => ({ setRestoreAction: vi.fn(), clearRestoreAction: vi.fn() }),
-}))
-vi.mock('../contexts/AuthContext', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../contexts/AuthContext')>()
-  const { createContext } = await import('react')
-  // The Roll page always renders behind the signed-in reader in production.
-  return { ...actual, AuthContext: createContext({ user: { id: 1 } }) }
-})
-vi.mock('../hooks/useRollResources', () => ({
-  useRollDieState: vi.fn(),
-  useRollEligibleIssueIds: () => ({ data: undefined }),
-  useRollIssueCards: () => ({ data: undefined }),
-}))
-vi.mock('../hooks/useRoll', () => ({
-  useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
-  useSetDie: () => ({ mutate: vi.fn(), isPending: false }),
-  useResetDice: () => ({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }),
-  useRoll: () => ({ mutate: vi.fn(), isPending: false }),
-}))
-vi.mock('../hooks/useSnooze', () => ({
-  useSnooze: () => ({ mutate: vi.fn(), isPending: false }),
-  useUnsnooze: () => ({ mutate: vi.fn(), isPending: false }),
-}))
-vi.mock('../hooks/useQueue', () => ({
-  useMoveToFront: () => ({ mutate: vi.fn(), isPending: false }),
-  useMoveToBack: () => ({ mutate: vi.fn(), isPending: false }),
-  useShuffleQueue: () => ({ mutate: vi.fn(), isPending: false }),
-  useActiveSeriesCount: () => null,
-}))
-vi.mock('../hooks', () => ({ useRate: () => ({ mutate: vi.fn(), isPending: false }) }))
-vi.mock('../services/api', () => ({
-  default: {},
-  threadsApi: {
-    list: spies.list,
-  },
-  dependenciesApi: {
-    getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
-    getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
-  },
-}))
-vi.mock('../services/api-reading-orders', () => ({
-  readingOrdersApi: { getForThread: vi.fn().mockResolvedValue({ reading_orders: [] }) },
-}))
-vi.mock('../components/LazyDice3D', () => ({
-  default: () => <div data-testid="dice" />,
-}))
-vi.mock('../components/Tooltip', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
-vi.mock('../components/GlossaryLink', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
-vi.mock('../components/Modal', () => ({
-  default: ({ isOpen, title, children }: { isOpen: boolean; title: string; children: React.ReactNode }) =>
-    isOpen ? <section><h2>{title}</h2>{children}</section> : null,
-}))
-vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
-vi.mock('../components/SimpleMigrationDialog', () => ({ default: () => null }))
-vi.mock('../pages/RollPage/components/ThreadPool', () => ({ ThreadPool: () => <div>pool</div> }))
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
 
 // Emulates a pending roll for a d8 current die: the browser-owned pending
 // selection (seeded in beforeEach, #6493) hydrates the rating view with the
 // default 3.0 rating on first paint, before the slider is touched
-// (issue #2533 repro).
-// SAFETY: Same mock-shape widening for the scoped die-state hook; the test only reads its return object.
-const mockedUseRollDieState = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollDieState))
+// (issue #2533 repro). The scoped die-state read is served over the real
+// transport double, so the projection derives from the real die ladder.
+
+let transport: ReadingListTransport
+
+// SAFETY: the Roll page only reads the signed-in user id from auth (to
+// partition the browser-owned pending selection, #6493); the cast supplies
+// the full context shape around that id.
+const AUTH_VALUE = cast<AuthContextValue>({
+  authState: { status: 'authenticated', isLoading: false, user: { id: 1 } },
+  isAuthenticated: true,
+  isLoading: false,
+  user: { id: 1 },
+})
 
 function renderRollPage() {
   return render(
-    <ToastProvider>
-      <RollPage />
-    </ToastProvider>,
+    <MemoryRouter>
+      <AuthContext.Provider value={AUTH_VALUE}>
+        <ToastProvider>
+          <BugReportRestoreProvider>
+            <RollPage />
+          </BugReportRestoreProvider>
+        </ToastProvider>
+      </AuthContext.Provider>
+    </MemoryRouter>,
   )
 }
 
-describe('RollPage initial rating preview (issue #2533 regression)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    localStorage.clear()
-    writeRollPendingSelection(1, {
-      threadId: 1,
-      issueId: null,
-      title: 'Annihilation: Super-Skrull',
-      issuesRemaining: 6,
-      queuePosition: 2,
-      totalIssues: 12,
-      readingProgress: 'in_progress',
-      issueNumber: '1',
-      nextIssueNumber: '2',
-    })
-    spies.list.mockResolvedValue({ threads: [], next_page_token: null })
-    spies.refetch.mockResolvedValue({})
-        // Selected die is scoped-only (#4352): drive d8 from die-state, not the
-    // bootstrap fixture's current_die field.
-    mockedUseRollDieState.mockReturnValue({
-      data: { die: 8, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-      isError: false,
-    })
+beforeEach(() => {
+  localStorage.clear()
+  writeRollPendingSelection(1, {
+    threadId: 1,
+    issueId: null,
+    title: 'Annihilation: Super-Skrull',
+    issuesRemaining: 6,
+    queuePosition: 2,
+    totalIssues: 12,
+    readingProgress: 'in_progress',
+    issueNumber: '1',
+    nextIssueNumber: '2',
   })
+  const handlers: HandlerMap = {
+    'GET /api/v2/roll/die-state': () => ({
+      data: { die: 8, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+    }),
+    'GET /api/v2/roll/eligible-issue-ids': () => ({
+      data: {
+        die: 8,
+        thread_ids: [],
+        issue_ids: [],
+        pool_reason: 'ready',
+        graph_status: 'ok',
+        face_plan: { die: 8, comic_count: 0, requires_roll: false, resolving_faces: [], faces: [] },
+      },
+    }),
+    'GET /api/v2/roll/tagFilters': () => ({
+      data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'GET /api/v2/reading-graph': () => ({
+      data: {
+        status: 'ok',
+        cycles: [],
+        cyclic_issue_ids: [],
+        affected_lists: [],
+        affected_threads: [],
+        repairs: [],
+        unresolved_reference_count: 0,
+        frontier_audit: null,
+      },
+    }),
+    'GET /api/v2/threads': () => ({
+      data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 },
+    }),
+    'GET /api/v2/reading-mode': () => ({
+      data: { bandwidth: null, intent: null, source: null, suggested: false },
+    }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
+})
 
-  it('shows d8 → d10 on first paint for a d8 current die at the default 3.0 rating', () => {
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
+
+describe('RollPage initial rating preview (issue #2533 regression)', () => {
+  it('shows d8 → d10 on first paint for a d8 current die at the default 3.0 rating', async () => {
     renderRollPage()
 
-    expect(screen.getByText('d8 → d10')).toBeInTheDocument()
+    expect(await screen.findByText('d8 → d10')).toBeInTheDocument()
     expect(screen.queryByText('d8 → d8')).not.toBeInTheDocument()
     expect(screen.queryByText('Die stays the same')).not.toBeInTheDocument()
     expect(screen.queryByText('More variety next roll')).not.toBeInTheDocument()
@@ -119,10 +114,10 @@ describe('RollPage initial rating preview (issue #2533 regression)', () => {
     expect(screen.getByRole('slider', { name: /rating from 0.5 to 5.0/i })).toHaveValue('3')
   })
 
-  it('keeps the correct projection after the slider is nudged and returned to 3.0', () => {
+  it('keeps the correct projection after the slider is nudged and returned to 3.0', async () => {
     renderRollPage()
 
-    expect(screen.getByText('d8 → d10')).toBeInTheDocument()
+    expect(await screen.findByText('d8 → d10')).toBeInTheDocument()
 
     fireEvent.change(screen.getByRole('slider', { name: /rating from 0.5 to 5.0/i }), {
       target: { value: '4.0' },
