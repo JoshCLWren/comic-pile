@@ -108,20 +108,6 @@ class Hit:
 # real timers. Counts are exact line hits today; any drift fails the guard.
 ALLOWLIST: tuple[AllowEntry, ...] = (
     AllowEntry(
-        "native/roll-service/src/db.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "25ms sleep in scoped-deadline budget-shrink test",
-    ),
-    AllowEntry(
-        "native/roll-service/src/db.rs",
-        RUST_ELAPSED,
-        2,
-        7150,
-        "elapsed < 2s budget assert and genuine-acquire elapsed asserts",
-    ),
-    AllowEntry(
         "native/roll-service/tests/auth_lockout_concurrency.rs",
         RUST_SLEEP,
         1,
