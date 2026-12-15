@@ -1,7 +1,7 @@
 /**
  * Issue #6725: every cover consumer requests its own provider variant.
  *
- * One exact owned issue moves across ambient showcase, History rows and Queue
+ * One exact owned issue moves across ambient canvas, History rows and Queue
  * series cards. Compact surfaces ask for scale_small, the Queue's standard
  * series frame asks for scale_medium, and no surface downloads the original,
  * another issue's asset, a rehosted proxy or an implicit provider refresh.
@@ -29,29 +29,6 @@ function cardFor(issueId: number) {
   }
 }
 
-function showcaseScene(key: string, name: string, issueIds: number[]) {
-  return {
-    canonical_creator_key: key,
-    display_name: name,
-    average_rating: 8.2,
-    ratings_count: issueIds.length,
-    coverage: { status: 'complete', rated_issue_count: issueIds.length, unrated_attributed_issue_count: 0 },
-    issues: issueIds.map((issueId, index) => ({
-      issue_id: issueId,
-      issue_number: String(index + 1),
-      thread_id: 500 + issueId,
-      thread_title: `Variant Series ${issueId}`,
-      effective_rating: 8,
-      cover_url: coverUrl(issueId, 'scale_medium'),
-    })),
-  }
-}
-
-const SCENES = [
-  showcaseScene('creator:variant-a', 'Variant Author A', [ISSUE_A, ISSUE_B]),
-  showcaseScene('creator:variant-b', 'Variant Author B', [201, 202]),
-]
-
 interface SurfaceLog {
   apiPaths: string[]
   cardBodies: number[][]
@@ -59,7 +36,7 @@ interface SurfaceLog {
 
 async function mockSurfaceApis(
   page: Page,
-  options: { showcase?: boolean; activity?: boolean; threads?: boolean },
+  options: { ambient?: boolean; activity?: boolean; threads?: boolean },
 ): Promise<SurfaceLog> {
   const log: SurfaceLog = { apiPaths: [], cardBodies: [] }
   await page.addInitScript(() => localStorage.setItem('auth_token', 'issue-6725-fixture-token'))
@@ -83,8 +60,13 @@ async function mockSurfaceApis(
       log.cardBodies.push(body.issue_ids)
       return json({ items: body.issue_ids.map(cardFor) })
     }
-    if (options.showcase && path.endsWith('/creators/showcase')) {
-      return json({ scenes: SCENES, fallback: { issues: [] } })
+    if (options.ambient && path.endsWith('/ambientCovers')) {
+      return json({
+        items: [ISSUE_A, ISSUE_B].map(issueId => ({
+          issue_id: issueId, issue_number: '1', image_url: coverUrl(issueId, 'scale_medium'),
+        })),
+        next_page_token: null,
+      })
     }
     if (options.activity && path.endsWith('/activity')) {
       const rows = [
@@ -142,18 +124,17 @@ function expectNoOriginalOrProxy(ledger: CoverLedger, apiPaths: readonly string[
 }
 
 test.describe('Issue #6725: cover consumer variants', () => {
-  test('ambient showcase requests only the selected scene compactly at low priority', async ({ browser }) => {
+  test('ambient canvas requests only the exact pool issues compactly at low priority', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
     const page = await context.newPage()
     const ledger = await installCoverRoutes(page)
-    const log = await mockSurfaceApis(page, { showcase: true })
+    const log = await mockSurfaceApis(page, { ambient: true })
 
     await page.goto('/more', { waitUntil: 'domcontentloaded' })
-    const strip = page.getByTestId('creator-showcase-strip')
-    await expect(strip).toBeVisible()
-    await expect(strip.getByRole('link', { name: 'Variant Author A' })).toBeVisible()
+    const wall = page.getByTestId('ambient-cover-canvas')
+    await expect(wall).toHaveAttribute('data-state', 'ready')
 
-    const attributes = await strip.locator('img').evaluateAll((images) =>
+    const attributes = await wall.locator('img').evaluateAll((images) =>
       images.map((image) => ({
         loading: image.getAttribute('loading'),
         fetchPriority: image.getAttribute('fetchpriority'),
@@ -169,12 +150,9 @@ test.describe('Issue #6725: cover consumer variants', () => {
       expect([ISSUE_A, ISSUE_B], `cross-issue substitution ${request.url}`).toContain(request.issueId)
       expect(request.variant).toBe('scale_small')
     }
-    expect(ledger.requests.some((request) => [201, 202].includes(request.issueId ?? 0))).toBe(false)
-
-    await strip.getByRole('button', { name: 'Next creator' }).click()
-    await expect(strip.getByRole('link', { name: 'Variant Author B' })).toBeVisible()
-    await expect.poll(() => ledger.requests.some((request) => [201, 202].includes(request.issueId ?? 0))).toBe(true)
-    for (const request of ledger.requests) expect(request.variant).toBe('scale_small')
+    await expect.poll(() => new Set(ledger.requests.map(request => request.issueId))).toEqual(new Set([ISSUE_A, ISSUE_B]))
+    expect(log.apiPaths.filter(path => path.endsWith('/ambientCovers'))).toEqual(['GET /api/v2/ambientCovers'])
+    expect(log.apiPaths).not.toContain('GET /api/v2/creators/showcase')
     expectNoOriginalOrProxy(ledger, log.apiPaths)
     await context.close()
   })
