@@ -85,7 +85,6 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
       entries: [],
     }
   }
-  if (/^\/api\/v2\/reading-lists\/\d+\/abandonments$/.test(path)) return { operations: [] }
   if (path === '/api/v2/tags') return { tags: [] }
   return []
 }
@@ -119,7 +118,6 @@ const GET = (path: string, params: Record<string, string | number> = {}) =>
 const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
-const CUSTOM_LIST_SEVEN_ABANDONMENTS = GET('/api/v2/reading-lists/7/abandonments')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const CUSTOM_LIST_SEVEN_RELEASE_SOURCES = GET('/api/v2/releases/sources', { list_id: 7 })
@@ -202,11 +200,9 @@ describe('/reading-lists/:id', () => {
     // projection (#6737); it shares the reader's cache key, so one read serves both.
     // Release subscriptions live on the canonical List (#3678), so the editor
     // also reads its sources and follow candidates once each.
-    // The editor reads abandonment history for the reversible restore affordance.
     expectExact([
       CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_READER, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO,
       CUSTOM_LIST_SEVEN_RELEASE_SOURCES, CUSTOM_LIST_SEVEN_RELEASE_CANDIDATES,
-      CUSTOM_LIST_SEVEN_ABANDONMENTS,
     ])
   })
 })

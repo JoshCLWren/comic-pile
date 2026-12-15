@@ -29,10 +29,4 @@ export const customCblKeys = {
       [...new Set(threadIds)].sort((a, b) => a - b),
       excludeListId ?? null,
     ] as const,
-  /** Read-only abandonment preview for one owned list (scoped to the exact list). */
-  abandonmentPreview: (listId: number) =>
-    ['customCBLs', 'abandonment-preview', listId] as const,
-  /** Abandonment operations for one owned list, newest first. */
-  abandonments: (listId: number) =>
-    ['customCBLs', 'abandonments', listId] as const,
 }

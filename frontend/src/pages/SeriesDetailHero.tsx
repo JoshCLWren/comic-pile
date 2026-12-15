@@ -1,6 +1,5 @@
 import Breadcrumbs from '../components/Breadcrumbs'
 import { ComicIssueCover } from '../components/ComicIssueCard'
-import StopReadingSeriesAction from '../components/StopReadingSeriesAction'
 import { formatIssueCount } from '../utils/formatIssueCount'
 
 interface SeriesDetailHeroProps {
@@ -114,11 +113,6 @@ export default function SeriesDetailHero({
             >
               Edit
             </button>
-            <StopReadingSeriesAction
-              threadId={threadId}
-              seriesTitle={title}
-              className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-            />
           </div>
         </div>
       </div>

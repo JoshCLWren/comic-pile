@@ -475,8 +475,7 @@
           "is_blocked",
           "blocking_reasons",
           "created_at",
-          "manual_creator_credits",
-          "publishing_run_complete"
+          "manual_creator_credits"
         ],
         "properties": {
           "blocking_reasons": {
@@ -534,10 +533,6 @@
               "string",
               "null"
             ]
-          },
-          "publishing_run_complete": {
-            "type": "boolean",
-            "description": "The owner marked this series' publishing run as finished (#6795).\nOnly Roll's Finish Him! face reads it; `false` means unknown."
           },
           "queue_position": {
             "type": "integer",

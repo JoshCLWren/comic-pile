@@ -1107,13 +1107,3 @@ describe('QueueThreadCard', () => {
       expect(screen.getByTestId('queue-map-series-btn')).toBeInTheDocument()
     })
   })
-describe('series Stop reading (#6746)', () => {
-  it('opens the one shared confirmation from the Queue series card', async () => {
-    const user = userEvent.setup()
-    renderCard(createMockThread({ id: 42, title: 'Ultimate Black Panther' }))
-
-    await user.click(screen.getByRole('button', { name: 'Stop reading Ultimate Black Panther' }))
-
-    expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
-  })
-})

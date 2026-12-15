@@ -1,15 +1,12 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import ContainerQueueActions from '../components/ContainerQueueActions'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
-import AbandonmentDialog from '../components/AbandonmentDialog'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterAbandonment } from '../query/cacheEffects'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
 import { ReleaseSubscriptionsSection } from '../components/ReleaseSubscriptionsSection'
-import { getApiErrorDetail } from '../utils/apiError'
 
 const Browse = lazy(() => import('./CblBrowserPage'))
 
@@ -22,33 +19,11 @@ export default function ReadingListEditorPage() {
   const openList = (nextId: number) => navigate(`/reading-lists/${nextId}`)
   const listId = Number(id)
   const valid = Boolean(id && /^\d+$/.test(id) && Number.isSafeInteger(listId) && listId > 0)
-  const [abandonOpen, setAbandonOpen] = useState(false)
-  const [abandonMode, setAbandonMode] = useState<'whole_list' | 'branch'>('whole_list')
-  const [abandonError, setAbandonError] = useState<string | null>(null)
-  const queryClient = useQueryClient()
   const listQuery = useQuery({
     queryKey: queryKeys.customCBLs.detail(listId),
     queryFn: () => customCBLApi.get(listId),
     enabled: valid,
   })
-  const abandonmentsQuery = useQuery({
-    queryKey: queryKeys.customCBLs.abandonments(listId),
-    queryFn: () => customCBLApi.listAbandonments(listId),
-    enabled: valid,
-  })
-  const restoreAbandonment = useMutation({
-    mutationFn: (operationId: number) =>
-      customCBLApi.restoreAbandonment(listId, operationId),
-    onSuccess: async () => {
-      setAbandonError(null)
-      await invalidateAfterAbandonment(queryClient, listId)
-      await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.abandonments(listId) })
-    },
-    onError: (reason: unknown) => {
-      setAbandonError(getApiErrorDetail(reason) || 'Could not restore this abandonment.')
-    },
-  })
-
   const memberThreads = useMemo(() => {
     const entries = listQuery.data?.entries ?? []
     const byId = new Map<number, { id: number; title: string }>()
@@ -59,15 +34,6 @@ export default function ReadingListEditorPage() {
     }
     return Array.from(byId.values())
   }, [listQuery.data])
-
-  const hasUnreadEntries = listQuery.data?.entries.some(
-    (entry) => entry.status === 'unread' && !entry.skipped,
-  )
-
-  const handleAbandoned = async () => {
-    await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.detail(listId) })
-    await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.abandonments(listId) })
-  }
 
   if (id === undefined) {
     return (
@@ -98,96 +64,12 @@ export default function ReadingListEditorPage() {
       <Link to="/reading-lists" className="text-sm font-bold text-[var(--theme-text-primary)] underline">All Reading Lists</Link>
       <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Edit Reading List</h1>
       {listQuery.data && (
-        <>
-          <ContainerQueueActions
-            sourceKind="reading_list"
-            sourceId={listId}
-            sourceName={listQuery.data.name}
-            memberThreads={memberThreads}
-          />
-          <section
-            aria-label="Abandon reading for this Reading List"
-            className="surface-panel rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
-          >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Abandon reading</h2>
-                <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-                  Stop reading this list's remaining unread series as one action, or from
-                  a selected issue onward. Reading history and ratings are kept.
-                </p>
-                {abandonError && (
-                  <p role="alert" className="mt-2 text-sm text-[var(--theme-error)]">
-                    {abandonError}
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => { setAbandonMode('whole_list'); setAbandonError(null); setAbandonOpen(true) }}
-                  disabled={abandonmentsQuery.isPending}
-                  className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
-                >
-                  Abandon remaining list
-                </button>
-                {hasUnreadEntries && (
-                  <button
-                    type="button"
-                    onClick={() => { setAbandonMode('branch'); setAbandonError(null); setAbandonOpen(true) }}
-                    disabled={abandonmentsQuery.isPending}
-                    className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
-                  >
-                    Abandon downstream branch
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-
-          <AbandonmentDialog
-            isOpen={abandonOpen}
-            listId={listId}
-            listName={listQuery.data.name}
-            mode={abandonMode}
-            entries={listQuery.data.entries}
-            onClose={() => setAbandonOpen(false)}
-            onAbandoned={handleAbandoned}
-          />
-
-          {(abandonmentsQuery.data?.operations?.length ?? 0) > 0 && (
-            <section
-              aria-label="Previously abandoned this Reading List"
-              className="surface-panel rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Restore abandoned reading</h3>
-                  <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
-                    Reopen a previously abandoned list's future reading. History and
-                    ratings are untouched.
-                  </p>
-                  {abandonError && (
-                    <p role="alert" className="mt-2 text-xs text-[var(--theme-error)]">{abandonError}</p>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {abandonmentsQuery.data!.operations.map((operation) => (
-                    <button
-                      key={operation.id}
-                      type="button"
-                      disabled={restoreAbandonment.isPending}
-                      onClick={() => void restoreAbandonment.mutate(operation.id)}
-                      className="min-h-11 rounded-xl border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
-                    >
-                      {restoreAbandonment.isPending ? 'Restoring…' : `Restore ${operation.mode.replace('_', ' ')}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
-        </>
+        <ContainerQueueActions
+          sourceKind="reading_list"
+          sourceId={listId}
+          sourceName={listQuery.data.name}
+          memberThreads={memberThreads}
+        />
       )}
       <CustomCBLBuilder key={listId} initialListId={listId} lockListSelection onListSelected={openList} />
       <ReleaseSubscriptionsSection listId={listId} />

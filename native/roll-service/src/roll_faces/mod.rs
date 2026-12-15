@@ -27,7 +27,6 @@
 //! Runtime callers use [`SystemFaceRng`]; tests script a [`FaceRng`].
 
 pub mod deep_cut;
-pub mod finish_him;
 pub mod plan;
 
 /// One exact comic on the die.

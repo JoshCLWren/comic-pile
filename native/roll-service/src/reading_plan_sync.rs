@@ -733,7 +733,7 @@ async fn fetch_volume_issues(
     Ok(rows)
 }
 
-async fn extend_adopted_issues_to_subscribed_lists(
+async fn extend_adopted_issues_to_following_plans(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     thread_id: i32,
@@ -744,31 +744,12 @@ async fn extend_adopted_issues_to_subscribed_lists(
         return Ok(());
     }
     let mut seen_issue_ids = std::collections::HashSet::new();
-    let deduped: Vec<i32> = issue_ids
+    let issue_ids: Vec<i32> = issue_ids
         .iter()
         .copied()
         .filter(|issue_id| seen_issue_ids.insert(*issue_id))
         .collect();
-    // The provider roster is not guaranteed to be in reading order. Append in
-    // the thread's natural issue order so the canonical list stays a reading
-    // order instead of echoing ComicVine response order.
-    let ordered: Vec<i32> = tx
-        .query(
-            "SELECT id FROM issues \
-             WHERE thread_id = $1 AND id = ANY($2) ORDER BY position, id",
-            &[&thread_id, &deduped],
-        )
-        .await
-        .map_err(db::query_error)?
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    let ordered = if ordered.len() == deduped.len() {
-        ordered
-    } else {
-        deduped
-    };
-    let issue_ids = ordered.as_slice();
+    let issue_ids = issue_ids.as_slice();
 
     // Only canonical owned Reading Lists receive released issues.
     let source_rows = tx
@@ -1339,7 +1320,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 if !adopted_for_extension.is_empty() {
                     // Extend every enabled sibling source in one bounded, set-based
                     // pass so roster size does not multiply source/list/graph queries.
-                    extend_adopted_issues_to_subscribed_lists(
+                    extend_adopted_issues_to_following_plans(
                         &tx,
                         user_id,
                         source.thread_id,
@@ -1955,41 +1936,6 @@ mod tests {
             .with_timezone(&Utc)
     }
 
-    /// Full content of the three legacy Plan tables, ordered so any insert,
-    /// update, reassignment or delete shows up as a changed snapshot.
-    async fn legacy_plan_snapshot(
-        connection: &deadpool_postgres::Client,
-    ) -> (String, String, String) {
-        let plans: String = connection
-            .query_one(
-                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
-                 FROM continuity_plans t",
-                &[],
-            )
-            .await
-            .expect("continuity_plans snapshot")
-            .get(0);
-        let issues: String = connection
-            .query_one(
-                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.plan_id, t.occurrence_id), '[]'::jsonb)::text
-                 FROM reading_plan_issues t",
-                &[],
-            )
-            .await
-            .expect("reading_plan_issues snapshot")
-            .get(0);
-        let sources: String = connection
-            .query_one(
-                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
-                 FROM reading_plan_sources t",
-                &[],
-            )
-            .await
-            .expect("reading_plan_sources snapshot")
-            .get(0);
-        (plans, issues, sources)
-    }
-
     async fn seed_list_sync_fixture(connection: &deadpool_postgres::Client, cycle: bool) {
         let first_position = if cycle { 2 } else { 1 };
         let first_gate = if cycle { "none" } else { "hold" };
@@ -1999,9 +1945,9 @@ mod tests {
                 "INSERT INTO users (id, username) VALUES ({LIST_SYNC_USER_ID}, 'list-sync-owner');
                  INSERT INTO threads
                    (id, user_id, title, issues_remaining, queue_position, status,
-                    total_issues, next_unread_issue_id, reading_progress, last_rating)
+                    total_issues, next_unread_issue_id, reading_progress)
                  VALUES ({LIST_SYNC_THREAD_ID}, {LIST_SYNC_USER_ID}, 'List sync',
-                         0, 1, 'active', 1, NULL, 'completed', 4.5);
+                         0, 1, 'active', 1, NULL, 'completed');
                  INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
                  VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, {LIST_SYNC_THREAD_ID}, '1', 'read',
                          '2024-01-01T00:00:00Z', NOW(), {first_position});
@@ -2010,13 +1956,6 @@ mod tests {
                  VALUES ({LIST_SYNC_PLAN_ID}, {LIST_SYNC_USER_ID}, 'Legacy plan', 'informational',
                          '[{{\"id\":\"legacy-sentinel\",\"node_type\":\"thread\",\"ref_id\":{LIST_SYNC_THREAD_ID},\"lane_id\":\"legacy\",\"position\":0}}]'::json,
                          '[]'::json, NOW(), NOW());
-                 INSERT INTO reading_plan_issues
-                   (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
-                 VALUES ({LIST_SYNC_PLAN_ID}, 'legacy-occurrence', {LIST_SYNC_FIRST_ISSUE_ID},
-                         'legacy', 0, 'Legacy membership');
-                 INSERT INTO reading_plan_sources
-                   (plan_id, raw_source_path, recorded_at)
-                 VALUES ({LIST_SYNC_PLAN_ID}, 'custom-cbl:387430', NOW());
                  INSERT INTO custom_cbl_lists
                    (id, user_id, name, description, mode, created_at, updated_at)
                  VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_USER_ID}, 'Authoritative list', NULL,
@@ -2038,7 +1977,7 @@ mod tests {
                  INSERT INTO reading_plan_release_sources
                    (id, plan_id, custom_cbl_list_id, thread_id, external_identity_id,
                     enabled, created_at, updated_at)
-                 VALUES ({LIST_SYNC_SOURCE_ID}, NULL, {LIST_SYNC_LIST_ID},
+                 VALUES ({LIST_SYNC_SOURCE_ID}, {LIST_SYNC_PLAN_ID}, {LIST_SYNC_LIST_ID},
                          {LIST_SYNC_THREAD_ID}, 387410, TRUE, NOW(), NOW());"
             ))
             .await
@@ -2071,7 +2010,6 @@ mod tests {
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, false).await;
-        let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2127,16 +2065,20 @@ mod tests {
             .get(0);
         assert_eq!(entries[2].get::<_, i32>(0), third_issue_id);
 
-        assert_eq!(
-            legacy_plan_snapshot(&connection).await,
-            legacy_before,
-            "release sync must not create, update or reassign legacy Plan storage"
-        );
+        let nodes_json: Value = connection
+            .query_one(
+                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
+                &[&LIST_SYNC_PLAN_ID],
+            )
+            .await
+            .expect("legacy plan JSON")
+            .get(0);
+        assert_eq!(nodes_json[0]["id"], "legacy-sentinel");
+        assert_eq!(nodes_json.as_array().expect("plan nodes").len(), 1);
         let preserved_read: bool = connection
             .query_one(
-                "SELECT i.status = 'read' AND i.read_at = '2024-01-01T00:00:00Z' \
-                        AND t.last_rating = 4.5 \
-                 FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1",
+                "SELECT status = 'read' AND read_at = '2024-01-01T00:00:00Z' \
+                 FROM issues WHERE id = $1",
                 &[&LIST_SYNC_FIRST_ISSUE_ID],
             )
             .await
@@ -2144,37 +2086,8 @@ mod tests {
             .get(0);
         assert!(
             preserved_read,
-            "sync must not change existing read progress or rating"
+            "sync must not change existing read progress"
         );
-        let issue_order: Vec<String> = connection
-            .query(
-                "SELECT issue_number FROM issues WHERE thread_id = $1 ORDER BY position, id",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("thread issue order")
-            .into_iter()
-            .map(|row| row.get(0))
-            .collect();
-        assert_eq!(
-            issue_order,
-            vec!["1", "2", "3"],
-            "released issues must stay in natural issue order"
-        );
-        let source_row = connection
-            .query_one(
-                "SELECT custom_cbl_list_id, last_synced_at IS NOT NULL \
-                 FROM reading_plan_release_sources WHERE id = $1",
-                &[&LIST_SYNC_SOURCE_ID],
-            )
-            .await
-            .expect("release source provenance");
-        assert_eq!(
-            source_row.get::<_, i32>(0),
-            LIST_SYNC_LIST_ID,
-            "the subscription keeps its canonical list provenance"
-        );
-        assert!(source_row.get::<_, bool>(1));
         drop(connection);
 
         let mut retry_rosters = list_sync_rosters();
@@ -2217,70 +2130,6 @@ mod tests {
         assert_eq!((entry_count, issue_count), (3, 3));
     }
 
-    /// A provider roster can arrive out of reading order. Reused released
-    /// issues must still append to the subscribed canonical list in the
-    /// thread's natural issue order.
-    #[tokio::test]
-    async fn linked_list_sync_appends_reused_issues_in_natural_order() {
-        let _guard = DB_LOCK.lock().await;
-        let state = test_state().await;
-        crate::test_support::reset(&state).await;
-        let connection = crate::db::checkout(&state).await.expect("seed connection");
-        seed_list_sync_fixture(&connection, false).await;
-        connection
-            .batch_execute(&format!(
-                "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-                 VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, {LIST_SYNC_THREAD_ID}, '2', 'unread', NOW(), 2),
-                        (387403, {LIST_SYNC_THREAD_ID}, '3', 'unread', NOW(), 3);
-                 INSERT INTO external_identities
-                   (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-                 VALUES (387412, 'comicvine', 'issue', '9002', '{{}}'::json, NOW(), NOW()),
-                        (387413, 'comicvine', 'issue', '9003', '{{}}'::json, NOW(), NOW());
-                 INSERT INTO issue_external_identity_mappings
-                   (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-                 VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', '{{}}'::json, NOW(), NOW()),
-                        (387403, 387413, 'confirmed', '{{}}'::json, NOW(), NOW());"
-            ))
-            .await
-            .expect("seed existing released issues");
-        drop(connection);
-
-        let mut rosters = list_sync_rosters();
-        rosters["3874"] = serde_json::json!([
-            {"id": "9003", "issue_number": "3", "store_date": "2024-01-03"},
-            {"id": "9001", "issue_number": "1", "store_date": "2024-01-01"},
-            {"id": "9002", "issue_number": "2", "store_date": "2024-01-02"}
-        ]);
-        let report = sync_released_issues_for_user_with_rosters(
-            &state,
-            LIST_SYNC_USER_ID,
-            list_sync_as_of(),
-            Some(rosters),
-        )
-        .await
-        .expect("out-of-order roster sync");
-        assert_eq!(report.failed_sources, 0);
-        assert_eq!(report.created_issues, 0);
-        assert_eq!(report.reused_issues, 3);
-
-        let connection = crate::db::checkout(&state)
-            .await
-            .expect("verify connection");
-        let list_order: Vec<String> = connection
-            .query(
-                "SELECT i.issue_number FROM custom_cbl_entries e \
-                 JOIN issues i ON i.id = e.issue_id \
-                 WHERE e.list_id = $1 ORDER BY e.position, e.id",
-                &[&LIST_SYNC_LIST_ID],
-            )
-            .await
-            .expect("list order")
-            .into_iter()
-            .map(|row| row.get(0))
-            .collect();
-        assert_eq!(list_order, vec!["1", "2", "3"]);
-    }
-
     #[tokio::test]
     async fn detached_legacy_release_source_cannot_execute_or_mutate_plan() {
         let _guard = DB_LOCK.lock().await;
@@ -2295,7 +2144,14 @@ mod tests {
             )
             .await
             .expect("detach legacy source");
-        let before = legacy_plan_snapshot(&connection).await;
+        let before: Value = connection
+            .query_one(
+                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
+                &[&LIST_SYNC_PLAN_ID],
+            )
+            .await
+            .expect("legacy plan JSON")
+            .get(0);
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2313,11 +2169,15 @@ mod tests {
         let connection = crate::db::checkout(&state)
             .await
             .expect("verify connection");
-        assert_eq!(
-            legacy_plan_snapshot(&connection).await,
-            before,
-            "an ignored source must not touch legacy Plan storage"
-        );
+        let after: Value = connection
+            .query_one(
+                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
+                &[&LIST_SYNC_PLAN_ID],
+            )
+            .await
+            .expect("legacy plan JSON")
+            .get(0);
+        assert_eq!(before, after);
         let issue_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM issues WHERE thread_id = $1",
@@ -2452,7 +2312,6 @@ mod tests {
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, true).await;
-        let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2481,11 +2340,16 @@ mod tests {
         assert_eq!(entries.len(), 1, "the cyclic append must roll back");
         assert_eq!(entries[0].get::<_, i32>(0), LIST_SYNC_FIRST_ISSUE_ID);
         assert_eq!(entries[0].get::<_, i32>(1), 7);
-        assert_eq!(
-            legacy_plan_snapshot(&connection).await,
-            legacy_before,
-            "a rolled-back sync must not touch legacy Plan storage"
-        );
+        let nodes_json: Value = connection
+            .query_one(
+                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
+                &[&LIST_SYNC_PLAN_ID],
+            )
+            .await
+            .expect("legacy plan JSON")
+            .get(0);
+        assert_eq!(nodes_json[0]["id"], "legacy-sentinel");
+        assert_eq!(nodes_json.as_array().expect("plan nodes").len(), 1);
         let unsynced: bool = connection
             .query_one(
                 "SELECT last_synced_at IS NULL FROM reading_plan_release_sources WHERE id = $1",
