@@ -2004,10 +2004,10 @@ mod db_tests {
                  INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at) \
                  VALUES (50, 100, 1, NOW()), (50, 101, 2, NOW()), (51, 100, 1, NOW()); \
                  INSERT INTO continuity_plans \
-                   (id, user_id, name, ordering_mode, nodes_json, lanes_json) \
+                   (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at) \
                  VALUES (60, 1, 'Legacy plan', 'strict', \
                          '[{\"id\":\"n1\",\"node_type\":\"issue\",\"ref_id\":100}]'::json, \
-                         '[]'::json); \
+                         '[]'::json, NOW(), NOW()); \
                  INSERT INTO reading_plan_issues \
                    (plan_id, occurrence_id, issue_id, lane_id, display_position) \
                  VALUES (60, 'occ-6509', 100, 'main', 0);",
