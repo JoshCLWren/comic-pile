@@ -542,7 +542,12 @@ async fn reading_list_tag_inherits_in_library_search_6509() {
     .unwrap();
     drop(conn);
 
-    let (status, body) = get(&state, &token, "/api/v2/library/issueMatches?q=Hero").await;
+    let (status, body) = get(
+        &state,
+        &token,
+        "/api/v2/library/issueMatches?scope=library&q=Hero",
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
     let member = items
@@ -550,7 +555,7 @@ async fn reading_list_tag_inherits_in_library_search_6509() {
         .find(|item| item["issue_id"].as_i64() == Some(member_issue as i64))
         .expect("member issue in results");
     assert!(
-        member["tags"]
+        member["effective_tags"]
             .as_array()
             .unwrap()
             .iter()
@@ -562,7 +567,7 @@ async fn reading_list_tag_inherits_in_library_search_6509() {
         .find(|item| item["issue_id"].as_i64() == Some(legacy_issue as i64))
         .expect("legacy issue in results");
     assert!(
-        !legacy["tags"]
+        !legacy["effective_tags"]
             .as_array()
             .unwrap()
             .iter()
