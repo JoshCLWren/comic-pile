@@ -12,3 +12,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // so browsing facets and filters can never change Roll output.
     router.merge(library_search::contract_routes().split_for_parts().0)
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::library_search::contract_routes().into_openapi()
+}

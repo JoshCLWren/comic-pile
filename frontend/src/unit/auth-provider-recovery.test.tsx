@@ -1,39 +1,32 @@
-import { act, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AuthContextValue } from '../contexts/AuthContext'
-
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-  post: vi.fn(),
-  patch: vi.fn(),
-  clearAccessToken: vi.fn(),
-  setAccessToken: vi.fn(),
-  getAccessToken: vi.fn<() => string | null>(),
-  readStoredAccessToken: vi.fn<() => string | null>(),
-  refreshSession: vi.fn(),
-  isSessionRefreshRejected: vi.fn(() => false),
-}))
-
-vi.mock('../services/api', () => {
-  const apiMock = {
-    get: mocks.get,
-    post: mocks.post,
-    patch: mocks.patch,
-  }
-  return {
-    default: apiMock,
-    api: apiMock,
-    clearAccessToken: mocks.clearAccessToken,
-    setAccessToken: mocks.setAccessToken,
-    getAccessToken: mocks.getAccessToken,
-    readStoredAccessToken: mocks.readStoredAccessToken,
-    refreshSession: mocks.refreshSession,
-    isSessionRefreshRejected: mocks.isSessionRefreshRejected,
-  }
-})
-
 import { AuthProvider, useAuth } from '../App'
+import { clearAccessToken, getAccessToken, setAccessToken } from '../services/api'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+
+let transport: ReadingListTransport
+let meResponder: () => LedgerResponse | Promise<LedgerResponse>
+let refreshResponder: () => LedgerResponse | Promise<LedgerResponse>
+
+function meCalls() { return transport.calls('GET /api/v2/auth/me') }
+function refreshCalls() { return transport.calls('POST /api/v2/auth/refresh') }
+
+function meOk(username = 'first'): () => LedgerResponse {
+  return () => ({ data: { username, email: `${username}@example.com` } })
+}
+function meStatus(status: number): () => LedgerResponse {
+  return () => ({ status, data: { detail: `HTTP ${status}` } })
+}
+function meSequence(...steps: Array<() => LedgerResponse | Promise<LedgerResponse>>) {
+  let i = 0
+  meResponder = () => steps[Math.min(i++, steps.length - 1)]!()
+}
+function refreshOk(): LedgerResponse {
+  return { data: { access_token: 'new-token', refresh_token: 'refresh-token', expires_in: 3600, token_type: 'bearer' } }
+}
 
 let auth: AuthContextValue | null = null
 
@@ -57,44 +50,39 @@ function renderProvider(queryClient = new QueryClient({
   )
 }
 
-function axiosError(status: number): Error & { isAxiosError: true; response: { status: number } } {
-  return Object.assign(new Error(`HTTP ${status}`), {
-    isAxiosError: true as const,
-    response: { status },
-  })
-}
-
 /** Wait until the auth bootstrap has settled after a successful session. */
 async function waitForAuthenticatedSettled() {
   await waitFor(() => expect(auth?.authState.isLoading).toBe(false))
-  expect(mocks.get.mock.calls.some(([url]) => url === '/v2/users/me/preferences')).toBe(false)
+  expect(transport.ledger.requests().some((r) => r.path === '/api/v2/users/me/preferences')).toBe(false)
 }
 
+beforeEach(() => {
+  auth = null
+  meResponder = meOk('first')
+  refreshResponder = () => refreshOk()
+  setAccessToken('test-token')
+  delete window.__COMIC_PILE_ACCESS_TOKEN
+  const handlers: HandlerMap = {
+    'GET /api/v2/auth/me': () => meResponder(),
+    'POST /api/v2/auth/refresh': () => refreshResponder(),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  clearAccessToken()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  expect(unhandled).toEqual([])
+})
+
 describe('AuthProvider transient recovery', () => {
-  beforeEach(() => {
-    auth = null
-    mocks.get.mockReset()
-    mocks.post.mockReset()
-    mocks.patch.mockReset()
-    mocks.clearAccessToken.mockReset()
-    mocks.setAccessToken.mockReset()
-    mocks.getAccessToken.mockReset()
-    mocks.readStoredAccessToken.mockReset()
-    mocks.refreshSession.mockReset()
-    mocks.isSessionRefreshRejected.mockReset()
-    mocks.getAccessToken.mockReturnValue('test-token')
-    mocks.isSessionRefreshRejected.mockReturnValue(false)
-    delete window.__COMIC_PILE_ACCESS_TOKEN
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.unstubAllGlobals()
-  })
-
   it('clears cached user data and mutations on logout and a new login', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    mocks.get.mockResolvedValue({ username: 'first', email: 'first@example.com' })
     renderProvider(client)
     await waitFor(() => expect(auth?.isAuthenticated).toBe(true))
     const key = ['queue', 'first-user']
@@ -107,18 +95,19 @@ describe('AuthProvider transient recovery', () => {
     expect(auth?.isAuthenticated).toBe(false)
 
     client.setQueryData(key, { title: 'Stale data' })
-    mocks.get.mockResolvedValue({ username: 'second', email: 'second@example.com' })
+    meResponder = meOk('second')
     await act(async () => auth!.login('second-token'))
     expect(auth?.user?.username).toBe('second')
     expect(client.getQueryData(key)).toBeUndefined()
   })
 
   it('does not let a pending session validation sign a logged-out user back in', async () => {
-    let resolveUser!: (user: { username: string; email: string }) => void
-    mocks.get.mockImplementationOnce(() => new Promise(resolve => { resolveUser = resolve }))
+    let resolveUser!: (response: LedgerResponse) => void
+    meResponder = () => new Promise<LedgerResponse>((resolve) => { resolveUser = resolve })
     renderProvider()
+    await waitFor(() => expect(meCalls()).toHaveLength(1))
     act(() => auth!.logout())
-    await act(async () => resolveUser({ username: 'first', email: 'first@example.com' }))
+    await act(async () => resolveUser({ data: { username: 'first', email: 'first@example.com' } }))
     expect(auth?.isAuthenticated).toBe(false)
     expect(auth?.user).toBeNull()
   })
@@ -133,7 +122,6 @@ describe('AuthProvider transient recovery', () => {
     }
     vi.stubGlobal('BroadcastChannel', TestChannel)
     const client = new QueryClient()
-    mocks.get.mockResolvedValue({ username: 'first', email: 'first@example.com' })
     renderProvider(client)
     await waitFor(() => expect(auth?.isAuthenticated).toBe(true))
     client.setQueryData(['private'], 'first-user-data')
@@ -145,12 +133,11 @@ describe('AuthProvider transient recovery', () => {
 
   it('clears private cache when refresh definitively rejects the session', async () => {
     const client = new QueryClient()
-    mocks.get.mockResolvedValue({ username: 'first', email: 'first@example.com' })
     renderProvider(client)
     await waitFor(() => expect(auth?.isAuthenticated).toBe(true))
     client.setQueryData(['private'], 'first-user-data')
-    mocks.get.mockRejectedValueOnce(axiosError(401))
-    mocks.refreshSession.mockRejectedValueOnce(axiosError(401))
+    meResponder = meStatus(401)
+    refreshResponder = () => ({ status: 401, data: { detail: 'refresh rejected' } })
     await act(async () => { await auth!.revalidateSession().catch(() => undefined) })
     expect(auth?.isAuthenticated).toBe(false)
     expect(client.getQueryData(['private'])).toBeUndefined()
@@ -159,62 +146,75 @@ describe('AuthProvider transient recovery', () => {
 
   it('retains private cache during a transient revalidation outage', async () => {
     const client = new QueryClient()
-    mocks.get.mockResolvedValue({ username: 'first', email: 'first@example.com' })
     renderProvider(client)
     await waitFor(() => expect(auth?.isAuthenticated).toBe(true))
     client.setQueryData(['private'], 'first-user-data')
-    mocks.get.mockRejectedValueOnce(axiosError(503))
+    meResponder = meStatus(503)
     await act(async () => { await auth!.revalidateSession().catch(() => undefined) })
     expect(auth?.authState.status).toBe('service_unavailable')
     expect(client.getQueryData(['private'])).toBe('first-user-data')
   })
 
   it('rejects a previously rejected refresh without another cookie probe', async () => {
-    mocks.get.mockResolvedValue({ username: 'first', email: 'first@example.com' })
     renderProvider()
     await waitFor(() => expect(auth?.isAuthenticated).toBe(true))
-    mocks.isSessionRefreshRejected.mockReturnValue(true)
+    // Prime the real rejected-refresh state with a definitive refresh failure.
+    meResponder = meStatus(401)
+    refreshResponder = () => ({ status: 401, data: { detail: 'refresh rejected' } })
+    await act(async () => { await auth!.recoverSession().catch(() => undefined) })
     await act(async () => {
       await expect(auth!.recoverSession()).rejects.toMatchObject({ response: { status: 401 } })
     })
     expect(auth?.isAuthenticated).toBe(false)
-    expect(mocks.refreshSession).not.toHaveBeenCalled()
+    expect(refreshCalls()).toHaveLength(1)
   })
 
   it.each(['success', 'failure'])('ignores a late %s from revalidation after account switching', async outcome => {
-    mocks.get.mockResolvedValue({ username: 'first', email: 'first@example.com' })
     renderProvider()
     await waitFor(() => expect(auth?.isAuthenticated).toBe(true))
-    let finish!: (user: { username: string; email: string }) => void
-    let fail!: (error: Error) => void
-    mocks.get.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject }))
+    let finish!: (response: LedgerResponse) => void
+    let fail!: (response: LedgerResponse) => void
+    let attempts = 0
+    meResponder = () => {
+      attempts += 1
+      if (attempts === 1) {
+        return new Promise<LedgerResponse>((resolve, reject) => { finish = resolve; fail = reject })
+      }
+      return { data: { username: 'second', email: 'second@example.com' } }
+    }
     let pending!: Promise<void>
     act(() => { pending = auth!.revalidateSession() })
-    mocks.get.mockResolvedValue({ username: 'second', email: 'second@example.com' })
     await act(async () => auth!.login('second-token'))
     await act(async () => {
-      if (outcome === 'success') finish({ username: 'first', email: 'first@example.com' })
-      else fail(axiosError(401))
+      if (outcome === 'success') finish({ data: { username: 'first', email: 'first@example.com' } })
+      else fail({ status: 401, data: { detail: 'HTTP 401' } })
       await pending
     })
     expect(auth?.user?.username).toBe('second')
     expect(auth?.isAuthenticated).toBe(true)
-    expect(mocks.refreshSession).not.toHaveBeenCalled()
+    expect(refreshCalls()).toEqual([])
   })
 
   it.each(['success', 'failure'])('ignores a late %s from login after logout', async outcome => {
-    mocks.get.mockResolvedValue({ username: 'first', email: 'first@example.com' })
     renderProvider()
     await waitFor(() => expect(auth?.isAuthenticated).toBe(true))
-    let finish!: (user: { username: string; email: string }) => void
-    let fail!: (error: Error) => void
-    mocks.get.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject }))
+    let finish!: (response: LedgerResponse) => void
+    let fail!: (response: LedgerResponse) => void
+    let attempts = 0
+    meResponder = () => {
+      attempts += 1
+      if (attempts === 1) {
+        return new Promise<LedgerResponse>((resolve, reject) => { finish = resolve; fail = reject })
+      }
+      return { data: { username: 'second', email: 'second@example.com' } }
+    }
     let pending!: Promise<void>
     act(() => { pending = auth!.login('second-token') })
+    await waitFor(() => expect(meCalls().length).toBeGreaterThanOrEqual(2))
     act(() => auth!.logout())
     await act(async () => {
-      if (outcome === 'success') finish({ username: 'second', email: 'second@example.com' })
-      else fail(axiosError(503))
+      if (outcome === 'success') finish({ data: { username: 'second', email: 'second@example.com' } })
+      else fail({ status: 503, data: { detail: 'HTTP 503' } })
       await pending
     })
     expect(auth?.user).toBeNull()
@@ -222,34 +222,34 @@ describe('AuthProvider transient recovery', () => {
   })
 
   it.each(['success', 'failure'])('ignores a late refresh %s after logout', async outcome => {
-    mocks.get.mockResolvedValue({ username: 'first', email: 'first@example.com' })
     renderProvider()
     await waitFor(() => expect(auth?.isAuthenticated).toBe(true))
-    let finish!: (token: string) => void
-    let fail!: (error: Error) => void
-    mocks.refreshSession.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject }))
+    let finish!: (response: LedgerResponse) => void
+    let fail!: (response: LedgerResponse) => void
+    refreshResponder = () => new Promise<LedgerResponse>((resolve, reject) => { finish = resolve; fail = reject })
     let pending!: Promise<void>
-    mocks.get.mockRejectedValueOnce(axiosError(401))
+    meResponder = meStatus(401)
     act(() => { pending = auth!.recoverSession() })
-    await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledOnce())
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1))
     act(() => auth!.logout())
-    const requestsAtLogout = mocks.get.mock.calls.length
+    const requestsAtLogout = meCalls().length
     await act(async () => {
-      if (outcome === 'success') finish('old-account-token')
-      else fail(axiosError(401))
+      if (outcome === 'success') finish({ data: { access_token: 'old-account-token', refresh_token: 'r', expires_in: 3600, token_type: 'bearer' } })
+      else fail({ status: 401, data: { detail: 'HTTP 401' } })
       await pending
     })
     expect(auth?.isAuthenticated).toBe(false)
     expect(auth?.user).toBeNull()
-    expect(mocks.get).toHaveBeenCalledTimes(requestsAtLogout)
+    expect(meCalls()).toHaveLength(requestsAtLogout)
   })
 
   it('keeps bootstrap in recovery after a transient network failure and authenticates on retry', async () => {
     vi.useFakeTimers()
     // First call fails with network error, second succeeds
-    mocks.get
-      .mockRejectedValueOnce(Object.assign(new Error('network timeout'), { isAxiosError: true, code: 'ERR_NETWORK' }))
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(
+      () => { throw Object.assign(new Error('network timeout'), { isAxiosError: true, code: 'ERR_NETWORK' }) },
+      meOk('reader'),
+    )
 
     renderProvider()
 
@@ -273,145 +273,137 @@ describe('AuthProvider transient recovery', () => {
 
     expect(auth?.authState.status).toBe('authenticated')
     expect(auth?.authState.isLoading).toBe(false)
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
-    expect(mocks.get).toHaveBeenCalledTimes(2)
-    expect(mocks.get).toHaveBeenNthCalledWith(2, '/v2/auth/me', {
-      timeout: 15000,
-      skipAuthRedirect: true,
-      skipAuthRefresh: true,
-    })
-    expect(mocks.get.mock.calls.some(([url]) => url === '/v2/users/me/preferences')).toBe(false)
+    expect(getAccessToken()).toBe('test-token')
+    expect(meCalls()).toHaveLength(2)
+    expect(meCalls().at(-1)?.path).toBe('/api/v2/auth/me')
+    expect(transport.ledger.requests().some((r) => r.path === '/api/v2/users/me/preferences')).toBe(false)
   }, 15000)
 
   it('logs out when explicit recovery proves the persistent session is invalid', async () => {
-    mocks.get
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(meOk('reader'))
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))
     await waitForAuthenticatedSettled()
 
-    mocks.get.mockRejectedValueOnce(axiosError(401))
-    mocks.refreshSession.mockRejectedValueOnce(axiosError(401))
+    meResponder = meStatus(401)
+    refreshResponder = () => ({ status: 401, data: { detail: 'refresh rejected' } })
     await act(async () => {
       await expect(auth!.recoverSession(15000)).rejects.toMatchObject({ response: { status: 401 } })
     })
 
     expect(auth?.authState.status).toBe('unauthenticated')
-    expect(mocks.clearAccessToken).toHaveBeenCalledOnce()
+    expect(getAccessToken()).toBeNull()
   })
 
   it('transitions to degraded state when explicit recovery hits a transient server failure', async () => {
-    mocks.get
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(meOk('reader'))
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))
     await waitForAuthenticatedSettled()
 
     // /auth/me fails with 503 -- recovery must not rotate the refresh token
-    mocks.get.mockRejectedValueOnce(axiosError(503))
+    meResponder = meStatus(503)
     await act(async () => {
       await expect(auth!.recoverSession(15000)).rejects.toMatchObject({ response: { status: 503 } })
     })
 
     // Transient /auth/me failure does not rotate the refresh token
     expect(auth?.authState.status).toBe('service_unavailable')
-    expect(mocks.refreshSession).not.toHaveBeenCalled()
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
+    expect(refreshCalls()).toEqual([])
+    expect(getAccessToken()).toBe('test-token')
     // User should still have access to content (ProtectedRoute allows degraded states)
     expect(auth?.authState.user).toEqual({ username: 'reader', email: 'reader@example.com' })
   })
 
   it('silently recovers the bootstrap session when the access token is rejected', async () => {
-    mocks.getAccessToken.mockReturnValue('stale-token')
-    mocks.get
-      .mockRejectedValueOnce(axiosError(401))
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
-    mocks.refreshSession.mockResolvedValueOnce('new-token')
+    setAccessToken('stale-token')
+    meSequence(meStatus(401), meOk('reader'))
+    refreshResponder = () => refreshOk()
 
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))
     await waitForAuthenticatedSettled()
 
     expect(auth?.authState.isLoading).toBe(false)
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
-    expect(mocks.refreshSession).toHaveBeenCalledWith({ skipAuthRedirect: true })
+    expect(getAccessToken()).toBe('new-token')
+    expect(refreshCalls()).toHaveLength(1)
   })
 
   it('only shows the login screen when silent recovery also fails', async () => {
-    mocks.getAccessToken.mockReturnValue('stale-token')
-    mocks.get.mockRejectedValueOnce(axiosError(401))
-    mocks.refreshSession.mockRejectedValueOnce(axiosError(401))
+    setAccessToken('stale-token')
+    meResponder = meStatus(401)
+    refreshResponder = () => ({ status: 401, data: { detail: 'refresh rejected' } })
 
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('unauthenticated'))
 
     expect(auth?.authState.isLoading).toBe(false)
-    expect(mocks.clearAccessToken).toHaveBeenCalled()
+    expect(getAccessToken()).toBeNull()
   })
 
   it('clears a stale access token without probing refresh when the cookie session is already rejected', async () => {
-    mocks.getAccessToken.mockReturnValue('stale-token')
-    mocks.isSessionRefreshRejected.mockReturnValue(true)
-    mocks.get.mockRejectedValueOnce(axiosError(401))
+    setAccessToken('stale-token')
+    // Prime the real rejected-refresh state with a definitive refresh failure.
+    meResponder = meStatus(401)
+    refreshResponder = () => ({ status: 401, data: { detail: 'refresh rejected' } })
+    const priming = renderProvider()
+    await waitFor(() => expect(auth?.authState.status).toBe('unauthenticated'))
+    priming.unmount()
+    const refreshesAfterPriming = refreshCalls().length
 
+    // Stored-token write only: setAccessToken would reset the rejected flag.
+    localStorage.setItem('auth_token', 'stale-token')
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('unauthenticated'))
 
-    expect(mocks.refreshSession).not.toHaveBeenCalled()
-    expect(mocks.clearAccessToken).toHaveBeenCalled()
+    expect(refreshCalls()).toHaveLength(refreshesAfterPriming)
+    expect(getAccessToken()).toBeNull()
   })
 
   it('revalidates silently before logging the user out on resume', async () => {
-    mocks.get
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(meOk('reader'))
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))
     await waitForAuthenticatedSettled()
 
-    mocks.get.mockRejectedValueOnce(axiosError(401))
-    mocks.refreshSession.mockResolvedValueOnce('new-token')
-    mocks.get
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(meStatus(401), meOk('reader'))
+    refreshResponder = () => refreshOk()
 
     await act(async () => {
       await auth!.revalidateSession(15000)
     })
 
     expect(auth?.authState.status).toBe('authenticated')
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBe('new-token')
   })
 
   it('transient 503 on /auth/me recovers without a refresh call and keeps the session', async () => {
-    mocks.get
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(meOk('reader'))
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))
     await waitForAuthenticatedSettled()
 
     // /auth/me returns 503 -- recovery must retry /auth/me, not rotate the refresh token
-    mocks.get.mockRejectedValueOnce(axiosError(503))
+    meResponder = meStatus(503)
     await act(async () => {
       await expect(auth!.recoverSession(15000)).rejects.toMatchObject({ response: { status: 503 } })
     })
 
     expect(auth?.authState.status).toBe('service_unavailable')
-    expect(mocks.refreshSession).not.toHaveBeenCalled()
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
+    expect(refreshCalls()).toEqual([])
+    expect(getAccessToken()).toBe('test-token')
     expect(auth?.authState.user).toEqual({ username: 'reader', email: 'reader@example.com' })
   })
 
   it('expired token uses one coalesced refresh then retries /auth/me on success', async () => {
-    mocks.get
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(meOk('reader'))
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))
     await waitForAuthenticatedSettled()
 
     // /auth/me returns 401 (expired token), then refresh succeeds, then /auth/me succeeds
-    mocks.get
-      .mockRejectedValueOnce(axiosError(401))
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
-    mocks.refreshSession.mockResolvedValueOnce('new-token')
+    meSequence(meStatus(401), meOk('reader'))
+    refreshResponder = () => refreshOk()
 
     await act(async () => {
       await auth!.recoverSession(15000)
@@ -419,51 +411,49 @@ describe('AuthProvider transient recovery', () => {
 
     expect(auth?.authState.status).toBe('authenticated')
     expect(auth?.authState.user).toEqual({ username: 'reader', email: 'reader@example.com' })
-    expect(mocks.refreshSession).toHaveBeenCalledTimes(1)
-    expect(mocks.refreshSession).toHaveBeenCalledWith({ skipAuthRedirect: true })
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
+    expect(refreshCalls()).toHaveLength(1)
+    expect(getAccessToken()).toBe('new-token')
+    expect(getAccessToken()).not.toBeNull()
   })
 
   it('refresh failing with 503 does not clear a valid access token', async () => {
-    mocks.get
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(meOk('reader'))
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))
     await waitForAuthenticatedSettled()
 
     // /auth/me returns 401 (expired), refresh fails with 503 (transient)
-    mocks.get.mockRejectedValueOnce(axiosError(401))
-    mocks.refreshSession.mockRejectedValueOnce(axiosError(503))
+    meResponder = meStatus(401)
+    refreshResponder = () => ({ status: 503, data: { detail: 'refresh unavailable' } })
 
     await act(async () => {
       await expect(auth!.recoverSession(15000)).rejects.toMatchObject({ response: { status: 503 } })
     })
 
     expect(auth?.authState.status).toBe('service_unavailable')
-    expect(mocks.clearAccessToken).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBe('test-token')
     expect(auth?.authState.user).toEqual({ username: 'reader', email: 'reader@example.com' })
   })
 
   it('rapid concurrent recoverSession calls share one in-flight /auth/me validation', async () => {
-    mocks.get
-      .mockResolvedValueOnce({ username: 'reader', email: 'reader@example.com' })
+    meSequence(meOk('reader'))
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))
     await waitForAuthenticatedSettled()
 
     // Both /auth/me calls resolve with the same user; the second call should
     // reuse the single in-flight recovery promise, not start a second validation.
-    let resolveFirst!: (value: { username: string; email: string }) => void
-    const sharedRequest = new Promise<{ username: string; email: string }>(resolve => {
+    let resolveFirst!: (response: LedgerResponse) => void
+    const sharedRequest = new Promise<LedgerResponse>(resolve => {
       resolveFirst = resolve
     })
-    mocks.get.mockImplementationOnce(() => sharedRequest)
+    meResponder = () => sharedRequest
 
     const first = auth!.recoverSession(15000)
     const second = auth!.recoverSession(15000)
 
     await act(async () => {
-      resolveFirst({ username: 'reader', email: 'reader@example.com' })
+      resolveFirst({ data: { username: 'reader', email: 'reader@example.com' } })
       await first
     })
 
@@ -472,7 +462,7 @@ describe('AuthProvider transient recovery', () => {
       await second
     })
 
-    expect(mocks.get).toHaveBeenCalledTimes(2) // 1 bootstrap + 1 recovery /auth/me
+    expect(meCalls()).toHaveLength(2) // 1 bootstrap + 1 recovery /auth/me
     expect(auth?.authState.status).toBe('authenticated')
   })
 })

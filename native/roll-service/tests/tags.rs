@@ -7,14 +7,10 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::Value;
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 
 // Distinct proxied clients for registration: the production limiter is
 // intentionally process-global even when each test resets PostgreSQL.
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 use tower::ServiceExt;
 
 async fn setup() -> (
@@ -29,47 +25,20 @@ async fn setup() -> (
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-tags-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
     ));
     let _guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
     let username = format!("tag-user-{}-{}", std::process::id(), unique_suffix());
-    let registered = send(
-        &state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(
-                "x-forwarded-for",
-                format!(
-                    "2001:db8::{:x}",
-                    NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                ),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                serde_json::json!({
-                    "username": username,
-                    "email": "tag-user@example.com",
-                    "password": "correct-horse-battery"
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(registered.0, StatusCode::OK, "{registered:?}");
-    let token = registered.1["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users ORDER BY id DESC LIMIT 1", &[])
-        .await
-        .unwrap()
-        .get(0);
+    let (token, _csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
+
     state.pool.get().await.unwrap().execute(
         "INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id) VALUES (1, 'Tag thread', 1, 1, 'active', $1)", &[&user_id],
     ).await.unwrap();
@@ -236,6 +205,40 @@ async fn unassign_tag_removes_assignment() {
     .await;
     assert_eq!(result.0, StatusCode::OK, "{result:?}");
     assert_eq!(assignment_count(&state, tag_id).await, 0);
+}
+
+#[tokio::test]
+async fn unassign_tag_rejects_unsupported_target_type_with_400() {
+    let (state, token, tag_id, _guard) = setup().await;
+    assert_eq!(
+        mutation(
+            &state,
+            &token,
+            "POST",
+            &format!("/api/v2/tags/{tag_id}/assignments"),
+            serde_json::json!({"target_type":"Thread","target_id":1})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let result = mutation(
+        &state,
+        &token,
+        "DELETE",
+        &format!("/api/v2/tags/{tag_id}/assignments/Bogus/1"),
+        serde_json::json!({}),
+    )
+    .await;
+    assert_eq!(result.0, StatusCode::BAD_REQUEST, "{result:?}");
+    assert!(
+        result.1["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Unsupported target type 'Bogus'"),
+        "{result:?}"
+    );
+    assert_eq!(assignment_count(&state, tag_id).await, 1);
 }
 
 #[tokio::test]

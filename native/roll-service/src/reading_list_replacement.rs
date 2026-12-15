@@ -15,6 +15,7 @@
 use crate::{
     auth::AuthenticatedUser,
     db,
+    global_cbl::source_adoption::integrate_shared_definition_adoption,
     issue_identity::{adoption_preview_for, IdentityError},
     ApiError, AppState,
 };
@@ -664,7 +665,6 @@ pub async fn preview_replacement(
     let overlaps = load_overlap_decisions(&tx, user.id(), list_id).await?;
     tx.rollback().await.map_err(db::query_error)?;
     drop(conn);
-
     let projection = adoption_projection(
         &state,
         user.id(),
@@ -710,7 +710,6 @@ pub async fn preview_replacement(
         overlap_decisions: overlaps,
     }))
 }
-
 /// `POST /api/v2/reading-lists/{list_id}/replacements`
 ///
 /// Commits one owner-scoped transaction. A stale list version, stale source
@@ -737,8 +736,7 @@ pub async fn commit_replacement(
     Path(list_id): Path<i32>,
     Json(request): Json<ReplacementCommitRequest>,
 ) -> Result<Json<ReplacementCommitResponse>, ApiError> {
-    // Reuse the canonical evaluator before the write transaction; source
-    // hash/revision and list version are re-checked inside it.
+    // Reuse the canonical evaluator before the write tx; guards re-checked inside.
     let projection = adoption_projection(
         &state,
         user.id(),
@@ -749,7 +747,6 @@ pub async fn commit_replacement(
     .await?;
     let source_ids = projection.adopted_ids.clone();
     let series_names = projection.series_names.clone();
-
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
@@ -773,9 +770,7 @@ pub async fn commit_replacement(
         .map_err(db::query_error)?
         .ok_or_else(|| ApiError::NotFound(format!("Reading List {list_id} not found")))?;
     let current_updated_at: String = list_row.get(3);
-    // An exact retry replays before version/source guards: the first commit has
-    // already advanced `updated_at`, so checking staleness first would turn a
-    // legitimate concurrent retry into a false conflict.
+    // Exact retries replay before guards: first commit already advanced updated_at.
     if let Some(key) = request.idempotency_key.as_deref() {
         let replay = tx
             .query_opt(
@@ -834,7 +829,6 @@ pub async fn commit_replacement(
             "The CBL source revision changed after you reviewed it",
         ));
     }
-
     let old = load_entries(&tx, list_id).await?;
     let overlaps = load_overlap_decisions(&tx, user.id(), list_id).await?;
     // Manual = absent from the CBL; a deselected source entry is not a manual removal.
@@ -861,7 +855,6 @@ pub async fn commit_replacement(
         .copied()
         .filter(|id| requested.contains(id))
         .collect();
-
     let unique_requested: HashSet<i32> = requested.clone();
     if unique_requested.len() != request.issue_ids.len() {
         return Err(structured(
@@ -882,7 +875,6 @@ pub async fn commit_replacement(
     if owned_count != request.issue_ids.len() as i64 {
         return Err(ApiError::NotFound("Issue not found".to_string()));
     }
-
     // The reviewed issue_ids are authoritative: unchecked source rows are not re-added.
     let selected_source_ids: Vec<i32> = source_ids
         .into_iter()
@@ -907,7 +899,6 @@ pub async fn commit_replacement(
         .overlap_decisions
         .clone()
         .unwrap_or_else(|| overlaps.clone());
-
     write_entries(
         &tx,
         list_id,
@@ -942,7 +933,6 @@ pub async fn commit_replacement(
     if let JsonValue::Object(map) = &mut after_state {
         map.insert("updated_at".to_string(), json!(updated_at));
     }
-
     let response = ReplacementCommitResponse {
         target_list_id: list_id,
         snapshot_id: 0,
@@ -1000,6 +990,17 @@ pub async fn commit_replacement(
     )
     .await
     .map_err(db::query_error)?;
+    // #6509: link the replaced list into the shared-definition contract in
+    // this transaction (fingerprint of final entries; never re-points).
+    integrate_shared_definition_adoption(
+        &tx,
+        user.id(),
+        request.source_list_id,
+        list_id,
+        &projection.revision_sha,
+        &projection.content_hash,
+    )
+    .await?;
     tx.commit().await.map_err(db::query_error)?;
 
     Ok(Json(response))
@@ -1086,7 +1087,6 @@ pub async fn undo_replacement(
             ),
         ));
     }
-
     let snapshot = tx
         .query_opt(
             r#"

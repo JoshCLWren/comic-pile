@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { DecisionCard } from '../pages/RollPage/components/DecisionCard'
@@ -49,10 +50,15 @@ interface DecisionCardProps {
 }
 
 function renderDecisionCard(props: DecisionCardProps): void {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   render(
-    <MemoryRouter>
-      <DecisionCard {...props} />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <DecisionCard {...props} />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
@@ -156,5 +162,14 @@ describe('DecisionCard', () => {
     expect(screen.queryByTestId('skip-roll')).not.toBeInTheDocument()
     expect(screen.queryByTestId('skip-confirm-dialog')).not.toBeInTheDocument()
     expect(screen.getByTestId('reroll-offer')).toBeInTheDocument()
+  })
+})
+describe('Stop reading from the Roll decision (#6746)', () => {
+  it('opens the one shared confirmation for the active series', async () => {
+    renderDecisionCard(makeDecisionCardProps())
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop reading Test Comic' }))
+
+    expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
   })
 })

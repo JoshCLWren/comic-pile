@@ -76,6 +76,7 @@ function CardUnderTest() {
           onToggleOptions={() => setExpanded((value) => !value)}
           onGate={vi.fn()}
           onSkip={vi.fn()}
+          onStopReading={vi.fn()}
           onDestinationChange={vi.fn()}
           onMoveToPosition={vi.fn()}
           onMoveTargetChange={vi.fn()}
