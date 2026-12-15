@@ -18,24 +18,3 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(creators_v2::showcase::get_showcase),
         )
 }
-
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::creators_v2::showcase::showcase_documentation,),
-    components(schemas(
-        crate::creators_v2::showcase::CreatorShowcaseFallback,
-        crate::creators_v2::showcase::CreatorShowcaseIssue,
-        crate::creators_v2::showcase::CreatorShowcaseResponse,
-        crate::creators_v2::showcase::CreatorShowcaseScene,
-    ))
-)]
-struct CreatorsV2ShowcaseDoc;
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    // Handler-derived contract (#6763): every creators operation but the
-    // showcase registers from its handler; the showcase keeps its
-    // documentation operation and schemas.
-    let mut doc = crate::creators_v2::contract_routes().into_openapi();
-    doc = doc.merge_from(<CreatorsV2ShowcaseDoc as utoipa::OpenApi>::openapi());
-    doc
-}

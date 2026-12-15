@@ -225,6 +225,7 @@ export async function installProviderRoutes(
     return route.fulfill({ json: fixture.metadata })
   }
   await page.route('**/api/v2/issues/*/comicvine*', handler)
+  await page.route('**/api/v1/issues/*/comicvine*', handler)
   return requests
 }
 

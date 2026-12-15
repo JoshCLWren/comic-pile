@@ -377,11 +377,10 @@ struct EligibleSelection {
     graph_status: crate::reading_graph::ReadingGraphStatus,
 }
 
-/// Compose the response's face plan from the pool and its ranked targets.
+/// Compose the response's face plan from the pool and its Deep Cut target.
 fn eligible_response(
     selection: EligibleSelection,
     deep_cut: Option<crate::roll_faces::ActionTarget>,
-    finish_him: Option<crate::roll_faces::ActionTarget>,
 ) -> RollEligibleIssueIdsResponse {
     let EligibleSelection {
         die,
@@ -389,7 +388,7 @@ fn eligible_response(
         pool_reason,
         graph_status,
     } = selection;
-    let plan = crate::roll_faces::plan::plan_pool(&pool, die, deep_cut, finish_him);
+    let plan = crate::roll_faces::plan::plan_pool(&pool, die, deep_cut);
     RollEligibleIssueIdsResponse {
         die,
         issue_ids: pool.iter().map(|item| item.issue_id).collect(),
@@ -409,7 +408,6 @@ fn select_eligible(
 ) -> Result<RollEligibleIssueIdsResponse, ApiError> {
     Ok(eligible_response(
         select_pool(inputs, die_after, snoozed)?,
-        None,
         None,
     ))
 }
@@ -470,15 +468,13 @@ pub async fn eligible_issue_ids(
     let user_id = payload.user_id.ok_or_else(invalid_projection)?;
     let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
     let selection = select_pool(inputs, payload.die_after, &snoozed)?;
-    // Deep Cut (#6790) and Finish Him! (#6795) rank the same bounded pool the
-    // offer will rank: each is one owner-scoped statement over at most `die`
-    // threads, issued only when the die has a vacancy it could fill.
-    let (pool, die) = (&selection.pool, selection.die);
-    let deep_cut = crate::roll_faces::deep_cut::resolve(&state, user_id, pool, die).await?;
-    let finish_him =
-        crate::roll_faces::finish_him::resolve(&state, user_id, pool, die, deep_cut.is_some())
+    // Deep Cut ranks the same bounded pool the offer will rank (#6790): one
+    // owner-scoped history statement over at most `die` threads, issued only
+    // when the die has a vacancy and two or more comics.
+    let deep_cut =
+        crate::roll_faces::deep_cut::resolve(&state, user_id, &selection.pool, selection.die)
             .await?;
-    Ok(Json(eligible_response(selection, deep_cut, finish_him)))
+    Ok(Json(eligible_response(selection, deep_cut)))
 }
 
 /// The documented operations in this module, registered from their handlers

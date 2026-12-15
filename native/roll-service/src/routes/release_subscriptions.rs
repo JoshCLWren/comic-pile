@@ -38,9 +38,3 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             post(reading_plan_sync::sync_released_issues_endpoint),
         )
 }
-
-/// Documented operations owned by this family. The domain module owns the
-/// `utoipa` declarations; the family only decides that they are published.
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <release_subscriptions::ReleaseSubscriptionsApi as utoipa::OpenApi>::openapi()
-}

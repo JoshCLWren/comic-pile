@@ -15,7 +15,3 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             .0,
     )
 }
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::roll_switch_prerequisite::contract_routes().into_openapi()
-}

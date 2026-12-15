@@ -111,9 +111,6 @@ pub struct ThreadResponse {
     pub next_unread_issue_id: Option<i32>,
     pub next_unread_issue_number: Option<String>,
     pub manual_creator_credits: Value,
-    /// The owner marked this series' publishing run as finished (#6795).
-    /// Only Roll's Finish Him! face reads it; `false` means unknown.
-    pub publishing_run_complete: bool,
 }
 
 /// Body of `POST /api/v1/threads/`.
@@ -140,13 +137,12 @@ pub struct ThreadUpdateRequest {
 }
 
 /// Fields a caller may name in an AIP-134 `update_mask` for a Thread patch.
-pub const THREAD_PATCH_FIELDS: [&str; 6] = [
+pub const THREAD_PATCH_FIELDS: [&str; 5] = [
     "title",
     "issues_remaining",
     "notes",
     "manual_creator_credits",
     "is_test",
-    "publishing_run_complete",
 ];
 
 /// Body of `PATCH /api/v2/threads/{thread_id}`.
@@ -167,10 +163,6 @@ pub struct ThreadPatchRequest {
     pub manual_creator_credits: Option<Option<Vec<Value>>>,
     /// Test-series flag. Omit to preserve it.
     pub is_test: Option<bool>,
-    /// The owner's assertion that this series' publishing run has ended
-    /// (#6795). Never inferred; omit to preserve it. Roll's Finish Him! face
-    /// only considers marked runs.
-    pub publishing_run_complete: Option<bool>,
     /// Explicit field mask (AIP-134). Either an array of field names or one
     /// comma-separated string. Omit for presence-based partial update.
     pub update_mask: Option<Vec<String>>,
@@ -398,7 +390,7 @@ async fn load_views(
                 {created}, t.total_issues, t.reading_progress,
                 t.next_unread_issue_id,
                 (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id),
-                t.manual_creator_credits, t.publishing_run_complete
+                t.manual_creator_credits
          FROM unnest($3::int[]) WITH ORDINALITY AS wanted(id, ord)
          JOIN threads t ON t.id = wanted.id AND t.user_id = $1
          LEFT JOIN ranked r ON r.id = t.id
@@ -437,7 +429,6 @@ async fn load_views(
                 } else {
                     Value::Array(Vec::new())
                 },
-                publishing_run_complete: row.try_get(16).map_err(db::query_error)?,
             })
         })
         .collect()
@@ -799,23 +790,6 @@ pub async fn create_thread(
 /// The created resource is returned at `201` with its stable `id` in the body
 /// and a `Location` header naming the v2 collection member. No Plan,
 /// dependency or issue rows are created by this operation.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads",
-    tag = "threads",
-    description = "Create a thread at the end of the authenticated reader's queue. \
-                   The created resource (including its stable `id`) is returned at 201 \
-                   with a `Location` header naming the v2 collection member. The write \
-                   preserves owner assignment, the five-second duplicate-merge guard and \
-                   the Python validation envelope; it creates no Plan, dependency or issue rows.",
-    request_body = crate::thread_lifecycle::ThreadCreateRequest,
-    responses(
-        (status = 201, description = "Created (or the duplicate created seconds earlier)", body = crate::thread_lifecycle::ThreadResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn create_thread_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -841,7 +815,6 @@ struct UpdateInput {
     notes: Option<String>,
     credits: Option<Value>,
     is_test: Option<bool>,
-    publishing_run_complete: Option<bool>,
 }
 
 fn parse_update(
@@ -904,8 +877,20 @@ fn parse_update(
     } else {
         None
     };
-    let is_test = bool_field(check, &map, "is_test");
-    let publishing_run_complete = bool_field(check, &map, "publishing_run_complete");
+    let is_test = match map.get("is_test") {
+        None | Some(Value::Null) => None,
+        Some(value) => match coerce_bool(value) {
+            Some(flag) => Some(flag),
+            None => {
+                check.push(
+                    &["body", "is_test"],
+                    "bool_parsing",
+                    "Input should be a valid boolean, unable to interpret input",
+                );
+                None
+            }
+        },
+    };
     Ok((
         UpdateInput {
             title,
@@ -914,32 +899,9 @@ fn parse_update(
             notes,
             credits,
             is_test,
-            publishing_run_complete,
         },
         raw_body,
     ))
-}
-
-/// An optional boolean body field; `null` and omission both preserve it.
-fn bool_field(
-    check: &mut Check,
-    map: &serde_json::Map<String, Value>,
-    name: &'static str,
-) -> Option<bool> {
-    match map.get(name) {
-        None | Some(Value::Null) => None,
-        Some(value) => match coerce_bool(value) {
-            Some(flag) => Some(flag),
-            None => {
-                check.push(
-                    &["body", name],
-                    "bool_parsing",
-                    "Input should be a valid boolean, unable to interpret input",
-                );
-                None
-            }
-        },
-    }
 }
 
 fn check_errors(check: &Check) -> Vec<Value> {
@@ -1077,9 +1039,7 @@ fn parse_patch(
             // correctly fail validation instead.
             let value = match map.get(&field) {
                 Some(value) => value.clone(),
-                None if field == "is_test" || field == "publishing_run_complete" => {
-                    Value::Bool(false)
-                }
+                None if field == "is_test" => Value::Bool(false),
                 None => Value::Null,
             };
             masked.insert(field, value);
@@ -1239,14 +1199,6 @@ async fn update_once(
             .await
             .map_err(db::tx_error)?;
         }
-        if let Some(complete) = input.publishing_run_complete {
-            tx.execute(
-                "UPDATE threads SET publishing_run_complete = $2 WHERE id = $1",
-                &[&thread.id, &complete],
-            )
-            .await
-            .map_err(db::tx_error)?;
-        }
         Ok(())
     })
 }
@@ -1290,27 +1242,6 @@ pub async fn update_thread(
 /// The URL and response are v2-only. Ownership is checked inside the same
 /// transaction as the write, so a deleted or foreign Thread is always a 404 and
 /// never confirms that somebody else's series exists.
-#[utoipa::path(
-    patch,
-    path = "/api/v2/threads/{thread_id}",
-    tag = "threads",
-    description = "Partially update an owned Thread (AIP-134). Omitted fields are \
-                   preserved. When `update_mask` is supplied only its fields are applied; \
-                   a masked field missing from the body is cleared. An `expected` \
-                   precondition that no longer matches the committed row returns 409 with \
-                   `detail.code = thread_edit_conflict` and the current values. Foreign or \
-                   deleted Threads return 404, never 403.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    request_body = ThreadPatchRequest,
-    responses(
-        (status = 200, description = "Updated thread", body = ThreadResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found (including another reader's thread)"),
-        (status = 409, description = "Stale `expected` precondition; reload before retrying"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn patch_thread(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1867,20 +1798,6 @@ pub async fn check_potential_duplicates(
 /// owner-scoped implementation. Placing the custom method on the collection
 /// (`:camelCase` suffix) keeps `GET /api/v2/threads`'s AIP-132 filter/search
 /// contract untouched.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads:checkDuplicates",
-    tag = "threads",
-    description = "Advisory AIP-136 collection custom method: report existing volumes that may be the proposed series. Does not create a Thread. Results are owner-scoped, exclude a named thread, and are capped at five matches.",
-    operation_id = "check_duplicates",
-    request_body = CheckDuplicatesRequest,
-    responses(
-        (status = 200, description = "Possible existing volumes", body = CheckDuplicatesResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn check_potential_duplicates_v2(
     state: State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2016,19 +1933,8 @@ pub async fn resolve_memberships(
     Ok(json_response(StatusCode::OK, payload))
 }
 
-/// Mounts the documented v2 Thread writes from their annotated handlers, so the
-/// served route and the published contract come from one declaration (#6756).
-/// `POST /api/v2/threads/{thread_id}` (the `:{action}` dispatcher) shares the
-/// PATCH path and stays a plain route in `routes/thread_lifecycle.rs`.
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(create_thread_v2))
-        .routes(utoipa_axum::routes!(patch_thread))
-        .routes(utoipa_axum::routes!(check_potential_duplicates_v2))
-}
-
 // ---------------------------------------------------------------------------
-// OpenAPI documentation-only operations for the retired v1 surface
+// OpenAPI documentation-only operations
 // ---------------------------------------------------------------------------
 
 #[utoipa::path(
@@ -2066,6 +1972,30 @@ pub fn create_thread_documentation() {}
 pub fn update_thread_documentation() {}
 
 #[utoipa::path(
+    patch,
+    path = "/api/v2/threads/{thread_id}",
+    tag = "threads",
+    description = "Partially update an owned Thread (AIP-134). Omitted fields are \
+                   preserved. When `update_mask` is supplied only its fields are applied; \
+                   a masked field missing from the body is cleared. An `expected` \
+                   precondition that no longer matches the committed row returns 409 with \
+                   `detail.code = thread_edit_conflict` and the current values. Foreign or \
+                   deleted Threads return 404, never 403.",
+    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
+    request_body = ThreadPatchRequest,
+    responses(
+        (status = 200, description = "Updated thread", body = ThreadResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found (including another reader's thread)"),
+        (status = 409, description = "Stale `expected` precondition; reload before retrying"),
+        (status = 422, description = "Validation failed")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn patch_thread_documentation() {}
+
+#[utoipa::path(
     post,
     path = "/api/v1/threads/check-duplicates",
     tag = "threads",
@@ -2080,6 +2010,25 @@ pub fn update_thread_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn check_potential_duplicates_documentation() {}
+
+// The v2 DTOs are shared with the retained v1 path (#5705): only the path and
+// operation identity are new, so no second set of types is declared here.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads:checkDuplicates",
+    tag = "threads",
+    description = "Advisory AIP-136 collection custom method: report existing volumes that may be the proposed series. Does not create a Thread. Results are owner-scoped, exclude a named thread, and are capped at five matches.",
+    operation_id = "check_duplicates",
+    request_body = CheckDuplicatesRequest,
+    responses(
+        (status = 200, description = "Possible existing volumes", body = CheckDuplicatesResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Validation failed")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn check_potential_duplicates_v2_documentation() {}
 
 #[cfg(test)]
 mod tests {

@@ -1,33 +1,100 @@
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import { typedOperation } from './typedOperation'
 
 /**
- * Tag wire types, taken from the OpenAPI operations registered on the Rust tag
- * handlers (#6764). A tag is global (visible to everyone) or private
- * (owner-only); `TagScope` and `TagTargetType` are the server's closed sets.
+ * A reusable tag: global (visible to everyone) or private (owner-only).
+ * Hand-written (not from the generated OpenAPI types) because the checked-in
+ * generated file predates the tag API; field names mirror `app/schemas/tags.py`.
  */
-type Schemas = components['schemas']
+export type Tag = components['schemas']['Tag'] & {
+  scope: 'global' | 'private'
+  owner_user_id: number | null
+}
 
-export type Tag = Schemas['Tag']
-export type TagListResponse = Schemas['TagListResponse']
-export type NearMatch = Schemas['NearMatch']
-export type TagScope = Schemas['TagScope']
-export type CreateTagPayload = Schemas['CreateTagRequest']
-export type CreateTagResponse = Schemas['CreateTagResponse']
-export type UpdateTagPayload = Schemas['UpdateTagRequest']
-export type TagTargetType = Schemas['TagTargetType']
-export type AssignTagPayload = Schemas['AssignTagRequest']
-export type TagAssignment = Schemas['TagAssignmentResponse']
-export type BulkAssignPayload = Schemas['BulkAssignRequest']
-export type BulkAssignResponse = Schemas['BulkAssignResponse']
-export type TagUsage = Schemas['TagUsageResponse']
-export type DeleteTagResponse = Schemas['TagDeleteResponse']
-export type InheritanceSource = Schemas['InheritanceSource']
-export type EffectiveTag = Schemas['EffectiveTag']
-export type EffectiveTagsResponse = Schemas['EffectiveTagsResponse']
-export type ThreadIssuesEffectiveTagsResponse = Schemas['ThreadIssuesEffectiveTagsResponse']
+export interface TagListResponse {
+  tags: Tag[]
+}
 
+export type NearMatch = components['schemas']['NearMatch']
+
+export interface CreateTagPayload {
+  name: string
+  /** Palette name (e.g. `"red"`) or palette hex. Defaults to `"red"`. */
+  color?: string
+  scope?: 'global' | 'private'
+  include_near_matches?: boolean
+}
+
+export type CreateTagResponse = components['schemas']['CreateTagResponse'] & {
+  tag: Tag
+}
+
+export interface UpdateTagPayload {
+  name?: string
+  color?: string
+}
+
+// `ContinuityPlan` remains a wire value for historical rows only; it has no
+// current product surface.
+export type TagTargetType = 'Issue' | 'Thread' | 'ContinuityPlan'
+
+export interface AssignTagPayload {
+  target_type: TagTargetType
+  target_id: number
+}
+
+export interface TagAssignment {
+  id: number
+  tag_id: number
+  target_type: string
+  target_id: number
+  created_at: string
+}
+
+export interface BulkAssignPayload {
+  target_type: TagTargetType
+  target_ids: number[]
+}
+
+export type BulkAssignResponse = components['schemas']['BulkAssignResponse']
+
+export interface TagUsage {
+  tag_id: number
+  total_assignments: number
+  assignments_by_target_type: Record<string, number>
+  references_removed_by_consumers: Record<string, number>
+}
+
+export interface DeleteTagResponse {
+  tag_id: number
+  assignments_removed: number
+  references_removed_by_consumers: Record<string, number>
+}
+
+export type InheritanceSource = components['schemas']['InheritanceSource']
+
+export type EffectiveTag = components['schemas']['EffectiveTag'] & {
+  tag: Tag
+}
+
+export interface EffectiveTagsResponse {
+  target_type: string
+  target_id: number
+  direct_tags: Tag[]
+  effective_tags: EffectiveTag[]
+}
+
+/**
+ * Bulk effective tags for every issue in one thread (issue #3422).
+ * Issues without any visible tag appear with empty tag lists so clients can
+ * distinguish "no tags" from missing data without fallback requests.
+ */
+export interface ThreadIssuesEffectiveTagsResponse {
+  thread_id: number
+  issues: EffectiveTagsResponse[]
+}
+
+/** Fixed 32-color palette names, mirroring `app/constants.py`. Red is default. */
 export const TAG_COLOR_NAMES = [
   'red',
   'orange',
@@ -123,44 +190,52 @@ export function tagColorName(hex: string): TagColorName | null {
  * delete-confirmation dialog, and effective-tag reads with inheritance sources.
  */
 export function createTagsApi(client: HttpClient) {
-  const tag = (tagId: number) => ({ path: { tag_id: tagId } })
   return {
     /** List tags visible to the caller, optionally filtered by name. */
     list: async (search?: string): Promise<TagListResponse> => {
       const trimmed = search?.trim()
-      return typedOperation(client, 'get', '/api/v2/tags', trimmed ? { query: { search: trimmed } } : {})
+      return client.get<TagListResponse>('/v2/tags', {
+        params: trimmed ? { search: trimmed } : undefined,
+      })
     },
-    get: (id: number) => typedOperation(client, 'get', '/api/v2/tags/{tag_id}', tag(id)),
-    create: (data: CreateTagPayload) => typedOperation(client, 'post', '/api/v2/tags', { body: data }),
+    get: (id: number) => client.get<Tag>(`/v2/tags/${id}`),
+    create: (data: CreateTagPayload) =>
+      client.post<CreateTagResponse, CreateTagPayload>('/v2/tags', data),
     update: (id: number, data: UpdateTagPayload) =>
-      typedOperation(client, 'patch', '/api/v2/tags/{tag_id}', { ...tag(id), body: data }),
-    delete: (id: number) => typedOperation(client, 'delete', '/api/v2/tags/{tag_id}', tag(id)),
-    usage: (id: number) => typedOperation(client, 'get', '/api/v2/tags/{tag_id}/usage', tag(id)),
+      client.patch<Tag, UpdateTagPayload>(`/v2/tags/${id}`, data),
+    delete: (id: number) => client.delete<DeleteTagResponse>(`/v2/tags/${id}`),
+    usage: (id: number) => client.get<TagUsage>(`/v2/tags/${id}/usage`),
     assign: (id: number, data: AssignTagPayload) =>
-      typedOperation(client, 'post', '/api/v2/tags/{tag_id}/assignments', { ...tag(id), body: data }),
+      client.post<TagAssignment, AssignTagPayload>(`/v2/tags/${id}/assignments`, data),
     unassign: (id: number, data: AssignTagPayload) =>
-      typedOperation(client, 'delete', '/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}', {
-        path: { tag_id: id, target_type: data.target_type, target_id: data.target_id },
-      }),
+      client.delete<TagAssignment>(
+        `/v2/tags/${id}/assignments/${data.target_type}/${data.target_id}`,
+      ),
     /** Attach one tag to many targets; unrelated tags are never touched. */
     bulkAssign: (id: number, data: BulkAssignPayload) =>
-      typedOperation(client, 'post', '/api/v2/tags/{tag_id}/assignment-batches', { ...tag(id), body: data }),
+      client.post<BulkAssignResponse, BulkAssignPayload>(
+        `/v2/tags/${id}/assignment-batches`,
+        data,
+      ),
     /** Detach one tag from many targets; unrelated tags are never touched. */
     bulkUnassign: (id: number, data: BulkAssignPayload) =>
-      typedOperation(client, 'post', '/api/v2/tags/{tag_id}/unassignment-batches', { ...tag(id), body: data }),
+      client.post<BulkAssignResponse, BulkAssignPayload>(
+        `/v2/tags/${id}/unassignment-batches`,
+        data,
+      ),
     effectiveForIssue: (issueId: number) =>
-      typedOperation(client, 'get', '/api/v2/tags/effective/issues/{issue_id}', { path: { issue_id: issueId } }),
+      client.get<EffectiveTagsResponse>(`/v2/tags/effective/issues/${issueId}`),
     effectiveForThread: (threadId: number) =>
-      typedOperation(client, 'get', '/api/v2/tags/effective/threads/{thread_id}', { path: { thread_id: threadId } }),
+      client.get<EffectiveTagsResponse>(`/v2/tags/effective/threads/${threadId}`),
     /**
      * Bulk effective tags for every issue in one thread (issue #3422).
      * Powers the thread detail issue rows so the client never issues one
      * request per issue.
      */
     threadIssuesEffective: (threadId: number) =>
-      typedOperation(client, 'get', '/api/v2/tags/effective/threads/{thread_id}/issues', {
-        path: { thread_id: threadId },
-      }),
+      client.get<ThreadIssuesEffectiveTagsResponse>(
+        `/v2/tags/effective/threads/${threadId}/issues`,
+      ),
   }
 }
 

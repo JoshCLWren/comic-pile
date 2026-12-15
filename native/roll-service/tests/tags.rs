@@ -239,40 +239,6 @@ async fn unassign_tag_removes_assignment() {
 }
 
 #[tokio::test]
-async fn unassign_tag_rejects_unsupported_target_type_with_400() {
-    let (state, token, tag_id, _guard) = setup().await;
-    assert_eq!(
-        mutation(
-            &state,
-            &token,
-            "POST",
-            &format!("/api/v2/tags/{tag_id}/assignments"),
-            serde_json::json!({"target_type":"Thread","target_id":1})
-        )
-        .await
-        .0,
-        StatusCode::OK
-    );
-    let result = mutation(
-        &state,
-        &token,
-        "DELETE",
-        &format!("/api/v2/tags/{tag_id}/assignments/Bogus/1"),
-        serde_json::json!({}),
-    )
-    .await;
-    assert_eq!(result.0, StatusCode::BAD_REQUEST, "{result:?}");
-    assert!(
-        result.1["detail"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("Unsupported target type 'Bogus'"),
-        "{result:?}"
-    );
-    assert_eq!(assignment_count(&state, tag_id).await, 1);
-}
-
-#[tokio::test]
 async fn bulk_assign_tag_writes_unique_assignments() {
     let (state, token, tag_id, _guard) = setup().await;
     let result = mutation(

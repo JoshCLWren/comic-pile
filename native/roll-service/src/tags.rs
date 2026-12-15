@@ -8,12 +8,156 @@ use axum::{
     extract::{Path, Query, State},
     Json,
 };
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use utoipa_axum::router::OpenApiRouter;
 
-mod types;
-pub use types::*;
+// ---------------------------------------------------------------------------
+// Wire types
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Tag {
+    pub id: i32,
+    pub name: String,
+    pub normalized_name: String,
+    pub scope: String,
+    pub owner_user_id: Option<i32>,
+    pub color: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct NearMatch {
+    pub id: i32,
+    pub name: String,
+    pub color: String,
+    pub normalized_name: String,
+    pub scope: String,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct TagListResponse {
+    pub tags: Vec<Tag>,
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct CreateTagRequest {
+    pub name: String,
+    #[serde(default = "default_color")]
+    pub color: String,
+    #[serde(default = "default_scope")]
+    pub scope: String,
+    #[serde(default = "default_true")]
+    pub include_near_matches: bool,
+}
+
+fn default_color() -> String {
+    "red".to_string()
+}
+fn default_scope() -> String {
+    "private".to_string()
+}
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct CreateTagResponse {
+    pub tag: Tag,
+    pub redirected_to_global: bool,
+    pub near_matches: Vec<NearMatch>,
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct UpdateTagRequest {
+    pub name: Option<String>,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct TagAssignmentResponse {
+    pub id: i32,
+    pub tag_id: i32,
+    pub target_type: String,
+    pub target_id: i32,
+    pub created_at: String,
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct AssignTagRequest {
+    pub target_type: String,
+    pub target_id: i32,
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct BulkAssignRequest {
+    pub target_type: String,
+    pub target_ids: Vec<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct BulkAssignResponse {
+    pub tag_id: i32,
+    pub target_type: String,
+    pub requested_ids: Vec<i32>,
+    pub affected_ids: Vec<i32>,
+    pub already_ids: Vec<i32>,
+    pub still_inherited_ids: Vec<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct TagUsageResponse {
+    pub tag_id: i32,
+    pub total_assignments: i64,
+    pub assignments_by_target_type: BTreeMap<String, i64>,
+    pub references_removed_by_consumers: BTreeMap<String, i64>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct TagDeleteResponse {
+    pub tag_id: i32,
+    pub assignments_removed: i64,
+    pub references_removed_by_consumers: BTreeMap<String, i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct InheritanceSource {
+    pub target_type: String,
+    pub target_id: i32,
+    pub display_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct EffectiveTag {
+    pub tag: Tag,
+    pub direct: bool,
+    pub sources: Vec<InheritanceSource>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct EffectiveTagsResponse {
+    pub target_type: String,
+    pub target_id: i32,
+    pub direct_tags: Vec<Tag>,
+    pub effective_tags: Vec<EffectiveTag>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ThreadIssuesEffectiveTagsResponse {
+    pub thread_id: i32,
+    pub issues: Vec<EffectiveTagsResponse>,
+}
+
+// ---------------------------------------------------------------------------
+// Query types
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+pub struct ListQuery {
+    pub search: Option<String>,
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -502,20 +646,7 @@ async fn find_near_global_tags(
 // Handlers
 // ---------------------------------------------------------------------------
 
-/// List the tags visible to the reader.
-#[utoipa::path(
-    get,
-    path = "/api/v2/tags",
-    tag = "tags",
-    operation_id = "list_tags",
-    params(ListQuery),
-    responses(
-        (status = 200, description = "Visible tags", body = TagListResponse),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// GET /api/v2/tags
 pub async fn list_tags(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -547,22 +678,7 @@ pub async fn list_tags(
     Ok(Json(TagListResponse { tags }))
 }
 
-/// Read one visible tag.
-#[utoipa::path(
-    get,
-    path = "/api/v2/tags/{tag_id}",
-    tag = "tags",
-    operation_id = "get_tag",
-    params(("tag_id" = i32, Path, description = "Tag id")),
-    responses(
-        (status = 200, description = "The tag", body = Tag),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// GET /api/v2/tags/{tag_id}
 pub async fn get_tag(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -580,25 +696,7 @@ pub async fn get_tag(
     Ok(Json(tag))
 }
 
-/// Create a tag, or return the existing global tag of that name.
-#[utoipa::path(
-    post,
-    path = "/api/v2/tags",
-    tag = "tags",
-    operation_id = "create_tag",
-    request_body = CreateTagRequest,
-    responses(
-        (status = 200, description = "Created or redirected tag with near matches", body = CreateTagResponse),
-        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
-        (status = 409, description = "Name or assignment already exists", body = crate::ErrorBody<'static>),
-        (status = 415, description = "Body is not application/json (plain text)"),
-        (status = 422, description = "JSON body does not match the request schema (plain text)"),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// POST /api/v2/tags
 pub async fn create_tag(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -718,27 +816,7 @@ pub async fn create_tag(
     }
 }
 
-/// Rename or recolor a tag.
-#[utoipa::path(
-    patch,
-    path = "/api/v2/tags/{tag_id}",
-    tag = "tags",
-    operation_id = "update_tag",
-    params(("tag_id" = i32, Path, description = "Tag id")),
-    request_body = UpdateTagRequest,
-    responses(
-        (status = 200, description = "The updated tag", body = Tag),
-        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 409, description = "Name or assignment already exists", body = crate::ErrorBody<'static>),
-        (status = 415, description = "Body is not application/json (plain text)"),
-        (status = 422, description = "JSON body does not match the request schema (plain text)"),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// PATCH /api/v2/tags/{tag_id}
 pub async fn update_tag(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -842,23 +920,7 @@ pub async fn update_tag(
     }
 }
 
-/// Delete a tag and its assignments.
-#[utoipa::path(
-    delete,
-    path = "/api/v2/tags/{tag_id}",
-    tag = "tags",
-    operation_id = "delete_tag",
-    params(("tag_id" = i32, Path, description = "Tag id")),
-    responses(
-        (status = 200, description = "What the delete removed", body = TagDeleteResponse),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// DELETE /api/v2/tags/{tag_id}
 pub async fn delete_tag(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -909,22 +971,7 @@ pub async fn delete_tag(
     }))
 }
 
-/// Count what deleting a tag would remove.
-#[utoipa::path(
-    get,
-    path = "/api/v2/tags/{tag_id}/usage",
-    tag = "tags",
-    operation_id = "get_tag_usage",
-    params(("tag_id" = i32, Path, description = "Tag id")),
-    responses(
-        (status = 200, description = "Assignment counts", body = TagUsageResponse),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// GET /api/v2/tags/{tag_id}/usage
 pub async fn get_tag_usage(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -968,27 +1015,7 @@ pub async fn get_tag_usage(
     }))
 }
 
-/// Assign a tag to one target.
-#[utoipa::path(
-    post,
-    path = "/api/v2/tags/{tag_id}/assignments",
-    tag = "tags",
-    operation_id = "assign_tag",
-    params(("tag_id" = i32, Path, description = "Tag id")),
-    request_body = AssignTagRequest,
-    responses(
-        (status = 200, description = "The new assignment", body = TagAssignmentResponse),
-        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 409, description = "Name or assignment already exists", body = crate::ErrorBody<'static>),
-        (status = 415, description = "Body is not application/json (plain text)"),
-        (status = 422, description = "JSON body does not match the request schema (plain text)"),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// POST /api/v2/tags/{tag_id}/assignments
 pub async fn assign_tag(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1064,31 +1091,12 @@ pub async fn assign_tag(
     }))
 }
 
-/// Remove a tag from one target.
-#[utoipa::path(
-    delete,
-    path = "/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}",
-    tag = "tags",
-    operation_id = "unassign_tag",
-    params(("tag_id" = i32, Path, description = "Tag id"),
-        ("target_type" = TagTargetType, Path, description = "Target kind"),
-        ("target_id" = i32, Path, description = "Target id")),
-    responses(
-        (status = 200, description = "The removed assignment", body = TagAssignmentResponse),
-        (status = 400, description = "Unsupported target type (application/json), or a malformed path id (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// DELETE /api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}
 pub async fn unassign_tag(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Path((tag_id, target_type, target_id)): Path<(i32, String, i32)>,
 ) -> Result<Json<TagAssignmentResponse>, ApiError> {
-    validate_supported_target_type(&target_type)?;
     let req = AssignTagRequest {
         target_type,
         target_id,
@@ -1147,27 +1155,7 @@ pub async fn unassign_tag(
     }))
 }
 
-/// Assign one tag to many targets; other tags are untouched.
-#[utoipa::path(
-    post,
-    path = "/api/v2/tags/{tag_id}/assignment-batches",
-    tag = "tags",
-    operation_id = "bulk_assign_tag",
-    params(("tag_id" = i32, Path, description = "Tag id")),
-    request_body = BulkAssignRequest,
-    responses(
-        (status = 200, description = "Per-target outcome", body = BulkAssignResponse),
-        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 409, description = "Name or assignment already exists", body = crate::ErrorBody<'static>),
-        (status = 415, description = "Body is not application/json (plain text)"),
-        (status = 422, description = "JSON body does not match the request schema (plain text)"),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// POST /api/v2/tags/{tag_id}/assignment-batches
 pub async fn bulk_assign_tag(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1263,26 +1251,7 @@ pub async fn bulk_assign_tag(
     }))
 }
 
-/// Remove one tag from many targets; other tags are untouched.
-#[utoipa::path(
-    post,
-    path = "/api/v2/tags/{tag_id}/unassignment-batches",
-    tag = "tags",
-    operation_id = "bulk_unassign_tag",
-    params(("tag_id" = i32, Path, description = "Tag id")),
-    request_body = BulkAssignRequest,
-    responses(
-        (status = 200, description = "Per-target outcome", body = BulkAssignResponse),
-        (status = 400, description = "Rejected value (application/json), or a malformed path id or JSON body (plain text)", content((crate::ErrorBody<'static> = "application/json"), (String = "text/plain"))),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 403, description = "Not allowed to change this tag", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 415, description = "Body is not application/json (plain text)"),
-        (status = 422, description = "JSON body does not match the request schema (plain text)"),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// POST /api/v2/tags/{tag_id}/unassignment-batches
 pub async fn bulk_unassign_tag(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1529,22 +1498,7 @@ async fn issues_still_inheriting_tag(
 // Effective tags handlers
 // ---------------------------------------------------------------------------
 
-/// Read an issue's direct and inherited tags.
-#[utoipa::path(
-    get,
-    path = "/api/v2/tags/effective/issues/{issue_id}",
-    tag = "tags",
-    operation_id = "effective_tags_for_issue",
-    params(("issue_id" = i32, Path, description = "Issue id")),
-    responses(
-        (status = 200, description = "Direct and effective tags", body = EffectiveTagsResponse),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// GET /api/v2/tags/effective/issues/{issue_id}
 pub async fn effective_for_issue(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1618,22 +1572,7 @@ pub async fn effective_for_issue(
     Ok(Json(resp))
 }
 
-/// Read a thread's direct and inherited tags.
-#[utoipa::path(
-    get,
-    path = "/api/v2/tags/effective/threads/{thread_id}",
-    tag = "tags",
-    operation_id = "effective_tags_for_thread",
-    params(("thread_id" = i32, Path, description = "Thread id")),
-    responses(
-        (status = 200, description = "Direct and effective tags", body = EffectiveTagsResponse),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// GET /api/v2/tags/effective/threads/{thread_id}
 pub async fn effective_for_thread(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1664,22 +1603,7 @@ pub async fn effective_for_thread(
     Ok(Json(resp))
 }
 
-/// Read effective tags for every issue in one thread.
-#[utoipa::path(
-    get,
-    path = "/api/v2/tags/effective/threads/{thread_id}/issues",
-    tag = "tags",
-    operation_id = "effective_tags_for_thread_issues",
-    params(("thread_id" = i32, Path, description = "Thread id")),
-    responses(
-        (status = 200, description = "Effective tags per issue", body = ThreadIssuesEffectiveTagsResponse),
-        (status = 400, description = "Path id is not an integer (plain text)"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Tag or target not found, or not visible to the reader", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// GET /api/v2/tags/effective/threads/{thread_id}/issues
 pub async fn thread_issues_effective(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1807,24 +1731,109 @@ pub async fn thread_issues_effective(
     }))
 }
 
-/// The runtime mount and canonical contract share one registration (#6764).
-pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
-    // utoipa-axum registers one path per `routes!` call.
-    OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(list_tags, create_tag))
-        .routes(utoipa_axum::routes!(effective_for_issue))
-        .routes(utoipa_axum::routes!(effective_for_thread))
-        .routes(utoipa_axum::routes!(thread_issues_effective))
-        .routes(utoipa_axum::routes!(get_tag, update_tag, delete_tag))
-        .routes(utoipa_axum::routes!(get_tag_usage))
-        .routes(utoipa_axum::routes!(assign_tag))
-        .routes(utoipa_axum::routes!(unassign_tag))
-        .routes(utoipa_axum::routes!(bulk_assign_tag))
-        .routes(utoipa_axum::routes!(bulk_unassign_tag))
-}
+// ---------------------------------------------------------------------------
+// Documentation (utoipa)
+// ---------------------------------------------------------------------------
+
+// We'll declare documentation functions manually below.
+
+#[utoipa::path(get, path = "/api/v2/tags", tag = "tags",
+    responses((status = 200, description = "ok", body = TagListResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn list_tags_documentation() {}
+
+#[utoipa::path(post, path = "/api/v2/tags", tag = "tags", request_body = CreateTagRequest,
+    responses((status = 200, description = "ok", body = CreateTagResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn create_tag_documentation() {}
+
+#[utoipa::path(get, path = "/api/v2/tags/effective/issues/{issue_id}", tag = "tags",
+    params(("issue_id" = i32, Path, description = "Issue id")),
+    responses((status = 200, description = "ok", body = EffectiveTagsResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn effective_issue_documentation() {}
+
+#[utoipa::path(get, path = "/api/v2/tags/effective/threads/{thread_id}", tag = "tags",
+    params(("thread_id" = i32, Path, description = "Thread id")),
+    responses((status = 200, description = "ok", body = EffectiveTagsResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn effective_thread_documentation() {}
+
+#[utoipa::path(get, path = "/api/v2/tags/effective/threads/{thread_id}/issues", tag = "tags",
+    params(("thread_id" = i32, Path, description = "Thread id")),
+    responses((status = 200, description = "ok", body = ThreadIssuesEffectiveTagsResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn effective_thread_issues_documentation() {}
+
+#[utoipa::path(get, path = "/api/v2/tags/{tag_id}", tag = "tags",
+    params(("tag_id" = i32, Path, description = "Tag id")),
+    responses((status = 200, description = "ok", body = Tag)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn get_tag_documentation() {}
+
+#[utoipa::path(patch, path = "/api/v2/tags/{tag_id}", tag = "tags",
+    params(("tag_id" = i32, Path, description = "Tag id")),
+    request_body = UpdateTagRequest,
+    responses((status = 200, description = "ok", body = Tag)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn update_tag_documentation() {}
+
+#[utoipa::path(delete, path = "/api/v2/tags/{tag_id}", tag = "tags",
+    params(("tag_id" = i32, Path, description = "Tag id")),
+    responses((status = 200, description = "ok", body = TagDeleteResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn delete_tag_documentation() {}
+
+#[utoipa::path(post, path = "/api/v2/tags/{tag_id}/assignments", tag = "tags",
+    params(("tag_id" = i32, Path, description = "Tag id")),
+    request_body = AssignTagRequest,
+    responses((status = 200, description = "ok", body = TagAssignmentResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn assign_tag_documentation() {}
+
+#[utoipa::path(post, path = "/api/v2/tags/{tag_id}/assignment-batches", tag = "tags",
+    params(("tag_id" = i32, Path, description = "Tag id")),
+    request_body = BulkAssignRequest,
+    responses((status = 200, description = "ok", body = BulkAssignResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn bulk_assign_tag_documentation() {}
+
+#[utoipa::path(post, path = "/api/v2/tags/{tag_id}/unassignment-batches", tag = "tags",
+    params(("tag_id" = i32, Path, description = "Tag id")),
+    request_body = BulkAssignRequest,
+    responses((status = 200, description = "ok", body = BulkAssignResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn bulk_unassign_tag_documentation() {}
+
+#[utoipa::path(delete, path = "/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}", tag = "tags",
+    params(("tag_id" = i32, Path, description = "Tag id"),
+        ("target_type" = String, Path, description = "Target type"),
+        ("target_id" = i32, Path, description = "Target id")),
+    responses((status = 200, description = "ok", body = TagAssignmentResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn unassign_tag_documentation() {}
+
+#[utoipa::path(get, path = "/api/v2/tags/{tag_id}/usage", tag = "tags",
+    params(("tag_id" = i32, Path, description = "Tag id")),
+    responses((status = 200, description = "ok", body = TagUsageResponse)),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn usage_tag_documentation() {}
 
 #[cfg(test)]
-mod contract_tests;
+mod tests {}
 
 #[cfg(test)]
 mod db_tests {

@@ -16,7 +16,7 @@ import { useRoutePrefetch } from './hooks/useRoutePrefetch'
 import Navigation from './components/Navigation'
 import type { BugReportReceipt, ReportType } from './components/BugReportModal'
 import ResumeRecovery from './components/ResumeRecovery'
-import {
+import api, {
   clearAccessToken,
   getAccessToken,
   isSessionRefreshRejected,
@@ -24,7 +24,6 @@ import {
   refreshSession,
   setAccessToken,
 } from './services/api'
-import { authApi } from './services/api-auth'
 import { isDefinitiveAuthenticationFailure, createAuthError, type AuthState, calculateRetryDelay } from './services/authState'
 import type { AuthUser } from './types'
 import { useBugReport } from './hooks/useBugReport'
@@ -156,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           // AuthProvider owns this recovery attempt. Suppress the interceptor's
           // automatic refresh so an exhausted retry cannot rotate the cookie twice.
-          const validate = () => authApi.me({
+          const validate = () => api.get<AuthUser>('/v2/auth/me', {
             timeout,
             skipAuthRedirect: true,
             skipAuthRefresh: true,
@@ -363,7 +362,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearSessionCache(client)
     setAccessToken(accessToken)
     try {
-      const response = await authApi.me({ skipAuthRedirect: true })
+      const response = await api.get<AuthUser>('/v2/auth/me', { skipAuthRedirect: true })
       if (generation !== sessionGeneration.current) return
       setAuthState(prev => ({
         ...prev,

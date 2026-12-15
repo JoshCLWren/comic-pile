@@ -9,54 +9,10 @@ import type {
   SetCurrentIssueResponse,
   Thread,
   ThreadCreatePayload,
-  ThreadDetail,
   ThreadListResponse,
   ThreadPatchPayload,
   ThreadQueryParams,
 } from '../types'
-
-/** Request for `POST /api/v2/queue-exclusions:stopReadingSeries` (#6746). */
-export interface StopReadingSeriesRequest {
-  /** Exact owned thread whose publishing series stops. */
-  thread_id: number
-  /** `auto` (default), `volume`, or `thread`. */
-  scope?: 'auto' | 'volume' | 'thread'
-  /** Explicit ComicVine volume identity; must match the thread's sole confirmed volume exactly when present. */
-  comicvine_volume_id?: string
-}
-
-/** Response for `POST /api/v2/queue-exclusions:stopReadingSeries`. */
-export interface StopReadingSeriesResponse {
-  thread_id: number
-  scope: string
-  provider?: string
-  external_volume_id?: string
-  collection_exclusion_id: number
-  already_stopped: boolean
-  affected_thread_ids: number[]
-  excluded_thread_ids: number[]
-  abandoned_issue_ids: number[]
-  affected_list_ids: number[]
-  newly_skipped_entry_count: number
-  bypassed_prerequisite_ids: number[]
-}
-
-/** Request for `POST /api/v2/queue-exclusions:resumeReadingSeries`. */
-export interface ResumeReadingSeriesRequest {
-  /** Exact owned thread whose series reading resumes. */
-  thread_id: number
-}
-
-/** Response for `POST /api/v2/queue-exclusions:resumeReadingSeries`. */
-export interface ResumeReadingSeriesResponse {
-  thread_id: number
-  removed_scopes: string[]
-  provider?: string
-  external_volume_id?: string
-  volume_exclusion_retained: boolean
-  restored_thread_ids: number[]
-  list_skips_preserved: boolean
-}
 
 /** Named query contract for completed/excluded collection list bindings. */
 interface CollectionListQueryParams {
@@ -109,7 +65,7 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    get: (id: number) => client.get<ThreadDetail>(`/v2/threads/${id}`),
+    get: (id: number) => client.get<Thread>(`/v2/threads/${id}`),
     /**
      * Resolve owner-scoped thread summaries (id, title and representative
      * cover) for an exact set of thread IDs in one bounded batch read
@@ -158,22 +114,6 @@ export function createThreadsApi(client: HttpClient) {
     bulkRestore: (threadIds: number[]) =>
       typedOperation(client, 'post', '/api/v2/queue-exclusions/restore', {
         body: { thread_ids: threadIds },
-      }),
-    /**
-     * Atomically stop reading one exact publishing series while every other
-     * series continues (#6746). One canonical transactional commit.
-     */
-    stopReadingSeries: (data: StopReadingSeriesRequest) =>
-      typedOperation(client, 'post', '/api/v2/queue-exclusions:stopReadingSeries', {
-        body: data,
-      }),
-    /**
-     * Restore only the requested thread's series after a stop; personal skips
-     * and history are preserved (#6746).
-     */
-    resumeReadingSeries: (data: ResumeReadingSeriesRequest) =>
-      typedOperation(client, 'post', '/api/v2/queue-exclusions:resumeReadingSeries', {
-        body: data,
       }),
     checkExcludedStatus: async (threadIds: number[]) => {
       const chunkSize = 1000

@@ -6,7 +6,7 @@
 
 use axum::Json;
 use serde::Serialize;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 static START_INSTANT: OnceLock<Instant> = OnceLock::new();
@@ -50,12 +50,6 @@ pub fn mark_startup_complete() {
 /// Returns the stored startup timestamp and stored completed startup duration.
 /// If startup completion was not explicitly marked, the duration is finalized on
 /// first metrics access and then reused for subsequent requests.
-#[utoipa::path(
-    get,
-    path = "/api/metrics",
-    tag = "metrics",
-    responses((status = 200, description = "Simple application startup metrics", body = StartupMetricsResponse))
-)]
 pub async fn get_metrics() -> Json<StartupMetricsResponse> {
     record_startup_start();
     let startup_duration = *STARTUP_DURATION_SECS.get_or_init(|| {
@@ -71,11 +65,14 @@ pub async fn get_metrics() -> Json<StartupMetricsResponse> {
     })
 }
 
-/// Mounts the startup metrics read from its annotated handler, so the served
-/// route and the published contract come from one declaration (#6765).
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<crate::AppState>> {
-    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(get_metrics))
-}
+/// OpenAPI documentation for the legacy metrics endpoints.
+#[utoipa::path(
+    get,
+    path = "/api/metrics",
+    tag = "metrics",
+    responses((status = 200, description = "Simple application startup metrics", body = StartupMetricsResponse))
+)]
+pub fn get_metrics_documentation() {}
 
 #[cfg(test)]
 mod tests {
@@ -95,16 +92,5 @@ mod tests {
         let first = get_metrics().await.0.startup_duration;
         let second = get_metrics().await.0.startup_duration;
         assert_eq!(first, second);
-    }
-
-    /// #6765: the public read is published from its own handler, with no
-    /// bearer requirement and no other operation.
-    #[test]
-    fn contract_is_registered_from_the_handler() {
-        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
-        let operation = &doc["paths"]["/api/metrics"]["get"];
-        assert_eq!(operation["operationId"], "get_metrics");
-        assert!(operation.get("security").is_none());
-        assert_eq!(doc["paths"].as_object().unwrap().len(), 1);
     }
 }

@@ -45,7 +45,7 @@ fn roll_again_lands_on_the_frozen_plan_without_leaving_the_draw() {
     // d4 with two comics: faces 1-2 comics, 3-4 Roll Again.
     // Land on face 3 (index 2), then face 1 (index 0).
     let mut rng = ScriptRng::new(&[2, 0]);
-    let (selected, sequence) = draw_offer(&faces, 4, None, None, &mut rng).expect("draws");
+    let (selected, sequence) = draw_offer(&faces, 4, None, &mut rng).expect("draws");
     assert_eq!(selected.thread_id, 1);
     assert_eq!(sequence.landings, vec![3, 1]);
     assert_eq!(sequence.resolving_face, 1);
@@ -57,7 +57,7 @@ fn roll_again_lands_on_the_frozen_plan_without_leaving_the_draw() {
 fn bounded_tail_resolves_uniformly_after_three_roll_again_landings() {
     let faces = pool(2);
     let mut rng = ScriptRng::new(&[3, 2, 3, 0]);
-    let (selected, sequence) = draw_offer(&faces, 4, None, None, &mut rng).expect("draws");
+    let (selected, sequence) = draw_offer(&faces, 4, None, &mut rng).expect("draws");
     assert_eq!(sequence.landings.len(), MAX_VISIBLE_LANDINGS);
     assert_eq!(sequence.landings, vec![4, 3, 4]);
     assert_eq!(sequence.resolving_face, 1);
@@ -76,7 +76,7 @@ fn d20_with_sixteen_comics_resolves_to_the_exact_landed_comic() {
     // d20 with 16 comics: faces 17-20 are Roll Again. Land on face 19
     // (index 18), then on face 6 (index 5).
     let mut rng = ScriptRng::new(&[18, 5]);
-    let (selected, sequence) = draw_offer(&faces, 20, None, None, &mut rng).expect("draws");
+    let (selected, sequence) = draw_offer(&faces, 20, None, &mut rng).expect("draws");
     assert_eq!(selected.thread_id, 6);
     assert_eq!(selected.issue_id, 600);
     assert_eq!(sequence.landings, vec![19, 6]);
@@ -88,7 +88,7 @@ fn d20_with_sixteen_comics_resolves_to_the_exact_landed_comic() {
 fn full_die_and_single_comic_keep_existing_shapes() {
     let full = pool(20);
     let mut rng = ScriptRng::new(&[0]);
-    let (selected, sequence) = draw_offer(&full, 20, None, None, &mut rng).expect("draws");
+    let (selected, sequence) = draw_offer(&full, 20, None, &mut rng).expect("draws");
     assert_eq!(selected.thread_id, 1);
     assert_eq!(sequence.landings, vec![1]);
     assert_eq!(sequence.resolving_face, 1);
@@ -96,14 +96,14 @@ fn full_die_and_single_comic_keep_existing_shapes() {
 
     let single = pool(1);
     let mut rng = ScriptRng::new(&[]);
-    let (selected, sequence) = draw_offer(&single, 20, None, None, &mut rng).expect("read now");
+    let (selected, sequence) = draw_offer(&single, 20, None, &mut rng).expect("read now");
     assert_eq!(selected.thread_id, 1);
     assert!(sequence.landings.is_empty());
     assert_eq!(sequence.resolving_face, 1);
     assert_eq!(sequence.direct_face, 1);
     assert!(rng.uppers.is_empty(), "one comic never rolls");
 
-    assert!(draw_offer(&[], 20, None, None, &mut ScriptRng::new(&[])).is_none());
+    assert!(draw_offer(&[], 20, None, &mut ScriptRng::new(&[])).is_none());
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn every_draw_resolves_to_a_comic_on_the_planned_die() {
         let faces = pool(count);
         for _ in 0..20 {
             let (selected, sequence) =
-                draw_offer(&faces, 20, None, None, &mut SystemFaceRng).expect("draws");
+                draw_offer(&faces, 20, None, &mut SystemFaceRng).expect("draws");
             assert!((1..=count).contains(&selected.thread_id));
             assert!(!sequence.landings.is_empty());
             assert!(sequence.landings.len() <= MAX_VISIBLE_LANDINGS);
@@ -136,8 +136,7 @@ fn landing_on_deep_cut_resolves_to_its_exact_comic_without_another_draw() {
     let faces = pool(16);
     // d20 with 16 comics and a Deep Cut on thread 3: face 17 is Deep Cut.
     let mut rng = ScriptRng::new(&[16]);
-    let (selected, sequence) =
-        draw_offer(&faces, 20, deep_cut_on(3), None, &mut rng).expect("draws");
+    let (selected, sequence) = draw_offer(&faces, 20, deep_cut_on(3), &mut rng).expect("draws");
     assert_eq!((selected.thread_id, selected.issue_id), (3, 300));
     assert_eq!(sequence.landings, vec![17]);
     assert_eq!(sequence.resolving_face, 17, "the action face resolved it");
@@ -153,7 +152,7 @@ fn deep_cut_target_resolves_on_two_of_seventeen_faces_on_d20_with_sixteen() {
     let mut outcomes = std::collections::HashMap::new();
     for tail in 0..17 {
         let mut rng = ScriptRng::new(&[17, 18, 19, tail]);
-        let (selected, _) = draw_offer(&faces, 20, deep_cut_on(5), None, &mut rng).expect("draws");
+        let (selected, _) = draw_offer(&faces, 20, deep_cut_on(5), &mut rng).expect("draws");
         assert_eq!(rng.uppers, vec![20, 20, 20, 17]);
         *outcomes.entry(selected.thread_id).or_insert(0) += 1;
     }

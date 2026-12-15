@@ -13,8 +13,3 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         get(issue_cover::ambient_pool::cover_pool),
     )
 }
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    use utoipa::OpenApi;
-    crate::issue_cover::ambient_pool::AmbientCoverPoolApi::openapi()
-}

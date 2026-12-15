@@ -26,20 +26,3 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             post(factory_github_oauth::dispatch).options(factory_github_oauth::options),
         )
 }
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    utoipa::openapi::OpenApi::default()
-}
-
-/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
-/// contract. Declared next to the handlers so this slice changes only its own
-/// file; `build.rs` aggregates the declarations.
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &[
-        "/api/v2/factory/github/start",
-        "/api/v2/factory/github/callback",
-        "/api/v2/factory/github/session",
-        "/api/v2/factory/github/dispatch",
-    ]
-}

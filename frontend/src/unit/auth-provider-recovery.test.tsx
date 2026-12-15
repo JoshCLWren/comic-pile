@@ -34,9 +34,6 @@ vi.mock('../services/api', () => {
 })
 
 import { AuthProvider, useAuth } from '../App'
-import api from '../services/api'
-import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
-import { cast } from '../utils/cast'
 
 let auth: AuthContextValue | null = null
 
@@ -87,8 +84,6 @@ describe('AuthProvider transient recovery', () => {
     mocks.isSessionRefreshRejected.mockReset()
     mocks.getAccessToken.mockReturnValue('test-token')
     mocks.isSessionRefreshRejected.mockReturnValue(false)
-    // The typed auth operations resolve their transport here (see api.ts).
-    setDefaultHttpClient(cast<HttpClient>(api))
     delete window.__COMIC_PILE_ACCESS_TOKEN
   })
 

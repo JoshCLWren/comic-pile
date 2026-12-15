@@ -6,13 +6,7 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.merge(custom_cbl::contract_routes().split_for_parts().0)
-}
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::custom_cbl::CustomCblApi::openapi()
-        .merge_from(crate::custom_cbl::contract_routes().into_openapi())
 }

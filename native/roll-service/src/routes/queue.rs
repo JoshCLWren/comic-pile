@@ -10,7 +10,3 @@ use crate::*;
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.merge(queue::contract_routes().split_for_parts().0)
 }
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::queue::contract_routes().into_openapi()
-}

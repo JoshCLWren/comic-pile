@@ -19,7 +19,6 @@ import { useQueueIssueSheetHistory } from './useQueueIssueSheetHistory'
 import type { QueueIssueSheetRequest } from './useQueueIssueSheet'
 import QueueMaintenanceIssues from './QueueMaintenanceIssues'
 import { ComicIssueCover } from '../../components/ComicIssueCard'
-import StopReadingSeriesAction from '../../components/StopReadingSeriesAction'
 import { ReadingListReferenceLinks } from '../../components/ReadingListReferenceLinks'
 import type { ReadingListReference } from '../../utils/readingListReferences'
 import { useResponsive } from '../../utils/responsive'
@@ -423,11 +422,6 @@ export default function QueueThreadCard({
             <QueueThreadActions
               title={thread.title}
               onRead={(origin) => openIssueSheet(origin)}
-            />
-            <StopReadingSeriesAction
-              threadId={thread.id}
-              seriesTitle={thread.title}
-              className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
             />
           </div>
         </div>

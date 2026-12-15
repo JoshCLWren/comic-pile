@@ -32,13 +32,13 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'reads the CSRF token',
-    invoke: (client) => client.authCsrf(),
+    invoke: (client) => client.csrf(),
     method: 'get',
     expectedArgs: ['/v2/auth/csrf'],
   },
   {
     name: 'requests a password-recovery email',
-    invoke: (client) => client.authForgotPassword({ body: { email: 'reader@example.com' } }),
+    invoke: (client) => client.forgotPassword({ body: { email: 'reader@example.com' } }),
     method: 'post',
     expectedArgs: ['/v2/auth/forgot-password', { email: 'reader@example.com' }],
   },
@@ -90,13 +90,13 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'logs in with generated credentials',
-    invoke: (client) => client.authLogin({ body: { username: 'reader', password: 'secret1' } }),
+    invoke: (client) => client.login({ body: { username: 'reader', password: 'secret1' } }),
     method: 'post',
     expectedArgs: ['/v2/auth/login', { username: 'reader', password: 'secret1' }],
   },
   {
     name: 'logs out without a body',
-    invoke: (client) => client.authLogout().then(() => null),
+    invoke: (client) => client.logout().then(() => null),
     method: 'post',
     expectedArgs: ['/v2/auth/logout'],
   },
@@ -114,7 +114,7 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'reads the current account',
-    invoke: (client) => client.authMe(),
+    invoke: (client) => client.me(),
     method: 'get',
     expectedArgs: ['/v2/auth/me'],
   },
@@ -138,20 +138,20 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'refreshes with no body (cookie authority)',
-    invoke: (client) => client.authRefresh(),
+    invoke: (client) => client.refresh(),
     method: 'post',
     expectedArgs: ['/v2/auth/refresh', undefined],
   },
   {
     name: 'refreshes with an explicit token body',
-    invoke: (client) => client.authRefresh({ body: { refresh_token: 'refresh-token' } }),
+    invoke: (client) => client.refresh({ body: { refresh_token: 'refresh-token' } }),
     method: 'post',
     expectedArgs: ['/v2/auth/refresh', { refresh_token: 'refresh-token' }],
   },
   {
     name: 'registers a new account',
     invoke: (client) =>
-      client.authRegister({
+      client.register({
         body: { username: 'reader', email: 'reader@example.com', password: 'secret1' },
       }),
     method: 'post',
@@ -169,7 +169,7 @@ const clientCases: ClientCase[] = [
   {
     name: 'completes a password reset',
     invoke: (client) =>
-      client.authResetPassword({ body: { token: 'reset-token', new_password: 'secret2' } }),
+      client.resetPassword({ body: { token: 'reset-token', new_password: 'secret2' } }),
     method: 'post',
     expectedArgs: [
       '/v2/auth/reset-password',
@@ -182,6 +182,94 @@ const clientCases: ClientCase[] = [
       client.updateQueueEntry({ path: { thread_id: 3 }, body: { position: 2 } }),
     method: 'patch',
     expectedArgs: ['/v2/queue-entries/3', { position: 2 }],
+  },
+  {
+    name: 'lists tags',
+    invoke: (client) => client.listTags(),
+    method: 'get',
+    expectedArgs: ['/v2/tags'],
+  },
+  {
+    name: 'creates a tag',
+    invoke: (client) => client.createTag({ body: { name: 'Horror', color: 'red' } }),
+    method: 'post',
+    expectedArgs: ['/v2/tags', { name: 'Horror', color: 'red' }],
+  },
+  {
+    name: 'reads one tag by encoded path id',
+    invoke: (client) => client.getTag({ path: { tag_id: 5 } }),
+    method: 'get',
+    expectedArgs: ['/v2/tags/5'],
+  },
+  {
+    name: 'patches a tag',
+    invoke: (client) => client.updateTag({ path: { tag_id: 5 }, body: { name: 'Noir' } }),
+    method: 'patch',
+    expectedArgs: ['/v2/tags/5', { name: 'Noir' }],
+  },
+  {
+    name: 'deletes a tag',
+    invoke: (client) => client.deleteTag({ path: { tag_id: 5 } }),
+    method: 'delete',
+    expectedArgs: ['/v2/tags/5'],
+  },
+  {
+    name: 'reads tag usage',
+    invoke: (client) => client.usageTag({ path: { tag_id: 5 } }),
+    method: 'get',
+    expectedArgs: ['/v2/tags/5/usage'],
+  },
+  {
+    name: 'assigns a tag to one target',
+    invoke: (client) =>
+      client.assignTag({ path: { tag_id: 5 }, body: { target_type: 'thread', target_id: 9 } }),
+    method: 'post',
+    expectedArgs: ['/v2/tags/5/assignments', { target_type: 'thread', target_id: 9 }],
+  },
+  {
+    name: 'unassigns a tag from one encoded target',
+    invoke: (client) =>
+      client.unassignTag({ path: { tag_id: 5, target_type: 'issue', target_id: 11 } }),
+    method: 'delete',
+    expectedArgs: ['/v2/tags/5/assignments/issue/11'],
+  },
+  {
+    name: 'bulk-assigns a tag',
+    invoke: (client) =>
+      client.bulkAssignTag({
+        path: { tag_id: 5 },
+        body: { target_type: 'thread', target_ids: [1, 2] },
+      }),
+    method: 'post',
+    expectedArgs: ['/v2/tags/5/assignment-batches', { target_type: 'thread', target_ids: [1, 2] }],
+  },
+  {
+    name: 'bulk-unassigns a tag',
+    invoke: (client) =>
+      client.bulkUnassignTag({
+        path: { tag_id: 5 },
+        body: { target_type: 'thread', target_ids: [3] },
+      }),
+    method: 'post',
+    expectedArgs: ['/v2/tags/5/unassignment-batches', { target_type: 'thread', target_ids: [3] }],
+  },
+  {
+    name: 'reads effective issue tags',
+    invoke: (client) => client.effectiveIssue({ path: { issue_id: 12 } }),
+    method: 'get',
+    expectedArgs: ['/v2/tags/effective/issues/12'],
+  },
+  {
+    name: 'reads effective thread tags',
+    invoke: (client) => client.effectiveThread({ path: { thread_id: 14 } }),
+    method: 'get',
+    expectedArgs: ['/v2/tags/effective/threads/14'],
+  },
+  {
+    name: 'reads effective tags for the issues of a thread',
+    invoke: (client) => client.effectiveThreadIssues({ path: { thread_id: 14 } }),
+    method: 'get',
+    expectedArgs: ['/v2/tags/effective/threads/14/issues'],
   },
   {
     name: 'reads the reading mode',
@@ -281,7 +369,7 @@ describe('generated native v2 request client transport', () => {
     const payload = { id: 7, username: 'reader', is_admin: false }
     transport.get.mockResolvedValueOnce(payload)
 
-    await expect(createNativeV2Client(client).authMe()).resolves.toBe(payload)
+    await expect(createNativeV2Client(client).me()).resolves.toBe(payload)
   })
 
   it('propagates transport errors unchanged', async () => {

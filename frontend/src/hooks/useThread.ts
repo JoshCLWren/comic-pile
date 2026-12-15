@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { threadsApi } from '../services/api-threads';
-import type { ReactivateThreadPayload, ThreadDetail, ThreadCreatePayload, ThreadPatchPayload } from '../types';
+import type { ReactivateThreadPayload, Thread, ThreadCreatePayload, ThreadPatchPayload } from '../types';
 import {
   applyEditedThreadToQueuePages,
   invalidateAfterCreatorCreditChange,
@@ -11,7 +11,6 @@ import {
 import { notifyThreadMetadataChanged } from '../query/crossTabDataSync';
 import { queryClient } from '../query/queryClient';
 import { queryKeys } from '../query/queryKeys';
-import { invalidateAfterPublishingRunChange } from '../query/publishingRunCacheEffects';
 
 export function useThread(id?: number | null) {
   const { data, isPending, isError, error, refetch } = useQuery({
@@ -26,7 +25,7 @@ export function useThread(id?: number | null) {
     // SAFETY: null is the intentional initialData placeholder while the thread
     // query is loading; `initialDataUpdatedAt: 0` forces the initial fetch even
     // under the app's 30s staleTime so a fresh thread always loads on mount.
-    initialData: null as ThreadDetail | null,
+    initialData: null as Thread | null,
     initialDataUpdatedAt: 0,
   });
 
@@ -93,9 +92,6 @@ export function useUpdateThread() {
       // other thread edits out of the creator cache (#3461).
       if (variables.data.manual_creator_credits !== undefined) {
         await invalidateAfterCreatorCreditChange(queryClient);
-      }
-      if (variables.data.publishing_run_complete !== undefined) {
-        await invalidateAfterPublishingRunChange(queryClient);
       }
     },
   });

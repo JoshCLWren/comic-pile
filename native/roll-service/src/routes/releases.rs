@@ -14,9 +14,3 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // performed by the dedicated release-writer workflow, not an alias.
         .merge(releases::contract_routes().split_for_parts().0)
 }
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    // The live public releases read is documented from its handler (#6963, via
-    // `contract_routes`); the retired v1 release writers stay unpublished.
-    crate::releases::contract_routes().into_openapi()
-}

@@ -40,13 +40,6 @@ export type Thread = Omit<components['schemas']['ThreadResponse'], 'format'>
 export type ReactivatedThread = components['schemas']['NativeThreadResponse']
 
 /**
- * `GET /api/v2/threads/{id}` adds the owner's finished-publishing mark (#6795).
- * Optional because list rows and older cached copies never carry it.
- */
-export type ThreadDetail = Thread &
-  Partial<Pick<components['schemas']['ThreadDetailResponse'], 'publishing_run_complete'>>
-
-/**
  * Thread response with roll reconciliation (formerly from POST /v1/rate/ #2720,
  * now from PATCH /api/v2/issues/{issue_id} via native Rust).
  *
@@ -164,8 +157,6 @@ export interface ThreadPatchPayload {
   notes?: string | null;
   manual_creator_credits?: ManualCreatorCredit[] | null;
   is_test?: boolean;
-  /** The owner's assertion that the series' publishing run has ended (#6795). */
-  publishing_run_complete?: boolean;
   /** Explicit field mask. Derived from supplied keys when omitted. */
   update_mask?: string[];
   /** Stale-client precondition; 409 with current values on mismatch. */
