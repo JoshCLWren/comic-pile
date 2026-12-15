@@ -9,24 +9,28 @@ import { typedOperation } from './typedOperation'
  */
 type Schemas = components['schemas']
 
-export type Tag = Schemas['Tag']
-export type TagListResponse = Schemas['TagListResponse']
+export type Tag = Schemas['NativeTag']
+export type TagListResponse = Schemas['NativeTagListResponse']
 export type NearMatch = Schemas['NearMatch']
 export type TagScope = Schemas['TagScope']
-export type CreateTagPayload = Schemas['CreateTagRequest']
-export type CreateTagResponse = Schemas['CreateTagResponse']
+// The snapshot generator renames native schemas that collide with legacy
+// names (the legacy Tag/CreateTagRequest/etc. keep the plain names with
+// loose string fields); the handlers publish the Native* schemas with the
+// closed TagScope/TagTargetType enums and required nullable fields.
+export type CreateTagPayload = Schemas['NativeCreateTagRequest']
+export type CreateTagResponse = Schemas['NativeCreateTagResponse']
 export type UpdateTagPayload = Schemas['UpdateTagRequest']
 export type TagTargetType = Schemas['TagTargetType']
-export type AssignTagPayload = Schemas['AssignTagRequest']
+export type AssignTagPayload = Schemas['NativeAssignTagRequest']
 export type TagAssignment = Schemas['TagAssignmentResponse']
-export type BulkAssignPayload = Schemas['BulkAssignRequest']
+export type BulkAssignPayload = Schemas['NativeBulkAssignRequest']
 export type BulkAssignResponse = Schemas['BulkAssignResponse']
 export type TagUsage = Schemas['TagUsageResponse']
 export type DeleteTagResponse = Schemas['TagDeleteResponse']
 export type InheritanceSource = Schemas['InheritanceSource']
-export type EffectiveTag = Schemas['EffectiveTag']
-export type EffectiveTagsResponse = Schemas['EffectiveTagsResponse']
-export type ThreadIssuesEffectiveTagsResponse = Schemas['ThreadIssuesEffectiveTagsResponse']
+export type EffectiveTag = Schemas['NativeEffectiveTag']
+export type EffectiveTagsResponse = Schemas['NativeEffectiveTagsResponse']
+export type ThreadIssuesEffectiveTagsResponse = Schemas['NativeThreadIssuesEffectiveTagsResponse']
 
 export const TAG_COLOR_NAMES = [
   'red',
