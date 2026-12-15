@@ -61,6 +61,7 @@ beforeEach(() => {
   transport = installReadingListTransport({
     'GET /api/v2/reading-lists': () => ({ data: [listSummary(existingList)] }),
     'GET /api/v2/reading-lists/9': () => ({ data: existingList }),
+    'GET /api/v2/reading-lists/9/abandonments': () => ({ data: { operations: [] } }),
     'GET /api/v2/reading-lists/9/reader': () => ({
       data: { entries: existingList.entries.map((entry) => ({ ...entry, availability: 'available', explanation: null })) },
     }),
