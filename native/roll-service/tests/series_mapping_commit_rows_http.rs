@@ -72,7 +72,7 @@ fn roster(external_id: &str, ids: &[i64]) -> Vec<Value> {
 }
 
 async fn setup(pool_size: usize) -> Ctx {
-    let state = test_support::test_state(pool_size)
+    let state = test_support::test_state_with_register_budget(pool_size)
         .await
         .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;

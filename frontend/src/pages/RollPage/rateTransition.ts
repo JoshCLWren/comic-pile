@@ -75,7 +75,7 @@ export function readDieRect(face?: number | null): TransitionRect | null {
 
 /**
  * Exact cover URL already painted on the projected face image. The die art
- * layer requests the compact variant, so this is the honest same-issue
+ * layer requests the hero variant, so this is the honest same-issue
  * fallback while the medium Rate cover loads (#6638).
  */
 export function readDieFaceCoverSrc(face?: number | null): string | null {
@@ -100,7 +100,7 @@ export function coverUrlForSettledFace(
   face: number,
 ): string | null {
   const entry = faceArt.find((art) => art.face === face)
-  return entry?.coverUrl ? coverUrlForDisplay(entry.coverUrl, 'featured') : null
+  return entry?.coverUrl ? coverUrlForDisplay(entry.coverUrl, 'hero') : null
 }
 
 /**
