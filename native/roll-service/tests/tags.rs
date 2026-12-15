@@ -7,14 +7,10 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::Value;
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 
 // Distinct proxied clients for registration: the production limiter is
 // intentionally process-global even when each test resets PostgreSQL.
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 use tower::ServiceExt;
 
 async fn setup() -> (
@@ -40,41 +36,9 @@ async fn setup() -> (
     ));
     let _guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
     let username = format!("tag-user-{}-{}", std::process::id(), unique_suffix());
-    let registered = send(
-        &state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(
-                "x-forwarded-for",
-                format!(
-                    "2001:db8::{:x}",
-                    NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                ),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                serde_json::json!({
-                    "username": username,
-                    "email": "tag-user@example.com",
-                    "password": "correct-horse-battery"
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(registered.0, StatusCode::OK, "{registered:?}");
-    let token = registered.1["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users ORDER BY id DESC LIMIT 1", &[])
-        .await
-        .unwrap()
-        .get(0);
+    let (token, _csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
+
     state.pool.get().await.unwrap().execute(
         "INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id) VALUES (1, 'Tag thread', 1, 1, 'active', $1)", &[&user_id],
     ).await.unwrap();
