@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
+import { AuthContext } from '../contexts/AuthContext'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
 
 const COVERAGE = {
@@ -208,6 +209,34 @@ describe('AmbientCoverGallery', () => {
     },
   )
 
+
+  it('renders wall canvas from auth context when ownerId prop is not provided', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <AuthContext.Provider value={{
+          authState: 'authenticated',
+          isAuthenticated: true,
+          isLoading: false,
+          user: { id: 42, username: 'reader', email: 'r@example.com', created_at: '2026-01-01T00:00:00Z' },
+          login: async () => {},
+          logout: () => {},
+          revalidateSession: async () => {},
+          recoverSession: async () => {},
+          retryAuth: async () => {},
+          clearAuthError: () => {},
+        }}>
+          <MemoryRouter>
+            <AmbientCoverGallery variant="wall" showcase={makeShowcase()} />
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    )
+
+    // Wall renders the shared canvas container (canvas renders null without measured size, but section mounts)
+    expect(screen.getByTestId('creator-showcase-wall')).toBeInTheDocument()
+    expect(screen.getByTestId('creator-showcase-meta')).toHaveTextContent('Grant Morrison')
+  })
   it('renders the mosaic with aria-hidden art and accessible controls', () => {
     renderGallery(<AmbientCoverGallery variant="mosaic" showcase={makeShowcase()} />)
 
