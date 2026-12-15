@@ -1,12 +1,56 @@
-import { forwardRef, useImperativeHandle, useState } from 'react'
-import type { FormEvent } from 'react'
-import { act, render, screen, within } from '@testing-library/react'
+import { useState, type FormEvent, type ReactElement } from 'react'
+import { act, render as rtlRender, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { DEFAULT_CREATE_STATE, type QueueFormState } from '../pages/QueuePage/types'
+import { ToastProvider } from '../contexts/ToastContext'
 import type { ThreadListItem } from '../types'
-import type { IssueToggleListHandle } from '../pages/QueuePage/IssueToggleList'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+
+let transport: ReadingListTransport
+
+beforeEach(() => {
+  const handlers: HandlerMap = {
+    'GET /api/v2/threads/99/issues': () => ({
+      data: {
+        issues: [{ id: 1, thread_id: 99, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' }],
+        next_page_token: null,
+        total_count: 1,
+        page_size: 100,
+      },
+    }),
+    'POST /api/v2/issues/1/read-markers': () => ({ data: {} }),
+    'GET /api/v2/threads/99/creatorCredits': () => ({ data: { issues: [], next_page_token: null } }),
+    'GET /api/v2/threads/99/connections': () => ({ data: { connected_threads: [] } }),
+    'GET /api/v2/threads/99/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
+    'GET /api/v2/threads/99/issueDependencies': () => ({ data: { issues: [] } }),
+    'GET /api/v2/issues/1/dependencies': () => ({ data: { incoming: [], outgoing: [] } }),
+    'GET /api/v2/tags/effective/threads/99/issues': () => ({ data: { thread_id: 99, issues: [] } }),
+    'GET /api/v2/tags/effective/issues/1': () => ({
+      data: { target_type: 'Issue', target_id: 1, direct_tags: [], effective_tags: [] },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
+
+function render(ui: ReactElement) {
+  return rtlRender(
+    <MemoryRouter>
+      <ToastProvider>{ui}</ToastProvider>
+    </MemoryRouter>,
+  )
+}
 
 /**
  * Regression coverage for #3309: adding several issue chips in the Edit Series
@@ -19,29 +63,6 @@ import type { IssueToggleListHandle } from '../pages/QueuePage/IssueToggleList'
  * browser has already performed the default submit, so `preventDefault()` arrived
  * too late to stop the reload that aborted the queued requests.
  */
-
-vi.mock('../components/PositionSlider', () => ({ default: () => null }))
-vi.mock('../components/DependencyBuilder', () => ({ default: () => null }))
-vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
-
-const flushCalls: string[] = []
-
-vi.mock('../pages/QueuePage/IssueToggleList', () => ({
-  IssueToggleList: forwardRef<IssueToggleListHandle, { onPendingMutationsChange?: (pending: boolean) => void }>((props, ref) => {
-    useImperativeHandle(ref, () => ({
-      flush: async () => {
-        flushCalls.push('flush')
-        // Yield so a synchronous-only submit handler cannot defer it.
-        await Promise.resolve()
-        flushCalls.push('flushed')
-      },
-      hasPendingMutations: () => true,
-      hasUndoPoint: () => false,
-    }))
-    return <button type="button" onClick={() => props.onPendingMutationsChange?.(true)}>Queue issue edit</button>
-  }),
-}))
-
 
 // SAFETY: test fixture supplies only the fields QueueModals reads for the edit form.
 const EDITING_THREAD = {
@@ -114,15 +135,17 @@ function Harness({ onEditSubmit, onCloseEdit = () => undefined }: {
 
 describe('Edit Series Save and deferred issue flush (#3309)', () => {
   it('prevents the native form submission synchronously, before awaiting the flush', async () => {
-    flushCalls.length = 0
-
+    const user = userEvent.setup()
     let defaultPreventedWhenFlushStarted: boolean | null = null
+    let markersWhenEditSubmitRan = 0
     const onEditSubmit = vi.fn(async (event: FormEvent) => {
       defaultPreventedWhenFlushStarted = event.defaultPrevented
+      markersWhenEditSubmitRan = transport.calls('POST /api/v2/issues/1/read-markers').length
       event.preventDefault()
     })
 
     render(<Harness onEditSubmit={onEditSubmit} />)
+    await user.click(await screen.findByRole('button', { name: 'Toggle issue #1' }))
 
     // The Save button lives outside the form and targets it by id.
     const form = document.getElementById('edit-thread-form')!
@@ -137,7 +160,7 @@ describe('Edit Series Save and deferred issue flush (#3309)', () => {
     await act(async () => {})
 
     expect(reloadCancelled).toBe(true)
-    expect(flushCalls).toEqual(['flush', 'flushed'])
+    expect(markersWhenEditSubmitRan).toBe(1)
     expect(defaultPreventedWhenFlushStarted).toBe(true)
     expect(onEditSubmit).toHaveBeenCalledTimes(1)
   })
@@ -186,7 +209,7 @@ describe('Edit Series discard confirmation', () => {
     const close = vi.fn()
     const save = vi.fn()
     render(<Harness onEditSubmit={save} onCloseEdit={close} />)
-    await user.click(screen.getByRole('button', { name: 'Queue issue edit' }))
+    await user.click(await screen.findByRole('button', { name: 'Toggle issue #1' }))
     await user.keyboard('{Escape}')
     const prompt = screen.getByRole('dialog', { name: 'Discard changes?' })
     expect(close).not.toHaveBeenCalled()

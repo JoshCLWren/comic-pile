@@ -1,15 +1,48 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMockThread, renderCard } from './queueThreadCardTestUtils'
 import { readingRecoveryLinks, type RecoveryContext } from '../utils/recoveryActions'
 import type { ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-vi.mock('../components/Tooltip', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
-vi.mock('../components/MarqueeTitle', () => ({ MarqueeTitle: ({ title }: { title: string }) => <span>{title}</span> }))
-vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({ default: () => null }))
-vi.mock('../components/QueueMapSeriesDialog', () => ({ default: () => null }))
-vi.mock('../components/PositionMenu', () => ({ default: () => <div data-testid="mock-position-menu" /> }))
+let transport: ReadingListTransport
+
+beforeEach(() => {
+  transport = installReadingListTransport({
+    'GET /api/v2/threads/1/issues': () => ({
+      data: {
+        issues: [{ id: 56, thread_id: 1, issue_number: '105', status: 'unread', read_at: null, created_at: 'now' }],
+        next_page_token: null,
+        total_count: 1,
+        page_size: 100,
+      },
+    }),
+    'GET /api/v2/issues/56/comicvine': () => ({ data: null }),
+    'GET /api/v2/comicvine/issues/56/identity': () => ({
+      data: {
+        issue_id: 56,
+        thread_id: 1,
+        thread_title: 'Saga',
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
+    }),
+    'GET /api/v2/tags/effective/issues/56': () => ({
+      data: { target_type: 'Issue', target_id: 56, direct_tags: [], effective_tags: [] },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+  })
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
+})
 
 function blockedBoundary(): ReadingBoundaryExplanation {
   return {
