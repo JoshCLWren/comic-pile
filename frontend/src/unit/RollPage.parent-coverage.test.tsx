@@ -574,7 +574,7 @@ describe('RollPage parent handlers', () => {
     errorSpy.mockRestore()
   })
 
-  it('handles pending rating cancellation and refresh failure without using legacy manual overrides', async () => {
+  it('handles pending rating cancellation without using legacy manual overrides', async () => {
     const user = userEvent.setup()
     renderRollPage()
     enterPendingRating()
@@ -810,11 +810,18 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByTestId('save-and-continue'))
     expect(await screen.findByTestId('simple-migration-dialog')).toBeInTheDocument()
     const eligibleBefore = transport.calls('GET /api/v2/roll/eligible-issue-ids').length
+    const ledgerBefore = transport.ledger.requests().length
     await user.type(screen.getByLabelText(/what issue number/i), '2')
     await user.click(screen.getByRole('button', { name: /start tracking/i }))
     await waitFor(() => expect(screen.queryByTestId('simple-migration-dialog')).not.toBeInTheDocument())
+    // The rate mutation's scoped Roll refresh (eligible/die-state/cards)
+    // landing proves the committed rate settled; completing migration must
+    // not additionally issue a page-level bootstrap/session refetch — the
+    // exact surface the pre-transport `refetch` spy asserted not called.
+    await waitFor(() => expect(transport.calls('GET /api/v2/roll/eligible-issue-ids').length).toBeGreaterThan(eligibleBefore))
     expect(rateCalls()).toHaveLength(1)
-    void eligibleBefore
+    const afterMigration = transport.ledger.requests().slice(ledgerBefore)
+    expect(afterMigration.filter((r) => r.path.endsWith('/auth/me') || r.path.includes('/roll/session'))).toEqual([])
   })
 
   it('never refetches bootstrap for a successful rating', async () => {
@@ -1056,17 +1063,21 @@ describe('RollPage parent handlers', () => {
   it('opens a hydrated pending session and recovers pending roll conflicts', async () => {
     const coverUrl = 'https://images.example/pending-issue.jpg'
     queryClient.setQueryData(queryKeys.covers.issue(10), coverUrl)
-    servedPool = [{ id: 1, title: 'Pending Saga', issueId: 10, issueNumber: '4' }]
+    // The restored offer (issue 10) sits outside the eligible batch (11), as
+    // in the pre-transport scenario: hydrating it must reuse the cached
+    // cover, not issue a second issue-card request for issue 10.
+    servedPool = [{ id: 1, title: 'Pending Saga', issueId: 11, issueNumber: '4' }]
     seedPending({ threadId: 1, title: 'Pending Saga', issueId: 10, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 11, nextIssueNumber: '5' })
     renderRollPage()
     await waitRating()
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Saga')
+    expect(transport.calls('POST /api/v2/issues/cards').filter((r) => jsonBody<{ issue_ids: number[] }>(r).issue_ids.includes(10))).toEqual([])
     // The cached cover is reused for the rating header image.
     expect(document.querySelector(`img[src="${coverUrl}"]`)).not.toBeNull()
     remount()
     clearRollPendingSelection(null)
     offerMode = 'conflict'
-    lastRoll = { thread_id: 1, issue_id: 10, issue_number: '4', result: 3, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
+    lastRoll = { thread_id: 1, issue_id: 11, issue_number: '4', result: 3, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
     remount()
     fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
