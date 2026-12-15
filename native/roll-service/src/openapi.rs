@@ -42,19 +42,6 @@ use utoipa::OpenApi;
         // handler via issue_cover::contract_routes below.
         crate::reading_graph::reading_graph_documentation,
         crate::reading_graph::repair_documentation,
-        crate::tags::list_tags_documentation,
-        crate::tags::create_tag_documentation,
-        crate::tags::effective_issue_documentation,
-        crate::tags::effective_thread_documentation,
-        crate::tags::effective_thread_issues_documentation,
-        crate::tags::get_tag_documentation,
-        crate::tags::update_tag_documentation,
-        crate::tags::delete_tag_documentation,
-        crate::tags::assign_tag_documentation,
-        crate::tags::bulk_assign_tag_documentation,
-        crate::tags::bulk_unassign_tag_documentation,
-        crate::tags::unassign_tag_documentation,
-        crate::tags::usage_tag_documentation,
         crate::reading_abandonment::preview_reading_list_abandonment_documentation,
         crate::reading_abandonment::commit_reading_list_abandonment_documentation,
         crate::reading_abandonment::list_reading_list_abandonments_documentation,
@@ -64,7 +51,6 @@ use utoipa::OpenApi;
         // writer-authorized source/publish/retract operations, which carry
         // an x-release-writer-token header and keep the wire contract the
         // Python handler previously served.
-        crate::comicvine_resolution::series_import_status_documentation,
         crate::creators_v2::showcase::showcase_documentation,
         // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
@@ -257,6 +243,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::thread_summaries::contract_routes().into_openapi())
         .merge_from(crate::thread_issues::contract_routes().into_openapi())
+        .merge_from(crate::tags::contract_routes().into_openapi())
         .merge_from(crate::reader_stats::contract_routes().into_openapi())
         .merge_from(crate::dice_api::contract_routes().into_openapi())
         .merge_from(crate::roll_offer::contract_routes().into_openapi())
@@ -277,8 +264,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::cbl_source_relationships::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
-        .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         .merge_from(crate::comicvine_v2::contract_routes().into_openapi())
+        .merge_from(crate::comicvine_issue::contract_routes().into_openapi())
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
         .merge_from(crate::library_search::contract_routes().into_openapi())
