@@ -1,5 +1,20 @@
 import { type Page } from '@playwright/test';
 
+/**
+ * The slice of Playwright's Page that app scrolling actually calls.
+ * Production specs pass the real Page; unit tests pass a stand-in that
+ * implements only these methods.
+ */
+export type ScrollPage = Pick<Page, 'evaluate'> & {
+  getByTestId(testId: string): { count(): Promise<number> }
+  waitForTimeout(timeout: number): Promise<void>
+  waitForFunction<A>(
+    pageFunction: (arg: A) => boolean,
+    arg: A,
+    options?: { timeout?: number },
+  ): Promise<unknown>
+};
+
 /** Live geometry of the production page scroller (`#root`, not the window). */
 export type AppScrollState = {
   windowScrollY: number
@@ -21,7 +36,7 @@ export type QueueViewportSnapshot = {
  * Read the real page scroller. Queue scrolling lives on `#root`
  * (`overflow-y: auto`); `window.scrollY` stays 0 (issue #2725).
  */
-export async function readAppScrollState(page: Page): Promise<AppScrollState> {
+export async function readAppScrollState(page: ScrollPage): Promise<AppScrollState> {
   return page.evaluate(() => {
     const root = document.getElementById('root')
     return {
@@ -35,7 +50,7 @@ export async function readAppScrollState(page: Page): Promise<AppScrollState> {
 }
 
 /** Scroll the production page scroller. `window.scrollTo` is a no-op here. */
-export async function scrollAppTo(page: Page, top: number): Promise<void> {
+export async function scrollAppTo(page: ScrollPage, top: number): Promise<void> {
   await page.evaluate(async (y) => {
     const root = document.getElementById('root')
     if (root) {
@@ -50,7 +65,7 @@ export async function scrollAppTo(page: Page, top: number): Promise<void> {
   }, top)
 }
 
-export async function readQueueViewport(page: Page): Promise<QueueViewportSnapshot> {
+export async function readQueueViewport(page: ScrollPage): Promise<QueueViewportSnapshot> {
   return page.evaluate(() => {
     const cards = Array.from(document.querySelectorAll('[data-testid="queue-thread-item"]'))
     const visible = cards.filter((el) => {
@@ -74,7 +89,7 @@ export async function readQueueViewport(page: Page): Promise<QueueViewportSnapsh
  * Uses the real sentinel/virtualizer path — never a fake load-more click.
  */
 export async function scrollAppUntil(
-  page: Page,
+  page: ScrollPage,
   predicate: () => Promise<boolean>,
   label: string,
   maxSteps = 200,
