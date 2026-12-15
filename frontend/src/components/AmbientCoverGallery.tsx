@@ -45,7 +45,8 @@ const MOBILE_LIMIT = 6
  * the rest of the wall from the reader's ambient pool, so this is a priority
  * bound, never a same-creator-only requirement (#6870).
  */
-const WALL_SPOTLIGHT_LIMIT = 8
+const WALL_SPOTLIGHT_LIMIT_DESKTOP = 8
+const WALL_SPOTLIGHT_LIMIT_MOBILE = 4
 /** The compact strip shows fewer covers than the background mosaic. */
 const STRIP_DESKTOP_LIMIT = 6
 const STRIP_MOBILE_LIMIT = 3
@@ -312,8 +313,9 @@ export function AmbientCoverGallery({
   const isDesktop = useMediaMinWidth('(min-width: 768px)')
   const limit = isDesktop ? DESKTOP_LIMIT : MOBILE_LIMIT
   const stripLimit = isDesktop ? STRIP_DESKTOP_LIMIT : STRIP_MOBILE_LIMIT
+  const wallLimit = isDesktop ? WALL_SPOTLIGHT_LIMIT_DESKTOP : WALL_SPOTLIGHT_LIMIT_MOBILE
   const sceneLimit =
-    variant === 'wall' ? WALL_SPOTLIGHT_LIMIT : variant === 'strip' ? Math.min(limit, stripLimit) : limit
+    variant === 'wall' ? wallLimit : variant === 'strip' ? Math.min(limit, stripLimit) : limit
   const [brokenIds, setBrokenIds] = useState<Set<number>>(() => new Set())
 
   const visibleScenes = useMemo(
