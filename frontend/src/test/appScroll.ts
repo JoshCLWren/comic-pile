@@ -12,8 +12,11 @@ export type ScrollPage = Pick<Page, 'evaluate'> & {
     pageFunction: (arg: A) => boolean,
     arg: A,
     options?: { timeout?: number },
-  ): Promise<unknown>
+  ): Promise<ScrollWaitHandle>
 };
+
+/** The only capability scrollAppUntil uses from waitForFunction's handle. */
+export type ScrollWaitHandle = { dispose(): Promise<void> }
 
 /** Live geometry of the production page scroller (`#root`, not the window). */
 export type AppScrollState = {

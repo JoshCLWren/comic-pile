@@ -29,7 +29,7 @@ function fakePage(readState: () => AppScrollState, onScroll: () => void): Scroll
     evaluate,
     getByTestId: () => ({ count: async () => 0 }),
     waitForTimeout: async () => undefined,
-    waitForFunction: async () => undefined,
+    waitForFunction: async () => ({ dispose: async () => undefined }),
   }
 }
 
