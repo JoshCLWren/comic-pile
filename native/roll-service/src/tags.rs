@@ -2115,9 +2115,10 @@ mod db_tests {
         assert!(
             second.effective_tags.iter().any(|entry| {
                 entry.tag.id == tag_id
-                    && entry.sources.iter().all(|source| {
-                        source.target_type != "ContinuityPlan"
-                    })
+                    && entry
+                        .sources
+                        .iter()
+                        .all(|source| source.target_type != "ContinuityPlan")
             }),
             "legacy plan source must not appear: {second:?}"
         );

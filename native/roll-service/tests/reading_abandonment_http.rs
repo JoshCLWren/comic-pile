@@ -511,9 +511,7 @@ async fn legacy_plan_membership_does_not_protect_abandonment_scope_6509() {
     let series = series_for(&preview, shared_thread).expect("series scope");
     assert_eq!(series["scope"], "series", "{preview:?}");
     assert!(
-        !series["protected"]
-            .as_bool()
-            .unwrap_or(false),
+        !series["protected"].as_bool().unwrap_or(false),
         "legacy plan must not protect: {series:?}"
     );
     let shared_kinds: Vec<&str> = series["shared_commitments"]
