@@ -64,7 +64,6 @@ use utoipa::OpenApi;
         // writer-authorized source/publish/retract operations, which carry
         // an x-release-writer-token header and keep the wire contract the
         // Python handler previously served.
-        crate::comicvine_resolution::series_import_status_documentation,
         crate::creators_v2::showcase::showcase_documentation,
         // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
@@ -277,8 +276,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::cbl_source_relationships::contract_routes().into_openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
-        .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         .merge_from(crate::comicvine_v2::contract_routes().into_openapi())
+        .merge_from(crate::comicvine_issue::contract_routes().into_openapi())
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
         .merge_from(crate::library_search::contract_routes().into_openapi())
