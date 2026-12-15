@@ -40,6 +40,13 @@ export type Thread = Omit<components['schemas']['ThreadResponse'], 'format'>
 export type ReactivatedThread = components['schemas']['NativeThreadResponse']
 
 /**
+ * `GET /api/v2/threads/{id}` adds the owner's finished-publishing mark (#6795).
+ * Optional because list rows and older cached copies never carry it.
+ */
+export type ThreadDetail = Thread &
+  Partial<Pick<components['schemas']['ThreadDetailResponse'], 'publishing_run_complete'>>
+
+/**
  * Thread response with roll reconciliation (formerly from POST /v1/rate/ #2720,
  * now from PATCH /api/v2/issues/{issue_id} via native Rust).
  *
@@ -157,6 +164,8 @@ export interface ThreadPatchPayload {
   notes?: string | null;
   manual_creator_credits?: ManualCreatorCredit[] | null;
   is_test?: boolean;
+  /** The owner's assertion that the series' publishing run has ended (#6795). */
+  publishing_run_complete?: boolean;
   /** Explicit field mask. Derived from supplied keys when omitted. */
   update_mask?: string[];
   /** Stale-client precondition; 409 with current values on mismatch. */
@@ -278,30 +287,6 @@ export interface SnoozeSessionResponse {
 export type ReadingBandwidth = 'light' | 'balanced' | 'deep'
 export type ReadingIntent = 'balanced' | 'momentum' | 'familiar' | 'explore' | 'random'
 
-export type BandwidthSource = 'manual' | 'inferred' | 'snooze' | 'quiz' | null
-export type IntentSource = 'manual' | 'inferred' | 'snooze' | 'quiz' | null
-
-export type SessionModeCorrectionGuidance = Record<string, string>
-
-/**
- * Canonical session reading-mode snapshot carried by the Roll bootstrap. All
- * fields are null when the session is in the legacy default state. Roll and
- * API-client consumers must stay on this single shape.
- */
-export interface SessionMode {
-  active_bandwidth: ReadingBandwidth | string | null
-  predicted_bandwidth: ReadingBandwidth | string | null
-  bandwidth_confidence: number | null
-  bandwidth_source: BandwidthSource
-  bandwidth_version: string | null
-  active_intent: ReadingIntent | string | null
-  predicted_intent: ReadingIntent | string | null
-  intent_confidence: number | null
-  intent_source: IntentSource
-  intent_version: string | null
-  session_mode_correction_guidance: SessionModeCorrectionGuidance | null
-}
-
 /** Wire state of the reading-mode operations, from the handler contract (#6764). */
 export type ReadingModeState = components['schemas']['ReadingModeResponse']
 
@@ -383,8 +368,6 @@ export type IssueListResponse = Omit<
   issues: Issue[];
   /** Token for fetching next page (null if no more pages) */
   next_page_token: string | null;
-  /** Session holding the pre-edit undo point for a committed create (#4654). */
-  undo_session_id?: number | null;
   /** Snapshot that reverses a committed create through the undo API (#4654). */
   undo_snapshot_id?: number | null;
 };

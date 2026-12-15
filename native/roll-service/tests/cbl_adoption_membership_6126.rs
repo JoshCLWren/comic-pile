@@ -21,7 +21,7 @@ use tower::ServiceExt;
 static NEXT_IP: AtomicU16 = AtomicU16::new(10);
 
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let state = test_support::test_state(4)
+    let state = test_support::test_state_with_register_budget(4)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let guard = test_support::reset_for_test(&state).await;
@@ -113,6 +113,39 @@ async fn user_id_for(state: &Arc<AppState>, username: &str) -> i32 {
     row.get(0)
 }
 
+/// Full content of the three legacy Plan tables, ordered so any insert,
+/// update, reassignment or delete shows up as a changed snapshot.
+async fn legacy_snapshot(conn: &tokio_postgres::Client) -> (String, String, String) {
+    let plans: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+             FROM continuity_plans t",
+            &[],
+        )
+        .await
+        .expect("continuity_plans snapshot")
+        .get(0);
+    let issues: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.plan_id, t.occurrence_id), '[]'::jsonb)::text
+             FROM reading_plan_issues t",
+            &[],
+        )
+        .await
+        .expect("reading_plan_issues snapshot")
+        .get(0);
+    let sources: String = conn
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
+             FROM reading_plan_sources t",
+            &[],
+        )
+        .await
+        .expect("reading_plan_sources snapshot")
+        .get(0);
+    (plans, issues, sources)
+}
+
 /// #6509: CBL adoption commit writes only canonical Reading List membership
 /// with provenance and leaves legacy Plan nodes and reading_plan_issues untouched.
 /// The canonical Reading List (custom_cbl_entries) is the sole authority.
@@ -170,6 +203,28 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     ))
     .await
     .expect("seed owned issue for confirmed identity");
+
+    // Legacy Plan sentinels: a successful adoption must leave every one of
+    // these rows byte-for-byte unchanged (no create, update, reassignment or
+    // membership write).
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO continuity_plans
+          (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+        VALUES
+          (650920, {user_id}, 'Legacy sentinel', 'informational',
+           '[{{"id":"sentinel","node_type":"issue","ref_id":650911}}]'::json,
+           '[]'::json, NOW(), NOW());
+        INSERT INTO reading_plan_issues
+          (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
+        VALUES (650920, 'sentinel-occurrence', 650911, 'default', 0, 'Legacy sentinel');
+        INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
+        VALUES (650920, 'custom-cbl:650999', NOW());
+        "#
+    ))
+    .await
+    .expect("seed legacy Plan sentinels");
+    let before = legacy_snapshot(&conn).await;
     drop(conn);
 
     // Commit the adoption with both entries included.
@@ -189,7 +244,6 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let plan_id = body["id"].as_i64().expect("plan id") as i32;
     let list_id = body["custom_cbl_list_id"]
         .as_i64()
         .expect("canonical list id") as i32;
@@ -199,31 +253,11 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         body["unresolved_positions"].as_array().unwrap().is_empty(),
         "{body}"
     );
-
-    // Verify the plan's nodes_json has both issue nodes (legacy Plan nodes are still written for compatibility).
-    let conn = db::checkout(&state).await.expect("verify db");
-    let nodes_text: String = conn
-        .query_one(
-            "SELECT nodes_json::text FROM continuity_plans WHERE id = $1",
-            &[&plan_id],
-        )
-        .await
-        .expect("plan row")
-        .get(0);
-    let nodes: Value = serde_json::from_str(&nodes_text).expect("valid nodes_json");
-    let issue_nodes: Vec<&Value> = nodes
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect();
-    assert_eq!(
-        issue_nodes.len(),
-        2,
-        "plan nodes_json must have 2 issue nodes: {nodes}"
-    );
+    assert!(body.get("id").is_none(), "no legacy Plan identity: {body}");
+    assert!(body.get("nodes").is_none(), "no legacy Plan nodes: {body}");
 
     // Verify custom_cbl_entries has both issues (canonical list is the authority).
+    let conn = db::checkout(&state).await.expect("verify db");
     let entries: Vec<(i32, i32)> = conn
         .query(
             "SELECT issue_id, position FROM custom_cbl_entries
@@ -242,19 +276,28 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         "canonical reading list must have 2 entries: {entries:?}"
     );
 
-    // reading_plan_issues must NOT be populated (legacy table no longer maintained).
-    let plan_issues_count: i64 = conn
+    // All three legacy Plan tables are untouched: no new Plan, no node update,
+    // no membership row and no source bridge.
+    let after = legacy_snapshot(&conn).await;
+    assert_eq!(
+        after, before,
+        "adoption must not create, update or reassign legacy Plan storage"
+    );
+
+    // The canonical source link carries provenance and the committed issue set.
+    let link = conn
         .query_one(
-            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id = $1",
-            &[&plan_id],
+            "SELECT custom_cbl_list_id, list_version,
+                    jsonb_array_length(selections_json->'adopted_issue_ids')
+             FROM custom_cbl_source_links
+             WHERE user_id = $1 AND cbl_source_list_id = 650901",
+            &[&user_id],
         )
         .await
-        .expect("reading_plan_issues count query")
-        .get(0);
-    assert_eq!(
-        plan_issues_count, 0,
-        "reading_plan_issues must be empty (legacy table no longer maintained)"
-    );
+        .expect("canonical source link");
+    assert_eq!(link.get::<_, i32>(0), list_id);
+    assert_eq!(link.get::<_, i32>(1), 1);
+    assert_eq!(link.get::<_, i32>(2), 2);
 
     // Also verify the canonical List reader projects both issues.
     let (reader_status, reader_body) = authed_json(
@@ -272,4 +315,44 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         Some(2),
         "reader must project both adopted issues: {reader_body}"
     );
+    drop(conn);
+
+    // An explicit canonical update (version-guarded) excludes the second
+    // position. It must reconcile only this source's canonical entries and
+    // still leave every legacy Plan row untouched.
+    let (update_status, updated) = authed_json(
+        &state,
+        "POST",
+        "/api/v2/reading-lists/650901/adoption-commits",
+        &token,
+        &csrf,
+        Some(json!({
+            "entry_decisions": {},
+            "series_decisions": [],
+            "series_overrides": [{"cbl_position": 1, "decision": "exclude"}],
+            "content_hash": "h-6509",
+            "revision_sha": "rev-6509",
+            "list_version": 1,
+            "idempotency_key": "explicit-update"
+        })),
+    )
+    .await;
+    assert_eq!(update_status, StatusCode::OK, "{update_status} {updated}");
+    assert_eq!(updated["custom_cbl_list_id"], list_id, "{updated}");
+    assert_eq!(updated["list_version"], 2, "{updated}");
+    let conn = db::checkout(&state).await.expect("verify update");
+    assert_eq!(
+        legacy_snapshot(&conn).await,
+        before,
+        "an explicit canonical update must not touch legacy Plan storage"
+    );
+    let remaining: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .expect("updated entries")
+        .get(0);
+    assert_eq!(remaining, 1, "the excluded source entry must be removed");
 }

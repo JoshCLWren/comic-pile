@@ -9,20 +9,6 @@ use utoipa::OpenApi;
 // taste discovery read/dismiss contract retired with the dead Roll taste
 // surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
-    crate::tags::list_tags_documentation,
-    crate::tags::create_tag_documentation,
-    crate::tags::effective_issue_documentation,
-    crate::tags::effective_thread_documentation,
-    crate::tags::effective_thread_issues_documentation,
-    crate::tags::get_tag_documentation,
-    crate::tags::update_tag_documentation,
-    crate::tags::delete_tag_documentation,
-    crate::tags::assign_tag_documentation,
-    crate::tags::bulk_assign_tag_documentation,
-    crate::tags::bulk_unassign_tag_documentation,
-    crate::tags::unassign_tag_documentation,
-    crate::tags::usage_tag_documentation,
-    crate::undo_apply::undo_to_snapshot_documentation,
     crate::threads::get_bare_thread_detail_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
@@ -82,22 +68,17 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
     // #4549: /api/v1/auth/* and /api/auth/* are retired at the router, the
     // Vercel ingress and here. Only /api/v2/auth/* is published to clients; do
     // not reintroduce alias paths into this generated contract.
-    for (source, alias) in [
-        (
-            "/api/v2/issues/{issue_id}/comicvine",
-            "/api/v1/issues/{issue_id}/comicvine",
-        ),
-        (
-            "/api/v2/issues/{issue_id}/dependencies",
-            "/api/v1/issues/{issue_id}/dependencies",
-        ),
-    ] {
-        if let Some(item) = document.paths.paths.get(source).cloned() {
-            document
-                .paths
-                .paths
-                .insert(alias.to_string(), alias_item(item, alias));
-        }
+    let alias = "/api/v1/issues/{issue_id}/dependencies";
+    if let Some(item) = document
+        .paths
+        .paths
+        .get("/api/v2/issues/{issue_id}/dependencies")
+        .cloned()
+    {
+        document
+            .paths
+            .paths
+            .insert(alias.to_string(), alias_item(item, alias));
     }
 
     document
@@ -330,76 +311,46 @@ mod tests {
         }
     }
 
-    /// #5885: the issue-create undo restore is served by a native handler at
-    /// the exact v2 path the frontend calls. #5886 retired the read-only
-    /// session and snapshot drill-downs, so their paths must stay unpublished.
+    /// #3230: the session-keyed undo restore is deleted, so its path and
+    /// its full-session response schema must stay unpublished. #5886 retired
+    /// the read-only session and snapshot drill-downs beside it.
     #[test]
     fn same_path_contract_preserves_migrated_session_and_undo_wire_contract() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
-        let path = "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore";
-        let operation = &paths[path]["post"];
-        assert!(operation.is_object(), "missing POST {path}");
-        assert_eq!(
-            operation["operationId"].as_str(),
-            Some("undo_to_snapshot_documentation")
-        );
-        assert_eq!(
-            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            serde_json::json!("#/components/schemas/UndoApplyResponse"),
-            "POST {path} must keep its Python response schema"
-        );
-        for error in ["401", "404", "409", "503"] {
-            assert!(
-                operation["responses"][error].is_object(),
-                "POST {path} must document {error}"
-            );
-        }
-
-        let schemas = document["components"]["schemas"]
-            .as_object()
-            .expect("schemas");
-        assert_eq!(
-            schemas["UndoApplyResponse"]["required"],
-            serde_json::json!([
-                "id",
-                "started_at",
-                "start_die",
-                "user_id",
-                "ladder_path",
-                "current_die",
-                "has_restore_point",
-                "snapshot_count",
-                "snoozed_thread_ids",
-                "snoozed_threads",
-                "skipped_thread_ids",
-                "skipped_threads",
-                "reading_mode_suggested",
-            ]),
-            "UndoApplyResponse must keep its Python required wire fields"
-        );
         for path in [
             "/api/v2/readingSessions",
             "/api/v2/readingSessions/{session_id}",
             "/api/v2/readingSessions/{session_id}/details",
             "/api/v2/readingSessions/{session_id}/snapshots",
             "/api/v2/undo/{session_id}/snapshots",
+            "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
         ] {
             assert!(
                 !paths.contains_key(path),
-                "#5886 retired read-only session operation {path} must not be published"
+                "retired session operation {path} must not be published"
             );
         }
+
+        let schemas = document["components"]["schemas"]
+            .as_object()
+            .expect("schemas");
         for retired in [
             "SessionDetailsResponse",
             "SessionSnapshotsResponse",
             "UndoSnapshotsResponse",
             "ListReadingSessionsResponse",
             "ReadingSessionResource",
+            "UndoApplyResponse",
+            "SessionActiveThread",
+            "SessionThreadSummary",
+            "SessionTag",
+            "SessionBandwidthState",
+            "SessionIntentState",
         ] {
             assert!(
                 !schemas.contains_key(retired),
-                "#5886 retired schema {retired} must not be published"
+                "retired schema {retired} must not be published"
             );
         }
     }

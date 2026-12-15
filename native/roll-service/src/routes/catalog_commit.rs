@@ -14,3 +14,9 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // and the CSRF exemption list must stay in sync with this decision.
         .merge(catalog_commit::contract_routes().split_for_parts().0)
 }
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract: the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::catalog_commit::contract_routes().into_openapi()
+}
