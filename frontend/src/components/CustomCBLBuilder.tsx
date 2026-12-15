@@ -220,10 +220,15 @@ export default function CustomCBLBuilder({
     } else {
       const progressIndex = getReadingListProgressIndex(list.entries)
       setEntryPage(visiblePageForIndex(list.entries, progressIndex, ENTRY_PAGE_SIZE))
-      // Reveal the current position once its row renders, whatever the scroll, search or pagination.
-      setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
-      // Discard reseeds the draft (the page may reset) but keeps the scroll offset.
-      if (discardViewport) restoreEditorViewport(discardViewport)
+      // Discard reseeds the draft: keep the captured scroll offset and do not
+      // reveal the progress row, which would override the restored offset (#6925).
+      if (discardViewport) {
+        restoreEditorViewport(discardViewport)
+        setPendingRevealIssueId(null)
+      } else {
+        // Reveal the current position once its row renders, whatever the scroll, search or pagination.
+        setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
+      }
     }
     setJumpPosition('')
     setExpandedEntryOptions(null)
