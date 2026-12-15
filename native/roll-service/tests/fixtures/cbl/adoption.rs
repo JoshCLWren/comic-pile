@@ -78,6 +78,23 @@ async fn check_source(size: usize, concurrent: bool) {
         .await
         .unwrap();
     assert_eq!(inserted, size as u64);
+    if concurrent {
+        let user = user_id_for(&state, "cp-7109-order").await;
+        conn.execute(
+            "WITH returning_thread AS (
+                INSERT INTO threads(user_id,title,issues_remaining,queue_position,status,created_at)
+                VALUES ($1,'Returning series',0,0,'active',NOW()) RETURNING id
+             )
+             INSERT INTO thread_external_series_mappings
+                (thread_id,external_identity_id,status,evidence_source,created_at,updated_at)
+             SELECT r.id,e.external_series_identity_id,'confirmed','cbl_adoption_commit',NOW(),NOW()
+             FROM returning_thread r CROSS JOIN cbl_source_entries e
+             WHERE e.list_id=231 AND e.position=1",
+            &[&user],
+        )
+        .await
+        .unwrap();
+    }
     drop(conn);
     let start = std::time::Instant::now();
     let request = authed_json(
@@ -146,6 +163,20 @@ async fn check_source(size: usize, concurrent: bool) {
         .map(|r| r.get(0))
         .collect();
     assert_eq!(ranks, (1..=17 + i32::from(concurrent)).collect::<Vec<_>>());
+    if concurrent {
+        let returning_rank: i32 = conn
+            .query_one(
+                "SELECT queue_position FROM threads WHERE user_id=$1 AND title='Returning series'",
+                &[&user],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            returning_rank, 2,
+            "first admitted series must follow the concurrent writer"
+        );
+    }
     let actual: Vec<String> = conn
         .query(
             "
@@ -166,4 +197,71 @@ async fn check_source(size: usize, concurrent: bool) {
         .map(|e| e["issue_id"].as_str().unwrap())
         .collect();
     assert_eq!(actual, expected);
+}
+
+#[tokio::test]
+async fn repeated_identity_adoption_does_not_create_an_empty_series() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-7109-repeat").await;
+    let user = user_id_for(&state, "cp-7109-repeat").await;
+    let conn = db::checkout(&state).await.unwrap();
+    conn.batch_execute(&format!(
+        "
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (7109, 'fixture', 'rev-7109', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash,
+                                     revision_sha, active, created_at, updated_at)
+        VALUES (231, 7109, 'repeat.cbl', 'Repeated identity fixture', 3, 'h-7109', 'rev-7109', TRUE, NOW(), NOW());
+        INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES (710901, 'comicvine', 'series', '710901', '{{}}', NOW(), NOW()),
+               (710902, 'comicvine', 'series', '710902', '{{}}', NOW(), NOW()),
+               (710903, 'comicvine', 'issue', '710903', '{{}}', NOW(), NOW());
+        INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, volume_year,
+                                        external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES (231, 1, 'Existing series', '1', 2020, 710903, 710901, NOW()),
+               (231, 2, 'Existing series', '1', 2020, 710903, 710901, NOW()),
+               (231, 3, 'Alternate series', '99', 2021, 710903, 710902, NOW());
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status,
+                             total_issues, reading_progress, created_at)
+        VALUES (710910, {user}, 'Existing series', 1, 1, 'active', 1, 'not_started', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+        VALUES (710911, 710910, '1', 'unread', NOW(), 1);
+        INSERT INTO thread_external_series_mappings
+               (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (710910, 710901, 'confirmed', 'test', NOW(), NOW());
+        "
+    ))
+    .await
+    .unwrap();
+    drop(conn);
+    let (status, body) = authed_json(
+        &state,
+        "POST",
+        "/api/v2/reading-lists/231/adoption-commits",
+        &token,
+        &csrf,
+        Some(
+            json!({"entry_decisions": {}, "series_decisions": [], "series_overrides": [],
+                    "content_hash": "h-7109", "revision_sha": "rev-7109"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["reused_positions"], json!([1, 2, 3]), "{body}");
+    let conn = db::checkout(&state).await.unwrap();
+    let threads = conn
+        .query(
+            "SELECT id FROM threads WHERE user_id=$1 ORDER BY id",
+            &[&user],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get::<_, i32>(0))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        threads,
+        vec![710910],
+        "reusing an issue must not materialize another series"
+    );
 }

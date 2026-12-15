@@ -1,6 +1,6 @@
 use super::write::failure;
 use super::{j_opt_i32, j_str, CommitErr, JsonValue};
-use crate::issue_identity::DbExec;
+use crate::issue_identity::{CollectionGuardState, DbExec};
 use std::collections::{HashMap, HashSet};
 type Entry = serde_json::Map<String, JsonValue>;
 
@@ -24,20 +24,74 @@ fn title(e: &Entry, run: usize) -> String {
     format!("{}{suffix}", base.trim_end())
 }
 
+pub(super) struct Pending {
+    id: i32,
+    title: String,
+    identity: Option<i32>,
+    volume: Option<(String, String)>,
+}
+
+pub(super) fn add_guard_volumes(guard: &mut CollectionGuardState, pending: &[Pending]) {
+    for target in pending {
+        if let Some(volume) = &target.volume {
+            guard
+                .thread_identities
+                .entry(target.id)
+                .or_default()
+                .insert(volume.clone());
+        }
+    }
+}
+
+pub(super) async fn insert_admitted(
+    tx: &impl DbExec,
+    user: i32,
+    pending: Vec<Pending>,
+    admitted: &[i32],
+) -> Result<(), CommitErr> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let admitted: HashSet<_> = admitted.iter().copied().collect();
+    let (mut ids, mut titles, mut identities) = (Vec::new(), Vec::new(), Vec::new());
+    for target in pending {
+        if admitted.contains(&target.id) {
+            ids.push(target.id);
+            titles.push(target.title);
+            identities.push(target.identity);
+        }
+    }
+    if !ids.is_empty() {
+        tx.run_execute(
+            "WITH input AS (
+               SELECT * FROM unnest($1::int[], $2::text[], $3::int[]) AS u(id,name,ext)
+             ), added AS (
+               INSERT INTO threads(id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at)
+               SELECT id,$4,name,0,0,'active',0,'not_started',NOW() FROM input
+               RETURNING id
+             )
+             INSERT INTO thread_external_series_mappings(thread_id,external_identity_id,status,evidence_source,created_at,updated_at)
+             SELECT id,ext,'confirmed','cbl_adoption_commit',NOW(),NOW()
+             FROM added JOIN input USING (id) WHERE ext IS NOT NULL",
+            &[&ids, &titles, &identities, &user],
+        ).await.map_err(failure)?;
+    }
+    Ok(())
+}
+
 pub(super) async fn resolve(
     tx: &impl DbExec,
     user: i32,
     entries: &[&Entry],
-) -> Result<Vec<i32>, CommitErr> {
+) -> Result<(Vec<i32>, Vec<Pending>), CommitErr> {
     if entries.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let mut existing = HashMap::new();
     let mut used = HashSet::new();
-    let mut max_rank = 0i32;
     for row in tx
         .run_query(
-            "SELECT t.id,t.title,t.queue_position,m.external_identity_id
+            "SELECT t.id,t.title,m.external_identity_id
         FROM threads t LEFT JOIN thread_external_series_mappings m ON m.thread_id=t.id
         WHERE t.user_id=$1 ORDER BY t.id FOR UPDATE OF t",
             &[&user],
@@ -47,10 +101,9 @@ pub(super) async fn resolve(
     {
         let id: i32 = row.get(0);
         let name: String = row.get(1);
-        max_rank = max_rank.max(row.get(2));
         used.insert(name.clone());
         existing.insert(Key::Title(name), id);
-        if let Some(ext) = row.get::<_, Option<i32>>(3) {
+        if let Some(ext) = row.get::<_, Option<i32>>(2) {
             existing.entry(Key::Mapped(ext)).or_insert(id);
         }
     }
@@ -85,27 +138,39 @@ pub(super) async fn resolve(
         }
         keys.push(key);
     }
+    let mut allocated = Vec::new();
     if !titles.is_empty() {
+        // Reserve identifiers without creating active threads or mapping records.
+        // Rejected and reused occurrences must not need a DELETE, which archives history.
         let rows = tx.run_query(
-            "WITH input AS (
-            SELECT * FROM unnest($1::text[],$2::int[]) WITH ORDINALITY AS u(name,ext,n)
-        ), added AS (
-            INSERT INTO threads(user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at)
-            SELECT $3,name,0,$4::int+n,'active',0,'not_started',NOW() FROM input ORDER BY n
-            RETURNING id,title
-        ), mappings AS (
-            INSERT INTO thread_external_series_mappings(thread_id,external_identity_id,status,evidence_source,created_at,updated_at)
-            SELECT id,ext,'confirmed','cbl_adoption_commit',NOW(),NOW() FROM added JOIN input ON title=name WHERE ext IS NOT NULL
-        ) SELECT id,title FROM added",
-            &[&titles, &identities, &user, &max_rank],
+            "SELECT u.name, u.ext, nextval(pg_get_serial_sequence('threads','id'))::int, e.provider, e.external_id
+             FROM unnest($1::text[], $2::int[]) AS u(name,ext)
+             LEFT JOIN external_identities e ON e.id=u.ext AND e.entity_type='series'",
+            &[&titles, &identities],
         ).await.map_err(failure)?;
-        let by_name: HashMap<String, i32> = rows.iter().map(|r| (r.get(1), r.get(0))).collect();
+        let mut by_name = HashMap::new();
+        for row in rows {
+            let title: String = row.get(0);
+            let id: i32 = row.get(2);
+            let provider: Option<String> = row.get(3);
+            let external: Option<String> = row.get(4);
+            let volume = provider
+                .zip(external)
+                .map(|(provider, external)| super::super::normalize_volume(&provider, &external));
+            by_name.insert(title.clone(), id);
+            allocated.push(Pending {
+                id,
+                title,
+                identity: row.get(1),
+                volume,
+            });
+        }
         for (key, name) in pending {
             let id = by_name
                 .get(&name)
-                .ok_or_else(|| CommitErr::Unexpected("missing inserted thread".into()))?;
+                .ok_or_else(|| CommitErr::Unexpected("missing reserved thread".into()))?;
             existing.insert(key, *id);
         }
     }
-    Ok(keys.iter().map(|key| existing[key]).collect())
+    Ok((keys.iter().map(|key| existing[key]).collect(), allocated))
 }

@@ -45,15 +45,16 @@ pub(super) async fn materialize_adoption_entries_tx(
             selected.push(entry);
         }
     }
-    let tids = targets::resolve(tx, ctx.user_id, &missing).await?;
+    let (tids, pending) = targets::resolve(tx, ctx.user_id, &missing).await?;
     let facts: Vec<_> = missing
         .iter()
         .zip(&tids)
         .map(|(entry, &tid)| guard_fact_for_thread(entry, tid))
         .collect();
-    let guard = load_collection_guard_state(tx, ctx.user_id, &facts)
+    let mut guard = load_collection_guard_state(tx, ctx.user_id, &facts)
         .await
         .map_err(CommitErr::Db)?;
+    targets::add_guard_volumes(&mut guard, &pending);
     let mut series = write::load(tx, &tids).await?;
     let mut affected = HashSet::new();
     let mut admitted_threads = Vec::new();
@@ -125,6 +126,7 @@ pub(super) async fn materialize_adoption_entries_tx(
         }
         targets.push((target, confirm));
     }
+    targets::insert_admitted(tx, ctx.user_id, pending, &admitted_threads).await?;
     let changed: Vec<_> = affected.into_iter().collect();
     if !admitted_threads.is_empty() {
         tx.run_execute("WITH missing AS (
