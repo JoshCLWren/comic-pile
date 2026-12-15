@@ -9,6 +9,60 @@ import { isWindowDefined } from './runtimeChecks'
  */
 export type CoverDisplaySize = 'compact' | 'standard' | 'featured' | 'hero' | 'full'
 
+/**
+ * Whether a URL may be rendered as cover art or followed as a provider link.
+ *
+ * Cover and ComicVine URLs come from stored provider metadata, so a malformed
+ * or hostile value (for example `file:///…`, `javascript:`, or a data URL with
+ * an executable type) must never reach an `<img>` load or an anchor. Only
+ * `http(s)` URLs and same-origin relative/host-relative paths render; the
+ * intended `data:image/…` and `blob:` artwork used by local previews and
+ * user-initiated uploads also passes. Everything else is treated as missing
+ * art / an absent link by callers, so Firefox never logs a repeated local-file
+ * security error for a value the app never should have emitted (#7128).
+ */
+export function isSafeCoverUrl(value: string | null | undefined): boolean {
+  if (value == null) return false
+  const url = value.trim()
+  if (!url) return false
+  // Reject control/whitespace tricks (`java\tscript:`, leading spaces) that
+  // URL parsers would otherwise normalize into a dangerous scheme.
+  if (/[\u0000-\u0020\u007f]/.test(url)) return false
+  const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(url)
+  if (!schemeMatch) {
+    // No scheme: a supported relative or host-relative path
+    // (`/covers/x.jpg`, `covers/x.jpg`, `//cdn.example.test/x.jpg`).
+    return !url.startsWith('\\')
+  }
+  const scheme = schemeMatch[1].toLowerCase()
+  if (scheme === 'http' || scheme === 'https') return true
+  if (scheme === 'blob') return true
+  if (scheme === 'data') {
+    return /^data:image\/[a-z0-9.+-]+[;,]/i.test(url)
+  }
+  return false
+}
+
+/**
+ * Provider links (`comicvine_url`, bug-report receipts) follow the same rule
+ * as covers but without the image-only `data:` allowance: a stored
+ * `file:///…` or script-bearing value is never emitted as a clickable link.
+ */
+export function isSafeExternalLink(value: string | null | undefined): boolean {
+  if (value == null) return false
+  const url = value.trim()
+  if (!url) return false
+  if (/[\u0000-\u0020\u007f]/.test(url)) return false
+  const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(url)
+  if (!schemeMatch) {
+    // Same-origin relative links (in-app routes) are safe; a bare
+    // backslash path is not a URL the app should emit.
+    return !url.startsWith('\\')
+  }
+  const scheme = schemeMatch[1].toLowerCase()
+  return scheme === 'http' || scheme === 'https'
+}
+
 const COMICVINE_HOST = 'comicvine.gamespot.com'
 const RESIZABLE_SEGMENTS = new Set(['original', 'scale_large', 'scale_medium', 'scale_small'])
 const SEGMENT_FOR_SIZE: Record<CoverDisplaySize, string> = {
