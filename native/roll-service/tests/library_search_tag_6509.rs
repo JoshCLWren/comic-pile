@@ -141,57 +141,6 @@ async fn issue(conn: &Client, thread_id: i32, number: &str, status: &str, positi
     .get(0)
 }
 
-async fn identity(conn: &Client, external_id: &str, metadata: Value) -> i32 {
-    conn.query_one(
-        "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-         VALUES ('comicvine', 'issue', $1, $2, now(), now()) RETURNING id",
-        &[&external_id, &metadata],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-async fn mapping(conn: &Client, issue_id: i32, identity_id: i32, status: &str) {
-    conn.execute(
-        "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, $3, 0.9, '{}'::json, now(), now())",
-        &[&issue_id, &identity_id, &status],
-    )
-    .await
-    .unwrap();
-}
-
-async fn tag(conn: &Client, name: &str, scope: &str, owner: Option<i32>) -> i32 {
-    conn.query_one(
-        "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, 'red', now(), now()) RETURNING id",
-        &[&name, &name.to_lowercase(), &scope, &owner],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-fn metadata(character_id: &str, character_name: &str, image: &str) -> Value {
-    json!({
-        "characters": [{"id": character_id, "name": character_name}],
-        "teams": [{"id": "7", "name": "Team A"}],
-        "image": {"original_url": image},
-        "raw_provider_payload": {"id": 1}
-    })
-}
-
-fn group<'a>(body: &'a Value, kind: &str) -> &'a Value {
-    body["groups"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|group| group["kind"] == kind)
-        .unwrap_or_else(|| panic!("missing {kind} group"))
-}
-
 /// #6509: tags inherited through a canonical Reading List surface in library
 /// search; a legacy Plan assignment alone never does.
 #[tokio::test]

@@ -5,7 +5,15 @@
 mod reading_abandonment_support;
 
 use reading_abandonment_support::*;
-use serde_json::json;
+use serde_json::{json, Value};
+
+fn series_for(preview: &Value, thread_id: i32) -> Option<&Value> {
+    preview["series"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|series| series["thread_id"].as_i64() == Some(thread_id as i64))
+}
 
 async fn setup(prefix: &str) -> Ctx {
     let url = comicpile_roll_service::test_support::database_url().await;
