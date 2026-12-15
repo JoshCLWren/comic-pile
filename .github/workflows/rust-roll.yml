@@ -99,6 +99,19 @@ jobs:
           shared-key: rust-roll-test
           # Shards build identical artifacts; one saver is enough.
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
+      - name: Set up sccache for the test shards
+        id: sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        # A cache/tooling failure must degrade to a plain compile, never
+        # fail the required Rust gate: the wrapper env below is only set
+        # when this step succeeded, and sccache itself falls through to
+        # rustc when its cache backend cannot be reached.
+        continue-on-error: true
+      - name: Route shard compilation through sccache
+        if: steps.sccache.outcome == 'success'
+        run: |
+          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest

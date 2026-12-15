@@ -348,6 +348,46 @@ def test_every_ci_runner_job_has_an_explicit_timeout() -> None:
         assert isinstance(timeout, int) and timeout > 0, name
 
 
+def test_rust_test_shards_route_compilation_through_sccache() -> None:
+    """Only the nextest shard job compiles through sccache, degrading safely.
+
+    The three shard executions share this one job definition (matrix), so
+    scoping to ``rust-test`` covers exactly them: clippy and the release
+    build keep compiling unwrapped. The wrapper env is set only when the
+    sccache setup step succeeded, so a cache/tooling failure degrades to
+    a plain compile instead of failing the required Rust gate; sccache's
+    GitHub-Actions backend keys entries by its own compile-unit hashing
+    inside GitHub's branch-scoped cache, so no action-level cache key can
+    serve stale artifacts across unrelated changes.
+    """
+    workflow = _workflow(RUST_WORKFLOW)
+    jobs = workflow["jobs"]
+    shard_job = jobs["rust-test"]
+    assert shard_job["strategy"]["matrix"]["shard"] == [1, 2, 3]
+    steps = _steps(shard_job)
+    setups = [
+        step
+        for step in steps
+        if str(step.get("uses", "")).startswith("mozilla-actions/sccache-action@")
+    ]
+    assert len(setups) == 1
+    assert setups[0].get("continue-on-error") is True
+    commands = _run_commands(shard_job)
+    assert 'echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"' in commands
+    assert 'echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"' in commands
+    env_step = next(step for step in steps if "RUSTC_WRAPPER=sccache" in str(step.get("run", "")))
+    assert str(env_step.get("if", "")) == "steps.sccache.outcome == 'success'"
+
+    workflow_env = workflow.get("env") or {}
+    assert "RUSTC_WRAPPER" not in workflow_env
+    assert "SCCACHE_GHA_ENABLED" not in workflow_env
+    for name, job in jobs.items():
+        if name == "rust-test":
+            continue
+        assert "sccache" not in str(job).lower(), name
+        assert "RUSTC_WRAPPER" not in str(job), name
+
+
 def test_contributor_ci_guards_are_executed_by_ci() -> None:
     """The guard suite itself must gate CI, not just be linted or type-checked."""
     job = _workflow(CI_WORKFLOW)["jobs"]["workflow-guards"]
