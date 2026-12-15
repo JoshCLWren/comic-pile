@@ -268,4 +268,58 @@ test.describe('Reading List viewport save bar', () => {
       expect(api.unmatched).toEqual([])
     })
   }
+
+  // #6926 F1: from md up the bar is offset by max(1rem, env(safe-area-inset-bottom)).
+  // When the bottom inset exceeds 1rem (iPad, landscape phone) the page clearance
+  // in layout.css must reserve that same offset; a flat `height + 1rem` padding
+  // would leave trailing content covered by (inset - 1rem) at maximum scroll.
+  // Desktop Chromium emulation reports both insets as 0 (viewport-fit=cover has
+  // no device cutout to expose), so the case forces a 34px inset through the
+  // real cascade on the bar and the shell <main>: the geometry assertions then
+  // run against the shipped rules, and with the flat padding the final control
+  // would sit 18px under the bar instead of clearing it.
+  test('keeps trailing content clear of the bar when the bottom safe-area inset exceeds 1rem', async ({ page }) => {
+    await page.setViewportSize({ width: 834, height: 720 })
+    const api = await installMockApi(page)
+    await page.goto(`/reading-lists/${LIST_ID}`)
+    const bar = page.getByTestId('reading-list-save-bar')
+    await expect(bar).toBeVisible()
+
+    const inset = await page.evaluate(() => {
+      const shell = document.querySelector('[data-app-shell-ready]')
+      const main = document.querySelector('[data-app-shell-ready] > main')
+      const barEl = document.querySelector('[data-testid="reading-list-save-bar"]')
+      if (!shell || !main || !barEl) throw new Error('shell, main or save bar missing')
+      const style = document.createElement('style')
+      style.id = 'reading-list-save-bar-test-safe-area'
+      style.textContent =
+        '[data-testid="reading-list-save-bar"]{bottom:max(1rem,34px) !important}' +
+        '[data-app-shell-ready] > main{padding-bottom:calc(var(--reading-list-save-bar-height, 0px) + max(1rem,34px)) !important}'
+      document.head.appendChild(style)
+      const mainPadding = parseFloat(getComputedStyle(main).paddingBottom)
+      const barBottom = barEl.getBoundingClientRect().bottom
+      const viewportHeight = document.documentElement.clientHeight
+      const barInset = viewportHeight - barBottom
+      return { mainPadding, barInset, shellHeight: shell.style.getPropertyValue('--reading-list-save-bar-height') }
+    })
+    // The forced inset is live: the bar rides 34px off the bottom edge and the
+    // shell reserves bar height + 34px of page clearance (not bar height + 1rem).
+    expect(inset.barInset).toBeCloseTo(34, 0)
+    const barHeightPx = parseFloat(inset.shellHeight)
+    expect(Number.isFinite(barHeightPx)).toBe(true)
+    expect(inset.mainPadding).toBeCloseTo(barHeightPx + 34, 0)
+
+    // At maximum scroll the final trailing control clears the raised bar.
+    await page.evaluate(() => {
+      const root = document.getElementById('root')
+      if (!root) throw new Error('app scroller missing')
+      root.scrollTop = root.scrollHeight
+    })
+    const box = (await bar.boundingBox())!
+    const follow = page.getByRole('button', { name: 'Follow Candidate Volume' })
+    await expect(follow).toBeVisible()
+    const followBox = (await follow.boundingBox())!
+    expect(followBox.y + followBox.height).toBeLessThanOrEqual(box.y + 1)
+    expect(api.unmatched).toEqual([])
+  })
 })

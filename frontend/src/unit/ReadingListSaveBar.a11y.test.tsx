@@ -7,6 +7,8 @@
  * measured spacer, the shell-published height that clears content after the
  * editor, and the no-network guarantee are asserted directly.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -119,6 +121,24 @@ describe('ReadingListSaveBar layout and accessibility (#6926)', () => {
     } finally {
       shell.remove()
     }
+  })
+
+  it('reserves md+ page clearance mirroring the bar safe-area offset (#6926 F1)', () => {
+    const layoutCss = readFileSync(resolve(__dirname, '../layout.css'), 'utf8')
+    const desktopStart = layoutCss.indexOf('@media (min-width: 768px)')
+    expect(desktopStart).toBeGreaterThanOrEqual(0)
+    const desktopBlock = layoutCss.slice(
+      desktopStart,
+      layoutCss.indexOf('/* The authenticated Roll route', desktopStart),
+    )
+    expect(desktopBlock).toContain('[data-app-shell-ready][data-saving-bar-height] > main')
+    // The bar sits at md:bottom-[max(1rem,env(safe-area-inset-bottom))]; the page
+    // clearance must reserve that same offset, not a flat 1rem, or a bottom inset
+    // above 1rem (iPad, landscape phone) leaves trailing content covered.
+    expect(desktopBlock).toContain(
+      'calc(\n      var(--reading-list-save-bar-height, 0px) + max(1rem, env(safe-area-inset-bottom))\n    )',
+    )
+    expect(desktopBlock).not.toContain('var(--reading-list-save-bar-height, 0px) + 1rem')
   })
 
   it('makes no network request while rendering or using the actions', async () => {
