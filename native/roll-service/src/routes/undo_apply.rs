@@ -6,6 +6,7 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -17,4 +18,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/undo/snapshots/{snapshot_id}/restore",
             post(undo_apply::sessionless::undo_snapshot),
         )
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    crate::undo_apply::UndoApplyApi::openapi()
 }

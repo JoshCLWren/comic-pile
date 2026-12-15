@@ -8,6 +8,8 @@ import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
+import api from '../services/api'
+import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -83,6 +85,8 @@ describe('navigation collapse behavior (#2285)', () => {
     mocks.getAccessToken.mockReturnValue('test-token')
     mocks.readStoredAccessToken.mockReturnValue(null)
     mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
+    // The typed auth operations resolve their transport here (see api.ts).
+    setDefaultHttpClient(cast<HttpClient>(api))
   })
 
   it('shows a compact rail on tablet portrait widths without an expand toggle', async () => {

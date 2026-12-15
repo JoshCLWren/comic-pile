@@ -21,28 +21,41 @@ function handlerAnnotations(source) {
   return [...source.matchAll(/#\[utoipa::path\(\s*(\w+),\s*path\s*=\s*"([^"]+)"(?:(?!#\[utoipa::path)[\s\S])*?\)\]\s*(?:pub(?:\(crate\))?\s+)?(?:async\s+)?fn\s+(\w+)/g)];
 }
 
+/** Source for a Rust module path (`preferences`, `auth::handlers`, ...). */
+function moduleSource(dir, modulePath) {
+  const parts = modulePath.split('::');
+  const candidates = [
+    path.join(dir, '..', ...parts.slice(0, -1), parts.at(-1) + '.rs'),
+    path.join(dir, '..', ...parts, 'mod.rs'),
+  ];
+  const found = candidates.find(file => existsSync(file));
+  if (!found) throw new Error('Missing module source for ' + modulePath);
+  return readFileSync(found, 'utf8');
+}
+
 // Translate only handlers actually registered by a mounted domain into
 // the chain syntax consumed by the existing inventories. Never count a
 // documentation-only annotation as proof of a live route.
 function integratedMounts(dir, body) {
-  return body.replace(/\.merge\(\s*(\w+)::contract_routes\(\)\.split_for_parts\(\)\.0,?\s*\)/g, (_, domain) => {
-    const source = readFileSync(path.join(dir, '..', domain + '.rs'), 'utf8');
+  return body.replace(/\.merge\(\s*([\w:]+)::contract_routes\(\)\.split_for_parts\(\)\.0,?\s*\)/g, (_, domain) => {
+    const source = moduleSource(dir, domain);
     const registration = /fn contract_routes\b[^{]*\{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     const groups = [...registration.matchAll(/\.routes\(\s*utoipa_axum::routes!\(([^)]*)\)/g)];
     const handlers = groups.flatMap(group => group[1].split(',').map(h => h.trim()).filter(Boolean));
     if (!handlers.length) throw new Error('No integrated routes in ' + domain);
     return handlers.map(entry => {
       // A shared path can register a sibling module's handler as
-      // `crate::<module>::<handler>`; read its annotation from that module.
-      // A handler kept in a child module of the domain is registered as
+      // `crate::<module>::<handler>` (module may be nested, e.g.
+      // `auth::handlers`); read its annotation from that module. A handler
+      // kept in a child module of the domain is registered as
       // `<child>::<handler>` and read from `<domain>/<child>.rs`; the domain
       // re-exports it, so it is recorded as `<domain>::<handler>`.
-      const sibling = /^crate::(\w+)::(\w+)$/.exec(entry);
+      const sibling = /^crate::(.+)::(\w+)$/.exec(entry);
       const child = sibling ? null : /^(\w+)::(\w+)$/.exec(entry);
       const [owner, handler] = sibling ? [sibling[1], sibling[2]] : child ? [domain, child[2]] : [domain, entry];
       const ownerSource = child
-        ? readFileSync(path.join(dir, '..', domain, child[1] + '.rs'), 'utf8')
-        : owner === domain ? source : readFileSync(path.join(dir, '..', owner + '.rs'), 'utf8');
+        ? moduleSource(dir, domain + '::' + child[1])
+        : owner === domain ? source : moduleSource(dir, owner);
       const operation = handlerAnnotations(ownerSource).find(match => match[3] === handler);
       if (!operation) throw new Error('Missing operation for ' + domain + '::' + entry);
       const [, method, route] = operation;
