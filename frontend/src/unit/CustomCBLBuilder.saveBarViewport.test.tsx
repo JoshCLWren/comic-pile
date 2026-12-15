@@ -130,12 +130,22 @@ describe('Reading List save bar viewport (#6925)', () => {
     expect(await within(bar).findByText('Save failed')).toBeInTheDocument()
     expectStillOnPageTwo()
     expectFocusOnReachableBarControl(bar)
+    // The failed save keeps the unsaved draft: the Series 32 skip stays.
+    expect(screen.queryByText('Series 32 #1', { selector: 'ol li *' })).not.toBeInTheDocument()
+    // The reader can retry: Save is enabled and keeps focus.
+    expect(within(bar).getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(document.activeElement).toBe(within(bar).getByRole('button', { name: 'Save changes' }))
 
     within(bar).getByRole('button', { name: 'Save changes' }).focus()
     fireEvent.click(within(bar).getByRole('button', { name: 'Save changes' }))
     expect(await within(bar).findByText('Changes saved')).toBeInTheDocument()
     expectStillOnPageTwo()
     expectFocusOnReachableBarControl(bar)
+    // The successful save persists the draft: the Series 32 skip stays.
+    expect(screen.queryByText('Series 32 #1', { selector: 'ol li *' })).not.toBeInTheDocument()
+    // The clean draft disables Save and the status line holds focus.
+    expect(within(bar).getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    expect(document.activeElement).toBe(within(bar).getByText('Changes saved'))
     expect(transport.calls(PUT)).toHaveLength(2)
   })
 
@@ -167,5 +177,7 @@ describe('Reading List save bar viewport (#6925)', () => {
     expect(await screen.findByText('Series 01 #1')).toBeInTheDocument()
     expect(screen.queryByText('Series 33 #1')).not.toBeInTheDocument()
     expect(transport.calls(PUT)).toHaveLength(0)
+    // The discard reseed keeps the app scroller offset (#6925).
+    expect(scroller.scrollTop).toBe(640)
   })
 })
