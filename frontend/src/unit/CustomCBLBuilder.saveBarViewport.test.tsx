@@ -9,6 +9,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
+import { APP_SCROLL_ELEMENT_ID } from '../scroll/appScrollElement'
+import { captureEditorViewport, restoreEditorViewport } from '../utils/readingListEditorViewport'
 import { issueCardsApi } from '../services/issueCardsApi'
 import type { LedgerResponse } from '../test/network-budget/requestLedger'
 import { existingList } from './fixtures/customCblFixture'
@@ -88,38 +90,38 @@ function expectFocusOnReachableBarControl(bar: HTMLElement) {
   expect(active).not.toHaveAttribute('disabled')
 }
 
-beforeEach(() => {
-  vi.resetAllMocks()
-  vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
-  scroller = document.createElement('div')
-  scroller.id = 'root'
-  // jsdom has no element scrolling; this stand-in moves the offset like a browser does.
-  // The editor only scrolls its reveal target with the options form.
-  Object.assign(scroller, {
-    scrollTo: (options: ScrollToOptions) => { scroller.scrollTop = options.top ?? scroller.scrollTop },
-  })
-  document.body.appendChild(scroller)
-  putAnswers = []
-  transport = installReadingListTransport({
-    'GET /api/v2/reading-lists': () => ({ data: [listSummary(LONG_LIST)] }),
-    'GET /api/v2/reading-lists/9': () => ({ data: LONG_LIST }),
-    'GET /api/v2/reading-lists/9/reader': () => ({
-      data: { entries: LONG_LIST.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : 'available', explanation: null })) },
-    }),
-    'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
-    [PUT]: () => putAnswers.shift() ?? { data: savedWith(531) },
-  })
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  vi.restoreAllMocks()
-  scroller.remove()
-  expect(unhandled).toEqual([])
-})
-
 describe('Reading List save bar viewport (#6925)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
+    scroller = document.createElement('div')
+    scroller.id = 'root'
+    // jsdom has no element scrolling; this stand-in moves the offset like a browser does.
+    // The editor only scrolls its reveal target with the options form.
+    Object.assign(scroller, {
+      scrollTo: (options: ScrollToOptions) => { scroller.scrollTop = options.top ?? scroller.scrollTop },
+    })
+    document.body.appendChild(scroller)
+    putAnswers = []
+    transport = installReadingListTransport({
+      'GET /api/v2/reading-lists': () => ({ data: [listSummary(LONG_LIST)] }),
+      'GET /api/v2/reading-lists/9': () => ({ data: LONG_LIST }),
+      'GET /api/v2/reading-lists/9/reader': () => ({
+        data: { entries: LONG_LIST.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : 'available', explanation: null })) },
+      }),
+      'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
+      [PUT]: () => putAnswers.shift() ?? { data: savedWith(531) },
+    })
+  })
+
+  afterEach(() => {
+    const unhandled = transport.ledger.unhandled()
+    transport.restore()
+    vi.restoreAllMocks()
+    scroller.remove()
+    expect(unhandled).toEqual([])
+  })
+
   it('keeps page 2, the scroll offset and focus across a failed save and then a successful save', async () => {
     putAnswers = [{ status: 500, data: { detail: 'Reading List storage is unavailable' } }]
     const bar = await editOnPageTwo()
@@ -181,5 +183,35 @@ describe('Reading List save bar viewport (#6925)', () => {
     expect(scroller.scrollTop).toBe(640)
     // Discard is an outcome too: focus stays on a reachable bar control.
     expectFocusOnReachableBarControl(bar)
+  })
+})
+
+describe('Reading List editor viewport helper (#6925)', () => {
+  afterEach(() => {
+    document.getElementById(APP_SCROLL_ELEMENT_ID)?.remove()
+  })
+
+  it('captures the selected page and the app scroller offset', () => {
+    const root = document.createElement('div')
+    root.id = APP_SCROLL_ELEMENT_ID
+    document.body.appendChild(root)
+    root.scrollTop = 640
+
+    const viewport = captureEditorViewport(1)
+
+    expect(viewport).toEqual({ page: 1, scrollTop: 640 })
+  })
+
+  it('restores a captured offset without the page (discard reseeds the page)', () => {
+    const root = document.createElement('div')
+    root.id = APP_SCROLL_ELEMENT_ID
+    document.body.appendChild(root)
+    root.scrollTop = 640
+    const viewport = captureEditorViewport(1)
+    root.scrollTop = 0
+
+    restoreEditorViewport(viewport)
+
+    expect(root.scrollTop).toBe(640)
   })
 })
