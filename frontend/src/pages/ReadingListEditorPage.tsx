@@ -40,8 +40,8 @@ export default function ReadingListEditorPage() {
       <div className="space-y-4 p-3 md:p-4">
         <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Reading Lists</h1>
         <nav aria-label="Reading List views" className="flex gap-3 font-bold">
-          <Link className="inline-flex min-h-11 items-center px-3 aria-current:underline" aria-current={!discover ? 'page' : undefined} to="/reading-lists">Following</Link>
-          <Link className="inline-flex min-h-11 items-center px-3 aria-current:underline" aria-current={discover ? 'page' : undefined} to="?view=discover">Discover</Link>
+          <Link className="inline-flex min-h-11 items-center px-3 aria-[current=page]:underline" aria-current={!discover ? 'page' : undefined} to="/reading-lists">Following</Link>
+          <Link className="inline-flex min-h-11 items-center px-3 aria-[current=page]:underline" aria-current={discover ? 'page' : undefined} to="?view=discover">Discover</Link>
         </nav>
         {discover ? (
           <Suspense fallback={<p role="status">Opening Discover…</p>}><Browse /></Suspense>

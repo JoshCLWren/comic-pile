@@ -252,3 +252,20 @@ describe('Reading List discovery', () => {
     expect(commit).not.toHaveBeenCalled()
   })
 })
+
+describe('Reading List view tabs', () => {
+  it.each([
+    ['/reading-lists', 'Following', 'Discover'],
+    ['/reading-lists?view=discover', 'Discover', 'Following'],
+  ])('styles the active tab at %s through the aria-current value it renders', (path, active, inactive) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><ReadingListEditorPage /></MemoryRouter></QueryClientProvider>)
+
+    const activeLink = screen.getByRole('link', { name: active })
+    expect(activeLink).toHaveAttribute('aria-current', 'page')
+    expect(activeLink.className).toContain('aria-[current=page]:underline')
+    // A bare `aria-current:` variant compiles to [aria-current="true"], which these links never render.
+    expect(activeLink.className).not.toMatch(/\baria-current:(?!\[)/)
+    expect(screen.getByRole('link', { name: inactive })).not.toHaveAttribute('aria-current')
+  })
+})
