@@ -130,12 +130,12 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status:
     .get(0)
 }
 
-async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits: Value) -> i32 {
+async fn metadata_identity(conn: &Conn, issue_id: i32, external_id: &str, metadata: Value) -> i32 {
     let identity: i32 = conn
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &json!({"creator_credits": credits})],
+            &[&external_id, &metadata],
         )
         .await
         .unwrap()
@@ -148,6 +148,16 @@ async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits:
     .await
     .unwrap();
     identity
+}
+
+async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits: Value) -> i32 {
+    metadata_identity(
+        conn,
+        issue_id,
+        external_id,
+        json!({"creator_credits": credits}),
+    )
+    .await
 }
 
 async fn map_identity(conn: &Conn, issue_id: i32, identity_id: i32) {
@@ -362,6 +372,87 @@ async fn unauthenticated_request_is_401() {
         .unwrap();
     let response = router(state.clone()).oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn legacy_person_credits_shape_matches_target_and_rated_history() {
+    // Wolverine #65 production shape: normalized arrays are empty while the
+    // provider-shaped person_credits carry stable ids and combined roles.
+    let (state, token, csrf, user_id, _guard) = setup_user("affinity-legacy").await;
+    let conn = state.pool.get().await.unwrap();
+    let thread_id = thread(&conn, user_id, "Wolverine").await;
+    for (index, rating) in [5.0, 5.0, 4.0, 4.0].into_iter().enumerate() {
+        let id = issue(
+            &conn,
+            thread_id,
+            &format!("{}", index + 1),
+            index as i32 + 1,
+            "read",
+        )
+        .await;
+        let metadata = json!({
+            "creator_credits": [],
+            "characters": [],
+            "teams": [],
+            "person_credits": [
+                {"id": 12272, "name": "Larry Hama", "role": "writer"},
+                {"id": 3267, "name": "Mark Texeira", "role": "penciller, inker"},
+                {"id": 12272, "name": "Larry Hama", "role": "writer"}
+            ],
+            "raw_provider_payload": {"person_credits": []}
+        });
+        metadata_identity(
+            &conn,
+            id,
+            &format!("cv-legacy-{user_id}-{index}-{}", unique_suffix()),
+            metadata,
+        )
+        .await;
+        rate(&conn, user_id, thread_id, id, rating).await;
+    }
+    let target = issue(&conn, thread_id, "65", 65, "unread").await;
+    metadata_identity(
+        &conn,
+        target,
+        &format!("cv-wolverine-65-{}", unique_suffix()),
+        json!({
+            "creator_credits": [],
+            "characters": [],
+            "teams": [],
+            "person_credits": [
+                {"id": "12272", "name": "Larry Hama", "role": "writer"},
+                {"id": 3267, "name": "Mark Texeira", "role": "penciller, inker, Cover Artist"},
+                {"id": 25538, "name": "Marie Javins", "role": "colorist"},
+                {"id": 40985, "name": "Bob Harras", "role": "editor"},
+                {"id": 12272, "name": "Larry Hama", "role": "writer"},
+                {"id": "not-an-id", "name": "Malformed", "role": "writer"},
+                {"id": 7, "name": "   ", "role": "writer"},
+                null
+            ],
+            "character_credits": [{"id": 1, "name": "Wolverine"}]
+        }),
+    )
+    .await;
+    drop(conn);
+
+    let (status, body) = get_affinity(&state, &token, &csrf, target).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["status"], "ready");
+    assert_eq!(body["matching_evidence_issues"], 4);
+    // Target: Hama writer, Texeira cover/inker/penciler, Javins colorist,
+    // Harras editor. Duplicates and malformed entries add no features.
+    assert_eq!(body["target_feature_count"], 6);
+    assert!(body["estimate"].as_f64().is_some());
+    let contributions = body["contributions"].as_array().unwrap();
+    assert!(contributions.iter().any(|c| {
+        c["namespace"] == "creator:writer"
+            && c["stable_id"] == "12272"
+            && c["display_label"] == "Larry Hama"
+    }));
+    assert!(contributions
+        .iter()
+        .any(|c| { c["namespace"] == "creator:penciler" && c["stable_id"] == "3267" }));
+    assert!(!contributions.iter().any(|c| c["stable_id"] == "7"));
 }
 
 #[tokio::test]
