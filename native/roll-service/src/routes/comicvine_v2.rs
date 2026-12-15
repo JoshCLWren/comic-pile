@@ -24,10 +24,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 struct ComicvineProviderDoc;
 
 #[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::comicvine_resolution::series_import_status_documentation,),
-    components(schemas(crate::comicvine_resolution::SeriesImportStatusResponse,))
-)]
+#[openapi(components(schemas(crate::comicvine_resolution::SeriesImportStatusResponse,)))]
 struct ComicvineResolutionDoc;
 
 #[derive(utoipa::OpenApi)]

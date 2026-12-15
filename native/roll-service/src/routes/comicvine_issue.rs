@@ -8,13 +8,11 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/issues/{issue_id}/comicvine",
-        get(comicvine_issue::issue_intelligence),
-    )
+    router.merge(comicvine_issue::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    use utoipa::OpenApi;
-    crate::comicvine_issue::ComicVineIssueApi::openapi()
+    // #6761: the handlers own their documentation, so this family registers
+    // the same contract it mounts.
+    crate::comicvine_issue::contract_routes().into_openapi()
 }
