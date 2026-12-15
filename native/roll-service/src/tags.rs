@@ -203,6 +203,27 @@ async fn validate_target_conn(
                 )));
             }
         }
+        "ReadingList" => {
+            let sql = if enforce_ownership {
+                "SELECT id FROM custom_cbl_lists WHERE id=$1 AND user_id=$2"
+            } else {
+                "SELECT id FROM custom_cbl_lists WHERE id=$1"
+            };
+            let params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = if enforce_ownership {
+                vec![&target_id, &user_id]
+            } else {
+                vec![&target_id]
+            };
+            let row = conn
+                .query_opt(sql, &params)
+                .await
+                .map_err(db::query_error)?;
+            if row.is_none() {
+                return Err(not_found(&format!(
+                    "ReadingList with id {target_id} does not exist"
+                )));
+            }
+        }
         "ContinuityPlan" => {
             let sql = if enforce_ownership {
                 "SELECT id FROM continuity_plans WHERE id=$1 AND user_id=$2"
@@ -226,7 +247,7 @@ async fn validate_target_conn(
         }
         _ => {
             return Err(bad_request(&format!(
-                "Unsupported target type '{target_type}'. Supported types: Issue, Thread, ContinuityPlan"
+                "Unsupported target type '{target_type}'. Supported types: Issue, Thread, ReadingList, ContinuityPlan"
             )))
         }
     }
@@ -278,6 +299,24 @@ async fn validate_target_tx(
                 )));
             }
         }
+        "ReadingList" => {
+            let sql = if enforce_ownership {
+                "SELECT id FROM custom_cbl_lists WHERE id=$1 AND user_id=$2"
+            } else {
+                "SELECT id FROM custom_cbl_lists WHERE id=$1"
+            };
+            let row = if enforce_ownership {
+                tx.query_opt(sql, &[&target_id, &user_id]).await
+            } else {
+                tx.query_opt(sql, &[&target_id]).await
+            }
+            .map_err(db::query_error)?;
+            if row.is_none() {
+                return Err(not_found(&format!(
+                    "ReadingList with id {target_id} does not exist"
+                )));
+            }
+        }
         "ContinuityPlan" => {
             let sql = if enforce_ownership {
                 "SELECT id FROM continuity_plans WHERE id=$1 AND user_id=$2"
@@ -298,7 +337,7 @@ async fn validate_target_tx(
         }
         _ => {
             return Err(bad_request(&format!(
-                "Unsupported target type '{target_type}'. Supported types: Issue, Thread, ContinuityPlan"
+                "Unsupported target type '{target_type}'. Supported types: Issue, Thread, ReadingList, ContinuityPlan"
             )))
         }
     }
@@ -367,52 +406,35 @@ async fn visible_assignments_conn(
     Ok(out)
 }
 
-// Plan membership for tag inheritance.
+// Reading List membership for tag inheritance (#6509).
 //
-// The v2 plan reader (GET /api/v2/continuity-plans/{plan_id}/reader) renders
-// plan steps from the plan's linked authoritative Reading List alone
-// (`reading_plan_sources.custom_cbl_list_id` -> `custom_cbl_entries`), and
-// relinking a plan never rewrites the retained `reading_plan_issues` snapshot.
-// An issue the plan page shows through the authoritative list must therefore
-// inherit the plan's tags even when the snapshot predates the link (#5265), so
-// membership here is the union of the snapshot and every linked owned list's
-// entries. Ownership of both the plan and the linked list is enforced, so one
-// user's plan or list existence never leaks through an inheritance source.
+// A tag assigned to a canonical Reading List is inherited by every issue in
+// that list's entries. Ownership of the list is enforced, so one reader's
+// list existence never leaks through an inheritance source. Legacy
+// `ContinuityPlan` assignments are historical rows only: they are not an
+// inheritance path, because adoption and release sync no longer write the
+// legacy Plan snapshot or bridge tables those assignments resolved through.
 
-/// `(issue_id, plan_id, plan_name)` for every viewer-owned plan containing any
-/// of `issue_placeholders` (positional `$1..$n`), with the viewer id at
-/// `${user_param}`.
-fn plan_membership_select(issue_placeholders: &str, user_param: usize) -> String {
+/// `(issue_id, list_id, list_name)` for every viewer-owned Reading List
+/// containing any of `issue_placeholders` (positional `$1..$n`), with the
+/// viewer id at `${user_param}`.
+fn list_membership_select(issue_placeholders: &str, user_param: usize) -> String {
     format!(
-        "SELECT rpi.issue_id, cp.id, cp.name \
-         FROM continuity_plans cp \
-         JOIN reading_plan_issues rpi ON rpi.plan_id = cp.id \
-         WHERE rpi.issue_id IN ({issue_placeholders}) AND cp.user_id = ${user_param} \
-         UNION \
-         SELECT e.issue_id, cp.id, cp.name \
-         FROM continuity_plans cp \
-         JOIN reading_plan_sources s ON s.plan_id = cp.id AND s.custom_cbl_list_id IS NOT NULL \
-         JOIN custom_cbl_lists l ON l.id = s.custom_cbl_list_id AND l.user_id = cp.user_id \
+        "SELECT e.issue_id, l.id, l.name \
+         FROM custom_cbl_lists l \
          JOIN custom_cbl_entries e ON e.list_id = l.id \
-         WHERE e.issue_id IN ({issue_placeholders}) AND cp.user_id = ${user_param} \
+         WHERE e.issue_id IN ({issue_placeholders}) AND l.user_id = ${user_param} \
          ORDER BY 2, 1"
     )
 }
 
-/// Single-issue variant of [`plan_membership_select`] with `$1` = issue id and
-/// `$2` = viewer id, returning `(plan_id, plan_name)`.
-fn plan_membership_select_one() -> &'static str {
-    "SELECT cp.id, cp.name \
-     FROM continuity_plans cp \
-     JOIN reading_plan_issues rpi ON rpi.plan_id = cp.id \
-     WHERE rpi.issue_id = $1 AND cp.user_id = $2 \
-     UNION \
-     SELECT cp.id, cp.name \
-     FROM continuity_plans cp \
-     JOIN reading_plan_sources s ON s.plan_id = cp.id AND s.custom_cbl_list_id IS NOT NULL \
-     JOIN custom_cbl_lists l ON l.id = s.custom_cbl_list_id AND l.user_id = cp.user_id \
+/// Single-issue variant of [`list_membership_select`] with `$1` = issue id and
+/// `$2` = viewer id, returning `(list_id, list_name)`.
+fn list_membership_select_one() -> &'static str {
+    "SELECT l.id, l.name \
+     FROM custom_cbl_lists l \
      JOIN custom_cbl_entries e ON e.list_id = l.id \
-     WHERE e.issue_id = $1 AND cp.user_id = $2 \
+     WHERE e.issue_id = $1 AND l.user_id = $2 \
      ORDER BY 1"
 }
 
@@ -1413,13 +1435,13 @@ async fn issues_still_inheriting_tag(
         thread_by_issue.insert(iid, tid);
     }
 
-    // plans_by_issue
-    let mut plans_by_issue: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
+    // lists_by_issue
+    let mut lists_by_issue: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
     for id in &unique {
-        plans_by_issue.insert(*id, vec![]);
+        lists_by_issue.insert(*id, vec![]);
     }
     let placeholders2: Vec<String> = (1..=unique.len()).map(|i| format!("${i}")).collect();
-    let sql2 = plan_membership_select(&placeholders2.join(","), unique.len() + 1);
+    let sql2 = list_membership_select(&placeholders2.join(","), unique.len() + 1);
     let mut params2: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
     for id in &unique {
         params2.push(Box::new(*id));
