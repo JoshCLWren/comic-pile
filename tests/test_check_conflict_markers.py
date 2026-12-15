@@ -322,10 +322,10 @@ class ConflictMarkerGuardTests(unittest.TestCase):
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)
 
-        self.assertIn("  conflict-markers:\n", workflow)
-        self.assertIn("conflict-markers", needs_line)
-        self.assertIn('"${{ needs.conflict-markers.result }}"', summary)
-        self.assertIn('[ "${{ needs.conflict-markers.result }}" != "success" ]', summary)
+        self.assertIn("  workflow-guards:\n", workflow)
+        self.assertIn("workflow-guards", needs_line)
+        self.assertIn('"${{ needs.workflow-guards.result }}"', summary)
+        self.assertIn('[ "${{ needs.workflow-guards.result }}" != "success" ]', summary)
         self.assertIn("python3 scripts/check_conflict_markers.py\n", workflow)
         self.assertIn('git archive "$HEAD_SHA"', workflow)
         self.assertIn(

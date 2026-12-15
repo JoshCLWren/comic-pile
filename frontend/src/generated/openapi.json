@@ -15153,7 +15153,7 @@
             "type": "array"
           },
           "timezone": {
-            "description": "Browser timezone used only by the retained session bridge.",
+            "description": "Browser timezone retained for wire compatibility; offers no longer\ninitialize or persist a session (#4350), so it is not stored.",
             "type": [
               "string",
               "null"
