@@ -30,6 +30,7 @@ FULL_PATH_REQUIRED_JOBS = (
     "rust-ingress",
     "route-fragment-guard",
     "conflict-markers",
+    "test-determinism-guard",
     "dependency-integrity",
     "docs-code-paths",
     "script-checks",

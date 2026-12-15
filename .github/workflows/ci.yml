@@ -939,6 +939,35 @@ jobs:
           git archive "$HEAD_SHA" | tar -x -C "$head_tree"
           python3 scripts/check_conflict_markers.py --root "$head_tree"
 
+  test-determinism-guard:
+    name: Test Determinism Guard
+    # Required on every event, including factory-only fast-path changes. Bans
+    # sleep synchronization, elapsed-time assertions and frontend real-timer
+    # patterns in tests (#7150/#7151/#7152); the embedded allowlist only
+    # shrinks. The default pull_request checkout is the effective merge
+    # candidate; the exact PR head is archived separately below.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test test-determinism guard
+        run: python3 -m unittest discover -s tests -p test_check_test_determinism.py
+      - name: Check effective candidate tree
+        run: python3 scripts/check_test_determinism.py
+      - name: Check exact pull request head
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -Eeuo pipefail
+          head_tree="$RUNNER_TEMP/test-determinism-head"
+          mkdir -p "$head_tree"
+          git archive "$HEAD_SHA" | tar -x -C "$head_tree"
+          python3 scripts/check_test_determinism.py --root "$head_tree"
+
   dependency-integrity:
     name: Dependency Integrity Guard
     # Required on every event, including factory-only fast-path changes. No path
@@ -1035,7 +1064,7 @@ jobs:
     name: CI Summary
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations]
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, test-determinism-guard, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations]
     if: always()
     steps:
       - name: Check job results
@@ -1051,6 +1080,7 @@ jobs:
               "${{ needs.factory-fast-contracts.result }}" \
               "${{ needs.route-fragment-guard.result }}" \
               "${{ needs.conflict-markers.result }}" \
+              "${{ needs.test-determinism-guard.result }}" \
               "${{ needs.file-size-ratchet.result }}" \
               "${{ needs.actions-policy-lint.result }}" \
               "${{ needs.dependency-integrity.result }}" \
@@ -1076,6 +1106,7 @@ jobs:
               "${{ needs.script-checks.result }}" \
               "${{ needs.route-fragment-guard.result }}" \
               "${{ needs.conflict-markers.result }}" \
+              "${{ needs.test-determinism-guard.result }}" \
               "${{ needs.file-size-ratchet.result }}" \
               "${{ needs.actions-policy-lint.result }}" \
               "${{ needs.dependency-integrity.result }}" \
@@ -1117,6 +1148,7 @@ jobs:
               "${{ needs.script-checks.result }}" \
               "${{ needs.route-fragment-guard.result }}" \
               "${{ needs.conflict-markers.result }}" \
+              "${{ needs.test-determinism-guard.result }}" \
               "${{ needs.file-size-ratchet.result }}" \
               "${{ needs.actions-policy-lint.result }}" \
               "${{ needs.dependency-integrity.result }}" \
@@ -1158,6 +1190,7 @@ jobs:
               "${{ needs.script-checks.result }}" \
               "${{ needs.route-fragment-guard.result }}" \
               "${{ needs.conflict-markers.result }}" \
+              "${{ needs.test-determinism-guard.result }}" \
               "${{ needs.file-size-ratchet.result }}" \
               "${{ needs.actions-policy-lint.result }}" \
               "${{ needs.dependency-integrity.result }}" \
@@ -1197,6 +1230,7 @@ jobs:
           echo "Rust default route discovery: ${{ needs.rust-ingress.result }}"
           echo "Route fragment guard: ${{ needs.route-fragment-guard.result }}"
           echo "Conflict markers: ${{ needs.conflict-markers.result }}"
+          echo "Test determinism guard: ${{ needs.test-determinism-guard.result }}"
           echo "File size ratchet: ${{ needs.file-size-ratchet.result }}"
           echo "Actions policy lint: ${{ needs.actions-policy-lint.result }}"
           echo "Dependency integrity: ${{ needs.dependency-integrity.result }}"
@@ -1219,6 +1253,7 @@ jobs:
              [ "${{ needs.rust-ingress.result }}" != "success" ] || \
              [ "${{ needs.route-fragment-guard.result }}" != "success" ] || \
              [ "${{ needs.conflict-markers.result }}" != "success" ] || \
+             [ "${{ needs.test-determinism-guard.result }}" != "success" ] || \
              [ "${{ needs.file-size-ratchet.result }}" != "success" ] || \
              [ "${{ needs.actions-policy-lint.result }}" != "success" ] || \
              [ "${{ needs.dependency-integrity.result }}" != "success" ] || \
