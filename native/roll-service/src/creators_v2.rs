@@ -5019,9 +5019,20 @@ mod tests {
         let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
         let mut ids = Vec::new();
         for (path, item) in doc["paths"].as_object().unwrap() {
-            assert!(path.starts_with("/api/v2/creators"), "{path}");
+            // Affinity (#7023) registers from its handler in this module
+            // but owns an issues-family path and tag; every other
+            // operation here is a creators path.
+            let is_affinity = path == "/api/v2/issues/{issue_id}/affinity";
+            assert!(
+                path.starts_with("/api/v2/creators") || is_affinity,
+                "{path}"
+            );
             for operation in item.as_object().unwrap().values() {
-                assert_eq!(operation["tags"][0], "creators", "{path}");
+                assert_eq!(
+                    operation["tags"][0],
+                    if is_affinity { "issues" } else { "creators" },
+                    "{path}"
+                );
                 assert!(operation["security"][0].get("HTTPBearer").is_some());
                 ids.push(operation["operationId"].as_str().unwrap().to_string());
             }
@@ -5041,6 +5052,7 @@ mod tests {
                 "creators_series_issues",
                 "creators_summaries",
                 "creators_team_chemistry",
+                "issue_affinity",
             ]
         );
     }
