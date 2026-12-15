@@ -150,8 +150,8 @@ mod tests {
     /// Guard: every registered v2 operation path must have a route mount, and no
     /// mounted v2 route path may be missing from the canonical OpenAPI document.
     /// Custom-method paths (`:name`) are accepted when their base resource path is mounted.
-    #[test]
-    fn registered_operations_match_mounted_routes() {
+    #[tokio::test]
+    async fn registered_operations_match_mounted_routes() {
         use std::collections::BTreeSet;
         let doc = document();
         let openapi_paths: BTreeSet<String> = doc["paths"]
@@ -208,33 +208,40 @@ mod tests {
             }
         }
 
-        // Every registered v2 path must be mounted (or be a custom method on a mounted base/wildcard).
-        let unmounted: Vec<_> = openapi_paths
-            .iter()
-            .filter(|p| {
-                if mounted.contains(*p) {
-                    return false;
-                }
-                if let Some((base, _)) = p.rsplit_once(':') {
-                    if mounted.contains(base) {
-                        return false;
-                    }
-                    // wildcard custom-method dispatch (e.g. /api/v2/continuityPlans/{*custom_method})
-                    if mounted.iter().any(|m| {
-                        m.contains("{*custom_method}")
-                            && p.starts_with(&m.replace("{*custom_method}", ""))
-                    }) {
-                        return false;
-                    }
-                }
-                true
-            })
-            .cloned()
-            .collect();
-        assert!(
-            unmounted.is_empty(),
-            "registered in OpenAPI but not mounted: {unmounted:?}"
-        );
+        // Every registered v2 path must resolve on the real mounted router: a
+        // path that falls through to the router's 404 fallback has no route
+        // behind it. Families that delegate their mount to a domain contract
+        // expose no path literal to scan, so the router itself is the source of
+        // truth for this direction. The pool is lazy: a routed handler that
+        // needs the database fails on its own (401/400/500), which still proves
+        // the path matched.
+        use tower::ServiceExt;
+        let config = crate::config::Config::from_lookup(|name| match name {
+            "RUST_ROLL_DATABASE_URL" => Some("postgres://unused:unused@127.0.0.1:1/unused".into()),
+            "RUST_ROLL_JWT_SECRET" => Some(crate::test_support::TEST_JWT_SECRET.into()),
+            _ => None,
+        })
+        .expect("test config");
+        let state = std::sync::Arc::new(crate::test_support::test_app_state(config));
+        let app = crate::routes::mount_all(axum::Router::new()).with_state(state);
+        for path in &openapi_paths {
+            let concrete = concrete_path(path);
+            let response = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(&concrete)
+                        .body(axum::body::Body::empty())
+                        .expect("request"),
+                )
+                .await
+                .expect("router response");
+            assert_ne!(
+                response.status(),
+                axum::http::StatusCode::NOT_FOUND,
+                "{path} is registered in OpenAPI but no mounted route matches {concrete}"
+            );
+        }
 
         // Every mounted v2 path must be registered (handler without registration).
         // A family that intentionally keeps a mounted operation out of the
@@ -261,16 +268,46 @@ mod tests {
              a co-located `undocumented_v2_paths` exemption in the owning route \
              family): {missing:?}"
         );
-        let stale: Vec<_> = exempt
-            .iter()
-            .filter(|p| !unregistered.contains(**p))
-            .copied()
-            .collect();
-        assert!(
-            stale.is_empty(),
-            "co-located v2 exemption no longer covers an unregistered mount \
-             (remove it from the owning route family): {stale:?}"
-        );
+        // An exemption is stale once its operation is registered again, or no
+        // longer mounted at all. The literal scan cannot see contract-mounted
+        // families, so the mount side is checked on the router.
+        for path in &exempt {
+            assert!(
+                !openapi_paths.contains(*path),
+                "co-located v2 exemption is now registered in OpenAPI \
+                 (remove it from the owning route family): {path}"
+            );
+            let concrete = concrete_path(path);
+            let response = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(&concrete)
+                        .body(axum::body::Body::empty())
+                        .expect("request"),
+                )
+                .await
+                .expect("router response");
+            assert_ne!(
+                response.status(),
+                axum::http::StatusCode::NOT_FOUND,
+                "co-located v2 exemption no longer covers a mounted route \
+                 (remove it from the owning route family): {path}"
+            );
+        }
+    }
+
+    fn concrete_path(path: &str) -> String {
+        path.split('/')
+            .map(|segment| {
+                if segment.starts_with('{') && segment.ends_with('}') {
+                    "1"
+                } else {
+                    segment
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("/")
     }
 
     #[test]

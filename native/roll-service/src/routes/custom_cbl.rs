@@ -13,5 +13,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::custom_cbl::CustomCblApi::openapi()
+    let mut doc = crate::custom_cbl::CustomCblApi::openapi();
+    doc = doc.merge_from(crate::custom_cbl::contract_routes().into_openapi());
+    doc
 }

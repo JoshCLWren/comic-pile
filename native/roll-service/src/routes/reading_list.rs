@@ -66,8 +66,3 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     doc = doc.merge_from(crate::reading_list::contract_routes().into_openapi());
     doc
 }
-
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &["/api/v2/reading-lists/memberships:check"]
-}

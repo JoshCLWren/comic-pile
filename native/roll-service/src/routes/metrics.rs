@@ -21,8 +21,3 @@ struct MetricsDoc;
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     <MetricsDoc as utoipa::OpenApi>::openapi()
 }
-
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &["/api/v2/analytics/metrics"]
-}
