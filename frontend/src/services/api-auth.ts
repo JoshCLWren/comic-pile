@@ -1,5 +1,5 @@
 import type { components } from '../generated/openapi'
-import { defaultHttpClient, type HttpClient } from './httpClient'
+import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 
 type Schemas = components['schemas']
@@ -37,6 +37,15 @@ export function createAuthApi(client: HttpClient) {
       typedOperation(client, 'post', '/api/v2/auth/forgot-password', { body }),
     resetPassword: (body: ResetPasswordRequest) =>
       typedOperation(client, 'post', '/api/v2/auth/reset-password', { body }),
+    /**
+     * Read the current user for session validation/hydration.
+     *
+     * Transport flags stay with the caller: AuthProvider passes
+     * `skipAuthRefresh` so its own single-refresh recovery owns retries,
+     * plus `skipAuthRedirect` and a bounded `timeout`.
+     */
+    me: (config?: ApiRequestConfig) =>
+      typedOperation(client, 'get', '/api/v2/auth/me', { config }),
   }
 }
 
