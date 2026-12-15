@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { coverUrlForDisplay } from '../utils/coverImageSource'
+import { coverUrlForDisplay, isSafeCoverUrl } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
 import { buildFaceFrames, faceFacing, getFaceBox, multiplyMatrices, orientFaceArtFrame, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
@@ -94,6 +94,8 @@ export class DiceArtLayer {
     for (const entry of art) {
       const frame = frames.get(entry.face)
       if (entry.state !== 'art' || !entry.coverUrl || !frame) continue
+      const resolvedSrc = coverUrlForDisplay(entry.coverUrl, 'hero')
+      if (resolvedSrc == null || !isSafeCoverUrl(resolvedSrc)) continue
       const artBox = getFaceBox(frame, SEAM_INSET, BOX_SIZE)
       const seamBox = getFaceBox(frame, 1, BOX_SIZE)
       const seam = document.createElement('div')
@@ -129,7 +131,7 @@ export class DiceArtLayer {
           resolve()
         }, { once: true })
       }))
-      image.src = coverUrlForDisplay(entry.coverUrl, 'hero') ?? entry.coverUrl
+      image.src = resolvedSrc
       this.root.append(seam, image)
       this.faces.push({ frame, image, seam, artBox, seamBox, lastTransform: '', lastSeamTransform: '',
         lastBrightness: '', visible: false, seamVisible: false })

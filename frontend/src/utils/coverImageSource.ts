@@ -93,6 +93,10 @@ export function coverUrlForDisplay(
   size: CoverDisplaySize,
 ): string | null {
   if (!coverUrl) return null
+  // Invalid local-file (and other unsafe-scheme) references never render:
+  // callers fall back to their existing missing-art placeholder, so repeated
+  // renders cannot re-attempt a blocked `file:` load (#7128).
+  if (!isSafeCoverUrl(coverUrl)) return null
   try {
     const parsed = new URL(coverUrl)
     if (parsed.hostname.toLowerCase() !== COMICVINE_HOST) return coverUrl
@@ -162,6 +166,7 @@ function evictOverflow(): void {
  * @returns The shared element, or null outside a browser (no `Image`).
  */
 export function getCoverImage(src: string): HTMLImageElement | null {
+  if (!isSafeCoverUrl(src)) return null
   if (!isWindowDefined() || typeof Image === 'undefined') return null
   const key = src
   const cached = images.get(key)
@@ -202,7 +207,7 @@ export function getCoverImage(src: string): HTMLImageElement | null {
  * @param image - The rendered element that reached a successful load.
  */
 export function rememberLoadedCoverImage(src: string, image: HTMLImageElement): void {
-  if (!src || !isWindowDefined()) return
+  if (!src || !isSafeCoverUrl(src) || !isWindowDefined()) return
   const cached = images.get(src)
   if (cached) {
     // Keep any in-flight settlement promise so preload waiters still resolve;
@@ -225,6 +230,7 @@ export function rememberLoadedCoverImage(src: string, image: HTMLImageElement): 
  * @returns True when the retained image is complete with intrinsic pixels.
  */
 export function isCoverImageWarm(src: string): boolean {
+  if (!isSafeCoverUrl(src)) return false
   const cached = images.get(src)
   if (!cached) return false
   if (!cached.image.complete || cached.image.naturalWidth <= 0) return false
