@@ -82,10 +82,10 @@ class AssignmentTests(unittest.TestCase):
         names = [f"t{i}" for i in range(100)]
         with self.assertRaisesRegex(ValueError, r"only 0/100"):
             assert_measured_coverage(names, {})
-        half = {name: 1 for name in names[:50]}
+        half = dict.fromkeys(names[:50], 1)
         with self.assertRaisesRegex(ValueError, r"minimum 90 at 0.9 coverage"):
             assert_measured_coverage(names, half)
-        self.assertEqual(assert_measured_coverage(names, {n: 1 for n in names}), 100)
+        self.assertEqual(assert_measured_coverage(names, dict.fromkeys(names, 1)), 100)
 
 
 class ParsingTests(unittest.TestCase):
