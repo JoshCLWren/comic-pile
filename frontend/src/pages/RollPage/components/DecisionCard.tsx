@@ -10,6 +10,7 @@ import {
 } from '../actionClasses'
 import type { RatingThread } from '../types'
 import { RollErrorNotice } from './RollErrorNotice'
+import StopReadingSeriesAction from '../../../components/StopReadingSeriesAction'
 
 interface DecisionCardProps {
   activeRatingThread: RatingThread | null
@@ -196,6 +197,14 @@ export function DecisionCard({
           >
             {manual ? 'Cancel reading' : 'Cancel roll'}
           </button>
+          {activeRatingThread && (
+            <StopReadingSeriesAction
+              threadId={activeRatingThread.id}
+              seriesTitle={threadTitle ?? 'this series'}
+              disabled={rateIsPending}
+              className={rollSecondaryActionClass}
+            />
+          )}
         </div>
       </div>
     </section>

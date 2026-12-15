@@ -473,7 +473,7 @@
             "type": "integer"
           },
           "target_type": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagTargetType"
           }
         },
         "required": [
@@ -581,6 +581,80 @@
           "mode",
           "gate",
           "skipped"
+        ],
+        "type": "object"
+      },
+      "BacktestDto": {
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "single_namespace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "usable_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "model",
+          "single_namespace",
+          "validation_mae",
+          "validation_rmse",
+          "test_mae",
+          "test_rmse",
+          "train_rows",
+          "validation_rows",
+          "test_rows",
+          "usable_rows"
         ],
         "type": "object"
       },
@@ -925,7 +999,7 @@
             "type": "array"
           },
           "target_type": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagTargetType"
           }
         },
         "required": [
@@ -1445,9 +1519,6 @@
       },
       "CblAdoptionCommitResponseWire": {
         "properties": {
-          "created_at": {
-            "type": "string"
-          },
           "created_positions": {
             "items": {
               "format": "int32",
@@ -1456,7 +1527,7 @@
             "type": "array"
           },
           "custom_cbl_list_id": {
-            "description": "Stable ID of the canonical owner-scoped `custom_cbl_lists` row. This is\nthe identity a caller must use to reopen or update the adopted list;\nthe legacy Plan `id` above is kept only for the compatibility projection.",
+            "description": "Stable ID of the canonical owner-scoped `custom_cbl_lists` row. This is\nthe identity a caller must use to reopen or update the adopted list.",
             "format": "int32",
             "type": "integer"
           },
@@ -1467,25 +1538,13 @@
             },
             "type": "array"
           },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "lanes": {
-            "type": "object"
-          },
           "list_version": {
             "description": "Version of the canonical list after this commit. Pass it back as\n`list_version` to guard a later commit against a stale list.",
             "format": "int32",
             "type": "integer"
           },
           "name": {
-            "type": "string"
-          },
-          "nodes": {
-            "type": "object"
-          },
-          "ordering_mode": {
+            "description": "Display name of the canonical list. Names are not identity: two owned\nlists may share one, so callers address the list by its ID.",
             "type": "string"
           },
           "overlap_decisions": {
@@ -1498,14 +1557,6 @@
                 "type": "null"
               }
             ]
-          },
-          "retired_source_list_ids": {
-            "description": "Previous authoritative Reading List IDs retired by this commit so the plan\nresolves exactly one authority. Empty when no prior authority existed.",
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
           },
           "reused_positions": {
             "items": {
@@ -1531,24 +1582,9 @@
               "type": "integer"
             },
             "type": "array"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
           }
         },
         "required": [
-          "id",
-          "user_id",
-          "name",
-          "ordering_mode",
-          "lanes",
-          "nodes",
-          "created_at",
-          "updated_at",
           "reused_positions",
           "created_positions",
           "excluded_positions",
@@ -3345,7 +3381,7 @@
             "type": "string"
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           }
         },
         "required": [
@@ -6786,6 +6822,40 @@
         ],
         "type": "object"
       },
+      "FeatureContributionDto": {
+        "properties": {
+          "coefficient": {
+            "format": "double",
+            "type": "number"
+          },
+          "contribution": {
+            "format": "double",
+            "type": "number"
+          },
+          "display_label": {
+            "type": "string"
+          },
+          "effect": {
+            "format": "double",
+            "type": "number"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "stable_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "stable_id",
+          "display_label",
+          "effect",
+          "coefficient",
+          "contribution"
+        ],
+        "type": "object"
+      },
       "ForgotPasswordRequest": {
         "description": "Request body for an enumeration-safe password-recovery email.",
         "properties": {
@@ -7889,6 +7959,106 @@
         ],
         "type": "object"
       },
+      "IssueAffinityResponse": {
+        "properties": {
+          "backtest": {
+            "$ref": "#/components/schemas/BacktestDto"
+          },
+          "coefficients": {
+            "items": {
+              "$ref": "#/components/schemas/NamespaceCoefficientDto"
+            },
+            "type": "array"
+          },
+          "contributions": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureContributionDto"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "estimate": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "history_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ignored_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "issue_id": {
+            "description": "Canonical owned issue id (a suppressed duplicate resolves here).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "known_feature_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "matched_display_labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "matching_evidence_issues": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "personal_mean": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "single_namespace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "`ready`, `insufficient_evidence` or `insufficient_history`.",
+            "type": "string"
+          },
+          "target_feature_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "issue_id",
+          "status",
+          "estimate",
+          "personal_mean",
+          "model",
+          "single_namespace",
+          "history_rows",
+          "ignored_rows",
+          "matching_evidence_issues",
+          "known_feature_count",
+          "target_feature_count",
+          "coverage",
+          "matched_display_labels",
+          "coefficients",
+          "contributions",
+          "backtest"
+        ],
+        "type": "object"
+      },
       "IssueBulkRequest": {
         "description": "Request body for the bulk read-state operations.",
         "properties": {
@@ -8541,14 +8711,6 @@
             "format": "int32",
             "type": "integer"
           },
-          "undo_session_id": {
-            "description": "Reading session that received the pre-edit undo point, if one is active.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
           "undo_snapshot_id": {
             "description": "Snapshot a reader can restore to reverse this committed edit (#4654).",
             "format": "int32",
@@ -9166,6 +9328,18 @@
         ],
         "type": "object"
       },
+      "LogoutResponse": {
+        "description": "Acknowledgement returned by logout.",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
       "ManualDieRequest": {
         "oneOf": [
           {
@@ -9356,6 +9530,23 @@
           "issue_number"
         ],
         "title": "MigrateToIssuesSimpleRequest",
+        "type": "object"
+      },
+      "NamespaceCoefficientDto": {
+        "properties": {
+          "coefficient": {
+            "description": "Learned predictive association, not confidence.",
+            "format": "double",
+            "type": "number"
+          },
+          "namespace": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "coefficient"
+        ],
         "type": "object"
       },
       "NativeComicVineMappingHealth": {
@@ -10557,7 +10748,7 @@
             "type": "string"
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           }
         },
         "required": [
@@ -14962,7 +15153,7 @@
             "type": "array"
           },
           "timezone": {
-            "description": "Browser timezone used only by the retained session bridge.",
+            "description": "Browser timezone retained for wire compatibility; offers no longer\ninitialize or persist a session (#4350), so it is not stored.",
             "type": [
               "string",
               "null"
@@ -15710,235 +15901,6 @@
           "origin_issue_id"
         ],
         "title": "SeriesMappingPreviewScope",
-        "type": "object"
-      },
-      "SessionActiveThread": {
-        "description": "Active thread projection.",
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issues_read": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "issues_remaining": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "last_rating": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "last_rolled_result": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "next_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "next_issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "queue_position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "reading_progress": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "tags": {
-            "items": {
-              "$ref": "#/components/schemas/SessionTag"
-            },
-            "type": "array"
-          },
-          "title": {
-            "type": "string"
-          },
-          "total_issues": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "issues_remaining",
-          "queue_position",
-          "tags"
-        ],
-        "type": "object"
-      },
-      "SessionBandwidthState": {
-        "description": "Canonical bandwidth state.",
-        "properties": {
-          "active_bandwidth": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "confidence": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "mode_version": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "predicted_bandwidth": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "SessionIntentState": {
-        "description": "Canonical intent state.",
-        "properties": {
-          "active_intent": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "confidence": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "mode_version": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "predicted_intent": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "SessionTag": {
-        "description": "Direct visible tag.",
-        "properties": {
-          "color": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "normalized_name": {
-            "type": "string"
-          },
-          "owner_user_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "scope": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "normalized_name",
-          "scope",
-          "color",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "SessionThreadSummary": {
-        "description": "Compact thread summary.",
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title"
-        ],
         "type": "object"
       },
       "SetCurrentIssueRequest": {
@@ -16734,7 +16696,7 @@
             ]
           },
           "scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/TagScope"
           },
           "updated_at": {
             "type": "string"
@@ -16745,6 +16707,7 @@
           "name",
           "normalized_name",
           "scope",
+          "owner_user_id",
           "color",
           "created_at",
           "updated_at"
@@ -16880,6 +16843,23 @@
         ],
         "title": "TagResponse",
         "type": "object"
+      },
+      "TagScope": {
+        "description": "Visibility of a tag: shared with every reader, or owned by one reader.\n\nDocumentation-only: the wire value stays the stored string, and the\nhandlers reject any other request value with 400.",
+        "enum": [
+          "global",
+          "private"
+        ],
+        "type": "string"
+      },
+      "TagTargetType": {
+        "description": "Kinds of record a tag can be assigned to.\n\nDocumentation-only: the handlers reject any other request value with 400.",
+        "enum": [
+          "Issue",
+          "Thread",
+          "ContinuityPlan"
+        ],
+        "type": "string"
       },
       "TagUsageResponse": {
         "properties": {
@@ -17193,6 +17173,10 @@
               "null"
             ]
           },
+          "publishing_run_complete": {
+            "description": "The owner marked this series' publishing run as finished (#6795).\nOnly Roll's Finish Him! face reads it; `false` means unknown.",
+            "type": "boolean"
+          },
           "queue_position": {
             "format": "int32",
             "type": "integer"
@@ -17227,7 +17211,8 @@
           "is_blocked",
           "blocking_reasons",
           "created_at",
-          "manual_creator_credits"
+          "manual_creator_credits",
+          "publishing_run_complete"
         ],
         "type": "object"
       },
@@ -17615,6 +17600,13 @@
             "description": "Notes. `null` or a blank string clears the stored value; omit to keep it.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "publishing_run_complete": {
+            "description": "The owner's assertion that this series' publishing run has ended\n(#6795). Never inferred; omit to preserve it. Roll's Finish Him! face\nonly considers marked runs.",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -18166,166 +18158,6 @@
         ],
         "type": "object"
       },
-      "UndoApplyResponse": {
-        "description": "Full session response matching Python SessionResponse.",
-        "properties": {
-          "active_thread": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionActiveThread"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "bandwidth": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionBandwidthState"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "current_die": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "ended_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "has_restore_point": {
-            "type": "boolean"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "intent": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionIntentState"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "ladder_path": {
-            "type": "string"
-          },
-          "last_rolled_result": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "manual_die": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "pending_thread_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "reading_bandwidth": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reading_intent": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reading_mode_source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reading_mode_suggested": {
-            "type": "boolean"
-          },
-          "skipped_thread_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "skipped_threads": {
-            "items": {
-              "$ref": "#/components/schemas/SessionThreadSummary"
-            },
-            "type": "array"
-          },
-          "snapshot_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "snoozed_thread_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "snoozed_threads": {
-            "items": {
-              "$ref": "#/components/schemas/SessionThreadSummary"
-            },
-            "type": "array"
-          },
-          "start_die": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "started_at": {
-            "type": "string"
-          },
-          "timezone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "started_at",
-          "start_die",
-          "user_id",
-          "ladder_path",
-          "current_die",
-          "has_restore_point",
-          "snapshot_count",
-          "snoozed_thread_ids",
-          "snoozed_threads",
-          "skipped_thread_ids",
-          "skipped_threads",
-          "reading_mode_suggested"
-        ],
-        "type": "object"
-      },
       "UnknownProvenancePrerequisite": {
         "description": "A remaining unknown-provenance prerequisite included in the preflight receipt.",
         "properties": {
@@ -18692,7 +18524,8 @@
     },
     "/api/metrics": {
       "get": {
-        "operationId": "get_metrics_documentation",
+        "description": "Returns the stored startup timestamp and stored completed startup duration.\nIf startup completion was not explicitly marked, the duration is finalized on\nfirst metrics access and then reused for subsequent requests.",
+        "operationId": "get_metrics",
         "responses": {
           "200": {
             "content": {
@@ -18705,7 +18538,7 @@
             "description": "Simple application startup metrics"
           }
         },
-        "summary": "OpenAPI documentation for the legacy metrics endpoints.",
+        "summary": "Return startup metrics for the current native process.",
         "tags": [
           "metrics"
         ],
@@ -18751,51 +18584,6 @@
         "tags": [
           "crate::catalog_series_mapping_preview"
         ]
-      }
-    },
-    "/api/v1/comicvine/series/{comicvine_volume_id}/import-status": {
-      "get": {
-        "operationId": "series_import_status_documentation",
-        "parameters": [
-          {
-            "description": "ComicVine volume ID",
-            "in": "path",
-            "name": "comicvine_volume_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SeriesImportStatusResponse"
-                }
-              }
-            },
-            "description": "Owned import status"
-          },
-          "401": {
-            "description": "Invalid or revoked access token"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "OpenAPI documentation for the migrated same-path operation.",
-        "tags": [
-          "comicvine-resolution"
-        ],
-        "x-comicpile-native-v2": true
       }
     },
     "/api/v1/creators": {
@@ -19367,65 +19155,6 @@
           "dependencies",
           "dependencies",
           "issue-identity"
-        ]
-      }
-    },
-    "/api/v1/issues/{issue_id}/comicvine": {
-      "get": {
-        "operationId": "issue_intelligence_docs___api_v1_issues__issue_id__comicvine",
-        "parameters": [
-          {
-            "description": "Owner-scoped ComicPile issue id",
-            "in": "path",
-            "name": "issue_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Explicitly load related comic discovery; defaults to false",
-            "in": "query",
-            "name": "include_related",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/IssueIntelligence"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Stored ComicVine intelligence, or null without a mapping"
-          },
-          "401": {
-            "description": "Invalid or revoked access token"
-          },
-          "404": {
-            "description": "Issue is not owned by the reader"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "tags": [
-          "issues"
         ]
       }
     },
@@ -20935,7 +20664,7 @@
     },
     "/api/v2/auth/csrf": {
       "get": {
-        "operationId": "csrf_documentation",
+        "operationId": "auth_csrf",
         "responses": {
           "200": {
             "content": {
@@ -20945,10 +20674,10 @@
                 }
               }
             },
-            "description": "Double-submit CSRF token"
+            "description": "Double-submit CSRF token, also set as a readable cookie"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 CSRF handler.",
+        "summary": "Issue or return a double-submit CSRF token.",
         "tags": [
           "auth"
         ],
@@ -20957,7 +20686,7 @@
     },
     "/api/v2/auth/forgot-password": {
       "post": {
-        "operationId": "forgot_password_documentation",
+        "operationId": "auth_forgot_password",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20979,17 +20708,44 @@
             },
             "description": "Enumeration-safe acknowledgement"
           },
+          "400": {
+            "description": "Body is not valid JSON (plain text)"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Request payload failed validation"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A field failed validation, or the JSON body does not match the request schema (plain text)"
           },
           "429": {
-            "description": "Password-recovery rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 forgot-password handler.",
+        "summary": "Begin an enumeration-safe password-recovery request and deliver the reset\nlink off the response path.",
         "tags": [
           "auth"
         ],
@@ -20998,7 +20754,7 @@
     },
     "/api/v2/auth/login": {
       "post": {
-        "operationId": "login_documentation",
+        "operationId": "auth_login",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21018,25 +20774,63 @@
                 }
               }
             },
-            "description": "Credentials accepted and bearer tokens issued"
+            "description": "Credentials accepted; bearer tokens issued and the refresh cookie set"
           },
           "400": {
-            "description": "Username field contained an email address"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Username field contained an email address; malformed JSON is plain text"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Incorrect username or password"
           },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
           "422": {
-            "description": "Request payload failed validation"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A field failed validation, or the JSON body does not match the request schema (plain text)"
           },
           "429": {
-            "description": "Login rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 login handler.",
+        "summary": "Authenticate an existing account.",
         "tags": [
           "auth"
         ],
@@ -21045,21 +20839,30 @@
     },
     "/api/v2/auth/logout": {
       "post": {
-        "operationId": "logout_documentation",
+        "operationId": "auth_logout",
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
               }
             },
-            "description": "Bearer token revoked and refresh cookie cleared"
+            "description": "Bearer token revoked when present and the refresh cookie cleared"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 logout handler.",
+        "summary": "Revoke the presented access token and clear the refresh cookie.",
         "tags": [
           "auth"
         ],
@@ -21068,7 +20871,7 @@
     },
     "/api/v2/auth/me": {
       "get": {
-        "operationId": "me_documentation",
+        "operationId": "auth_me",
         "responses": {
           "200": {
             "content": {
@@ -21081,9 +20884,23 @@
             "description": "Authenticated account profile"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated or token invalid"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -21092,7 +20909,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted v2 current-user handler.",
+        "summary": "Return the current authenticated account profile.",
         "tags": [
           "auth"
         ],
@@ -21101,8 +20918,7 @@
     },
     "/api/v2/auth/refresh": {
       "post": {
-        "description": "The refresh cookie is an alternative to the optional JSON body token.",
-        "operationId": "refresh_documentation",
+        "operationId": "auth_refresh",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21117,7 +20933,8 @@
                 ]
               }
             }
-          }
+          },
+          "description": "Optional; the refresh cookie is used when the body is empty"
         },
         "responses": {
           "200": {
@@ -21128,19 +20945,40 @@
                 }
               }
             },
-            "description": "Refreshed bearer tokens issued"
+            "description": "Refreshed bearer tokens issued and the refresh cookie rotated"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Missing, invalid, revoked or stale refresh token"
           },
           "429": {
-            "description": "Refresh rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 refresh handler.",
+        "summary": "Rotate the refresh credential from the body or the HttpOnly cookie.",
         "tags": [
           "auth"
         ],
@@ -21149,7 +20987,7 @@
     },
     "/api/v2/auth/register": {
       "post": {
-        "operationId": "register_documentation",
+        "operationId": "auth_register",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21169,22 +21007,53 @@
                 }
               }
             },
-            "description": "Account created and bearer tokens issued"
+            "description": "Account created; bearer tokens issued and the refresh cookie set"
           },
           "400": {
-            "description": "Username or email is already registered"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Username or email already registered or the username contains @; malformed JSON is plain text"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
           },
           "422": {
-            "description": "Request payload failed validation"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A field failed validation, or the JSON body does not match the request schema (plain text)"
           },
           "429": {
-            "description": "Registration rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 registration handler.",
+        "summary": "Register a new first-party account.",
         "tags": [
           "auth"
         ],
@@ -21193,7 +21062,7 @@
     },
     "/api/v2/auth/reset-password": {
       "post": {
-        "operationId": "reset_password_documentation",
+        "operationId": "auth_reset_password",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21216,19 +21085,50 @@
             "description": "Password reset completed"
           },
           "400": {
-            "description": "Invalid or expired reset request"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid or expired reset request; malformed JSON is plain text"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
           },
           "422": {
-            "description": "Request payload failed validation"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A field failed validation, or the JSON body does not match the request schema (plain text)"
           },
           "429": {
-            "description": "Password-recovery rate limit exceeded"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Documentation-only operation for the mounted v2 reset-password handler.",
+        "summary": "Complete a password reset and bump the credential epoch.",
         "tags": [
           "auth"
         ],
@@ -23343,7 +23243,7 @@
     },
     "/api/v2/demo-roll": {
       "get": {
-        "operationId": "read_demo_roll_documentation",
+        "operationId": "read_demo_roll",
         "responses": {
           "200": {
             "content": {
@@ -23356,7 +23256,7 @@
             "description": "Deterministic sample Roll"
           }
         },
-        "summary": "Generated contract for the public guest sample.",
+        "summary": "Return a fixed sample without authentication, state or database access.",
         "tags": [
           "demo"
         ],
@@ -24378,9 +24278,60 @@
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/issues/{issue_id}/affinity": {
+      "get": {
+        "operationId": "issue_affinity",
+        "parameters": [
+          {
+            "description": "Owned issue id (int4)",
+            "in": "path",
+            "name": "issue_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueAffinityResponse"
+                }
+              }
+            },
+            "description": "Affinity prediction (typed insufficient states included)"
+          },
+          "400": {
+            "description": "Invalid issue id"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Issue not found in your library"
+          },
+          "422": {
+            "description": "Affinity history exceeds supported bounds"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Personalized affinity estimate for one exact owned issue.",
+        "tags": [
+          "issues"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/issues/{issue_id}/comicvine": {
       "get": {
-        "operationId": "issue_intelligence_docs",
+        "operationId": "issue_intelligence",
         "parameters": [
           {
             "description": "Owner-scoped ComicPile issue id",
@@ -24432,6 +24383,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read the exact issue projection. Related discovery is explicitly requested.",
         "tags": [
           "issues"
         ],
@@ -29130,7 +29082,18 @@
     },
     "/api/v2/tags": {
       "get": {
-        "operationId": "list_tags_documentation",
+        "operationId": "list_tags",
+        "parameters": [
+          {
+            "description": "Case-insensitive tag-name filter; blank means every visible tag",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -29140,7 +29103,20 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Visible tags"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29148,13 +29124,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List the tags visible to the reader.",
         "tags": [
           "tags"
         ],
         "x-comicpile-native-v2": true
       },
       "post": {
-        "operationId": "create_tag_documentation",
+        "operationId": "create_tag",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29174,7 +29151,61 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Created or redirected tag with near matches"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Name or assignment already exists"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29182,6 +29213,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Create a tag, or return the existing global tag of that name.",
         "tags": [
           "tags"
         ],
@@ -29190,7 +29222,7 @@
     },
     "/api/v2/tags/effective/issues/{issue_id}": {
       "get": {
-        "operationId": "effective_issue_documentation",
+        "operationId": "effective_tags_for_issue",
         "parameters": [
           {
             "description": "Issue id",
@@ -29212,7 +29244,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Direct and effective tags"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29220,6 +29278,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read an issue's direct and inherited tags.",
         "tags": [
           "tags"
         ],
@@ -29228,7 +29287,7 @@
     },
     "/api/v2/tags/effective/threads/{thread_id}": {
       "get": {
-        "operationId": "effective_thread_documentation",
+        "operationId": "effective_tags_for_thread",
         "parameters": [
           {
             "description": "Thread id",
@@ -29250,7 +29309,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Direct and effective tags"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29258,6 +29343,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read a thread's direct and inherited tags.",
         "tags": [
           "tags"
         ],
@@ -29266,7 +29352,7 @@
     },
     "/api/v2/tags/effective/threads/{thread_id}/issues": {
       "get": {
-        "operationId": "effective_thread_issues_documentation",
+        "operationId": "effective_tags_for_thread_issues",
         "parameters": [
           {
             "description": "Thread id",
@@ -29288,7 +29374,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Effective tags per issue"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29296,6 +29408,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read effective tags for every issue in one thread.",
         "tags": [
           "tags"
         ],
@@ -29304,7 +29417,7 @@
     },
     "/api/v2/tags/{tag_id}": {
       "delete": {
-        "operationId": "delete_tag_documentation",
+        "operationId": "delete_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -29326,7 +29439,43 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "What the delete removed"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29334,13 +29483,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Delete a tag and its assignments.",
         "tags": [
           "tags"
         ],
         "x-comicpile-native-v2": true
       },
       "get": {
-        "operationId": "get_tag_documentation",
+        "operationId": "get_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -29362,7 +29512,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "The tag"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29370,13 +29546,14 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one visible tag.",
         "tags": [
           "tags"
         ],
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "operationId": "update_tag_documentation",
+        "operationId": "update_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -29408,7 +29585,71 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "The updated tag"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Name or assignment already exists"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29416,6 +29657,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Rename or recolor a tag.",
         "tags": [
           "tags"
         ],
@@ -29424,7 +29666,7 @@
     },
     "/api/v2/tags/{tag_id}/assignment-batches": {
       "post": {
-        "operationId": "bulk_assign_tag_documentation",
+        "operationId": "bulk_assign_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -29456,7 +29698,71 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Per-target outcome"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Name or assignment already exists"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29464,6 +29770,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Assign one tag to many targets; other tags are untouched.",
         "tags": [
           "tags"
         ],
@@ -29472,7 +29779,7 @@
     },
     "/api/v2/tags/{tag_id}/assignments": {
       "post": {
-        "operationId": "assign_tag_documentation",
+        "operationId": "assign_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -29504,7 +29811,71 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "The new assignment"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Name or assignment already exists"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29512,6 +29883,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Assign a tag to one target.",
         "tags": [
           "tags"
         ],
@@ -29520,7 +29892,7 @@
     },
     "/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}": {
       "delete": {
-        "operationId": "unassign_tag_documentation",
+        "operationId": "unassign_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -29533,12 +29905,12 @@
             }
           },
           {
-            "description": "Target type",
+            "description": "Target kind",
             "in": "path",
             "name": "target_type",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/TagTargetType"
             }
           },
           {
@@ -29561,7 +29933,55 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "The removed assignment"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unsupported target type (application/json), or a malformed path id (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29569,6 +29989,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Remove a tag from one target.",
         "tags": [
           "tags"
         ],
@@ -29577,7 +29998,7 @@
     },
     "/api/v2/tags/{tag_id}/unassignment-batches": {
       "post": {
-        "operationId": "bulk_unassign_tag_documentation",
+        "operationId": "bulk_unassign_tag",
         "parameters": [
           {
             "description": "Tag id",
@@ -29609,7 +30030,61 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Per-target outcome"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Rejected value (application/json), or a malformed path id or JSON body (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not allowed to change this tag"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "415": {
+            "description": "Body is not application/json (plain text)"
+          },
+          "422": {
+            "description": "JSON body does not match the request schema (plain text)"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29617,6 +30092,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Remove one tag from many targets; other tags are untouched.",
         "tags": [
           "tags"
         ],
@@ -29625,7 +30101,7 @@
     },
     "/api/v2/tags/{tag_id}/usage": {
       "get": {
-        "operationId": "usage_tag_documentation",
+        "operationId": "get_tag_usage",
         "parameters": [
           {
             "description": "Tag id",
@@ -29647,7 +30123,33 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "Assignment counts"
+          },
+          "400": {
+            "description": "Path id is not an integer (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Tag or target not found, or not visible to the reader"
+          },
+          "503": {
+            "description": "Database unavailable"
           }
         },
         "security": [
@@ -29655,6 +30157,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Count what deleting a tag would remove.",
         "tags": [
           "tags"
         ],
@@ -29663,7 +30166,8 @@
     },
     "/api/v2/threads": {
       "get": {
-        "operationId": "list_threads_documentation",
+        "description": "The default collection is the active queue. `collection=completed|excluded|stale`\nselects the documented filtered reads. `order_by` is an alias for `sort`.",
+        "operationId": "list_threads",
         "parameters": [
           {
             "description": "Case-insensitive title search",
@@ -29766,7 +30270,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
+        "summary": "Read one page of the authenticated reader's threads.",
         "tags": [
           "threads"
         ],
@@ -29774,7 +30278,7 @@
       },
       "post": {
         "description": "Create a thread at the end of the authenticated reader's queue. The created resource (including its stable `id`) is returned at 201 with a `Location` header naming the v2 collection member. The write preserves owner assignment, the five-second duplicate-merge guard and the Python validation envelope; it creates no Plan, dependency or issue rows.",
-        "operationId": "create_thread_v2_documentation",
+        "operationId": "create_thread_v2",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29808,7 +30312,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the AIP-133 standard Create on the v2\nthreads collection (#5702). The handler lives in `thread_lifecycle` and\nshares the write path; only the URL and the `Location` response\nheader differ.",
+        "summary": "`POST /api/v2/threads` — AIP-133 standard Create for the reader threads\ncollection (#5702).",
         "tags": [
           "threads"
         ],
@@ -29817,7 +30321,7 @@
     },
     "/api/v2/threads/{thread_id}": {
       "get": {
-        "operationId": "get_thread_detail_v2_documentation",
+        "operationId": "get_thread_detail",
         "parameters": [
           {
             "description": "Owned Thread identifier",
@@ -29853,6 +30357,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one owned thread using the exact ThreadDetail wire contract.",
         "tags": [
           "threads"
         ],
@@ -29860,7 +30365,7 @@
       },
       "patch": {
         "description": "Partially update an owned Thread (AIP-134). Omitted fields are preserved. When `update_mask` is supplied only its fields are applied; a masked field missing from the body is cleared. An `expected` precondition that no longer matches the committed row returns 409 with `detail.code = thread_edit_conflict` and the current values. Foreign or deleted Threads return 404, never 403.",
-        "operationId": "patch_thread_documentation",
+        "operationId": "patch_thread",
         "parameters": [
           {
             "description": "Owned thread identifier",
@@ -29912,6 +30417,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`PATCH /api/v2/threads/{thread_id}` (AIP-134 partial update).",
         "tags": [
           "threads"
         ],
@@ -30933,6 +31439,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/threads:checkDuplicates` (AIP-136 collection custom method).",
         "tags": [
           "threads"
         ],
@@ -31023,67 +31530,6 @@
           }
         ],
         "summary": "Documentation-only operation for the sessionless undo restore.",
-        "tags": [
-          "undo"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore": {
-      "post": {
-        "operationId": "undo_to_snapshot_documentation",
-        "parameters": [
-          {
-            "description": "Owned reading session",
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Snapshot to restore",
-            "in": "path",
-            "name": "snapshot_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UndoApplyResponse"
-                }
-              }
-            },
-            "description": "Restored session"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Session or snapshot not found"
-          },
-          "409": {
-            "description": "Only the latest rating can be undone"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for the undo restore.",
         "tags": [
           "undo"
         ],

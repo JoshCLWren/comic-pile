@@ -396,28 +396,17 @@ async fn snapshot_cleanup_never_prunes_reader_events() {
     let conn = ctx.state.pool.get().await.unwrap();
     let seeded = seed_series(&conn, ctx.user_id, "Snapshot Cleanup").await;
     let event_id = seeded.rating_event_ids[0];
-    let session_id: i32 = conn
-        .query_one(
-            "INSERT INTO sessions (user_id, start_die) VALUES ($1, 12) RETURNING id",
-            &[&ctx.user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
     conn.execute(
-        "INSERT INTO snapshots (session_id, event_id, thread_states, created_at) \
-         VALUES ($1, $2, '{}'::json, NOW())",
-        &[&session_id, &event_id],
+        "INSERT INTO snapshots (user_id, event_id, thread_states, session_state, created_at, expires_at, snapshot_kind, schema_version) \
+         VALUES ($1, $2, '{}'::json, '{}'::json, NOW(), NOW() + interval '90 days', 'delta', 2)",
+        &[&ctx.user_id, &event_id],
     )
     .await
     .unwrap();
 
-    conn.execute(
-        "DELETE FROM snapshots WHERE session_id = $1",
-        &[&session_id],
-    )
-    .await
-    .unwrap();
+    conn.execute("DELETE FROM snapshots WHERE event_id = $1", &[&event_id])
+        .await
+        .unwrap();
 
     let event_kept: i64 = conn
         .query_one("SELECT count(*) FROM events WHERE id = $1", &[&event_id])
