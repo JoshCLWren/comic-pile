@@ -128,7 +128,7 @@ interface RollModalsProps {
   shufflePending: boolean
   /** Failure feedback rendered inside the open shuffle confirmation. */
   shuffleError?: string
-  seriesCount: number
+  seriesCount: number | null
 }
 
 /**

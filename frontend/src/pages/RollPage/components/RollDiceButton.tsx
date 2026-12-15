@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
+import type { RollLandingAnnouncement } from '../useRollActions'
 import {
   diceSpecialFaceAriaLabel,
   diceSpecialFaceLabel,
@@ -35,6 +36,12 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
   reducedMotion?: boolean
   /** Presentation-only face override for the reverse transition (#6031). */
   presentationFace?: number | null
+  /**
+   * Brief lower-third announcement for an intermediate action landing in the
+   * authoritative sequence (#6793). Shown even while the sequence is still
+   * rolling, so the reader sees what the die landed on before the next face.
+   */
+  announcement?: RollLandingAnnouncement | null
   onRoll: () => void
 }
 
@@ -57,6 +64,7 @@ export function RollDiceButton({
   onSettled = null,
   reducedMotion = false,
   presentationFace = null,
+  announcement = null,
   onRoll,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
@@ -131,10 +139,21 @@ export function RollDiceButton({
       <div
         className="roll-dice-caption"
         data-testid="roll-dice-caption"
-        data-face-kind={focusedAction ? 'action' : focused ? 'comic' : undefined}
-        data-action-kind={focusedAction?.kind}
+        data-face-kind={announcement ? 'action' : focusedAction ? 'action' : focused ? 'comic' : undefined}
+        data-action-kind={announcement?.kind ?? focusedAction?.kind}
       >
-        {focused && !isRolling && (
+        {announcement && (
+          <>
+            <span className="roll-dice-caption-meta">Face {announcement.face} of {displaySides}</span>
+            <span className="roll-dice-caption-title" data-face-kind="action">
+              <span className="roll-dice-caption-title-text">{announcement.label}</span>
+            </span>
+            {announcement.detail && (
+              <span className="roll-dice-caption-action-target">{announcement.detail}</span>
+            )}
+          </>
+        )}
+        {!announcement && focused && !isRolling && (
           <>
             <span className="roll-dice-caption-meta">Face {focused.face} of {displaySides}</span>
             <span className="roll-dice-caption-title" data-face-kind={focusedAction ? 'action' : 'comic'}>

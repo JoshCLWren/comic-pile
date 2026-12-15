@@ -9,6 +9,7 @@ import {
   rollUtilityActionClass,
 } from '../actionClasses'
 import type { RatingThread } from '../types'
+import { RollErrorNotice } from './RollErrorNotice'
 
 interface DecisionCardProps {
   activeRatingThread: RatingThread | null
@@ -115,7 +116,7 @@ export function DecisionCard({
       </div>
 
       {copyStatus === 'failed' ? (
-        <p role="status" className="text-[10px] font-bold text-[var(--theme-danger)]">
+        <p role="status" className="text-[10px] font-bold text-[var(--theme-error)]">
           Copy failed. Use Retry to try again.
         </p>
       ) : null}
@@ -155,16 +156,7 @@ export function DecisionCard({
         </div>
       )}
 
-      {errorMessage ? (
-        <div id="error-message" className="text-center text-[10px] font-bold text-[var(--theme-danger)]" role="alert">
-          {errorMessage}
-          {errorMessage.startsWith('No other eligible comics remain.') && onResetDice ? (
-            <button type="button" className={`${rollSecondaryActionClass} mt-2`} onClick={onResetDice}>
-              Reset Dice
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      <RollErrorNotice message={errorMessage} onResetDice={onResetDice} />
 
       <div
         className="w-full space-y-2 pt-3 pb-3 md:pt-1 md:pb-0 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-0 surface-glass"

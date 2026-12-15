@@ -13090,6 +13090,49 @@
         ],
         "type": "object"
       },
+      "ReadingListMembershipCheckRequest": {
+        "additionalProperties": false,
+        "description": "Request for a batched reading-list membership check scoped to thread IDs.\n\nReturns which of the requested threads appear in any owned reading list,\noptionally excluding one list (the container the action is initiated from).",
+        "properties": {
+          "exclude_list_id": {
+            "description": "When set, exclude this reading list from the membership check.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "thread_ids": {
+            "description": "Thread IDs to check. Duplicates and non-positive values are ignored.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_ids"
+        ],
+        "type": "object"
+      },
+      "ReadingListMembershipCheckResponse": {
+        "description": "Batched reading-list membership check response.",
+        "properties": {
+          "thread_ids": {
+            "description": "Thread IDs from the request that belong to at least one other owned\nreading list (after applying `exclude_list_id`).",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_ids"
+        ],
+        "type": "object"
+      },
       "ReadingListPredecessorChange": {
         "properties": {
           "after_issue_ids": {
@@ -18804,7 +18847,7 @@
     },
     "/api/v1/issue-identity/cbl-sources": {
       "get": {
-        "operationId": "discover_cbl_source_lists_documentation",
+        "operationId": "discover_cbl_source_lists",
         "parameters": [
           {
             "description": "Case-insensitive list-name filter, max 200 characters",
@@ -18856,7 +18899,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for CBL source discovery.",
+        "summary": "List active CBL source lists, optionally filtered by name.",
         "tags": [
           "issue-identity"
         ]
@@ -18966,7 +19009,7 @@
     },
     "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}": {
       "get": {
-        "operationId": "find_cbl_sources_by_comicvine_issue_documentation",
+        "operationId": "find_cbl_sources_by_comicvine_issue",
         "parameters": [
           {
             "description": "Comic Vine issue identifier, max 100 characters",
@@ -19028,7 +19071,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Comic Vine occurrence lookup.",
+        "summary": "Find shared-catalog CBL occurrences of one Comic Vine issue.",
         "tags": [
           "issue-identity"
         ]
@@ -19105,7 +19148,7 @@
     },
     "/api/v1/issue-identity/cbl-sources/{list_id}": {
       "get": {
-        "operationId": "get_cbl_source_list_documentation",
+        "operationId": "get_cbl_source_list",
         "parameters": [
           {
             "description": "CBL source list identifier",
@@ -19171,7 +19214,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for one CBL source list.",
+        "summary": "Read one CBL source list with a bounded page of its entries.",
         "tags": [
           "issue-identity"
         ]
@@ -25881,7 +25924,7 @@
     "/api/v2/reading-lists": {
       "get": {
         "description": "Owner-scoped compact Reading List rows ordered by name.",
-        "operationId": "list_reading_lists_documentation",
+        "operationId": "list_reading_lists",
         "responses": {
           "200": {
             "content": {
@@ -25908,14 +25951,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the Reading List collection.",
+        "summary": "List the caller's Reading Lists.",
         "tags": [
           "reading-lists"
         ],
         "x-comicpile-native-v2": true
       },
       "post": {
-        "operationId": "create_reading_list_documentation",
+        "operationId": "create_reading_list",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25955,7 +25998,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Reading List creation.",
+        "summary": "Create a Reading List for the caller.",
         "tags": [
           "reading-lists"
         ],
@@ -26029,9 +26072,56 @@
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/reading-lists/memberships:check": {
+      "post": {
+        "description": "Batched, owner-scoped lookup of which requested threads appear in any\nreading list, scoped to the provided thread IDs. Used to detect \"series in\nanother active list\" without fetching every list's details.",
+        "operationId": "check_thread_memberships",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingListMembershipCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingListMembershipCheckResponse"
+                }
+              }
+            },
+            "description": "Requested threads found in another owned Reading List"
+          },
+          "400": {
+            "description": "No positive thread ids, or more than 1000"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Report which of the requested threads already sit in an owned Reading List.",
+        "tags": [
+          "reading-lists"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/reading-lists/{list_id}": {
       "delete": {
-        "operationId": "delete_reading_list_documentation",
+        "operationId": "delete_reading_list",
         "parameters": [
           {
             "description": "Owned Reading List identifier",
@@ -26063,14 +26153,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for Reading List deletion.",
+        "summary": "Delete an owned Reading List and its entries.",
         "tags": [
           "reading-lists"
         ],
         "x-comicpile-native-v2": true
       },
       "get": {
-        "operationId": "get_reading_list_documentation",
+        "operationId": "get_reading_list",
         "parameters": [
           {
             "description": "Owned Reading List identifier",
@@ -26109,14 +26199,15 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for one Reading List.",
+        "summary": "Read one owned Reading List with its ordered entries.",
         "tags": [
           "reading-lists"
         ],
         "x-comicpile-native-v2": true
       },
       "put": {
-        "operationId": "update_reading_list_documentation",
+        "description": "Replaces only this owner's list. Requires an exact structured acknowledgment\nwhen the persistent predecessor constraints change. A cycle/invalid-target\nerror leaves all rows as they were because the transaction never commits.",
+        "operationId": "update_reading_list",
         "parameters": [
           {
             "description": "Owned Reading List identifier",
@@ -26168,6 +26259,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Replace an owned Reading List's metadata and entries.",
         "tags": [
           "reading-lists"
         ],
@@ -26393,7 +26485,8 @@
     },
     "/api/v2/reading-lists/{list_id}/adoption-commits": {
       "post": {
-        "operationId": "cbl_adoption_commit_documentation",
+        "description": "Runs the canonical post-commit cover hydration. The wire contract, status\ncodes and error body come from the existing handler; a provider failure\ncan only leave the mapping as it was before this change.",
+        "operationId": "cbl_adoption_commit",
         "parameters": [
           {
             "description": "CBL source list identifier",
@@ -26442,7 +26535,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for committing an adoption plan.",
+        "summary": "Commit a CBL adoption plan as a new Reading Plan.",
         "tags": [
           "issue-identity"
         ],
@@ -26752,7 +26845,7 @@
     },
     "/api/v2/reading-lists/{list_id}/reader": {
       "get": {
-        "operationId": "read_reading_list_documentation",
+        "operationId": "read_reading_list",
         "parameters": [
           {
             "description": "Owned Reading List identifier",
@@ -26791,7 +26884,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the live Reading List reader.",
+        "summary": "Read an owned Reading List in reader order with availability.",
         "tags": [
           "reading-lists"
         ],

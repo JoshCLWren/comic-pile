@@ -10,34 +10,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         // #5958: the test-only backdate route is retired; no product v2
         // successor exists and no shipped caller uses it.
-        .route(
-            "/api/v2/reading-lists",
-            get(reading_list_summary::list_reading_lists),
-        )
-        .route(
-            "/api/v2/reading-lists",
-            post(reading_list::create_reading_list),
-        )
-        .route(
-            "/api/v2/reading-lists/memberships:check",
-            post(reading_list::check_thread_memberships),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}",
-            get(reading_list::get_reading_list),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}",
-            put(reading_list::update_reading_list),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}",
-            delete(reading_list::delete_reading_list),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/reader",
-            get(reading_list::read_reading_list),
-        )
+        .merge(reading_list::contract_routes().split_for_parts().0)
         .route(
             "/api/v2/reading-lists/{list_id}/sharedDefinition",
             get(crate::global_cbl::api::get_reading_list_shared_definition),
@@ -134,26 +107,12 @@ mod tests {
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
-        crate::reading_list::get_reading_list_documentation,
-        crate::reading_list::create_reading_list_documentation,
-        crate::reading_list::delete_reading_list_documentation,
-        crate::reading_list::update_reading_list_documentation,
-        crate::reading_list::read_reading_list_documentation,
         crate::reading_abandonment::preview_reading_list_abandonment_documentation,
         crate::reading_abandonment::commit_reading_list_abandonment_documentation,
         crate::reading_abandonment::list_reading_list_abandonments_documentation,
         crate::reading_abandonment::restore_reading_list_abandonment_documentation,
     ),
     components(schemas(
-        crate::reading_list::ReadingListEntryIntent,
-        crate::reading_list::ReadingListEntry,
-        crate::reading_list::ReadingList,
-        crate::reading_list::ReadingListDependency,
-        crate::reading_list::ReadingListBlockerExplanation,
-        crate::reading_list::ReadingListReaderEntry,
-        crate::reading_list::ReadingListReader,
-        crate::reading_list::ReadingListWrite,
-        crate::reading_list::ReadingListPredecessorChange,
         crate::reading_abandonment::AbandonmentRequest,
         crate::reading_abandonment::SharedCommitment,
         crate::reading_abandonment::AffectedList,
@@ -163,25 +122,14 @@ mod tests {
         crate::reading_abandonment::AbandonmentOperationList,
     ))
 )]
-struct ReadingListDoc;
-
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::reading_list_summary::list_reading_lists_documentation,),
-    components(schemas(crate::reading_list_summary::ReadingListSummary,))
-)]
-struct ReadingListSummaryDoc;
+struct ReadingListAbandonmentDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = <ReadingListDoc as utoipa::OpenApi>::openapi();
-    doc = doc.merge_from(<ReadingListSummaryDoc as utoipa::OpenApi>::openapi());
+    // Handler-derived contract (#6759, landed on main as #6989): the Reading
+    // List handlers own their documentation, including the memberships
+    // check, so this family registers the same contract it mounts. The
+    // abandonment operations keep their documentation operations.
+    let mut doc = crate::reading_list::contract_routes().into_openapi();
+    doc = doc.merge_from(<ReadingListAbandonmentDoc as utoipa::OpenApi>::openapi());
     doc
-}
-
-/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
-/// contract. Declared next to the handler so this slice changes only its own
-/// file; `build.rs` aggregates the declarations.
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &["/api/v2/reading-lists/memberships:check"]
 }
