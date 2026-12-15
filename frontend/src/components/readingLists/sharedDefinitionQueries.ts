@@ -12,10 +12,12 @@ export const action = 'min-h-11 rounded-lg border border-[var(--theme-border)] p
  * Shared Reading List definitions, read through the shared paginator so the
  * opaque catalog cursor never leaves `pageParam` (#2570).
  */
-export function useCatalog(enabled = true) {
+export function useCatalog(enabled = true, query = '') {
   return useInfiniteCollection<DefinitionSummary, DefinitionSummaryPage, string | null>({
-    queryKey: queryKeys.customCBLs.definitions,
-    queryFn: ({ pageParam }) => customCBLApi.definitions(pageParam ?? undefined),
+    queryKey: query ? [...queryKeys.customCBLs.definitions, query] : queryKeys.customCBLs.definitions,
+    queryFn: ({ pageParam }) => query
+      ? customCBLApi.definitions(pageParam ?? undefined, query)
+      : customCBLApi.definitions(pageParam ?? undefined),
     initialPageParam: null,
     getNextPageParam: page => page.next_page_token ?? null,
     selectPage: page => page.definitions,
@@ -34,8 +36,8 @@ export function useCatalog(enabled = true) {
  */
 function useCatalogRead(): boolean {
   const client = useQueryClient()
-  const cached = client.getQueryData<InfiniteData<DefinitionSummaryPage, string | null>>(queryKeys.customCBLs.definitions)
-  return (cached?.pages.length ?? 0) > 0
+  const cached = client.getQueriesData<InfiniteData<DefinitionSummaryPage, string | null>>({ queryKey: queryKeys.customCBLs.definitions })
+  return cached.some(([, data]) => Boolean(data?.pages?.length))
 }
 
 /**

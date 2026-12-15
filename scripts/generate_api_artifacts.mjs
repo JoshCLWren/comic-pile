@@ -21,10 +21,20 @@
  *   --check-contract  Exact-head drift guard (needs cargo). Regenerates the
  *                     snapshot from Rust into a temporary directory, without
  *                     reading the tracked file, and fails unless the committed
- *                     snapshot matches byte for byte.
+ *                     snapshot matches byte for byte. Kept for deploy/local
+ *                     callers that have no separate generation step.
  *   --contracts       Writes only the two gitignored Rust contracts under
  *                     native/contracts/ (needs cargo), for the route checks
  *                     that read them.
+ *   --generate-candidate <path>
+ *                     One generation for a whole CI job (needs cargo): runs the
+ *                     two Rust examples once, writes the gitignored contracts
+ *                     under native/contracts/, and renders the snapshot
+ *                     candidate to <path>.
+ *   --compare-candidate <path>
+ *                     Node-only drift guard for a job that already generated:
+ *                     fails unless the committed snapshot matches the
+ *                     candidate byte for byte. Never writes the committed file.
  * No mode means --contract.
  */
 import {spawnSync} from 'node:child_process';
@@ -73,9 +83,37 @@ export function generateContracts(root = ROOT, dir = root) {
   return {nativeRuntime: written.v2_openapi, samePath: written.same_path_openapi};
 }
 
+/** The snapshot text for contracts already written to disk. */
+export function renderSnapshot(contracts) {
+  return renderOpenapiSchema(clientOpenapiSchema(contracts));
+}
+
 /** The snapshot text the Rust router describes right now. */
 export function renderSnapshotFromRust(root = ROOT, dir = root) {
-  return renderOpenapiSchema(clientOpenapiSchema(generateContracts(root, dir)));
+  return renderSnapshot(generateContracts(root, dir));
+}
+
+/**
+ * Run the Rust examples once, keep their contracts for the route checks, and
+ * write the rendered snapshot to `candidate` for later comparisons.
+ */
+export function writeSnapshotCandidate(candidate, root = ROOT) {
+  const target = path.resolve(candidate);
+  const rendered = renderSnapshot(generateContracts(root));
+  fs.mkdirSync(path.dirname(target), {recursive: true});
+  fs.writeFileSync(target, rendered, 'utf8');
+  return target;
+}
+
+/** Compare a previously generated candidate with the committed snapshot (Node only). */
+export function checkCandidate(candidate, root = ROOT) {
+  const target = path.resolve(candidate);
+  if (!fs.existsSync(target)) {
+    console.error(`Missing generated API snapshot candidate ${candidate}.`);
+    console.error('Generate it from Rust before comparing (one generation per job).');
+    return 1;
+  }
+  return checkSnapshot(fs.readFileSync(target, 'utf8'), root);
 }
 
 /** Compare a freshly rendered snapshot with the committed one. */
@@ -119,10 +157,32 @@ function writeTypes(root) {
 
 export function main(argv = process.argv.slice(2), {root = ROOT} = {}) {
   const mode = argv[0] ?? '--contract';
-  const modes = ['--contract', '--types', '--ensure', '--check-contract', '--contracts'];
-  if (argv.length > 1 || !modes.includes(mode)) {
+  const modes = [
+    '--contract',
+    '--types',
+    '--ensure',
+    '--check-contract',
+    '--contracts',
+    '--generate-candidate',
+    '--compare-candidate',
+  ];
+  const takesCandidate = mode === '--generate-candidate' || mode === '--compare-candidate';
+  const expectedArgs = takesCandidate ? 2 : 1;
+  // No arguments at all keeps defaulting to --contract.
+  const hasValidArgs = argv.length === expectedArgs || (argv.length === 0 && mode === '--contract');
+  if (!modes.includes(mode) || !hasValidArgs) {
     console.error(`usage: generate_api_artifacts.mjs [${modes.join(' | ')}]`);
+    console.error('       generate_api_artifacts.mjs (--generate-candidate | --compare-candidate) <path>');
     return 2;
+  }
+  if (mode === '--generate-candidate') {
+    const target = writeSnapshotCandidate(argv[1], root);
+    console.log(`Wrote API snapshot candidate from the Rust router: ${target}`);
+    console.log(`Wrote Rust contracts: ${CONTRACTS.map(({output}) => output).join(', ')}`);
+    return 0;
+  }
+  if (mode === '--compare-candidate') {
+    return checkCandidate(argv[1], root);
   }
   if (mode === '--check-contract') {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'comic-pile-contract-'));

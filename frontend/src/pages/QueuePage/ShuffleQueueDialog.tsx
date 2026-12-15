@@ -2,7 +2,7 @@ import Modal from '../../components/Modal'
 
 interface ShuffleQueueDialogProps {
   isOpen: boolean
-  seriesCount: number
+  seriesCount: number | null
   isPending: boolean
   /**
    * Failure feedback rendered inside the dialog. The shared toast layer paints
@@ -39,8 +39,9 @@ export default function ShuffleQueueDialog({
     >
       <div className="space-y-4">
         <p className="text-sm text-[var(--theme-text-muted)]">
-          Shuffle the entire queue? This reorders all {seriesCount} series, including any manual
-          order you set. This cannot be undone.
+          Shuffle the entire queue? This reorders{' '}
+          {seriesCount === null ? 'every active series' : `all ${seriesCount} series`}, including
+          any manual order you set. This cannot be undone.
         </p>
         {error && (
           <p

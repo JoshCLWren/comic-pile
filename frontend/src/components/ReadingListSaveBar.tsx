@@ -1,3 +1,4 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 
 interface ReadingListSaveBarProps {
   dirty: boolean
@@ -21,8 +22,11 @@ interface ReadingListSaveBarProps {
  *
  * It is fixed to the viewport instead of sticky inside the scrolling editor, so
  * an edit made on any page of a long list can be kept without scrolling back to
- * the inline controls. The trailing spacer keeps the fixed bar from covering
- * the editor's final controls. It owns no write path: both actions call the
+ * the inline controls. The trailing spacer tracks the bar's measured height, so
+ * the fixed bar never covers the editor's final controls even when its actions
+ * wrap on a narrow screen or a save error grows it (#6926). On phones the bar
+ * sits above the bottom nav and the safe-area inset; from md up it is a card at
+ * the bottom right that never reaches under the expanded sidebar. It owns no write path: both actions call the
  * builder's existing draft handlers.
  */
 export default function ReadingListSaveBar({
@@ -41,6 +45,31 @@ export default function ReadingListSaveBar({
   // The owning editor guards same-tick duplicate submissions: this surface
   // only reflects the draft and in-flight state it is given.
   const saveDisabled = !dirty || !name.trim() || saving || disabled
+  // Pressing Save disables it while the write runs, which drops keyboard focus
+  // to the page. When the outcome lands, put focus back on the bar: on Save if
+  // it can be pressed again (a failure), else on the status line (#6925).
+  const statusId = useId()
+  const barRef = useRef<HTMLDivElement>(null)
+  const [barHeight, setBarHeight] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!bar) return undefined
+    const measure = () => setBarHeight(bar.offsetHeight || null)
+    measure()
+    if (!('ResizeObserver' in window)) return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [])
+  const saveRef = useRef<HTMLButtonElement>(null)
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  const refocusAfterSave = useRef(false)
+  useLayoutEffect(() => {
+    if (saving || confirming || !refocusAfterSave.current) return
+    refocusAfterSave.current = false
+    const target = saveRef.current && !saveRef.current.disabled ? saveRef.current : statusRef.current
+    target?.focus({ preventScroll: true })
+  }, [saving, confirming, saveDisabled])
   const status = saving
     ? 'Saving changes…'
     : confirming
@@ -62,13 +91,14 @@ export default function ReadingListSaveBar({
   return (
     <>
       <div
+        ref={barRef}
         role="region"
         aria-label="Reading List save actions"
         data-testid="reading-list-save-bar"
-        className="fixed inset-x-0 bottom-[calc(var(--mobile-nav-height)+env(safe-area-inset-bottom))] z-30 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 shadow-[0_-4px_16px_color-mix(in_srgb,var(--theme-bg-page)_70%,transparent)] md:inset-x-auto md:bottom-4 md:right-4 md:w-[min(30rem,calc(100vw-2rem))] md:rounded-xl md:border md:px-4 md:py-3"
+        className="fixed inset-x-0 bottom-[calc(var(--mobile-nav-height)+env(safe-area-inset-bottom))] z-30 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 shadow-[0_-4px_16px_color-mix(in_srgb,var(--theme-bg-page)_70%,transparent)] md:inset-x-auto md:bottom-[max(1rem,env(safe-area-inset-bottom))] md:right-4 md:w-[min(30rem,calc(100vw-20rem))] md:rounded-xl md:border md:px-4 md:py-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p aria-live={saveFailed && !confirming ? 'assertive' : 'polite'} aria-atomic="true" className={`text-xs font-bold ${statusClass}`}>
+          <p id={statusId} ref={statusRef} tabIndex={-1} aria-live={saveFailed && !confirming ? 'assertive' : 'polite'} aria-atomic="true" className={`rounded text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${statusClass}`}>
             {status}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -81,8 +111,10 @@ export default function ReadingListSaveBar({
               Discard changes
             </button>
             <button
+              ref={saveRef}
               type="button"
-              onClick={onSave}
+              aria-describedby={statusId}
+              onClick={() => { refocusAfterSave.current = true; onSave() }}
               disabled={saveDisabled}
               className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
             >
@@ -96,7 +128,7 @@ export default function ReadingListSaveBar({
             {onRefresh && (
               <button
                 type="button"
-                onClick={onRefresh}
+                onClick={() => { refocusAfterSave.current = true; onRefresh() }}
                 className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 Refresh latest list
@@ -105,7 +137,13 @@ export default function ReadingListSaveBar({
           </div>
         )}
       </div>
-      <div aria-hidden="true" data-testid="reading-list-save-bar-spacer" className="h-28 md:h-20" />
+      {/* The spacer adds the bar's own height plus a small gap below the last control; the class height covers the first paint. */}
+      <div
+        aria-hidden="true"
+        data-testid="reading-list-save-bar-spacer"
+        className="h-28 md:h-20"
+        style={barHeight === null ? undefined : { height: `calc(${barHeight}px + 1rem)` }}
+      />
     </>
   )
 }
