@@ -6,6 +6,7 @@ import RollPage from '../pages/RollPage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
+import type { IssueCard } from '../services/issueCardsApi'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { chooseRollMoreAction, pickRollMoreAction } from './rollMoreActionsTestUtils'
@@ -26,7 +27,7 @@ let servedDie: number
 let dieFails: boolean
 let eligibleFails: boolean
 let servedEligible: ServedEligible
-let servedCards: Array<Record<string, unknown>>
+let servedCards: IssueCard[]
 let overridePages: boolean
 
 function facePlan(die: number, threadIds: number[], issueIds: number[]) {
@@ -46,7 +47,7 @@ function facePlan(die: number, threadIds: number[], issueIds: number[]) {
   }
 }
 
-function defaultCard(issueId: number, threadId: number, threadTitle: string) {
+function defaultCard(issueId: number, threadId: number, threadTitle: string): IssueCard {
   return {
     issue_id: issueId,
     thread_id: threadId,
@@ -120,7 +121,7 @@ beforeEach(() => {
     'POST /api/v2/issues/cards': (request) => {
       const body = jsonBody<{ issue_ids: number[] }>(request)
       return {
-        data: { items: servedCards.filter((card) => body.issue_ids.includes(card.issue_id as number)) },
+        data: { items: servedCards.filter((card) => body.issue_ids.includes(card.issue_id)) },
       }
     },
     'GET /api/v2/threads': (request) => {
@@ -145,12 +146,18 @@ beforeEach(() => {
     },
     'POST /api/v2/threads:batchGet': (request) => {
       const body = jsonBody<{ thread_ids: number[] }>(request)
-      const titles: Record<number, string> = { 1: 'Saga', 2: 'X-Men', 9: 'First Choice', 10: 'Second Choice' }
+      const titles = new Map<number, string>([
+        [1, 'Saga'],
+        [2, 'X-Men'],
+        [9, 'First Choice'],
+        [10, 'Second Choice'],
+      ])
       return {
         data: {
-          threads: body.thread_ids
-            .filter((id) => titles[id] != null)
-            .map((id) => ({ id, title: titles[id], series_cover_image_url: null })),
+          threads: body.thread_ids.flatMap((id) => {
+            const title = titles.get(id)
+            return title === undefined ? [] : [{ id, title, series_cover_image_url: null }]
+          }),
         },
       }
     },
@@ -382,7 +389,7 @@ it('names the die-size trigger for the event-derived die without an Auto mode (#
 
 it('shows a retry action when the scoped Roll load fails', async () => {
   const user = userEvent.setup()
-  const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined as never)
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
   dieFails = true
   eligibleFails = true
 
