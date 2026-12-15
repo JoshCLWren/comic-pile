@@ -1445,9 +1445,6 @@
       },
       "CblAdoptionCommitResponseWire": {
         "properties": {
-          "created_at": {
-            "type": "string"
-          },
           "created_positions": {
             "items": {
               "format": "int32",
@@ -1456,7 +1453,7 @@
             "type": "array"
           },
           "custom_cbl_list_id": {
-            "description": "Stable ID of the canonical owner-scoped `custom_cbl_lists` row. This is\nthe identity a caller must use to reopen or update the adopted list;\nthe legacy Plan `id` above is kept only for the compatibility projection.",
+            "description": "Stable ID of the canonical owner-scoped `custom_cbl_lists` row. This is\nthe identity a caller must use to reopen or update the adopted list.",
             "format": "int32",
             "type": "integer"
           },
@@ -1467,25 +1464,13 @@
             },
             "type": "array"
           },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "lanes": {
-            "type": "object"
-          },
           "list_version": {
             "description": "Version of the canonical list after this commit. Pass it back as\n`list_version` to guard a later commit against a stale list.",
             "format": "int32",
             "type": "integer"
           },
           "name": {
-            "type": "string"
-          },
-          "nodes": {
-            "type": "object"
-          },
-          "ordering_mode": {
+            "description": "Display name of the canonical list. Names are not identity: two owned\nlists may share one, so callers address the list by its ID.",
             "type": "string"
           },
           "overlap_decisions": {
@@ -1498,14 +1483,6 @@
                 "type": "null"
               }
             ]
-          },
-          "retired_source_list_ids": {
-            "description": "Previous authoritative Reading List IDs retired by this commit so the plan\nresolves exactly one authority. Empty when no prior authority existed.",
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
           },
           "reused_positions": {
             "items": {
@@ -1531,24 +1508,9 @@
               "type": "integer"
             },
             "type": "array"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
           }
         },
         "required": [
-          "id",
-          "user_id",
-          "name",
-          "ordering_mode",
-          "lanes",
-          "nodes",
-          "created_at",
-          "updated_at",
           "reused_positions",
           "created_positions",
           "excluded_positions",
