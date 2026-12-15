@@ -85,7 +85,7 @@ fn target() -> TargetRow {
 }
 
 #[tokio::test]
-async fn fetch_pending_reads_the_canonical_json_snooze_column() {
+async fn fetch_snoozed_ids_reads_the_canonical_json_snooze_column() {
     // Regression: the canonical Alembic schema types `snoozed_thread_ids`
     // as `json` (#4850). A direct `try_get::<Option<Vec<i32>>>` on that
     // column is a client-side type mismatch that mapped to a 500 for every
@@ -106,14 +106,14 @@ async fn fetch_pending_reads_the_canonical_json_snooze_column() {
     )
     .await;
     let tx = client.transaction().await.unwrap();
-    let (pending, snoozed) = fetch_pending(&tx, 1, 1)
+    let snoozed = fetch_snoozed_ids(&tx, 1, 1)
         .await
-        .expect("canonical pending read");
-    assert_eq!(pending, Some(10));
+        .expect("canonical snooze read");
     assert_eq!(snoozed, Some(vec![20]));
-    let (pending, snoozed) = fetch_pending(&tx, 2, 1).await.expect("plain pending read");
+    let snoozed = fetch_snoozed_ids(&tx, 2, 1)
+        .await
+        .expect("plain snooze read");
     tx.rollback().await.unwrap();
-    assert_eq!(pending, None);
     assert_eq!(snoozed, None);
 }
 
@@ -139,7 +139,7 @@ async fn persist_switch_prerequisite_moves_the_session_and_logs_a_roll() {
     let user = AuthenticatedUser::for_test(1);
 
     let tx = client.transaction().await.unwrap();
-    persist_switch_prerequisite(&tx, user, 1, &target(), 6, &[], true)
+    persist_switch_prerequisite(&tx, user, Some(1), &target(), 6, &[], true)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -209,7 +209,7 @@ async fn persist_switch_prerequisite_keeps_a_missing_snooze_column_untouched() {
 
     let tx = client.transaction().await.unwrap();
     // No snooze row was read, so the durable snooze column stays NULL.
-    persist_switch_prerequisite(&tx, user, 1, &target(), 6, &[], false)
+    persist_switch_prerequisite(&tx, user, Some(1), &target(), 6, &[], false)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -243,7 +243,7 @@ async fn persist_switch_prerequisite_rejects_a_foreign_session() {
     // The write fails closed: the session is owner-scoped and the event
     // ownership trigger rejects a foreign writer, so nothing is persisted.
     assert!(
-        persist_switch_prerequisite(&tx, intruder, 1, &target(), 6, &[], false)
+        persist_switch_prerequisite(&tx, intruder, Some(1), &target(), 6, &[], false)
             .await
             .is_err()
     );
@@ -259,4 +259,91 @@ async fn persist_switch_prerequisite_rejects_a_foreign_session() {
         .await
         .unwrap();
     assert_eq!(events.get::<_, i32>(0), 0);
+}
+
+#[tokio::test]
+async fn persist_switch_prerequisite_without_a_session_creates_no_session_row() {
+    let _admin = crate::test_support::required_test_admin_url();
+    let (mut client, _db) = seeded(
+        r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
+             INSERT INTO threads
+                 (id, user_id, title, issues_remaining, status, queue_position)
+             VALUES (10, 1, 'First', 1, 'active', 1),
+                    (20, 1, 'Second', 1, 'active', 2);
+             INSERT INTO issues
+                 (id, thread_id, issue_number, status, created_at, position)
+             VALUES (100, 10, '1', 'unread', now(), 1),
+                    (200, 20, '2', 'unread', now(), 1);"#,
+    )
+    .await;
+    let user = AuthenticatedUser::for_test(1);
+
+    let tx = client.transaction().await.unwrap();
+    persist_switch_prerequisite(&tx, user, None, &target(), 6, &[], false)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let sessions = client
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(sessions.get::<_, i32>(0), 0);
+    let event = client
+        .query_one(
+            "SELECT session_id,selected_thread_id,issue_id,selection_method
+             FROM events WHERE type='roll'",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(event.get::<_, Option<i32>>(0), None);
+    assert_eq!(event.get::<_, i32>(1), 20);
+    assert_eq!(event.get::<_, i32>(2), 200);
+    assert_eq!(event.get::<_, String>(3), "dependency_recovery");
+}
+
+#[tokio::test]
+async fn sessionless_switch_derives_the_pending_offer_from_events() {
+    let _admin = crate::test_support::required_test_admin_url();
+    let (mut client, _db) = seeded(
+        r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
+             INSERT INTO threads
+                 (id, user_id, title, issues_remaining, status, queue_position)
+             VALUES (10, 1, 'First', 1, 'active', 1),
+                    (20, 1, 'Second', 1, 'active', 2);
+             INSERT INTO issues
+                 (id, thread_id, issue_number, status, created_at, position)
+             VALUES (100, 10, '1', 'unread', now(), 1),
+                    (200, 20, '2', 'unread', now(), 1);
+             INSERT INTO events
+                 (type,user_id,selected_thread_id,issue_id,issue_number,
+                  die,result,selection_method,timestamp)
+             VALUES ('roll',1,10,100,'1',6,0,'roll',NOW());"#,
+    )
+    .await;
+    let user = AuthenticatedUser::for_test(1);
+
+    let tx = client.transaction().await.unwrap();
+    let (session_id, previous) = crate::reading_session_write::pending_offer_thread(&tx, user)
+        .await
+        .unwrap();
+    assert_eq!(session_id, None);
+    assert_eq!(previous, Some(10));
+
+    persist_switch_prerequisite(&tx, user, None, &target(), 6, &[], false)
+        .await
+        .unwrap();
+    let (session_id, previous) = crate::reading_session_write::pending_offer_thread(&tx, user)
+        .await
+        .unwrap();
+    assert_eq!(session_id, None);
+    assert_eq!(previous, Some(20));
+    tx.commit().await.unwrap();
+
+    let sessions = client
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(sessions.get::<_, i32>(0), 0);
 }
