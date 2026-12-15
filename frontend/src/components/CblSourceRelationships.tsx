@@ -1,73 +1,11 @@
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useCblSourceRelationships } from '../hooks/useCblSourceRelationships'
 import {
-  cblSourcesApi,
-  type CBLSourceReadingListRelationship,
-} from '../services/api-cbl-sources'
-import { queryKeys } from '../query/queryKeys'
-
-/** Reader-facing classification for one relationship, from the server fields only. */
-function relationshipLabel(relationship: CBLSourceReadingListRelationship): string {
-  switch (relationship.relationship) {
-    case 'exact':
-      return 'Exact match'
-    case 'adaptation':
-      return relationship.occurrence_status === 'reordered'
-        ? 'Adaptation · reordered'
-        : 'Adaptation · partial overlap'
-    case 'incomplete':
-      return 'Incomplete comparison'
-    case 'unrelated':
-      return 'No shared issues'
-    default:
-      return relationship.relationship
-  }
-}
-
-/** Semantic role for the classification; the label above always carries the meaning. */
-function relationshipClass(relationship: CBLSourceReadingListRelationship): string {
-  switch (relationship.relationship) {
-    case 'exact':
-      return 'text-[var(--theme-success)]'
-    case 'adaptation':
-      return 'text-[var(--theme-continuity-accent)]'
-    case 'incomplete':
-      return 'text-[var(--theme-warning)]'
-    default:
-      return 'text-[var(--theme-text-muted)]'
-  }
-}
-
-/** Ordered evidence counts the server reports, omitting zero-valued caveats. */
-function evidenceLabel(relationship: CBLSourceReadingListRelationship): string {
-  const parts = [`${relationship.ordered_common_occurrence_count} shared in order`]
-  if (relationship.repeated_list_occurrence_count > 0) {
-    parts.push(`${relationship.repeated_list_occurrence_count} repeated in your list`)
-  }
-  if (relationship.repeated_source_occurrence_count > 0) {
-    parts.push(`${relationship.repeated_source_occurrence_count} repeated in this source`)
-  }
-  if (relationship.list_unresolved_occurrence_count > 0) {
-    parts.push(`${relationship.list_unresolved_occurrence_count} unresolved in your list`)
-  }
-  if (relationship.source_unresolved_occurrence_count > 0) {
-    parts.push(`${relationship.source_unresolved_occurrence_count} unresolved in this source`)
-  }
-  return parts.join(' · ')
-}
-
-/** Stored-link status, shown only for participations the server reports as linked. */
-function linkStatusLabel(relationship: CBLSourceReadingListRelationship): string | null {
-  if (!relationship.explicitly_linked) return null
-  switch (relationship.source_link_status) {
-    case 'linked_current_revision':
-      return 'Linked to this source'
-    case 'linked_revision_changed':
-      return 'Linked to an earlier revision'
-    default:
-      return 'Explicitly linked'
-  }
-}
+  evidenceLabel,
+  linkStatusLabel,
+  relationshipClass,
+  relationshipLabel,
+} from '../utils/cblSourceRelationships'
 
 /**
  * The reader's existing Reading Lists related to one shared CBL source (#6946).
@@ -78,14 +16,7 @@ function linkStatusLabel(relationship: CBLSourceReadingListRelationship): string
  * offers a retry without blocking the source detail or its adoption preview.
  */
 export function CblSourceRelationships({ sourceId }: { sourceId: number }) {
-  const query = useQuery({
-    queryKey: queryKeys.cblSources.readingListRelationships(sourceId),
-    queryFn: () => cblSourcesApi.readingListRelationships(sourceId),
-    enabled: Number.isInteger(sourceId) && sourceId > 0,
-    // Adoption can change the answer, so a reopened source always re-checks.
-    staleTime: 0,
-    retry: false,
-  })
+  const query = useCblSourceRelationships(sourceId)
   const relationships = query.data?.relationships ?? []
 
   return (
