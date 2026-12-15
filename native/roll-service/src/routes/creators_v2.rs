@@ -1,8 +1,9 @@
 //! Route registration for the `creators_v2` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
@@ -15,51 +16,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v2/creators/showcase",
             get(creators_v2::showcase::get_showcase),
-        )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router
-        // #4549: /api/v1/auth/* and /api/auth/* are retired. Do not register
-        // them here: the Vercel fallback must answer 404 for those aliases.
-        // #5958: the three v1 creator aliases are retired; the v2 creator
-        // resource family below is the only live surface.
-        .route("/api/v2/creators", get(native_dispatch.clone()))
-        .route("/api/v2/creators/showcase", get(native_dispatch.clone()))
-        .route("/api/v2/creators/summaries", get(native_dispatch.clone()))
-        .route("/api/v2/creators/compare", get(native_dispatch.clone()))
-        .route("/api/v2/creators/discoveries", get(native_dispatch.clone()))
-        .route(
-            "/api/v2/creators/team-chemistry",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/creators/{creator_key}",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/creators/{creator_key}/series/{series_key}/issues",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/creators/{creator_key}/metrics/{metric_type}",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value}",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/creators/{creator_key}/metrics/role-stats/{role}",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/creators/{creator_key}/metrics/series-stats/{series_key}",
-            get(native_dispatch.clone()),
         )
 }
 

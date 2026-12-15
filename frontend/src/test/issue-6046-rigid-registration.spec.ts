@@ -11,9 +11,40 @@ const markers = [
   { x: 300, y: 110, color: '#00ff00' },
   { x: 180, y: 300, color: '#0000ff' },
 ]
+// Place the additional fixtures inside the shared visible region of
+// triangles, coin, kite and pentagon. Keep the original wide d6 baseline.
+const insetMarkers = [
+  { x: 158, y: 123, color: '#ff0000' },
+  { x: 233, y: 138, color: '#00ff00' },
+  { x: 198, y: 211, color: '#0000ff' },
+]
 const rootSelector = '[data-testid="dice-playground-canvas"] .dice-3d'
 const cameraZ = 4 // playground uses the Dice3D default, not Roll hero framing
-const radius = 0.9
+// Face 1 mesh-space references, independent of the rendering/projection
+// code at run time. Signed normals follow the indexed triangle winding,
+// not the center vector (notably d4 and d12). Box bounds are pre-inset.
+const solids = [
+  { sides: 2, center: [0, 0, 0.15], normal: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0],
+    left: -0.86, top: 0.86, width: 1.72, height: 1.72 },
+  { sides: 4, center: [0.19245, 0.19245, -0.19245], normal: [-0.57735, -0.57735, 0.57735],
+    u: [-0.707107, 0.707107, 0], v: [-0.408248, -0.408248, -0.816497],
+    left: -0.816497, top: 0.471405, width: 1.632993, height: 1.414214 },
+  { sides: 6, center: [0, 0, 0.9], normal: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0],
+    left: -0.9, top: 0.9, width: 1.8, height: 1.8 },
+  { sides: 8, center: [1 / 3, 1 / 3, 1 / 3], normal: [0.57735, 0.57735, 0.57735],
+    u: [-0.707107, 0, 0.707107], v: [0.408248, -0.816497, 0.408248],
+    left: -0.707107, top: 0.408248, width: 1.414214, height: 1.224745 },
+  { sides: 10, center: [0.487842, 0.331525, 0.354438], normal: [0.598519, 0.672815, 0.43485],
+    u: [-0.801108, 0.50267, 0.324882], v: [0, -0.54281, 0.839856],
+    left: -0.63931, top: 0.62403, width: 1.24827, height: 1.28162 },
+  { sides: 12, center: [0, 0.675973, 0.417775], normal: [0, -0.850651, -0.525731],
+    u: [-0.309017, -0.5, 0.809017], v: [-0.951056, 0.16246, -0.262866],
+    left: -0.57735, top: 0.491123, width: 1.154701, height: 1.098185 },
+  { sides: 20, center: [-0.458794, 0.458794, 0.458794], normal: [-0.57735, 0.57735, 0.57735],
+    u: [-0.809017, -0.5, -0.309017], v: [0.110264, -0.645497, 0.755761],
+    left: -0.525731, top: 0.303531, width: 1.051462, height: 0.910593 },
+]
+type Solid = typeof solids[number]
 const inset = 0.93
 
 interface Pose {
@@ -34,14 +65,12 @@ function rotate(p: number[], rotation: number[]): number[] {
   return [qx, a * py - b * qz, b * py + a * qz]
 }
 
-function referencePoint(marker: typeof markers[number], pose: Pose) {
-  // d6 face 1 is the +z square. Its portrait artwork uses the top
-  // 400x400 of a 400x600 image, preserving source aspect ratio.
-  const local = [
-    radius * inset * (marker.x / 200 - 1),
-    radius * inset * (1 - marker.y / 200),
-    radius,
-  ]
+function referencePoint(marker: typeof markers[number], pose: Pose, solid: Solid) {
+  // 400x600 portrait, CSS object-fit: cover, object-position: center top.
+  const scale = Math.max(solid.width / 400, solid.height / 600)
+  const u = solid.left + solid.width / 2 + (marker.x - 200) * scale
+  const v = solid.top - marker.y * scale
+  const local = solid.center.map((c, i) => c + inset * (solid.u[i] * u + solid.v[i] * v))
   const [x, y, z] = rotate(local, pose.rotation)
   const focal = pose.rect.height / (2 * Math.tan(25 * Math.PI / 180))
   return {
@@ -50,8 +79,8 @@ function referencePoint(marker: typeof markers[number], pose: Pose) {
   }
 }
 
-async function installGridCovers(page: Page) {
-  await page.goto('/dice-playground.html?fixture=art&sides=6&face=1&pool=full&stage=large')
+async function installGridCovers(page: Page, sides = 6) {
+  await page.goto('/dice-playground.html?fixture=art&sides=' + sides + '&face=1&pool=full&stage=large')
   const root = page.locator(rootSelector)
   await expect(root).toHaveAttribute('data-art-ready', 'true')
   await expect(root.locator('canvas')).toBeVisible()
@@ -71,7 +100,7 @@ async function installGridCovers(page: Page) {
       node.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
       await node.decode()
     }
-  }, markers)
+  }, sides === 6 ? markers : insetMarkers)
   return root
 }
 
@@ -87,8 +116,8 @@ async function poseAt(page: Page): Promise<Pose> {
   })
 }
 
-async function inspectPixels(page: Page, screenshots: Buffer[], pose: Pose) {
-  const expected = markers.map((marker) => referencePoint(marker, pose))
+async function inspectPixels(page: Page, screenshots: Buffer[], pose: Pose, solid: Solid) {
+  const expected = (solid.sides === 6 ? markers : insetMarkers).map((marker) => referencePoint(marker, pose, solid))
   return page.evaluate(async ({ sources, expected, rect }) => {
     const pixels = await Promise.all(sources.map(async (source) => {
       const img = new Image()
@@ -126,69 +155,77 @@ async function inspectPixels(page: Page, screenshots: Buffer[], pose: Pose) {
   }, { sources: screenshots.map((buffer) => buffer.toString('base64')), expected, rect: pose.rect })
 }
 
-test('moving d6 cover landmarks stay registered to independently projected physical coordinates', async ({ page }, testInfo) => {
-  await page.clock.install()
-  const root = await installGridCovers(page)
-  const now = await page.evaluate(() => Date.now())
-  await page.clock.pauseAt(new Date(now + 1000))
-  // DOM click avoids Playwright's actionability RAF waiting on a paused clock.
-  await page.getByTestId('toggle-roll').evaluate((node) => {
-    if (!(node instanceof HTMLButtonElement)) throw new Error('Missing roll control')
-    node.click()
-  })
+for (const solid of solids) {
+  test('moving d' + solid.sides + ' cover landmarks stay registered to independently projected physical coordinates', async ({ page }, testInfo) => {
+    await page.clock.install()
+    const root = await installGridCovers(page, solid.sides)
+    const now = await page.evaluate(() => Date.now())
+    await page.clock.pauseAt(new Date(now + 60000))
+    // The dark numeral atlas can be nearly indistinguishable from the page.
+    // Yellow contrasts with the GPU raster without matching any RGB marker.
+    await root.evaluate((node) => { node.style.backgroundColor = '#ffff00' })
+    // DOM click avoids Playwright's actionability RAF waiting on a paused clock.
+    await page.getByTestId('toggle-roll').evaluate((node) => {
+      if (!(node instanceof HTMLButtonElement)) throw new Error('Missing roll control')
+      node.click()
+    })
 
-  const observations = []
-  for (let sample = 0; sample < 5; sample++) {
-    await page.clock.runFor(sample === 0 ? 16 : 64)
-    const pose = await poseAt(page)
-    const normal = rotate([0, 0, 1], pose.rotation)
-    // Only inspect when the entire marker grid is on the near-facing square.
-    // The companion unit regression covers edge-on disappearance.
-    if (cameraZ * normal[2] - radius < 1.1) continue
+    const observations = []
+    const steps = solid.sides === 6 ? [16, 64] : [32, 40]
+    for (let sample = 0; sample < 5; sample++) {
+      await page.clock.runFor(steps[sample === 0 ? 0 : 1])
+      expect(await root.getAttribute('data-motion')).toBe('tumble')
+      const pose = await poseAt(page)
+      const normal = rotate(solid.normal, pose.rotation)
+      const offset = solid.normal.reduce((sum, n, i) => sum + n * solid.center[i], 0)
+      // Only inspect when the entire marker grid is on the near-facing facet.
+      // The companion unit regression covers edge-on disappearance.
+      if (cameraZ * normal[2] - offset < 1.1) continue
 
-    const composite = await page.screenshot({ scale: 'css' })
-    let geometry: Buffer
-    let background: Buffer
-    try {
-      await root.evaluate((node) => {
-        const art = node.querySelector<HTMLElement>('.dice-art-layer')
-        if (!art) throw new Error('Missing art layer')
-        art.style.opacity = '0'
-      })
-      geometry = await page.screenshot({ scale: 'css' })
-      await root.evaluate((node) => {
-        const canvas = node.querySelector('canvas')
-        if (!canvas) throw new Error('Missing canvas')
-        canvas.style.opacity = '0'
-      })
-      background = await page.screenshot({ scale: 'css' })
-    } finally {
-      await root.evaluate((node) => {
-        node.querySelector<HTMLElement>('.dice-art-layer')?.style.removeProperty('opacity')
-        node.querySelector('canvas')?.style.removeProperty('opacity')
-      })
+      const composite = await page.screenshot({ scale: 'css' })
+      let geometry: Buffer
+      let background: Buffer
+      try {
+        await root.evaluate((node) => {
+          const art = node.querySelector<HTMLElement>('.dice-art-layer')
+          if (!art) throw new Error('Missing art layer')
+          art.style.opacity = '0'
+        })
+        geometry = await page.screenshot({ scale: 'css' })
+        await root.evaluate((node) => {
+          const canvas = node.querySelector('canvas')
+          if (!canvas) throw new Error('Missing canvas')
+          canvas.style.opacity = '0'
+        })
+        background = await page.screenshot({ scale: 'css' })
+      } finally {
+        await root.evaluate((node) => {
+          node.querySelector<HTMLElement>('.dice-art-layer')?.style.removeProperty('opacity')
+          node.querySelector('canvas')?.style.removeProperty('opacity')
+        })
+      }
+
+      expect(await poseAt(page)).toEqual(pose)
+      const result = await inspectPixels(page, [composite, geometry, background], pose, solid)
+      observations.push({ sample, rotation: pose.rotation, result })
+      await testInfo.attach('composite-' + sample, { body: composite, contentType: 'image/png' })
+      await testInfo.attach('geometry-' + sample, { body: geometry, contentType: 'image/png' })
     }
-
-    expect(await poseAt(page)).toEqual(pose)
-    const result = await inspectPixels(page, [composite, geometry, background], pose)
-    observations.push({ sample, rotation: pose.rotation, result })
-    await testInfo.attach('composite-' + sample, { body: composite, contentType: 'image/png' })
-    await testInfo.attach('geometry-' + sample, { body: geometry, contentType: 'image/png' })
-  }
-  await testInfo.attach('registration-measurements', {
-    body: JSON.stringify(observations, null, 2), contentType: 'application/json',
-  })
-  expect(observations.length, 'must compare multiple near-facing moving poses').toBeGreaterThanOrEqual(3)
-  expect(new Set(observations.map((entry) => entry.rotation.join(','))).size).toBeGreaterThanOrEqual(3)
-  for (const observation of observations) {
-    for (const marker of observation.result) {
-      expect(marker.count, JSON.stringify(observation)).toBeGreaterThan(8)
-      expect(marker.errorPx, JSON.stringify(observation)).not.toBeNull()
-      expect(marker.errorPx ?? Infinity, JSON.stringify(observation)).toBeLessThan(5)
-      expect(marker.onGeometry / marker.count, JSON.stringify(observation)).toBeGreaterThan(0.95)
+    await testInfo.attach('registration-measurements', {
+      body: JSON.stringify(observations, null, 2), contentType: 'application/json',
+    })
+    expect(observations.length, 'must compare multiple near-facing moving poses').toBeGreaterThanOrEqual(3)
+    expect(new Set(observations.map((entry) => entry.rotation.join(','))).size).toBeGreaterThanOrEqual(3)
+    for (const observation of observations) {
+      for (const marker of observation.result) {
+        expect(marker.count, JSON.stringify(observation)).toBeGreaterThan(8)
+        expect(marker.errorPx, JSON.stringify(observation)).not.toBeNull()
+        expect(marker.errorPx ?? Infinity, JSON.stringify(observation)).toBeLessThan(5)
+        expect(marker.onGeometry / marker.count, JSON.stringify(observation)).toBeGreaterThan(0.95)
+      }
     }
-  }
-})
+  })
+}
 
 test('capture native-clock tumble for compositor investigation', async ({ page }, testInfo) => {
   const root = await installGridCovers(page)

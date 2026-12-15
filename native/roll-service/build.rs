@@ -2,14 +2,13 @@
 //! `src/routes/`.
 //!
 //! Adding a route family means adding one file under `src/routes/`; this build
-//! script derives the `mod` declarations and the `mount_all`/`ingress_all`
-//! registration lists from the files present there, and aggregates each
-//! family's optional `openapi` registration and `undocumented_v2_paths`
-//! exemption declarations. An operation intentionally kept out of the
-//! canonical v2 contract is exempted by the family that owns it instead of by
-//! a central skip list. `src/routes/mod.rs`
-//! never needs editing, so parallel family work cannot collide on a shared
-//! registration list (issue #6895).
+//! script derives the `mod` declarations and the `mount_all` registration
+//! list from the files present there, and aggregates each family's optional
+//! `openapi` registration and `undocumented_v2_paths` exemption declarations.
+//! `src/routes/mod.rs` never needs editing,
+//! so parallel family work cannot collide on a shared registration list (issue
+//! #6895). The Vercel ingress delegates to that one router (#6754), so a family
+//! that declares a second, per-family `ingress` registration fails the build.
 //!
 //! The generated file is written into `OUT_DIR` and included by
 //! `src/routes/mod.rs` via `include!(env!("ROUTES_GENERATED_SRC"))`. It holds
@@ -203,7 +202,7 @@ fn tokenize(source: &str) -> Vec<Tok> {
 /// no tokens -- and only a `pub [ ( crate ) ] fn name (|<` token
 /// sequence at brace/paren/bracket depth zero counts. Private
 /// declarations, nested declarations (any indentation) and similarly
-/// named helpers (`pub fn ingress_dispatches_...`) never count.
+/// named helpers (`pub fn mount_with_...`) never count.
 fn declares_fn(source: &str, name: &str) -> bool {
     let toks = tokenize(source);
     let ident_at = |index: usize| -> Option<&str> {
@@ -362,7 +361,7 @@ fn main() {
     let routes_dir = Path::new("src/routes");
     let crate_root =
         env::current_dir().expect("Cargo sets the current directory to the crate root");
-    let mut families: Vec<(String, String, bool, bool, bool)> = fs::read_dir(routes_dir)
+    let mut families: Vec<(String, String, bool, bool)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
         .filter_map(|entry| {
             let entry = entry.expect("read an entry in src/routes");
@@ -382,16 +381,22 @@ fn main() {
             );
             let source = fs::read_to_string(&path)
                 .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-            // Every family mounts inner-router routes. Not every family exposes
-            // a separate Vercel ingress allowlist, so `ingress` is optional but
-            // must be declared exactly, never inferred from a comment/helper.
+            // Every family mounts its routes into the one application router.
             assert!(
                 declares_fn(&source, "mount"),
                 "route family {} must declare a top-level \
                  `pub(crate) fn mount`",
                 path.display()
             );
-            let has_ingress = declares_fn(&source, "ingress");
+            // The Vercel ingress delegates to that router (#6754); a family
+            // ingress allowlist would be a second registry that can drift.
+            assert!(
+                !declares_fn(&source, "ingress"),
+                "route family {} declares a top-level `ingress` registration; \
+                 the Vercel ingress delegates to the application router \
+                 (#6754), so register the route in `mount` only",
+                path.display()
+            );
             // OpenAPI registration is optional: a family that owns no documented
             // operations declares no `openapi` fn. When present it must be a real
             // top-level declaration so the generated merge never calls a comment.
@@ -399,13 +404,13 @@ fn main() {
             // A mounted operation that intentionally stays out of the canonical
             // v2 contract is exempted by the family that owns it, so the
             // decision is co-located with the handler instead of a central skip
-            // list. Optional, exactly like `ingress`/`openapi`.
+            // list. Optional, exactly like `openapi`.
             let has_undocumented = declares_fn(&source, "undocumented_v2_paths");
             // Only the file name is emitted. It is resolved by `mod.rs`
             // relative to `src/routes/`, so it must never grow a checkout
             // prefix.
             let file = name.replace('\\', "\\\\").replace('"', "\\\"");
-            Some((family, file, has_ingress, has_openapi, has_undocumented))
+            Some((family, file, has_openapi, has_undocumented))
         })
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
@@ -415,7 +420,7 @@ fn main() {
     // identifier (see `normalized_family_name`) would generate the
     // same `pub(crate) mod` twice.
     let mut seen_normalized: BTreeMap<&str, &str> = BTreeMap::new();
-    for (family, _, _, _, _) in &families {
+    for (family, _, _, _) in &families {
         let normalized = normalized_family_name(family);
         if let Some(previous) = seen_normalized.get(normalized) {
             panic!(
@@ -440,34 +445,22 @@ fn main() {
     out.push_str(
         "macro_rules! for_each_mounted_route_family {\n    ($callback:ident $(, $arg:ident)*) => {\n",
     );
-    for (family, file, _, _, _) in &families {
-        out.push_str(&format!(
-            "        $callback!({family}, \"{file}\" $(, $arg)*);\n"
-        ));
-    }
-    out.push_str("    };\n}\n\n");
-    out.push_str(
-        "macro_rules! for_each_ingress_route_family {\n    ($callback:ident $(, $arg:ident)*) => {\n",
-    );
-    for (family, file, has_ingress, _, _) in &families {
-        if !*has_ingress {
-            continue;
-        }
+    for (family, file, _, _) in &families {
         out.push_str(&format!(
             "        $callback!({family}, \"{file}\" $(, $arg)*);\n"
         ));
     }
     out.push_str("    };\n}\n\n");
     // The OpenAPI aggregate and the v2 exemption aggregate are emitted here,
-    // beside the registration macros, and reference the family modules by
-    // identifier. `mod.rs` declares those modules through the callbacks above,
+    // beside the registration macro, and reference the family modules by
+    // identifier. `mod.rs` declares those modules through the callback above,
     // so these function bodies resolve against the compiling worktree's
     // sources even when OUT_DIR is shared. Adding or exempting an operation
     // still touches only the owning family file.
     out.push_str("#[allow(clippy::let_and_return)]\n");
     out.push_str("pub(crate) fn openapi_all() -> utoipa::openapi::OpenApi {\n");
     out.push_str("    let mut doc = utoipa::openapi::OpenApi::default();\n");
-    for (family, _, _, has_openapi, _) in &families {
+    for (family, _, has_openapi, _) in &families {
         if !*has_openapi {
             continue;
         }
@@ -479,7 +472,7 @@ fn main() {
         "pub(crate) fn undocumented_v2_paths_all() -> ::std::collections::BTreeSet<&'static str> {\n",
     );
     out.push_str("    let mut paths = ::std::collections::BTreeSet::new();\n");
-    for (family, _, _, _, has_undocumented) in &families {
+    for (family, _, _, has_undocumented) in &families {
         if !*has_undocumented {
             continue;
         }

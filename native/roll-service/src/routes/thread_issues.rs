@@ -1,40 +1,26 @@
 //! Route registration for the `thread_issues` family.
 //!
-//! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
-//! together so adding or changing a route touches only this file; no shared
-//! registry is edited.
+//! This file owns this family's entry in the single application route
+//! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
+//! `/api/*` requests directly to the inner router built from `mount_all`
+//! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/threads/{thread_id}/creatorCredits",
-        get(thread_issues::list_thread_creator_credits),
-    )
-}
-
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
-where
-    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
-    T: 'static,
-{
-    router.route(
-        "/api/v2/threads/{thread_id}/creatorCredits",
-        get(native_dispatch.clone()),
-    )
+    router.merge(thread_issues::contract_routes().split_for_parts().0)
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::thread_issues::creator_credits_documentation,),
-    components(schemas(
-        crate::thread_issues::CreatorCredit,
-        crate::thread_issues::IssueCreatorsEntry,
-        crate::thread_issues::ThreadCreatorCreditsResponse,
-    ))
-)]
+#[openapi(components(schemas(
+    crate::thread_issues::CreatorCredit,
+    crate::thread_issues::IssueCreatorsEntry,
+    crate::thread_issues::ThreadCreatorCreditsResponse,
+)))]
 struct ThreadIssuesDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <ThreadIssuesDoc as utoipa::OpenApi>::openapi()
+    let mut doc = <ThreadIssuesDoc as utoipa::OpenApi>::openapi();
+    doc = doc.merge_from(crate::thread_issues::contract_routes().into_openapi());
+    doc
 }
