@@ -15,7 +15,7 @@ vi.mock('../services/api-tags', async (importOriginal) => {
   return { ...actual, tagsApi: { ...actual.tagsApi,
     list: vi.fn().mockResolvedValue({ tags: [] }), effectiveForIssue: vi.fn(),
     effectiveForThread: vi.fn().mockResolvedValue({ ...empty, target_type: 'Thread', target_id: 5 }),
-    effectiveForPlan: vi.fn().mockResolvedValue({ ...empty, target_type: 'ContinuityPlan', target_id: 9 }),
+    effectiveForList: vi.fn().mockResolvedValue({ ...empty, target_type: 'ReadingList', target_id: 9 }),
   } }
 })
 vi.mock('../hooks/useThread', () => ({
