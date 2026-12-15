@@ -215,10 +215,10 @@ describe('AmbientCoverGallery', () => {
     render(
       <QueryClientProvider client={client}>
         <AuthContext.Provider value={{
-          authState: 'authenticated',
+          authState: { status: 'authenticated', isLoading: false, user: { id: 42, username: 'reader', email: 'r@example.com', is_admin: false }, error: null, retryCount: 0, lastRetryAt: null },
           isAuthenticated: true,
           isLoading: false,
-          user: { id: 42, username: 'reader', email: 'r@example.com', created_at: '2026-01-01T00:00:00Z' },
+          user: { id: 42, username: 'reader', email: 'r@example.com', is_admin: false },
           login: async () => {},
           logout: () => {},
           revalidateSession: async () => {},
