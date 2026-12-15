@@ -214,14 +214,19 @@ pub(crate) async fn effective_reading_mode(
 }
 
 /// Persist one mode transition: update the legacy session row when a live
-/// one exists (the bridge readers still consult it) and always append the
-/// `reading_mode` event carrying the full resulting state.
+/// one exists (the bridge readers still consult it) and append the
+/// `reading_mode` event carrying the full resulting state — but only when
+/// the effective state actually changes. Repeated no-op dismissals or
+/// suggestions therefore accumulate no durable rows (the #7092 sessionless
+/// dismissal wrote nothing at all). The caller holds the queue+session
+/// locks, so the before-image read and the write are one atomic unit.
 pub(crate) async fn persist_reading_mode(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     session_id: Option<i32>,
     state: &ReadingModeResponse,
 ) -> Result<(), ApiError> {
+    let changed = effective_reading_mode(tx, user, session_id).await? != *state;
     if let Some(id) = session_id {
         tx.execute(
             "UPDATE sessions
@@ -239,6 +244,9 @@ pub(crate) async fn persist_reading_mode(
         )
         .await
         .map_err(db::query_error)?;
+    }
+    if !changed {
+        return Ok(());
     }
     let context = serde_json::json!({
         "bandwidth": state.bandwidth,

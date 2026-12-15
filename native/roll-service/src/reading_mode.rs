@@ -38,7 +38,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use utoipa_axum::router::OpenApiRouter;
 
 /// Current reading-mode state for the active session (wire response).
-#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReadingModeResponse {
     #[schema(required)]
     pub bandwidth: Option<String>,

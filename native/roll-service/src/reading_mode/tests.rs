@@ -391,6 +391,52 @@ async fn newest_mode_event_wins_over_a_stale_legacy_row() {
 }
 
 #[tokio::test]
+async fn repeated_noop_mode_transitions_write_no_further_events() {
+    // #7097 repair: events are change-only. A dismissal/suggestion/PUT that
+    // leaves the effective mode unchanged appends nothing.
+    let (state, client, _db) = db_state().await;
+    let user = AuthenticatedUser::for_test(1);
+    let mode_events = |client: &tokio_postgres::Client| {
+        let client = client;
+        async move {
+            client
+                .query_one(
+                    "SELECT count(*)::int FROM events WHERE type='reading_mode'",
+                    &[],
+                )
+                .await
+                .unwrap()
+                .get::<_, i32>(0)
+        }
+    };
+    dismiss_reading_mode_suggestion(State(state.clone()), user)
+        .await
+        .expect("sessionless dismiss must succeed");
+    assert_eq!(mode_events(&client).await, 0);
+    suggest_reading_mode(State(state.clone()), user)
+        .await
+        .expect("suggest must succeed");
+    assert_eq!(mode_events(&client).await, 1);
+    suggest_reading_mode(State(state.clone()), user)
+        .await
+        .expect("repeated suggest must succeed");
+    assert_eq!(mode_events(&client).await, 1);
+    dismiss_reading_mode_suggestion(State(state.clone()), user)
+        .await
+        .expect("dismiss must succeed");
+    assert_eq!(mode_events(&client).await, 2);
+    dismiss_reading_mode_suggestion(State(state.clone()), user)
+        .await
+        .expect("repeated dismiss must succeed");
+    assert_eq!(mode_events(&client).await, 2);
+    let count = client
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(count.get::<_, i32>(0), 0);
+}
+
+#[tokio::test]
 async fn dismiss_without_a_session_creates_no_row() {
     let (state, client, _db) = db_state().await;
     let Json(body) =

@@ -1118,6 +1118,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reading_mode_storage_events_never_appear_in_activity() {
+        // #4350: reading_mode events are internal mode storage, excluded from
+        // activity primaries; a normal roll event still appears.
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader-1');
+            INSERT INTO threads
+                (id, user_id, title, issues_remaining, status,
+                 queue_position, total_issues, reading_progress)
+            VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            VALUES (100, 10, '1', 'unread', now(), 1);
+            INSERT INTO events (id, type, timestamp, user_id, selected_thread_id,
+                                issue_id, issue_number, die, result)
+            VALUES (1, 'roll', '2026-11-08 15:42:35.000+00', 1, 10, 100, '1', 6, 2);
+            INSERT INTO events (id, type, timestamp, user_id, session_id, context)
+            VALUES (2, 'reading_mode', '2026-11-08 16:00:00.000+00', 1, NULL,
+                    '{"bandwidth":"deep","intent":"explore","source":"manual","suggested":false}'::json);
+            "#,
+        )
+        .await;
+        let items = all_pages(&state, 1, 10).await;
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.event_type.as_str())
+                .collect::<Vec<_>>(),
+            vec!["roll"]
+        );
+    }
+
+    #[tokio::test]
     async fn distinct_rating_commands_are_never_merged() {
         let (state, _db) = seeded_state(
             r#"
