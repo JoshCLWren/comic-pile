@@ -14,14 +14,11 @@ use axum::{
 };
 use comicpile_roll_service::{db, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-static NEXT_IP: AtomicU16 = AtomicU16::new(10);
-
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let state = test_support::test_state_with_register_budget(4)
+    let state = test_support::test_state(4)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let guard = test_support::reset_for_test(&state).await;
@@ -42,41 +39,9 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     (status, body, cookies)
 }
 
-fn cookie_value(cookies: &[String], name: &str) -> Option<String> {
-    cookies.iter().find_map(|cookie| {
-        cookie
-            .strip_prefix(&format!("{name}="))
-            .and_then(|rest| rest.split(';').next())
-            .map(str::to_owned)
-    })
-}
-
 async fn register_and_login(state: &Arc<AppState>, username: &str) -> (String, String) {
-    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
-    let (status, registered, cookies) = send(
-        state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header("x-forwarded-for", format!("198.51.100.{ip}"))
-            .body(Body::from(
-                json!({
-                    "username": username,
-                    "email": format!("{username}@example.com"),
-                    "password": "correct-horse-battery"
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{registered}");
-    let csrf = cookie_value(&cookies, "csrf_token").expect("csrf cookie");
-    let token = registered["access_token"]
-        .as_str()
-        .expect("access token")
-        .to_string();
+    let (token, csrf, _id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await;
     (token, csrf)
 }
 

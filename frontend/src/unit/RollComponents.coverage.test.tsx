@@ -251,8 +251,11 @@ describe('Roll die caption preview and focus (#6792)', () => {
     expect(caption).toHaveAttribute('data-face-kind', 'action')
     expect(caption).toHaveTextContent('Face 3 of 20')
     expect(caption).toHaveTextContent('Roll Again')
-    expect(screen.getByText('Roll Again')).toHaveClass('roll-dice-caption-title-text')
-    expect(screen.getByText('Roll Again').closest('.roll-dice-caption-title'))
+    // Scope to the caption: when WebGL is unavailable the 3D fallback surface
+    // renders the same special-face label text elsewhere in the button.
+    const captionTitle = within(caption).getByText('Roll Again')
+    expect(captionTitle).toHaveClass('roll-dice-caption-title-text')
+    expect(captionTitle.closest('.roll-dice-caption-title'))
       .toHaveAttribute('data-face-kind', 'action')
     // The action title is never ellipsized; only optional target detail may truncate.
     expect(document.querySelector('.roll-dice-caption-action-target')).toBeNull()
@@ -298,7 +301,10 @@ describe('Roll die caption preview and focus (#6792)', () => {
     expect(caption).toHaveTextContent('Face 2 of 6')
     expect(caption).toHaveTextContent('Finish Him!')
     expect(caption).toHaveTextContent('Saga #7')
-    expect(screen.getByText('Finish Him!')).toHaveClass('roll-dice-caption-title-text')
+    // Scope to the caption for the same fallback-label reason as above: a
+    // global text query races the WebGL-fallback surface rendering.
+    expect(within(caption).getByText('Finish Him!'))
+      .toHaveClass('roll-dice-caption-title-text')
     expect(button).toHaveAccessibleName(
       'Roll the dice. Finish Him!: Saga #7, closest to finishing',
     )
