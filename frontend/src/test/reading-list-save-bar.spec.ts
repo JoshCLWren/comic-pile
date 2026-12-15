@@ -286,7 +286,7 @@ test.describe('Reading List viewport save bar', () => {
     await expect(bar).toBeVisible()
 
     const inset = await page.evaluate(() => {
-      const shell = document.querySelector('[data-app-shell-ready]')
+      const shell = document.querySelector<HTMLElement>('[data-app-shell-ready]')
       const main = document.querySelector('[data-app-shell-ready] > main')
       const barEl = document.querySelector('[data-testid="reading-list-save-bar"]')
       if (!shell || !main || !barEl) throw new Error('shell, main or save bar missing')
