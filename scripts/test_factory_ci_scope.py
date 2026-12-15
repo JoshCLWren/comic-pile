@@ -366,7 +366,7 @@ class ScopedSummaryTests(unittest.TestCase):
             self._run_summary("docs_only", {**skipped, "build": "failure"}), 1,
         )
         self.assertEqual(
-            self._run_summary("docs_only", {**skipped, "script-checks": "skipped"}), 1,
+            self._run_summary("docs_only", {**skipped, "script-guards": "skipped"}), 1,
         )
 
     def test_full_scope_still_requires_everything(self) -> None:

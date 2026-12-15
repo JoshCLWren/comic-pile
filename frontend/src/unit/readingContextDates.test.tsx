@@ -17,6 +17,17 @@ import { cast } from '../utils/cast'
 
 const originalTz = process.env.TZ
 
+// Restore TZ exactly: assigning an undefined capture coerces to the string
+// "undefined" and leaks an invalid TZ into later files sharing this worker
+// process (vmThreads pool), so an originally-absent TZ must be deleted.
+function restoreOriginalTz() {
+  if (originalTz === undefined) {
+    delete process.env.TZ
+  } else {
+    process.env.TZ = originalTz
+  }
+}
+
 function renderWithCards(ui: ReactNode, issueIds: number[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   // Seed the batched and per-row card queries so nothing reaches the network.
@@ -67,7 +78,20 @@ describe('Reading Context read and rating dates', () => {
     process.env.TZ = 'America/Chicago'
   })
   afterEach(() => {
-    process.env.TZ = originalTz
+    restoreOriginalTz()
+    // Exact restoration: key absent iff it was absent at capture. The old
+    // `process.env.TZ = originalTz` failed this whenever TZ was unset
+    // (value became the string "undefined"), which leaked under a
+    // shared-process pool but was invisible under per-file forks processes.
+    expect(process.env.TZ).toBe(originalTz)
+    expect('TZ' in process.env).toBe(originalTz !== undefined)
+  })
+
+  it('restores TZ exactly, deleting it when it was originally unset', () => {
+    process.env.TZ = 'Pacific/Kiritimati'
+    restoreOriginalTz()
+    expect(process.env.TZ).toBe(originalTz)
+    expect('TZ' in process.env).toBe(originalTz !== undefined)
   })
 
   it('formats a local calendar date with its year and rejects bad input', () => {

@@ -697,7 +697,7 @@ mod tests {
             .route(
                 "/slow",
                 get(|| async {
-                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    std::future::pending::<()>().await;
                     "unexpected success"
                 }),
             )
