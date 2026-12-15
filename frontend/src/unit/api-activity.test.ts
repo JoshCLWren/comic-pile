@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import type { ListActivityResponse } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
 import { ACTIVITY_PAGE_SIZE, createActivityApi, type ActivityItem } from '../services/api-activity'
 import { createHttpClientStub } from './httpClientStub'
+
+type ListActivityResponse = components['schemas']['ActivityResponse']
 
 const client = createHttpClientStub()
 const activityApi = createActivityApi(client)
@@ -18,6 +20,7 @@ const item: ActivityItem = {
   thread_id: 3153,
   thread_title: 'Saga',
   issue_number: null,
+  session_id: null,
 }
 
 function response(overrides: Partial<ListActivityResponse> = {}): ListActivityResponse {
@@ -56,13 +59,12 @@ describe('activityApi', () => {
     })
   })
 
-  it('normalizes an absent continuation token to null', async () => {
-    client.get.mockResolvedValue(response({ next_page_token: undefined, next_cursor: undefined }))
-
-    await expect(activityApi.list()).resolves.toEqual({
-      items: [item],
-      next_page_token: null,
-    })
+  it('publishes the continuation token and nullable row fields as always present', () => {
+    expectTypeOf<ListActivityResponse['next_page_token']>().toEqualTypeOf<string | null>()
+    expectTypeOf<ActivityItem['thread_title']>().toEqualTypeOf<string | null>()
+    // @ts-expect-error the handler always serializes next_page_token, so a page cannot omit it
+    const missing: ListActivityResponse = { activities: [], events: [], items: [], next_cursor: null }
+    expect(missing.items).toEqual([])
   })
 
   it('forwards combined filters and the reader timezone to the native resource', async () => {

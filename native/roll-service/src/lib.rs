@@ -40,7 +40,6 @@ pub mod global_cbl;
 pub mod http_cache;
 pub mod ingress;
 pub(crate) mod issue_cover;
-pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;
 pub mod issue_identity;
 pub mod issue_identity_adoption_preview;

@@ -1,0 +1,171 @@
+/**
+ * Issue #6925: saving from a middle page of a long Reading List never moves
+ * the reader. The page, the app scroller offset and keyboard focus survive a
+ * save attempt, a failed save and a successful save; only Discard changes
+ * returns to the saved draft.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import CustomCBLBuilder from '../components/CustomCBLBuilder'
+import { issueCardsApi } from '../services/issueCardsApi'
+import type { LedgerResponse } from '../test/network-budget/requestLedger'
+import { existingList } from './fixtures/customCblFixture'
+import { installReadingListTransport, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
+
+const PUT = 'PUT /api/v2/reading-lists/9'
+let transport: ReadingListTransport
+let putAnswers: LedgerResponse[]
+let scroller: HTMLDivElement
+
+/** 35 entries over two pages; the first entry is read so progress opens on page 1. */
+const LONG_LIST = {
+  ...existingList,
+  issue_count: 35,
+  entries: Array.from({ length: 35 }, (_, index) => ({
+    id: 9000 + index,
+    position: index,
+    issue_id: 40000 + index,
+    thread_id: 500 + index,
+    series_name: `Series ${String(index + 1).padStart(2, '0')}`,
+    issue_number: '1',
+    status: index === 0 ? 'read' : 'unread',
+    is_checkpoint: false,
+    gate: 'none',
+    skipped: false,
+  })),
+}
+
+function savedWith(skippedThreadId: number) {
+  return {
+    ...LONG_LIST,
+    updated_at: '2026-09-14T05:00:00Z',
+    entries: LONG_LIST.entries.map((entry) => entry.thread_id === skippedThreadId ? { ...entry, skipped: true } : entry),
+  }
+}
+
+function renderEditor() {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: 30_000, gcTime: 5 * 60_000, refetchOnWindowFocus: false, retry: false },
+      mutations: { retry: false },
+    },
+  })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><CustomCBLBuilder initialListId={9} lockListSelection /></MemoryRouter>
+    </QueryClientProvider>,
+    { container: scroller.appendChild(document.createElement('div')) },
+  )
+}
+
+/** Open page 2, park the app scroller mid-page and skip Series 32 there; skipped rows hide, Series 33 stays. */
+async function editOnPageTwo() {
+  renderEditor()
+  await screen.findByText('Series 01 #1')
+  const bar = await screen.findByTestId('reading-list-save-bar')
+  const ordered = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+  // SAFETY: the ordered list renders its pager as the next sibling whenever it spans more than one page, as 35 entries do.
+  fireEvent.click(within(ordered.nextElementSibling as HTMLElement).getByRole('button', { name: 'Next 30' }))
+  expect(await screen.findByText('Series 33 #1')).toBeInTheDocument()
+  scroller.scrollTop = 640
+  fireEvent.click(screen.getByLabelText('Skip Series 32 series in this list'))
+  expect(screen.queryByText('Series 32 #1', { selector: 'ol li *' })).not.toBeInTheDocument()
+  return bar
+}
+
+function expectStillOnPageTwo() {
+  const ordered = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+  expect(within(ordered).getByText('Series 33 #1')).toBeInTheDocument()
+  expect(within(ordered).queryByText('Series 01 #1')).not.toBeInTheDocument()
+  expect(scroller.scrollTop).toBe(640)
+}
+
+function expectFocusOnReachableBarControl(bar: HTMLElement) {
+  const active = document.activeElement
+  expect(active instanceof HTMLElement && bar.contains(active)).toBe(true)
+  expect(active).not.toHaveAttribute('disabled')
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
+  scroller = document.createElement('div')
+  scroller.id = 'root'
+  // jsdom has no element scrolling; this stand-in moves the offset like a browser does.
+  // The editor only scrolls its reveal target with the options form.
+  Object.assign(scroller, {
+    scrollTo: (options: ScrollToOptions) => { scroller.scrollTop = options.top ?? scroller.scrollTop },
+  })
+  document.body.appendChild(scroller)
+  putAnswers = []
+  transport = installReadingListTransport({
+    'GET /api/v2/reading-lists': () => ({ data: [listSummary(LONG_LIST)] }),
+    'GET /api/v2/reading-lists/9': () => ({ data: LONG_LIST }),
+    'GET /api/v2/reading-lists/9/reader': () => ({
+      data: { entries: LONG_LIST.entries.map((entry) => ({ ...entry, availability: entry.status === 'read' ? 'read' : 'available', explanation: null })) },
+    }),
+    'GET /api/v2/reading-lists/9/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
+    [PUT]: () => putAnswers.shift() ?? { data: savedWith(531) },
+  })
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  scroller.remove()
+  expect(unhandled).toEqual([])
+})
+
+describe('Reading List save bar viewport (#6925)', () => {
+  it('keeps page 2, the scroll offset and focus across a failed save and then a successful save', async () => {
+    putAnswers = [{ status: 500, data: { detail: 'Reading List storage is unavailable' } }]
+    const bar = await editOnPageTwo()
+    const save = within(bar).getByRole('button', { name: 'Save changes' })
+
+    save.focus()
+    fireEvent.click(save)
+    expect(await within(bar).findByText('Save failed')).toBeInTheDocument()
+    expectStillOnPageTwo()
+    expectFocusOnReachableBarControl(bar)
+
+    within(bar).getByRole('button', { name: 'Save changes' }).focus()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Save changes' }))
+    expect(await within(bar).findByText('Changes saved')).toBeInTheDocument()
+    expectStillOnPageTwo()
+    expectFocusOnReachableBarControl(bar)
+    expect(transport.calls(PUT)).toHaveLength(2)
+  })
+
+  it('keeps page 2, the scroll offset and focus when Refresh latest list reloads after a stale write', async () => {
+    putAnswers = [{ status: 409, data: { detail: { code: 'reading_list_stale_write', message: 'Reading list changed' } } }]
+    const bar = await editOnPageTwo()
+    const save = within(bar).getByRole('button', { name: 'Save changes' })
+
+    save.focus()
+    fireEvent.click(save)
+    const alert = await within(bar).findByRole('alert')
+    expect(alert).toHaveTextContent('Reading list changed')
+    expectStillOnPageTwo()
+    expectFocusOnReachableBarControl(bar)
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Refresh latest list' }))
+    await waitFor(() => expect(within(bar).queryByRole('alert')).not.toBeInTheDocument())
+    expectStillOnPageTwo()
+    expectFocusOnReachableBarControl(bar)
+    expect(transport.calls(PUT)).toHaveLength(1)
+  })
+
+  it('returns to the saved draft only on Discard changes', async () => {
+    const bar = await editOnPageTwo()
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Discard changes' }))
+    await waitFor(() => expect(within(bar).getByText('No unsaved changes')).toBeInTheDocument())
+    // Discard reseeds from the saved list, which reopens the reader's progress page.
+    expect(await screen.findByText('Series 01 #1')).toBeInTheDocument()
+    expect(screen.queryByText('Series 33 #1')).not.toBeInTheDocument()
+    expect(transport.calls(PUT)).toHaveLength(0)
+  })
+})

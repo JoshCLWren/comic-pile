@@ -319,7 +319,50 @@
       "replacement": "PATCH /api/v2/issues/{issue_id}"
     }
   ],
-  "aip_shapes_baseline": [],
+  "aip_shapes_baseline": [
+    {
+      "method": "GET",
+      "path": "/api/v2/identity-inbox",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/identity-inbox/issue-matches",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/identity-inbox/{mapping_id}",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/identity-inbox/{mapping_id}/confirmations",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/identity-inbox/{mapping_id}/deferrals",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/identity-inbox/{mapping_id}/rejections",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/identity-inbox/{mapping_id}/skips",
+      "owning_issue": 4335,
+      "reason": "non-lowercamelcase-segment"
+    }
+  ],
   "v1_dispositions": {
     "families": [
       {

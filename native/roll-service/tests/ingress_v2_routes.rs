@@ -124,7 +124,10 @@ async fn undo_ingress_reaches_authenticated_native_dispatch() {
     // The issue-create undo restore must reach native dispatch rather than
     // falling through to the Rust JSON 404 catch-all (#5885). #5886
     // retired the read-only snapshot listing beside it.
-    for (method, uri) in [("POST", "/api/v2/undo/7/snapshots/9/restore")] {
+    for (method, uri) in [
+        ("POST", "/api/v2/undo/7/snapshots/9/restore"),
+        ("POST", "/api/v2/undo/snapshots/9/restore"),
+    ] {
         let mut router = app();
         let response = router
             .call(
