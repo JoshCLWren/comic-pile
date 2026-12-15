@@ -332,8 +332,22 @@ fn escape_like(value: &str) -> String {
 // Handlers
 // ---------------------------------------------------------------------------
 
-/// `GET /api/v1/issue-identity/cbl-sources`
+/// List active CBL source lists, optionally filtered by name.
 #[instrument(skip(state, _auth))]
+#[utoipa::path(
+    get,
+    path = "/api/v1/issue-identity/cbl-sources",
+    tag = "issue-identity",
+    params(
+        ("q" = Option<String>, Query, description = "Case-insensitive list-name filter, max 200 characters"),
+        ("limit" = Option<i32>, Query, description = "Maximum results, 1-100 (default 25)"),
+    ),
+    responses(
+        (status = 200, description = "Active CBL source lists", body = Vec<CblSourceListDiscoveryItem>),
+        (status = 422, description = "Query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn discover_cbl_source_lists(
     State(state): State<Arc<AppState>>,
     _auth: AuthenticatedUser,
@@ -412,8 +426,25 @@ pub async fn discover_cbl_source_lists(
     Ok(Json(items))
 }
 
-/// `GET /api/v1/issue-identity/cbl-sources/{list_id}`
+/// Read one CBL source list with a bounded page of its entries.
 #[instrument(skip(state, _auth))]
+#[utoipa::path(
+    get,
+    path = "/api/v1/issue-identity/cbl-sources/{list_id}",
+    tag = "issue-identity",
+    params(
+        ("list_id" = i32, Path, description = "CBL source list identifier"),
+        ("offset" = Option<i32>, Query, description = "Entry offset, 0-based (default 0)"),
+        ("limit" = Option<i32>, Query, description = "Entry limit, 1-2000 (default 1000)"),
+    ),
+    responses(
+        (status = 200, description = "CBL source list with a bounded page of entries", body = CblSourceListDetail),
+        (status = 404, description = "CBL source list not found"),
+        (status = 422, description = "Query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
+        (status = 503, description = "Database temporarily unavailable"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_cbl_source_list(
     State(state): State<Arc<AppState>>,
     _auth: AuthenticatedUser,
@@ -435,8 +466,24 @@ pub async fn get_cbl_source_list(
     ))
 }
 
-/// `GET /api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}`
+/// Find shared-catalog CBL occurrences of one Comic Vine issue.
 #[instrument(skip(state, _auth))]
+#[utoipa::path(
+    get,
+    path = "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
+    tag = "issue-identity",
+    params(
+        ("comicvine_issue_id" = String, Path, description = "Comic Vine issue identifier, max 100 characters"),
+        ("offset" = Option<i32>, Query, description = "Occurrence offset, 0-based (default 0)"),
+        ("limit" = Option<i32>, Query, description = "Occurrence limit, 1-200 (default 50)"),
+    ),
+    responses(
+        (status = 200, description = "Shared-catalog occurrences for the Comic Vine issue", body = CblComicvineOccurrencePage),
+        (status = 422, description = "Identifier or query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
+        (status = 503, description = "Database temporarily unavailable"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn find_cbl_sources_by_comicvine_issue(
     State(state): State<Arc<AppState>>,
     _auth: AuthenticatedUser,
@@ -4574,91 +4621,6 @@ async fn materialize_missing_issue_tx(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Documentation-only OpenAPI operations for the same-path native contract.
-// These describe the live handlers above; they are not mounted anywhere. The
-// generated fragments are merged into `same_path_openapi` so the browser-facing
-// client contract keeps these operations when the Python handlers retire.
-// ---------------------------------------------------------------------------
-
-/// Documentation-only operation for CBL source discovery.
-#[utoipa::path(
-    get,
-    path = "/api/v1/issue-identity/cbl-sources",
-    tag = "issue-identity",
-    params(
-        ("q" = Option<String>, Query, description = "Case-insensitive list-name filter, max 200 characters"),
-        ("limit" = Option<i32>, Query, description = "Maximum results, 1-100 (default 25)"),
-    ),
-    responses(
-        (status = 200, description = "Active CBL source lists", body = Vec<CblSourceListDiscoveryItem>),
-        (status = 422, description = "Query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn discover_cbl_source_lists_documentation() {}
-
-/// Documentation-only operation for one CBL source list.
-#[utoipa::path(
-    get,
-    path = "/api/v1/issue-identity/cbl-sources/{list_id}",
-    tag = "issue-identity",
-    params(
-        ("list_id" = i32, Path, description = "CBL source list identifier"),
-        ("offset" = Option<i32>, Query, description = "Entry offset, 0-based (default 0)"),
-        ("limit" = Option<i32>, Query, description = "Entry limit, 1-2000 (default 1000)"),
-    ),
-    responses(
-        (status = 200, description = "CBL source list with a bounded page of entries", body = CblSourceListDetail),
-        (status = 404, description = "CBL source list not found"),
-        (status = 422, description = "Query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_cbl_source_list_documentation() {}
-
-/// Documentation-only operation for Comic Vine occurrence lookup.
-#[utoipa::path(
-    get,
-    path = "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
-    tag = "issue-identity",
-    params(
-        ("comicvine_issue_id" = String, Path, description = "Comic Vine issue identifier, max 100 characters"),
-        ("offset" = Option<i32>, Query, description = "Occurrence offset, 0-based (default 0)"),
-        ("limit" = Option<i32>, Query, description = "Occurrence limit, 1-200 (default 50)"),
-    ),
-    responses(
-        (status = 200, description = "Shared-catalog occurrences for the Comic Vine issue", body = CblComicvineOccurrencePage),
-        (status = 422, description = "Identifier or query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn find_cbl_sources_by_comicvine_issue_documentation() {}
-
-/// Documentation-only operation for committing an adoption plan.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/{list_id}/adoption-commits",
-    tag = "issue-identity",
-    params(("list_id" = i32, Path, description = "CBL source list identifier")),
-    request_body = CblAdoptionCommitRequest,
-    responses(
-        (status = 200, description = "Existing Reading List updated with adopted CBL issues", body = CblAdoptionCommitResponseWire),
-        (status = 201, description = "Reading List created with adopted CBL issues", body = CblAdoptionCommitResponseWire),
-        (status = 409, description = "Stale source fingerprint or Reading List version"),
-        (status = 422, description = "Request failed validation"),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn cbl_adoption_commit_documentation() {}
-
 /// Same-path native contract document for the issue-identity / CBL adoption family.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -4666,11 +4628,6 @@ pub fn cbl_adoption_commit_documentation() {}
         title = "ComicPile native Issue Identity API",
         version = "1.0.0",
         description = "Generated contract for issue-identity operations served by the native Rust router at their original URLs."
-    ),
-    paths(
-        discover_cbl_source_lists_documentation,
-        get_cbl_source_list_documentation,
-        find_cbl_sources_by_comicvine_issue_documentation,
     ),
     components(schemas(
         CblSourceListDiscoveryItem,
@@ -4696,6 +4653,17 @@ pub fn cbl_adoption_commit_documentation() {}
 )]
 pub(crate) struct IssueIdentityApi;
 
+/// Mounts the three CBL source reads from their annotated handlers, so the
+/// served route and the published same-path contract are one declaration
+/// (#6761). The v2 adoption commit registers from its handler in
+/// `issue_cover::contract_routes`.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(discover_cbl_source_lists))
+        .routes(utoipa_axum::routes!(get_cbl_source_list))
+        .routes(utoipa_axum::routes!(find_cbl_sources_by_comicvine_issue))
+}
+
 struct IssueIdentitySecurityAddon;
 
 impl utoipa::Modify for IssueIdentitySecurityAddon {
@@ -4710,6 +4678,53 @@ impl utoipa::Modify for IssueIdentitySecurityAddon {
                 ),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod contract_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn cbl_source_reads_are_registered_from_their_handlers() {
+        let doc = serde_json::to_value(contract_routes().into_openapi()).expect("contract json");
+        let paths = doc["paths"].as_object().expect("paths");
+        let mut found: Vec<(&str, &str)> = Vec::new();
+        for (path, item) in paths {
+            let op = &item["get"];
+            assert_eq!(
+                op["security"],
+                json!([{"HTTPBearer": []}]),
+                "{path} security"
+            );
+            assert!(
+                op["responses"]["200"].is_object(),
+                "{path} has no 200 response"
+            );
+            found.push((
+                path.as_str(),
+                op["operationId"].as_str().expect("operationId"),
+            ));
+        }
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                (
+                    "/api/v1/issue-identity/cbl-sources",
+                    "discover_cbl_source_lists"
+                ),
+                (
+                    "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
+                    "find_cbl_sources_by_comicvine_issue",
+                ),
+                (
+                    "/api/v1/issue-identity/cbl-sources/{list_id}",
+                    "get_cbl_source_list"
+                ),
+            ]
+        );
     }
 }
 
