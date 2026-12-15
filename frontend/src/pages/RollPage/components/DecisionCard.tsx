@@ -116,7 +116,7 @@ export function DecisionCard({
       </div>
 
       {copyStatus === 'failed' ? (
-        <p role="status" className="text-[10px] font-bold text-[var(--theme-danger)]">
+        <p role="status" className="text-[10px] font-bold text-[var(--theme-error)]">
           Copy failed. Use Retry to try again.
         </p>
       ) : null}

@@ -21,7 +21,7 @@ export function RollErrorNotice({ message, onResetDice, className = '' }: RollEr
       id="error-message"
       role="alert"
       data-testid="roll-error-notice"
-      className={`text-center text-[10px] font-bold text-[var(--theme-danger)] ${className}`}
+      className={`text-center text-[10px] font-bold text-[var(--theme-error)] ${className}`}
     >
       {message}
       {message.startsWith('No other eligible comics remain.') && onResetDice ? (
