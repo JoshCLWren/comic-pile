@@ -7,10 +7,10 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ReaderStatsPage from '../pages/ReaderStatsPage'
 import api from '../services/api'
-import type { CreatorShowcaseResponse } from '../services/api-creators'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
 import type { ReaderStats } from '../services/api-reader-stats'
 import {
   installNetworkLedger,
@@ -19,10 +19,16 @@ import {
 } from '../test/network-budget/requestLedger'
 
 const STATS = 'GET /api/v2/readerStats'
-const SHOWCASE = 'GET /api/v2/creators/showcase'
-const emptyShowcase: CreatorShowcaseResponse = { scenes: [], fallback: { issues: [] } }
+const user = { id: 42, username: 'reader', is_admin: false }
+const auth: AuthContextValue = {
+  user, isAuthenticated: true, isLoading: false,
+  authState: { status: 'authenticated', user, isLoading: false, error: null, retryCount: 0, lastRetryAt: null },
+  login: async () => undefined, logout: () => undefined, revalidateSession: async () => undefined,
+  recoverSession: async () => undefined, retryAuth: async () => undefined, clearAuthError: () => undefined,
+}
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
+let artwork: LedgerResponse
 /** Answers for successive stats reads; the last one repeats. */
 let answers: LedgerResponse[]
 
@@ -67,7 +73,7 @@ function renderPage() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <ReaderStatsPage />
+        <AuthContext.Provider value={auth}><ReaderStatsPage /></AuthContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -75,15 +81,17 @@ function renderPage() {
 
 beforeEach(() => {
   answers = []
+  artwork = { data: { items: [], next_page_token: null } }
   ledger = installNetworkLedger(api, {
     handlers: {
       [STATS]: () => (answers.length > 1 ? answers.shift() : answers[0]),
-      [SHOWCASE]: () => ({ data: emptyShowcase }),
+      'GET /api/v2/ambientCovers': () => artwork,
     },
   })
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   expect(ledger.unhandled()).toEqual([])
   api.defaults.adapter = originalAdapter
 })
@@ -113,6 +121,39 @@ describe('ReaderStatsPage (#5694)', () => {
     expect(series.getAttribute('href')).toBe('/thread/42')
     expect(screen.getByText('7.5')).toBeDefined()
     expect(screen.getByRole('link', { name: 'Back to History' }).getAttribute('href')).toBe('/history')
+  })
+
+  it('lets the reader pause art without requesting creator scenes or changing the selected range', async () => {
+    answer({ data: stats() })
+    renderPage()
+    await screen.findByText('Completed reads')
+    expect(screen.queryByTestId('creator-showcase-strip')).toBeNull()
+    const pause = screen.getByRole('button', { name: 'Pause background art' })
+    await userEvent.click(pause)
+    expect(pause).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(pause)
+    expect(pause).toHaveAttribute('aria-pressed', 'false')
+    expect(statsReads()).toHaveLength(1)
+  })
+
+  it.each([200, 503])('keeps stats usable when the cover pool is empty or unavailable (%i)', async status => {
+    vi.stubGlobal('ResizeObserver', class {
+      private notify: (entries: { contentRect: DOMRect }[]) => void
+      constructor(notify: (entries: { contentRect: DOMRect }[]) => void) { this.notify = notify }
+      observe() { this.notify([{ contentRect: new DOMRect(0, 0, 390, 844) }]) }
+      disconnect() {}
+    })
+    if (status !== 200) artwork = { status, data: { detail: 'unavailable' } }
+    answer({ data: stats() })
+    renderPage()
+    await screen.findByText('Reading calendar')
+    await waitFor(() => expect(ledger.requests().filter(r => r.path === '/api/v2/ambientCovers')).toHaveLength(1))
+    await userEvent.click(screen.getByRole('button', { name: '7 days' }))
+    await waitFor(() => expect(statsReads()).toHaveLength(2))
+    expect(await screen.findByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
+    expect(await screen.findByText('Completed reads')).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('reports an empty period without treating it as a load failure', async () => {

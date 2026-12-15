@@ -177,8 +177,17 @@ behaviors:
     specs: ["issue-6792-special-face-symbols.spec.ts"]
     mobile: "At 390x844 the action title, target line and painted symbol stay inside the viewport without horizontal overflow."
 
-  # Finish Him! real-path landing (#6795).
+  # Typed Roll landing handoff (#6793).
   - id: ROLL-022
+    area: roll
+    behavior: "On the real Roll page the server’s typed d20 plan fills spare faces, plays repeated Roll Again landings in one offer, and hands the exact winning issue to Rate. Clearing filters restores the full die, and a lone comic remains readable without rolling."
+    priority: P1
+    status: covered
+    specs: ["issue-6793-roll-landings.spec.ts"]
+
+  # Finish Him! real-path landing (#6795). Renumbered from ROLL-022: the
+  # landed #6793 entry owns ROLL-022, so this later entry takes ROLL-023.
+  - id: ROLL-023
     area: roll
     behavior: "A reader-marked finished, started series is the Finish Him! target on a real authenticated Roll, and landing on that face reveals its exact remaining comic"
     priority: P1

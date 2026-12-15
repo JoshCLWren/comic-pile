@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { skipToken, useQuery } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
-import type { EligibleIssueIdsResponse } from '../../services/rollResourcesApi'
+import type { EligibleIssueIdsResponse, RollFacePlan } from '../../services/rollResourcesApi'
 import type { IssueCard } from '../../services/issueCardsApi'
 import type { RollPoolThread } from '../../types/roll'
 
@@ -37,6 +37,13 @@ export interface RollCommittedPool {
   status: RollPoolStatus
   /** The committed pool in queue order; empty unless `status` is `ready`. */
   pool: RollPoolThread[]
+  /**
+   * The ordered, typed face plan of the same current read (`face_plan`), so
+   * the die can paint action faces exactly where the server planned them
+   * (#6791/#6793). Null whenever the pool is withheld: a stale or failed
+   * read never contributes a plan.
+   */
+  facePlan: RollFacePlan | null
 }
 
 interface EligibleRead {
@@ -88,7 +95,7 @@ export function useRollCommittedPool({
   // pool unchanged: holding its faces avoids replacing the board with a status
   // screen. The marker is only published by that write, so a snooze, die step or
   // reset cannot show faces the committed state no longer maps (#6029).
-  const lastReady = useRef<{ die: number; pool: RollPoolThread[] } | null>(null)
+  const lastReady = useRef<{ die: number; pool: RollPoolThread[]; facePlan: RollFacePlan | null } | null>(null)
   const silentRefresh = silentRefreshAt > 0 && silentRefreshAt >= committedWriteAt
   // Callers rebuild their wrapper objects (and sometimes the empty card
   // fallback array) on every render. Depending on the stable source values
@@ -108,7 +115,7 @@ export function useRollCommittedPool({
         // for the exact eligible issue. A missing card withholds the window
         // instead of half-rendering a stale identity.
         if (!card) {
-          return { status: cardsPending ? 'updating' : 'unavailable', pool: [] }
+          return { status: cardsPending ? 'updating' : 'unavailable', pool: [], facePlan: null }
         }
         pool.push({
           id: threadId,
@@ -117,16 +124,18 @@ export function useRollCommittedPool({
           issue_number: card.issue_number,
         })
       }
-      lastReady.current = { die: committedDie, pool }
-      return { status: 'ready', pool }
+      const facePlan = eligibleData.face_plan ?? null
+      lastReady.current = { die: committedDie, pool, facePlan }
+      return { status: 'ready', pool, facePlan }
     }
 
     const failed = eligibleIsError === true && eligibleIsFetching !== true
-    if (failed) return { status: 'unavailable', pool: [] }
+    if (failed) return { status: 'unavailable', pool: [], facePlan: null }
     const snapshot = lastReady.current
     return {
       status: 'updating',
       pool: silentRefresh && snapshot?.die === committedDie ? snapshot.pool : [],
+      facePlan: silentRefresh && snapshot?.die === committedDie ? snapshot.facePlan : null,
     }
   }, [
     committedWriteAt,

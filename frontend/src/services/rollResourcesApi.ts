@@ -9,6 +9,13 @@ import { typedOperation } from './typedOperation'
 export type DieStateResponse = components['schemas']['RollDieStateResponse']
 export type EligibleIssueIdsResponse = components['schemas']['RollEligibleIssueIdsResponse']
 export type { IssueCardsResponse }
+
+/** One physical face of the authoritative die plan (#6791/#6793). */
+export type RollFace = components['schemas']['RollFace']
+/** What landing on one physical face does. */
+export type RollFaceKind = components['schemas']['RollFaceKind']
+/** The ordered, typed faces of the current logical die. */
+export type RollFacePlan = components['schemas']['RollFacePlan']
 export type RollPrerequisiteSwitchRequest = components['schemas']['RollPrerequisiteSwitchRequest']
 export type RollPrerequisiteSwitchResponse = components['schemas']['RollPrerequisiteSwitchResponse']
 

@@ -1,4 +1,5 @@
 import type { components } from '../generated/openapi'
+import type { RollFaceSequence } from './roll'
 
 export type {
   QueueBrowseFilter,
@@ -43,7 +44,7 @@ export type ReactivatedThread = components['schemas']['NativeThreadResponse']
  * Optional because list rows and older cached copies never carry it.
  */
 export type ThreadDetail = Thread &
-  Partial<Pick<components['schemas']['ThreadDetailResponse'], 'publishing_run_complete'>>
+  Partial<Pick<components['schemas']['NativeThreadDetailResponse'], 'publishing_run_complete'>>
 
 /**
  * Thread response with roll reconciliation (formerly from POST /v1/rate/ #2720,
@@ -484,7 +485,7 @@ export interface GraphLayout {
 /**
  * Response data from the dice roll endpoint
  */
-export interface RollResponse {
+export interface RollResponse extends RollFaceSequence {
   /** ID of the selected thread */
   thread_id: number;
   /** Title of the selected thread */

@@ -14,7 +14,7 @@
  * at one-in-four per roll, forty rolls fail to land with
  * probability (3/4)^40.
  *
- * Inventory: ROLL-022
+ * Inventory: ROLL-023
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
