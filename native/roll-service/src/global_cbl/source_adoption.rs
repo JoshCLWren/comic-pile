@@ -79,6 +79,9 @@ pub(crate) async fn integrate_shared_definition_adoption(
         return Ok(());
     }
 
+    // $2::int::text pins the parameter type to integer: a bare ::text would
+    // make PostgreSQL infer TEXT and the i32 binding would fail client-side
+    // serialization ("error serializing parameter 1").
     let key_row = tx
         .query_one(
             r#"
@@ -136,7 +139,7 @@ pub(crate) async fn integrate_shared_definition_adoption(
                 WHERE e.list_id = $1
                 GROUP BY e.list_id
             )
-            SELECT 'source_list:' || $2::text || ':' || md5(
+            SELECT 'source_list:' || $2::int::text || ':' || md5(
                 jsonb_build_object(
                     'mode', $3::text,
                     'entries', COALESCE((SELECT entries_json FROM entry_fingerprints), '[]'::jsonb)

@@ -4417,6 +4417,13 @@ async fn insert_issue_with_integrity_fallback_tx(
                 .commit()
                 .await
                 .map_err(|e| tx_to_commit_err(e, "release issue insert savepoint"))?;
+            // A newly created issue is exactly the source entry's ComicVine
+            // issue, so confirm its mapping like the reuse paths below do.
+            // Without it, identity-based consumers (and shared-definition
+            // fingerprints) cannot recognize this issue across readers.
+            if let Some(cvid) = comicvine_id {
+                confirm_comicvine_issue_mapping_tx(sp, issue_id, cvid).await?;
+            }
             Ok((issue_id, true))
         }
         Err(MaterializeErr::DbUnavailable) => {
