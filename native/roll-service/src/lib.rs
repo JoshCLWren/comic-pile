@@ -1,6 +1,7 @@
 //! Native Roll service with authenticated, owner-scoped PostgreSQL access.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod activity;
+pub mod affinity;
 pub mod auth;
 pub mod bug_reports;
 pub mod bug_reports_create;
@@ -46,7 +47,6 @@ pub mod issue_identity;
 pub mod issue_identity_adoption_preview;
 pub mod issue_identity_cbl_reading_graph_preview;
 pub mod issue_mutation;
-pub mod issue_number_display;
 pub mod issue_on_sale_date;
 pub mod issue_read;
 pub mod issue_read_state;
@@ -697,7 +697,7 @@ mod tests {
             .route(
                 "/slow",
                 get(|| async {
-                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    std::future::pending::<()>().await;
                     "unexpected success"
                 }),
             )

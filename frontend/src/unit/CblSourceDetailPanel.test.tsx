@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
+import { cblSourcesApi } from '../services/api-cbl-sources'
+import { cast } from '../utils/cast'
 import { issueCardsApi } from '../services/issueCardsApi'
 import type {
   CBLAdoptionPreview,
@@ -15,6 +17,7 @@ import type {
 const mocks = vi.hoisted(() => ({
   detail: vi.fn(),
   preview: vi.fn(),
+  readingListRelationships: vi.fn(),
 }))
 
 vi.mock('../services/api-cbl-sources', () => ({
@@ -23,6 +26,12 @@ vi.mock('../services/api-cbl-sources', () => ({
     preview: mocks.preview,
   },
 }))
+
+// The factory above predates the relationships read; attach its spy here so
+// the shared mock shape stays untouched.
+cast<{ readingListRelationships: typeof mocks.readingListRelationships }>(
+  cblSourcesApi,
+).readingListRelationships = mocks.readingListRelationships
 
 const dialogProps = vi.hoisted(() => ({
   // SAFETY: vi.hoisted initializes this mutable slot to null before the module
@@ -223,6 +232,12 @@ beforeEach(() => {
   fetchCards.mockResolvedValue([])
   // Ownership evidence is read-only; without it every row stays a reference.
   mocks.preview.mockResolvedValue(previewFor([]))
+  mocks.readingListRelationships.mockResolvedValue({
+    source_id: 7,
+    source_revision_sha: 'abcdef1234567890',
+    source_occurrence_count: 2,
+    relationships: [],
+  })
   dialogProps.current = null
 })
 

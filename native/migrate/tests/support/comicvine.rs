@@ -2,6 +2,10 @@ use comicpile_migrate::connect;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::{Client, NoTls};
 
+#[path = "migrated_template.rs"]
+#[allow(dead_code)] // shared support module: not every includer uses it
+mod migrated_template;
+
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
 fn admin_url() -> String {
@@ -46,6 +50,23 @@ pub struct Scratch {
 }
 
 impl Scratch {
+    /// Fully-migrated clone (see `support/migrated_template.rs`). Only
+    /// for tests whose `run()` was unasserted setup; tests asserting
+    /// runner behavior from an empty or partial state keep `create()`.
+    #[allow(dead_code)] // shared support module: not every includer uses it
+    pub async fn create_migrated() -> Scratch {
+        let name = format!(
+            "migrate_test_{}_{seq}",
+            std::process::id(),
+            seq = NEXT.fetch_add(1, Ordering::SeqCst)
+        );
+        migrated_template::create_migrated(&admin_url(), &name).await;
+        Scratch {
+            url: with_database(&admin_url(), &name),
+            name,
+        }
+    }
+
     pub async fn create() -> Scratch {
         let name = format!(
             "migrate_test_{}_{seq}",

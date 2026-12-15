@@ -8,36 +8,11 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/tags", get(tags::list_tags))
-        .route("/api/v2/tags", post(tags::create_tag))
-        .route(
-            "/api/v2/tags/effective/issues/{issue_id}",
-            get(tags::effective_for_issue),
-        )
-        .route(
-            "/api/v2/tags/effective/threads/{thread_id}",
-            get(tags::effective_for_thread),
-        )
-        .route(
-            "/api/v2/tags/effective/threads/{thread_id}/issues",
-            get(tags::thread_issues_effective),
-        )
-        .route("/api/v2/tags/{tag_id}", get(tags::get_tag))
-        .route("/api/v2/tags/{tag_id}", patch(tags::update_tag))
-        .route("/api/v2/tags/{tag_id}", delete(tags::delete_tag))
-        .route("/api/v2/tags/{tag_id}/usage", get(tags::get_tag_usage))
-        .route("/api/v2/tags/{tag_id}/assignments", post(tags::assign_tag))
-        .route(
-            "/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}",
-            delete(tags::unassign_tag),
-        )
-        .route(
-            "/api/v2/tags/{tag_id}/assignment-batches",
-            post(tags::bulk_assign_tag),
-        )
-        .route(
-            "/api/v2/tags/{tag_id}/unassignment-batches",
-            post(tags::bulk_unassign_tag),
-        )
+    router.merge(tags::contract_routes().split_for_parts().0)
+}
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract (#6764): the handlers own their documentation,
+    // so this family registers the same contract it mounts.
+    crate::tags::contract_routes().into_openapi()
 }

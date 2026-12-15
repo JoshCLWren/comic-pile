@@ -29,6 +29,11 @@ async fn setup() -> (
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-tags-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -236,6 +241,40 @@ async fn unassign_tag_removes_assignment() {
     .await;
     assert_eq!(result.0, StatusCode::OK, "{result:?}");
     assert_eq!(assignment_count(&state, tag_id).await, 0);
+}
+
+#[tokio::test]
+async fn unassign_tag_rejects_unsupported_target_type_with_400() {
+    let (state, token, tag_id, _guard) = setup().await;
+    assert_eq!(
+        mutation(
+            &state,
+            &token,
+            "POST",
+            &format!("/api/v2/tags/{tag_id}/assignments"),
+            serde_json::json!({"target_type":"Thread","target_id":1})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let result = mutation(
+        &state,
+        &token,
+        "DELETE",
+        &format!("/api/v2/tags/{tag_id}/assignments/Bogus/1"),
+        serde_json::json!({}),
+    )
+    .await;
+    assert_eq!(result.0, StatusCode::BAD_REQUEST, "{result:?}");
+    assert!(
+        result.1["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Unsupported target type 'Bogus'"),
+        "{result:?}"
+    );
+    assert_eq!(assignment_count(&state, tag_id).await, 1);
 }
 
 #[tokio::test]
