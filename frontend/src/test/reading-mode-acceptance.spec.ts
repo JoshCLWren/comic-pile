@@ -42,6 +42,11 @@ async function mockRustRollReadApi(page: Page): Promise<void> {
     if (path === '/api/v2/reading-mode') {
       return route.fulfill({ json: { bandwidth: 'balanced', intent: 'explore', source: 'manual', suggested: false } })
     }
+    // The creator showcase is an object page, not a bare list: the catch-all
+    // below returned [] and crashed AmbientCoverGallery on data.fallback.
+    if (path === '/api/v2/creators/showcase') {
+      return route.fulfill({ json: { scenes: [], fallback: { issues: [] }, seed: 0, next_page_token: null } })
+    }
     return route.fulfill({ json: [] })
   })
 }
