@@ -17,14 +17,12 @@ async fn unsnooze_without_a_session_restores_from_the_snooze_event() {
         .await
         .expect("disposable PostgreSQL required");
     let _guard = crate::test_support::reset_for_test(&state).await;
-    let url = crate::test_support::database_url().await;
-    let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+    // Canonical pooled checkout (the reading_session test pattern), dropped
+    // before the handler runs so the size-2 test pool cannot starve it.
+    let connection = crate::db::checkout(&state)
         .await
-        .expect("disposable Postgres");
-    tokio::spawn(async move {
-        let _ = connection.await;
-    });
-    client
+        .expect("fixture connection");
+    connection
         .batch_execute(
             r#"INSERT INTO users (id, username) VALUES (1, 'unsnooze-reader');
              INSERT INTO threads
@@ -38,8 +36,9 @@ async fn unsnooze_without_a_session_restores_from_the_snooze_event() {
         )
         .await
         .expect("seed canonical schema");
+    drop(connection);
 
-    let app = router(state);
+    let app = router(state.clone());
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &json!({
@@ -73,13 +72,16 @@ async fn unsnooze_without_a_session_restores_from_the_snooze_event() {
     assert_eq!(body["restored"], true);
     assert_eq!(body["die_size"], 6);
 
-    let sessions: i64 = client
+    let connection = crate::db::checkout(&state)
+        .await
+        .expect("assertion connection");
+    let sessions: i64 = connection
         .query_one("SELECT count(*) FROM sessions WHERE user_id = 1", &[])
         .await
         .unwrap()
         .get(0);
     assert_eq!(sessions, 0, "unsnooze must not initialize a session");
-    let unsnoozes: i64 = client
+    let unsnoozes: i64 = connection
         .query_one(
             "SELECT count(*) FROM events WHERE user_id = 1 AND type = 'unsnooze'",
             &[],
