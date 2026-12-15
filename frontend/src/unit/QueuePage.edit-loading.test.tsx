@@ -8,6 +8,7 @@ import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
+import type { Issue, IssueListResponse } from '../types'
 
 class NoopIntersectionObserver {
   observe(): void {
@@ -40,13 +41,6 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
-interface IssueListData {
-  issues: Array<Record<string, unknown>>
-  total_count: number
-  page_size: number
-  next_page_token: string | null
-}
-
 const MIGRATED_THREAD = {
   id: 1,
   title: 'Saga',
@@ -73,15 +67,15 @@ const UNMIGRATED_THREAD = {
   last_activity_at: null,
 }
 
-function issue(id: number, issueNumber: string, status: string, readAt: string | null) {
+function issue(id: number, issueNumber: string, status: Issue['status'], readAt: string | null): Issue {
   return { id, issue_number: issueNumber, status, thread_id: 1, read_at: readAt, created_at: '2026-01-01T00:00:00Z' }
 }
 
 type IssuesMode =
-  | { kind: 'deferred'; gate: Deferred<IssueListData> }
-  | { kind: 'fail-first'; first: Deferred<IssueListData>; full: IssueListData }
-  | { kind: 'partial-first'; partial: IssueListData; full: IssueListData }
-  | { kind: 'full'; full: IssueListData }
+  | { kind: 'deferred'; gate: Deferred<IssueListResponse> }
+  | { kind: 'fail-first'; first: Deferred<IssueListResponse>; full: IssueListResponse }
+  | { kind: 'partial-first'; partial: IssueListResponse; full: IssueListResponse }
+  | { kind: 'full'; full: IssueListResponse }
 
 let transport: ReadingListTransport
 let servedThreads: Array<typeof MIGRATED_THREAD | typeof UNMIGRATED_THREAD>
@@ -193,7 +187,7 @@ afterEach(() => {
 
 describe('Edit Series loading gate (#3443)', () => {
   it('keeps Save disabled while issues load after a reload plus search, then saves with one click', async () => {
-    const issuesRequest = deferred<IssueListData>()
+    const issuesRequest = deferred<IssueListResponse>()
     issuesMode = { kind: 'deferred', gate: issuesRequest }
 
     const user = userEvent.setup()
@@ -255,7 +249,7 @@ describe('Edit Series loading gate (#3443)', () => {
   })
 
   it('shows an error with retry when the issue load fails, then recovers on retry', async () => {
-    const failingRequest = deferred<IssueListData>()
+    const failingRequest = deferred<IssueListResponse>()
     issuesMode = {
       kind: 'fail-first',
       first: failingRequest,
