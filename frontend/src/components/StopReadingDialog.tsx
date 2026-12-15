@@ -64,7 +64,7 @@ export default function StopReadingDialog({
       isPending={isPending}
       error={error}
       onConfirm={() => void stop.mutate(undefined)}
-      onClose={onClose}
+      onCancel={onClose}
       data-testid="stop-reading-series-dialog"
     >
       <div className="space-y-3">

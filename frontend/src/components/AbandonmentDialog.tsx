@@ -141,8 +141,7 @@ export default function AbandonmentDialog({
       isPending={isPending}
       error={commitError || previewError}
       onConfirm={confirm}
-      onClose={() => { if (!isPending) onClose() }}
-      closeDisabled={isPending}
+      onCancel={() => onClose()}
       data-testid="abandonment-dialog"
     >
       <div className="space-y-4">
