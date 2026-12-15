@@ -72,3 +72,17 @@ export interface RollRecoveryInfo {
   chains?: RollRecoveryChainNode[][]
   diagnostics?: RollRecoveryDiagnostic[]
 }
+
+/** Face sequence recorded by the authoritative Roll offer (#6791). */
+export interface RollFaceSequence {
+  /**
+   * One-based physical faces the die landed on, in order, as recorded by the
+   * authoritative offer. Absent only from pre-sequence callers; the
+   * automatic Roll Again reroll it names never issues another offer.
+   */
+  face_landings?: number[]
+  /** One-based physical face that resolved this offer. */
+  resolving_face?: number
+  /** One-based direct comic face of the final comic; equals `result`. */
+  direct_face?: number
+}
