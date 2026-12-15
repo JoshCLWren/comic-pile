@@ -5,9 +5,33 @@ import type { RollResponse } from '../types'
 import type { RollUnsnoozeResponse } from './apiTypes'
 import { hasProperty, isNumber, isObject, isString } from '../utils/runtimeChecks'
 
+/**
+ * The offer request is the published RollOfferRequest payload (#6791). The
+ * response is normalized to the internal `RollResponse` shape (optional
+ * contract fields become explicit nulls), which now also carries the
+ * authoritative landing sequence fields.
+ */
 type RollOfferPayload = components['schemas']['RollOfferRequest']
 
 type RollOfferResponse = RollResponse & { snoozed_thread_id?: number | null }
+
+/** Normalize a published `RollOfferResponse` to the internal `RollOfferResponse`. */
+function normalizeOfferResponse(
+  raw: components['schemas']['RollOfferResponse'],
+): RollOfferResponse {
+  return {
+    ...raw,
+    issue_id: raw.issue_id ?? null,
+    issue_number: raw.issue_number ?? null,
+    next_issue_id: raw.next_issue_id ?? null,
+    next_issue_number: raw.next_issue_number ?? null,
+    total_issues: raw.total_issues ?? null,
+    reading_progress: raw.reading_progress ?? null,
+    explanation: raw.explanation ?? null,
+    last_rolled_result: raw.last_rolled_result ?? null,
+    snoozed_thread_id: raw.snoozed_thread_id ?? null,
+  }
+}
 
 type PendingOffer = { key: string; expectedPendingThreadId?: number }
 
@@ -188,7 +212,11 @@ export function createRollApi(client: HttpClient) {
     if (expectedPendingThreadId !== undefined) {
       payload.expected_pending_thread_id = expectedPendingThreadId
     }
-    const response = await typedOperation(client, 'post', '/api/v2/roll/offer', { body: payload })
+    // `typedOperation` owns the offer URL, method and body contract; the
+    // response is the authoritative sequence shape (#6791).
+    const response = normalizeOfferResponse(
+      await typedOperation(client, 'post', '/api/v2/roll/offer', { body: payload }),
+    )
     if (unresolvedOffer?.key === key) unresolvedOffer = null
     clearPendingOfferKey(key)
     if (response.snoozed_thread_id) {

@@ -57,6 +57,7 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::cbl_catalog::CblCatalogApi::openapi())
         .merge_from(crate::issue_identity::IssueIdentityApi::openapi())
+        .merge_from(crate::issue_identity::contract_routes().into_openapi())
         // The remaining v1 thread-ordering compatibility reads run in Rust.
         // Publishing their contract here keeps the generated TS client types
         // after the shadowed Python handlers retire (#5440); #5979 retired the
@@ -233,7 +234,8 @@ mod tests {
         }
     }
 
-    /// The six same-path thread issue-management operations (#4832 part D)
+    /// The three dispatcher-served same-path thread issue-management actions
+    /// (#4832 part D: migrateToIssues, migrateToIssuesSimple, setCurrentIssue)
     /// must keep their wire contract in the same-path document so the
     /// generated TypeScript client keeps those methods when the retained
     /// Python declarations retire.
@@ -242,9 +244,6 @@ mod tests {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
         for (path, method, success) in [
-            ("/api/v1/threads/{thread_id}/issues", "post", "201"),
-            ("/api/v1/threads/{thread_id}/issues/creators", "get", "200"),
-            ("/api/v1/threads/{thread_id}/issues:reorder", "post", "204"),
             ("/api/v1/threads/{thread_id}:migrateToIssues", "post", "200"),
             (
                 "/api/v1/threads/{thread_id}:migrateToIssuesSimple",

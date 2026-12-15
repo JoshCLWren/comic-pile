@@ -28,7 +28,7 @@ pub struct ReadingListSummary {
     pub preview_issue_ids: Vec<i32>,
 }
 
-/// Documentation-only operation for the Reading List collection.
+/// List the caller's Reading Lists.
 #[utoipa::path(
     get,
     path = "/api/v2/reading-lists",
@@ -41,10 +41,6 @@ pub struct ReadingListSummary {
     ),
     security(("HTTPBearer" = []))
 )]
-#[allow(dead_code)]
-pub fn list_reading_lists_documentation() {}
-
-/// `GET /api/v2/reading-lists`
 pub async fn list_reading_lists(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
