@@ -19,12 +19,11 @@ where
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::activity::list_activity_documentation,),
-    components(schemas(crate::activity::ActivityTypeFilter,))
-)]
+#[openapi(components(schemas(crate::activity::ActivityTypeFilter,)))]
 struct ActivityDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <ActivityDoc as utoipa::OpenApi>::openapi()
+    crate::activity::contract_routes()
+        .into_openapi()
+        .merge_from(<ActivityDoc as utoipa::OpenApi>::openapi())
 }

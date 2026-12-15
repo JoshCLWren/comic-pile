@@ -94,50 +94,33 @@ struct ComicvineProviderDoc;
 struct ComicvineResolutionDoc;
 
 #[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        crate::comicvine_v2::search_series_documentation,
-        crate::comicvine_v2::resolve_input_documentation,
-        crate::comicvine_v2::comicvine_series_issues_documentation,
-        crate::comicvine_v2::import_series_documentation,
-        crate::comicvine_v2::series_import_status_v2_documentation,
-        crate::comicvine_v2::import_issue_documentation,
-        crate::comicvine_v2::confirm_identity_documentation,
-        crate::comicvine_v2::replace_identity_documentation,
-        crate::comicvine_v2::remove_identity_documentation,
-        crate::comicvine_v2::apply_correction_documentation,
-        crate::comicvine_v2::revert_correction_documentation,
-        crate::comicvine_v2::refresh_metadata_documentation,
-        crate::comicvine_v2::get_issue_identity_documentation,
-        crate::comicvine_v2::list_corrections_documentation,
-    ),
-    components(schemas(
-        crate::comicvine_v2::ComicVineSeriesResult,
-        crate::comicvine_v2::ComicVineSeriesSearchResponse,
-        crate::comicvine_v2::ComicVineResolvedIssue,
-        crate::comicvine_v2::ComicVineIssueCandidate,
-        crate::comicvine_v2::ComicVineResolveResponse,
-        crate::comicvine_v2::ComicVineSeriesIssuesResponse,
-        crate::comicvine_v2::ImportSeriesRequest,
-        crate::comicvine_v2::ImportSeriesIssueResult,
-        crate::comicvine_v2::ImportSeriesResponse,
-        crate::comicvine_v2::ImportIssueRequest,
-        crate::comicvine_v2::ImportIssueResponse,
-        crate::comicvine_v2::MetadataRefreshResponse,
-        crate::comicvine_v2::ConfirmIdentityRequest,
-        crate::comicvine_v2::ReplaceIdentityRequest,
-        crate::comicvine_v2::MetadataCorrectionRequest,
-        crate::comicvine_v2::MetadataCorrectionRevertRequest,
-        crate::comicvine_v2::IssueIdentityMapping,
-        crate::comicvine_v2::IssueIdentityResponse,
-        crate::comicvine_v2::CanonicalCorrection,
-        crate::comicvine_v2::MetadataCorrectionsResponse,
-    ))
-)]
+#[openapi(components(schemas(
+    crate::comicvine_v2::ComicVineSeriesResult,
+    crate::comicvine_v2::ComicVineSeriesSearchResponse,
+    crate::comicvine_v2::ComicVineResolvedIssue,
+    crate::comicvine_v2::ComicVineIssueCandidate,
+    crate::comicvine_v2::ComicVineResolveResponse,
+    crate::comicvine_v2::ComicVineSeriesIssuesResponse,
+    crate::comicvine_v2::ImportSeriesRequest,
+    crate::comicvine_v2::ImportSeriesIssueResult,
+    crate::comicvine_v2::ImportSeriesResponse,
+    crate::comicvine_v2::ImportIssueRequest,
+    crate::comicvine_v2::ImportIssueResponse,
+    crate::comicvine_v2::MetadataRefreshResponse,
+    crate::comicvine_v2::ConfirmIdentityRequest,
+    crate::comicvine_v2::ReplaceIdentityRequest,
+    crate::comicvine_v2::MetadataCorrectionRequest,
+    crate::comicvine_v2::MetadataCorrectionRevertRequest,
+    crate::comicvine_v2::IssueIdentityMapping,
+    crate::comicvine_v2::IssueIdentityResponse,
+    crate::comicvine_v2::CanonicalCorrection,
+    crate::comicvine_v2::MetadataCorrectionsResponse,
+)))]
 struct ComicvineV2Doc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = <ComicvineProviderDoc as utoipa::OpenApi>::openapi();
+    let mut doc = crate::comicvine_v2::contract_routes().into_openapi();
+    doc = doc.merge_from(<ComicvineProviderDoc as utoipa::OpenApi>::openapi());
     doc = doc.merge_from(<ComicvineResolutionDoc as utoipa::OpenApi>::openapi());
     doc = doc.merge_from(<ComicvineV2Doc as utoipa::OpenApi>::openapi());
     doc

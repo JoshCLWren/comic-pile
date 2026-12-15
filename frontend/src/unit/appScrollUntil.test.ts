@@ -3,6 +3,11 @@ import { scrollAppUntil, type AppScrollState } from '../test/appScroll'
 
 type PageArg = Parameters<typeof scrollAppUntil>[0]
 
+function asPage(standIn: unknown): PageArg {
+  // SAFETY: fakePage supplies every Page method scrollAppUntil calls on these paths.
+  return standIn as PageArg
+}
+
 function bottomState(rootScrollHeight: number): AppScrollState {
   return {
     windowScrollY: 0,
@@ -35,11 +40,10 @@ describe('scrollAppUntil at the apparent bottom', () => {
   it('re-scrolls to the fresh bottom and polls until the lagging window paints', async () => {
     let scrolled = false
     let scrolls = 0
-    // SAFETY: the stand-in supplies every Page method scrollAppUntil calls on this path
-    const page = fakePage(() => bottomState(1000), () => {
+    const page = asPage(fakePage(() => bottomState(1000), () => {
       scrolled = true
       scrolls += 1
-    }) as unknown as PageArg
+    }))
 
     // Height never grows, so growth-waiting alone gives up; the target only
     // appears after a re-scroll to the fresh bottom.
@@ -53,8 +57,7 @@ describe('scrollAppUntil at the apparent bottom', () => {
       reads += 1
       return bottomState(reads > 2 ? 1200 : 1000)
     }
-    // SAFETY: the stand-in supplies every Page method scrollAppUntil calls on this path
-    const page = fakePage(readState, () => undefined) as unknown as PageArg
+    const page = asPage(fakePage(readState, () => undefined))
 
     // No scroll happens before the growth check, so resolving here proves
     // the grow-and-continue path survived the poll layered below it.
@@ -62,8 +65,7 @@ describe('scrollAppUntil at the apparent bottom', () => {
   })
 
   it('still throws for a genuinely absent target', async () => {
-    // SAFETY: the stand-in supplies every Page method scrollAppUntil calls on this path
-    const page = fakePage(() => bottomState(1000), () => undefined) as unknown as PageArg
+    const page = asPage(fakePage(() => bottomState(1000), () => undefined))
 
     await expect(scrollAppUntil(page, async () => false, 'absent', 5)).rejects.toThrow(
       'Timed out while scrolling the Queue page scroller: absent',
