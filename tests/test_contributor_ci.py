@@ -28,18 +28,10 @@ FULL_PATH_REQUIRED_JOBS = (
     "build-fork",
     "native-rust-roll",
     "rust-ingress",
-    "route-fragment-guard",
-    "conflict-markers",
-    "dependency-integrity",
+    "workflow-guards",
     "docs-code-paths",
-    "script-checks",
+    "script-guards",
     "anti-slop",
-    "factory-actionlint",
-    "factory-shellcheck",
-    "native-route-db-test-guard",
-    "native-db-resilience-guard",
-    "file-size-ratchet",
-    "actions-policy-lint",
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",
@@ -282,7 +274,7 @@ def test_ci_summary_covers_every_full_path_job() -> None:
 
 def test_contributor_ci_guards_are_executed_by_ci() -> None:
     """The guard suite itself must gate CI, not just be linted or type-checked."""
-    job = _workflow(CI_WORKFLOW)["jobs"]["factory-actionlint"]
+    job = _workflow(CI_WORKFLOW)["jobs"]["workflow-guards"]
     commands = _run_commands(job)
     assert "uv run --frozen python -m pytest" in commands
     assert "tests/test_contributor_ci.py" in commands
