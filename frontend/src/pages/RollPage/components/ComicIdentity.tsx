@@ -333,7 +333,13 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
     )
   }
 
-  if (!issueId || (!imageUrl && !metadata && !isLoading && !isError)) return null
+  if (!issueId) return null
+  if (!imageUrl && !metadata && !isLoading && !isError) {
+    // No ComicVine identity surface to show, but the affinity panel is
+    // reader-owned data — manual creator credits exist precisely for
+    // unmapped issues — so it still renders on its own (#7023).
+    return <IssueAffinityPanel issueId={issueId} />
+  }
 
   const cover = !showCover ? null : imageUrl || metadata ? (
     <div
