@@ -2,30 +2,27 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { beginRouteRestore } from '../scroll/scrollCoordinator'
-import type { CustomCBL } from '../services/api-custom-cbl'
 import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { installReadingListTransport, listSummary, type ReadingListTransport } from './testUtils/readingListTransport'
 
-let transport: ReadingListTransport
-let servedList: CustomCBL
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  delete: vi.fn(),
+  searchIssues: vi.fn(),
+  apply: vi.fn(),
+  exportXml: vi.fn(),
+}))
 
-function serveList(name: string, entries: CustomCBL['entries']) {
-  servedList = {
-    id: 2,
-    user_id: 1,
-    name,
-    description: '',
-    mode: 'strict',
-    issue_count: entries.length,
-    entries,
-    created_at: '2026-10-01T00:00:00Z',
-    updated_at: '2026-10-01T00:00:00Z',
-  }
-}
+vi.mock('../services/api-custom-cbl', async () => {
+  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>('../services/api-custom-cbl')
+  return { ...actual, customCBLApi: mocks }
+})
 
 const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 const patchIssue = vi.spyOn(issueCardsApi, 'patchIssue')
@@ -75,12 +72,22 @@ function entriesWithProgress(firstUnread: number, skippedPositions: number[] = [
     status: position < firstUnread ? 'read' : 'unread',
     skipped: skippedPositions.includes(position),
     is_checkpoint: false,
-    gate: 'none' as const,
+    gate: 'none',
   }))
 }
 
 function renderEditor(entries: ReturnType<typeof entriesWithProgress>) {
-  serveList('Mignolaverse — Julix Comics (Unread)', entries)
+  mocks.get.mockResolvedValue({
+    id: 2,
+    user_id: 1,
+    name: 'Mignolaverse — Julix Comics (Unread)',
+    description: '',
+    mode: 'strict',
+    issue_count: entries.length,
+    entries,
+    created_at: '2026-10-01T00:00:00Z',
+    updated_at: '2026-10-01T00:00:00Z',
+  })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30000 } } })
   return render(
     <QueryClientProvider client={client}>
@@ -92,29 +99,7 @@ function renderEditor(entries: ReturnType<typeof entriesWithProgress>) {
 describe('Reading List editing progress', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    fetchCards.mockResolvedValue([])
-    serveList('Mignolaverse', [])
-    transport = installReadingListTransport({
-      'GET /api/v2/reading-lists': () => ({ data: [listSummary(servedList)] }),
-      'GET /api/v2/reading-lists/2': () => ({ data: servedList }),
-      // The builder reads the saved reader projection for position/eligibility (#6737).
-      'GET /api/v2/reading-lists/2/reader': () => ({
-        data: {
-          entries: servedList.entries.map((entry) => ({
-            ...entry,
-            availability: entry.status === 'read' ? 'read' : entry.skipped ? 'excluded' : 'available',
-            explanation: null,
-          })),
-        },
-      }),
-      'GET /api/v2/reading-lists/2/replacement-snapshots/latest': () => ({ status: 404, data: { detail: 'No reversible replacement' } }),
-    })
-  })
-
-  afterEach(() => {
-    const unhandled = transport.ledger.unhandled()
-    transport.restore()
-    expect(unhandled).toEqual([])
+    mocks.list.mockResolvedValue([{ id: 2, name: 'Mignolaverse', issue_count: 466, mode: 'strict' }])
   })
 
   it('opens a 466-entry Julix list at the first unread issue rather than position one', async () => {
@@ -193,11 +178,10 @@ describe('Reading List editing progress', () => {
   it('reconciles the Current position banner immediately after a direct read/unread (#5865)', async () => {
     const user = userEvent.setup()
     const entries = detectiveEntries()
-    serveList('Detective Comics', entries)
-    // The card's identity panel reads ComicVine intelligence and effective tags.
-    transport.handlers['GET /api/v2/issues/9001/comicvine'] = () => ({ data: null })
-    transport.handlers['GET /api/v2/tags/effective/issues/9001'] = () => ({
-      data: { target_type: 'issue', target_id: 9001, direct_tags: [], effective_tags: [] },
+    mocks.get.mockResolvedValue({
+      id: 2, user_id: 1, name: 'Detective Comics', description: '', mode: 'strict',
+      issue_count: entries.length, entries,
+      created_at: '2026-11-26T00:00:00Z', updated_at: '2026-11-26T00:00:00Z',
     })
     const statuses = new Map(entries.map((entry) => [entry.issue_id, entry.status]))
     fetchCards.mockImplementation(async (ids) => ids.map((id) => detectiveCard(id, statuses.get(id) ?? 'read')))

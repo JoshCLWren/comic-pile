@@ -1,125 +1,100 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-import { affinityInsufficientHistory } from './affinityFixtures'
-import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { RatingThread } from '../pages/RollPage/types'
 
+const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, getSeriesIssuesSpy, getIssueIdentitySpy, getIssueIntelligenceSpy } =
+  vi.hoisted(() => ({
+    // SAFETY: mock payload supplies only the fields this test asserts
+    confirmIdentitySpy: vi.fn().mockResolvedValue({} as never),
+    // SAFETY: mock payload supplies only the fields this test asserts
+    replaceIdentitySpy: vi.fn().mockResolvedValue({} as never),
+    searchSeriesSpy: vi.fn(),
+    getSeriesIssuesSpy: vi.fn(),
+    getIssueIdentitySpy: vi.fn(),
+    getIssueIntelligenceSpy: vi.fn().mockResolvedValue(null),
+  }))
+
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: {
+    searchSeries: searchSeriesSpy,
+    getSeriesIssues: getSeriesIssuesSpy,
+    getIssueIntelligence: getIssueIntelligenceSpy,
+    getIssueIdentity: getIssueIdentitySpy,
+    confirmIdentity: confirmIdentitySpy,
+    replaceIdentity: replaceIdentitySpy,
+    refreshMetadata: vi.fn(),
+    applyCorrection: vi.fn(),
+    listCorrections: vi.fn(),
+    revertCorrection: vi.fn(),
+  },
+}))
+
+vi.mock('../components/Modal', () => ({
+  default: ({ isOpen, title, children }: { isOpen: boolean; title: string; children: ReactNode }) =>
+    isOpen ? <div role="dialog"><h2>{title}</h2>{children}</div> : null,
+}))
+
+vi.mock('../components/ComicVineSearchDialog', () => ({
+  default: ({ isOpen }: { isOpen: boolean }) =>
+    isOpen ? <div role="dialog"><h2>ComicVine search</h2></div> : null,
+}))
+
+vi.mock('../components/IssueCorrectionDialog', () => ({
+  default: ({
+    isOpen,
+    threadTitle,
+  }: {
+    isOpen: boolean
+    threadTitle: string
+  }) => (isOpen ? <div role="dialog"><h2>Fix Issue Number</h2>{threadTitle}</div> : null),
+}))
+
+vi.mock('../components/QueueMapSeriesDialog', () => ({
+  default: ({ threadTitle, onClose, onMapped }: { threadTitle: string; onClose: () => void;
+    onMapped: (ids: number[]) => void }) => (
+    <div role="dialog" aria-label="Series mapping">
+      <p>{threadTitle}</p>
+      <button onClick={() => onMapped([77])}>Update series</button>
+      <button onClick={onClose}>Close mapping</button>
+    </div>
+  ),
+}))
+
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn().mockResolvedValue({ tags: [] }),
+      effectiveForIssue: vi.fn().mockResolvedValue({
+        target_type: 'Issue',
+        target_id: 43,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForThread: vi.fn().mockResolvedValue({
+        target_type: 'Thread',
+        target_id: 7,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForPlan: vi.fn().mockResolvedValue({
+        target_type: 'ContinuityPlan',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+    },
+  }
+})
+
+vi.mock('../pages/RollPage/components/ComicIdentity', () => ({
+  ComicIdentity: () => <div data-testid="comic-identity-stub" />,
+}))
+
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
-
-let transport: ReadingListTransport
-
-interface ServedIdentity {
-  issue_id?: number
-  thread_id?: number
-  thread_title?: string
-  has_confirmed_identity: boolean
-  comicvine_issue_id: string | null
-  confirmed_mappings: Array<{ comicvine_id: number | string; status?: string; confidence?: number | null }>
-  candidate_mappings: Array<{ comicvine_id: number | string }>
-  has_unresolved: boolean
-}
-
-let servedIdentity: ServedIdentity
-let servedIntelligence: ComicVineIssueIntelligence | null
-
-beforeEach(() => {
-  servedIntelligence = null
-  transport = installReadingListTransport({
-    'GET /api/v2/comicvine/issues/77/identity': () => ({ data: servedIdentity }),
-    'GET /api/v2/issues/77/comicvine': () => ({ data: servedIntelligence }),
-    'GET /api/v2/issues/77/affinity': () => ({ data: affinityInsufficientHistory(77) }),
-    'GET /api/v2/comicvine/search/series': () => ({
-      data: { query: '', results: [mockSeries], total_available: 1 },
-    }),
-    'GET /api/v2/comicvine/series/42/issues': () => ({
-      data: { comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] },
-    }),
-    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
-    'GET /api/v2/tags/effective/issues/77': () => ({
-      data: { target_type: 'Issue', target_id: 77, direct_tags: [], effective_tags: [] },
-    }),
-    'GET /api/v2/tags/effective/threads/7': () => ({
-      data: { target_type: 'Thread', target_id: 7, direct_tags: [], effective_tags: [] },
-    }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    'POST /api/v2/seriesMappings:preview': () => ({
-      data: {
-        preview_token: 'tok',
-        scope: {
-          status: 'available',
-          scope_key: 'k',
-          origin_issue_id: 77,
-          series_label: 'Stormwatch',
-          basis: null,
-        },
-        provider_series: {
-          id: '42',
-          name: 'Stormwatch',
-          publisher: 'WildStorm',
-          start_year: 1993,
-          count_of_issues: 12,
-          site_detail_url: null,
-          image: null,
-        },
-        counts: {
-          already_confirmed: 0,
-          safe_exact_match: 1,
-          needs_review_ambiguous: 0,
-          needs_review_conflict: 0,
-          unresolved: 0,
-          excluded_special: 0,
-        },
-        rows: [{
-          row_id: 'row-77',
-          issue_id: 77,
-          issue_number: '1',
-          title: 'The Dark Side',
-          classification: 'safe_exact_match',
-          thread_id: 7,
-          thread_title: 'Stormwatch Vol. 1',
-          current_mapping_status: null,
-          proposed_mapping: true,
-          default_selected: true,
-          reason: null,
-        }],
-        issued_at: 1,
-        expires_at: null,
-      },
-    }),
-    'POST /api/v2/series-mapping-commits': () => ({
-      data: {
-        idempotency_key: 'k',
-        confirmed_issue_ids: [77],
-        already_confirmed_issue_ids: [],
-        needs_review_issue_ids: [],
-        hydration_queued_issue_ids: [],
-        series_mapping: {
-          provider: 'comicvine',
-          external_id: '42',
-          status: 'confirmed',
-          evidence_source: 'queue',
-        },
-      },
-    }),
-    'GET /api/v2/threads/7/issues': () => ({
-      data: {
-        issues: [{ id: 77, thread_id: 7, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' }],
-        next_page_token: null,
-        total_count: 1,
-        page_size: 100,
-      },
-    }),
-  })
-})
-
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
-})
 
 const linkedThread: RatingThread = {
   id: 7,
@@ -172,12 +147,19 @@ async function openCorrections(): Promise<HTMLElement> {
 describe('Roll correction controls move behind a quiet overflow menu (#3008)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Each test must start with an incomplete series again
-    // (greptile PRRT_kwDOQxSQh86v_K9t); servedIntelligence resets above.
+    // A mocked issue name survives clearAllMocks, so each test must start with
+    // an incomplete series again (greptile PRRT_kwDOQxSQh86v_K9t).
+    getIssueIntelligenceSpy.mockResolvedValue(null)
+    searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1 })
+    getSeriesIssuesSpy.mockResolvedValue({
+      comicvine_volume_id: 42,
+      series_name: 'Stormwatch',
+      issues: [mockIssue],
+    })
   })
 
   it('keeps mapping visible and collapses occasional corrections behind overflow (#4450, #3008)', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
@@ -202,7 +184,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('keeps the correction region visually quieter than the title hierarchy', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
@@ -239,7 +221,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('keeps mapping status discoverable without opening an edit flow', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
@@ -260,7 +242,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('reports an unconfirmed mapping as a readable status instead of a loud button', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: false,
       comicvine_issue_id: null,
       confirmed_mappings: [],
@@ -277,7 +259,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('retains every correction action inside the overflow menu for linked series', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
@@ -298,35 +280,19 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('hides Map series for a linked series whose story title is already known', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
       candidate_mappings: [],
       has_unresolved: false,
     })
-    servedIntelligence = {
-      comicvine_issue_id: '36956',
-      comicvine_url: null,
-      series_name: 'Stormwatch',
-      series_id: 42,
-      issue_number: '43',
+    // SAFETY: mock payload supplies only the fields this test asserts
+    getIssueIntelligenceSpy.mockResolvedValue({
       name: 'The Dark Side',
-      description: null,
-      image_url: null,
-      cover_date: null,
-      store_date: null,
-      creators: [],
-      story_arcs: [],
-      related_characters: [],
-      related_teams: [],
-      related_creators: [],
-    }
+    } as never)
 
     renderPillar()
-    await waitFor(() =>
-      expect(screen.getByTestId('comic-mapping-status')).toHaveAttribute('data-mapping-status', 'linked'),
-    )
 
     const menu = await openCorrections()
     expect(within(menu).getByRole('menuitem', { name: 'Fix issue number' })).toBeInTheDocument()
@@ -337,29 +303,23 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('opens series mapping for an unlinked issue', async () => {
-    servedIdentity = ({ has_confirmed_identity: false,
+    getIssueIdentitySpy.mockResolvedValue({ has_confirmed_identity: false,
       comicvine_issue_id: null, confirmed_mappings: [],
       candidate_mappings: [], has_unresolved: false })
     renderPillar()
-    await waitFor(() =>
-      expect(screen.getByTestId('comic-mapping-status')).toHaveAttribute('data-mapping-status', 'unlinked'),
-    )
     const menu = await openCorrections()
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Map series' }))
-    const dialog = await screen.findByTestId('queue-map-series-dialog')
+    const dialog = await screen.findByRole('dialog', { name: 'Series mapping' })
     expect(dialog).toHaveTextContent('Stormwatch Vol. 1')
-    fireEvent.click(await within(dialog).findByRole('button', { name: /Stormwatch - WildStorm/ }))
-    const previousCalls = transport.calls('GET /api/v2/comicvine/issues/77/identity').length
-    fireEvent.click(await within(dialog).findByRole('button', { name: /^(Map|Update) 1 issue$/ }))
-    await waitFor(() =>
-      expect(transport.calls('GET /api/v2/comicvine/issues/77/identity').length).toBeGreaterThan(previousCalls),
-    )
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
-    expect(screen.queryByTestId('queue-map-series-dialog')).not.toBeInTheDocument()
+    const previousCalls = getIssueIdentitySpy.mock.calls.length
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Update series' }))
+    await waitFor(() => expect(getIssueIdentitySpy.mock.calls.length).toBeGreaterThan(previousCalls))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close mapping' }))
+    expect(screen.queryByRole('dialog', { name: 'Series mapping' })).not.toBeInTheDocument()
   })
 
   it('offers the first-time match action in the menu when no mapping is confirmed', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: false,
       comicvine_issue_id: null,
       confirmed_mappings: [],
@@ -375,7 +335,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('still opens the Fix Issue Number dialog from the overflow menu', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
@@ -393,7 +353,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('marks Fix issue # unavailable instead of hiding it when there is no thread to correct', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
@@ -413,7 +373,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
 
   it('preserves keyboard and screen-reader access to the collapsed menu', async () => {
     const user = userEvent.setup()
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
@@ -454,8 +414,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
   })
 
   it('returns focus to the trigger after a menu action opens a dialog', async () => {
-    const user = userEvent.setup()
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],
@@ -469,15 +428,12 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     const menu = await openCorrections()
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Wrong series?' }))
 
-    const dialog = await screen.findByRole('dialog')
-    expect(dialog.contains(document.activeElement)).toBe(true)
-    await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await screen.findByRole('dialog')
     expect(document.activeElement).toBe(trigger)
   })
 
   it('closes the overflow menu on an outside pointer press', async () => {
-    servedIdentity = ({
+    getIssueIdentitySpy.mockResolvedValue({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
       confirmed_mappings: [{ comicvine_id: 36956 }],

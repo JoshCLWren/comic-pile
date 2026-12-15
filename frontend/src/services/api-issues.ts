@@ -1,6 +1,6 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
-import type { components, operations } from '../generated/openapi'
+import type { operations } from '../generated/openapi'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 import type {
   Issue,
@@ -12,9 +12,6 @@ import type {
 } from '../types'
 
 export type { IssueListResponse }
-
-/** Response of GET /v2/issues/{issueId}/affinity (#7023), from the generated contract. */
-export type IssueAffinityResponse = components['schemas']['IssueAffinityResponse']
 
 /** One creator credit returned by the bulk thread-creators read. */
 export type ThreadIssueCreatorCredit = ManualCreatorCredit & {
@@ -478,17 +475,6 @@ export function createIssuesApi(client: HttpClient) {
      */
     getReaderContext: async (issueId: number, config?: { signal?: AbortSignal }): Promise<ReaderContextResponse> => {
       return client.get(`/v2/issues/${issueId}/reader-context`, config)
-    },
-
-    /**
-     * Get the personalized affinity estimate for one exact owned issue (#7023).
-     * Sparse history resolves as typed insufficient states with a null
-     * estimate, not an error.
-     */
-    getAffinity: async (issueId: number): Promise<IssueAffinityResponse> => {
-      return typedOperation(client, 'get', '/api/v2/issues/{issue_id}/affinity', {
-        path: { issue_id: issueId },
-      })
     },
   }
 }

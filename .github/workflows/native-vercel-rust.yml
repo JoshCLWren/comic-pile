@@ -1,15 +1,10 @@
 name: Native Vercel Rust
 
 on:
-  # Main-branch runs only. Pull requests get the same lockfile guard, fmt,
-  # check, and test coverage from ci.yml's native-rust-roll job
-  # (rust-roll.yml) inside the required CI Summary gate, so running this
-  # workflow on PRs only duplicated that wall time. The deploy-fix Zig
-  # cross-build, which rust-roll did not cover, moved into rust-roll.yml's
-  # production-cross-build job and still runs only for deploy-fix PRs.
-  push:
-    branches: [main]
-    paths:
+  # Native Rust tests are about application/runtime changes, not the factory
+  # scheduler, AI provider catalog or CLI plumbing.
+  pull_request:
+    paths: &native_inputs
       - 'native/**'
       - 'crates/**'
       - 'api/**'
@@ -27,13 +22,15 @@ on:
       - 'scripts/generate_*.mjs'
       - 'scripts/check_*.mjs'
       - '.github/workflows/native-vercel-rust.yml'
-      - '.github/workflows/rust-roll.yml'
+  push:
+    branches: [main]
+    paths: *native_inputs
 
 concurrency:
-  # Main-branch runs are never cancelled: a queued or running run for a
-  # newer main commit must not supersede the one that proves this commit.
-  group: native-vercel-rust-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # Same head-scoped policy as CI: a newer push to a PR supersedes its older
+  # Rust function test run, while main-branch runs are never cancelled.
+  group: native-vercel-rust-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -91,3 +88,42 @@ jobs:
         run: cargo check --locked -p comicpile-vercel-native --all-targets
       - name: Run native function tests
         run: cargo test --locked -p comicpile-vercel-native --all-targets
+
+  production-cross-build:
+    name: Verify deployment repair with pinned Zig cross-build
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'deploy-fix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install production-pinned cross-compilation tools
+        run: |
+          set -euo pipefail
+          toolchain="$RUNNER_TEMP/vercel-cross"
+          python3 -m venv "$toolchain"
+          "$toolchain/bin/pip" install --only-binary=:all: cargo-zigbuild==0.24.1 ziglang==0.15.2
+          printf '#!/bin/bash\nexec "%s/bin/python" -m ziglang "$@"\n' "$toolchain" > "$toolchain/bin/zig"
+          chmod +x "$toolchain/bin/zig"
+          export PATH="$toolchain/bin:$PATH"
+          [[ "$(cargo-zigbuild --version)" == "cargo-zigbuild 0.24.1" ]]
+          [[ "$(zig version)" == "0.15.2" ]]
+          echo "$toolchain/bin" >> "$GITHUB_PATH"
+      - name: Build and inspect the actual Vercel Rust target
+        run: |
+          set -euo pipefail
+          COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
+          export COMICPILE_EXPECTED_LOCK_SHA256
+          cargo tree --locked -p comicpile-vercel-native -e features -i openssl-sys
+          cargo zigbuild --locked --target x86_64-unknown-linux-gnu --bin native_api --release
+          binary=target/x86_64-unknown-linux-gnu/release/native_api
+          test -x "$binary"
+          readelf -d "$binary" | tee "$RUNNER_TEMP/native-api-dynamic.txt"
+          if grep -Eq 'NEEDED.*lib(ssl|crypto)\.so' "$RUNNER_TEMP/native-api-dynamic.txt"; then
+            echo "::error::Native API must not depend on the runner's dynamic OpenSSL libraries"
+            exit 1
+          fi
+          git diff --exit-code -- Cargo.lock

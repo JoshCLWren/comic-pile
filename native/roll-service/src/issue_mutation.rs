@@ -83,6 +83,8 @@ pub struct IssueListResponse {
     pub total_count: i32,
     pub page_size: i64,
     pub next_page_token: Option<String>,
+    /// Reading session that received the pre-edit undo point, if one is active.
+    pub undo_session_id: Option<i32>,
     /// Snapshot a reader can restore to reverse this committed edit (#4654).
     pub undo_snapshot_id: Option<i32>,
 }
@@ -253,12 +255,14 @@ pub(crate) async fn reseat_positions(
 }
 
 /// Write a bounded, version-two undo delta inside the create transaction. The
-/// event-keyed `POST /api/v2/undo/snapshots/{snapshot_id}/restore` deletes
-/// the created issues and restores the captured pre-edit issue positions
+/// existing `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`
+/// deletes the created issues and restores the captured pre-edit issue positions
 /// and thread counters (#4026/#4027 reused by Edit Series). No separate
 /// importer or new HTTP resource is introduced. Evidence is unconditional and
 /// keyed by owner + the `issues_created` event, expiring after 90 days
-/// (#3230): no session row is looked up, created, or required here.
+/// (#3230): no session row is looked up, created, or required here. The
+/// compat restore route's `session_id` path segment is resolved by the caller
+/// for the response routing field only, until #5886 deletes that route.
 async fn insert_edit_undo_snapshot(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -464,6 +468,7 @@ pub async fn create_issues(
                 total_count,
                 page_size: 0,
                 next_page_token: None,
+                undo_session_id: None,
                 undo_snapshot_id: None,
             }),
         ));
@@ -629,7 +634,9 @@ pub async fn create_issues(
     )
     .await?;
     // The correction is identified by its snapshot/event identity, never by a
-    // reading session (#3230): no writer looks up or creates a session for it.
+    // reading session (#3230). The legacy session-keyed restore route remains
+    // until #5886, but no writer looks up or creates a session for it.
+    let undo_session_id: Option<i32> = None;
     let total: i32 = tx
         .query_one(
             "SELECT count(*)::int FROM issues WHERE thread_id=$1 AND merged_into_issue_id IS NULL",
@@ -647,6 +654,7 @@ pub async fn create_issues(
             total_count: total,
             page_size,
             next_page_token: None,
+            undo_session_id,
             undo_snapshot_id: Some(undo_snapshot_id),
         }),
     ))

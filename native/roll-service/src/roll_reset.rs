@@ -50,7 +50,9 @@ pub(crate) async fn persist_reset(
             .execute(
                 "UPDATE sessions
                  SET pending_thread_id=NULL,pending_issue_id=NULL,
-                     pending_thread_updated_at=NULL,
+                 -- Clear the legacy pin with the pending selection so it cannot
+                 -- override Reset Dice's event-derived d6 on the next bootstrap.
+                     pending_thread_updated_at=NULL,manual_die=NULL,
                      snoozed_thread_ids=NULL
                  WHERE id=$1 AND user_id=$2",
                 &[&session_id, &user.id()],
@@ -215,11 +217,11 @@ mod tests {
                         (200, 20, '1', 'unread', now(), 1);
                  INSERT INTO sessions
                      (id, user_id, started_at, start_die, pending_thread_id,
-                      pending_issue_id, pending_thread_updated_at)
+                      pending_issue_id, pending_thread_updated_at, manual_die)
                  VALUES
                      (1, 1, NOW() - interval '10 hours', 6, 10, 100,
-                      NOW() - interval '10 hours'),
-                     (2, 1, NOW(), 6, NULL, 200, NOW());
+                      NOW() - interval '10 hours', 12),
+                     (2, 1, NOW(), 6, NULL, 200, NOW(), 12);
                  INSERT INTO events (user_id, type, session_id, die, die_after, context)
                  VALUES (1, 'manual_die', 2, 6, 20, '{}'::json);"#,
         )
@@ -263,7 +265,7 @@ mod tests {
 
         let pending = client
             .query_one(
-                "SELECT pending_thread_id,pending_issue_id
+                "SELECT pending_thread_id,pending_issue_id,manual_die
                  FROM sessions WHERE id=2",
                 &[],
             )
@@ -271,10 +273,11 @@ mod tests {
             .unwrap();
         assert!(pending.get::<_, Option<i32>>(0).is_none());
         assert!(pending.get::<_, Option<i32>>(1).is_none());
+        assert!(pending.get::<_, Option<i32>>(2).is_none());
 
         let stale = client
             .query_one(
-                "SELECT pending_thread_id,pending_issue_id
+                "SELECT pending_thread_id,pending_issue_id,manual_die
                  FROM sessions WHERE id=1",
                 &[],
             )
@@ -282,6 +285,7 @@ mod tests {
             .unwrap();
         assert_eq!(stale.get::<_, i32>(0), 10);
         assert_eq!(stale.get::<_, i32>(1), 100);
+        assert_eq!(stale.get::<_, i32>(2), 12);
 
         // A fresh roll/manual selection can occur after the reset's response
         // was lost. Retrying the old key must not clear that newer intent.
@@ -289,7 +293,7 @@ mod tests {
             .execute(
                 "UPDATE sessions
                  SET pending_thread_id=10, pending_issue_id=100,
-                     pending_thread_updated_at=NOW()
+                     pending_thread_updated_at=NOW(), manual_die=12
                  WHERE id=2",
                 &[],
             )
@@ -306,7 +310,7 @@ mod tests {
         let pending_after_replay = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id,
-                        pending_thread_updated_at IS NOT NULL
+                        pending_thread_updated_at IS NOT NULL,manual_die
                  FROM sessions WHERE id=2",
                 &[],
             )
@@ -315,6 +319,7 @@ mod tests {
         assert_eq!(pending_after_replay.get::<_, i32>(0), 10);
         assert_eq!(pending_after_replay.get::<_, i32>(1), 100);
         assert!(pending_after_replay.get::<_, bool>(2));
+        assert_eq!(pending_after_replay.get::<_, i32>(3), 12);
         let count = client
             .query_one(
                 "SELECT count(*)::int FROM events WHERE type='reset_dice'",
@@ -342,8 +347,8 @@ mod tests {
                         (200, 20, '1', 'unread', now(), 1);
                  INSERT INTO sessions
                      (id, user_id, started_at, start_die, pending_thread_id,
-                      pending_issue_id, pending_thread_updated_at)
-                 VALUES (1, 1, NOW(), 6, 10, 100, NOW());"#,
+                      pending_issue_id, pending_thread_updated_at, manual_die)
+                 VALUES (1, 1, NOW(), 6, 10, 100, NOW(), 12);"#,
         )
         .await;
         let user = AuthenticatedUser::for_test(1);
@@ -367,7 +372,7 @@ mod tests {
         let cleared = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id,
-                        (pending_thread_updated_at IS NULL)
+                        (pending_thread_updated_at IS NULL),manual_die
                  FROM sessions WHERE id=1",
                 &[],
             )
@@ -376,5 +381,6 @@ mod tests {
         assert!(cleared.get::<_, Option<i32>>(0).is_none());
         assert!(cleared.get::<_, Option<i32>>(1).is_none());
         assert!(cleared.get::<_, bool>(2));
+        assert!(cleared.get::<_, Option<i32>>(3).is_none());
     }
 }

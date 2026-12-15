@@ -112,17 +112,6 @@ async function installFixtures(
     if (path.endsWith('/reading-graph')) {
       return route.fulfill({ json: { status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [], affected_lists: [], affected_threads: [], unresolved_reference_count: 0 } })
     }
-    // The creator showcase is an object page, not a bare list: the catch-all
-    // below returned [] and crashed AmbientCoverGallery on data.fallback.
-    if (path.endsWith('/v2/creators/showcase')) {
-      return route.fulfill({ json: { scenes: [], fallback: { issues: [] }, seed: 0, next_page_token: null } })
-    }
-    if (path.endsWith('/v2/reading-mode')) {
-      return route.fulfill({ json: { bandwidth: null, intent: null, source: null, suggested: false } })
-    }
-    if (path.endsWith('/v2/roll/tagFilters')) {
-      return route.fulfill({ json: { active: false, include_mode: 'any', include_tags: [], exclude_tags: [] } })
-    }
     if (path.includes('/tags')) return route.fulfill({ json: { tags: [], direct_tags: [], effective_tags: [] } })
     if (path.endsWith('/comicvine')) return route.fulfill({ json: null })
     if (path.endsWith('/reader-context')) return route.fulfill({ json: null })

@@ -95,7 +95,7 @@ async fn fixture_with_recycling(
         &url,
         2,
         true,
-        30000,
+        5000,
         deadpool_postgres::RecyclingMethod::Fast,
     );
     let _db = test_support::reset_for_test(&direct).await;

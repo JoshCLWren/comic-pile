@@ -1,82 +1,93 @@
 import { render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, expect, it, vi } from 'vitest'
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { ToastProvider } from '../contexts/ToastProvider'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
-
-interface ServedThread {
-  id: number
-  title: string
-  issues_remaining: number
-  queue_position: number
-  status: string
-  total_issues: number | null
-  next_unread_issue_number?: string
-  notes: string | null
-}
-
-let transport: ReadingListTransport
-let servedThread: ServedThread
+import { useUpdateThread } from '../hooks/useThread'
+import { threadsApi } from '../services/api-threads'
+import { issuesApi } from '../services/api-issues'
 
 function renderThreadDetail() {
   return render(
-    <MemoryRouter initialEntries={['/thread/1']}>
+    <MemoryRouter>
       <ToastProvider>
-        <Routes>
-          <Route path="/thread/:id" element={<ThreadDetailView />} />
-        </Routes>
+        <ThreadDetailView />
       </ToastProvider>
     </MemoryRouter>,
   )
 }
 
-beforeEach(() => {
-  servedThread = {
-    id: 1,
-    title: 'Scale Test',
-    issues_remaining: 0,
-    queue_position: 1,
-    status: 'active',
-    total_issues: 0,
-    next_unread_issue_number: '2',
-    notes: null,
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => vi.fn(),
+    useParams: () => ({ id: '1' }),
+    useLocation: () => ({ state: undefined }),
   }
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads/1': () => ({ data: servedThread }),
-    'GET /api/v2/threads/1/issues': () => ({ data: { issues: [], next_page_token: null, total_count: 0, page_size: 100 } }),
-    'GET /api/v2/threads/1/creatorCredits': () => ({ data: { issues: [], next_page_token: null } }),
-    'GET /api/v2/threads/1/connections': () => ({ data: { connected_threads: [] } }),
-    'GET /api/v2/threads/1/dependencies': () => ({ data: { blocking: [], blocked_by: [] } }),
-    'GET /api/v2/threads': () => ({ data: { threads: [], next_page_token: null } }),
-    'GET /api/v2/issues/1/dependencies': () => ({ data: { incoming: [], outgoing: [] } }),
-    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
-    'GET /api/v2/tags/effective/threads/1': () => ({
-      data: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] },
-    }),
-    'GET /api/v2/tags/effective/threads/1/issues': () => ({ data: { thread_id: 1, issues: [] } }),
-    'GET /api/v2/tags/effective/issues/1': () => ({
-      data: { target_type: 'Issue', target_id: 1, direct_tags: [], effective_tags: [] },
-    }),
-    'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
-    'POST /api/v2/reading-boundaries': () => ({ data: { threads: {}, evaluator: 'unavailable' } }),
-    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
-  }
-  transport = installReadingListTransport(handlers)
 })
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  expect(unhandled).toEqual([])
+vi.mock('../hooks/useThread', async () => {
+  const actual = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
+  return { ...actual, useUpdateThread: vi.fn() }
+})
+vi.mock('../services/api-threads', () => ({
+  threadsApi: { get: vi.fn() },
+}))
+vi.mock('../services/api', () => ({
+  dependenciesApi: {
+    getIssueDependencies: vi.fn().mockResolvedValue({ incoming: [], outgoing: [] }),
+    getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
+  },
+}))
+vi.mock('../services/api-issues', () => ({
+  issuesApi: { list: vi.fn() },
+}))
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return {
+    ...actual,
+    tagsApi: {
+      list: vi.fn().mockResolvedValue({ tags: [] }),
+      effectiveForIssue: vi.fn().mockResolvedValue({
+        target_type: 'Issue',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForThread: vi.fn().mockResolvedValue({
+        target_type: 'Thread',
+        target_id: 1,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      effectiveForPlan: vi.fn().mockResolvedValue({
+        target_type: 'ContinuityPlan',
+        target_id: 0,
+        direct_tags: [],
+        effective_tags: [],
+      }),
+      threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
+    },
+  }
+})
+
+const mockedUseUpdateThread = vi.mocked(useUpdateThread)
+const mockedThreadsApiGet = vi.mocked(threadsApi.get)
+const mockedIssuesApiList = vi.mocked(issuesApi.list)
+
+beforeEach(() => {
+  mockedThreadsApiGet.mockReset()
+  mockedIssuesApiList.mockReset()
+  // SAFETY: the hook mock returns only the fields the component under test reads
+  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
 })
 
 it.each([25, 250, 1_000, 10_000])(
   'renders metadata for a %,d-issue thread without requesting issue rows',
   async (totalIssues) => {
-    servedThread = {
+    // SAFETY: the stubbed thread supplies only the fields this view reads
+    mockedThreadsApiGet.mockResolvedValue({
       id: 1,
       title: `Scale Test ${totalIssues}`,
       issues_remaining: totalIssues - 1,
@@ -85,9 +96,9 @@ it.each([25, 250, 1_000, 10_000])(
       total_issues: totalIssues,
       next_unread_issue_number: '2',
       notes: null,
-    }
+    } as never)
 
-    renderThreadDetail()
+renderThreadDetail()
 
     await waitFor(() => {
       expect(screen.getByText(`Scale Test ${totalIssues}`)).toBeInTheDocument()
@@ -95,12 +106,13 @@ it.each([25, 250, 1_000, 10_000])(
 
     expect(screen.getByText(`Issues (${totalIssues})`)).toBeInTheDocument()
     expect(screen.getByText('Next up: #2')).toBeInTheDocument()
-    expect(transport.calls('GET /api/v2/threads/1/issues')).toEqual([])
+    expect(mockedIssuesApiList).not.toHaveBeenCalled()
   },
 )
 
 it('keeps unmigrated threads independent from the issue-list endpoint', async () => {
-  servedThread = {
+  // SAFETY: the stubbed thread supplies only the fields this view reads
+  mockedThreadsApiGet.mockResolvedValue({
     id: 1,
     title: 'Legacy Thread',
     issues_remaining: 12,
@@ -108,7 +120,7 @@ it('keeps unmigrated threads independent from the issue-list endpoint', async ()
     status: 'active',
     total_issues: null,
     notes: null,
-  }
+  } as never)
 
   renderThreadDetail()
 
@@ -118,5 +130,5 @@ it('keeps unmigrated threads independent from the issue-list endpoint', async ()
 
   expect(screen.getByText('12 issues')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Expand' })).not.toBeInTheDocument()
-  expect(transport.calls('GET /api/v2/threads/1/issues')).toEqual([])
+  expect(mockedIssuesApiList).not.toHaveBeenCalled()
 })

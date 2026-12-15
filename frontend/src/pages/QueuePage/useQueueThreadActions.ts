@@ -89,13 +89,6 @@ interface QueueThreadActionResult {
   confirmRemove: () => Promise<void> | void
   cancelRemove: () => void
   isShuffleConfirmOpen: boolean
-  /**
-   * Pending state of the hook-owned shuffle mutation, surfaced so callers
-   * render the Shuffle button/dialog disabled state from the same mutation
-   * observer that `confirmShuffle` fires (separate useMutation observers do
-   * not share isPending).
-   */
-  isShufflePending: boolean
   shuffleError: string | null
   requestShuffle: () => void
   confirmShuffle: () => Promise<void> | void
@@ -366,7 +359,6 @@ export function useQueueThreadActions(
     confirmRemove,
     cancelRemove,
     isShuffleConfirmOpen,
-    isShufflePending: shuffleQueueMutation.isPending,
     shuffleError,
     requestShuffle,
     confirmShuffle,

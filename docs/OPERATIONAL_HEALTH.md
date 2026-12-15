@@ -47,8 +47,8 @@ MIGRATE_DATABASE_URL="postgresql://..." cargo run --locked -p comicpile-migrate 
 ```
 
 `plan` exits non-zero when pending migrations remain, which is the maintained
-deployment gate. The CI `production-runtime-migrations` job and the
-production deploy workflow use the same runner.
+deployment gate. The CI `migration-health` job and the production deploy
+workflow use the same runner.
 
 ## Response semantics
 

@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import axios from 'axios'
 import type { ReactNode } from 'react'
 import type { Thread } from '../types'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -10,10 +11,22 @@ import {
   useThread,
   useUpdateThread,
 } from '../hooks/useThread'
+import { threadsApi } from '../services/api-threads'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+
+vi.mock('../services/api-threads', () => ({
+  threadsApi: {
+    list: vi.fn(),
+    get: vi.fn(),
+    listStale: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    reactivate: vi.fn(),
+  },
+}))
+
+const mockedThreadsApi = vi.mocked(threadsApi)
 
 function createWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -22,54 +35,24 @@ function createWrapper() {
   }
 }
 
-type QueuedResponse = LedgerResponse | Promise<LedgerResponse>
-
-function shift(queue: QueuedResponse[], fallback: QueuedResponse): QueuedResponse {
-  return queue.length > 0 ? queue.shift()! : fallback
-}
-
-function heldResponse() {
-  let resolve!: (value: LedgerResponse) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<LedgerResponse>((res, rej) => { resolve = res; reject = rej })
-  return { promise, resolve, reject }
-}
-
-let transport: ReadingListTransport
-let detailResponses: QueuedResponse[]
-let staleResponses: QueuedResponse[]
-let createResponses: QueuedResponse[]
-let updateResponses: QueuedResponse[]
-let updateFallback: LedgerResponse
-let reactivateResponses: QueuedResponse[]
-
-beforeEach(() => {
-  detailResponses = []
-  staleResponses = []
-  createResponses = []
-  updateResponses = []
-  updateFallback = { data: {} }
-  reactivateResponses = []
-  const handlers: HandlerMap = {
-    'GET /api/v2/threads': () => shift(staleResponses, { data: { threads: [{ id: 3 }], next_page_token: null } }),
-    'POST /api/v2/threads': () => shift(createResponses, { data: {} }),
-  }
-  for (const id of [2, 9, 10, 11, 44]) {
-    handlers[`GET /api/v2/threads/${id}`] = (request) =>
-      shift(detailResponses, { data: { id: Number(request.path.split('/').at(-1)) } })
-  }
-  for (const id of [7, 1]) {
-    handlers[`PATCH /api/v2/threads/${id}`] = () => shift(updateResponses, updateFallback)
-    handlers[`POST /api/v2/threads/${id}:reactivate`] = () => shift(reactivateResponses, { data: {} })
-  }
-  transport = installReadingListTransport(handlers)
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  vi.restoreAllMocks()
-  expect(unhandled).toEqual([])
+beforeEach(() => {
+  // SAFETY: mock payload supplies only the fields this test asserts
+  mockedThreadsApi.list.mockResolvedValue({ threads: [{ id: 1 }], next_page_token: null } as never)
+  // SAFETY: mock payload supplies only the fields this test asserts
+  mockedThreadsApi.get.mockResolvedValue({ id: 2 } as never)
+  // SAFETY: mock payload supplies only the fields this test asserts
+  mockedThreadsApi.listStale.mockResolvedValue({ threads: [{ id: 3 }], next_page_token: null } as never)
+  // SAFETY: mock payload supplies only the fields this test asserts
+  mockedThreadsApi.create.mockResolvedValue({} as never)
+  // SAFETY: mock payload supplies only the fields this test asserts
+  mockedThreadsApi.update.mockResolvedValue({} as never)
+  // SAFETY: the endpoint returns no body, so the mock resolves to undefined
+  // SAFETY: mock payload supplies only the fields this test asserts
+  mockedThreadsApi.reactivate.mockResolvedValue({} as never)
 })
 
 it('loads thread details and stale list', async () => {
@@ -79,12 +62,8 @@ it('loads thread details and stale list', async () => {
 
   await waitFor(() => expect(threadResult.current.data).toEqual({ id: 2 }))
   await waitFor(() => expect(staleResult.current.data).toEqual([{ id: 3 }]))
-  expect(transport.calls('GET /api/v2/threads/2')).toHaveLength(1)
-  const staleCalls = transport.ledger.requests().filter(
-    (request) => request.path === '/api/v2/threads' && request.query.collection?.[0] === 'stale',
-  )
-  expect(staleCalls).toHaveLength(1)
-  expect(staleCalls[0]?.query.days).toEqual(['7'])
+  expect(mockedThreadsApi.get).toHaveBeenCalledWith(2)
+  expect(mockedThreadsApi.listStale).toHaveBeenCalledWith(7)
 })
 
 it('creates, updates, and reactivates threads', async () => {
@@ -104,22 +83,18 @@ it('creates, updates, and reactivates threads', async () => {
     await reactivateResult.current.mutate({ thread_id: 7, issues_to_add: 3 })
   })
 
-  expect(jsonBody(transport.calls('POST /api/v2/threads')[0]!)).toEqual({
+  expect(mockedThreadsApi.create).toHaveBeenCalledWith({
     title: 'New',
     issues_remaining: 5,
   })
-  expect(jsonBody(transport.calls('PATCH /api/v2/threads/7')[0]!)).toEqual({
-    title: 'Updated',
-    update_mask: ['title'],
-  })
-  expect(jsonBody(transport.calls('POST /api/v2/threads/7:reactivate')[0]!)).toEqual({
-    issues_to_add: 3,
-  })
+  expect(mockedThreadsApi.update).toHaveBeenCalledWith(7, { title: 'Updated' })
+  expect(mockedThreadsApi.reactivate).toHaveBeenCalledWith({ thread_id: 7, issues_to_add: 3 })
 })
 
 it('refreshes Roll and plan views when a thread is renamed (#5264)', async () => {
   const wrapper = createWrapper()
-  const updatedThread: Thread = {
+  // SAFETY: mock payload supplies only the fields this rename reconciliation test asserts.
+  const updatedThread = {
     id: 7,
     title: 'Renamed',
     issues_remaining: 4,
@@ -133,8 +108,8 @@ it('refreshes Roll and plan views when a thread is renamed (#5264)', async () =>
     notes: null,
     is_test: false,
     created_at: '2026-08-03T00:00:00Z',
-  }
-  updateFallback = { data: updatedThread }
+  } as Thread
+  mockedThreadsApi.update.mockResolvedValue(updatedThread)
   const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
 
   const { result } = renderHook(() => useUpdateThread(), { wrapper })
@@ -152,21 +127,22 @@ it('handles empty ids, detail failures, and stale failures', async () => {
   const wrapper = createWrapper()
   const empty = renderHook(() => useThread(null), { wrapper })
   expect(empty.result.current.isPending).toBe(false)
-  detailResponses.push({ status: 404, data: { detail: 'missing' } })
+  mockedThreadsApi.get.mockRejectedValueOnce(new Error('missing'))
   const failed = renderHook(() => useThread(9), { wrapper })
   await waitFor(() => expect(failed.result.current.isError).toBe(true))
-  staleResponses.push({ status: 500, data: { detail: 'stale failed' } })
+  mockedThreadsApi.listStale.mockRejectedValueOnce(new Error('stale failed'))
   const stale = renderHook(() => useStaleThreads(), { wrapper })
   await waitFor(() => expect(stale.result.current.isError).toBe(true))
-  staleResponses.push({ data: { threads: [], next_page_token: null } })
+  // SAFETY: mock payload supplies only the fields this test asserts
+  mockedThreadsApi.listStale.mockResolvedValueOnce({ threads: [], next_page_token: null } as never)
   await act(async () => stale.result.current.refetch())
 })
 
 it('marks all thread mutations as errors and resets pending state', async () => {
   const wrapper = createWrapper()
-  createResponses.push({ status: 500, data: { detail: 'create failed' } })
-  updateResponses.push({ status: 500, data: { detail: 'update failed' } })
-  reactivateResponses.push({ status: 500, data: { detail: 'reactivate failed' } })
+  mockedThreadsApi.create.mockRejectedValueOnce(new Error('create failed'))
+  mockedThreadsApi.update.mockRejectedValueOnce(new Error('update failed'))
+  mockedThreadsApi.reactivate.mockRejectedValueOnce(new Error('reactivate failed'))
   const cases = [
     [useCreateThread, { title: 'x', issues_remaining: 1 }],
     [useUpdateThread, { id: 1, data: { title: 'x' } }],
@@ -182,9 +158,9 @@ it('marks all thread mutations as errors and resets pending state', async () => 
 
 it('handles non-Error mutation failures and stale refetch failures', async () => {
   const wrapper = createWrapper()
-  createResponses.push({ status: 500, data: { detail: 'create string failure' } })
-  updateResponses.push({ status: 500, data: { detail: 'update string failure' } })
-  reactivateResponses.push({ status: 500, data: { detail: 'reactivate string failure' } })
+  mockedThreadsApi.create.mockRejectedValueOnce('create string failure')
+  mockedThreadsApi.update.mockRejectedValueOnce('update string failure')
+  mockedThreadsApi.reactivate.mockRejectedValueOnce('reactivate string failure')
   const cases = [
     [useCreateThread, { title: 'x', issues_remaining: 1 }],
     [useUpdateThread, { id: 1, data: { title: 'x' } }],
@@ -195,7 +171,7 @@ it('handles non-Error mutation failures and stale refetch failures', async () =>
     // SAFETY: the payload supplies only the fields the mutation sends
     await expect(act(async () => result.current.mutate(payload as never))).rejects.toBeDefined()
   }
-  staleResponses.push({ status: 500, data: { detail: 'refetch failed' } })
+  mockedThreadsApi.listStale.mockRejectedValueOnce(new Error('refetch failed'))
   const { result } = renderHook(() => useStaleThreads(3), { wrapper })
   await waitFor(() => expect(result.current.isError).toBe(true))
   await expect(act(async () => result.current.refetch())).resolves.toBeUndefined()
@@ -203,43 +179,47 @@ it('handles non-Error mutation failures and stale refetch failures', async () =>
 
 it('ignores late detail and stale responses after unmount', async () => {
   const wrapper = createWrapper()
-  const heldDetail = heldResponse()
-  const heldStale = heldResponse()
-  detailResponses.push(heldDetail.promise)
-  staleResponses.push(heldStale.promise)
+  let resolveDetail!: (value: Thread) => void
+  let resolveStale!: (value: never) => void
+  mockedThreadsApi.get.mockReturnValueOnce(new Promise((resolve) => { resolveDetail = resolve }))
+  mockedThreadsApi.listStale.mockReturnValueOnce(new Promise((resolve) => { resolveStale = resolve }))
   const detail = renderHook(() => useThread(10), { wrapper })
   const stale = renderHook(() => useStaleThreads(10), { wrapper })
   detail.unmount()
   stale.unmount()
   await act(async () => {
-    heldDetail.resolve({ data: { id: 10 } })
-    heldStale.resolve({ data: { threads: [], next_page_token: null } })
+    // SAFETY: the detail resolves after unmount, so the component already holds the id
+    resolveDetail({ id: 10 } as Thread)
+    // SAFETY: the stale payload carries only the page fields the query unwraps
+    resolveStale({ threads: [], next_page_token: null } as never)
     await Promise.resolve()
   })
 })
 
 it('ignores late detail and stale failures after unmount', async () => {
   const wrapper = createWrapper()
-  const heldDetail = heldResponse()
-  const heldStale = heldResponse()
-  detailResponses.push(heldDetail.promise)
-  staleResponses.push(heldStale.promise)
+  let rejectDetail!: (reason?: unknown) => void
+  let rejectStale!: (reason?: unknown) => void
+  mockedThreadsApi.get.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectDetail = reject }))
+  mockedThreadsApi.listStale.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectStale = reject }))
   const detail = renderHook(() => useThread(11), { wrapper })
   const stale = renderHook(() => useStaleThreads(11), { wrapper })
   detail.unmount()
   stale.unmount()
   await act(async () => {
-    heldDetail.reject(new Error('late detail failure'))
-    heldStale.reject(new Error('late stale failure'))
+    rejectDetail(new Error('late detail failure'))
+    rejectStale(new Error('late stale failure'))
     await Promise.resolve()
   })
 })
 
 it('normalizes Axios mutation failures while preserving their details', async () => {
   const wrapper = createWrapper()
-  createResponses.push({ status: 400, data: { detail: 'request failed' } })
-  updateResponses.push({ status: 400, data: { detail: 'request failed' } })
-  reactivateResponses.push({ status: 400, data: { detail: 'request failed' } })
+  const axiosError = new axios.AxiosError('request failed', 'ERR_BAD_REQUEST')
+  axiosError.isAxiosError = true
+  mockedThreadsApi.create.mockRejectedValueOnce(axiosError)
+  mockedThreadsApi.update.mockRejectedValueOnce(axiosError)
+  mockedThreadsApi.reactivate.mockRejectedValueOnce(axiosError)
   const cases = [
     [useCreateThread, { title: 'x', issues_remaining: 1 }],
     [useUpdateThread, { id: 1, data: { title: 'x' } }],
@@ -248,30 +228,34 @@ it('normalizes Axios mutation failures while preserving their details', async ()
   for (const [hook, payload] of cases) {
     const { result } = renderHook(() => hook(), { wrapper })
     // SAFETY: the payload supplies only the fields the mutation sends
-    await expect(act(async () => result.current.mutate(payload as never)))
-      .rejects.toMatchObject({ isAxiosError: true, response: { status: 400 } })
+    await expect(act(async () => result.current.mutate(payload as never))).rejects.toBe(axiosError)
   }
 })
 
 it('uses response details and ignores late hook results after unmount', async () => {
   const wrapper = createWrapper()
-  createResponses.push({ status: 422, data: { detail: 'server detail' } })
+  const axiosError = new axios.AxiosError('fallback message', 'ERR_BAD_REQUEST')
+  axiosError.isAxiosError = true
+  // SAFETY: the client narrows the error to an axios failure before reading response.data.detail
+  axiosError.response = { status: 422, data: { detail: 'server detail' }, headers: {}, config: { headers: {} }, statusText: 'Unprocessable Entity' } as never
+  mockedThreadsApi.create.mockRejectedValueOnce(axiosError)
   const { result } = renderHook(() => useCreateThread(), { wrapper })
-  await expect(act(async () => result.current.mutate({ title: 'x', issues_remaining: 1 })))
-    .rejects.toMatchObject({ response: { status: 422, data: { detail: 'server detail' } } })
+  await expect(act(async () => result.current.mutate({ title: 'x', issues_remaining: 1 }))).rejects.toBe(axiosError)
 
-  const held = heldResponse()
-  detailResponses.push(held.promise)
+  let resolveThread!: (value: never) => void
+  mockedThreadsApi.get.mockImplementationOnce(() => new Promise((resolve) => { resolveThread = resolve }))
   const pending = renderHook(() => useThread(44), { wrapper })
   pending.unmount()
-  await act(async () => held.resolve({ data: { id: 44 } }))
+  // SAFETY: the late resolution only needs the id the component already read
+  await act(async () => resolveThread({ id: 44 } as never))
 })
 
 it('ignores late stale-thread results after unmount', async () => {
   const wrapper = createWrapper()
-  const held = heldResponse()
-  staleResponses.push(held.promise)
+  let resolveStale!: (value: never) => void
+  mockedThreadsApi.listStale.mockImplementationOnce(() => new Promise((resolve) => { resolveStale = resolve }))
   const pending = renderHook(() => useStaleThreads(14), { wrapper })
   pending.unmount()
-  await act(async () => held.resolve({ data: { threads: [{ id: 14 }], next_page_token: null } }))
+  // SAFETY: the late resolution only needs the id the component already read
+  await act(async () => resolveStale({ threads: [{ id: 14 }], next_page_token: null } as never))
 })

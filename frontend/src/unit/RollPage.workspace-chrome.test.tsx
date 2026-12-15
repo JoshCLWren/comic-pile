@@ -25,6 +25,14 @@ import {
 } from '../pages/RollPage/workspaceLayout'
 import { pickRollMoreAction } from './rollMoreActionsTestUtils'
 
+vi.mock('../components/LazyDice3D', () => ({ default: () => <div data-testid="dice" /> }))
+vi.mock('../components/Tooltip', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+vi.mock('../components/GlossaryLink', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
 // SAFETY: test fixture supplies only the fields the header component reads for session state
 function headerProps(overrides: Partial<React.ComponentProps<typeof RollHeader>> = {}) {
   return {

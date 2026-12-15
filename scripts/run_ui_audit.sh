@@ -54,26 +54,6 @@ node scripts/generate_ui_audit_ingress.mjs vercel.json "$AUDIT_INGRESS_CONF"
 exec > >(tee -a "$AUDIT_RUNNER_LOG") 2>&1
 
 echo "Starting isolated UI audit backend at $AUDIT_BASE_URL..."
-# CI can point the image build at a warm BuildKit cache via
-# UI_AUDIT_BAKE_CACHE_FROM / UI_AUDIT_BAKE_CACHE_TO (the ui-audit job sets
-# both from the same GHA scope the cache-warm step uses). The warm step's
-# layers are only imported into that step's builder, and its image is
-# never loaded into the daemon, so a plain `compose up --build` starts
-# from an empty local cache and recompiles the Rust service. Building
-# the two buildable services through Bake with the cache first loads the
-# images (and builder cache) locally; the compose build below then hits
-# them. Without the env vars (local runs) nothing changes.
-if [ -n "${UI_AUDIT_BAKE_CACHE_FROM:-}" ]; then
-  bake_cache_args=(--set "*.cache-from=${UI_AUDIT_BAKE_CACHE_FROM}")
-  if [ -n "${UI_AUDIT_BAKE_CACHE_TO:-}" ]; then
-    bake_cache_args+=(--set "*.cache-to=${UI_AUDIT_BAKE_CACHE_TO}")
-  fi
-  COMPOSE_PROJECT_NAME="$AUDIT_PROJECT_NAME" docker buildx bake \
-    -f "$COMPOSE_FILE" \
-    --set '*.output=type=docker' \
-    "${bake_cache_args[@]}" \
-    migrate native-roll-test
-fi
 compose up -d --build
 
 echo "Waiting for UI audit backend readiness..."

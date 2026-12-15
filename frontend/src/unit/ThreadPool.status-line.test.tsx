@@ -92,6 +92,12 @@ describe('Roll status line (#6940)', () => {
     expect(screen.getByText('Every series is filtered out')).toBeInTheDocument()
   })
 
+  it('puts the Filters control on the same line', () => {
+    const line = renderPool({ tagFilters: <button type="button">Filters</button> })
+
+    expect(within(line).getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+  })
+
   it('says the pool is not current instead of a count when it could not refresh', () => {
     const line = renderPool({ poolStatus: 'unavailable', snoozedThreads: snoozed(4) })
 

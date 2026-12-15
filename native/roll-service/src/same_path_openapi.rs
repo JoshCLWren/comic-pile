@@ -9,6 +9,7 @@ use utoipa::OpenApi;
 // taste discovery read/dismiss contract retired with the dead Roll taste
 // surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
+    crate::undo_apply::undo_to_snapshot_documentation,
     crate::threads::get_bare_thread_detail_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
@@ -311,46 +312,76 @@ mod tests {
         }
     }
 
-    /// #3230: the session-keyed undo restore is deleted, so its path and
-    /// its full-session response schema must stay unpublished. #5886 retired
-    /// the read-only session and snapshot drill-downs beside it.
+    /// #5885: the issue-create undo restore is served by a native handler at
+    /// the exact v2 path the frontend calls. #5886 retired the read-only
+    /// session and snapshot drill-downs, so their paths must stay unpublished.
     #[test]
     fn same_path_contract_preserves_migrated_session_and_undo_wire_contract() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
-        for path in [
-            "/api/v2/readingSessions",
-            "/api/v2/readingSessions/{session_id}",
-            "/api/v2/readingSessions/{session_id}/details",
-            "/api/v2/readingSessions/{session_id}/snapshots",
-            "/api/v2/undo/{session_id}/snapshots",
-            "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
-        ] {
+        let path = "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore";
+        let operation = &paths[path]["post"];
+        assert!(operation.is_object(), "missing POST {path}");
+        assert_eq!(
+            operation["operationId"].as_str(),
+            Some("undo_to_snapshot_documentation")
+        );
+        assert_eq!(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            serde_json::json!("#/components/schemas/UndoApplyResponse"),
+            "POST {path} must keep its Python response schema"
+        );
+        for error in ["401", "404", "409", "503"] {
             assert!(
-                !paths.contains_key(path),
-                "retired session operation {path} must not be published"
+                operation["responses"][error].is_object(),
+                "POST {path} must document {error}"
             );
         }
 
         let schemas = document["components"]["schemas"]
             .as_object()
             .expect("schemas");
+        assert_eq!(
+            schemas["UndoApplyResponse"]["required"],
+            serde_json::json!([
+                "id",
+                "started_at",
+                "start_die",
+                "user_id",
+                "ladder_path",
+                "current_die",
+                "has_restore_point",
+                "snapshot_count",
+                "snoozed_thread_ids",
+                "snoozed_threads",
+                "skipped_thread_ids",
+                "skipped_threads",
+                "reading_mode_suggested",
+            ]),
+            "UndoApplyResponse must keep its Python required wire fields"
+        );
+        for path in [
+            "/api/v2/readingSessions",
+            "/api/v2/readingSessions/{session_id}",
+            "/api/v2/readingSessions/{session_id}/details",
+            "/api/v2/readingSessions/{session_id}/snapshots",
+            "/api/v2/undo/{session_id}/snapshots",
+        ] {
+            assert!(
+                !paths.contains_key(path),
+                "#5886 retired read-only session operation {path} must not be published"
+            );
+        }
         for retired in [
             "SessionDetailsResponse",
             "SessionSnapshotsResponse",
             "UndoSnapshotsResponse",
             "ListReadingSessionsResponse",
             "ReadingSessionResource",
-            "UndoApplyResponse",
-            "SessionActiveThread",
-            "SessionThreadSummary",
-            "SessionTag",
-            "SessionBandwidthState",
-            "SessionIntentState",
         ] {
             assert!(
                 !schemas.contains_key(retired),
-                "retired schema {retired} must not be published"
+                "#5886 retired schema {retired} must not be published"
             );
         }
     }
