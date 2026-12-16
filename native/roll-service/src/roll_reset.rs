@@ -28,42 +28,17 @@ pub struct ResetDiceResponse {
     pub replayed: bool,
 }
 
-/// Record the reset event and discard any pending offer in one transaction.
-/// Extracted so the real write path can run against disposable PostgreSQL.
+/// Record the reset event in one transaction. The `reset_dice` event is the
+/// durable record: it retires the event-derived pending offer and steps the
+/// die, and no sessions row is read or written (#3230: the legacy bridge is
+/// retired). Extracted so the real write path can run against disposable
+/// PostgreSQL.
 pub(crate) async fn persist_reset(
     tx: &tokio_postgres::Transaction<'_>,
     user: AuthenticatedUser,
     idempotency_key: &str,
-    session_id: Option<i32>,
 ) -> Result<dice_mutation::DiceMutation, ApiError> {
-    let mutation =
-        dice_mutation::persist_in_transaction(tx, user, idempotency_key, &DiceCommand::Reset)
-            .await?;
-    // A committed retry must be a read-only replay. The reader may have rolled
-    // another comic since the original reset; clearing the current session on
-    // replay would silently discard that newer pending selection.
-    if mutation.replayed {
-        return Ok(mutation);
-    }
-    if let Some(session_id) = session_id {
-        let updated = tx
-            .execute(
-                "UPDATE sessions
-                 SET pending_thread_id=NULL,pending_issue_id=NULL,
-                     pending_thread_updated_at=NULL,
-                     snoozed_thread_ids=NULL
-                 WHERE id=$1 AND user_id=$2",
-                &[&session_id, &user.id()],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if updated != 1 {
-            return Err(ApiError::Conflict(
-                "Reading session changed; try again".to_string(),
-            ));
-        }
-    }
-    Ok(mutation)
+    dice_mutation::persist_in_transaction(tx, user, idempotency_key, &DiceCommand::Reset).await
 }
 
 #[utoipa::path(
@@ -105,13 +80,7 @@ pub async fn reset(
     .await
     .map_err(db::query_error)?;
 
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs_f64())
-        .unwrap_or(0.0);
-    let session_id =
-        reading_session::current_session_id(&tx, user, now, SessionPolicy::default()).await?;
-    let mutation = persist_reset(&tx, user, &request.idempotency_key, session_id).await?;
+    let mutation = persist_reset(&tx, user, &request.idempotency_key).await?;
     tx.commit().await.map_err(db::query_error)?;
     pending.release();
     Ok(Json(ResetDiceResponse {
@@ -198,8 +167,22 @@ mod tests {
         (client, guard)
     }
 
+    /// The event-derived pending offer from the newest offer-setting event,
+    /// retired by `reset_dice` or a Roll-offer completion (#3230).
+    async fn derived_pending(client: &tokio_postgres::Client, user: AuthenticatedUser) -> Option<(i32, Option<i32>)> {
+        let tx = client.transaction().await.unwrap();
+        let pending = crate::reading_session_write::event_pending_offer(&tx, user)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        pending
+    }
+
+    /// #3230: reset records the `reset_dice` event, which retires the
+    /// event-derived pending offer; the legacy sessions bridge is inert and
+    /// is never read or written.
     #[tokio::test]
-    async fn persist_reset_records_d6_and_clears_pending() {
+    async fn persist_reset_records_d6_and_retires_the_event_derived_pending() {
         let _admin = crate::test_support::required_test_admin_url();
         let url = crate::test_support::database_url().await;
         let (mut client, _db) = seeded(
@@ -216,33 +199,25 @@ mod tests {
                  INSERT INTO sessions
                      (id, user_id, started_at, start_die, pending_thread_id,
                       pending_issue_id, pending_thread_updated_at)
-                 VALUES
-                     (1, 1, NOW() - interval '10 hours', 6, 10, 100,
-                      NOW() - interval '10 hours'),
-                     (2, 1, NOW(), 6, NULL, 200, NOW());
-                 INSERT INTO events (user_id, type, session_id, die, die_after, context)
-                 VALUES (1, 'manual_die', 2, 6, 20, '{}'::json);"#,
+                 VALUES (1, 1, NOW(), 6, 10, 100, NOW());
+                 INSERT INTO events (user_id, type, selected_thread_id, issue_id,
+                                     die, result, context, timestamp)
+                 VALUES (1, 'roll', 10, 100, 6, 1,
+                         '{"roll_offer_key":"reset-fixture-offer"}'::json, NOW());
+                 INSERT INTO events (user_id, type, die, die_after, context)
+                 VALUES (1, 'manual_die', 6, 20, '{}'::json);"#,
         )
         .await;
         let user = AuthenticatedUser::for_test(1);
 
-        let tx = client.transaction().await.unwrap();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs_f64();
-        let session_id =
-            reading_session::current_session_id(&tx, user, now, SessionPolicy::default())
-                .await
-                .unwrap();
         assert_eq!(
-            session_id,
-            Some(2),
-            "the stale session must not be selected"
+            derived_pending(&client, user).await,
+            Some((10, Some(100))),
+            "the seeded offer is the event-derived pending before reset"
         );
-        let mutation = persist_reset(&tx, user, "reset-dice-test-001", session_id)
-            .await
-            .unwrap();
+
+        let tx = client.transaction().await.unwrap();
+        let mutation = persist_reset(&tx, user, "reset-dice-test-001").await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(mutation.die_after, 6);
         assert!(!mutation.replayed);
@@ -261,18 +236,14 @@ mod tests {
         assert_eq!(event.get::<_, i32>(3), 6);
         assert_eq!(event.get::<_, String>(4), "reset-dice-test-001");
 
-        let pending = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id
-                 FROM sessions WHERE id=2",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert!(pending.get::<_, Option<i32>>(0).is_none());
-        assert!(pending.get::<_, Option<i32>>(1).is_none());
-
-        let stale = client
+        // The reset_dice event retires the pending offer for every reader.
+        assert_eq!(
+            derived_pending(&client, user).await,
+            None,
+            "reset retires the event-derived pending offer"
+        );
+        // #3230: the legacy bridge is inert storage — reset leaves it alone.
+        let untouched = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id
                  FROM sessions WHERE id=1",
@@ -280,41 +251,31 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(stale.get::<_, i32>(0), 10);
-        assert_eq!(stale.get::<_, i32>(1), 100);
+        assert_eq!(untouched.get::<_, i32>(0), 10);
+        assert_eq!(untouched.get::<_, Option<i32>>(1), Some(100));
 
-        // A fresh roll/manual selection can occur after the reset's response
-        // was lost. Retrying the old key must not clear that newer intent.
+        // A committed retry is a read-only replay: no second event and the
+        // newer event-derived state is untouched.
         client
             .execute(
-                "UPDATE sessions
-                 SET pending_thread_id=10, pending_issue_id=100,
-                     pending_thread_updated_at=NOW()
-                 WHERE id=2",
+                "INSERT INTO events (user_id, type, selected_thread_id, issue_id,
+                                     die, result, context, timestamp)
+                 VALUES (1, 'roll', 20, 200, 6, 1,
+                         '{"roll_offer_key":"reset-fixture-newer-offer"}'::json, NOW())",
                 &[],
             )
             .await
             .unwrap();
-
         let tx = client.transaction().await.unwrap();
-        let replay = persist_reset(&tx, user, "reset-dice-test-001", session_id)
-            .await
-            .unwrap();
+        let replay = persist_reset(&tx, user, "reset-dice-test-001").await.unwrap();
         tx.commit().await.unwrap();
         assert!(replay.replayed);
         assert_eq!(replay.event_id, mutation.event_id);
-        let pending_after_replay = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id,
-                        pending_thread_updated_at IS NOT NULL
-                 FROM sessions WHERE id=2",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(pending_after_replay.get::<_, i32>(0), 10);
-        assert_eq!(pending_after_replay.get::<_, i32>(1), 100);
-        assert!(pending_after_replay.get::<_, bool>(2));
+        assert_eq!(
+            derived_pending(&client, user).await,
+            Some((20, Some(200))),
+            "a replay must not retire a newer pending offer"
+        );
         let count = client
             .query_one(
                 "SELECT count(*)::int FROM events WHERE type='reset_dice'",
@@ -325,8 +286,10 @@ mod tests {
         assert_eq!(count.get::<_, i32>(0), 1);
     }
 
+    /// #3230: reset never writes the sessions table; a legacy bridge row
+    /// survives untouched while the event stream carries the reset.
     #[tokio::test]
-    async fn persist_reset_clears_every_pending_column() {
+    async fn persist_reset_leaves_the_legacy_bridge_untouched() {
         let _admin = crate::test_support::required_test_admin_url();
         let url = crate::test_support::database_url().await;
         let (mut client, _db) = seeded(
@@ -347,34 +310,23 @@ mod tests {
         )
         .await;
         let user = AuthenticatedUser::for_test(1);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs_f64();
 
         let tx = client.transaction().await.unwrap();
-        let session_id =
-            reading_session::current_session_id(&tx, user, now, SessionPolicy::default())
-                .await
-                .unwrap();
-        assert_eq!(session_id, Some(1));
-        let mutation = persist_reset(&tx, user, "reset-dice-clear-001", session_id)
-            .await
-            .unwrap();
+        let mutation = persist_reset(&tx, user, "reset-dice-clear-001").await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(mutation.die_after, 6);
 
-        let cleared = client
+        let untouched = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id,
-                        (pending_thread_updated_at IS NULL)
+                        (pending_thread_updated_at IS NOT NULL)
                  FROM sessions WHERE id=1",
                 &[],
             )
             .await
             .unwrap();
-        assert!(cleared.get::<_, Option<i32>>(0).is_none());
-        assert!(cleared.get::<_, Option<i32>>(1).is_none());
-        assert!(cleared.get::<_, bool>(2));
+        assert_eq!(untouched.get::<_, i32>(0), 10);
+        assert_eq!(untouched.get::<_, Option<i32>>(1), Some(100));
+        assert!(untouched.get::<_, bool>(2));
     }
 }
