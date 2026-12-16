@@ -24,7 +24,7 @@ async fn seed_backfilled_mode_event(client: &tokio_postgres::Client) {
                     json_build_object('bandwidth', s.reading_bandwidth,
                                       'intent', s.reading_intent,
                                       'source', s.reading_mode_source,
-                                      'suggested', s.reading_mode_suggested)::text,
+                                      'suggested', s.reading_mode_suggested),
                     NOW()
              FROM sessions s WHERE s.id = 1",
         )

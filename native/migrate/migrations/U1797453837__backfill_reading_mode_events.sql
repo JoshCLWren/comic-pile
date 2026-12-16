@@ -100,12 +100,15 @@ BEGIN
       VALUES (
         'reading_mode',
         rec.user_id,
+        -- json_build_object yields json directly; the ::text form is only
+        -- for bound driver parameters, which PostgreSQL will not implicitly
+        -- cast into the json column.
         json_build_object(
           'bandwidth', rec.reading_bandwidth,
           'intent', rec.reading_intent,
           'source', rec.reading_mode_source,
           'suggested', rec.reading_mode_suggested
-        )::text,
+        ),
         NOW()
       );
     END IF;
