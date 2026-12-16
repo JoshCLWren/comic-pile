@@ -154,7 +154,13 @@ function Board({ server }: { server: ReturnType<typeof fakeServer> }) {
   return (
     <>
       <p data-testid="die">d{committedDie}</p>
-      <button type="button" onClick={() => void rollAgain.mutate()}>Roll</button>
+      <button
+        type="button"
+        disabled={committed.status === 'updating' && committed.pool.length === 0}
+        onClick={() => void rollAgain.mutate()}
+      >
+        Roll
+      </button>
       {[6, 8, 10].map((die) => (
         <button key={die} type="button" onClick={() => void setDie.mutate(die)}>Choose d{die}</button>
       ))}
@@ -272,6 +278,8 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     expect(within(rollPool).queryByRole('status')).not.toBeInTheDocument()
     expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6))
     expect(screen.getByText('6 in play')).toBeInTheDocument()
+    // #7247: cancel then roll again must stay possible while the refresh is delayed.
+    expect(screen.getByRole('button', { name: 'Roll' })).not.toBeDisabled()
 
     await act(async () => {
       server.state.deferEligible = false
@@ -279,6 +287,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     })
     await waitFor(() => expect(rollPool).toHaveAttribute('aria-busy', 'false'))
     expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6))
+    expect(screen.getByRole('button', { name: 'Roll' })).not.toBeDisabled()
   })
 
   it('withholds the passed series silently while a same-die snooze refreshes (#6107)', async () => {
