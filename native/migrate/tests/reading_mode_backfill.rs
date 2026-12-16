@@ -358,7 +358,7 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     // the backfill on a second connection: it blocks on the lock. The runner
     // carries the full migration set so the applied history validates; only
     // the backfill is pending, so exactly it applies.
-    let mut racing = client.build_transaction().start().await.unwrap();
+    let racing = client.build_transaction().start().await.unwrap();
     racing
         .execute("SELECT pg_advisory_xact_lock($1::bigint)", &[&7974507i64])
         .await
