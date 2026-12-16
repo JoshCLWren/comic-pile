@@ -676,6 +676,52 @@ describe('CblBrowserPage adoption', () => {
     expect(ownedListRequestIds()).toContain(900)
   })
 
+  it('recovers a timed-out commit even after Back changed the source view (#4136)', async () => {
+    const user = userEvent.setup()
+    let rejectCommit: (error: unknown) => void = () => undefined
+    serveCommitResponder(
+      () =>
+        new Promise<LedgerResponse>((_resolve, reject) => {
+          rejectCommit = reject
+        }),
+    )
+    serveBrowse(
+      browsePage({ items: [source], total: 1, total_pages: 1 }),
+    )
+    servePreview(preview())
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: /Ultimate Universe/ }))
+    await confirmAdd(user)
+    await waitFor(() => {
+      expect(commitCalls()).toHaveLength(1)
+    })
+
+    // Pressing browser Back leaves the write running and changes the view away
+    // from the added source. The pending Add must stay tracked.
+    await user.click(screen.getByRole('button', { name: 'history-back' }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
+    expect(screen.getByLabelText('Search source lists')).toBeDisabled()
+
+    // The server settled the add but its response was lost. The idempotent
+    // replay still updates caches, but navigation belongs to the view that
+    // made the request: the reader stays on the catalog they returned to.
+    queueCommitResponder(() => ({
+      data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }),
+    }))
+    await act(async () => {
+      // The adapter deadline surfaces as axios' ECONNABORTED timeout error.
+      rejectCommit(new AxiosError('timeout of 10000ms exceeded', AxiosError.ECONNABORTED))
+    })
+    await waitFor(() => {
+      expect(commitCalls()).toHaveLength(2)
+      expect(ownedListRequestIds()).toContain(900)
+    })
+    expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
+    expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/ComicPile did not confirm the saved Reading List in time/)).not.toBeInTheDocument()
+  })
+
   it('a new search resets the selection and decisions', async () => {
     const user = userEvent.setup()
     renderPage()

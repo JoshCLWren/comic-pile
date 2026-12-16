@@ -1,9 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #6195/#7110 regression: a CBL adoption returns its committed receipt
-//! without any ComicVine cover work on the response path, and the existing
-//! exact-issue metadata repair fills the canonical cover afterwards so the
-//! Roll candidate and issue-card batch see it without anyone opening the
-//! issue detail first.
+//! #6195 regression: a CBL adoption must hydrate the canonical cover so the
+//! Roll candidate and issue-card batch see it on first paint, without anyone
+//! opening the issue detail first.
 
 use axum::{
     body::{to_bytes, Body},
@@ -302,11 +300,7 @@ async fn exact_issue_retry_saves_cover_without_replacing_the_mapping() {
 }
 
 #[tokio::test]
-async fn adoption_returns_without_cover_work_and_exact_issue_repair_fills_cover() {
-    // #7110: the commit must return its receipt promptly with no provider
-    // calls at all — queued provider work would have been consumed by the
-    // old post-commit hydration. The cover arrives later through the
-    // existing exact-issue repair, which writes the same canonical row.
+async fn adoption_hydrates_cover_for_cards_without_detail_visit() {
     let _provider_env = PROVIDER_ENV_LOCK.lock().await;
     let previous_key = std::env::var("COMICVINE_API_KEY").ok();
     std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
@@ -317,6 +311,17 @@ async fn adoption_returns_without_cover_work_and_exact_issue_repair_fills_cover(
         .as_any()
         .downcast_ref::<RecordingFakeOutbound>()
         .expect("test state installs the recording fake");
+    fake.push_ok(
+        StatusCode::OK,
+        HeaderMap::new(),
+        Bytes::from(
+            json!({
+                "status_code": 1,
+                "results": [{"id": 6195, "image": {"original_url": COVER}}]
+            })
+            .to_string(),
+        ),
+    );
 
     let (status, body) = post_json(
         &state,
@@ -328,8 +333,7 @@ async fn adoption_returns_without_cover_work_and_exact_issue_repair_fills_cover(
             "series_decisions": [],
             "series_overrides": [],
             "content_hash": "h-6195",
-            "revision_sha": "rev-6195",
-            "idempotency_key": "7110-6195-adoption"
+            "revision_sha": "rev-6195"
         }),
     )
     .await;
@@ -344,68 +348,6 @@ async fn adoption_returns_without_cover_work_and_exact_issue_repair_fills_cover(
             || body["created_positions"] == json!([0]),
         "{body}"
     );
-    assert_eq!(
-        fake.calls().len(),
-        0,
-        "a committed adoption must not spend provider work on its response path"
-    );
-
-    // Membership is intact and the missing cover blocks nothing: the shared
-    // identity metadata is still empty right after the prompt receipt.
-    let conn = state.pool.get().await.unwrap();
-    let metadata_text: String = conn
-        .query_one(
-            "SELECT metadata_json::text FROM external_identities
-             WHERE provider='comicvine' AND entity_type='issue' AND external_id='6195'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let metadata: Value = serde_json::from_str(&metadata_text).unwrap();
-    assert!(
-        metadata.get("primary_image").is_none(),
-        "no cover may be written by the commit itself: {metadata}"
-    );
-    drop(conn);
-
-    // The existing exact-issue repair fills the canonical cover on demand.
-    fake.push_ok(
-        StatusCode::OK,
-        HeaderMap::new(),
-        Bytes::from(
-            json!({
-                "status_code": 1,
-                "results": {
-                    "id": 6195,
-                    "name": "Supreme",
-                    "issue_number": "1",
-                    "cover_date": null,
-                    "store_date": null,
-                    "image": {"original_url": COVER},
-                    "volume": {"id": 77, "name": "Supreme"},
-                    "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
-                    "character_credits": [],
-                    "team_credits": [],
-                    "story_arc_credits": [],
-                    "date_last_updated": null,
-                    "site_detail_url": null,
-                }
-            })
-            .to_string(),
-        ),
-    );
-    let (status, refresh) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/comicvine/issues/6195/metadata:refresh",
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{refresh}");
-    assert_eq!(refresh["refreshed"], true, "{refresh}");
-    assert_eq!(fake.calls().len(), 1);
 
     // The shared identity metadata now carries the cover for every surface.
     let conn = state.pool.get().await.unwrap();

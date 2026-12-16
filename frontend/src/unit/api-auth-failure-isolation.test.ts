@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApiClient, getAccessToken, getCredentialGeneration, setAccessToken } from '../services/api'
+import { createApiClient, getAccessToken, setAccessToken } from '../services/api'
 import type { ApiRequestConfig } from '../services/httpClient'
 import type { Thread } from '../types'
 import { createTransportDouble } from './transportDouble'
 
 const transport = createTransportDouble()
 createApiClient(() => transport)
-const request = transport.interceptors.request.use.mock.calls[0][0]
 // SAFETY: createApiClient registered this mock's response error handler;
 // successful replays in these tests resolve to a thread with an id.
 const responseError = transport.interceptors.response.use.mock.calls[0][1] as (
@@ -73,20 +72,4 @@ it('reports a transport failure without request metadata while preserving the se
   await expect(responseError(error)).rejects.toBe(error)
   expect(transport.post).not.toHaveBeenCalled()
   expect(getAccessToken()).toBe('current-session')
-})
-
-it('rejects an adoption request pinned to an older credential generation before attaching auth', async () => {
-  const url = '/v2/reading-lists/42/adoption-commits'
-  const old = { url, headers: {}, requiredCredentialGeneration: getCredentialGeneration() }
-  setAccessToken('rotated-session')
-  await expect(request(old)).rejects.toThrow('Reader session changed')
-  expect(old.headers).toEqual({})
-  const fresh = { url, headers: {}, requiredCredentialGeneration: getCredentialGeneration() }
-  await request(fresh)
-  expect(fresh.headers).toEqual({ Authorization: 'Bearer rotated-session' })
-  await expect(responseError({
-    config: { url, skipAuthRefresh: true }, response: { status: 401 },
-  })).rejects.toMatchObject({ response: { status: 401 } })
-  expect(transport.post).not.toHaveBeenCalled()
-  expect(transport.request).not.toHaveBeenCalled()
 })

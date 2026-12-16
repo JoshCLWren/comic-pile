@@ -84,8 +84,6 @@ export function setAccessToken(token: string | null): void {
   sessionRefreshRejected = false
 }
 
-export const getCredentialGeneration = (): number => credentialGeneration
-
 export function getAccessToken(): string | null {
   if (accessToken) {
     return accessToken
@@ -290,15 +288,6 @@ function createRequestInterceptor(client: ApiClient) {
     if (getRequestPathname(config.url ?? '') === '/v2/auth/refresh') {
       Object.assign(config, { credentialGeneration })
     }
-    // SAFETY: ApiRequestConfig only adds optional fields to AxiosRequestConfig, and
-    // requiredCredentialGeneration is read defensively (undefined when unstamped).
-    const expected = (config as ApiRequestConfig).requiredCredentialGeneration
-    const checkCredential = () => {
-      if (expected !== undefined && expected !== credentialGeneration) {
-        throw new axios.CanceledError('Reader session changed')
-      }
-    }
-    checkCredential()
     const token = getAccessToken()
     config.headers = config.headers ?? {}
 
@@ -309,7 +298,6 @@ function createRequestInterceptor(client: ApiClient) {
 
     if (shouldAttachCsrfToken(config)) {
       const csrfToken = await ensureCsrfToken(client)
-      checkCredential()
       if (csrfToken) {
         // SAFETY: InternalAxiosRequestHeaders is indexable by string key; CSRF header assignment is safe.
         (config.headers as Record<string, string>)[CSRF_HEADER_NAME] = csrfToken
