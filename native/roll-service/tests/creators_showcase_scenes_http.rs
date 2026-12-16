@@ -59,8 +59,20 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
             })
             .collect::<Vec<_>>()
     };
-    seed_thread_issues(&conn, user_id, "Cover A", &seed(&covers_a, 100, "Cover Writer A")).await;
-    seed_thread_issues(&conn, user_id, "Cover B", &seed(&covers_b, 200, "Cover Writer B")).await;
+    seed_thread_issues(
+        &conn,
+        user_id,
+        "Cover A",
+        &seed(&covers_a, 100, "Cover Writer A"),
+    )
+    .await;
+    seed_thread_issues(
+        &conn,
+        user_id,
+        "Cover B",
+        &seed(&covers_b, 200, "Cover Writer B"),
+    )
+    .await;
 
     // Fallback candidates (unrated): one repeats the scene cover, one unique,
     // one duplicates the unique fallback cover.

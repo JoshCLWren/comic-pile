@@ -106,7 +106,11 @@ async fn showcase_twelve_rated_with_six_mapped_covers_reports_twelve() {
     // (6*5 + 6*3) / 12 = 4.0
     assert_eq!(scene["average_rating"], 4.0);
     let shown = scene["issues"].as_array().unwrap();
-    assert_eq!(shown.len(), 6, "only the six issues with art display: {scene:?}");
+    assert_eq!(
+        shown.len(),
+        6,
+        "only the six issues with art display: {scene:?}"
+    );
     for issue in shown {
         assert_eq!(issue["effective_rating"], 5.0, "{issue:?}");
     }
@@ -375,7 +379,15 @@ async fn showcase_full_population_statistics_for_a_large_credential() {
 
     // An unrelated highly rated title (below the floor, never in Moore's
     // sample) and a rated issue with missing creator metadata.
-    seed_rated_series(&conn, user_id, "Unrelated", 601, "Unrelated Writer", &[5.0; 3]).await;
+    seed_rated_series(
+        &conn,
+        user_id,
+        "Unrelated",
+        601,
+        "Unrelated Writer",
+        &[5.0; 3],
+    )
+    .await;
     let orphan_thread = thread(&conn, user_id, "Orphan", None).await;
     let orphan = issue(&conn, orphan_thread, "1", 1, "read").await;
     rate(&conn, user_id, orphan_thread, orphan, 5.0).await;
@@ -401,7 +413,11 @@ async fn showcase_full_population_statistics_for_a_large_credential() {
         .iter()
         .map(|issue| issue["issue_id"].as_i64().unwrap())
         .collect();
-    assert_eq!(moore_shown.len(), 8, "the scene caps at eight covers: {moore:?}");
+    assert_eq!(
+        moore_shown.len(),
+        8,
+        "the scene caps at eight covers: {moore:?}"
+    );
     assert!(
         moore_shown.iter().all(|id| seeded.contains(id)),
         "the sample carries only credited rated issues: {moore_shown:?}"

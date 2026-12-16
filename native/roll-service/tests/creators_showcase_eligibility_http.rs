@@ -152,8 +152,7 @@ async fn showcase_rejects_the_scot_eaton_case_and_reports_credited_roles() {
 
     // The bulk reader's own library qualifies Scot Eaton for THEMSELVES —
     // the same credits that do nothing for the first reader.
-    let (status, body_b) =
-        send(&state, get("/api/v2/creators/showcase", &token_b, &csrf_b)).await;
+    let (status, body_b) = send(&state, get("/api/v2/creators/showcase", &token_b, &csrf_b)).await;
     assert_eq!(status, StatusCode::OK, "{body_b:?}");
     let bulk_scene = scene_for(&body_b, "creator:100");
     assert_eq!(bulk_scene["ratings_count"], 7);
