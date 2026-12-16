@@ -51,6 +51,25 @@ const MAX_HYDRATION_ISSUES: usize = 2000;
 const COVER_ID_CHUNK: usize = 100;
 /// Hydration is best effort and must not extend the commit's browser deadline.
 const HYDRATION_BUDGET: Duration = Duration::from_secs(4);
+/// Time reserved after provider work for the cover write and the response
+/// itself. The adoption receipt commits before hydration runs, so letting
+/// hydration consume the whole request deadline would turn that committed
+/// adoption into a false deadline 503 (#7109).
+const HYDRATION_RESPONSE_MARGIN: Duration = Duration::from_millis(500);
+
+/// Provider time hydration may use without endangering the response. Outside
+/// a request task there is no mounted deadline, so the plain budget applies.
+fn hydration_budget(remaining: Option<Duration>) -> Duration {
+    match remaining {
+        None => HYDRATION_BUDGET,
+        Some(remaining) => HYDRATION_BUDGET.min(remaining.saturating_sub(HYDRATION_RESPONSE_MARGIN)),
+    }
+}
+
+/// Time left before the mounted request deadline, when one is installed.
+fn remaining_request_budget() -> Option<Duration> {
+    crate::request_deadline().map(|deadline| deadline.saturating_duration_since(std::time::Instant::now()))
+}
 
 fn nonempty(value: &Value) -> Option<&str> {
     value.as_str().map(str::trim).filter(|s| !s.is_empty())
@@ -229,8 +248,9 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
         return;
     }
     let mut bounded: Vec<i32> = Vec::with_capacity(issue_ids.len().min(MAX_HYDRATION_ISSUES));
+    let mut seen_bounded = std::collections::HashSet::new();
     for &id in issue_ids {
-        if id > 0 && !bounded.contains(&id) {
+        if id > 0 && seen_bounded.insert(id) {
             bounded.push(id);
             if bounded.len() == MAX_HYDRATION_ISSUES {
                 break;
@@ -275,8 +295,15 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
     if external_ids.is_empty() {
         return;
     }
+    // The commit above is already durable. Provider work may use only the
+    // time left before the request deadline minus the response margin, so a
+    // slow provider can never convert that committed adoption into a 503.
+    let budget = hydration_budget(remaining_request_budget());
+    if budget.is_zero() {
+        return;
+    }
     let patches = match tokio::time::timeout(
-        HYDRATION_BUDGET,
+        budget,
         fetch_cover_patches(&state.comicvine_limits, &state.outbound, &external_ids),
     )
     .await
