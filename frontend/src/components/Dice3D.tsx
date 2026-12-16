@@ -971,6 +971,17 @@ export default function Dice3D({
       } else if (phaseRef.current === 'settled') {
         // The winning face stays presented; no winner keeps spinning (#6046).
         isStable = true;
+      } else if (phaseRef.current === 'tumble' && !hiddenRef.current) {
+        // Legacy rolling path (isRolling=true, no spin command): keep the die in
+        // continuous motion while awaiting an authoritative result.
+        const deltaMs = Math.min(60, frameElapsedMs)
+        tumbleElapsedRef.current += deltaMs
+        const ramp = reduced ? 0.4 : Math.min(1, 0.35 + tumbleElapsedRef.current / 320)
+        currentMesh.rotation.x += deltaMs * (sides === 2 ? 0.008 : 0.004) * ramp
+        if (sides !== 2) {
+          currentMesh.rotation.y += deltaMs * 0.006 * ramp
+          currentMesh.rotation.z += deltaMs * 0.0035 * ramp
+        }
       } else if (targetRotationRef.current && !hiddenRef.current) {
         const { x, y, z } = targetRotationRef.current;
         const dx = x - currentMesh.rotation.x;
@@ -1024,8 +1035,8 @@ export default function Dice3D({
 
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
         rendererRef.current.render(sceneRef.current, cameraRef.current);
-        // Winner-only art stays hidden while the die tumbles or spins to its winner.
-        artLayerRef.current?.setHidden(phaseRef.current === 'throw' || phaseRef.current === 'spin');
+        // Winner-only art stays hidden while the die tumbles/throws to its winner.
+        artLayerRef.current?.setHidden(phaseRef.current === 'throw' || phaseRef.current === 'spin' || phaseRef.current === 'tumble');
         const isIdleRotating = phaseRef.current === 'idle' && !isStable;
         if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating) {
           const { w, h } = viewportSizeRef.current;
