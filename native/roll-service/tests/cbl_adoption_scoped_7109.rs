@@ -293,7 +293,7 @@ async fn scoped_fallback_keeps_unicode_fold_candidates_7109() {
     let conn = db::checkout(&state).await.expect("verify connection");
     let member: i64 = conn
         .query_one(
-            "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1",
+            "SELECT issue_id::bigint FROM custom_cbl_entries WHERE list_id = $1",
             &[&list_id],
         )
         .await
