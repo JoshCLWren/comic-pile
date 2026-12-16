@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dice3D from '../components/Dice3D'
 import type { DiceFaceArt, DiceSide } from '../components/diceTypes'
-import { coverUrlForDisplay, isCoverImageWarm, resetCoverImageCacheForTests } from '../utils/coverImageSource'
+import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { cast } from '../utils/cast'
 import { applyMatrix3d } from './diceArtTestHelpers'
 
@@ -28,9 +28,6 @@ vi.mock('three', async (importOriginal) => {
 const frameCallbacks: FrameRequestCallback[] = []
 const drawnText: string[] = []
 const drawImage = vi.fn()
-/** Record every `src` assignment so a test can prove no per-frame re-request. */
-const imageSrcAssigns: string[] = []
-const originalImageSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!
 // The motion loop advances by frame-timestamp deltas, so frames must arrive on a
 // monotonic clock like a real requestAnimationFrame (a constant 0 never moves the die).
 let frameClockMs = 0
@@ -50,16 +47,6 @@ beforeEach(() => {
   frameClockMs = 0
   drawnText.length = 0
   drawImage.mockClear()
-  resetCoverImageCacheForTests()
-  imageSrcAssigns.length = 0
-  Object.defineProperty(HTMLImageElement.prototype, 'src', {
-    configurable: true,
-    get() { return originalImageSrc.get?.call(this) ?? '' },
-    set(value: string) {
-      imageSrcAssigns.push(value)
-      originalImageSrc.set?.call(this, value)
-    },
-  })
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frameCallbacks.push(callback))
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
   // SAFETY: partial 2D context stub covers only the calls the atlas painter makes.
@@ -80,7 +67,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  Object.defineProperty(HTMLImageElement.prototype, 'src', originalImageSrc)
 })
 
 const PER_FACE_DICE: DiceSide[] = [2, 4, 6, 8, 10, 12, 20, 30]
@@ -119,10 +105,6 @@ describe('DOM-projected die cover art', () => {
         const face = Number(image.dataset.dieFace)
         expect(image.getAttribute('src')).toBe(coverUrlForDisplay(cover(face, sides), 'hero'))
         expect(image.getAttribute('crossorigin')).toBeNull()
-        // jsdom does not reflect the fetchPriority IDL to an attribute; the
-        // property the layer sets is the contract browsers honor.
-        if (face === 1) expect(image.fetchPriority).toBe('high')
-        else expect(image.fetchPriority).not.toBe('high')
       }
       const visible = visibleImages(container)
       expect(visible.length).toBeGreaterThan(0)
@@ -150,43 +132,16 @@ describe('DOM-projected die cover art', () => {
     },
   )
 
-  it.each([600, 900])(
-    'keeps the d10 hero raster large enough at a %ipx stage without enlarging the projected face (#7087)',
-    (stagePx) => {
-      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(stagePx)
-      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(stagePx)
-      const { container } = render(<Dice3D sides={10} value={1} lockMotion faceArt={fullArt(10)} />)
-      stepFrames(2)
-      const image = visibleImages(container).find((entry) => entry.dataset.dieFace === '1')
-      if (!image) throw new Error('Missing d10 winner')
-      const width = Number.parseFloat(image.style.width)
-      const height = Number.parseFloat(image.style.height)
-      // Firefox composites the clipped image before applying the CSS transform.
-      const points = [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) =>
-        applyMatrix3d(image.style.transform, x, y),
-      )
-      const extent = (axis: number) => {
-        const values = points.map((point) => point[axis])
-        return Math.max(...values) - Math.min(...values)
-      }
-      if (stagePx === 600) {
-        expect(Math.round(extent(0))).toBe(224)
-        expect(Math.round(extent(1))).toBe(230)
-      }
-      expect(width).toBeGreaterThanOrEqual(extent(0))
-      expect(height).toBeGreaterThanOrEqual(extent(1))
-    },
-  )
-
-  it('keeps a settled d6 face raster-covering its projection at the maximum hero stage (#7087)', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(900)
-    const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
+  it('keeps the d10 hero raster large enough without enlarging the projected face', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+    const { container } = render(<Dice3D sides={10} value={1} lockMotion faceArt={fullArt(10)} />)
     stepFrames(2)
     const image = visibleImages(container).find((entry) => entry.dataset.dieFace === '1')
-    if (!image) throw new Error('Missing d6 winner')
+    if (!image) throw new Error('Missing d10 winner')
     const width = Number.parseFloat(image.style.width)
     const height = Number.parseFloat(image.style.height)
+    // Firefox composites the clipped image before applying the CSS transform.
     const points = [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) =>
       applyMatrix3d(image.style.transform, x, y),
     )
@@ -194,32 +149,10 @@ describe('DOM-projected die cover art', () => {
       const values = points.map((point) => point[axis])
       return Math.max(...values) - Math.min(...values)
     }
-    // The settled d6 face fills the hero stage, so its projection must stay
-    // above the retired 512px basis — a 512 raster would visibly soften here.
-    expect(extent(0)).toBeGreaterThan(512)
+    expect(Math.round(extent(0))).toBe(224)
+    expect(Math.round(extent(1))).toBe(230)
     expect(width).toBeGreaterThanOrEqual(extent(0))
     expect(height).toBeGreaterThanOrEqual(extent(1))
-  })
-
-  it('records loaded hero covers in the shared session cache without per-frame re-requests (#7087)', () => {
-    const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
-    stepFrames(2)
-    const winner = visibleImages(container).find((image) => image.dataset.dieFace === '1')
-    if (!winner) throw new Error('Missing d6 winner')
-    const heroSrc = coverUrlForDisplay(cover(1, 6), 'hero') ?? cover(1, 6)
-    expect(heroSrc).toContain('/scale_large/')
-    Object.defineProperty(winner, 'complete', { configurable: true, value: true })
-    Object.defineProperty(winner, 'naturalWidth', { configurable: true, value: 400 })
-
-    act(() => { winner.dispatchEvent(new Event('load')) })
-    expect(isCoverImageWarm(heroSrc)).toBe(true)
-
-    // Re-projection must never reassign the source: transforms change, src does not.
-    const assigned = winner.getAttribute('src')
-    imageSrcAssigns.length = 0
-    stepFrames(3)
-    expect(imageSrcAssigns).toHaveLength(0)
-    expect(winner.getAttribute('src')).toBe(assigned)
   })
 
   it('shows only the winning face of a d6 when the die is settled', () => {
@@ -255,34 +188,13 @@ describe('DOM-projected die cover art', () => {
     expect(visibleImages(container)).toHaveLength(0)
   })
 
-  it('retries the same winning ComicVine issue once at medium when large fails', () => {
-    const { container } = render(<Dice3D sides={10} value={2} lockMotion faceArt={fullArt(10)} />)
-    stepFrames(2)
-    const winner = artImages(container).find((img) => img.dataset.dieFace === '2')
-    if (!winner) throw new Error('Missing face 2 cover')
-    expect(artImages(container).filter((img) => img.fetchPriority === 'high')).toEqual([winner])
-    expect(winner.src).toBe(cover(2, 10))
-    act(() => { winner.dispatchEvent(new Event('error')) })
-    expect(winner.src).toBe(coverUrlForDisplay(cover(2, 10), 'featured'))
-    expect(winner.dataset.state).toBe('loading')
-    act(() => { winner.dispatchEvent(new Event('load')) })
-    stepFrames(8)
-    expect(winner.dataset.state).toBe('loaded')
-    expect(visibleImages(container)).toContain(winner)
-    const count = imageSrcAssigns.filter((src) => src === winner.src).length
-    expect(count).toBe(1)
-  })
-
   it('falls back to the numeral when a cover image fails to load', () => {
     const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
     stepFrames(2)
     const winner = visibleImages(container)[0]
     expect(winner).toBeDefined()
 
-    act(() => {
-      winner.dispatchEvent(new Event('error'))
-      winner.dispatchEvent(new Event('error'))
-    })
+    act(() => { winner.dispatchEvent(new Event('error')) })
     stepFrames(1)
 
     expect(container.contains(winner)).toBe(false)
@@ -349,10 +261,7 @@ describe('DOM-projected die cover art', () => {
     expect(screen.getByTestId('dice-art-loading')).toBeInTheDocument()
 
     act(() => {
-      artImages(container).forEach((image) => {
-        image.dispatchEvent(new Event('error'))
-        image.dispatchEvent(new Event('error'))
-      })
+      artImages(container).forEach((image) => image.dispatchEvent(new Event('error')))
     })
     await waitFor(() => expect(root).not.toHaveClass('dice-3d-loading'))
     expect(screen.queryByTestId('dice-art-loading')).not.toBeInTheDocument()
@@ -366,7 +275,6 @@ describe('DOM-projected die cover art', () => {
     const images = artImages(container)
     act(() => {
       images.slice(0, 3).forEach((image) => image.dispatchEvent(new Event('load')))
-      images[3].dispatchEvent(new Event('error'))
       images[3].dispatchEvent(new Event('error'))
     })
     await act(async () => { await Promise.resolve() })

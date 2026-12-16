@@ -590,7 +590,6 @@ export default function Dice3D({
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
   const onSettledRef = useRef<((token: number, face: number) => void) | null>(onSettled)
   const faceArtRef = useRef(faceArt)
-  const valueRef = useRef(value)
   const cameraDistanceRef = useRef(cameraDistance)
   const phaseRef = useRef<DiceMotionPhase>('idle')
   const lastFrameAtRef = useRef<number | null>(null)
@@ -614,7 +613,6 @@ export default function Dice3D({
   onRollCompleteRef.current = onRollComplete;
   onSettledRef.current = onSettled;
   faceArtRef.current = faceArt;
-  valueRef.current = value;
   cameraDistanceRef.current = cameraDistance;
   idlePausedRef.current = idlePaused;
   reducedMotionRef.current = reducedMotion ?? prefersReducedMotionFallback();
@@ -777,7 +775,6 @@ export default function Dice3D({
     const artLayer = artLayerRef.current
     faceFramesRef.current = currentFaceArt !== null ? buildFaceFramesForDie(geometry, atlasInfo.cols, atlasInfo.rows, sides) : new Map()
     if (artLayer && currentFaceArt !== null) {
-      artLayer.setWinningFace(sides === 2 ? (valueRef.current === 2 ? 2 : 1) : valueRef.current)
       void artLayer
         .setFaces(faceFramesRef.current, resolveDiceFaceArt(currentFaceArt, sides), sides)
         .then(() => {

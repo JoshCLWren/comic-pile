@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DiceFaceArt } from '../../components/diceTypes'
-import { coverUrlForHeroFallback, getCoverImage, preloadCoverImage } from '../../utils/coverImageSource'
+import { getCoverImage, preloadCoverImage } from '../../utils/coverImageSource'
 import { isFunction } from '../../utils/runtimeChecks'
 import type { CoverFlightState } from './components/CoverFlight'
 import {
@@ -51,7 +51,7 @@ interface ExitIntent {
  *
  * A same-issue cover is captured at settle and kept as the Rate background
  * while the full-size original decodes: the projected face art paints first,
- * and the hero variant replaces it only once it loaded and decoded. The
+ * and the medium variant replaces it only once it loaded and decoded. The
  * original upgrades with an opacity-only crossfade; a failed original leaves
  * the warm art in place instead of a blank surface or a spinner over artwork.
  */
@@ -80,7 +80,7 @@ export function useRateTransition({
   const wasRatingRef = useRef(isRatingView)
   const timersRef = useRef<number[]>([])
   const framesRef = useRef<number[]>([])
-  // Every settle and reset owns a generation. Async hero/original work
+  // Every settle and reset owns a generation. Async medium/original work
   // captures it so a late completion can never mutate a later transition.
   const generationRef = useRef(0)
 
@@ -109,8 +109,9 @@ export function useRateTransition({
 
   /**
    * Resolve warm art that is provably paintable right now. A URL is not proof
-   * that an image loaded: only a complete image with intrinsic dimensions in
-   * the shared cache may seed the warm layer (#6638, #7087).
+   * that an image loaded: the die face requested the compact variant while the
+   * Rate cover asks for the medium one, so only a complete image with intrinsic
+   * dimensions may seed the warm layer (#6638).
    */
   const readyCoverUrl = useCallback((url: string | null): string | null => {
     if (url == null) return null
@@ -119,9 +120,9 @@ export function useRateTransition({
   }, [])
 
   /**
-   * Upgrade the warm layer to the hero variant only after it loaded and
+   * Upgrade the warm layer to the medium variant only after it loaded and
    * decoded. A stale generation (new settle or reset) is ignored, and a failed
-   * load or decode keeps the already-painted face art (#6638, #7087).
+   * load or decode keeps the already-painted face art (#6638).
    */
   const upgradeWarmCover = useCallback(async (url: string, generation: number) => {
     const image = getCoverImage(url)
@@ -154,19 +155,18 @@ export function useRateTransition({
     const generation = generationRef.current
 
     const { reducedMotion: skipMotion, faceArt: art, onSettledEnter: enter } = paramsRef.current
-    const heroUrl = coverUrlForSettledFace(art, face)
+    const mediumUrl = coverUrlForSettledFace(art, face)
     const paintedUrl = readDieFaceCoverSrc(face)
-    const paintedFeatureFallback = paintedUrl !== null && paintedUrl === coverUrlForHeroFallback(heroUrl)
-    const warmUrl = paintedFeatureFallback ? paintedUrl : readyCoverUrl(heroUrl) ?? paintedUrl
+    const warmUrl = readyCoverUrl(mediumUrl) ?? paintedUrl
     const rect = skipMotion ? null : readDieRect(face)
     warmUrlRef.current = warmUrl
     originalReadyRef.current = false
     setWarmCover(warmUrl)
     setOriginalReady(false)
-    // The hero variant is still preloaded when the painted face art stands
+    // The medium variant is still preloaded when the painted face art stands
     // in for it now; the upgrade is opacity-only at the shared rectangle.
-    if (heroUrl != null && heroUrl !== warmUrl && !paintedFeatureFallback) {
-      void upgradeWarmCover(heroUrl, generation)
+    if (mediumUrl != null && mediumUrl !== warmUrl) {
+      void upgradeWarmCover(mediumUrl, generation)
     }
     if (!rect || !warmUrl) {
       // Missing art, hidden die or reduced motion still reaches the exact Rate
@@ -187,7 +187,7 @@ export function useRateTransition({
   }, [clearScheduled, readyCoverUrl, upgradeWarmCover])
 
   /**
-   * The full-size original finished loading. Fade it in over the warm hero
+   * The full-size original finished loading. Fade it in over the warm medium
    * cover for one short opacity crossfade, then retire the warm layer. Without
    * warm art there is nothing to crossfade and the image simply presents.
    */

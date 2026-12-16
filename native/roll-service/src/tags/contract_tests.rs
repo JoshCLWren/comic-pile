@@ -142,7 +142,7 @@ fn closed_vocabularies_publish_as_enums() {
     assert_eq!(schemas["TagScope"]["enum"], json!(["global", "private"]));
     assert_eq!(
         schemas["TagTargetType"]["enum"],
-        json!(["Issue", "Thread", "ReadingList", "ContinuityPlan"])
+        json!(["Issue", "Thread", "ContinuityPlan"])
     );
     for (schema, field) in [
         ("Tag", "scope"),
@@ -242,7 +242,7 @@ fn write_400s_document_json_business_and_plain_text_extractor_bodies() {
 #[tokio::test]
 async fn unsupported_target_type_is_rejected_with_the_documented_400() {
     use axum::response::IntoResponse;
-    for target_type in ["Issue", "Thread", "ReadingList", "ContinuityPlan"] {
+    for target_type in ["Issue", "Thread", "ContinuityPlan"] {
         assert!(
             validate_supported_target_type(target_type).is_ok(),
             "{target_type}"
@@ -258,7 +258,7 @@ async fn unsupported_target_type_is_rejected_with_the_documented_400() {
         assert_eq!(
             body["detail"],
             format!(
-                "Unsupported target type '{target_type}'. Supported types: Issue, Thread, ReadingList, ContinuityPlan"
+                "Unsupported target type '{target_type}'. Supported types: Issue, Thread, ContinuityPlan"
             ),
             "{target_type}"
         );
