@@ -251,7 +251,7 @@ async fn showcase_multi_role_creator_counts_each_issue_once() {
     assert_eq!(scene["average_rating"], 3.67);
     assert_eq!(
         scene["credited_roles"],
-        json!(["artist", "cover", "colorist", "inker", "letterer", "penciler", "writer"]),
+        json!(["artist", "colorist", "cover", "inker", "letterer", "penciler", "writer"]),
         "the stable deduplicated role union of the qualifying population: {scene:?}"
     );
 }
