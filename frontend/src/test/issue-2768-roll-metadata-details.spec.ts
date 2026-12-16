@@ -27,7 +27,6 @@ const COVER_DATA_URI = (() => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#111"/></svg>'
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
 })()
-
 function baseIntelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): ComicVineIssueIntelligence {
   return {
     comicvine_issue_id: '100',
