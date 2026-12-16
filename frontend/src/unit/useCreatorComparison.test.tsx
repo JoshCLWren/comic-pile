@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -42,6 +42,15 @@ function createWrapper() {
   }
 }
 
+/** Drain promise continuations instead of sleeping (#7152); a disabled query never schedules work. */
+async function drainSettledWork(rounds = 10): Promise<void> {
+  for (let round = 0; round < rounds; round += 1) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+}
+
 beforeEach(() => {
   answer = { data: makeResponse() }
   ledger = installNetworkLedger(api, { handlers: { [COMPARE]: () => answer } })
@@ -70,7 +79,7 @@ describe('useCreatorComparison', () => {
     renderHook(() => useCreatorComparison([]), { wrapper: createWrapper() })
     renderHook(() => useCreatorComparison(['creator:7']), { wrapper: createWrapper() })
 
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await drainSettledWork()
     expect(comparisonReads()).toHaveLength(0)
   })
 
@@ -81,7 +90,7 @@ describe('useCreatorComparison', () => {
       { wrapper: createWrapper() },
     )
 
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await drainSettledWork()
     expect(comparisonReads()).toHaveLength(0)
   })
 
