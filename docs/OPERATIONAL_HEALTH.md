@@ -9,8 +9,7 @@ distinguish process availability from database readiness.
 `status: "ok"`, `runtime: "rust"`, service/build/process identity fields, and the
 `X-ComicPile-API-Runtime: rust` response header, without opening a PostgreSQL
 connection. Production deployment smoke checks the status, source revision,
-package/compiler identity and runtime marker, as well as a separate rejected-login
-request.
+package/compiler identity and runtime marker.
 
 The public bare `/health`, `/docs`, `/redoc` and `/openapi.json` paths return
 **404 from Vercel's explicit legacy-path rule**, before the SPA fallback. They do

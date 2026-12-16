@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
@@ -24,6 +24,15 @@ function renderPage() {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
   return render(<WhatsNewPage />, { wrapper: Wrapper })
+}
+
+/** Drain promise continuations instead of sleeping (#7152); traversal is promise-chained with retry disabled. */
+async function drainSettledWork(rounds = 10): Promise<void> {
+  for (let round = 0; round < rounds; round += 1) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
 }
 
 function release(overrides: Partial<Release> = {}): Release {
@@ -533,7 +542,7 @@ describe('WhatsNewPage', () => {
 
       // The failed page must not be re-requested on its own; the reader owns
       // the retry through the visible "Try again" control.
-      await new Promise(resolve => setTimeout(resolve, 100))
+      await drainSettledWork()
       expect(servePage).toHaveBeenCalledTimes(2)
     })
 
@@ -617,7 +626,7 @@ describe('WhatsNewPage', () => {
 
       // The empty page ends the traversal instead of re-requesting the same
       // offset forever.
-      await new Promise(resolve => setTimeout(resolve, 100))
+      await drainSettledWork()
       expect(servePage).toHaveBeenCalledTimes(2)
     })
   })
