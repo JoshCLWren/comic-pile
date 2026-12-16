@@ -60,7 +60,7 @@ behaviors:
 
   - id: REG-008
     area: regression
-    behavior: "Production CSP (script-src 'self') blocks unauthorized inline scripts while root reload, authenticated Roll and representative navigation emit no blocked-inline-script violation; theme pre-paint and JSON-LD SEO are preserved"
+    behavior: "Production CSP (script-src 'self') blocks unauthorized inline scripts while root reload, authenticated Roll and representative navigation emit no blocked-inline-script violation; theme pre-paint is preserved"
     priority: P1
     status: covered
     specs: ["issue-7127-csp-inline-script.spec.ts"]
