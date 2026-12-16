@@ -932,13 +932,13 @@ mod tests {
         .to_string();
 
         // This is the production binding: a Rust String for a text parameter
-        // cast server-side to JSON. `$8::json` makes the driver infer JSON and
+        // cast server-side to JSON. `$7::json` makes the driver infer JSON and
         // rejects the String, which is the 500 this regression pins.
+        // #3230: no session_id is bound to the event insert.
         let row = client
             .query_one(
                 OFFER_EVENT_INSERT,
                 &[
-                    &1i32,
                     &1i32,
                     &10i32,
                     &6i32,
@@ -1009,7 +1009,9 @@ mod tests {
             .unwrap();
         assert_eq!(event.get::<_, String>(0), "roll");
         assert_eq!(event.get::<_, i32>(1), 1);
-        assert_eq!(event.get::<_, i32>(2), 1);
+        // #3230: events are keyed by operation/identity, never by reading
+        // session — session_id is NULL on new roll-offer events.
+        assert_eq!(event.get::<_, Option<i32>>(2), None);
         assert_eq!(event.get::<_, i32>(3), 10);
         assert_eq!(event.get::<_, i32>(4), 8);
         assert_eq!(event.get::<_, i32>(5), 2);

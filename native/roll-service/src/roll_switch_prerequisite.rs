@@ -354,10 +354,14 @@ async fn switch(
 /// Persist the accepted prerequisite: the `dependency_recovery` roll event,
 /// the optional session-snooze cleanup, and the session pointer move. Extracted
 /// so the real write path can be exercised against disposable PostgreSQL.
+///
+/// #3230: events are keyed by operation/identity, never by reading session.
+/// `session_id` is no longer stamped on the roll event. The legacy pending
+/// bridge still updates the sessions table separately when a row exists.
 pub(crate) async fn persist_switch_prerequisite(
     tx: &tokio_postgres::Transaction<'_>,
     user: AuthenticatedUser,
-    session_id: i32,
+    session_id: Option<i32>,
     target: &TargetRow,
     die: i32,
     snoozed_ids: &[i32],
@@ -365,12 +369,11 @@ pub(crate) async fn persist_switch_prerequisite(
 ) -> Result<(), ApiError> {
     tx.execute(
         "INSERT INTO events
-           (type,user_id,session_id,selected_thread_id,issue_id,issue_number,
+           (type,user_id,selected_thread_id,issue_id,issue_number,
             die,result,selection_method,timestamp)
-         VALUES ('roll',$1,$2,$3,$4,$5,$6,0,'dependency_recovery',NOW())",
+        VALUES ('roll',$1,$2,$3,$4,$5,0,'dependency_recovery',NOW())",
         &[
             &user.id(),
-            &session_id,
             &target.thread_id,
             &target.issue_id,
             &target.issue_number,
@@ -380,35 +383,40 @@ pub(crate) async fn persist_switch_prerequisite(
     .await
     .map_err(db::query_error)?;
 
-    if had_snooze_row {
-        tx.execute(
-            "UPDATE sessions SET snoozed_thread_ids = $1::text::json
-             WHERE id = $2 AND user_id = $3",
-            &[
-                &serde_json::to_string(snoozed_ids)
-                    .map_err(|_| ApiError::Internal("Invalid snooze state".to_string()))?,
-                &session_id,
-                &user.id(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
+    // The legacy session bridge is advanced only when a session row exists;
+    // sessionless writers skip it and derive pending from the event alone.
+    if let Some(session_id) = session_id {
+        if had_snooze_row {
+            tx.execute(
+                "UPDATE sessions SET snoozed_thread_ids = $1::text::json
+                 WHERE id = $2 AND user_id = $3",
+                &[
+                    &serde_json::to_string(snoozed_ids)
+                        .map_err(|_| ApiError::Internal("Invalid snooze state".to_string()))?,
+                    &session_id,
+                    &user.id(),
+                ],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
+
+        let updated = tx
+            .execute(
+                "UPDATE sessions
+                 SET pending_thread_id=$1,pending_issue_id=$2,pending_thread_updated_at=NOW()
+                 WHERE id=$3 AND user_id=$4",
+                &[&target.thread_id, &target.issue_id, &session_id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if updated != 1 {
+            return Err(ApiError::Conflict(
+                "Reading session changed; try again".to_string(),
+            ));
+        }
     }
 
-    let updated = tx
-        .execute(
-            "UPDATE sessions
-             SET pending_thread_id=$1,pending_issue_id=$2,pending_thread_updated_at=NOW()
-             WHERE id=$3 AND user_id=$4",
-            &[&target.thread_id, &target.issue_id, &session_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if updated != 1 {
-        return Err(ApiError::Conflict(
-            "Reading session changed; try again".to_string(),
-        ));
-    }
     Ok(())
 }
 

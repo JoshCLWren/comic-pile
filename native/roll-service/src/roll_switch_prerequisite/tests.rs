@@ -139,7 +139,7 @@ async fn persist_switch_prerequisite_moves_the_session_and_logs_a_roll() {
     let user = AuthenticatedUser::for_test(1);
 
     let tx = client.transaction().await.unwrap();
-    persist_switch_prerequisite(&tx, user, 1, &target(), 6, &[], true)
+    persist_switch_prerequisite(&tx, user, Some(1), &target(), 6, &[], true)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -170,7 +170,8 @@ async fn persist_switch_prerequisite_moves_the_session_and_logs_a_roll() {
         .unwrap();
     assert_eq!(event.get::<_, String>(0), "roll");
     assert_eq!(event.get::<_, i32>(1), 1);
-    assert_eq!(event.get::<_, i32>(2), 1);
+    // #3230: events are keyed by operation/identity, never by reading session.
+    assert_eq!(event.get::<_, Option<i32>>(2), None);
     assert_eq!(event.get::<_, i32>(3), 20);
     assert_eq!(event.get::<_, i32>(4), 200);
     assert_eq!(event.get::<_, Option<String>>(5).as_deref(), Some("2"));
@@ -209,7 +210,7 @@ async fn persist_switch_prerequisite_keeps_a_missing_snooze_column_untouched() {
 
     let tx = client.transaction().await.unwrap();
     // No snooze row was read, so the durable snooze column stays NULL.
-    persist_switch_prerequisite(&tx, user, 1, &target(), 6, &[], false)
+    persist_switch_prerequisite(&tx, user, Some(1), &target(), 6, &[], false)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -243,7 +244,7 @@ async fn persist_switch_prerequisite_rejects_a_foreign_session() {
     // The write fails closed: the session is owner-scoped and the event
     // ownership trigger rejects a foreign writer, so nothing is persisted.
     assert!(
-        persist_switch_prerequisite(&tx, intruder, 1, &target(), 6, &[], false)
+        persist_switch_prerequisite(&tx, intruder, Some(1), &target(), 6, &[], false)
             .await
             .is_err()
     );
