@@ -27,16 +27,21 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
         "password": PASSWORD
     })
     .to_string();
-    // Parallel test binaries churn their disposable databases (template
-    // builds, clones and resets) while this fixture registers its reader.
-    // A checkout refusal surfaces as a transient 503, and a statement the
-    // server rejects mid-churn (for example a not-yet-present relation)
-    // surfaces as a 500; registration is setup, not the recovery behavior
-    // under test, so retry both before failing the test. A retry cannot
-    // false-pass: if the first attempt already created the user, the retry
-    // returns UsernameExists and the assertion below still fails.
-    let mut response = None;
-    for attempt in 0..3 {
+    // Registration is setup, not the recovery behavior under test, but it
+    // runs a debug-build bcrypt hash (cost 12) inside the request budget.
+    // Under cargo-nextest's parallel load (CI shard: --test-threads 8 on a
+    // small runner) that hash plus the database phases exceeded this
+    // fixture's original 5s request budget and register failed with
+    // 503 "Request timed out" before the terminated-backend flow even
+    // started (PR #7054 shard 3; same family as #7068). The fixture's
+    // direct state now carries a 30s request budget, and a transient
+    // failure (503 checkout refusal / request timeout, or a 500 from a
+    // statement rejected mid-churn) is retried until a 30s deadline
+    // instead of a fixed three attempts. A retry cannot false-pass: if
+    // the first attempt already created the user, the retry returns
+    // UsernameExists and the assertion below still fails.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let response = loop {
         let candidate = router(state.clone())
             .oneshot(
                 Request::builder()
@@ -53,16 +58,22 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
             candidate.status(),
             StatusCode::SERVICE_UNAVAILABLE | StatusCode::INTERNAL_SERVER_ERROR
         );
-        response = Some(candidate);
-        if !transient || attempt == 2 {
-            break;
+        if !transient || std::time::Instant::now() >= deadline {
+            break candidate;
         }
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-    }
-    let response = response.expect("registration always returns a response");
-    assert_eq!(response.status(), StatusCode::OK);
-    let csrf = response
-        .headers()
+    };
+    let (parts, body) = response.into_parts();
+    let status = parts.status;
+    let body = to_bytes(body, 65536).await.unwrap();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "register failed: {}",
+        String::from_utf8_lossy(&body)
+    );
+    let csrf = parts
+        .headers
         .get_all(header::SET_COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
@@ -70,7 +81,6 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
         .and_then(|rest| rest.split(';').next())
         .expect("register sets a CSRF cookie")
         .to_string();
-    let body = to_bytes(response.into_body(), 65536).await.unwrap();
     let value: Value = serde_json::from_slice(&body).unwrap();
     let token = value["access_token"]
         .as_str()

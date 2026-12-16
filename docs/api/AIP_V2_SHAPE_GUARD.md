@@ -126,5 +126,5 @@ node --test scripts/check_v2_aip_shapes.test.mjs
   malformed entries fail the guard, so the ledger cannot grow into a blanket
   suppression.
 
-The check runs in the required CI `script-checks` job, which is part of the CI
+The check runs in the required CI `script-guards` job, which is part of the CI
 Summary gate, so a violating route cannot land on the protected branch.

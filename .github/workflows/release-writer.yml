@@ -259,7 +259,98 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release-writer"
           echo "RELEASE_WRITER_STAGE_FILE=$RUNNER_TEMP/release-writer/candidate.json" >> "$GITHUB_ENV"
 
+      # A complete merged diff of only automated tests has one lawful
+      # outcome (internal), which persist's ground-candidate already
+      # enforces after an expensive model generation. Stage that exact
+      # internal record deterministically here and skip the model path;
+      # any doubt (incomplete file list, API error, mixed diff) falls
+      # back to the model below. The ledger row still exists, so
+      # recovery never re-dispatches this source forever.
+      - name: Classify complete test-only diffs without a model
+        id: classify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: |
+          set -Eeuo pipefail
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+
+
+          def emit(value):
+              output = os.environ.get("GITHUB_OUTPUT", "")
+              if output:
+                  with open(output, "a", encoding="utf-8") as handle:
+                      handle.write(f"test_only={value}\n")
+
+
+          try:
+              import release_recovery as rr
+
+              repository = os.environ["GITHUB_REPOSITORY"]
+              number = int(os.environ["INPUT_PR"])
+              source = rr._fetch_one(repository, number)
+              changed, complete = rr._changed_files(repository, number)
+              filenames = [item.get("filename") for item in changed]
+              test_only = bool(
+                  complete
+                  and changed
+                  and all(isinstance(name, str) and name for name in filenames)
+                  and all(
+                      rr.is_test_file(name)
+                      for name in filenames
+                      if isinstance(name, str)
+                  )
+              )
+              if test_only:
+                  reason = (
+                      "The complete merged diff changes only automated tests; "
+                      "no reader-facing product behavior changed."
+                  )
+                  record = {
+                      "source_repository": repository,
+                      "source_pr_number": number,
+                      "source_merge_sha": source.merge_commit_sha,
+                      "merged_at": source.merged_at,
+                      "released_at": source.merged_at,
+                      "category": "Internal",
+                      "title": f"Internal change (PR #{number})",
+                      "summary": reason,
+                      "visibility": "internal",
+                      "status": "published",
+                      "sort_order": 0,
+                      "provenance_json": {
+                          "classification": "internal",
+                          "reason": reason,
+                          "reader_reachable": False,
+                          "user_visible_evidence": "",
+                          "inspected_issue_numbers": [],
+                          "scope_fences": [],
+                          "contradicting_evidence": [],
+                      },
+                  }
+                  stage = Path(os.environ["RELEASE_WRITER_STAGE_FILE"])
+                  stage.parent.mkdir(parents=True, exist_ok=True)
+                  stage.write_text(json.dumps(record), encoding="utf-8")
+                  emit("true")
+              else:
+                  emit("false")
+          except Exception as exc:
+              print(
+                  f"::notice::test-only classification unavailable ({exc}); "
+                  "model generation will run"
+              )
+              emit("false")
+          PY
+
       - name: Install OpenCode CLI
+        if: ${{ steps.classify.outputs.test_only != 'true' }}
         run: |
           set -Eeuo pipefail
           curl -fsSL https://opencode.ai/install | bash
@@ -267,10 +358,12 @@ jobs:
           "$HOME/.opencode/bin/opencode" --version
 
       - name: Install pinned model discovery
+        if: ${{ steps.classify.outputs.test_only != 'true' }}
         run: npm install --global --ignore-scripts free-coding-models@0.5.69
 
       - name: Select healthy NVIDIA models
         id: model
+        if: ${{ steps.classify.outputs.test_only != 'true' }}
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -284,6 +377,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Generate one staged candidate (no DB credentials)
+        if: ${{ steps.classify.outputs.test_only != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
