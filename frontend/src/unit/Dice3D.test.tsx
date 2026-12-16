@@ -3,10 +3,10 @@ import { expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import Dice3D from '../components/Dice3D'
 import { getFaceRotation, getProjectedCenterOffsetPx } from '../components/diceProjection'
-import { IDLE_COIN_FLIP_RADIANS_PER_MS, SPIN_DURATION_MS, getIdleTourRotation, getSettledFaceRotation } from '../components/diceMotion'
+import { SPIN_DURATION_MS, getIdleTourRotation, getSettledFaceRotation } from '../components/diceMotion'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
-import { getShowcaseOrder } from '../components/diceShowcase'
+
 import { diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
 
 vi.mock('three', async () => (await import('./testUtils/dice3dHarness')).createThreeMock())
@@ -822,6 +822,9 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     frames.tick(2224)
     frames.tick(3200)
     expect({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }).toEqual(mid)
+    const callsDuringPause = onPreviewFace.mock.calls.length
+    frames.tick(4200)
+    expect(onPreviewFace.mock.calls.length).toBe(callsDuringPause)
 
     // Resuming after a long pause starts from the held pose (no jump).
     rerender(<Dice3D {...props} />)

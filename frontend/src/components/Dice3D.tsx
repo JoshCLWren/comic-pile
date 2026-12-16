@@ -597,7 +597,6 @@ export default function Dice3D({
   const cameraDistanceRef = useRef(cameraDistance)
   const phaseRef = useRef<DiceMotionPhase>('idle')
   const lastFrameAtRef = useRef<number | null>(null)
-  const idleElapsedRef = useRef(0)
   const showcaseOrderRef = useRef<number[]>([])
   const previewFaceRef = useRef<number | null>(null)
   const onPreviewFaceRef = useRef(onPreviewFace)
@@ -778,7 +777,6 @@ export default function Dice3D({
     const geometry = buildGeometry(sides, atlasInfo);
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
-    idleElapsedRef.current = 0
     // A warm switch restarts idle motion from the carried pose (#6965/#7233);
     // an in-flight target toward the old solid must not survive the new mapping.
     idleMotionRef.current = null; targetRotationRef.current = null
@@ -958,7 +956,6 @@ export default function Dice3D({
         isStable = true;
       } else {
         setPhase('idle')
-        idleElapsedRef.current += deltaMs
         // Continuous seeded rotation from the presented pose: no dwell, no upright
         // targets, no fixed repeating tour. Every occupied face is exposed over
         // time and the d2 flips continuously (#7233).
