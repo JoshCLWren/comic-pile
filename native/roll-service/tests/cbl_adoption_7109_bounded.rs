@@ -7,9 +7,8 @@
 //!
 //! The statement-count budget itself is asserted in-crate (observing
 //! `DbExec` calls is not possible through the router); this test proves the
-//! end-to-end HTTP path finishes well inside the old 10 s server deadline
-//! that produced the reported 10,008 ms 503. The route deadline for this
-//! operation is pinned by unit tests in `request_timeout`.
+//! end-to-end HTTP path finishes well inside the 10 s server deadline
+//! that produced the reported 10,008 ms 503; the production deadline is unchanged.
 //!
 //! The reader's owned library is populated before the commit (300 unrelated
 //! owned issues plus one owned issue per source series at the entries' first
@@ -29,7 +28,7 @@ const SOURCE_LIST_ID: i32 = 710_901;
 const ENTRY_COUNT: i32 = 234;
 const SERIES_COUNT: i32 = 17;
 /// Generous debug-profile bound: the whole commit (creation path, the most
-/// expensive shape) must finish far inside the old 10 s ingress deadline.
+/// expensive shape) must finish far inside the 10 s ingress deadline.
 const COMMIT_BUDGET: Duration = Duration::from_secs(10);
 
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
@@ -128,7 +127,7 @@ async fn seed_populated_owned_library(state: &Arc<AppState>, user_id: i32) {
 
 /// #7109: the 234-entry adoption commits atomically — full receipt replay,
 /// canonical membership for every entry, one shared-definition link — and
-/// finishes inside the budget the old ingress deadline imposed.
+/// finishes inside the default ingress deadline.
 #[tokio::test]
 async fn adoption_commit_234_entries_across_17_series_completes_with_receipt_7109() {
     let (state, _guard) = database().await;
@@ -161,7 +160,7 @@ async fn adoption_commit_234_entries_across_17_series_completes_with_receipt_710
     });
 
     // Bounded by timeout rather than a wall-clock assertion (deterministic):
-    // the commit must finish well inside the old 10 s ingress deadline.
+    // the commit must finish well inside the 10 s ingress deadline.
     let (status, body) = tokio::time::timeout(
         COMMIT_BUDGET,
         post_commit(&state, &token, &csrf, payload.clone()),

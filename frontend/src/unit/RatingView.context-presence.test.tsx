@@ -1,3 +1,4 @@
+import { affinityInsufficientHistory } from './affinityFixtures'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -19,6 +20,7 @@ let transport: ReadingListTransport
 
 beforeEach(() => {
   transport = installReadingListTransport({
+    'GET /api/v2/issues/100/affinity': () => ({ data: affinityInsufficientHistory(100) }),
     'GET /api/v2/issues/100/reader-context': () => ({ data: minimalContext }),
     'GET /api/v2/issues/100/comicvine': () => ({ data: null }),
     'GET /api/v2/comicvine/issues/100/identity': () => ({

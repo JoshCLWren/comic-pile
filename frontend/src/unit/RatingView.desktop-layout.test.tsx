@@ -1,3 +1,4 @@
+import { affinityInsufficientHistory } from './affinityFixtures'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,6 +21,7 @@ let servedIntelligence: ComicVineIssueIntelligence | null
 beforeEach(() => {
   servedIntelligence = null
   transport = installReadingListTransport({
+    'GET /api/v2/issues/100/affinity': () => ({ data: affinityInsufficientHistory(100) }),
     'GET /api/v2/issues/100/comicvine': () => ({ data: servedIntelligence }),
     'GET /api/v2/issues/100/reader-context': () => ({
       data: {
