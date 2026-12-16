@@ -188,7 +188,7 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
     let queued: i64 = conn
         .query_one(
             "SELECT count(*)::bigint FROM threads WHERE user_id = $1 \
-             AND title = 'CBL: Odd Series (2020)' AND queue_position >= 1 AND status = 'active'",
+             AND title = 'Odd Series (2020)' AND queue_position >= 1 AND status = 'active'",
             &[&user_id],
         )
         .await

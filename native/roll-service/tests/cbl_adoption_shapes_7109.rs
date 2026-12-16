@@ -216,7 +216,7 @@ async fn adoption_commit_with_volume_exclusion_excludes_and_stays_bounded_7109()
     assert_eq!(members, 0, "excluded volume must create no membership");
     let threads: i64 = conn
         .query_one(
-            "SELECT count(*)::bigint FROM threads WHERE user_id = $1 AND title LIKE 'CBL: Excluded Series %'",
+            "SELECT count(*)::bigint FROM threads WHERE user_id = $1 AND title LIKE 'Excluded Series %'",
             &[&user_id],
         )
         .await
@@ -314,7 +314,7 @@ async fn adoption_same_name_distinct_volumes_stay_distinct_7109() {
     let new_threads: i64 = conn
         .query_one(
             "SELECT count(*)::bigint FROM threads WHERE user_id = $1 \
-             AND title LIKE 'CBL: Nova %' AND id <> 7199301",
+             AND title LIKE 'Nova %' AND id <> 7199301",
             &[&user_id],
         )
         .await
