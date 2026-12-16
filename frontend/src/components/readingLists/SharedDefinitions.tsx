@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { customCBLApi, type DefinitionSummary } from '../../services/api-custom-cbl'
 import { invalidateAfterReaderProgress } from '../../query/cacheEffects'
+import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { action, useCatalog } from './sharedDefinitionQueries'
 
 /**
@@ -28,6 +29,10 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
     },
     onSuccess: () => invalidateAfterReaderProgress(client),
   })
+  const duplicateSourceMessage = 'This source is already in your Reading Lists.'
+  const duplicateSource = change.variables != null && change.variables.my_adoption_id == null &&
+    getApiErrorStatus(change.error) === 409 &&
+    getApiErrorDetail(change.error) === duplicateSourceMessage
   const items = catalog.items
   const sourceNames = new Map(sources.map(source => [source.id, source.name]))
   return <section aria-label="Shared Reading Lists" className="surface-panel space-y-2 rounded-xl p-3">
@@ -40,7 +45,7 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
     <p className="text-sm text-[var(--theme-text-muted)]">Adopt a shared order with your own progress. Removing your adoption leaves the definition and other readers intact.</p>
     {open && catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
     {open && catalog.isSuccess && !items.length && <p>{discoveryQuery ? 'No matching shared lists.' : 'No shared lists yet.'}</p>}
-    {open && change.isError && <p role="alert">Could not change your adoption. Try again.</p>}
+    {open && change.isError && <p role="alert">{duplicateSource ? duplicateSourceMessage : 'Could not change your adoption. Try again.'}</p>}
     {open && items.map(item => <article key={item.id} aria-label={item.name} className="flex flex-wrap items-center gap-3 border-t border-[var(--theme-border)] py-2">
       <div className="min-w-0 flex-1 break-words"><h3 className="font-bold">{item.name}</h3>
         {position && item.source_cbl_source_list_id != null && (
