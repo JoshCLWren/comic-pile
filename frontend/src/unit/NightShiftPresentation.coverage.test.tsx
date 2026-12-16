@@ -5,6 +5,7 @@
  * and hero-stage measurement/candidate inspection. None of them may decide the
  * authoritative roll outcome.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IssueCard } from '../services/issueCardsApi'
@@ -14,6 +15,7 @@ import { CoverFlight, type CoverFlightState } from '../pages/RollPage/components
 import { RollCover } from '../pages/RollPage/components/RollCover'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
 import { RollStage } from '../pages/RollPage/components/RollStage'
+import { queryKeys } from '../query/queryKeys'
 
 const flight: CoverFlightState = {
   url: 'https://cdn.example.com/cover.jpg',
@@ -265,15 +267,14 @@ describe('RollStage presentation guards (#6045)', () => {
     const widthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390)
     const heightSpy = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600)
     try {
+      // A measured phone-size stage mounts the ambient wall (#6870): give it
+      // the app QueryClient, seeded so the wall issues no request here.
+      const measuredClient = new QueryClient()
+      measuredClient.setQueryData(queryKeys.creators.showcase(), { scenes: [], fallback: { issues: [] } })
       const { unmount } = render(
-        <RollStage
-          pool={pool}
-          cardByIssueId={new Map()}
-          dieSlot={<button data-testid="die" type="button">die</button>}
-          selectedThreadId={null}
-          isRolling={false}
-          onThreadClick={vi.fn()}
-        />,
+        <QueryClientProvider client={measuredClient}>
+          <RollStage pool={pool} cardByIssueId={new Map()} dieSlot={<button data-testid="die" type="button">die</button>} selectedThreadId={null} isRolling={false} onThreadClick={vi.fn()} />
+        </QueryClientProvider>,
       )
       expect(screen.getByTestId('roll-stage').style.getPropertyValue('--roll-hero-size')).toBe('366px')
       expect(RecordingResizeObserver.instances).toHaveLength(1)

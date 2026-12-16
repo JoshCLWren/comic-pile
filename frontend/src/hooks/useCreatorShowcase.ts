@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import {
   creatorsApi as defaultCreatorsApi,
@@ -6,6 +6,7 @@ import {
   type CreatorShowcaseResponse,
 } from '../services/api-creators'
 import { queryKeys } from '../query/queryKeys'
+import { useSameItems } from './useSameItems'
 
 export interface CreatorShowcaseApi {
   getShowcase: (params?: CreatorShowcasePageParams) => Promise<CreatorShowcaseResponse>
@@ -38,16 +39,6 @@ interface PageWindow {
   firstRetained: boolean
   /** Cursors of the later pages in the window, oldest first. */
   tokens: string[]
-}
-
-/** Keep the previous array while its items are the same objects, so memos hold. */
-function useSameItems<T>(items: T[]): T[] {
-  const ref = useRef(items)
-  const previous = ref.current
-  if (previous.length !== items.length || previous.some((item, index) => item !== items[index])) {
-    ref.current = items
-  }
-  return ref.current
 }
 
 const SHOWCASE_QUERY = {
