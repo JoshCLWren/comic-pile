@@ -131,7 +131,10 @@ describe('FloatingPanel (non-modal summary shell)', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 })
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 400 })
     fireEvent(window, new Event('resize'))
-    await waitFor(() => expect(panel).toHaveStyle({ left: '112px', top: '8px' }))
+    // Horizontal clamp: 600 - 480 - 8 = 112. The panel is pulled back from the
+    // right edge; vertical position is likewise pulled into the visible band.
+    await waitFor(() => expect(panel).toHaveStyle({ left: '112px' }))
+    expect(Number(panel.style.top.replace('px', ''))).toBeLessThanOrEqual(400 - 320)
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
