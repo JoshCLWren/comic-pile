@@ -61,7 +61,9 @@ pub struct CreatorAffinityInput {
     /// no confirmed/manual credits or is not the reader's issue.
     pub target_features: Vec<AffinityFeature>,
     /// Owner-visible tags of the canonical rated and target issues, with
-    /// all distinct inheritance sources. Loading does not classify or score them.
+    /// all distinct inheritance sources. Tags are classified and merged
+    /// into history/target features by `affinity_identity` (#7170); this
+    /// map stays as the provenance record.
     pub tags_by_issue: HashMap<i64, Vec<AffinityTag>>,
     /// Whether the requested target is a live issue owned by the reader
     /// (through its canonical copy). False for foreign, nonexistent or
@@ -98,9 +100,9 @@ fn creator_features(credit: &CreatorCredit) -> Vec<AffinityFeature> {
     out.into_iter().collect()
 }
 
-/// All creator and semantic features attributed to one canonical
-/// issue, sorted and deduped by feature identity.
-fn features_for(
+/// Provider (creator/semantic credit) features attributed to one
+/// canonical issue, sorted and deduped by feature identity.
+fn provider_features_for(
     library: &CreatorLibrary,
     semantic_refs: &HashMap<i64, Vec<SemanticCredit>>,
     issue_id: i64,
@@ -117,6 +119,26 @@ fn features_for(
     out.into_iter().collect()
 }
 
+/// All features attributed to one canonical issue: provider features
+/// merged with the issue's tag features under the #7170 category policy
+/// and proven-identity dedupe (see `affinity_identity`).
+fn features_for(
+    library: &CreatorLibrary,
+    semantic_refs: &HashMap<i64, Vec<SemanticCredit>>,
+    issue_id: i64,
+    tags: &[AffinityTag],
+    index: &super::affinity_identity::ProviderIdentityIndex,
+) -> Vec<AffinityFeature> {
+    let provider = provider_features_for(library, semantic_refs, issue_id);
+    let tag_features = super::affinity_identity::tag_features_for_issue(
+        tags,
+        &provider,
+        index,
+        normalize_manual_role,
+    );
+    super::affinity_identity::merge_tag_features(provider, tag_features)
+}
+
 /// Map the canonical library snapshot to core history rows: rated
 /// canonical issues only, latest authoritative rating per issue (the
 /// loader's `DISTINCT ON` semantics), rating timestamp in unix seconds
@@ -125,6 +147,8 @@ fn features_for(
 fn rated_history(
     library: &CreatorLibrary,
     semantic_refs: &HashMap<i64, Vec<SemanticCredit>>,
+    tags_by_issue: &HashMap<i64, Vec<AffinityTag>>,
+    index: &super::affinity_identity::ProviderIdentityIndex,
 ) -> Vec<RatedIssue> {
     let mut rows: Vec<(i64, i64, RatedIssue)> = Vec::new();
     for issue in &library.issues {
@@ -145,7 +169,13 @@ fn rated_history(
                 rated_at,
                 batch_id: None,
                 series_id: Some(issue.thread_id.to_string()),
-                features: features_for(library, semantic_refs, issue.id),
+                features: features_for(
+                    library,
+                    semantic_refs,
+                    issue.id,
+                    tags_by_issue.get(&issue.id).map_or(&[], Vec::as_slice),
+                    index,
+                ),
             },
         ));
     }
@@ -160,6 +190,8 @@ fn resolve_target(
     library: &CreatorLibrary,
     semantic_refs: &HashMap<i64, Vec<SemanticCredit>>,
     canonical_by_issue: &HashMap<i64, i64>,
+    tags_by_issue: &HashMap<i64, Vec<AffinityTag>>,
+    index: &super::affinity_identity::ProviderIdentityIndex,
     target_issue_id: i64,
 ) -> (String, Vec<AffinityFeature>, bool) {
     let canonical = canonical_by_issue
@@ -169,7 +201,13 @@ fn resolve_target(
     if library.issue(canonical).is_some() {
         (
             canonical.to_string(),
-            features_for(library, semantic_refs, canonical),
+            features_for(
+                library,
+                semantic_refs,
+                canonical,
+                tags_by_issue.get(&canonical).map_or(&[], Vec::as_slice),
+                index,
+            ),
             true,
         )
     } else {
@@ -199,11 +237,31 @@ pub async fn load_creator_affinity_input(
         .map_err(query_error)?;
     let snapshot = scoped::load_scoped_library(&*transaction, user_id, target_issue_id).await?;
     transaction.commit().await.map_err(query_error)?;
-    let history = rated_history(&snapshot.library, &snapshot.semantic_refs);
+    // Population-wide provider index for proven tag->provider resolution
+    // (#7170): every provider feature in the loaded scoped population.
+    let provider_index = super::affinity_identity::ProviderIdentityIndex::build(
+        snapshot
+            .library
+            .issues
+            .iter()
+            .flat_map(|issue| {
+                provider_features_for(&snapshot.library, &snapshot.semantic_refs, issue.id)
+            })
+            .collect::<Vec<_>>()
+            .iter(),
+    );
+    let history = rated_history(
+        &snapshot.library,
+        &snapshot.semantic_refs,
+        &snapshot.tags_by_issue,
+        &provider_index,
+    );
     let (target_issue_id, target_features, target_owned) = resolve_target(
         &snapshot.library,
         &snapshot.semantic_refs,
         &snapshot.canonical_by_issue,
+        &snapshot.tags_by_issue,
+        &provider_index,
         target_issue_id,
     );
     Ok(CreatorAffinityInput {
@@ -216,283 +274,4 @@ pub async fn load_creator_affinity_input(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::{CreatorLibrary, OwnedIssue};
-    use super::*;
-    use crate::affinity::{AffinityStatus, DEFAULT_ESTIMATE};
-    use chrono::{TimeZone, Utc};
-    use std::collections::{HashMap, HashSet};
-
-    fn credit(external_id: i64, roles: &[&str], name: &str) -> CreatorCredit {
-        CreatorCredit {
-            external_id,
-            roles: roles.iter().map(|r| r.to_string()).collect(),
-            display_name: name.to_string(),
-        }
-    }
-
-    fn owned(id: i64, thread_id: i64) -> OwnedIssue {
-        OwnedIssue {
-            id,
-            status: "read".to_string(),
-            thread_id,
-            thread_title: format!("Series {thread_id}"),
-            issue_number: "1".to_string(),
-            queue_position: 1,
-            position: 1,
-        }
-    }
-
-    fn library(
-        issues: Vec<OwnedIssue>,
-        credits: HashMap<i64, Vec<CreatorCredit>>,
-        ratings: HashMap<i64, f64>,
-        timestamps: HashMap<i64, i64>,
-    ) -> CreatorLibrary {
-        let issue_index = issues
-            .iter()
-            .enumerate()
-            .map(|(i, issue)| (issue.id, i))
-            .collect();
-        CreatorLibrary {
-            issues,
-            issue_index,
-            credits,
-            ratings,
-            rating_timestamps: timestamps
-                .into_iter()
-                .map(|(id, secs)| (id, Utc.timestamp_opt(secs, 0).unwrap()))
-                .collect(),
-            metadata_issues: HashSet::new(),
-            missing_rating_causes: HashMap::new(),
-            coverage_override: None,
-        }
-    }
-
-    #[test]
-    fn creator_features_map_roles_to_namespaces() {
-        let features = creator_features(&credit(
-            100,
-            &["writer", "Cover Artist", "writer", " "],
-            "Writer One",
-        ));
-        let namespaces: Vec<&str> = features.iter().map(|f| f.namespace.as_str()).collect();
-        assert_eq!(namespaces, vec!["creator:cover", "creator:writer"]);
-        assert!(features.iter().all(|f| f.stable_id == "100"));
-        assert!(features.iter().all(|f| f.display_label == "Writer One"));
-        assert!(features.iter().all(|f| f.source == "creator-credits"));
-    }
-
-    #[test]
-    fn rated_history_keeps_rated_only_and_marks_missing_metadata() {
-        let lib = library(
-            vec![owned(1, 10), owned(2, 10), owned(3, 20)],
-            HashMap::from([(1, vec![credit(100, &["writer"], "Writer One")])]),
-            HashMap::from([(1, 5.0), (2, 3.0)]),
-            HashMap::from([(1, 1_700_000_100), (2, 1_700_000_200)]),
-        );
-        let history = rated_history(&lib, &HashMap::new());
-        assert_eq!(history.len(), 2);
-        assert_eq!(history[0].issue_id, "1");
-        assert_eq!(history[0].rated_at, 1_700_000_100);
-        assert_eq!(history[0].series_id.as_deref(), Some("10"));
-        assert_eq!(
-            history[0].features,
-            vec![AffinityFeature::new(
-                "creator:writer",
-                "100",
-                "Writer One",
-                "creator-credits"
-            )]
-        );
-        // Issue 2 is rated but has no credit evidence: still a history
-        // row, with no fabricated features.
-        assert_eq!(history[1].issue_id, "2");
-        assert!(history[1].features.is_empty());
-    }
-
-    #[test]
-    fn resolve_target_maps_suppressed_duplicate_to_canonical() {
-        let lib = library(
-            vec![owned(1, 10)],
-            HashMap::from([(1, vec![credit(100, &["writer"], "Writer One")])]),
-            HashMap::new(),
-            HashMap::new(),
-        );
-        let canonical: HashMap<i64, i64> = HashMap::from([(1, 1), (2, 1)]);
-        let (id, features, owned) = resolve_target(&lib, &HashMap::new(), &canonical, 2);
-        assert_eq!(id, "1");
-        assert!(owned);
-        assert_eq!(features.len(), 1);
-        assert_eq!(features[0].stable_id, "100");
-        let (id, features, owned) = resolve_target(&lib, &HashMap::new(), &canonical, 99);
-        assert_eq!(id, "99");
-        assert!(!owned);
-        assert!(features.is_empty());
-    }
-
-    #[tokio::test]
-    async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
-        let state = crate::test_support::test_state(2)
-            .await
-            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-        let _guard = crate::test_support::reset_for_test(&state).await;
-        let connection = checkout(&state).await.expect("seed connection");
-        connection
-            .batch_execute(
-                "INSERT INTO users (id, username) VALUES (9101, 'affinity-a'), (9102, 'affinity-b');
-                 INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues)
-                 VALUES (9305, 9101, 'Series A', 0, 1, 'active', 6),
-                        (9306, 9101, 'Series A Dup', 0, 2, 'active', 1),
-                        (9401, 9102, 'Series B', 0, 1, 'active', 1);
-                 INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
-                     (9028, 9305, '1', 'read', NOW(), 1),
-                     (9029, 9305, '2', 'read', NOW(), 2),
-                     (9030, 9305, '3', 'read', NOW(), 3),
-                     (9031, 9305, '4', 'read', NOW(), 4),
-                     (9032, 9305, '5', 'unread', NOW(), 5),
-                     (9033, 9306, '5', 'unread', NOW(), 1),
-                     (9402, 9401, '1', 'read', NOW(), 1);
-                 INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
-                     (9501, 'comicvine', 'issue', 'cv-9028', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
-                     (9502, 'comicvine', 'issue', 'cv-9029', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
-                     (9503, 'comicvine', 'issue', 'cv-9030', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
-                     (9504, 'comicvine', 'issue', 'cv-target', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"},{\"id\":300,\"name\":\"Cover Artist\",\"role\":\"cover\"}]}'::jsonb, NOW(), NOW()),
-                     (9505, 'comicvine', 'issue', 'cv-9402', '{\"creator_credits\":[{\"id\":999,\"name\":\"Other Writer\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
-                 INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json) VALUES
-                     (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json),
-                     (9029, 9502, 'confirmed', NOW(), NOW(), '{}'::json),
-                     (9030, 9503, 'confirmed', NOW(), NOW(), '{}'::json),
-                     (9032, 9504, 'confirmed', NOW(), NOW(), '{}'::json),
-                     (9033, 9504, 'confirmed', NOW(), NOW(), '{}'::json),
-                     (9402, 9505, 'confirmed', NOW(), NOW(), '{}'::json);
-                 INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) VALUES
-                     ('rate', '2023-12-01T00:00:00Z', 9305, 9028, 1, 9101),
-                     ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101),
-                     ('rate', '2024-01-02T00:00:00Z', 9305, 9029, 5, 9101),
-                     ('rate', '2024-01-03T00:00:00Z', 9305, 9030, 4, 9101),
-                     ('rate', '2024-01-04T00:00:00Z', 9305, 9031, 3, 9101),
-                     ('rate', '2024-01-05T00:00:00Z', 9401, 9402, 2, 9102);",
-            )
-            .await
-            .expect("seed affinity fixture");
-        drop(connection);
-
-        // Target passed as the suppressed duplicate copy (9033) resolves
-        // to the canonical issue (9032) and its credits.
-        let input = load_creator_affinity_input(&state, 9101, 9033)
-            .await
-            .expect("load reader A affinity input");
-        assert_eq!(input.target_issue_id, "9032");
-        assert!(input.target_owned);
-        let target_keys: Vec<(&str, &str)> = input
-            .target_features
-            .iter()
-            .map(|f| (f.namespace.as_str(), f.stable_id.as_str()))
-            .collect();
-        assert_eq!(
-            target_keys,
-            vec![("creator:cover", "300"), ("creator:writer", "100")]
-        );
-        assert_eq!(input.history.len(), 4);
-        let first = &input.history[0];
-        assert_eq!(first.issue_id, "9028");
-        // Latest authoritative rating wins over the earlier 1-star event.
-        assert_eq!(first.rating, 5.0);
-        assert_eq!(first.series_id.as_deref(), Some("9305"));
-        // Issue 9031 is rated with no credit metadata: row stays, features empty.
-        let bare = input
-            .history
-            .iter()
-            .find(|r| r.issue_id == "9031")
-            .expect("bare rated row");
-        assert!(bare.features.is_empty());
-
-        // End to end through the core: mean 4.25 over (5,5,4,3), writer
-        // effect (0.75+0.75-0.25)/(3+2)=0.25, cover unknown in history.
-        let config = AffinityConfig {
-            shrinkage: 2.0,
-            ..AffinityConfig::default()
-        };
-        let prediction = input.predict(config.clone());
-        assert_eq!(prediction.status, AffinityStatus::Ready);
-        assert!((prediction.estimate.unwrap() - 4.5).abs() < 1e-9);
-        assert_eq!(prediction.matching_evidence_issues, 3);
-        approx_coverage(&prediction);
-
-        // Reader B's history is B-only (their own writer 999), and A's
-        // target issue contributes no features: no cross-reader leak,
-        // and the core reports insufficient evidence for B's target.
-        let foreign = load_creator_affinity_input(&state, 9102, 9032)
-            .await
-            .expect("load reader B affinity input");
-        assert_eq!(foreign.history.len(), 1);
-        assert_eq!(foreign.history[0].issue_id, "9402");
-        assert_eq!(foreign.history[0].features[0].stable_id, "999");
-        assert!(foreign.target_features.is_empty());
-        assert!(!foreign.target_owned);
-        assert_eq!(foreign.target_issue_id, "9032");
-        let foreign_pred = foreign.predict(config);
-        assert_eq!(foreign_pred.status, AffinityStatus::InsufficientEvidence);
-        assert_eq!(foreign_pred.estimate, Some(DEFAULT_ESTIMATE));
-    }
-
-    #[tokio::test]
-    async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
-        // The loader disables JIT with `SET LOCAL` inside its read
-        // transaction (#7023 bullet 6). A one-connection pool makes the
-        // leak check deterministic: the connection handed back after the
-        // load is the same session the loader ran on, so a session-level
-        // `SET` (instead of `SET LOCAL`) would show up here. No
-        // wall-clock assertion: timing varies by host, the transaction
-        // scope of the setting does not.
-        let state = crate::test_support::test_state(1)
-            .await
-            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-        let _guard = crate::test_support::reset_for_test(&state).await;
-        let connection = checkout(&state).await.expect("seed connection");
-        connection
-            .batch_execute(
-                "INSERT INTO users (id, username) VALUES (9101, 'affinity-jit');
-                 INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues)
-                 VALUES (9305, 9101, 'Series A', 0, 1, 'active', 2);
-                 INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
-                     (9028, 9305, '1', 'read', NOW(), 1),
-                     (9032, 9305, '2', 'unread', NOW(), 2);
-                 INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
-                     (9501, 'comicvine', 'issue', 'cv-9028', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
-                 INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json)
-                 VALUES (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json);
-                 INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) VALUES
-                     ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101);",
-            )
-            .await
-            .expect("seed affinity jit fixture");
-        let jit_before: String = connection
-            .query_one("SELECT current_setting('jit')", &[])
-            .await
-            .expect("jit setting before load")
-            .get(0);
-        drop(connection);
-
-        let input = load_creator_affinity_input(&state, 9101, 9032)
-            .await
-            .expect("load affinity input");
-        assert!(input.target_owned);
-        assert_eq!(input.history.len(), 1);
-
-        let connection = checkout(&state).await.expect("post-load connection");
-        let jit_after: String = connection
-            .query_one("SELECT current_setting('jit')", &[])
-            .await
-            .expect("jit setting after load")
-            .get(0);
-        assert_eq!(jit_before, jit_after);
-    }
-
-    fn approx_coverage(prediction: &AffinityPrediction) {
-        // One of two target features (writer) is known from history.
-        assert_eq!(prediction.known_feature_count, 1);
-        assert!((prediction.coverage - 0.5).abs() < 1e-9);
-    }
-}
+mod tests;
