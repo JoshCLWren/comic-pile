@@ -142,10 +142,41 @@ async fn check_source(size: usize, concurrent: bool) {
         };
         tokio::join!(request, sibling).0
     } else {
-        request.await
+        transaction_budget::check(request).await
     };
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let list_id = i32::try_from(body["custom_cbl_list_id"].as_i64().unwrap()).unwrap();
+    if !concurrent {
+        // A second reader exercises the already-persisted shared definition,
+        // not the first reader's receipt replay.
+        let (warm_token, warm_csrf) = register_and_login(&state, "cp-7109-warm").await;
+        let warm_request = authed_json(
+            &state,
+            "POST",
+            "/api/v2/reading-lists/231/adoption-commits",
+            &warm_token,
+            &warm_csrf,
+            Some(
+                json!({"entry_decisions": {}, "series_decisions": [], "series_overrides": [],
+                        "content_hash": "h-7109", "revision_sha": "rev-7109"}),
+            ),
+        );
+        let (warm_status, warm_body) = transaction_budget::check(warm_request).await;
+        assert_eq!(warm_status, StatusCode::CREATED, "{warm_body}");
+        let warm_id = i32::try_from(warm_body["custom_cbl_list_id"].as_i64().unwrap()).unwrap();
+        assert_ne!(warm_id, list_id);
+        let connection = db::checkout(&state).await.unwrap();
+        let linked = connection
+            .query_one(
+                "SELECT count(*), count(DISTINCT definition_id)
+                 FROM global_cbl_definition_adoptions
+                 WHERE custom_cbl_list_id IN ($1, $2)",
+                &[&list_id, &warm_id],
+            )
+            .await
+            .unwrap();
+        assert_eq!((linked.get::<_, i64>(0), linked.get::<_, i64>(1)), (2, 1));
+    }
     let conn = db::checkout(&state).await.unwrap();
     let ranks: Vec<i32> = conn
         .query(
@@ -259,4 +290,90 @@ async fn repeated_identity_adoption_does_not_create_an_empty_series() {
         vec![710910],
         "reusing an issue must not materialize another series"
     );
+}
+
+/// Counts database commands sent by the real handler on this test's
+/// current-thread Tokio runtime, not Parse/Bind messages or provider work.
+mod transaction_budget {
+    use std::{cell::Cell, future::Future, sync::Once};
+
+    #[derive(Clone, Copy, Debug)]
+    enum Phase {
+        AwaitingStart,
+        Counting(usize),
+        Committed(usize),
+    }
+
+    const MAX_COMMANDS: usize = 36;
+
+    thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
+    struct Recorder;
+
+    impl log::Log for Recorder {
+        fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
+            meta.level() == log::Level::Debug
+                && matches!(
+                    meta.target(),
+                    "tokio_postgres::query" | "tokio_postgres::simple_query"
+                )
+                && PHASE.get().is_some()
+        }
+
+        fn log(&self, record: &log::Record<'_>) {
+            if !self.enabled(record.metadata()) {
+                return;
+            }
+            let Some(phase) = PHASE.get() else { return };
+            if record.target() == "tokio_postgres::query" {
+                // Never format the event: it includes bound values.
+                if let Phase::Counting(n) = phase {
+                    PHASE.set(Some(Phase::Counting(n + 1)));
+                }
+                return;
+            }
+            let message = record.args().to_string();
+            match (phase, message.as_str()) {
+                (Phase::AwaitingStart, "executing statement batch: START TRANSACTION") => {
+                    PHASE.set(Some(Phase::Counting(1)));
+                }
+                (Phase::Counting(n), "executing statement batch: COMMIT") => {
+                    PHASE.set(Some(Phase::Committed(n + 1)));
+                }
+                (Phase::Counting(_), _) => {
+                    panic!("unexpected simple query inside adoption transaction")
+                }
+                (Phase::Committed(_), "executing statement batch: START TRANSACTION") => {
+                    panic!("unexpected second adoption transaction");
+                }
+                _ => {}
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    pub async fn check<F: Future>(request: F) -> F::Output {
+        static INIT: Once = Once::new();
+        INIT.call_once(|| {
+            log::set_logger(&Recorder).expect("install test command recorder");
+            log::set_max_level(log::LevelFilter::Debug);
+        });
+        assert!(PHASE.replace(Some(Phase::AwaitingStart)).is_none());
+        let response = request.await;
+        let phase = PHASE.replace(None);
+        let Some(Phase::Committed(commands)) = phase else {
+            panic!("adoption did not commit a recorded transaction: {phase:?}");
+        };
+        // The established materialization phase uses nine commands. A low
+        // count indicates driver instrumentation stopped observing queries.
+        assert!(
+            commands >= 10,
+            "driver recorder observed only {commands} commands"
+        );
+        assert!(
+            commands <= MAX_COMMANDS,
+            "adoption sent {commands} SQL commands; expected at most {MAX_COMMANDS}"
+        );
+        response
+    }
 }
