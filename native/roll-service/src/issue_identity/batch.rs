@@ -44,7 +44,8 @@ pub(super) async fn materialize_adoption_entries_tx(
             selected.push(entry);
         }
     }
-    let (tids, pending) = targets::resolve(tx, ctx.user_id, &missing).await?;
+    let (tids, pending) =
+        targets::resolve(tx, ctx.user_id, &missing, ctx.previous_source_issue_ids).await?;
     let facts: Vec<_> = missing
         .iter()
         .zip(&tids)

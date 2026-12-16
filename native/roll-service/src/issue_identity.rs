@@ -2784,6 +2784,23 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
+    // The source link is the durable identity and carries the last adopted
+    // issue set, so exclusions reconcile against this source's own history
+    // without consulting a legacy Plan.
+    let mut previous_source_issue_ids: Vec<i32> = previous_selections
+        .as_ref()
+        .and_then(|value| value.get("adopted_issue_ids"))
+        .and_then(|value| value.as_array())
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|value| i32::try_from(value.as_i64()?).ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    previous_source_issue_ids.sort_unstable();
+    previous_source_issue_ids.dedup();
+
     // Materialize the planned entries (creating missing issues and threads as
     // needed) and derive this source's committed issue set. Legacy Plan nodes
     // are neither read nor written.
@@ -2793,6 +2810,7 @@ async fn do_cbl_adoption_commit(
             user_id,
             planned: &planned,
             series_overrides: &override_bool,
+            previous_source_issue_ids: &previous_source_issue_ids,
         },
     )
     .await?;
@@ -2806,24 +2824,6 @@ async fn do_cbl_adoption_commit(
         .into_iter()
         .filter(|issue_id| seen_adopted.insert(*issue_id))
         .collect();
-
-    // The source link is the durable identity and carries the last adopted
-    // issue set, so exclusions reconcile against this source's own history
-    // without consulting a legacy Plan.
-    let mut previous_source_issue_ids: Vec<i32> = previous_selections
-        .as_ref()
-        .and_then(|value| value.get("adopted_issue_ids"))
-        .and_then(|value| value.as_array())
-        .map(|values| {
-            values
-                .iter()
-                .filter_map(|value| value.as_i64())
-                .map(|id| id as i32)
-                .collect()
-        })
-        .unwrap_or_default();
-    previous_source_issue_ids.sort_unstable();
-    previous_source_issue_ids.dedup();
 
     // Reconcile this source's list entries to the newly committed adopted set
     // inside the same transaction. An issue included by an earlier commit but
@@ -3958,6 +3958,7 @@ struct AdoptionMaterializeCtx<'a> {
     user_id: i32,
     planned: &'a [serde_json::Map<String, JsonValue>],
     series_overrides: &'a std::collections::HashMap<String, bool>,
+    previous_source_issue_ids: &'a [i32],
 }
 
 #[derive(Default)]
@@ -4333,6 +4334,7 @@ mod guard_db_tests {
                     user_id: 9102,
                     planned: &planned,
                     series_overrides: &Default::default(),
+                    previous_source_issue_ids: &[],
                 },
             )
             .await
@@ -4343,10 +4345,190 @@ mod guard_db_tests {
                 "{size} entries took {} statements",
                 counted.count()
             );
+            let count: i64 = tx
+                .query_one(
+                    "SELECT count(*) FROM threads WHERE user_id=9102 AND title LIKE 'Series %'",
+                    &[],
+                )
+                .await
+                .expect("verify actual generated names")
+                .get(0);
+            assert_eq!(count, 17);
             tx.rollback().await.expect("rollback");
-            let count:i64=conn.query_one("SELECT count(*) FROM threads WHERE user_id=9102 AND title LIKE 'CBL: Series %'", &[]).await.expect("verify rollback").get(0);
+            let count: i64 = conn
+                .query_one("SELECT count(*) FROM threads WHERE user_id=9102 AND (title LIKE 'Series %' OR title LIKE 'CBL: Series %')", &[])
+                .await.expect("verify rollback").get(0);
             assert_eq!(count, 0);
         }
+    }
+
+    #[tokio::test]
+    async fn adoption_titles_are_source_neutral_and_keep_identity_and_owners() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("connection");
+        let tx = conn.transaction().await.expect("transaction");
+        crate::queue::lock_queue(&tx, 9102)
+            .await
+            .expect("reader lock");
+        tx.batch_execute(
+            "INSERT INTO external_identities
+                (id,provider,entity_type,external_id,metadata_json,created_at,updated_at)
+             SELECT n,'comicvine',CASE WHEN n<22000 THEN 'series' ELSE 'issue' END,n::text,'{}'::json,NOW(),NOW()
+             FROM unnest(ARRAY[21001,21002,21003,21004,21005,22001,22002,22003,22004,22005,22006,22007,22008,22009]) n;
+             INSERT INTO threads (id,user_id,title,issues_remaining,queue_position,status,created_at)
+             VALUES
+               (9820,9102,'Green Lantern: Rebirth (2004)',0,11,'active',NOW()),
+               (9821,9102,'Green Lantern: Rebirth (2004) (run 2)',0,12,'active',NOW()),
+               (9822,9101,'Green Lantern: Rebirth (2004) (run 3)',0,13,'active',NOW()),
+               (9823,9102,'CBL: Legacy Import',0,14,'active',NOW()),
+               (9824,9102,'Unknown Volume',0,15,'active',NOW())",
+        ).await.expect("seed ordinary, prior run, foreign and historic titles");
+        let long_name = "é".repeat(230);
+        let entry =
+            |pos: i32, name: &str, year: Option<i32>, ext: Option<i32>, num: i32, eid: i32| {
+                json!({
+                    "cbl_position":pos, "series_name":name, "volume_year":year,
+                    "adoption_decision":"would_create_missing", "issue_number":num.to_string(),
+                    "external_series_identity_id":ext, "comicvine_issue_id":eid.to_string(),
+                    "external_issue_identity_id":eid
+                })
+                .as_object()
+                .expect("entry")
+                .clone()
+            };
+        let planned = [
+            entry(
+                1,
+                "Green Lantern: Rebirth",
+                Some(2004),
+                Some(21001),
+                1,
+                22001,
+            ),
+            entry(
+                2,
+                "Green Lantern: Rebirth",
+                Some(2004),
+                Some(21002),
+                1,
+                22002,
+            ),
+            entry(3, &long_name, Some(2004), Some(21003), 1, 22003),
+            entry(4, &long_name, Some(2004), Some(21004), 1, 22004),
+            entry(5, "CBL: Unknown Year", None, Some(21005), 1, 22005),
+            entry(6, "Legacy Import", None, None, 1, 22006),
+            entry(7, "Unknown Volume", None, None, 1, 22008),
+            {
+                let mut unknown = entry(8, "Unverified import", None, None, 1, 0);
+                unknown.remove("external_issue_identity_id");
+                unknown.remove("comicvine_issue_id");
+                unknown
+            },
+        ];
+        let series_overrides = Default::default();
+        let context = AdoptionMaterializeCtx {
+            user_id: 9102,
+            planned: &planned,
+            series_overrides: &series_overrides,
+            previous_source_issue_ids: &[],
+        };
+        let result = materialize_adoption_entries_tx(&tx, &context)
+            .await
+            .expect("initial adoption");
+        assert_eq!(result.created_positions, vec![1, 2, 3, 4, 5, 6, 7, 8]);
+        assert!(result.excluded_positions.is_empty() && result.unresolved_positions.is_empty());
+        let ordered = tx
+            .query(
+                "SELECT t.id,t.title FROM unnest($1::int[]) WITH ORDINALITY u(id,pos)
+             JOIN issues i ON i.id=u.id JOIN threads t ON t.id=i.thread_id ORDER BY u.pos",
+                &[&result.adopted_issue_ids],
+            )
+            .await
+            .expect("ordered materialization");
+        let titles: Vec<String> = ordered.iter().map(|r| r.get(1)).collect();
+        assert_eq!(
+            titles,
+            vec![
+                "Green Lantern: Rebirth (2004) (run 3)".into(),
+                "Green Lantern: Rebirth (2004) (run 4)".into(),
+                format!("{} (2004)", "é".repeat(193)),
+                format!("{} (2004) (run 2)", "é".repeat(185)),
+                "Unknown Year".into(),
+                "CBL: Legacy Import".into(),
+                "Unknown Volume (run 2)".into(),
+                "Unverified import".into(),
+            ]
+        );
+        assert_eq!(
+            ordered[5].get::<_, i32>(0),
+            9823,
+            "reuse the historic thread without renaming"
+        );
+        let renamed_id: i32 = ordered[0].get(0);
+        tx.execute(
+            "UPDATE threads SET title='My own title' WHERE id=$1",
+            &[&renamed_id],
+        )
+        .await
+        .expect("reader rename");
+        let followup = [
+            entry(
+                1,
+                "Green Lantern: Rebirth",
+                Some(2004),
+                Some(21001),
+                2,
+                22007,
+            ),
+            entry(2, "Unknown Volume", None, None, 2, 22009),
+            {
+                let mut unknown = entry(3, "Unverified import", None, None, 2, 0);
+                unknown.remove("external_issue_identity_id");
+                unknown.remove("comicvine_issue_id");
+                unknown
+            },
+        ];
+        let context = AdoptionMaterializeCtx {
+            user_id: 9102,
+            planned: &followup,
+            series_overrides: &series_overrides,
+            previous_source_issue_ids: &result.adopted_issue_ids,
+        };
+        let second = materialize_adoption_entries_tx(&tx, &context)
+            .await
+            .expect("another issue in the mapped volume");
+        assert_eq!(second.created_positions, vec![1, 2, 3]);
+        let reused_unmapped = tx
+            .query_one(
+                "SELECT thread_id FROM issues WHERE id=$1",
+                &[&second.adopted_issue_ids[1]],
+            )
+            .await
+            .expect("unmapped followup")
+            .get::<_, i32>(0);
+        assert_eq!(
+            reused_unmapped,
+            ordered[6].get::<_, i32>(0),
+            "reuse the same imported run, not an unrelated ordinary title"
+        );
+        let reused_same_source = tx
+            .query_one(
+                "SELECT thread_id FROM issues WHERE id=$1",
+                &[&second.adopted_issue_ids[2]],
+            )
+            .await
+            .expect("same-source followup without a ComicVine issue")
+            .get::<_, i32>(0);
+        assert_eq!(reused_same_source, ordered[7].get::<_, i32>(0));
+        let row = tx.query_one(
+            "SELECT t.id,t.title,m.evidence_source FROM issues i JOIN threads t ON t.id=i.thread_id
+             JOIN thread_external_series_mappings m ON m.thread_id=t.id AND m.external_identity_id=21001
+             WHERE i.id=$1", &[&second.adopted_issue_ids[0]],
+        ).await.expect("mapped volume preserved");
+        assert_eq!(row.get::<_, i32>(0), renamed_id);
+        assert_eq!(row.get::<_, String>(1), "My own title");
+        assert_eq!(row.get::<_, String>(2), "cbl_adoption_commit");
+        tx.rollback().await.expect("rollback");
     }
 
     /// #7109: reconciling a whole source list must cost a bounded number of
