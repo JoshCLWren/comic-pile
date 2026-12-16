@@ -1084,7 +1084,7 @@ async fn migrate_to_issues_simple_infers_total_and_marks_earlier_read() {
 }
 
 #[tokio::test]
-async fn set_current_issue_marks_earlier_read_without_a_session() {
+async fn set_current_issue_marks_earlier_read_and_pins_session() {
     let (state, token, csrf, user_id, _guard) = setup_user("tiss-current").await;
     let (other_token, other_csrf, _other_user) =
         register_extra_user(&state, "tiss-current-other").await;
@@ -1137,15 +1137,17 @@ async fn set_current_issue_marks_earlier_read_without_a_session() {
         .unwrap()
         .get(0);
     assert!(read_at_cleared);
-    let row = conn
+    let session = conn
         .query_one(
-            "SELECT (SELECT count(*) FROM sessions WHERE user_id = $1), (SELECT session_id FROM events WHERE user_id = $1 AND selection_method = 'manual' ORDER BY id DESC LIMIT 1)",
+            "SELECT pending_thread_id, pending_issue_id, pending_thread_updated_at IS NOT NULL \
+             FROM sessions WHERE user_id = $1 AND ended_at IS NULL",
             &[&user_id],
         )
         .await
         .unwrap();
-    assert_eq!(row.get::<_, i64>(0), 0);
-    assert_eq!(row.get::<_, Option<i32>>(1), None);
+    assert_eq!(session.get::<_, Option<i32>>(0), Some(thread));
+    assert_eq!(session.get::<_, Option<i32>>(1), Some(ids[1]));
+    assert!(session.get::<_, bool>(2));
     let thread_row = conn
         .query_one(
             "SELECT next_unread_issue_id, issues_remaining FROM threads WHERE id = $1",
@@ -1210,17 +1212,16 @@ async fn set_current_issue_marks_earlier_read_without_a_session() {
     assert_eq!(still, Some(ids[1]));
 }
 
-/// Event-derived pending pair (#4350), mirroring `reading_session_write`.
 async fn pending_pair(conn: &Conn, user_id: i32) -> (Option<i32>, Option<i32>) {
     let row = conn
-        .query_opt(
-            "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = $1 AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = $1 AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id, issue_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = $1 AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
+        .query_one(
+            "SELECT pending_thread_id, pending_issue_id FROM sessions \
+             WHERE user_id = $1 AND ended_at IS NULL",
             &[&user_id],
         )
         .await
         .unwrap();
-    row.map(|row| (row.get(0), row.get(1)))
-        .unwrap_or((None, None))
+    (row.get(0), row.get(1))
 }
 
 #[tokio::test]
@@ -1312,14 +1313,13 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
         .get(0);
     assert_eq!(event_count, 1);
 
-    // Legacy tail: a bridged session snooze list is inert. The accepted pick
-    // neither reads nor rewrites it and records no unsnooze (#6029).
+    // Legacy tail: a session snooze list is inert. The accepted pick neither
+    // reads nor rewrites it and records no unsnooze; the browser drops its own
+    // cookie entry (#6029).
     conn.execute(
-        "INSERT INTO sessions
-             (id, user_id, started_at, start_die, pending_thread_id,
-              pending_issue_id, snoozed_thread_ids)
-         VALUES (1, $1, NOW(), 6, $2, $3, $4)",
-        &[&user_id, &thread, &ids[1], &json!([thread])],
+        "UPDATE sessions SET snoozed_thread_ids = $1 \
+         WHERE user_id = $2 AND ended_at IS NULL",
+        &[&json!([thread]), &user_id],
     )
     .await
     .unwrap();
