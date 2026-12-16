@@ -115,7 +115,10 @@ async fn import_issue_never_stores_an_import_marker_in_the_title() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(stored, "Gambit (1999)", "no import marker in a stored title");
+    assert_eq!(
+        stored, "Gambit (1999)",
+        "no import marker in a stored title"
+    );
     let owners: i64 = conn
         .query_one(
             "SELECT count(*) FROM threads WHERE user_id = $1 AND id = $2",
