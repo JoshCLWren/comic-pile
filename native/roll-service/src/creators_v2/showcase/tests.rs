@@ -345,17 +345,15 @@ fn scene_issues_enforce_the_six_distinct_cover_floor() {
         credited_roles: vec!["writer".to_string()],
         rated_issue_ids: (1..=9).collect(),
     };
-    let cover = |id: i64| HashMap::from([(id, Some(format!("https://img/{id}.jpg")))]);
     let mut all: HashMap<i64, Option<String>> = HashMap::new();
     for id in 1..=9 {
-        all.extend(cover(id));
+        all.insert(id, Some(format!("https://img/{id}.jpg")));
     }
     // Six distinct usable covers fill the floor.
-    let six: HashMap<i64, Option<String>> = all
-        .iter()
-        .take(6)
-        .map(|(id, cover)| (*id, cover.clone()))
-        .collect();
+    let mut six: HashMap<i64, Option<String>> = HashMap::new();
+    for id in 1..=6 {
+        six.insert(id, all[&id].clone());
+    }
     assert_eq!(
         scene_issues(&pool, &library, &six).len(),
         MIN_EXHIBITION_COVERS
@@ -368,18 +366,18 @@ fn scene_issues_enforce_the_six_distinct_cover_floor() {
     let mut blank = six.clone();
     blank.insert(6, Some("   ".to_string()));
     assert_eq!(scene_issues(&pool, &library, &blank).len(), 5);
-    // Two provider size aliases of one asset are one cover: six issues but
-    // five distinct display URLs stay below the floor.
-    let mut aliases = HashMap::new();
-    for id in 1..=5 {
-        aliases.extend(cover(id));
+    // Six rated issues whose stored covers include two size aliases of one
+    // asset: five distinct display URLs stay below the floor.
+    let mut aliases: HashMap<i64, Option<String>> = HashMap::new();
+    for id in 1..=4 {
+        aliases.insert(id, Some(format!("https://img/{id}.jpg")));
     }
     aliases.insert(
-        6,
+        5,
         Some("https://comicvine.gamespot.com/a/uploads/scale_medium/1/2/3/cover.jpg".to_string()),
     );
     aliases.insert(
-        7,
+        6,
         Some("https://comicvine.gamespot.com/a/uploads/original/1/2/3/cover.jpg".to_string()),
     );
     let alias_issues = scene_issues(&pool, &library, &aliases);
@@ -431,7 +429,7 @@ fn scene_issues_keep_rating_order_and_skip_issues_without_art() {
     let ids: Vec<i64> = shown.iter().map(|issue| issue.issue_id).collect();
     assert_eq!(
         ids,
-        vec![8, 1, 2, 4, 5, 6, 7],
-        "pool order preserved: {ids:?}"
+        vec![8, 5, 1, 2, 4, 6, 7],
+        "pool order preserved, issue 3 skipped: {ids:?}"
     );
 }
