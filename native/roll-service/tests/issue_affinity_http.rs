@@ -223,6 +223,16 @@ async fn happy_path_estimate_contributions_and_coverage() {
     assert_eq!(body["history_rows"], 4);
     assert_eq!(body["model"], "fallback_equal_namespaces");
     assert_eq!(body["backtest"]["status"], "insufficient_history");
+    assert_eq!(body["backtest"]["validation_half_step_mae"], Value::Null);
+    assert_eq!(body["backtest"]["validation_coverage"], Value::Null);
+    assert_eq!(
+        body["backtest"]["series_grouped"]["status"],
+        "insufficient_history"
+    );
+    assert_eq!(
+        body["backtest"]["series_grouped"]["test_half_step_mae"],
+        Value::Null
+    );
     let contributions = body["contributions"].as_array().unwrap();
     assert_eq!(contributions.len(), 1);
     assert_eq!(contributions[0]["namespace"], "creator:writer");
@@ -235,6 +245,50 @@ async fn happy_path_estimate_contributions_and_coverage() {
         body["personal_mean"].as_f64().unwrap() + sum,
         body["estimate"].as_f64().unwrap(),
     );
+}
+
+#[tokio::test]
+async fn completed_backtest_exposes_half_step_error_and_coverage() {
+    let (state, token, csrf, user_id, _guard) = setup_user("affinity-backtest").await;
+    let conn = state.pool.get().await.unwrap();
+    let ratings: Vec<f64> = (0..20).map(|i| 1.0 + (i % 5) as f64).collect();
+    let mut last_thread = 0;
+    for chunk in ratings.chunks(7) {
+        last_thread = thread(&conn, user_id, "Series Backtest").await;
+        seed_rated_writer(&conn, user_id, last_thread, chunk).await;
+    }
+    // Spread rate timestamps so the chronological split has three folds.
+    conn.execute(
+        "UPDATE events SET timestamp = timestamp + (issue_id % 20) * interval '1 hour' \
+         WHERE user_id = $1 AND type = 'rate'",
+        &[&user_id],
+    )
+    .await
+    .unwrap();
+    let target = issue(&conn, last_thread, "99", 99, "unread").await;
+    credit_identity(
+        &conn,
+        target,
+        &format!("cv-backtest-{}", unique_suffix()),
+        json!([credit(100, "Writer One", "writer")]),
+    )
+    .await;
+    drop(conn);
+
+    let (status, body) = get_affinity(&state, &token, &csrf, target).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let backtest = &body["backtest"];
+    assert_eq!(backtest["status"], "completed", "{body:?}");
+    assert!(backtest["validation_half_step_mae"].is_number());
+    assert!(backtest["test_half_step_mae"].is_number());
+    assert_eq!(backtest["validation_coverage"], 1.0);
+    assert_eq!(backtest["test_coverage"], 1.0);
+    let grouped = &backtest["series_grouped"];
+    assert_eq!(grouped["status"], "completed");
+    assert!(grouped["validation_half_step_mae"].is_number());
+    assert!(grouped["test_half_step_mae"].is_number());
+    assert_eq!(grouped["validation_coverage"], 1.0);
+    assert_eq!(grouped["test_coverage"], 1.0);
 }
 
 #[tokio::test]

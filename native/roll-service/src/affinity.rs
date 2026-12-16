@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 mod engine;
+mod metrics;
 mod pooling;
 pub use pooling::Pooling;
 mod selection;
@@ -186,8 +187,16 @@ pub struct BacktestReport {
     pub selected_model: SelectedModel,
     pub validation_mae: Option<f64>,
     pub validation_rmse: Option<f64>,
+    /// Mean absolute error after rounding predictions and observed ratings
+    /// half-up to the nearest 0.5 (the displayed scale), on validation.
+    pub validation_half_step_mae: Option<f64>,
     pub test_mae: Option<f64>,
     pub test_rmse: Option<f64>,
+    pub test_half_step_mae: Option<f64>,
+    /// Fraction of held-out rows with at least one feature known from
+    /// train; `None` when no held-out fold exists.
+    pub validation_coverage: Option<f64>,
+    pub test_coverage: Option<f64>,
     pub train_rows: usize,
     pub validation_rows: usize,
     pub test_rows: usize,
@@ -204,8 +213,12 @@ pub struct BacktestReport {
     pub series_grouped_model: SelectedModel,
     pub series_grouped_validation_mae: Option<f64>,
     pub series_grouped_validation_rmse: Option<f64>,
+    pub series_grouped_validation_half_step_mae: Option<f64>,
     pub series_grouped_test_mae: Option<f64>,
     pub series_grouped_test_rmse: Option<f64>,
+    pub series_grouped_test_half_step_mae: Option<f64>,
+    pub series_grouped_validation_coverage: Option<f64>,
+    pub series_grouped_test_coverage: Option<f64>,
     pub series_grouped_train_rows: usize,
     pub series_grouped_validation_rows: usize,
     pub series_grouped_test_rows: usize,

@@ -392,6 +392,14 @@ fn backtest_selects_on_validation_and_is_deterministic() {
     );
     assert!(first.validation_mae.unwrap() < 0.6);
     assert!(first.test_mae.unwrap() < 0.6);
+    assert!(first.validation_half_step_mae.is_some());
+    assert!(first.test_half_step_mae.is_some());
+    assert_eq!(first.validation_coverage, Some(1.0));
+    assert_eq!(first.test_coverage, Some(1.0));
+    assert!(first.series_grouped_validation_half_step_mae.is_some());
+    assert!(first.series_grouped_test_half_step_mae.is_some());
+    assert_eq!(first.series_grouped_validation_coverage, Some(1.0));
+    assert_eq!(first.series_grouped_test_coverage, Some(1.0));
 }
 
 #[test]
@@ -400,6 +408,12 @@ fn backtest_reports_insufficient_history_without_inventing_metrics() {
     assert_eq!(report.status, BacktestStatus::InsufficientHistory);
     assert_eq!(report.validation_mae, None);
     assert_eq!(report.test_mae, None);
+    assert_eq!(report.validation_half_step_mae, None);
+    assert_eq!(report.test_half_step_mae, None);
+    assert_eq!(report.validation_coverage, None);
+    assert_eq!(report.test_coverage, None);
+    assert_eq!(report.series_grouped_validation_half_step_mae, None);
+    assert_eq!(report.series_grouped_test_coverage, None);
     assert_eq!(report.usable_rows, 6);
 }
 
