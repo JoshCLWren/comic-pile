@@ -311,3 +311,80 @@ async fn failures_before_commit_leave_no_partial_adoption() {
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
     assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
 }
+
+/// #7110: a lost response recovered after the shared source advances must
+/// still return the committed list. The durable receipt is checked before
+/// the stale-fingerprint refusal, so the exact frozen replay navigates to
+/// the one canonical list; a fresh payload against the advanced source is
+/// still refused as stale and writes nothing.
+#[tokio::test]
+async fn frozen_replay_after_source_advances_returns_the_committed_receipt() {
+    let (state, token, csrf, _guard) = setup().await;
+    let payload = frozen_payload(json!({}));
+    let (status, body) = post_commit(&state, &token, &csrf, payload.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{status} {body}");
+    assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
+
+    // The catalog syncs a new revision after the commit but before the
+    // reader's frozen retry arrives.
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "UPDATE cbl_source_lists SET content_hash = 'h-7110-2', revision_sha = 'rev-7110-2' WHERE id = $1",
+        &[&SOURCE_ID],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    // The exact frozen replay returns the identical receipt — never a
+    // false stale preview over a save that already committed.
+    let (replay_status, replay_body) = post_commit(&state, &token, &csrf, payload).await;
+    assert_eq!(
+        replay_status,
+        StatusCode::CREATED,
+        "{replay_status} {replay_body}"
+    );
+    assert_eq!(replay_body, body, "receipt replay must be identical");
+    assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
+
+    // A different payload against the advanced source is not a replay: the
+    // stale-fingerprint refusal still applies and writes nothing.
+    let mut fresh = frozen_payload(json!({}));
+    fresh["content_hash"] = json!(CONTENT_HASH);
+    fresh["revision_sha"] = json!(REVISION_SHA);
+    fresh["idempotency_key"] = json!("7110-fresh-after-advance");
+    let (stale_status, stale_body) = post_commit(&state, &token, &csrf, fresh).await;
+    assert_eq!(
+        stale_status,
+        StatusCode::CONFLICT,
+        "{stale_status} {stale_body}"
+    );
+    assert_eq!(
+        stale_body["detail"]["code"], "stale_preview",
+        "{stale_body}"
+    );
+    assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
+}
+
+/// #7110 sibling-writer race: two concurrent commits carrying the same
+/// frozen request (the automatic ambiguous replay racing a manual
+/// "Retry original save") must converge on one list, one link and one
+/// receipt. The per-reader queue lock plus the reader-row lock serialize
+/// the writers, so the loser replays the winner's durable receipt.
+#[tokio::test]
+async fn concurrent_frozen_commits_converge_on_one_receipt() {
+    let (state, token, csrf, _guard) = setup().await;
+    let payload = frozen_payload(json!({}));
+
+    let (first, second) = tokio::join!(
+        post_commit(&state, &token, &csrf, payload.clone()),
+        post_commit(&state, &token, &csrf, payload),
+    );
+    assert_eq!(first.0, StatusCode::CREATED, "{} {}", first.0, first.1);
+    assert_eq!(second.0, StatusCode::CREATED, "{} {}", second.0, second.1);
+    assert_eq!(
+        first.1, second.1,
+        "both writers must observe the one committed receipt"
+    );
+    assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
+}
