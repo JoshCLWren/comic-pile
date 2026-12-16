@@ -214,7 +214,7 @@ mod tests {
         let user = AuthenticatedUser::for_test(1);
 
         assert_eq!(
-            derived_pending(&client, user).await,
+            derived_pending(&mut client, user).await,
             Some((10, Some(100))),
             "the seeded offer is the event-derived pending before reset"
         );
@@ -241,7 +241,7 @@ mod tests {
 
         // The reset_dice event retires the pending offer for every reader.
         assert_eq!(
-            derived_pending(&client, user).await,
+            derived_pending(&mut client, user).await,
             None,
             "reset retires the event-derived pending offer"
         );
@@ -275,7 +275,7 @@ mod tests {
         assert!(replay.replayed);
         assert_eq!(replay.event_id, mutation.event_id);
         assert_eq!(
-            derived_pending(&client, user).await,
+            derived_pending(&mut client, user).await,
             Some((20, Some(200))),
             "a replay must not retire a newer pending offer"
         );
