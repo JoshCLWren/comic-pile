@@ -276,7 +276,7 @@ async fn concurrent_list_mutation_cannot_split_boundary_snapshot() {
             if blocked > 0 {
                 break;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
