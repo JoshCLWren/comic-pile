@@ -143,3 +143,15 @@ it('keeps the typed draft when the floating backdrop is clicked, and still close
   await user.keyboard('{Escape}')
   expect(onClose).toHaveBeenCalledTimes(1)
 })
+
+it('keeps the Bug Report modal semantics intact alongside a non-modal summary panel', () => {
+  const onClose = vi.fn()
+  render(<BugReportModal isOpen onClose={onClose} onSubmit={vi.fn()} diagnosticData={null} />)
+  const dialog = screen.getByTestId('bug-report-modal')
+  // BugReportModal opts into Modal's floating presentation, so it remains a
+  // dialog with focus trapping, Escape dismissal and root scroll lock.
+  expect(dialog).toHaveAttribute('role', 'dialog')
+  expect(dialog).toHaveAttribute('aria-modal', 'true')
+  expect(screen.getByRole('button', { name: 'Move feedback panel' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+})
