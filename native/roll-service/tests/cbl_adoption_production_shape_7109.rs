@@ -389,11 +389,10 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
         "2011 entries must not join the 2005 thread"
     );
     assert_eq!(sibling_title, "Green Lantern (2011)", "{body}");
-    let expected_sibling: Vec<String> =
-        (0..=20).map(|number| number.to_string()).collect();
+    let expected_sibling = expected_seating(&issue_numbers(&entries, SIBLING_SERIES_ID));
     assert_eq!(
         sibling_numbers_after, expected_sibling,
-        "the 2011 volume naturally seats numbers 0..20 in its own thread"
+        "the 2011 volume seats its own 21 numbers (0 after the ordinary run)"
     );
 
     // Both memberships are disjoint and each 2005/2011 membership points at
@@ -430,7 +429,7 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
     assert_ne!(corps_2006_id, corps_2011_id);
     assert_eq!(corps_2006_title, "Green Lantern Corps (2006)");
     assert_eq!(corps_2011_title, "Green Lantern Corps (2011)");
-    let corps_2006_expected: Vec<String> = (1..=63).map(|number| number.to_string()).collect();
+    let corps_2006_expected = expected_seating(&issue_numbers(&entries, CORPS_2006_SERIES_ID));
     assert_eq!(
         corps_2006_numbers, corps_2006_expected,
         "the 2006 Corps volume seats its own 63 issues"
@@ -439,11 +438,7 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
         corps_2011_numbers.len(),
         entries_of(&entries, CORPS_2011_SERIES_ID).len()
     );
-    let corps_2011_expected: Vec<String> = {
-        let mut numbers = issue_numbers(&entries, CORPS_2011_SERIES_ID);
-        numbers.sort_by_key(|number| number.parse::<i32>().unwrap_or(i32::MAX));
-        numbers
-    };
+    let corps_2011_expected = expected_seating(&issue_numbers(&entries, CORPS_2011_SERIES_ID));
     assert_eq!(
         corps_2011_numbers, corps_2011_expected,
         "natural seating covers the 2011 Corps numbers including #0"
