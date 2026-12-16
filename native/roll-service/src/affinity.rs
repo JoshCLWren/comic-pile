@@ -34,6 +34,10 @@ pub use selection::affinity_backtest;
 
 pub const MIN_RATING: f64 = 0.5;
 pub const MAX_RATING: f64 = 5.0;
+/// Default prediction for a successful owned-target lookup with no usable
+/// evidence: exactly 3.5/5. It is a fallback, never a substitute for a
+/// data-supported estimate.
+pub const DEFAULT_ESTIMATE: f64 = 3.5;
 /// Default per-entity shrinkage denominator offset (`n + k`). A generic
 /// regularizer, not a taste weight: model quality does not depend on any
 /// particular namespace being important.
