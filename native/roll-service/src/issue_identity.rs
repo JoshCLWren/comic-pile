@@ -4645,7 +4645,7 @@ mod guard_db_tests {
             },
         )
         .await
-        .expect("materialize into excluded thread");
+        .unwrap_or_else(|_| panic!("materialize into excluded thread failed"));
         assert_eq!(result.created_positions, vec![1]);
         let row = tx
             .query_one(
