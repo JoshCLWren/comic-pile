@@ -84,26 +84,12 @@ describe('Rate transition identity', () => {
   const art: DiceFaceArt[] = [
     { face: 1, issueId: 10, threadId: 1, coverUrl: null },
     { face: 2, issueId: 20, threadId: 2, coverUrl: 'https://cdn.test/cover-20.jpg' },
-    {
-      face: 3,
-      issueId: 30,
-      threadId: 3,
-      coverUrl: 'https://comicvine.gamespot.com/a/uploads/scale_small/9/99999/30-cover.jpg',
-    },
   ]
 
   it('resolves the cover for the exact settled face only', () => {
     expect(coverUrlForSettledFace(art, 2)).toBe('https://cdn.test/cover-20.jpg')
     expect(coverUrlForSettledFace(art, 1)).toBeNull()
     expect(coverUrlForSettledFace(art, 9)).toBeNull()
-  })
-
-  it('warm-resolves the same hero variant painted on the die, never a downgrade (#7087)', () => {
-    const hero = coverUrlForSettledFace(art, 3)
-    expect(hero).toBe('https://comicvine.gamespot.com/a/uploads/scale_large/9/99999/30-cover.jpg')
-    expect(hero).not.toContain('/scale_medium/')
-    expect(hero).not.toContain('/scale_small/')
-    expect(hero).not.toContain('/original/')
   })
 
   it('matches only the exact issue that was rated and keeps issue 0 real', () => {

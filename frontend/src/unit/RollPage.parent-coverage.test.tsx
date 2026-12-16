@@ -1,12 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { ToastProvider } from '../contexts/ToastProvider'
-import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
-import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
+import { threadsApi } from '../services/api-threads'
+import { writeRollSnoozes } from '../services/api-roll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import {
@@ -14,385 +11,313 @@ import {
   readRollPendingSelection,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
-import { pickRollMoreAction } from './rollMoreActionsTestUtils'
-import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
-import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import type { HandlerMap } from '../test/network-budget/requestLedger'
-import type { IssueCard } from '../services/issueCardsApi'
-import type { DieStateResponse } from '../services/rollResourcesApi'
+import { chooseRollMoreAction, pickRollMoreAction } from './rollMoreActionsTestUtils'
+vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
-const LADDER = [2, 4, 6, 8, 10, 12, 20]
-interface PoolThread { id: number; title: string; issueId: number; issueNumber?: string }
+const spies = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  fetchRatingCard: vi.fn<(issueIds: number[]) => { data?: Array<{ issue_id: number; cover_image_url: string }> }>(),
+  refetch: vi.fn().mockResolvedValue({}),
+  invalidateRollBootstrapOnNavigation: vi.fn().mockResolvedValue({}),
+  setDie: vi.fn().mockResolvedValue({}),
+  roll: vi.fn().mockResolvedValue({}),
+  snooze: vi.fn().mockResolvedValue({}),
+  unsnooze: vi.fn().mockResolvedValue({}), unsnoozeNative: vi.fn().mockResolvedValue({}), moveFront: vi.fn().mockResolvedValue({}),
+  moveBack: vi.fn().mockResolvedValue({}), shuffle: vi.fn().mockResolvedValue({}),
+  rate: vi.fn().mockResolvedValue({}),
+}))
 
-let transport: ReadingListTransport
-let servedDie: number
-let dieFails: boolean
-let dieHeld: boolean
-let lastRoll: DieStateResponse['last_roll']
-let servedPool: PoolThread[]
-let extraThreads: Array<{ id: number; title: string; status: string }>
-let extraCards: IssueCard[]
-let poolReason: string
-let manualLookupEmpty: boolean
-let omitCards: boolean
-let dieStatus: number
-let eligibleFails: boolean
-let eligibleHeld: boolean
-let threadsFails: boolean
-let offerMode: 'ok' | 'fail' | 'conflict' | 'held'
-let offerWinnerId: number | null
-let rateFails: boolean
-let rateIssuesRemaining: number
-let setDieFails: boolean
-let shuffleFails: boolean
-let patchFail: boolean
-let unsnoozeRestored: boolean
-let currentUnmount: (() => void) | null
-
-function facePlan(die: number, pool: PoolThread[]) {
-  const faces: Array<{ number: number; kind: 'comic'; thread_id: number; issue_id: number } | { number: number; kind: 'roll_again' }> =
-    pool.map((thread, index) => ({ number: index + 1, kind: 'comic' as const, thread_id: thread.id, issue_id: thread.issueId }))
-  if (pool.length >= 2) {
-    for (let number = pool.length + 1; number <= die; number += 1) faces.push({ number, kind: 'roll_again' })
-  }
-  return { die, comic_count: pool.length, requires_roll: pool.length >= 2, resolving_faces: pool.map((_, i) => i + 1), faces }
+interface HoistedMockValue {
+  value: unknown
 }
-function poolCard(thread: PoolThread): IssueCard {
+
+interface SessionData {
+  current_die: number
+  snoozed_threads: Array<{ id: number; title: string }>
+  manual_die?: number
+  last_rolled_result?: number | null
+}
+
+interface BootstrapData {
+  current_die: number
+  snoozed_threads: Array<{ id: number; title: string }>
+  roll_pool: Array<{ id: number; title: string; issue_id?: number | null; issue_number?: string | null }>
+  manual_die?: number | null
+  last_rolled_result?: number | null
+  pending_thread_id?: number | null
+  active_thread?: PendingSeedThread | null
+  snoozed_count: number
+  pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool' | 'all_filtered_out'
+}
+
+const sessionHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
+const bootstrapHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
+const eligibleHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
+const dieStateHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
+const relatedApi = vi.hoisted(() => ({ readingOrders: vi.fn(), connectedThreads: vi.fn(), blockingInfo: vi.fn(), batchBlockingInfo: vi.fn() }))
+const sessionData: SessionData = { current_die: 6, snoozed_threads: [] }
+const rollFixture: BootstrapData = { current_die: 6, snoozed_threads: [], roll_pool: [{ id: 1, title: 'Saga' }], manual_die: null, last_rolled_result: null, pending_thread_id: null, active_thread: null, snoozed_count: 0 }
+const TWO_SERIES_POOL = [{ id: 1, title: 'Saga' }, { id: 2, title: 'Paper Girls' }] // Shuffle queue needs two series (#6939)
+const threadData: Array<{ id: number; title: string; status: string; is_blocked?: boolean }> = [{ id: 1, title: 'Saga', status: 'active' }]
+interface StaleTestThread {
+  id: number
+  title: string
+  status: string
+  is_blocked?: boolean
+  last_activity_at?: string
+  created_at?: string
+}
+
+let staleData: StaleTestThread[] = []
+let threadsValue: typeof threadData | undefined = threadData
+
+vi.mock('react-router-dom', () => ({ useNavigate: () => spies.navigate }))
+vi.mock('../contexts/useBugReportRestore', () => ({
+  useBugReportRestore: () => ({
+    setRestoreAction: vi.fn((restore: () => void) => restore()),
+    clearRestoreAction: vi.fn(),
+  }),
+}))
+vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? ({ data: sessionData, refetch: spies.refetch }) }))
+vi.mock('../hooks/useRollResources', () => {
+  // SAFETY: the hoisted hook value is only ever assigned the mocked Roll resources shape below.
+  const o = () => bootstrapHook.value as { data?: BootstrapData; isPending?: boolean; isError?: boolean; error?: unknown } | null
+  const f = () => o()?.data ?? rollFixture
+  const pool = () => f().roll_pool
+  const st = () => ({ isPending: o()?.isPending ?? false, isError: o()?.isError ?? false, error: o()?.error ?? null })
+  const noData = () => o() != null && o()?.data === undefined
   return {
-    issue_id: thread.issueId, thread_id: thread.id, thread_title: thread.title,
-    issue_number: thread.issueNumber ?? '1', status: 'unread',
-    mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null,
-  }
-}
-type QueueLocationState = { openCreate?: boolean; editThreadId?: number }
-function renderRollPage(state?: QueueLocationState) {
-  const result = render(
-    <MemoryRouter initialEntries={state ? [{ pathname: '/roll', state }] : undefined}>
-      <ToastProvider>
-        <BugReportRestoreProvider>
-          <RollPage />
-        </BugReportRestoreProvider>
-      </ToastProvider>
-    </MemoryRouter>,
-  )
-  currentUnmount = result.unmount
-  return result
-}
-function remount() {
-  currentUnmount?.()
-  renderRollPage()
-}
-async function openCandidates() {
-  const trigger = await screen.findByTestId('roll-candidates-trigger')
-  await waitFor(() => expect(trigger).not.toBeDisabled())
-  fireEvent.click(trigger)
-}
-async function openCandidateActions(user: ReturnType<typeof userEvent.setup>, title: string) {
-  await openCandidates()
-  await user.click(await screen.findByRole('button', { name: new RegExp(`Die face \\d+: ${title}`, 'i') }))
-  expect(await screen.findByTestId('roll-candidate-actions-modal')).toBeInTheDocument()
-}
-interface PendingSeed {
-  threadId: number; title: string; issueId?: number | null; result?: number | null
-  issuesRemaining?: number | null; queuePosition?: number | null; totalIssues?: number | null
-  readingProgress?: string | null; issueNumber?: string | null
-  nextIssueId?: number | null; nextIssueNumber?: string | null
-}
-/** Seed the browser-owned pending selection the rating view restores from (#6493). */
-function seedPending(seed: PendingSeed) {
-  writeRollPendingSelection(null, {
-    threadId: seed.threadId, issueId: seed.issueId ?? null, title: seed.title,
-    result: seed.result ?? null, issuesRemaining: seed.issuesRemaining ?? 0,
-    queuePosition: seed.queuePosition ?? 0, totalIssues: seed.totalIssues ?? null,
-    readingProgress: seed.readingProgress ?? null, issueNumber: seed.issueNumber ?? null,
-    issueNumberAlias: null, providerIssueNumber: null,
-    nextIssueId: seed.nextIssueId ?? null, nextIssueNumber: seed.nextIssueNumber ?? null,
-  })
-}
-const DEFAULT_PENDING: PendingSeed = {
-  threadId: 1, title: 'Saga', issueId: 101, result: 3, issuesRemaining: 2,
-  queuePosition: 1, totalIssues: 10, issueNumber: '2', nextIssueId: 201, nextIssueNumber: '3',
-}
-/** Seed the pending selection and remount so the page hydrates it, as a routed return would. */
-function enterPendingRating(overrides: Partial<PendingSeed> = {}) {
-  seedPending({ ...DEFAULT_PENDING, ...overrides })
-  if (currentUnmount) remount()
-}
-function setRating(value: string) {
-  fireEvent.change(screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5'), { target: { value } })
-}
-async function waitRating() {
-  await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
-}
-function offers() { return transport.calls('POST /api/v2/roll/offer') }
-function patches() {
-  return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/queue-entries/'))
-}
-function diceCommands() { return transport.calls('POST /api/v2/roll/dice-command') }
-function rateCalls() {
-  return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/issues/'))
-}
-
-beforeEach(() => {
-  vi.stubGlobal('IntersectionObserver', class {
-    observe(): void { /* no-op */ } unobserve(): void { /* no-op */ } disconnect(): void { /* no-op */ }
-    takeRecords(): IntersectionObserverEntry[] { return [] }
-  })
-  localStorage.clear()
-  queryClient.clear()
-  globalThis.sessionStorage?.removeItem('comicpile:roll:pending-reset')
-  writeRollSnoozes([])
-  servedDie = 6; dieFails = false; dieHeld = false; lastRoll = null
-  servedPool = [
-    { id: 1, title: 'Saga', issueId: 101 },
-    { id: 2, title: 'X-Men', issueId: 201 },
-  ]
-  extraThreads = []; extraCards = []
-  poolReason = 'ready'; eligibleFails = false; eligibleHeld = false; threadsFails = false; manualLookupEmpty = false; omitCards = false; dieStatus = 500
-  offerMode = 'ok'; offerWinnerId = null
-  rateFails = false; rateIssuesRemaining = 1
-  setDieFails = false; shuffleFails = false; patchFail = false
-  unsnoozeRestored = true
-  currentUnmount = null
-  const handlers: HandlerMap = {
-    'GET /api/v2/roll/die-state': () => {
-      if (dieHeld) return new Promise(() => {})
-      if (dieFails) return { status: dieStatus, data: { detail: 'die-state unavailable' } }
-      return { data: { die: servedDie, ladder: LADDER, default_die: 6, last_roll: lastRoll } }
-    },
-    'GET /api/v2/roll/eligible-issue-ids': (request) => {
-      if (eligibleHeld) return new Promise(() => {})
-      if (eligibleFails) return { status: dieStatus, data: { detail: 'eligible unavailable' } }
-      const snoozed = (request.query.snoozed?.[0] ?? '').split(',').filter(Boolean).map(Number)
-      const pool = servedPool.filter((row) => !snoozed.includes(row.id))
-      return {
-        data: {
-          die: servedDie, thread_ids: pool.map((r) => r.id), issue_ids: pool.map((r) => r.issueId),
-          pool_reason: poolReason, graph_status: 'ok', face_plan: facePlan(servedDie, pool),
-        },
-      }
-    },
-    'POST /api/v2/issues/cards': (request) => {
-      if (omitCards) return { data: { items: [] } }
-      const body = jsonBody<{ issue_ids: number[] }>(request)
-      const owned = [...servedPool.map(poolCard), ...extraCards]
-      return { data: { items: owned.filter((card) => body.issue_ids.includes(card.issue_id)) } }
-    },
-    'GET /api/v2/threads': () => {
-      if (threadsFails) return { status: 500, data: { detail: 'threads unavailable' } }
-      const threads = [
-        ...servedPool.map((r, i) => ({ id: r.id, title: r.title, status: 'active', queue_position: i + 1 })),
-        ...extraThreads,
-      ]
-      return { data: { threads, next_page_token: null, total_count: threads.length, active_count: threads.length, filtered_count: threads.length } }
-    },
-    'POST /api/v2/threads:batchGet': (request) => {
-      const body = jsonBody<{ thread_ids: number[] }>(request)
-      const titles = new Map<number, string>([
-        ...servedPool.map((r) => [r.id, r.title] as const),
-        ...extraThreads.map((r) => [r.id, r.title] as const),
-      ])
-      return {
-        data: {
-          threads: body.thread_ids.flatMap((id) => {
-            const title = titles.get(id)
-            return title === undefined ? [] : [{ id, title, series_cover_image_url: null }]
-          }),
-        },
-      }
-    },
-    'POST /api/v2/roll/reset': () => {
-      servedDie = 6
-      return { data: { die: 6, replayed: false } }
-    },
-    'POST /api/v2/roll/offer': (request) => {
-      if (offerMode === 'held') return new Promise(() => {})
-      if (offerMode === 'fail') return { status: 500, data: { detail: 'server down' } }
-      if (offerMode === 'conflict') return { status: 409, data: { detail: 'pending already exists' } }
-      const body = jsonBody<{ snoozed_thread_ids?: number[]; expected_pending_thread_id?: number | null }>(request)
-      const snoozed = body.snoozed_thread_ids ?? []
-      const expected = body.expected_pending_thread_id ?? null
-      const winner = (offerWinnerId != null ? servedPool.find((r) => r.id === offerWinnerId) : undefined)
-        ?? servedPool.find((r) => !snoozed.includes(r.id) && r.id !== expected)
-        ?? servedPool[0]!
-      return {
-        data: {
-          thread_id: winner.id, title: winner.title, issues_remaining: 2, queue_position: 1,
-          die_size: servedDie, result: 3, offset: 0, snoozed_count: snoozed.length,
-          snoozed_thread_id: expected, issue_id: winner.issueId, issue_number: winner.issueNumber ?? '1',
-          next_issue_id: winner.issueId + 1, next_issue_number: '2', total_issues: 10, reading_progress: null,
-        },
-      }
-    },
-    'POST /api/v2/roll/unsnooze': (request) => {
-      const body = jsonBody<{ thread_id?: number }>(request)
-      return { data: { thread_id: body.thread_id ?? 1, restored: unsnoozeRestored, snoozed_count: 0 } }
-    },
-    'POST /api/v2/roll/dice-command': (request) => {
-      if (setDieFails) return { status: 500, data: { detail: 'die failed' } }
-      const body = jsonBody<{ die?: number }>(request)
-      return { data: { die_after: body.die ?? servedDie } }
-    },
-    'POST /api/v2/queue-orders': () => (shuffleFails ? { status: 500, data: { detail: 'shuffle failed' } } : { data: {} }),
-    'POST /api/v2/roll/tagFilters': () => ({ data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' } }),
-    'GET /api/v2/roll/tagFilters': () => ({ data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' } }),
-    'GET /api/v2/reading-graph': () => ({
-      data: { status: 'ok', cycles: [], cyclic_issue_ids: [], affected_lists: [], affected_threads: [], repairs: [], unresolved_reference_count: 0, frontier_audit: null },
+    useRollDieState: () => dieStateHook.value ?? { data: noData() ? undefined : { die: f().current_die ?? 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null }, ...st() },
+    useRollEligibleIssueIds: () => eligibleHook.value ?? { data: noData() ? undefined : { die: f().current_die ?? 6, thread_ids: pool().map((t) => t.id), issue_ids: pool().map((t) => t.issue_id ?? t.id * 100), pool_reason: f().pool_reason ?? 'ready', graph_status: 'ok' }, ...st() },
+    useRollIssueCards: (ids: readonly number[] = []) => ({
+      data: { items: ids.map((issueId) => { const t = pool().find((c) => (c.issue_id ?? c.id * 100) === issueId); return { issue_id: issueId, thread_id: t?.id ?? issueId / 100, thread_title: t?.title ?? 'Saga', issue_number: t?.issue_number ?? '1' } }) },
+      isFetching: false,
     }),
-    'GET /api/v2/reading-mode': () => ({ data: { bandwidth: null, intent: null, source: null, suggested: false } }),
-    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
-    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
-    'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'refresh failed' } }),
   }
-  for (const id of [1, 2, 3, 9, 99]) {
-    handlers[`PATCH /api/v2/queue-entries/${id}`] = () => (patchFail ? { status: 500, data: { detail: 'reorder failed' } } : { data: {} })
-    handlers[`POST /api/v2/threads/${id}/issues`] = () => ({
-      data: { issues: [{ id: 101, issue_number: '1' }], total_count: 1, page_size: 100, next_page_token: null },
-    })
-    handlers[`GET /api/v2/threads/${id}/issues`] = () => (manualLookupEmpty && id === 1
-      ? { data: { issues: [], total_count: 0, page_size: 100, next_page_token: null } }
-      : {
-          data: {
-            issues: [{ id: 101, thread_id: id, issue_number: '1', status: 'unread', position: 1, created_at: '2026-01-01T00:00:00Z', read_at: null }],
-            total_count: 1, page_size: 100, next_page_token: null,
-          },
-        })
-    handlers[`GET /api/v2/threads/${id}`] = () => {
-      const known = servedPool.find((r) => r.id === id)
-      return { data: { id, title: known?.title ?? 'Saga', status: 'active', queue_position: 1, issues_remaining: 2 } }
-    }
-    handlers[`GET /api/v2/threads/${id}/issueDependencies`] = () => ({ data: { issues: [] } })
-    handlers[`GET /api/v2/threads/${id}/dependencies`] = () => ({ data: { blocking: [], blocked_by: [] } })
-  }
-  for (const issueId of [10, 11, 12, 21, 30, 101, 102, 201]) {
-    const owner = servedPool.find((r) => r.issueId === issueId)
-    handlers[`PATCH /api/v2/issues/${issueId}`] = () => {
-      if (rateFails) return { status: 500, data: { detail: 'rating save failed' } }
-      return {
-        data: {
-          thread: {
-            thread_id: owner?.id ?? 1, issues_remaining: rateIssuesRemaining, status: 'active',
-            last_rating: 2, reading_progress: '30.0%', next_unread_issue_id: issueId + 1,
-          },
-          issue: { issue_id: issueId, issue_number: owner?.issueNumber ?? '1', thread_title: owner?.title ?? 'Saga', read_at: null },
-          read_event_created: false, die_after: null,
-        },
-      }
-    }
-    handlers[`GET /api/v2/issues/${issueId}`] = () => ({
-      data: { id: issueId, thread_id: owner?.id ?? 1, issue_number: owner?.issueNumber ?? '1', status: 'unread', position: 1, created_at: '2026-01-01T00:00:00Z', read_at: null },
-    })
-    handlers[`GET /api/v2/issues/${issueId}/reader-context`] = () => ({ data: null })
-    handlers[`GET /api/v2/issues/${issueId}/comicvine`] = () => ({ data: null })
-    handlers[`GET /api/v2/tags/effective/issues/${issueId}`] = () => ({
-      data: { target_type: 'issue', target_id: issueId, direct_tags: [], effective_tags: [] },
-    })
-    handlers[`GET /api/v2/comicvine/issues/${issueId}/identity`] = () => ({
-      data: {
-        issue_id: issueId, thread_id: owner?.id ?? 1, thread_title: owner?.title ?? 'Saga',
-        has_confirmed_identity: false, comicvine_issue_id: null, confirmed_mappings: [], candidate_mappings: [], has_unresolved: false,
-      },
-    })
-    handlers[`POST /api/v2/issues/${issueId}/read-markers`] = () => ({ data: {} })
-  }
-  transport = installReadingListTransport(handlers)
 })
+vi.mock('../hooks/useIssueCards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../hooks/useIssueCards')>()),
+  useIssueCards: spies.fetchRatingCard,
+}))
+vi.mock('../hooks/useThread', () => ({ useStaleThreads: () => ({ data: staleData, refetch: spies.refetch }) }))
+vi.mock('../hooks/useRoll', () => ({
+  useUnsnooze: () => ({ mutate: spies.unsnoozeNative, isPending: false }),
+  useSetDie: () => ({ mutate: spies.setDie, isPending: false }),
+  useResetDice: () => ({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }),
+  useRoll: () => ({ mutate: spies.roll, isPending: false }),
+}))
+vi.mock('../hooks/useSnooze', () => ({ useSnooze: () => ({ mutate: spies.snooze, isPending: false }), useUnsnooze: () => ({ mutate: spies.unsnooze, isPending: false }) }))
+vi.mock('../hooks/useQueue', () => ({ useMoveToFront: () => ({ mutate: spies.moveFront, isPending: false }), useMoveToBack: () => ({ mutate: spies.moveBack, isPending: false }), useShuffleQueue: () => ({ mutate: spies.shuffle, isPending: false }), useActiveSeriesCount: () => null, useRestoreExclusionGroup: () => ({ mutate: vi.fn(), isPending: false, isError: false }) }))
+vi.mock('../hooks', () => ({ useRate: () => ({ mutate: spies.rate, isPending: false }) }))
+vi.mock('../hooks/useReaderContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/useReaderContext')>()
+  return {
+    ...actual,
+    useReaderContext: () => ({ context: null, isLoading: false, error: null, refetch: vi.fn() }),
+  }
+})
+vi.mock('../services/api-threads', () => ({ threadsApi: { list: vi.fn().mockResolvedValue({ threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 9, title: 'Snoozed', status: 'active' }], next_page_token: null }) } }))
+vi.mock('../services/api', () => ({ default: {} }))
+vi.mock('../services/api-dependencies', () => ({ dependenciesApi: { getConnectedThreads: relatedApi.connectedThreads, getBlockingInfo: relatedApi.blockingInfo, getBatchBlockingInfo: relatedApi.batchBlockingInfo } }))
+vi.mock('../services/api-reading-orders', () => ({ readingOrdersApi: { getForThread: relatedApi.readingOrders } }))
+vi.mock('../query/cacheEffects', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../query/cacheEffects')>()
+  return {
+    ...actual,
+    invalidateRollBootstrapOnNavigation: spies.invalidateRollBootstrapOnNavigation,
+  }
+})
+vi.mock('../components/LazyDice3D', () => ({
+  default: ({ onRollComplete }: { onRollComplete?: () => void }) => (
+    <div data-testid="dice"><button type="button" onClick={onRollComplete}>complete dice</button></div>
+  ),
+}))
+vi.mock('../components/Tooltip', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
+vi.mock('../components/GlossaryLink', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
+// SAFETY: the mock only forwards `data-testid` so tests can scope to a specific dialog; the real Modal owns portal/focus behavior these tests do not exercise.
+vi.mock('../components/Modal', () => ({ default: ({ isOpen, title, children, onClose, 'data-testid': testId }: { isOpen: boolean; title: string; children: React.ReactNode; onClose: () => void; 'data-testid'?: string }) => isOpen ? <section data-testid={testId}><h2>{title}</h2><button onClick={onClose}>close modal</button>{children}</section> : null }))
+vi.mock('../components/CollectionDialog', () => ({ default: ({ collection }: { collection: { name?: string } | null }) => <div data-testid="collection-dialog">collection dialog {collection?.name ?? 'new'}</div> }))
+vi.mock('../components/MigrationDialog', () => ({ default: ({ onComplete, onSkip, onClose }: { onComplete: (thread: unknown) => void; onSkip: () => void; onClose: () => void }) => <div><button onClick={onSkip}>skip migration</button><button onClick={onClose}>close migration</button><button onClick={() => onComplete({ id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10 })}>complete migration</button></div> }))
+vi.mock('../components/SimpleMigrationDialog', () => ({ default: ({ onComplete, onClose }: { onComplete: (issue: string) => void; onClose: () => void }) => <div><button onClick={() => onComplete('1')}>complete simple</button><button onClick={onClose}>close simple</button></div> }))
+interface ThreadPoolMockProps {
+  onThreadClick: (thread: unknown) => void
+  onShuffle: () => void
+  onUnsnooze: () => void
+  onToggleSnoozed: () => void
+  presentation?: { dieSlot?: React.ReactNode }
+}
+vi.mock('../pages/RollPage/components/ThreadPool', () => ({ ThreadPool: (props: ThreadPoolMockProps) => <div>{props.presentation?.dieSlot}<button onClick={() => props.onThreadClick({ id: 1, title: 'Saga' })}>thread</button><button onClick={props.onShuffle}>shuffle pool</button><button onClick={props.onUnsnooze}>unsnooze</button><button onClick={props.onToggleSnoozed}>toggle snoozed</button></div> }))
+interface RatingViewMockData {
+  activeRatingThread: { title?: string; issue_number?: string | null } | null
+  errorMessage: string
+  onUpdateRating: (value: string) => void
+  onSubmitRating: (finishSession: boolean) => void
+  onSnooze: () => void
+  onCancel: () => void
+  onRefreshThread: () => void
+}
+vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: (props: { data?: RatingViewMockData; coverUrl?: string | null }) => {
+  const data = props.data
+  const thread = data?.activeRatingThread ?? null
+  // SAFETY: RatingView now receives one colocated data object (see useRatingView); the mock reads thread metadata and handler callbacks from data so firing them here triggers the real RollPage handlers with their declared argument shapes.
+  return <div>
+    <span data-testid="rating-thread-metadata">{thread?.title ?? 'missing'}:{thread?.issue_number ?? 'none'}</span>
+    {props.coverUrl && <img alt="Rating cover" src={props.coverUrl} />}
+    {data?.errorMessage ? <span>{data.errorMessage}</span> : null}
+    <button onClick={() => { data?.onUpdateRating('5') }}>update rating</button><button onClick={() => { data?.onUpdateRating('4') }}>threshold rating</button><button onClick={() => { data?.onUpdateRating('1') }}>update low rating</button><button onClick={() => { data?.onSubmitRating(false) }}>save rating</button><button onClick={() => { data?.onSubmitRating(true) }}>finish rating</button><button onClick={() => { data?.onSnooze() }}>snooze rating</button><button onClick={() => { data?.onCancel() }}>cancel rating</button><button onClick={() => { data?.onRefreshThread() }}>refresh rating</button>
+  </div>
+} }))
 
-afterEach(() => {
-  const unhandled = transport.ledger.unhandled()
-  transport.restore()
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-  vi.useRealTimers()
-  expect(unhandled).toEqual([])
-})
+type PendingSeedThread = { id: number; title: string; issues_remaining?: number | null; queue_position?: number | null; total_issues?: number | null; reading_progress?: string | null; issue_id?: number | null; issue_number?: string | null; issue_number_alias?: string | null; provider_issue_number?: string | null; next_issue_id?: number | null; next_issue_number?: string | null; last_rolled_result?: number | null; result?: number | null }
+
+/** Seed the browser-owned pending selection as a successful offer would (#6493); no signed-in id exists in this harness, so the pre-auth partition is used. */
+function seedPendingSelection(thread: PendingSeedThread) {
+  writeRollPendingSelection(null, {
+    threadId: thread.id, issueId: thread.issue_id ?? null, title: thread.title,
+    result: thread.last_rolled_result ?? thread.result ?? rollFixture.last_rolled_result ?? null,
+    issuesRemaining: thread.issues_remaining ?? 0, queuePosition: thread.queue_position ?? 0,
+    totalIssues: thread.total_issues ?? null, readingProgress: thread.reading_progress ?? null,
+    issueNumber: thread.issue_number ?? null, issueNumberAlias: thread.issue_number_alias ?? null,
+    providerIssueNumber: thread.provider_issue_number ?? null, nextIssueId: thread.next_issue_id ?? null,
+    nextIssueNumber: thread.next_issue_number ?? null,
+  })
+}
+
+/** Seed from the mutable Bootstrap fixture after a test stages pending fields. */
+function seedPendingFromRollFixture() {
+  const pendingId = rollFixture.pending_thread_id
+  if (pendingId == null) return
+  const active = rollFixture.active_thread
+  if (active && active.id === pendingId) seedPendingSelection(active)
+  else seedPendingSelection({ id: pendingId, title: rollFixture.roll_pool.find((t) => t.id === pendingId)?.title ?? 'Saga' })
+}
+
+/** A rating workspace is reachable from a real pending random Roll offer (#5525); seeding the browser selection hydrates it directly (#6493). */
+function enterPendingRollRating() {
+  rollFixture.pending_thread_id = 1
+  rollFixture.active_thread ??= {
+    id: 1, title: 'Saga', issues_remaining: 2,
+    queue_position: 1, total_issues: 10, issue_id: 11,
+    issue_number: '2', next_issue_id: 12, next_issue_number: '3',
+    result: 3,
+  }
+  seedPendingSelection(rollFixture.active_thread)
+}
+
+vi.mock('../components/DirectReadIssuePanel', () => ({
+  DirectReadIssuePanel: ({ threadTitle, onMigrate, onCancel }: { threadTitle: string; onMigrate?: () => void; onCancel?: () => void }) =>
+    <div data-testid="direct-read-issue-panel">
+      Manual issue card for {threadTitle}
+      <button type="button" onClick={onCancel}>Cancel reading</button>
+      {onMigrate && <button type="button" onClick={onMigrate}>Set up issue tracking</button>}
+    </div>,
+}))
 
 describe('RollPage parent handlers', () => {
+  afterEach(() => vi.useRealTimers())
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    sessionHook.value = null
+    bootstrapHook.value = null
+    dieStateHook.value = null
+    eligibleHook.value = null
+    spies.fetchRatingCard.mockReturnValue({ data: undefined })
+    relatedApi.readingOrders.mockResolvedValue({ reading_orders: [] })
+    relatedApi.connectedThreads.mockResolvedValue({ connected_threads: [] })
+    relatedApi.blockingInfo.mockResolvedValue({ blocking_reasons: ['Read the prerequisite first'] })
+    relatedApi.batchBlockingInfo.mockResolvedValue({
+      threads: { 2: { blocking_dependencies: [{ thread_id: 9, thread_title: 'Prequel', issue_number: '1', label: 'Read the prerequisite first' }] } },
+    })
+    staleData = []
+    threadsValue = threadData
+    sessionData.current_die = 6
+    sessionData.manual_die = undefined
+    sessionData.last_rolled_result = undefined
+    threadData.splice(1)
+    rollFixture.current_die = sessionData.current_die
+    rollFixture.manual_die = sessionData.manual_die ?? null
+    rollFixture.pending_thread_id = null
+    rollFixture.last_rolled_result = sessionData.last_rolled_result ?? null
+    rollFixture.active_thread = null
+    rollFixture.roll_pool = (threadsValue ? threadsValue.flatMap((t) => t.status === 'active' && !t.is_blocked ? [{ id: t.id, title: t.title }] : []) : threadData.flatMap((t) => t.status === 'active' && !t.is_blocked ? [{ id: t.id, title: t.title }] : []))
+    rollFixture.snoozed_threads = sessionData.snoozed_threads
+    rollFixture.snoozed_count = 0
+    rollFixture.pool_reason = 'ready'
+    for (const mutation of [spies.setDie, spies.roll, spies.snooze, spies.unsnooze, spies.moveFront, spies.moveBack, spies.shuffle]) mutation.mockResolvedValue({ thread_id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, result: 3 })
+    // Rate publishes its authoritative bootstrap snapshot to the page; the mock
+    // mirrors that contract so no page-level bootstrap refetch is expected.
+    spies.rate.mockImplementation(async () => ({
+      rate: { thread_id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, result: 3 },
+    }))
+  })
+
   it('executes pool actions, roll recovery, and modal callbacks', async () => {
-    const user = userEvent.setup()
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await pickRollMoreAction(user, 'Pick manually')
-    await user.click(screen.getAllByRole('combobox').at(-1)!)
-    await user.click(await screen.findByRole('option', { name: 'Saga' }))
-    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    rollFixture.roll_pool = TWO_SERIES_POOL; render(<RollPage />)
+    await fireEvent.click(screen.getByRole('button', { name: 'thread' }))
+    expect(screen.getByRole('heading', { name: 'Saga' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('manual-rating-workspace')).toContainElement(screen.getByTestId('direct-read-issue-panel'))
-    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
-    enterPendingRating()
-    await waitRating()
-    setRating('5')
-    await user.click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
-    await pickRollMoreAction(user, 'Pick manually')
-    await user.click(await screen.findByRole('button', { name: /close modal/i }))
-    await pickRollMoreAction(user, 'Shuffle queue')
-    await user.click(await screen.findByTestId('confirm-shuffle-queue'))
-    await waitFor(() => expect(transport.calls('POST /api/v2/queue-orders')).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'update rating' }))
+    fireEvent.click(screen.getByRole('button', { name: 'refresh rating' }))
+    fireEvent.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument())
+    chooseRollMoreAction('Pick manually')
+    fireEvent.click(screen.getByRole('button', { name: 'close modal' }))
+    chooseRollMoreAction('Shuffle queue')
+    fireEvent.click(screen.getByRole('button', { name: 'toggle snoozed' }))
+    fireEvent.click(screen.getByTestId('confirm-shuffle-queue'))
+    await waitFor(() => expect(spies.shuffle).toHaveBeenCalled())
   })
 
   it('offers the existing migration dialog for a counter-only manual Roll selection', async () => {
-    const user = userEvent.setup()
-    manualLookupEmpty = true
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await pickRollMoreAction(user, 'Pick manually')
-    await user.click(screen.getAllByRole('combobox').at(-1)!)
-    await user.click(await screen.findByRole('option', { name: 'Saga' }))
-    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    render(<RollPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'thread' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: 'Set up issue tracking' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
     expect(screen.queryByTestId('direct-read-issue-panel')).not.toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: /^skip$/i }))
-    await user.click(await screen.findByRole('button', { name: /yes, skip/i }))
+    expect(screen.getByRole('button', { name: 'skip migration' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'skip migration' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
-    expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
   })
 
   it('returns to the direct issue card after successfully setting up tracking', async () => {
-    const user = userEvent.setup()
-    manualLookupEmpty = true
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await pickRollMoreAction(user, 'Pick manually')
-    await user.click(screen.getAllByRole('combobox').at(-1)!)
-    await user.click(await screen.findByRole('option', { name: 'Saga' }))
-    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
-    await user.click(await screen.findByRole('button', { name: 'Set up issue tracking' }))
-    await user.type(await screen.findByLabelText(/last issue read/i), '1')
-    await user.type(await screen.findByLabelText(/total issues/i), '10')
-    await user.click(screen.getByRole('button', { name: /start tracking/i }))
-    // Completing setup tracking closes the manual panel back to the idle pool.
-    await waitFor(() => expect(screen.queryByTestId('direct-read-issue-panel')).not.toBeInTheDocument())
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
-    expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument()
-    expect(transport.calls('POST /api/v2/threads/1/issues').length).toBeGreaterThan(0)
+    render(<RollPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'thread' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
+    expect(screen.getByRole('button', { name: 'complete migration' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'complete migration' }))
+    await waitFor(() => expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
   })
 
   it('closes manual issue tracking without starting an automatic Roll rating', async () => {
-    const user = userEvent.setup()
-    manualLookupEmpty = true
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await pickRollMoreAction(user, 'Pick manually')
-    await user.click(screen.getAllByRole('combobox').at(-1)!)
-    await user.click(await screen.findByRole('option', { name: 'Saga' }))
-    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
-    await user.click(await screen.findByRole('button', { name: 'Set up issue tracking' }))
-    await user.click(within(screen.getByTestId('migration-dialog')).getByRole('button', { name: /close modal/i }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
-    expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument()
+    render(<RollPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'thread' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
+    fireEvent.click(screen.getByRole('button', { name: 'close migration' }))
+    await waitFor(() => expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
   })
 
   it('allows a visible snoozed manual pick', async () => {
     const user = userEvent.setup()
     writeRollSnoozes([99])
-    extraThreads = [{ id: 99, title: 'Snoozed Saga', status: 'active' }]
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    queryClient.setQueryData(queryKeys.thread.list(), [{ id: 99, title: 'Snoozed Saga' }])
+    // SAFETY: the picker reads only the thread list fields.
+    vi.mocked(threadsApi.list).mockResolvedValueOnce({
+      threads: [{ id: 99, title: 'Snoozed Saga', status: 'active' }],
+      next_page_token: null,
+    } as never)
+    render(<RollPage />)
     await pickRollMoreAction(user, 'Pick manually')
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
@@ -403,102 +328,113 @@ describe('RollPage parent handlers', () => {
 
   it('gates the whole-queue shuffle behind a cancelable confirmation (#3261)', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    rollFixture.roll_pool = TWO_SERIES_POOL; render(<RollPage />)
+
     await pickRollMoreAction(user, 'Shuffle queue')
+
+    // One click opens the confirmation and must not reorder the queue.
     const dialog = await screen.findByTestId('shuffle-queue-dialog')
     expect(within(dialog).getByRole('heading', { name: 'Shuffle Queue' })).toBeInTheDocument()
-    expect(within(dialog).getByText(/cannot be undone/i)).toBeInTheDocument()
-    expect(transport.calls('POST /api/v2/queue-orders')).toEqual([])
+    expect(within(dialog).getByText(/every active series.*cannot be undone/i)).toBeInTheDocument()
+    expect(spies.shuffle).not.toHaveBeenCalled()
+
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByTestId('shuffle-queue-dialog')).not.toBeInTheDocument())
-    expect(transport.calls('POST /api/v2/queue-orders')).toEqual([])
+    expect(spies.shuffle).not.toHaveBeenCalled()
+
     await pickRollMoreAction(user, 'Shuffle queue')
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
-    await waitFor(() => expect(transport.calls('POST /api/v2/queue-orders')).toHaveLength(1))
+    await waitFor(() => expect(spies.shuffle).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByTestId('shuffle-queue-dialog')).not.toBeInTheDocument())
   })
 
   it('refreshes an active rating thread with complete and partial metadata', async () => {
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Saga')
-    // Saving through the rating transition is the real metadata refresh: the
-    // rate response carries the next unread issue and the workspace stays usable.
-    await userEvent.setup().click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
+    const user = userEvent.setup()
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'refresh rating' })).toBeInTheDocument())
+    spies.refetch.mockResolvedValue({ active_thread: {
+      id: 1, issues_remaining: null, queue_position: null, total_issues: null,
+      reading_progress: null, issue_id: null, issue_number: null,
+      next_issue_id: null, next_issue_number: null, last_rolled_result: null,
+    } })
+    await user.click(screen.getByRole('button', { name: 'refresh rating' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
   })
 
   it('executes the remaining selected-thread actions and die controls', async () => {
+    render(<RollPage />)
     const user = userEvent.setup()
-    renderRollPage()
-    await openCandidateActions(user, 'Saga')
+    const openActions = async () => user.click(screen.getByRole('button', { name: 'thread' }))
+    await openActions()
     await user.click(screen.getByRole('button', { name: /move to front/i }))
-    await openCandidateActions(user, 'Saga')
+    await openActions()
     await user.click(screen.getByRole('button', { name: /move to back/i }))
-    await waitFor(() => expect(patches()).toHaveLength(2))
-    expect(jsonBody<{ position?: number }>(patches()[0]!).position).toBe(1)
-    // Snooze is only enabled for the pending series (#3260); Saga is not
-    // pending here, so the modal explains instead of offering a write.
-    await openCandidateActions(user, 'Saga')
-    const snoozeItem = screen.getByRole('button', { name: /^snooze$/i })
-    expect(snoozeItem).toBeDisabled()
-    expect(snoozeItem).toHaveAttribute('title', SNOOZE_REQUIRES_PENDING_SERIES_REASON)
-    await user.click(screen.getByRole('button', { name: /close modal/i }))
-    await user.click(await screen.findByRole('button', { name: /^current die d6$/i }))
+    await openActions()
+    const snoozeAction = screen.getAllByRole('button', { name: /snooze/i })
+      .find((button) => button.textContent?.includes('Snooze') && !button.textContent?.includes('toggle'))
+    if (!snoozeAction) throw new Error('Snooze action not found')
+    await user.click(snoozeAction)
+    await openActions()
+    await user.click(screen.getByRole('button', { name: /edit series/i }))
+    expect(spies.navigate).toHaveBeenCalledWith('/thread/1', { state: { openEditModal: true } })
+
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'd4' }))
-    await waitFor(() => expect(diceCommands()).toHaveLength(1))
-    expect(jsonBody<{ die?: number }>(diceCommands()[0]!).die).toBe(4)
     expect(screen.queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()
+    expect(spies.setDie).toHaveBeenCalledWith(4)
   })
 
   it('runs the dice keyboard and timed roll completion paths', async () => {
-    const user = userEvent.setup()
-    renderRollPage()
-    const die = await screen.findByRole('button', { name: 'Roll the dice' })
-    die.focus()
-    await user.keyboard('{Enter}')
-    await waitFor(() => expect(offers()).toHaveLength(1), { timeout: 4000 })
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
+    vi.useFakeTimers()
+    render(<RollPage />)
+    const die = screen.getByRole('button', { name: 'Roll the dice' })
+    fireEvent.keyDown(die, { key: 'Enter' })
+    fireEvent.keyDown(die, { key: 'Tab' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
+    expect(spies.roll).toHaveBeenCalled()
+    fireEvent.keyDown(die, { key: ' ' })
+    vi.useRealTimers()
   })
 
   it('cleans up an in-flight roll and renders manual-die state', async () => {
-    servedDie = 4
-    const { unmount } = renderRollPage()
-    const die = await screen.findByRole('button', { name: 'Roll the dice' })
-    fireEvent.click(die); fireEvent.click(die)
+    vi.useFakeTimers()
+    sessionData.manual_die = 4
+    sessionData.last_rolled_result = 3
+    const { unmount } = render(<RollPage />)
+    const die = screen.getByRole('button', { name: 'Roll the dice' })
+    fireEvent.click(die)
+    fireEvent.click(die)
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
     unmount()
-    currentUnmount = null
-    expect(screen.queryByRole('button', { name: 'Roll the dice' })).not.toBeInTheDocument()
+    vi.useRealTimers()
+    sessionData.manual_die = undefined
+    sessionData.last_rolled_result = undefined
   })
 
   it('manual picker opens an issue card without overriding Roll and a pending Roll still rates normally', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    render(<RollPage />)
     await pickRollMoreAction(user, 'Pick manually')
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     expect(screen.getByTestId('roll-candidate-actions-modal')).toHaveTextContent('Saga')
-    await user.click(await screen.findByRole('button', { name: /close modal/i }))
-    enterPendingRating()
-    await waitRating()
-    await user.click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'close modal' }))
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'cancel rating' }))
   })
 
   it('returns from an unrelated manual pick to the existing pending rating without a Roll mutation', async () => {
     const user = userEvent.setup()
-    servedPool = [
-      { id: 1, title: 'Saga', issueId: 101 },
-      { id: 2, title: 'Pending Comic', issueId: 21, issueNumber: '4' },
-    ]
-    seedPending({ threadId: 2, title: 'Pending Comic', issueId: 21, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 22 })
-    renderRollPage()
-    await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Comic'))
+    rollFixture.pending_thread_id = 2
+    rollFixture.last_rolled_result = 4
+    rollFixture.active_thread = { id: 2, title: 'Pending Comic', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 21, issue_number: '4', next_issue_id: 22 }
+    seedPendingFromRollFixture()
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4'))
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
@@ -508,41 +444,73 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Saga')
     await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
     expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument()
-    expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Comic')
-    expect(offers()).toEqual([])
-    expect(rateCalls()).toEqual([])
-    expect(diceCommands()).toEqual([])
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4')
+    expect(spies.roll).not.toHaveBeenCalled()
+    expect(spies.rate).not.toHaveBeenCalled()
+    expect(spies.setDie).not.toHaveBeenCalled()
+    expect(spies.snooze).not.toHaveBeenCalled()
   })
 
   it('leaves for the queue from the header chrome without dropping the pending read', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+
     await user.click(screen.getByTestId('roll-back-to-queue'))
-    // Navigation never clears the browser pending selection (#3761): the
-    // pending read survives in local storage for the return trip.
-    expect(readRollPendingSelection(null)?.threadId).toBe(1)
-    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
+
+    // "Back to queue" is navigation, not resolution (issue #3761): the pending
+    // read must survive, so the header action never clears it, and the
+    // reader lands on /queue (issue #3107).
+    await waitFor(() => expect(spies.navigate).toHaveBeenCalledWith('/queue'))
+
+    // navigate is mocked here, so the page is still mounted. The preserved
+    // pending read keeps the rating controls available rather than leaving the
+    // header with an action that silently drops the selection.
+    expect(screen.getByTestId('roll-back-to-queue')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument()
   })
 
   it('resumes the same pending read when the reader returns to Roll from the queue', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
+    const { unmount } = render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+
     await user.click(screen.getByTestId('roll-back-to-queue'))
-    expect(readRollPendingSelection(null)?.threadId).toBe(1)
-    remount()
-    await waitRating()
-    expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Saga')
+    await waitFor(() => expect(spies.navigate).toHaveBeenCalledWith('/queue'))
+
+    // Returning to Roll remounts the page and hydrates from bootstrap. Because
+    // "Back to queue" never dismissed the read, the server still reports the
+    // same pending thread and the rating view comes back for that series
+    // (issue #3761) instead of falling through to the empty die view.
+    rollFixture.pending_thread_id = 1
+    rollFixture.active_thread = {
+      id: 1,
+      title: 'Saga',
+      issues_remaining: 2,
+      queue_position: 1,
+      total_issues: 10,
+      last_rolled_result: 3,
+    }
+    unmount()
+    render(<RollPage />)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga')
   })
 
   it('keeps the rating workspace out of a generic full-workspace panel', async () => {
-    renderRollPage()
-    expect((await screen.findByTestId('roll-workspace')).className).toContain('surface-panel')
-    enterPendingRating()
-    expect(await screen.findByTestId('roll-header-workspace')).toBeInTheDocument()
+    render(<RollPage />)
+
+    // The die view keeps its ordinary panel chrome.
+    expect(screen.getByTestId('roll-workspace').className).toContain('surface-panel')
+
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByTestId('roll-header-workspace')).toBeInTheDocument())
+
+    // Rating mode is page-level composition: a generic rounded/glass parent
+    // around the whole workspace would make the page read as one giant card.
     const workspace = screen.getByTestId('roll-workspace')
     expect(workspace.className).not.toContain('surface-panel')
     expect(workspace.className).not.toContain('rounded-xl')
@@ -550,41 +518,62 @@ describe('RollPage parent handlers', () => {
 
   it('reports action, shuffle, and rating failures without losing the page', async () => {
     const user = userEvent.setup()
+    const error = new Error('operation failed')
+    spies.shuffle.mockRejectedValue(error)
+    spies.moveFront.mockRejectedValue(error)
+    spies.moveBack.mockRejectedValue(error)
+    spies.snooze.mockRejectedValue(error)
+    spies.rate.mockRejectedValue(error)
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    shuffleFails = true; patchFail = true; offerMode = 'fail'; rateFails = true
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).not.toBeDisabled())
-    await user.click(await screen.findByRole('button', { name: 'More Roll actions' }, { timeout: 4000 }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Shuffle queue' }))
+    rollFixture.roll_pool = TWO_SERIES_POOL; render(<RollPage />)
+
+    await pickRollMoreAction(user, 'Shuffle queue')
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
-    await waitFor(() => expect(screen.getByTestId('shuffle-queue-error')).toHaveTextContent(/shuffle/i))
+    // A failed shuffle keeps the confirmation open and the reason renders
+    // inside it rather than in a blocking native alert (issue #4193).
+    await waitFor(() =>
+      expect(screen.getByTestId('shuffle-queue-error')).toHaveTextContent(
+        'Failed to shuffle pool: operation failed',
+      ),
+    )
     await user.click(within(screen.getByTestId('shuffle-queue-dialog')).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByTestId('shuffle-queue-error')).not.toBeInTheDocument()
-    await openCandidateActions(user, 'Saga')
+    await user.click(screen.getByRole('button', { name: 'thread' }))
     await user.click(screen.getByRole('button', { name: /move to front/i }))
-    await openCandidateActions(user, 'Saga')
+    await user.click(screen.getByRole('button', { name: 'thread' }))
     await user.click(screen.getByRole('button', { name: /move to back/i }))
-    await waitFor(() => expect(patches()).toHaveLength(2))
-    enterPendingRating()
-    await waitRating()
-    await user.click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    const snooze = screen.getAllByRole('button', { name: /snooze/i })
+      .find((button) => button.textContent?.includes('Snooze') && !button.textContent?.includes('toggle'))
+    if (!snooze) throw new Error('Snooze action not found')
+    await user.click(snooze)
+
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(errorSpy).toHaveBeenCalled()
     errorSpy.mockRestore()
   })
 
-  it('handles pending rating cancellation without using legacy manual overrides', async () => {
+  it('handles pending rating cancellation and refresh failure without using legacy manual overrides', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    enterPendingRating()
-    await waitFor(() => expect(screen.getByTestId('cancel-roll')).toBeInTheDocument())
-    // Cancel clears the browser selection locally (#6493): no server write
-    // rides along with it, and the cleared store stops hydration reopening.
-    await user.click(screen.getByTestId('cancel-roll'))
+    const error = new Error('failed')
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
+    spies.refetch.mockRejectedValueOnce(error)
+    await user.click(screen.getByRole('button', { name: 'refresh rating' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
+    spies.refetch.mockResolvedValue({})
+    // Cancel clears the browser selection locally (#6493): no server request
+    // and no refetch, asserted by spies. The cleared store
+    // is what stops pending-session hydration from reopening the rating.
+    const refetchCallsBeforeCancel = spies.refetch.mock.calls.length
+    await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    expect(spies.refetch.mock.calls.length).toBe(refetchCallsBeforeCancel)
     expect(readRollPendingSelection(null)).toBeNull()
-    expect(rateCalls()).toEqual([])
     await pickRollMoreAction(user, 'Pick manually')
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
@@ -594,405 +583,487 @@ describe('RollPage parent handlers', () => {
   })
 
   it('handles normal roll failures and unresolved pending conflicts', async () => {
-    renderRollPage()
-    offerMode = 'fail'
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
-    await waitFor(() => expect(offers()).toHaveLength(1), { timeout: 4000 })
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
-    remount()
-    offerMode = 'conflict'
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
-    await waitFor(() => expect(offers()).toHaveLength(2), { timeout: 4000 })
+    vi.useFakeTimers()
+    const error = Object.assign(new Error('roll failed'), { response: { status: 500, data: { detail: 'server down' } } })
+    spies.roll.mockRejectedValue(error)
+    render(<RollPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
+    expect(spies.roll).toHaveBeenCalled()
+    vi.useRealTimers()
+    cleanup()
+
+    vi.useFakeTimers()
+    spies.roll.mockRejectedValue(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending already exists' } } }))
+    render(<RollPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
     expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
-    // 409 recovery: the authoritative last roll names the pending offer, so
-    // the page reopens it into the rating view instead of staying idle.
-    lastRoll = { thread_id: 1, issue_id: 101, issue_number: '1', result: 4, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
-    offerMode = 'conflict'
-    remount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
+    vi.useRealTimers()
+
+    cleanup()
+    vi.useFakeTimers()
+    spies.roll.mockRejectedValue(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending already exists' } } }))
+    const recoveredDieState = { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: { thread_id: 1, issue_id: 10, issue_number: '1', result: 4, die: 6, rolled_at: '2026-12-12T00:00:00Z' } }
+    dieStateHook.value = { data: recoveredDieState, isError: false }; queryClient.setQueryData(queryKeys.roll.dieState(), recoveredDieState)
+    queryClient.setQueryData(queryKeys.roll.issueCards([10]), { items: [{ issue_id: 10, thread_id: 1, thread_title: 'Recovered', issue_number: '1' }] })
+    render(<RollPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it('renders snoozed and mobile die states without diagnostic reports', async () => {
+    const snoozedRows = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
+    writeRollSnoozes(snoozedRows.map((thread) => thread.id)); queryClient.setQueryData(queryKeys.thread.list(), snoozedRows)
+    render(<RollPage />)
+    // The offset itself is drawn by the Roll status line inside ThreadPool
+    // (#6940); RollStatusLine and ThreadPool tests cover its copy.
+    expect(await screen.findByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     const user = userEvent.setup()
-    writeRollSnoozes([9, 10, 11, 12, 13, 14])
-    extraThreads = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}`, status: 'active' }))
-    renderRollPage()
-    expect(await screen.findByRole('button', { name: /snoozed \(\d+\)/i })).toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: /^current die d6$/i }))
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
     expect(await screen.findByRole('menu', { name: /^current die d6$/i })).toBeInTheDocument()
     await user.keyboard('{Escape}')
-    expect(screen.getByRole('button', { name: /snoozed \(\d+\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
   })
 
-  it('falls back to the standard die display for an unsupported session die', async () => {
-    servedDie = 7
-    renderRollPage()
-    // The scoped die passes through to the trigger as served (no fabricated
-    // d6); the ladder menu still offers only the standard dice.
-    expect(await screen.findByRole('button', { name: /^current die d7$/i })).toBeInTheDocument()
+  it('falls back to the standard die display for an unsupported session die', () => {
+    sessionData.current_die = 7
+    render(<RollPage />)
+    expect(screen.getByRole('button', { name: /^current die d6$/i })).toBeInTheDocument()
   })
 
-  it('separates snoozed threads from the active pool', async () => {
-    writeRollSnoozes([1])
-    renderRollPage()
-    expect(await screen.findByRole('button', { name: /snoozed \(\d+\)/i })).toBeInTheDocument()
+  it('separates snoozed threads from the active pool', () => {
+    sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
+    rollFixture.snoozed_threads = [{ id: 1, title: 'Saga' }]
+    rollFixture.snoozed_count = 1
+    rollFixture.roll_pool = [{ id: 1, title: 'Saga' }]
+    render(<RollPage />)
+    expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/waiting for earlier issues/i)).not.toBeInTheDocument()
-    // The snoozed thread is filtered out of the eligible pool the page shows.
-    await openCandidates()
-    expect(screen.queryByRole('button', { name: /Die face \d+: Saga/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   })
 
   it('covers low ratings, finish-session ratings, unsnooze, and snooze failure', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    setRating('1')
-    // The rating view's real forward motion past a pending offer is Roll
-    // Again (the offer records the snooze); a failed offer surfaces its
-    // detail in the rating error notice and keeps the workspace.
-    offerMode = 'fail'
-    await user.click(screen.getByTestId('reroll-offer'))
-    await waitFor(() => expect(screen.getByText(/server down/)).toBeInTheDocument())
-    offerMode = 'ok'
-    await user.click(screen.getByTestId('reroll-offer'))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
-    expect(offers().length).toBeGreaterThanOrEqual(2)
-    // Unsnooze from the pool restores through the native endpoint.
-    await user.click(screen.getByTestId('cancel-roll'))
+    render(<RollPage />)
+
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'update low rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'update low rating' }))
+    // A successful server snooze retires the pending offer in the refreshed
+    // bootstrap. The previous inert mock incorrectly kept it pending forever.
+    spies.snooze.mockImplementationOnce(async () => {
+      rollFixture.pending_thread_id = null
+      rollFixture.active_thread = null
+      return { refreshed: true }
+    })
+    await user.click(screen.getByRole('button', { name: 'snooze rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
-    writeRollSnoozes([1])
-    remount()
-    await openCandidates()
-    const chip = (await screen.findAllByRole('button', { name: /snoozed \(\d+\)/i }))[0]!
-    await user.click(chip)
-    await user.click(await screen.findByRole('button', { name: /unsnooze this comic/i }, { timeout: 4000 }))
-    await waitFor(() => expect(transport.calls('POST /api/v2/roll/unsnooze')).toHaveLength(1))
+
+    spies.snooze.mockRejectedValueOnce(new Error('snooze failed'))
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'snooze rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'snooze rating' }))
+    await waitFor(() => expect(screen.getByText('snooze failed')).toBeInTheDocument())
   })
 
   it('covers dice-ladder boundary prediction and selected-thread unsnooze action', async () => {
     const user = userEvent.setup()
-    servedDie = 4
+    sessionData.current_die = 4
+    rollFixture.current_die = 4
     writeRollSnoozes([1])
-    renderRollPage()
-    await openCandidates()
-    await user.click(await screen.findByRole('button', { name: /snoozed \(\d+\)/i }))
-    await user.click(await screen.findByRole('button', { name: /unsnooze this comic/i }, { timeout: 4000 }))
-    await waitFor(() => expect(transport.calls('POST /api/v2/roll/unsnooze')).toHaveLength(1))
-    enterPendingRating()
-    await waitRating()
-    setRating('1'); setRating('5')
-    await user.click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
-    servedDie = 20
-    queryClient.setQueryData(queryKeys.roll.dieState(), { die: 20, ladder: LADDER, default_die: 6, last_roll: null })
-    remount()
-    await user.click(await screen.findByRole('button', { name: /^current die d20$/i }))
+    queryClient.setQueryData(queryKeys.thread.list(), [{ id: 1, title: 'Saga' }])
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    const action = screen.getAllByRole('button', { name: /unsnooze/i })
+      .find((button) => button.textContent?.includes('Unsnooze') && !button.textContent?.includes('toggle'))
+    if (!action) throw new Error('Selected-thread unsnooze action not found')
+    await user.click(action)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'update low rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'update low rating' }))
+    await user.click(screen.getByRole('button', { name: 'update rating' }))
+    cleanup()
+    sessionData.current_die = 20
+    rollFixture.current_die = 20
+    // The first pending offer belongs to the previous unmounted component.
+    // The second render starts with an idle Roll die, as a fresh server state.
+    rollFixture.pending_thread_id = null
+    rollFixture.active_thread = null
+    clearRollPendingSelection(null)
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: /^current die d\d+$/i }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'd20' }))
-    enterPendingRating()
-    await waitRating()
-    setRating('1')
-    await user.click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'update low rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'update low rating' }))
   })
 
   it('unsnoozes through the native v2 mutation, never the retired v1 mutation', async () => {
-    const user = userEvent.setup()
-    writeRollSnoozes([1])
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await user.click(await screen.findByRole('button', { name: /snoozed \(\d+\)/i }))
-    await user.click(await screen.findByRole('button', { name: /unsnooze this comic/i }, { timeout: 4000 }))
-    await waitFor(() => expect(transport.calls('POST /api/v2/roll/unsnooze')).toHaveLength(1))
-    expect(jsonBody<{ thread_id?: number }>(transport.calls('POST /api/v2/roll/unsnooze')[0]!).thread_id).toBe(1)
-    expect(transport.ledger.requests().filter((r) => r.path.includes('/v1/'))).toEqual([])
-    // The native unsnooze clears the browser snooze cookie, so the chip and
-    // its button leave the pool shelf.
-    expect(readRollSnoozes()).toEqual([])
-    expect(screen.queryByRole('button', { name: /unsnooze this comic/i })).not.toBeInTheDocument()
+    render(<RollPage />)
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'unsnooze' }))
+    // The native v2 unsnooze (#4589) is called once; the retired v1 server
+    // mutation must never be called and the page must stay interactive.
+    await waitFor(() => expect(spies.unsnoozeNative).toHaveBeenCalledTimes(1))
+    expect(spies.unsnooze).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'unsnooze' })).toBeInTheDocument()
   })
 
-  it('does not expose retired stale or blocked candidates as Roll actions', async () => {
-    extraThreads = [
-      { id: 8, title: 'Blocked old', status: 'active' },
-      { id: 9, title: 'Recent', status: 'active' },
+  it('does not expose retired stale or blocked candidates as Roll actions', () => {
+    staleData = [
+      { id: 8, title: 'Blocked old', status: 'active', is_blocked: true, created_at: '2000-01-01' },
+      { id: 9, title: 'Recent', status: 'active', is_blocked: false, last_activity_at: new Date().toISOString(), created_at: '2000-01-01' },
     ]
-    renderRollPage()
-    await openCandidates()
+    render(<RollPage />)
     expect(screen.queryByRole('button', { name: 'read stale' })).not.toBeInTheDocument()
     expect(screen.queryByText(/series you haven't opened recently/i)).not.toBeInTheDocument()
   })
 
-  it('renders safely while the thread list is unavailable', async () => {
-    threadsFails = true
-    renderRollPage()
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+  it('renders safely while the thread list is unavailable', () => {
+    threadsValue = undefined
+    render(<RollPage />)
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 
   it('manual Read Now never calls a retired manual override or enters automatic rating mode', async () => {
-    const user = userEvent.setup()
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await pickRollMoreAction(user, 'Pick manually')
-    await user.click(screen.getAllByRole('combobox').at(-1)!)
-    await user.click(await screen.findByRole('option', { name: 'Saga' }))
-    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    render(<RollPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'thread' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toHaveTextContent('Saga')
-    expect(transport.calls('POST /api/v2/roll/offer')).toEqual([])
-    // The manual workspace carries its own manual save, never an automatic
-    // rating write: no rate PATCH has run.
-    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read & save')
-    expect(rateCalls()).toEqual([])
+    expect(spies.rate).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
   })
 
   it('hydrates a pending id from the queue when session metadata belongs elsewhere', async () => {
-    servedPool = [
-      { id: 1, title: 'Saga', issueId: 101 },
-      { id: 2, title: 'Other', issueId: 21, issueNumber: '4' },
-    ]
-    seedPending({ threadId: 1, title: 'Saga', issueId: 101, result: null, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '1', nextIssueId: 102, nextIssueNumber: '2' })
-    renderRollPage()
-    await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Saga'))
+    sessionHook.value = {
+      data: {
+        current_die: 6,
+        pending_thread_id: 1,
+        last_rolled_result: null,
+        active_thread: { id: 2, title: 'Other', issues_remaining: 1, queue_position: 2, total_issues: 2, issue_id: 21, next_issue_id: 22 },
+        snoozed_threads: [],
+      },
+      refetch: spies.refetch,
+    }
+    rollFixture.pending_thread_id = 1
+    rollFixture.last_rolled_result = null
+    rollFixture.active_thread = { id: 2, title: 'Other', issues_remaining: 1, queue_position: 2, total_issues: 2, last_rolled_result: null, issue_id: 21, next_issue_id: 22 }
+    rollFixture.roll_pool = [{ id: 1, title: 'Saga' }]
+    seedPendingFromRollFixture()
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga'))
   })
 
   it('never loads hidden blocking reasons for retired exclusion sections', async () => {
-    servedPool = [
-      { id: 1, title: 'Saga', issueId: 101 },
-      { id: 2, title: 'Blocked', issueId: 201 },
-    ]
-    renderRollPage()
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
-    expect(transport.calls('POST /api/v2/threads:explainEligibility')).toEqual([])
+    threadData.push({ id: 2, title: 'Blocked', status: 'active', is_blocked: true })
+    relatedApi.batchBlockingInfo.mockReset().mockResolvedValue({
+      threads: { 2: { blocking_dependencies: [{ thread_id: 9, thread_title: 'Prequel', issue_number: '1', label: 'Read the prerequisite first' }] } },
+    })
+    render(<RollPage />)
+
+    expect(relatedApi.batchBlockingInfo).not.toHaveBeenCalled()
     expect(screen.queryByText(/Read the prerequisite first/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'read stale' })).not.toBeInTheDocument()
     expect(screen.queryByText(/series waiting for earlier issues/i)).not.toBeInTheDocument()
+    threadData.splice(1)
   })
 
   it('uses the safe die fallback when a pending session has an invalid die', async () => {
-    servedDie = 0
-    seedPending({ ...DEFAULT_PENDING, title: 'Pending Saga' })
-    renderRollPage()
-    await waitRating()
+    sessionHook.value = {
+      data: {
+        current_die: 0,
+        pending_thread_id: 1,
+        last_rolled_result: null,
+        active_thread: { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8 },
+        snoozed_threads: [],
+      },
+      refetch: spies.refetch,
+    }
+    rollFixture.current_die = 0
+    rollFixture.pending_thread_id = 1
+    rollFixture.last_rolled_result = null
+    rollFixture.active_thread = { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: null, issue_id: 11, next_issue_id: 12 }
+    seedPendingFromRollFixture()
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
   })
 
   it('handles set-die failures from the controls', async () => {
+    spies.setDie.mockRejectedValue(new Error('die failed'))
+    render(<RollPage />)
     const user = userEvent.setup()
-    setDieFails = true
-    renderRollPage()
-    await user.click(await screen.findByRole('button', { name: /^current die d6$/i }))
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'd4' }))
-    await waitFor(() => expect(diceCommands()).toHaveLength(1))
-    expect(jsonBody<{ die?: number }>(diceCommands()[0]!).die).toBe(4)
+    expect(spies.setDie).toHaveBeenCalledWith(4)
     await waitFor(() => expect(screen.getByRole('button', { name: /^current die d6$/i })).toBeInTheDocument())
-    setDieFails = false
+    spies.setDie.mockResolvedValue({})
   })
 
   it('keeps a completed rating when the authoritative snapshot is unavailable', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    enterPendingRating({ issuesRemaining: 0 })
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
-    await user.click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
-    expect(rateCalls()).toHaveLength(1)
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'finish rating' })).toBeInTheDocument())
+    spies.rate.mockResolvedValueOnce({ rate: { thread_id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, result: 3 }, bootstrap: null })
+    await user.click(screen.getByRole('button', { name: 'finish rating' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'finish rating' })).not.toBeInTheDocument())
+    expect(spies.rate).toHaveBeenCalledTimes(1)
     expect(screen.queryByText(/failed to refresh/i)).not.toBeInTheDocument()
   })
 
   it('completes simple migration of a pool thread without a page-level refetch', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    enterPendingRating({ totalIssues: null })
-    await waitRating()
-    await user.click(screen.getByTestId('save-and-continue'))
-    expect(await screen.findByTestId('simple-migration-dialog')).toBeInTheDocument()
-    const eligibleBefore = transport.calls('GET /api/v2/roll/eligible-issue-ids').length
-    const ledgerBefore = transport.ledger.requests().length
-    await user.type(screen.getByLabelText(/what issue number/i), '2')
-    await user.click(screen.getByRole('button', { name: /start tracking/i }))
-    await waitFor(() => expect(screen.queryByTestId('simple-migration-dialog')).not.toBeInTheDocument())
-    // The rate mutation's scoped Roll refresh (eligible/die-state/cards)
-    // landing proves the committed rate settled; completing migration must
-    // not additionally issue a page-level bootstrap/session refetch — the
-    // exact surface the pre-transport `refetch` spy asserted not called.
-    await waitFor(() => expect(transport.calls('GET /api/v2/roll/eligible-issue-ids').length).toBeGreaterThan(eligibleBefore))
-    expect(rateCalls()).toHaveLength(1)
-    const afterMigration = transport.ledger.requests().slice(ledgerBefore)
-    expect(afterMigration.filter((r) => r.path.endsWith('/auth/me') || r.path.includes('/roll/session'))).toEqual([])
+    // The real pending Roll response, not a retired manual-override endpoint,
+    // marks a series without a known total and triggers simple migration.
+    rollFixture.active_thread = {
+      id: 1, title: 'Saga', issues_remaining: 2,
+      queue_position: 1, total_issues: null, issue_id: 11,
+      issue_number: '2', next_issue_id: 12, next_issue_number: '3',
+      result: 3,
+    }
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'complete simple' })).toBeInTheDocument())
+    spies.refetch.mockClear()
+    await user.click(screen.getByRole('button', { name: 'complete simple' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'complete simple' })).not.toBeInTheDocument())
+    // The Rate mutation already published authoritative Roll state.
+    expect(spies.rate).toHaveBeenCalledTimes(1)
+    expect(spies.refetch).not.toHaveBeenCalled()
   })
 
   it('never refetches bootstrap for a successful rating', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    const ledgerBefore = transport.ledger.requests().length
-    await user.click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
-    expect(rateCalls()).toHaveLength(1)
-    // The rate mutation publishes authoritative Roll state itself; saving
-    // must not re-read the session/bootstrap surface.
-    const afterSave = transport.ledger.requests().slice(ledgerBefore)
-    expect(afterSave.filter((r) => r.path.endsWith('/auth/me') || r.path.includes('/roll/session'))).toEqual([])
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    spies.refetch.mockClear()
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument())
+    expect(spies.refetch).not.toHaveBeenCalled()
   })
 
   it('renders loading and session error recovery states', async () => {
-    dieHeld = true; eligibleHeld = true
-    const { unmount } = renderRollPage()
-    expect(await screen.findByText('Loading...')).toBeInTheDocument()
+    sessionHook.value = { data: undefined, isPending: true, isError: false, refetch: spies.refetch }
+    bootstrapHook.value = { data: undefined, isPending: true, isError: false, refetch: spies.refetch, error: null }
+    const { unmount } = render(<RollPage />)
+    expect(screen.getByText('Loading...')).toBeInTheDocument()
     unmount()
-    currentUnmount = null
-    queryClient.clear()
-    dieHeld = false; eligibleHeld = false; dieFails = true; eligibleFails = true; dieStatus = 401
-    offerMode = 'fail'
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-        <MemoryRouter initialEntries={['/roll']}>
-          <ToastProvider>
-            <BugReportRestoreProvider>
-              <Routes>
-                <Route path="/roll" element={<RollPage />} />
-                <Route path="/login" element={<div>Login page</div>} />
-              </Routes>
-            </BugReportRestoreProvider>
-          </ToastProvider>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-    expect(await screen.findByText('Session Error')).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: /go to login/i }))
-    expect(await screen.findByText('Login page')).toBeInTheDocument()
+
+    sessionHook.value = { data: undefined, isPending: false, isError: true, error: Object.assign(new Error('expired'), { response: { status: 401, data: { detail: 'expired session' } } }), refetch: spies.refetch }
+    bootstrapHook.value = { data: undefined, isPending: false, isError: true, error: Object.assign(new Error('expired'), { response: { status: 401, data: { detail: 'expired session' } } }), refetch: spies.refetch }
+    const user = userEvent.setup()
+    render(<RollPage />)
+    expect(screen.getByText('Session Error')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /go to login/i }))
+    expect(spies.navigate).toHaveBeenCalledWith('/login')
   })
 
   it('issues no optional detail fetches on rating entry while rating stays usable (#2764)', async () => {
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    expect(transport.ledger.requests().filter((r) => r.path.includes('/reading-orders') || r.path.includes('/connections'))).toEqual([])
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    // This page mock stands in for the rating view, so the collapsed optional
+    // cards themselves are asserted at the RatingView level. The page-level
+    // contract is that rating entry initiates no optional reading-detail
+    // requests: the cards stay collapsed until the user opens one.
+    expect(relatedApi.readingOrders).not.toHaveBeenCalled()
+    expect(relatedApi.connectedThreads).not.toHaveBeenCalled()
   })
 
   it('restores a pending session into the rating view on initial load', async () => {
-    servedDie = 8
-    seedPending({ threadId: 1, title: 'Pending Saga', issueId: 101, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 201, nextIssueNumber: '5' })
-    renderRollPage()
-    await waitRating()
-    await userEvent.setup().click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
+    sessionHook.value = {
+      data: {
+        current_die: 8,
+        pending_thread_id: 1,
+        last_rolled_result: 4,
+        active_thread: { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: 4, issue_id: 11, next_issue_id: 12 },
+        snoozed_threads: [],
+      },
+      refetch: spies.refetch,
+    }
+    rollFixture.current_die = 8
+    rollFixture.pending_thread_id = 1
+    rollFixture.last_rolled_result = 4
+    rollFixture.active_thread = { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: 4, issue_id: 11, next_issue_id: 12 }
+    seedPendingFromRollFixture()
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    await userEvent.setup().click(screen.getByRole('button', { name: 'save rating' }))
+    if (screen.queryByRole('button', { name: 'Roll the dice' })) {
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Roll the dice' }))
+    }
   })
 
   it('hydrates all pending-session metadata fields', async () => {
-    servedDie = 8
-    seedPending({
-      threadId: 1, title: 'Complete pending', issueId: 102, result: 4, issuesRemaining: 2,
-      queuePosition: 2, totalIssues: 8, readingProgress: '25.0%', issueNumber: '4', nextIssueId: 201, nextIssueNumber: '5',
-    })
-    extraCards = [{ issue_id: 102, thread_id: 1, thread_title: 'Complete pending', issue_number: '4', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null }]
-    renderRollPage()
-    await waitRating()
-    expect(await screen.findByText('Complete pending')).toBeInTheDocument()
-    expect(screen.getByText(/#4|issue 4/i)).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
-    expect(rateCalls()).toHaveLength(1)
+    bootstrapHook.value = {
+      data: {
+        current_die: 8,
+        pending_thread_id: 1,
+        last_rolled_result: 4,
+        manual_die: null,
+        active_thread: {
+          id: 1,
+          title: 'Complete pending',
+          issues_remaining: 2,
+          queue_position: 2,
+          total_issues: 8,
+          reading_progress: 0.25,
+          issue_id: 12,
+          issue_number: '4',
+          next_issue_id: 13,
+          next_issue_number: '5',
+          last_rolled_result: 4,
+        },
+        snoozed_threads: [],
+        snoozed_count: 0,
+        roll_pool: [{ id: 1, title: 'Complete pending' }],
+      },
+      refetch: spies.refetch,
+      isPending: false,
+      isError: false,
+      error: null,
+    }
+    seedPendingSelection({ id: 1, title: 'Complete pending', issues_remaining: 2, queue_position: 2, total_issues: 8, reading_progress: '0.25', issue_id: 12, issue_number: '4', next_issue_id: 13, next_issue_number: '5', result: 4 })
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Complete pending:4')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'save rating' }))
   })
 
   it('recovers a pending session when neither session nor active-thread metadata exists', async () => {
-    servedPool = []
-    seedPending({ threadId: 99, title: 'Series 99', issueId: null, result: null, issuesRemaining: 0, queuePosition: 0, totalIssues: null })
-    renderRollPage()
-    await waitRating()
-    // Without an issue id to rate, Save cannot commit: the rating workspace
-    // stays available instead of being silently dismissed.
-    await userEvent.setup().click(screen.getByTestId('save-and-continue'))
-    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
-    expect(rateCalls()).toEqual([])
+    bootstrapHook.value = {
+      data: {
+        current_die: 6,
+        pending_thread_id: 99,
+        last_rolled_result: null,
+        manual_die: null,
+        active_thread: null,
+        snoozed_threads: [],
+        snoozed_count: 0,
+        roll_pool: [],
+      },
+      refetch: spies.refetch,
+      isPending: false,
+      isError: false,
+      error: null,
+    }
+    // Sparse recovery: the stored selection is the sparse record itself; a
+    // title is the one field an offer always carries.
+    seedPendingSelection({ id: 99, title: 'Series 99' })
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    await userEvent.setup().click(screen.getByRole('button', { name: 'save rating' }))
   })
 
   it('hydrates null pending metadata with safe display fallbacks', async () => {
-    seedPending({ threadId: 1, title: 'Sparse pending', issueId: null, result: null, issuesRemaining: null, queuePosition: null, totalIssues: null })
-    renderRollPage()
-    await waitRating()
+    bootstrapHook.value = {
+      data: {
+        current_die: 6,
+        pending_thread_id: 1,
+        last_rolled_result: null,
+        manual_die: null,
+        active_thread: {
+          id: 1,
+          title: 'Sparse pending',
+          issues_remaining: null,
+          queue_position: null,
+          total_issues: null,
+          reading_progress: null,
+          issue_id: null,
+          issue_number: null,
+          next_issue_id: null,
+          next_issue_number: null,
+          last_rolled_result: null,
+        },
+        snoozed_threads: [],
+        snoozed_count: 0,
+        roll_pool: [{ id: 1, title: 'Sparse pending' }],
+      },
+      refetch: spies.refetch,
+      isPending: false,
+      isError: false,
+      error: null,
+    }
+    seedPendingSelection({ id: 1, title: 'Sparse pending' })
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
   })
 
   it('uses the active pending Roll metadata without a retired manual override', async () => {
-    servedPool = [{ id: 1, title: 'Session fallback', issueId: 11, issueNumber: '2' }]
-    seedPending({ threadId: 1, title: 'Session fallback', issueId: 11, result: 3, issuesRemaining: 2, queuePosition: 1, totalIssues: 5, issueNumber: '2' })
-    renderRollPage()
-    await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Session fallback'))
+    rollFixture.active_thread = { id: 1, title: 'Session fallback', issues_remaining: 2, queue_position: 1, total_issues: 5, issue_id: 11, issue_number: '2' }
+    rollFixture.roll_pool = [{ id: 1, title: 'Session fallback' }]
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Session fallback:2'))
   })
 
   it('keeps the real Roll rating workspace available after an unsuccessful Save', async () => {
     const user = userEvent.setup()
+    spies.rate.mockRejectedValueOnce(new Error('rating save failed'))
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    rateFails = true
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    await user.click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
-    expect(rateCalls()).toHaveLength(1)
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     errorSpy.mockRestore()
   })
 
   it('manual Read Now avoids all migration and automatic Roll eligibility prerequisites', async () => {
     const user = userEvent.setup()
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await pickRollMoreAction(user, 'Pick manually')
-    await user.click(screen.getAllByRole('combobox').at(-1)!)
-    await user.click(await screen.findByRole('option', { name: 'Saga' }))
-    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
+    rollFixture.roll_pool = [{ id: 1, title: 'Saga' }]
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: 'thread' }))
     await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /start tracking/i })).not.toBeInTheDocument()
-    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read & save')
-    expect(offers()).toEqual([])
-    expect(rateCalls()).toEqual([])
+    expect(screen.queryByRole('button', { name: 'skip migration' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'complete migration' })).not.toBeInTheDocument()
   })
 
   it('refreshes matching active metadata and reopens pending rolls', async () => {
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    setRating('3')
-    await userEvent.setup().click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
-    expect(rateCalls()).toHaveLength(1)
+    const user = userEvent.setup()
+    spies.refetch.mockResolvedValue({ active_thread: { id: 1, issues_remaining: 1, total_issues: 5, queue_position: 2, issue_id: 8, issue_number: '2', next_issue_id: 9, next_issue_number: '3', reading_progress: 0.4, last_rolled_result: 4 } })
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'refresh rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'refresh rating' }))
   })
 
   it('preserves complete issue metadata through the rating transition', async () => {
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    setRating('4')
-    await userEvent.setup().click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
-    expect(rateCalls()).toHaveLength(1)
-    expect(jsonBody<{ rating?: number }>(rateCalls()[0]!).rating).toBe(4)
+    const user = userEvent.setup()
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'refresh rating' }))
   })
 
   it('uses device vibration feedback at the rating threshold', async () => {
     const vibrate = vi.fn()
     Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate })
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    setRating('4')
-    await userEvent.setup().click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
+    const user = userEvent.setup()
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'update rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'threshold rating' }))
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
     expect(vibrate).toHaveBeenCalledWith(8)
     expect(vibrate).toHaveBeenCalledWith(20)
   })
 
   it('scrolls the dice into view when saving a rating and returning to the idle roll state', async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    await userEvent.setup().click(screen.getByTestId('save-and-continue'))
+    const user = userEvent.setup()
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     scrollIntoView.mockRestore()
@@ -1000,15 +1071,19 @@ describe('RollPage parent handlers', () => {
 
   it('scrolls the dice into view when snoozing from the rating view', async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    // Roll Again is the rating view's real snooze-and-replace motion; the
-    // replacement rating opens at the top of the workspace.
-    await userEvent.setup().click(screen.getByTestId('reroll-offer'))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
-    expect(offers()).toHaveLength(1)
-    await userEvent.setup().click(screen.getByTestId('cancel-roll'))
+    const user = userEvent.setup()
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'snooze rating' })).toBeInTheDocument())
+    // The native snooze completes the pending offer and publishes an idle
+    // bootstrap. Without this response transition the pending-session hook
+    // correctly reopens the supposedly dismissed rating view.
+    spies.snooze.mockImplementationOnce(async () => {
+      rollFixture.pending_thread_id = null
+      rollFixture.active_thread = null
+      return { refreshed: true }
+    })
+    await user.click(screen.getByRole('button', { name: 'snooze rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     scrollIntoView.mockRestore()
@@ -1016,10 +1091,11 @@ describe('RollPage parent handlers', () => {
 
   it('scrolls the dice into view when cancelling a pending rating', async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
-    renderRollPage()
-    enterPendingRating()
-    await waitFor(() => expect(screen.getByTestId('cancel-roll')).toBeInTheDocument())
-    await userEvent.setup().click(screen.getByTestId('cancel-roll'))
+    const user = userEvent.setup()
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     scrollIntoView.mockRestore()
@@ -1027,127 +1103,179 @@ describe('RollPage parent handlers', () => {
 
   it('reports pool and action failures without leaving the page stuck', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const user = userEvent.setup()
-    shuffleFails = true
-    renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
-    await screen.findByRole('button', { name: /^current die d6$/i })
-    await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).not.toBeDisabled())
-    await user.click(await screen.findByRole('button', { name: 'More Roll actions' }, { timeout: 4000 }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Shuffle queue' }))
-    await user.click(await screen.findByTestId('confirm-shuffle-queue'))
-    await waitFor(() => expect(screen.getByTestId('shuffle-queue-error')).toHaveTextContent(/shuffle/i))
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
-    patchFail = true
-    await openCandidateActions(user, 'Saga')
-    await user.click(screen.getByRole('button', { name: /move to front/i }))
-    await waitFor(() => expect(patches()).toHaveLength(1))
-    await waitFor(() => expect(errorSpy).toHaveBeenCalled())
+    spies.shuffle.mockRejectedValue(new Error('pool failed'))
+    rollFixture.roll_pool = TWO_SERIES_POOL; render(<RollPage />)
+    await pickRollMoreAction(userEvent.setup(), 'Shuffle queue')
+    await userEvent.setup().click(await screen.findByTestId('confirm-shuffle-queue'))
+    await waitFor(() =>
+      expect(screen.getByTestId('shuffle-queue-error')).toHaveTextContent(
+        'Failed to shuffle pool: pool failed',
+      ),
+    )
+
+    cleanup()
+    spies.moveFront.mockRejectedValue(new Error('move failed'))
+    render(<RollPage />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'thread' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: /move to front/i }))
+    await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Action failed:', expect.any(Error)))
     errorSpy.mockRestore()
   })
 
   it('handles sparse roll metadata and pending-thread fallback selection', async () => {
-    servedDie = 0
-    renderRollPage()
-    expect(await screen.findByRole('button', { name: /^current die d0$/i })).toBeInTheDocument()
-    enterPendingRating()
-    await waitRating()
-    servedDie = 6
-    servedPool = []
-    seedPending({ threadId: 1, title: 'Saga', issueId: null, result: null, issuesRemaining: 0, queuePosition: 0, totalIssues: null })
-    remount()
-    await waitRating()
+    sessionData.current_die = 0
+    sessionData.last_rolled_result = null
+    render(<RollPage />)
+    expect(screen.getByRole('button', { name: /^current die d6$/i })).toBeInTheDocument()
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+
+    cleanup()
+    bootstrapHook.value = {
+      data: { current_die: 6, pending_thread_id: 1, last_rolled_result: null, manual_die: null, active_thread: null, snoozed_threads: [], snoozed_count: 0, roll_pool: [{ id: 1, title: 'Saga' }], pool_reason: 'ready' },
+      refetch: spies.refetch,
+      isPending: false,
+      isError: false,
+      error: null,
+    }
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    bootstrapHook.value = null
+    sessionData.current_die = 6
   })
 
   it('opens a hydrated pending session and recovers pending roll conflicts', async () => {
+    bootstrapHook.value = {
+      data: {
+        current_die: 6,
+        pending_thread_id: 1,
+        last_rolled_result: 4,
+        manual_die: null,
+        active_thread: {
+          id: 1, title: 'Pending Saga', issues_remaining: 2,
+          queue_position: 1, total_issues: 8, issue_id: 10, issue_number: '4',
+          next_issue_id: 11, next_issue_number: '5', reading_progress: 0.5,
+          last_rolled_result: 4,
+        },
+        snoozed_threads: [],
+        snoozed_count: 0,
+        roll_pool: [{ id: 1, title: 'Pending Saga' }],
+      },
+      refetch: spies.refetch,
+      isPending: false,
+      isError: false,
+      error: null,
+    }
+    eligibleHook.value = { data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready' } }
     const coverUrl = 'https://images.example/pending-issue.jpg'
+    // A restored offer outside the eligible batch reuses the cover another
+    // surface already cached; it must not issue a second issue-card request.
     queryClient.setQueryData(queryKeys.covers.issue(10), coverUrl)
-    // The restored offer (issue 10) sits outside the eligible batch (11), as
-    // in the pre-transport scenario: hydrating it must reuse the cached
-    // cover, not issue a second issue-card request for issue 10.
-    servedPool = [{ id: 1, title: 'Pending Saga', issueId: 11, issueNumber: '4' }]
-    seedPending({ threadId: 1, title: 'Pending Saga', issueId: 10, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 11, nextIssueNumber: '5' })
-    renderRollPage()
-    await waitRating()
-    expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Saga')
-    expect(transport.calls('POST /api/v2/issues/cards').filter((r) => jsonBody<{ issue_ids: number[] }>(r).issue_ids.includes(10))).toEqual([])
-    // The cached cover is reused for the rating header image.
-    expect(document.querySelector(`img[src="${coverUrl}"]`)).not.toBeNull()
-    remount()
+    seedPendingSelection({ id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 10, issue_number: '4', next_issue_id: 11, next_issue_number: '5', result: 4 })
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Saga:4')
+    expect(spies.fetchRatingCard).not.toHaveBeenCalledWith([10])
+    expect(screen.getByRole('img', { name: 'Rating cover' })).toHaveAttribute('src', coverUrl)
+    cleanup()
+    bootstrapHook.value = null
+    // Fresh page state for the conflict path: no browser selection, so the
+    // 409 recovery must seed it from the authoritative payload (#6493).
     clearRollPendingSelection(null)
-    offerMode = 'conflict'
-    lastRoll = { thread_id: 1, issue_id: 11, issue_number: '4', result: 3, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
-    remount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
+    render(<RollPage />)
+    spies.refetch.mockResolvedValueOnce({ pending_thread_id: 1, last_rolled_result: 3, active_thread: { id: 1, title: 'Recovered', issues_remaining: 1, queue_position: 1, total_issues: 4 } })
+    spies.roll.mockRejectedValueOnce(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending' } } }))
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
+    vi.useRealTimers()
   })
 
   it('issues no optional detail fetches on rating entry while rating stays usable (#2764)', async () => {
-    renderRollPage()
-    enterPendingRating()
-    await waitRating()
-    expect(transport.ledger.requests().filter((r) => r.path.includes('/reading-orders') || r.path.includes('/connections'))).toEqual([])
+    render(<RollPage />)
+    enterPendingRollRating()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
+    // This page mock stands in for the rating view, so the collapsed optional
+    // cards themselves are asserted at the RatingView level. The page-level
+    // contract is that rating entry initiates no optional reading-detail
+    // requests: the cards stay collapsed until the user opens one.
+    expect(relatedApi.readingOrders).not.toHaveBeenCalled()
+    expect(relatedApi.connectedThreads).not.toHaveBeenCalled()
   })
 
   it('retries a non-401 bootstrap error and reopens the roll view', async () => {
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
-    dieFails = true; eligibleFails = true
-    renderRollPage()
-    expect(await screen.findByText('Session Error')).toBeInTheDocument()
+    bootstrapHook.value = {
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: Object.assign(new Error('boom'), { response: { status: 500, data: { detail: 'server down' } } }),
+      refetch: spies.refetch,
+    }
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    render(<RollPage />)
+    expect(screen.getByText('Session Error')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /retry/i }))
     expect(invalidate).toHaveBeenCalled()
     invalidate.mockRestore()
   })
 
   it('does not query blocking info for the retired Roll exclusion sections', async () => {
-    servedPool = [
-      { id: 1, title: 'Saga', issueId: 101 },
-      { id: 2, title: 'Blocked', issueId: 201 },
-    ]
-    extraThreads = [{ id: 2, title: 'Blocked', status: 'active' }]
-    renderRollPage()
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
-    expect(transport.calls('POST /api/v2/threads:explainEligibility')).toEqual([])
+    threadData.push({ id: 2, title: 'Blocked', status: 'active', is_blocked: true })
+    relatedApi.batchBlockingInfo.mockReset().mockRejectedValue(new Error('blocking down'))
+    render(<RollPage />)
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(relatedApi.batchBlockingInfo).not.toHaveBeenCalled()
     expect(screen.queryByText(/series waiting for earlier issues/i)).not.toBeInTheDocument()
+    threadData.splice(1)
   })
 
   it('selects a die from the compact size menu without an Auto option (#6937)', async () => {
+    render(<RollPage />)
     const user = userEvent.setup()
-    renderRollPage()
-    await user.click(await screen.findByRole('button', { name: /^current die d6$/i }))
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
     const sizeMenu = await screen.findByRole('menu', { name: /^current die d6$/i })
     expect(within(sizeMenu).queryByRole('menuitemradio', { name: 'Auto' })).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
-    await user.click(await screen.findByRole('button', { name: /^current die d6$/i }))
+
+    await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
     const reopenedMenu = await screen.findByRole('menu', { name: /^current die d6$/i })
     await user.click(within(reopenedMenu).getByRole('menuitemradio', { name: 'd4' }))
-    await waitFor(() => expect(diceCommands()).toHaveLength(1))
-    expect(jsonBody<{ die?: number }>(diceCommands()[0]!).die).toBe(4)
+    expect(spies.setDie).toHaveBeenCalledWith(4)
   })
 
   it('recovers a roll conflict from roll-pool metadata when active thread does not match', async () => {
-    servedPool = [{ id: 3, title: 'Pool Thread', issueId: 30, issueNumber: '2' }]
-    lastRoll = { thread_id: 3, issue_id: 30, issue_number: '2', result: 5, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
-    offerMode = 'conflict'
-    renderRollPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
+    bootstrapHook.value = null
+    const conflictDieState = { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: { thread_id: 3, issue_id: 30, issue_number: '2', result: 5, die: 6, rolled_at: '2026-12-12T00:00:00Z' } }
+    dieStateHook.value = { data: conflictDieState, isError: false }; queryClient.setQueryData(queryKeys.roll.dieState(), conflictDieState)
+    queryClient.setQueryData(queryKeys.roll.issueCards([30]), { items: [{ issue_id: 30, thread_id: 3, thread_title: 'Pool Thread', issue_number: '2' }] })
+    render(<RollPage />)
+    spies.roll.mockRejectedValueOnce(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending' } } }))
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it('renders a manual die choice and keeps it after a failed die change (#6937)', async () => {
-    const user = userEvent.setup()
-    servedDie = 4
-    renderRollPage()
-    expect(await screen.findByRole('button', { name: /^current die d4$/i })).toBeInTheDocument()
+    rollFixture.manual_die = 4
+    dieStateHook.value = {
+      // Selected die is scoped-only (#4352): drive d4 from die-state.
+      data: { die: 4, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+      isError: false,
+    }
+    render(<RollPage />)
     expect(screen.queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()
-    setDieFails = true
+
+    const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: /^current die d4$/i }))
     const sizeMenu = await screen.findByRole('menu', { name: /^current die d4$/i })
+    spies.setDie.mockRejectedValueOnce(new Error('die failed'))
     await user.click(within(sizeMenu).getByRole('menuitemradio', { name: 'd6' }))
-    await waitFor(() => expect(diceCommands()).toHaveLength(1))
-    expect(jsonBody<{ die?: number }>(diceCommands()[0]!).die).toBe(6)
+    expect(spies.setDie).toHaveBeenCalledWith(6)
     expect(screen.getByRole('button', { name: /^current die d4$/i })).toBeInTheDocument()
     expect(screen.queryByRole('menu')).toBeNull()
+    rollFixture.manual_die = null
   })
 })

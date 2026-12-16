@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -99,9 +99,10 @@ async function openPanel() {
   await screen.findByRole('heading', { name: 'Characters' })
 }
 
-/** Wait until the debounced search for the typed draft has actually been sent (#7152). */
 async function waitForDebouncedSearch() {
-  await waitFor(() => expect(lastSearch()).toMatchObject({ q: 'Bat' }))
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 350))
+  })
 }
 
 function resultIds(): string[] {

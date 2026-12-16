@@ -380,7 +380,6 @@
     "src/unit/deslopifyPublicPages.test.tsx": 87,
     "src/unit/dialog-coverage.test.tsx": 1144,
     "src/unit/diceArtProjection.test.ts": 17,
-    "src/unit/diceCanvasSizing.test.ts": 15,
     "src/unit/diceD12ExteriorRegistration.test.tsx": 555,
     "src/unit/diceFaceArt.test.ts": 25,
     "src/unit/diceIdleTour.test.ts": 208,

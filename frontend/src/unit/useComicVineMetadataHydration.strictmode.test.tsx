@@ -111,13 +111,10 @@ async function mountStrict(
   })
 }
 
-/** Drain promise continuations instead of a 0ms sleep (#7152); the hydration chain is promise-only, so rounds settle it. */
 async function settle() {
-  for (let round = 0; round < 10; round += 1) {
-    await act(async () => {
-      await Promise.resolve()
-    })
-  }
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0))
+  })
 }
 
 function presentation() {

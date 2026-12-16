@@ -20,13 +20,11 @@ export type TagEditorTarget = typeof TAG_EDITOR_THREAD
 /**
  * Destination route for an inheritance source without editor state.
  *
- * Threads have a stable detail route; canonical Reading Lists link to their
- * exact list page. Legacy Plan sources are retired and have no product
- * destination; Issue-typed sources are the queried object itself.
+ * Threads have a stable detail route. Legacy Plan sources are retired and have
+ * no product destination; Issue-typed sources are the queried object itself.
  */
 export function sourceRoute(source: InheritanceSource): string | null {
   if (source.target_type === 'Thread') return `/thread/${source.target_id}`
-  if (source.target_type === 'ReadingList') return `/reading-lists/${source.target_id}`
   return null
 }
 

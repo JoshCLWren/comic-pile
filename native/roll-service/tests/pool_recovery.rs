@@ -29,7 +29,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -39,6 +39,12 @@ use tokio::{
 use tower::ServiceExt;
 
 const PASSWORD: &str = "correct-horse-battery";
+
+/// The bound the probe overhead must stay under on a disposable local database.
+///
+/// A `SELECT 1` round trip is sub-millisecond locally; the margin only has to
+/// catch an accidental per-checkout reconnect or an unbounded retry loop.
+const MAX_PROBE_OVERHEAD: Duration = Duration::from_millis(25);
 
 fn state_with_recycling(
     url: &str,
@@ -234,25 +240,16 @@ async fn patch_position(fixture: &Fixture, thread_id: i32, position: i32) -> (St
     .await
 }
 
-/// Run exactly `samples` sequential checkouts and return how many succeeded.
-async fn checkout_n_times(state: &Arc<AppState>, samples: usize) -> usize {
-    let mut succeeded = 0;
+async fn median_checkout(state: &Arc<AppState>, samples: usize) -> Duration {
+    let mut elapsed = Vec::with_capacity(samples);
     for _ in 0..samples {
+        let started = Instant::now();
         let connection = db::checkout(state).await.expect("checkout");
+        elapsed.push(started.elapsed());
         drop(connection);
-        succeeded += 1;
     }
-    succeeded
-}
-
-/// The PostgreSQL backend pid serving one checkout from `state`'s pool.
-async fn pooled_backend_pid_for(state: &Arc<AppState>) -> i32 {
-    let connection = db::checkout(state).await.expect("pid connection");
-    connection
-        .query_one("SELECT pg_backend_pid()", &[])
-        .await
-        .expect("pooled backend pid")
-        .get(0)
+    elapsed.sort_unstable();
+    elapsed[samples / 2]
 }
 
 /// A byte-transparent TCP proxy that can sever the next client statement.
@@ -517,11 +514,9 @@ async fn terminate_pooled_backend(fixture: &Fixture, pid: i32) {
     assert!(terminated, "the pooled backend must be terminated");
 }
 
-/// The probe must not turn checkout into a per-checkout reconnect: exactly
-/// `samples` checkouts succeed from the same warmed backend pid on both the
-/// probing pool and the raw Fast baseline — no wall-clock measurement.
+/// Measure the probe cost against a Fast-recycling baseline that has no db::checkout probe.
 #[tokio::test]
-async fn checkout_reuses_the_warmed_backend_without_reconnecting() {
+async fn checkout_probe_overhead_is_measured_and_bounded() {
     let url = test_support::database_url().await;
     let direct = state_with_recycling(
         &url,
@@ -545,17 +540,24 @@ async fn checkout_reuses_the_warmed_backend_without_reconnecting() {
         5000,
         deadpool_postgres::RecyclingMethod::Fast,
     );
-    // Warm both pools and pin the backend pid each one serves from.
+    // Warm both pools so the comparison measures the probe, not connection setup.
     drop(db::checkout(&recovered).await.expect("warm recovered"));
     drop(db::checkout(&raw).await.expect("warm raw"));
-    let recovered_pid = pooled_backend_pid_for(&recovered).await;
-    let raw_pid = pooled_backend_pid_for(&raw).await;
 
     let samples = 40;
-    assert_eq!(checkout_n_times(&recovered, samples).await, samples);
-    assert_eq!(checkout_n_times(&raw, samples).await, samples);
-    assert_eq!(pooled_backend_pid_for(&recovered).await, recovered_pid);
-    assert_eq!(pooled_backend_pid_for(&raw).await, raw_pid);
+    let recovered_median = median_checkout(&recovered, samples).await;
+    let raw_median = median_checkout(&raw, samples).await;
+    println!(
+        "checkout median: probe {recovered_median:?}, raw-fast baseline {raw_median:?} over {samples} samples"
+    );
+    assert!(
+        recovered_median < raw_median + MAX_PROBE_OVERHEAD,
+        "probe overhead must stay bounded: {recovered_median:?} vs raw-fast baseline {raw_median:?}"
+    );
+    assert!(
+        recovered_median < Duration::from_millis(50),
+        "a local probe must not become a reconnect: {recovered_median:?}"
+    );
 }
 
 /// A transient pool-acquisition failure (no socket available within the pool

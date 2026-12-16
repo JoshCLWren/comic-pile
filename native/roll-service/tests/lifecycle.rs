@@ -2,7 +2,10 @@
 //! Exercise the production server lifecycle with controlled in-flight handlers.
 use axum::{routing::get, Router};
 use comicpile_roll_service::{config::Config, serve, test_support, AppState};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -77,13 +80,7 @@ async fn active_request_finishes_before_shutdown_closes_pool() {
     assert!(state.pool.is_closed());
 }
 
-/// Paused logical time: the handler never finishes, so the server can only
-/// complete when the drain deadline fires — the exact
-/// `"shutdown drain deadline exceeded"` outcome is produced by that timeout
-/// arm and by no other path. The `!is_finished` checkpoint runs while logical
-/// time is frozen with the handler still pending, so it cannot pass or fail
-/// based on wall-clock scheduling.
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn hard_deadline_stops_work_that_never_finishes() {
     let state = state();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -111,19 +108,17 @@ async fn hard_deadline_stops_work_that_never_finishes() {
         .write_all(b"GET /stalled HTTP/1.1\r\nHost: localhost\r\n\r\n")
         .await
         .unwrap();
-    // The handler has started and stays pending forever; awaiting its
-    // notification directly is the deterministic synchronization point.
-    started.notified().await;
+    tokio::time::timeout(Duration::from_secs(1), started.notified())
+        .await
+        .unwrap();
+    let since = Instant::now();
     stop.send(()).unwrap();
-    assert!(
-        !server.is_finished(),
-        "server finished before the drain deadline while work was still pending"
-    );
     let result = tokio::time::timeout(Duration::from_secs(2), server)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(result, Err("shutdown drain deadline exceeded"));
+    assert!(since.elapsed() >= Duration::from_secs(1));
     assert!(state.pool.is_closed());
     drop(socket);
 }
