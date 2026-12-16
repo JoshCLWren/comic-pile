@@ -930,8 +930,10 @@ mod tests {
         assert!(row.get::<_, i32>(0) > 0);
     }
 
+    /// #3230: the offer event is the single durable record; a legacy
+    /// sessions row is inert and is never advanced.
     #[tokio::test]
-    async fn persist_offer_writes_the_event_and_pending_bridge() {
+    async fn persist_offer_writes_the_event_and_leaves_the_bridge_inert() {
         let _admin = crate::test_support::required_test_admin_url();
         let url = crate::test_support::database_url().await;
         let (mut client, _db) = seeded(
@@ -958,7 +960,6 @@ mod tests {
             &tx,
             user,
             OfferWrite {
-                session_id: Some(1),
                 thread_id: 10,
                 issue_id: 100,
                 issue_number: Some("1".to_string()),
@@ -1000,6 +1001,7 @@ mod tests {
         assert_eq!(event.get::<_, String>(11), "2");
         assert_eq!(event.get::<_, String>(12), "2");
 
+        // The legacy bridge is inert storage: the offer never writes it.
         let pending = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
@@ -1007,8 +1009,15 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(pending.get::<_, i32>(0), 10);
-        assert_eq!(pending.get::<_, i32>(1), 100);
+        assert!(pending.get::<_, Option<i32>>(0).is_none());
+        assert!(pending.get::<_, Option<i32>>(1).is_none());
+        // The event itself carries the pending offer for event-derived readers.
+        let tx = client.transaction().await.unwrap();
+        let derived = crate::reading_session_write::event_pending_offer(&tx, user)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        assert_eq!(derived, Some((10, Some(100))));
 
         let stored = existing_offer(&client, user, "test-offer-write-001")
             .await
@@ -1063,6 +1072,9 @@ mod tests {
             )
             .await
             .expect("seed canonical schema");
+        // The seeded sessions row is inert legacy storage (#3230): its bridge
+        // pointer grants no pending offer, so the stale expected id conflicts
+        // against the event-derived pending (no offer events exist).
 
         let app = router(state);
         let token = jsonwebtoken::encode(

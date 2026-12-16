@@ -169,7 +169,10 @@ mod tests {
 
     /// The event-derived pending offer from the newest offer-setting event,
     /// retired by `reset_dice` or a Roll-offer completion (#3230).
-    async fn derived_pending(client: &tokio_postgres::Client, user: AuthenticatedUser) -> Option<(i32, Option<i32>)> {
+    async fn derived_pending(
+        client: &mut tokio_postgres::Client,
+        user: AuthenticatedUser,
+    ) -> Option<(i32, Option<i32>)> {
         let tx = client.transaction().await.unwrap();
         let pending = crate::reading_session_write::event_pending_offer(&tx, user)
             .await
