@@ -928,6 +928,8 @@ export default function Dice3D({
         }
         setPhase('settled')
         isStable = true;
+        const onComplete = onRollCompleteRef.current
+        if (onComplete) onComplete()
       } else if (phaseRef.current === 'throw' && spinRef.current && throwLaunchRef.current && throwTargetRef.current) {
         // Continuous throw: from current pose with initial angular velocity,
         // naturally decelerating and steering to the target face (#7234).
