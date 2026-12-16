@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 pub mod affinity_handler;
+mod affinity_identity;
 pub mod affinity_loading;
 mod creator_credits;
 mod creators_v2_identity;
