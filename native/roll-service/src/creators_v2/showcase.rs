@@ -211,26 +211,18 @@ const DISPLAY_COVER_SEGMENT: &str = "scale_small";
 /// query strings, fragments) keeps its exact stored value; this never invents
 /// a transform for a source it does not control.
 fn display_cover_url(url: &str) -> String {
-    let Some(rest) = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-        .or_else(|| {
-            let (scheme, rest) = url.split_once("://")?;
-            scheme.eq_ignore_ascii_case("http").then_some(rest)
-        })
-    else {
+    let Some((scheme, rest)) = url.split_once("://") else {
         return url.to_owned();
     };
-    let host_end = rest
-        .find(['/', '?', '#'])
-        .unwrap_or(rest.len());
+    if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")) {
+        return url.to_owned();
+    }
+    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     if !rest[..host_end].eq_ignore_ascii_case(COMICVINE_COVER_HOST) {
         return url.to_owned();
     }
     let path_and_tail = &rest[host_end..];
-    let tail_start = path_and_tail
-        .find(['?', '#'])
-        .unwrap_or(path_and_tail.len());
+    let tail_start = path_and_tail.find(['?', '#']).unwrap_or(path_and_tail.len());
     let (path, tail) = path_and_tail.split_at(tail_start);
     let segments: Vec<&str> = path.split('/').collect();
     let Some(uploads_at) = segments.iter().position(|segment| *segment == "uploads") else {
@@ -246,12 +238,10 @@ fn display_cover_url(url: &str) -> String {
     if segments[variant_at] == DISPLAY_COVER_SEGMENT {
         return url.to_owned();
     }
+    // Rebuild the URL byte-exactly outside the rewritten size segment; the
+    // query string and fragment keep their exact stored values.
+    let prefix_len = url.len() - rest.len() + host_end;
     let mut normalized = String::with_capacity(url.len());
-    normalized.push_str(&url[..host_end + 7 + 1 + 1]); // never reached; replaced below
-    let _ = &mut normalized;
-    // Rebuild the URL byte-exactly outside the rewritten segment.
-    let prefix_len = url.len() - path_and_tail.len() + path.len();
-    normalized.clear();
     normalized.push_str(&url[..prefix_len]);
     for (index, segment) in segments.iter().enumerate() {
         if index > 0 {
@@ -268,18 +258,21 @@ fn display_cover_url(url: &str) -> String {
 }
 
 /// Fill one creator's scene in rating order (#6864): skip issues with no
-/// usable stored cover and issues repeating an issue ID or cover URL already
-/// in this scene, then keep going until the scene holds eight issues or the
-/// creator's rated issues run out. An empty result means the creator has no
-/// usable art and the caller moves on to the next candidate.
+/// usable stored cover and issues whose normalized display cover URL already
+/// appeared in this scene — two provider size aliases of one asset are one
+/// artwork (#7223) — then keep going until the scene holds eight issues or
+/// the creator's qualifying population runs out. The wire keeps each issue's
+/// exact stored cover URL; only distinctness is judged on the normalized
+/// display value. A result shorter than [`MIN_EXHIBITION_COVERS`] means the
+/// creator cannot fill the exhibition floor and the caller moves on to the
+/// next candidate.
 fn scene_issues(
     pool: &CreatorPool,
     library: &super::CreatorLibrary,
     covers: &HashMap<i64, Option<String>>,
 ) -> Vec<CreatorShowcaseIssue> {
     let mut issues: Vec<CreatorShowcaseIssue> = Vec::new();
-    let mut seen_ids: HashSet<i64> = HashSet::new();
-    let mut seen_covers: HashSet<&str> = HashSet::new();
+    let mut seen_covers: HashSet<String> = HashSet::new();
     for issue_id in &pool.rated_issue_ids {
         if issues.len() >= MAX_ISSUES_PER_SCENE {
             break;
@@ -287,14 +280,12 @@ fn scene_issues(
         let Some(cover) = usable_cover(covers.get(issue_id).and_then(Option::as_ref)) else {
             continue;
         };
-        if seen_ids.contains(issue_id) || seen_covers.contains(cover) {
-            continue;
-        }
         let Some(issue) = library.issue(*issue_id) else {
             continue;
         };
-        seen_ids.insert(*issue_id);
-        seen_covers.insert(cover);
+        if !seen_covers.insert(display_cover_url(cover)) {
+            continue;
+        }
         issues.push(CreatorShowcaseIssue {
             issue_id: issue.id,
             issue_number: issue.issue_number.clone(),
