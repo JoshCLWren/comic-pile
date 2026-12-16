@@ -329,6 +329,9 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     let mut runner = Runner::new(&prior);
     runner.set_migration_table_name("public.refinery_schema_history");
     runner.run_async(&mut client).await.unwrap();
+    // The baseline carries session-level settings (empty search_path, ...),
+    // exactly as the production runner resets after applying them.
+    client.batch_execute("RESET ALL").await.unwrap();
     seed_legacy_mode_state(&client).await;
 
     // Hold the racing owner's advisory lock in an open transaction, then run
