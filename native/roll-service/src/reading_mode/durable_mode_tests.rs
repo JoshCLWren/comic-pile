@@ -4,7 +4,6 @@
 //! the row's exact values), the explicit persistence policy (migrated state
 //! outlives the inert session row), the explicit SQL NULL `events.context`
 //! handling, and the change-only event write path under concurrency.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::tests::db_state;
 use super::*;
@@ -222,14 +221,14 @@ async fn concurrent_identical_writes_accumulate_exactly_one_event() {
         put_mode(state.clone(), "light", "momentum"),
         put_mode(state.clone(), "light", "momentum")
     );
-    first.expect("first concurrent put");
-    second.expect("second concurrent put");
+    let Json(first_body) = first.expect("first concurrent put");
+    let Json(second_body) = second.expect("second concurrent put");
+    assert_eq!(first_body, second_body);
     assert_eq!(mode_event_count(&client).await, 1);
     let Json(body) = get_reading_mode(State(state.clone()), AuthenticatedUser::for_test(1))
         .await
         .expect("get must succeed");
-    assert_eq!(body.bandwidth.as_deref(), Some("light"));
-    assert_eq!(body.intent.as_deref(), Some("momentum"));
+    assert_eq!(body, first_body);
 }
 
 #[tokio::test]
@@ -241,18 +240,16 @@ async fn concurrent_distinct_writes_record_both_transitions() {
         put_mode(state.clone(), "light", "momentum"),
         put_mode(state.clone(), "deep", "explore")
     );
-    first.expect("first concurrent put");
-    second.expect("second concurrent put");
+    let Json(first_body) = first.expect("first concurrent put");
+    let Json(second_body) = second.expect("second concurrent put");
     assert_eq!(mode_event_count(&client).await, 2);
     let Json(body) = get_reading_mode(State(state.clone()), AuthenticatedUser::for_test(1))
         .await
         .expect("get must succeed");
-    let effective = (
-        body.bandwidth.as_deref().unwrap_or(""),
-        body.intent.as_deref().unwrap_or(""),
-    );
+    // The effective state is exactly one complete transition, never a
+    // mixture of the two concurrent writers.
     assert!(
-        matches!(effective, ("light", "momentum") | ("deep", "explore")),
-        "effective state must be one complete transition, got {effective:?}"
+        body == first_body || body == second_body,
+        "effective state must be one complete transition"
     );
 }
