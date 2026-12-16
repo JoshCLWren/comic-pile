@@ -71,33 +71,33 @@ async fn seed_source(state: &Arc<AppState>) {
     conn.batch_execute(&format!(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-        VALUES (6195, '{MIRROR_REPOSITORY}', 'rev-6195', NOW(), NOW(), NOW());
+        VALUES (6195, '{MIRROR_REPOSITORY}', 'rev-6195', NOW(), NOW(), NOW);
         INSERT INTO cbl_source_lists
           (id, source_id, source_path, name, declared_issue_count, content_hash,
            revision_sha, active, created_at, updated_at)
         VALUES
           (6195, 6195, 'DC/Supreme/Supreme.cbl', 'Supreme 1992', 1, 'h-6195',
-           'rev-6195', TRUE, NOW(), NOW());
+           'rev-6195', TRUE, NOW(), NOW);
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
-          (6195, 'comicvine', 'issue', '6195', '{{}}'::json, NOW(), NOW());
+          (6195, 'comicvine', 'issue', '6195', '{{}}'::json, NOW(), NOW);
         INSERT INTO threads
           (id, user_id, title, issues_remaining, queue_position, status,
            total_issues, reading_progress, created_at)
         VALUES
-          (6195, $1, 'CBL: Supreme (1992)', 1, 1, 'active', 1, 'not_started', NOW());
+          (6195, $1, 'CBL: Supreme (1992)', 1, 1, 'active', 1, 'not_started', NOW);
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES (6195, 6195, '1', 'unread', NOW(), 0);
         INSERT INTO issue_external_identity_mappings
           (issue_id, external_identity_id, status, evidence_source, evidence_json,
            created_at, updated_at)
-        VALUES (6195, 6195, 'confirmed', 'cbl_adoption_commit', '{}'::json, NOW(), NOW());
+        VALUES (6195, 6195, 'confirmed', 'cbl_adoption_commit', '{}'::json, NOW(), NOW);
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES
-          (6195, 6195, 0, 'CBL: Supreme (1992)', '1', 1992, 1992, 6195, NULL, NOW());
+          (6195, 6195, 0, 'CBL: Supreme (1992)', '1', 1992, 1992, 6195, NULL, NOW);
         "#
     ))
     .await
