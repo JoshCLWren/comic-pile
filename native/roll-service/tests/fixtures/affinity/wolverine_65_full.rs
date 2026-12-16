@@ -10,7 +10,7 @@
 
 use comicpile_roll_service::affinity::{
     affinity_backtest, predict_affinity, round_half_step, AffinityConfig, AffinityFeature,
-    AffinityStatus, BacktestStatus, RatedIssue, DEFAULT_ESTIMATE,
+    AffinityStatus, BacktestStatus, Pooling, RatedIssue, SelectedModel, DEFAULT_ESTIMATE,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -54,6 +54,11 @@ fn usize_list(root: &Value, key: &str) -> Vec<usize> {
 }
 
 #[derive(Deserialize)]
+struct OracleMetrics {
+    mae: f64,
+}
+
+#[derive(Deserialize)]
 struct Oracle {
     history: usize,
     raw_rows: usize,
@@ -64,6 +69,8 @@ struct Oracle {
     mean: f64,
     split: Vec<usize>,
     winner: String,
+    validation: OracleMetrics,
+    test: OracleMetrics,
     score: f64,
     display: i64,
     comparison: Vec<OracleComparison>,
@@ -257,6 +264,12 @@ fn full_history_backtest_keeps_frozen_split() {
     assert_oracle_invariants(&oracle, &loaded);
     let report = affinity_backtest(&loaded.history, AffinityConfig::default());
     assert_eq!(report.status, BacktestStatus::Completed, "{report:?}");
+    assert_eq!(report.selected_model, SelectedModel::SemanticMeanEqual);
+    assert_eq!(report.pooling, Pooling::Mean);
+    assert!(
+        (required(report.validation_mae, "validation MAE") - oracle.validation.mae).abs() < 1e-8
+    );
+    assert!((required(report.test_mae, "test MAE") - oracle.test.mae).abs() < 1e-8);
     assert_eq!(report.usable_rows, oracle.history);
     assert_eq!(report.train_rows, oracle.split[0]);
     assert_eq!(report.validation_rows, oracle.split[1]);
@@ -276,6 +289,19 @@ fn full_history_target_prediction_reports_frozen_evidence() {
         AffinityConfig::default(),
     );
     assert_eq!(pred.status, AffinityStatus::Ready, "{pred:?}");
+    assert_eq!(pred.selected_model, SelectedModel::SemanticMeanEqual);
+    assert_eq!(
+        pred.coefficients
+            .iter()
+            .map(|c| (c.namespace.as_str(), c.coefficient))
+            .collect::<Vec<_>>(),
+        vec![
+            ("character", 1.0),
+            ("custom", 1.0),
+            ("story_arc", 1.0),
+            ("team", 1.0)
+        ]
+    );
     assert_eq!(pred.target_feature_count, oracle.target_count);
     assert_eq!(pred.known_feature_count, oracle.known);
     assert_eq!(pred.matching_evidence_issues, oracle.matching);

@@ -385,7 +385,9 @@ fn backtest_selects_on_validation_and_is_deterministic() {
     assert!(
         matches!(
             first.selected_model,
-            SelectedModel::LearnedNamespaces | SelectedModel::SingleNamespace(_)
+            SelectedModel::CombinedMeanRidge
+                | SelectedModel::CombinedExtremaRidge
+                | SelectedModel::CreatorMeanRidge
         ),
         "expected a learned model, got {:?}",
         first.selected_model

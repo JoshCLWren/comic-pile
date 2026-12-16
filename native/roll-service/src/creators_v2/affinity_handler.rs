@@ -182,6 +182,10 @@ fn backtest_status_str(status: BacktestStatus) -> &'static str {
 
 fn model_fields(model: &SelectedModel) -> (&'static str, Option<String>) {
     match model {
+        SelectedModel::CreatorMeanRidge => ("creator_mean_ridge", None),
+        SelectedModel::CombinedMeanRidge => ("combined_mean_ridge", None),
+        SelectedModel::CombinedExtremaRidge => ("combined_extrema_ridge", None),
+        SelectedModel::SemanticMeanEqual => ("semantic_mean_equal", None),
         SelectedModel::PersonalMean => ("personal_mean", None),
         SelectedModel::EqualNamespaces => ("equal_namespaces", None),
         SelectedModel::SingleNamespace(ns) => ("single_namespace", Some(ns.clone())),

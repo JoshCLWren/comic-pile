@@ -134,33 +134,64 @@ struct Candidate {
     coefs: BTreeMap<String, f64>,
 }
 
-/// Candidate set in tie-break preference order (simpler first): personal
-/// mean, equal namespaces, each single namespace, learned namespaces.
+/// Frozen inputs call custom content custom; the live tag adapter uses tag.
+pub(super) fn semantic_coefficients(namespaces: &[String]) -> BTreeMap<String, f64> {
+    namespaces
+        .iter()
+        .filter(|ns| {
+            matches!(
+                ns.as_str(),
+                "character" | "team" | "story_arc" | "custom" | "tag"
+            )
+        })
+        .map(|ns| (ns.clone(), 1.0))
+        .collect()
+}
+
+/// Approved v1 policy: the five compared estimators use identical folds.
 fn candidates(train: &[PreparedRow], fit: &Fit, cfg: &AffinityConfig) -> Vec<Candidate> {
-    let mut out = vec![Candidate {
-        model: SelectedModel::PersonalMean,
-        coefs: BTreeMap::new(),
-    }];
-    out.push(Candidate {
-        model: SelectedModel::EqualNamespaces,
-        coefs: fit.namespaces.iter().map(|ns| (ns.clone(), 1.0)).collect(),
-    });
+    let mut out = Vec::new();
     let design = RidgeDesign::new(train, fit, &fit.namespaces);
-    for (i, ns) in fit.namespaces.iter().enumerate() {
+    let combined = fit_design(
+        &design,
+        &fit.namespaces,
+        (0..fit.namespaces.len()).collect(),
+        cfg,
+    );
+    if fit.pooling == Pooling::Mean {
         out.push(Candidate {
-            model: SelectedModel::SingleNamespace(ns.clone()),
-            coefs: fit_design(&design, &fit.namespaces, vec![i], cfg),
+            model: SelectedModel::PersonalMean,
+            coefs: BTreeMap::new(),
+        });
+        let semantic = semantic_coefficients(&fit.namespaces);
+        if !semantic.is_empty() {
+            out.push(Candidate {
+                model: SelectedModel::SemanticMeanEqual,
+                coefs: semantic,
+            });
+        }
+        let creators: Vec<_> = fit
+            .namespaces
+            .iter()
+            .enumerate()
+            .filter_map(|(i, ns)| ns.starts_with("creator:").then_some(i))
+            .collect();
+        if !creators.is_empty() {
+            out.push(Candidate {
+                model: SelectedModel::CreatorMeanRidge,
+                coefs: fit_design(&design, &fit.namespaces, creators, cfg),
+            });
+        }
+        out.push(Candidate {
+            model: SelectedModel::CombinedMeanRidge,
+            coefs: combined,
+        });
+    } else {
+        out.push(Candidate {
+            model: SelectedModel::CombinedExtremaRidge,
+            coefs: combined,
         });
     }
-    out.push(Candidate {
-        model: SelectedModel::LearnedNamespaces,
-        coefs: fit_design(
-            &design,
-            &fit.namespaces,
-            (0..fit.namespaces.len()).collect(),
-            cfg,
-        ),
-    });
     out
 }
 
@@ -313,15 +344,20 @@ fn evaluate_split(
 ) -> Option<SplitOutcome> {
     let mut train_fit = fit(train, cfg);
     let mut best: Option<(Candidate, Pooling, usize, FoldMetrics)> = None;
-    for pooling in Pooling::ALL {
+    for pooling in [Pooling::Mean, Pooling::SignedExtrema] {
         train_fit.pooling = pooling;
         let pooled_validation = pool_fold(validation, &train_fit);
         for candidate in candidates(train, &train_fit, cfg) {
             let complexity = match candidate.model {
                 SelectedModel::PersonalMean => 0,
-                SelectedModel::EqualNamespaces | SelectedModel::FallbackEqualNamespaces => 1,
+                SelectedModel::SemanticMeanEqual
+                | SelectedModel::EqualNamespaces
+                | SelectedModel::FallbackEqualNamespaces => 1,
                 SelectedModel::SingleNamespace(_) => 2,
-                SelectedModel::LearnedNamespaces => 3,
+                SelectedModel::CreatorMeanRidge
+                | SelectedModel::LearnedNamespaces
+                | SelectedModel::CombinedMeanRidge
+                | SelectedModel::CombinedExtremaRidge => 3,
             };
             let metrics = fold_metrics(&pooled_validation, train_fit.mean, &candidate.coefs, cfg);
             if best.as_ref().is_none_or(|(_, _, rank, best)| {

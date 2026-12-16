@@ -184,6 +184,9 @@ fn refit_coefficients(
     cfg: &AffinityConfig,
 ) -> BTreeMap<String, f64> {
     match model {
+        SelectedModel::SemanticMeanEqual => {
+            super::selection::semantic_coefficients(&fit.namespaces)
+        }
         SelectedModel::PersonalMean => BTreeMap::new(),
         SelectedModel::EqualNamespaces | SelectedModel::FallbackEqualNamespaces => {
             fit.namespaces.iter().map(|ns| (ns.clone(), 1.0)).collect()
@@ -191,7 +194,20 @@ fn refit_coefficients(
         SelectedModel::SingleNamespace(ns) => {
             fit_nonnegative_ridge(rows, fit, std::slice::from_ref(ns), cfg)
         }
-        SelectedModel::LearnedNamespaces => fit_nonnegative_ridge(rows, fit, &fit.namespaces, cfg),
+        SelectedModel::CreatorMeanRidge => {
+            let creators: Vec<_> = fit
+                .namespaces
+                .iter()
+                .filter(|ns| ns.starts_with("creator:"))
+                .cloned()
+                .collect();
+            fit_nonnegative_ridge(rows, fit, &creators, cfg)
+        }
+        SelectedModel::CombinedMeanRidge
+        | SelectedModel::CombinedExtremaRidge
+        | SelectedModel::LearnedNamespaces => {
+            fit_nonnegative_ridge(rows, fit, &fit.namespaces, cfg)
+        }
     }
 }
 

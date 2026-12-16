@@ -184,7 +184,12 @@ pub enum BacktestStatus {
 pub enum SelectedModel {
     PersonalMean,
     EqualNamespaces,
+    /// Equal weights for semantic content namespaces, with mean pooling.
+    SemanticMeanEqual,
     SingleNamespace(String),
+    CreatorMeanRidge,
+    CombinedMeanRidge,
+    CombinedExtremaRidge,
     LearnedNamespaces,
     /// Too little history for chronological selection: shrunken effects
     /// with equal namespace coefficients, the regularized simple model.
