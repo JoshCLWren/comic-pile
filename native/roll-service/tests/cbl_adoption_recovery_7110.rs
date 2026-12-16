@@ -354,8 +354,15 @@ async fn frozen_replay_after_source_advances_returns_the_committed_receipt() {
     fresh["revision_sha"] = json!(REVISION_SHA);
     fresh["idempotency_key"] = json!("7110-fresh-after-advance");
     let (stale_status, stale_body) = post_commit(&state, &token, &csrf, fresh).await;
-    assert_eq!(stale_status, StatusCode::CONFLICT, "{stale_status} {stale_body}");
-    assert_eq!(stale_body["detail"]["code"], "stale_preview", "{stale_body}");
+    assert_eq!(
+        stale_status,
+        StatusCode::CONFLICT,
+        "{stale_status} {stale_body}"
+    );
+    assert_eq!(
+        stale_body["detail"]["code"], "stale_preview",
+        "{stale_body}"
+    );
     assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
 }
 
