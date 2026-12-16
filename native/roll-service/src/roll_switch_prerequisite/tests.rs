@@ -102,8 +102,8 @@ async fn persist_switch_prerequisite_logs_a_roll_and_leaves_sessions_inert() {
                     (200, 20, '2', 'unread', now(), 1);
              INSERT INTO sessions
                  (id, user_id, started_at, start_die, pending_thread_id,
-                  pending_issue_id, snoozed_thread_ids)
-             VALUES (1, 1, NOW(), 6, 10, 100, '[20]'::json);"#,
+                  pending_issue_id, pending_thread_updated_at, snoozed_thread_ids)
+             VALUES (1, 1, NOW(), 6, 10, 100, NOW(), '[20]'::json);"#,
     )
     .await;
     let user = AuthenticatedUser::for_test(1);
