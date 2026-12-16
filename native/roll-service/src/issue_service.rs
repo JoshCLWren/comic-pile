@@ -862,8 +862,8 @@ pub(crate) async fn persist(
     // otherwise it could step the die twice without any pending offer.
     // An alias-only change is a real write and must not be rejected as a stale offer.
     if source == ROLL_OFFER_SOURCE && !status_changed && !rating_changed && !alias_changed {
-        // Session bridge first, event-derived pending otherwise (#4350);
-        // both report whether this exact offer is still pending.
+        // Event-derived pending (#3230: the legacy session bridge is
+        // retired) reports whether this exact offer is still pending.
         let pending =
             crate::reading_session_write::roll_offer_still_pending(tx, user, issue_id, thread_id)
                 .await?;
@@ -1055,17 +1055,9 @@ pub(crate) async fn persist(
     // A direct read/rate is an independent manual intent, even when it targets
     // the same exact issue currently offered by Roll. Do not change the user's
     // pending selection, die, or queue state as a side effect of a manual Save.
-    if source == ROLL_OFFER_SOURCE {
-        tx.execute(
-            "UPDATE sessions SET pending_thread_id=NULL, pending_issue_id=NULL,
-                 pending_thread_updated_at=NULL
-             WHERE user_id=$1 AND ended_at IS NULL
-               AND (pending_issue_id=$2 OR (pending_issue_id IS NULL AND pending_thread_id=$3))",
-            &[&user.id(), &issue_id, &thread_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
+    // #3230: the completion event above (context.source = 'roll_offer', keyed
+    // by this exact issue) is what retires the event-derived pending offer;
+    // the retired session bridge is not written.
 
     // Unconditional: every completed issue action leaves its bounded,
     // event-keyed undo delta (#3230), whether or not a reading session exists.
