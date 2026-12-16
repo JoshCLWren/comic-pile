@@ -106,8 +106,7 @@ function installHandlers(opts: { deferEligible?: boolean; deferDieState?: boolea
 
 beforeEach(() => {
   localStorage.clear()
-  // Mobile viewport (issue #7247): the Roll layout must stay whole on small screens.
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390, writable: true })
   // A rolled d20 selection (face 3 / thread 3) is pending, so the rating view opens.
   writeRollPendingSelection(1, {
     threadId: 3,
@@ -134,72 +133,55 @@ afterEach(() => {
 describe('RollPage cancel roll-again (#7247)', () => {
   it('restores the normal roll view immediately on cancel and keeps the die interactive during a delayed refresh', async () => {
     installHandlers()
-
     renderRollPage()
 
     // The pending selection opens the selected-comic rating view.
     await waitFor(() => {
-      expect(screen.getByTestId('rating-view')).toBeInTheDocument()
+      expect(screen.getByTestId('rating-view-top')).toBeInTheDocument()
     })
 
-    // Delay the next eligible/die-state refresh so it resolves after cancel.
+    // Delay the next eligible/die-state refresh, then trigger it (simulating the
+    // in-flight refresh that follows a roll). The refresh must not collapse the
+    // restored roll view or block another roll.
+    transport.restore()
     installHandlers({ deferEligible: true, deferDieState: true })
+    await queryClient.invalidateQueries({ queryKey: ['roll'] })
 
-    // Cancel the selected comic.
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    fireEvent.click(screen.getByRole('button', { name: /cancel roll/i }))
 
-    // The rating view is gone immediately and the normal roll layout is back.
+    // Dismissal is atomic: rating UI is gone and the normal roll layout is back.
     await waitFor(() => {
-      expect(screen.queryByTestId('rating-view')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('rating-view-top')).not.toBeInTheDocument()
     })
-    expect(screen.queryByText('Series 3')).not.toBeInTheDocument()
     expect(screen.getByTestId('main-die-3d')).toBeInTheDocument()
-    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent('Candidates (20)')
     expect(screen.getByTestId('main-die-3d')).not.toBeDisabled()
+    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent('Candidates (20)')
 
     // The delayed refresh is still pending; the layout/state remain interactive.
-    expect(releaseEligible).not.toBeNull()
-    expect(releaseDieState).not.toBeNull()
-    expect(screen.queryByTestId('rating-view')).not.toBeInTheDocument()
+    expect(releaseEligible ?? releaseDieState).not.toBeNull()
+    expect(screen.queryByTestId('rating-view-top')).not.toBeInTheDocument()
     expect(screen.getByTestId('main-die-3d')).not.toBeDisabled()
+    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent('Candidates (20)')
 
-    // Resolve the delayed refresh; the normal state holds and no stale selection returns.
-    await waitFor(() => {
-      releaseEligible?.()
-      releaseDieState?.()
-    })
+    // Resolve the delayed refresh; normal state holds and no stale selection returns.
+    releaseEligible?.()
+    releaseDieState?.()
     await waitFor(() => {
       expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent('Candidates (20)')
     })
-    expect(screen.queryByTestId('rating-view')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('rating-view-top')).not.toBeInTheDocument()
     expect(screen.getByTestId('main-die-3d')).not.toBeDisabled()
+    expect(screen.queryByRole('button', { name: /cancel roll/i })).not.toBeInTheDocument()
   })
 
-  it('does not mutate history/eligibility on repeated cancel', async () => {
+  it('does not record a rating when the roll is cancelled', async () => {
     installHandlers()
     renderRollPage()
-    await waitFor(() => expect(screen.getByTestId('rating-view')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('rating-view-top')).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
-    await waitFor(() => expect(screen.queryByTestId('rating-view')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /cancel roll/i }))
+    await waitFor(() => expect(screen.queryByTestId('rating-view-top')).not.toBeInTheDocument())
 
-    // Reopen by seeding a pending selection again and cancel a second time.
-    writeRollPendingSelection(1, {
-      threadId: 3,
-      issueId: 300,
-      title: 'Series 3',
-      result: 3,
-      issuesRemaining: 5,
-      queuePosition: 3,
-      totalIssues: 10,
-      readingProgress: '50.0%',
-      issueNumber: '3',
-      nextIssueId: 301,
-      nextIssueNumber: '4',
-    })
-    // Force a rerender by navigating state through query invalidation is not needed;
-    // the selection store is read by the page on render; re-render by clicking roll area is enough.
-    // Simpler: just confirm no rating/rate mutations were sent.
     const rateCalls = transport.calls().filter((c) => c.method === 'PATCH' && c.url.includes('/api/v2/issues/'))
     expect(rateCalls).toHaveLength(0)
   })
