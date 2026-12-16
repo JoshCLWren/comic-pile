@@ -24,7 +24,9 @@
  * `kHeTLRMuPArwBxSZnoTF3jxg3egwg0ecBWXBdLchEK8=`; runtime landing JSON-LD
  * at the default canonical origin `https://comic-pile.vercel.app`
  * (`JSON.stringify(buildLandingStructuredData('https://comic-pile.vercel.app'))`,
- * compact JSON, no trailing newline)
+ * compact JSON, no trailing newline; re-derived from
+ * `buildLandingStructuredData` at this head — the payload embeds the
+ * siteUrl origin, so any other origin argument yields a different hash)
  * `ZnYO3cn62D1uSKD/jTY6TfM9ZAwjuE+WWqd6kthNtaE=`; external
  * `appearance-boot.js` raw bytes (not an inline candidate)
  * `j5TpXfegIyO5KJbpr+SzsfaYpd7Xp5CUVUr/xE/Mihg=`. No executable inline
