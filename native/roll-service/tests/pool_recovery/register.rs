@@ -41,7 +41,7 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
     // the first attempt already created the user, the retry returns
     // UsernameExists and the assertion below still fails.
     let deadline =
-        std::time::Instant::now() + comicpile_roll_service::test_support::CONDITION_WAIT_TIMEOUT;
+        std::time::Instant::now() + comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT;
     let response = loop {
         let candidate = router(state.clone())
             .oneshot(

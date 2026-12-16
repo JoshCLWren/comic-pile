@@ -113,13 +113,6 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         7151,
         "750ms sleep before releasing held slot (also in #7153)",
     ),
-    AllowEntry(
-        "frontend/src/unit/queryCacheContract.test.ts",
-        FE_DATE_NOW,
-        1,
-        7152,
-        "Date.now() stamp lower-bound check (guard-scan spot)",
-    ),
 )
 
 

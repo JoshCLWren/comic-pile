@@ -419,15 +419,12 @@ fn is_object_in_use(error: &tokio_postgres::Error) -> bool {
     error.code().map(|code| code.code()) == Some(OBJECT_IN_USE)
 }
 
-/// Single fail-fast bound shared by every condition wait in the suite.
-pub const CONDITION_WAIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Poll `condition` until it observes true, yielding between observations.
+/// Poll `condition` until true; the bound is the shared [`HANG_GUARD_TIMEOUT`].
 pub async fn wait_for_condition<'a, F>(description: &str, mut condition: F)
 where
     F: FnMut() -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>>,
 {
-    let waited = tokio::time::timeout(CONDITION_WAIT_TIMEOUT, async {
+    let waited = tokio::time::timeout(HANG_GUARD_TIMEOUT, async {
         loop {
             if condition().await {
                 return;
@@ -438,35 +435,32 @@ where
     .await;
     assert!(
         waited.is_ok(),
-        "{description}: condition not met within {CONDITION_WAIT_TIMEOUT:?}"
+        "{description}: condition not met within {HANG_GUARD_TIMEOUT:?}"
     );
 }
 
 /// Poll `condition` until it observes true; false means the shared bound ran out.
 pub fn wait_for_condition_sync<F: FnMut() -> bool>(mut condition: F) -> bool {
-    let deadline = std::time::Instant::now() + CONDITION_WAIT_TIMEOUT;
-    loop {
-        if condition() {
-            return true;
-        }
+    let deadline = std::time::Instant::now() + HANG_GUARD_TIMEOUT;
+    while !condition() {
         if std::time::Instant::now() >= deadline {
             return false;
         }
         std::thread::yield_now();
     }
+    true
 }
 
 /// Run database-level DDL, retrying while the target is briefly in use.
 async fn execute_retrying_in_use(client: &tokio_postgres::Client, sql: &str) {
-    let deadline = std::time::Instant::now() + CONDITION_WAIT_TIMEOUT;
+    let deadline = std::time::Instant::now() + HANG_GUARD_TIMEOUT;
     loop {
         match client.batch_execute(sql).await {
             Ok(()) => return,
             Err(error) if is_object_in_use(&error) => {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "{sql}: database stayed in use"
-                );
+                if std::time::Instant::now() >= deadline {
+                    panic!("{sql}: database stayed in use");
+                }
                 tokio::task::yield_now().await;
             }
             Err(error) => panic!("{sql}: {error:?}"),
@@ -690,6 +684,17 @@ fn restricted_url(admin: &str) -> String {
 /// Signing secret every canonical test state uses, so tests can mint tokens
 /// that the mounted router accepts without restating the value.
 pub const TEST_JWT_SECRET: &str = "synthetic-native-test";
+
+/// Single fail-fast hang guard shared by every timeout-wrapped wait in the
+/// test suite (#7153): a wait that has not completed within this bound is
+/// hung, never merely slow. The value preserves the slowest legitimate wait
+/// it replaces — the deadlock guard around the abandonment/sibling-writer
+/// join in `reading_abandonment_concurrency_http.rs`, previously 60s itself
+/// (twice the 30s fixture request budget those requests run under, covering
+/// two serialized writer requests). Every faster per-site guard (1s–8s)
+/// rises to this bound, so no wait can fail earlier than it did before; the
+/// bound only ever fires on a genuine hang.
+pub const HANG_GUARD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Build an [`AppState`] for a test binary with the recording fake outbound
 /// client forced in, and assert it is actually fake: a test-configured app

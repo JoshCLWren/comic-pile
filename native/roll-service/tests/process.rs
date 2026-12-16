@@ -35,7 +35,6 @@ fn check_shutdown(incomplete_headers: bool) {
         io::{Read, Write},
         net::{TcpListener, TcpStream},
         process::{Command, Stdio},
-        time::Duration,
     };
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -62,7 +61,9 @@ fn check_shutdown(incomplete_headers: bool) {
             return false;
         };
         socket
-            .set_read_timeout(Some(Duration::from_secs(1)))
+            .set_read_timeout(Some(
+                comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT,
+            ))
             .unwrap();
         const REQUEST: &[u8] = b"GET /health?token=private-query-secret HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer private-header-secret\r\nConnection: close\r\n\r\n";
         if socket.write_all(REQUEST).is_err() {
@@ -103,7 +104,7 @@ fn check_shutdown(incomplete_headers: bool) {
         // response body, so the empty line completes the server handshake.
         socket
             .set_read_timeout(Some(
-                comicpile_roll_service::test_support::CONDITION_WAIT_TIMEOUT,
+                comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT,
             ))
             .unwrap();
         socket
