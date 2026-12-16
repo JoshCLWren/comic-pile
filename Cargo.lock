@@ -286,6 +286,7 @@ dependencies = [
  "hyper-util",
  "jsonwebtoken",
  "lettre",
+ "log",
  "miniz_oxide",
  "native-tls",
  "postgres-native-tls",

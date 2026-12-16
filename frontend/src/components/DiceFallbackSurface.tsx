@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import ImageWithLoading from './ImageWithLoading'
-import { coverUrlForDisplay } from '../utils/coverImageSource'
+import { coverUrlForDisplay, coverUrlForHeroFallback } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import {
   diceSpecialFaceAriaLabel,
@@ -53,6 +54,22 @@ export function DiceSpecialFaceIcon({ kind }: { kind: DiceSpecialFaceKind }) {
   )
 }
 
+function FallbackCover({ coverUrl }: { coverUrl: string }) {
+  const [retry, setRetry] = useState(false)
+  const hero = coverUrlForDisplay(coverUrl, 'hero') ?? coverUrl
+  const featured = coverUrlForHeroFallback(coverUrl)
+  return (
+    <ImageWithLoading
+      src={retry && featured !== null ? featured : hero}
+      alt=""
+      loading="eager"
+      fetchPriority="high"
+      className="dice-3d-fallback-art"
+      onError={featured !== null && !retry ? () => setRetry(true) : undefined}
+    />
+  )
+}
+
 /** Exact-identity surface shown when WebGL is unavailable or its context is lost. */
 export function DiceFallbackSurface({ faceArt, winningFace }: DiceFallbackSurfaceProps) {
   const action = winningFace.state === 'action' ? winningFace.action ?? null : null
@@ -79,12 +96,7 @@ export function DiceFallbackSurface({ faceArt, winningFace }: DiceFallbackSurfac
           <span className="dice-3d-fallback-action-label">{diceSpecialFaceLabel(action)}</span>
         </span>
       ) : faceArt !== null && winningFace.state === 'art' && winningFace.coverUrl ? (
-        <ImageWithLoading
-          src={coverUrlForDisplay(winningFace.coverUrl, 'compact') ?? ''}
-          alt=""
-          loading="eager"
-          className="dice-3d-fallback-art"
-        />
+        <FallbackCover key={winningFace.coverUrl} coverUrl={winningFace.coverUrl} />
       ) : (
         <span className="dice-3d-fallback-label">{`Die face ${winningFace.face}`}</span>
       )}

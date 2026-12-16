@@ -24,10 +24,14 @@ interface ReadingListSaveBarProps {
  * an edit made on any page of a long list can be kept without scrolling back to
  * the inline controls. The trailing spacer tracks the bar's measured height, so
  * the fixed bar never covers the editor's final controls even when its actions
- * wrap on a narrow screen or a save error grows it (#6926). On phones the bar
- * sits above the bottom nav and the safe-area inset; from md up it is a card at
- * the bottom right that never reaches under the expanded sidebar. It owns no write path: both actions call the
- * builder's existing draft handlers.
+ * wrap on a narrow screen or a save error grows it (#6926). The measured height
+ * is also published on the shell (`--reading-list-save-bar-height`, with the
+ * `data-saving-bar-height` marker) so the page-level clearance in `layout.css`
+ * keeps content after the editor (New releases, trailing builder alerts)
+ * reachable at maximum scroll too. On phones the bar sits above the bottom nav
+ * and the safe-area inset; from md up it is a card at the bottom right that
+ * never reaches under the expanded sidebar. It owns no write path: both actions
+ * call the builder's existing draft handlers.
  */
 export default function ReadingListSaveBar({
   dirty,
@@ -61,6 +65,21 @@ export default function ReadingListSaveBar({
     observer.observe(bar)
     return () => observer.disconnect()
   }, [])
+  // #6926: the in-flow spacer only protects content inside the builder. Publish
+  // the measured height on the shell so `layout.css` can add the same clearance
+  // to the page for everything that follows the editor. The marker attribute
+  // gates the rule, so the shell carries no clearance when the bar is gone;
+  // both are removed on unmount.
+  useLayoutEffect(() => {
+    const shell = document.querySelector<HTMLElement>('[data-app-shell-ready]')
+    if (!shell || barHeight === null) return undefined
+    shell.dataset.savingBarHeight = 'true'
+    shell.style.setProperty('--reading-list-save-bar-height', `${barHeight}px`)
+    return () => {
+      delete shell.dataset.savingBarHeight
+      shell.style.removeProperty('--reading-list-save-bar-height')
+    }
+  }, [barHeight])
   const saveRef = useRef<HTMLButtonElement>(null)
   const statusRef = useRef<HTMLParagraphElement>(null)
   const refocusAfterSave = useRef(false)
