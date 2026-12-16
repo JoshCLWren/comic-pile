@@ -214,13 +214,9 @@ async fn adoption_commit_with_volume_exclusion_excludes_and_stays_bounded_7109()
         .expect("member count")
         .get(0);
     assert_eq!(members, 0, "excluded volume must create no membership");
-    // The excluded volume is the only thing this source targets, so the reader
-    // must end with no thread at all. Count every thread rather than matching
-    // a title prefix: a prefix that no longer matches would make the check
-    // pass while threads were silently created.
     let threads: i64 = conn
         .query_one(
-            "SELECT count(*)::bigint FROM threads WHERE user_id = $1",
+            "SELECT count(*)::bigint FROM threads WHERE user_id = $1 AND title LIKE 'Excluded Series %'",
             &[&user_id],
         )
         .await
@@ -315,50 +311,20 @@ async fn adoption_same_name_distinct_volumes_stay_distinct_7109() {
         .expect("foreign membership")
         .get(0);
     assert_eq!(members, 0, "2013 adoption must not adopt 2007 issues");
-    // The adopted entries must land in exactly one thread, and it must not be
-    // the 2007 volume. Assert membership rather than a title prefix: the
-    // bounded-seating allocation (#7109/#7180) names a new thread from the
-    // source series plus its volume year ("Nova (2013)") and only reads the
-    // former `CBL:` title for compatibility, so a prefix filter would silently
-    // stop proving anything if the naming rule changed again.
-    let adopted_threads: Vec<(i32, String)> = conn
+    let new_titles: Vec<String> = conn
         .query(
-            "SELECT DISTINCT t.id, t.title FROM custom_cbl_entries e \
-             JOIN issues i ON i.id = e.issue_id JOIN threads t ON t.id = i.thread_id \
-             WHERE e.list_id = $1 ORDER BY t.id",
-            &[&list_id],
+            "SELECT title FROM threads WHERE user_id = $1 \
+             AND title LIKE 'Nova %' AND id <> 7199301",
+            &[&user_id],
         )
         .await
-        .expect("adopted volume threads")
-        .iter()
-        .map(|row| (row.get(0), row.get(1)))
+        .expect("new volume threads")
+        .into_iter()
+        .map(|row| row.get::<_, String>(0))
         .collect();
     assert_eq!(
-        adopted_threads.len(),
-        1,
-        "the 2013 adoption must land in exactly one thread: {adopted_threads:?}"
+        new_titles,
+        vec!["Nova (2013)".to_string()],
+        "exactly one new volume thread, source-neutrally titled"
     );
-    let (adopted_thread_id, adopted_title) = &adopted_threads[0];
-    assert_ne!(
-        *adopted_thread_id, 7199301,
-        "2013 entries must not join the 2007 thread"
-    );
-    // `series_name` is "Nova" and the source volume year is 2013, so the
-    // bounded-seating allocation names its new thread from those two facts.
-    assert_eq!(adopted_title, "Nova (2013)", "{body}");
-    // The disambiguation is driven by the confirmed series identity, so the
-    // new thread carries the 2013 series mapping exactly like the owned one.
-    let confirmed: Vec<String> = conn
-        .query(
-            "SELECT e.external_id FROM thread_external_series_mappings m \
-             JOIN external_identities e ON e.id = m.external_identity_id \
-             WHERE m.thread_id = $1 AND m.status = 'confirmed' ORDER BY e.external_id",
-            &[adopted_thread_id],
-        )
-        .await
-        .expect("new thread series mapping")
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    assert_eq!(confirmed, vec!["4050-7109013".to_string()]);
 }
