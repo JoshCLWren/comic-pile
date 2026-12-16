@@ -66,13 +66,11 @@ export function paintFaceText(
   const y = cy + shift * dy
   const correctionX = (left - right) * scale / 2
   const correctionY = (top - bottom) * scale / 2
-  if (face.turned && typeof ctx.save === "function") {
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.rotate(Math.PI)
-    ctx.fillText(text, correctionX, correctionY)
-    ctx.restore()
-  } else {
-    ctx.fillText(text, x + correctionX, y + correctionY)
+  if (face.turned) {
+    ctx.save?.()
+    ctx.translate?.(2 * x, 2 * y)
+    ctx.rotate?.(Math.PI)
   }
+  ctx.fillText(text, x + correctionX, y + correctionY)
+  if (face.turned) ctx.restore?.()
 }
