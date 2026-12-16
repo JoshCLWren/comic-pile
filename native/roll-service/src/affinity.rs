@@ -30,10 +30,22 @@ mod grouped_tests;
 mod tests;
 
 pub use engine::predict_affinity;
+/// Display rounding for legal ratings (nearest 0.5, deterministic half-up),
+/// exposed for callers that must show a returned estimate on the same
+/// half-step scale used by the held-out error report. This is a thin
+/// delegation to the single production implementation in `metrics` — the
+/// rounding logic is not duplicated here.
+pub fn round_half_step(value: f64) -> f64 {
+    metrics::round_half_step(value)
+}
 pub use selection::affinity_backtest;
 
 pub const MIN_RATING: f64 = 0.5;
 pub const MAX_RATING: f64 = 5.0;
+/// Default prediction for a successful owned-target lookup with no usable
+/// evidence: exactly 3.5/5. It is a fallback, never a substitute for a
+/// data-supported estimate.
+pub const DEFAULT_ESTIMATE: f64 = 3.5;
 /// Default per-entity shrinkage denominator offset (`n + k`). A generic
 /// regularizer, not a taste weight: model quality does not depend on any
 /// particular namespace being important.
@@ -172,7 +184,12 @@ pub enum BacktestStatus {
 pub enum SelectedModel {
     PersonalMean,
     EqualNamespaces,
+    /// Equal weights for semantic content namespaces, with mean pooling.
+    SemanticMeanEqual,
     SingleNamespace(String),
+    CreatorMeanRidge,
+    CombinedMeanRidge,
+    CombinedExtremaRidge,
     LearnedNamespaces,
     /// Too little history for chronological selection: shrunken effects
     /// with equal namespace coefficients, the regularized simple model.
@@ -248,7 +265,9 @@ pub struct FeatureContribution {
 pub struct AffinityPrediction {
     pub status: AffinityStatus,
     /// Clamped to the rating range; never rounded for storage (this core
-    /// stores nothing) and never a default such as 3.0.
+    /// stores nothing). Always `Some` for an owned target: the learned
+    /// estimate when evidence is adequate, otherwise the explicit
+    /// `DEFAULT_ESTIMATE` (3.5) fallback.
     pub estimate: Option<f64>,
     pub personal_mean: Option<f64>,
     pub history_rows: usize,
