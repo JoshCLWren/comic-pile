@@ -122,7 +122,7 @@ fn load() -> (Loaded, Oracle) {
                 entry.feature.split('|').nth(1).unwrap().to_string(),
                 entry.label.clone(),
             ),
-            None => (format!("{index}"), format!("{index}")),
+            None => (namespace.clone(), namespace.clone()),
         };
         identity.push((namespace.clone(), stable_id));
         display.push(label);
