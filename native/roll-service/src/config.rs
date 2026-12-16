@@ -79,14 +79,6 @@ fn vercel_postgres_url(raw: String) -> String {
     format!("{base}?sslmode={mode}")
 }
 
-/// Default pool-acquisition timeout applied when `RUST_ROLL_POOL_TIMEOUT_MS`
-/// is unset.
-pub const DEFAULT_POOL_TIMEOUT_MS: u64 = 2000;
-
-/// Default request timeout applied when `RUST_ROLL_REQUEST_TIMEOUT_MS` is
-/// unset.
-pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 10_000;
-
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::from_lookup(|name| std::env::var(name).ok())
@@ -195,13 +187,13 @@ impl Config {
             pool_timeout: Duration::from_millis(number(
                 &get,
                 "RUST_ROLL_POOL_TIMEOUT_MS",
-                DEFAULT_POOL_TIMEOUT_MS,
+                2000,
                 30000,
             )?),
             request_timeout: Duration::from_millis(number(
                 &get,
                 "RUST_ROLL_REQUEST_TIMEOUT_MS",
-                DEFAULT_REQUEST_TIMEOUT_MS,
+                10000,
                 60000,
             )?),
             // Python defaults: 12 hours access, 7 days refresh. Read the same

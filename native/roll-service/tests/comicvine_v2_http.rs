@@ -464,11 +464,7 @@ async fn browser_provider_calls_are_cached_and_honor_throttle_cooldowns() {
         json!({"number_of_total_results": 1, "results": [{"id": 1, "name": "Saga"}]}),
     );
     let search = "/api/v2/comicvine/search/series?q=saga&limit=10&offset=0";
-    // The identical search repeated: repeats must reuse the cached payload,
-    // so the provider sees exactly one call (asserted below). The count is
-    // the scenario shape, not a wait bound.
-    const CACHED_SEARCH_REPEATS: usize = 3;
-    for _ in 0..CACHED_SEARCH_REPEATS {
+    for _ in 0..3 {
         let (status, body) = send(&state, get(search, &token, &csrf)).await;
         assert_eq!(status, StatusCode::OK, "{body:?}");
         assert_eq!(body["results"][0]["name"], "Saga");
@@ -3941,11 +3937,7 @@ async fn series_import_retry_into_a_reading_order_does_not_overcount_items() {
         order
     };
     let mut totals = Vec::new();
-    // Initial import plus one retry: the retry must move the entry into the
-    // reading order, not add it again. The count is the scenario shape, not
-    // a wait bound.
-    const IMPORT_PLUS_RETRY: usize = 2;
-    for _ in 0..IMPORT_PLUS_RETRY {
+    for _ in 0..2 {
         provider_ok(&state, json!({"results": {"id": 1, "name": "Two"}}));
         provider_ok(
             &state,

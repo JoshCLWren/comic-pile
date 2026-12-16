@@ -262,7 +262,7 @@ async fn concurrent_list_mutation_cannot_split_boundary_snapshot() {
     // must stay invisible to it. This is a real PostgreSQL lock wait rather
     // than a timing-dependent sleep.
     let observer = state.pool.get().await.unwrap();
-    tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, async {
+    tokio::time::timeout(std::time::Duration::from_secs(8), async {
         loop {
             let blocked: i64 = observer
                 .query_one(

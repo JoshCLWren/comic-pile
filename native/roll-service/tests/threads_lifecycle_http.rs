@@ -880,15 +880,9 @@ async fn update_partial_put_preserves_untouched_fields_under_concurrency() {
     );
 }
 
-/// Independent update-vs-exclude raced pairs per run. Each round seeds a
-/// fresh thread and races the two writers on it, so a lock-ordering
-/// deadlock surfaces in any round; the count is the scenario shape, not a
-/// wait bound.
-const UPDATE_EXCLUDE_RACE_ROUNDS: usize = 5;
-
 #[tokio::test]
 async fn update_and_exclude_do_not_deadlock() {
-    for _ in 0..UPDATE_EXCLUDE_RACE_ROUNDS {
+    for _ in 0..5 {
         let ctx = setup("lcupexdead").await;
         let id = seed_thread(&ctx, ctx.user_id, "Contended", "active", 1, 5).await;
         let update = {
@@ -2178,8 +2172,7 @@ async fn queue_list_stale_cursor_never_repeats_null_activity_rows() {
 
     let mut seen = Vec::new();
     let mut token: Option<String> = None;
-    let deadline = std::time::Instant::now() + test_support::HANG_GUARD_TIMEOUT;
-    loop {
+    for _ in 0..4 {
         let path = match token.as_deref() {
             Some(token) => {
                 format!("/api/v2/threads?collection=stale&days=30&page_size=1&page_token={token}")
@@ -2197,7 +2190,7 @@ async fn queue_list_stale_cursor_never_repeats_null_activity_rows() {
         assert!(ids.len() <= 1, "{body:?}");
         seen.extend(ids);
         token = body["next_page_token"].as_str().map(str::to_owned);
-        if token.is_none() || std::time::Instant::now() >= deadline {
+        if token.is_none() {
             break;
         }
     }

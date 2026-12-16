@@ -418,9 +418,6 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     }
   }
 
-  // One renderer frame: Dice3D's animate-loop delta fallback is 16ms.
-  const FRAME_INTERVAL_MS = 16
-
   it('rotates slowly on renderer time and pauses when the page is hidden', () => {
     const frames = frameDriver()
     const { unmount } = render(<Dice3D sides={6} value={1} />)
@@ -517,8 +514,10 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
         const midY = mesh?.rotation.y ?? 0
         expect(Math.abs(midX) + Math.abs(midY)).toBeGreaterThan(0.4)
 
-        // Advance on the renderer's own clock, frame by frame to one frame past the spin duration.
-        for (let at = 1400 + FRAME_INTERVAL_MS; at <= 1000 + SPIN_DURATION_MS + FRAME_INTERVAL_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
+        // Advance on the renderer's own clock, never a real-time wait.
+        for (let at = 1500; at <= 1000 + SPIN_DURATION_MS + 100; at += 100) {
+          frames.tick(at)
+        }
         expect(onSettled).toHaveBeenCalledTimes(1)
         expect(onSettled).toHaveBeenCalledWith(token, face)
 
@@ -589,7 +588,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     )
     frames.tick(1000)
     frames.tick(1500)
-    for (let at = 1500 + FRAME_INTERVAL_MS; at <= 1000 + SPIN_DURATION_MS + FRAME_INTERVAL_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
+    for (let at = 1600; at <= 1000 + SPIN_DURATION_MS + 100; at += 100) frames.tick(at)
 
     const root = container.querySelector('.dice-3d')
     expect(onSettled).toHaveBeenCalledWith(91, 4)

@@ -650,17 +650,6 @@ fn restricted_url(admin: &str) -> String {
 /// that the mounted router accepts without restating the value.
 pub const TEST_JWT_SECRET: &str = "synthetic-native-test";
 
-/// Single fail-fast hang guard shared by every timeout-wrapped wait in the
-/// test suite (#7153): a wait that has not completed within this bound is
-/// hung, never merely slow. The value preserves the slowest legitimate wait
-/// it replaces — the deadlock guard around the abandonment/sibling-writer
-/// join in `reading_abandonment_concurrency_http.rs`, previously 60s itself
-/// (twice the 30s fixture request budget those requests run under, covering
-/// two serialized writer requests). Every faster per-site guard (1s–8s)
-/// rises to this bound, so no wait can fail earlier than it did before; the
-/// bound only ever fires on a genuine hang.
-pub const HANG_GUARD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
-
 /// Build an [`AppState`] for a test binary with the recording fake outbound
 /// client forced in, and assert it is actually fake: a test-configured app
 /// must never construct a real network client (#5339 guard).

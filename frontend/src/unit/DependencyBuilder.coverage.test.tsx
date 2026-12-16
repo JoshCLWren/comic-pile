@@ -82,7 +82,7 @@ describe('DependencyBuilder', () => {
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} onChanged={changed} />)
     await waitFor(() => expect(screen.getByText('No prerequisites yet.')).toBeInTheDocument())
     await user.type(screen.getByLabelText('Search prerequisite series'), 'Pre')
-    await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument(), { timeout: 1000 })
     await user.click(screen.getByRole('button', { name: /Prerequisite/ }))
     await waitFor(() => expect(screen.getByLabelText('Prerequisite issue')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Block issue/ }))

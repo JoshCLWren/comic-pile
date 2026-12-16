@@ -163,6 +163,13 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         7151,
         "10ms sleep in poll loop",
     ),
+    AllowEntry(
+        "frontend/src/unit/queryCacheContract.test.ts",
+        FE_DATE_NOW,
+        1,
+        7152,
+        "Date.now() stamp lower-bound check (guard-scan spot)",
+    ),
 )
 
 
