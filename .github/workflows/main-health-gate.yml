@@ -75,14 +75,14 @@ jobs:
           workdir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/main-health-gate.XXXXXX")"
           trap 'rm -rf "$workdir"' EXIT
           repo="${GITHUB_REPOSITORY}"
-          gh api "repos/${repo}/commits/main" > "$workdir/main.json"
+          main_sha="$(gh api "repos/${repo}/commits/main" --jq '.sha')"
           gh api --paginate --slurp \
-            "repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100" \
+            "repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${main_sha}&event=push&per_page=100" \
             > "$workdir/runs.json"
           gh api --paginate --slurp \
             "repos/${repo}/pulls?state=open&per_page=100" \
             > "$workdir/pulls.json"
-          python3 - "$workdir" <<'PY'
+          python3 - "$workdir" "$main_sha" <<'PY'
           import json
           import os
           import sys
@@ -146,7 +146,7 @@ jobs:
               )
               threshold_minutes = 30
 
-          main_sha = load_json(workdir / "main.json")["sha"]
+          main_sha = sys.argv[2]
           runs = flatten_items(load_json(workdir / "runs.json"), key="workflow_runs")
           main_runs = [run for run in runs if run.get("head_sha") == main_sha]
           main_runs.sort(
@@ -194,6 +194,12 @@ jobs:
               sys.exit(0)
 
           open_prs = flatten_items(load_json(workdir / "pulls.json"))
+          blocking_labels = {
+              "factory:blocked",
+              "factory:changes-requested",
+              "factory:merge-conflict",
+              "do-not-merge",
+          }
           ready_prs = set()
           breakage_prs = set()
           for pr in open_prs:
@@ -205,7 +211,14 @@ jobs:
                   for label in (pr.get("labels") or [])
                   if isinstance(label, dict) and label.get("name")
               }
-              if "factory:ready" in labels:
+              base = pr.get("base")
+              base_ref = base.get("ref") if isinstance(base, dict) else None
+              if (
+                  "factory:ready" in labels
+                  and not pr.get("draft")
+                  and base_ref == "main"
+                  and not (labels & blocking_labels)
+              ):
                   ready_prs.add(number)
               if "main-breakage" in labels:
                   breakage_prs.add(number)
@@ -215,6 +228,8 @@ jobs:
           breakage_text = ", ".join(f"#{number}" for number in breakage_prs) or "none"
           breakage_label = "open main-breakage labelled PR(s)"
 
+          # Sustained red is measured from when the current head's CI completed
+          # (updated_at), falling back to created_at only when that time is absent.
           red_since = parse_ts(newest.get("updated_at")) or parse_ts(newest.get("created_at"))
           if red_since is None:
               red_since = epoch
@@ -229,7 +244,7 @@ jobs:
               write_summary(
                   [
                       "## Main Health Gate sustained-red check",
-                      f"- Main `{main_sha}`: red for {red_duration} (since {red_since_text}); no open `factory:ready` PR waiting.",
+                      f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text}; no open non-draft merge-candidate `factory:ready` PR targeting `main` waiting.",
                       f"- {breakage_label}: {breakage_text}",
                       f"- Failing run: {run_url}",
                   ]
@@ -240,7 +255,7 @@ jobs:
               write_summary(
                   [
                       "## Main Health Gate sustained-red check",
-                      f"- Main `{main_sha}`: red for {red_duration} (< {threshold_text} threshold); ready PR(s): {ready_text}. No alert yet.",
+                      f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text} (< {threshold_text} threshold); ready PR(s): {ready_text}. No alert yet.",
                       f"- {breakage_label}: {breakage_text}",
                       f"- Failing run: {run_url}",
                   ]
@@ -249,7 +264,8 @@ jobs:
 
           message = (
               f"main {main_sha} has been red for {red_duration} "
-              f"(>= {threshold_text} threshold; since {red_since_text}); "
+              f"since current head CI completed at {red_since_text} "
+              f"(>= {threshold_text} threshold); "
               f"ready PR(s) waiting: {ready_text}; "
               f"{breakage_label}: {breakage_text}; "
               f"failing run: {run_url}"
@@ -258,7 +274,7 @@ jobs:
               [
                   "## Main Health Gate sustained-red check",
                   f"- **Sustained red main with ready fix waiting**",
-                  f"- Main `{main_sha}`: red for {red_duration} (>= {threshold_text} threshold; since {red_since_text}).",
+                  f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text} (>= {threshold_text} threshold).",
                   f"- Ready PR(s) waiting: {ready_text}",
                   f"- {breakage_label}: {breakage_text}",
                   f"- Failing run: {run_url}",
