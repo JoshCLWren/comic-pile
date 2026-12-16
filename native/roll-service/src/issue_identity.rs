@@ -4434,7 +4434,7 @@ mod guard_db_tests {
         };
         let result = materialize_adoption_entries_tx(&tx, &context)
             .await
-            .expect("initial adoption");
+            .unwrap_or_else(|_| panic!("failed to materialize initial adoption"));
         assert_eq!(result.created_positions, vec![1, 2, 3, 4, 5, 6, 7, 8]);
         assert!(result.excluded_positions.is_empty() && result.unresolved_positions.is_empty());
         let ordered = tx
@@ -4496,7 +4496,7 @@ mod guard_db_tests {
         };
         let second = materialize_adoption_entries_tx(&tx, &context)
             .await
-            .expect("another issue in the mapped volume");
+            .unwrap_or_else(|_| panic!("failed to materialize another issue in the mapped volume"));
         assert_eq!(second.created_positions, vec![1, 2, 3]);
         let reused_unmapped = tx
             .query_one(
