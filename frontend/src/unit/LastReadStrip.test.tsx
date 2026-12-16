@@ -343,3 +343,21 @@ describe('LastReadStrip as a floating summary surface', () => {
     expect(onDismiss).toHaveBeenCalledOnce()
   })
 })
+
+describe('LastReadStrip embedded in the floating summary shell', () => {
+  it('drops its own card chrome and the duplicate label', () => {
+    render(<LastReadStrip view={view} onDismiss={vi.fn()} onRollAgain={vi.fn()} embedded />)
+
+    const strip = screen.getByTestId('last-read-strip')
+    // Inside FloatingPanel the shell's surface-floating is the single
+    // translucent surface; the strip adds no border, background or padding.
+    expect(strip).toHaveClass('w-full', 'min-w-0')
+    expect(strip).not.toHaveClass('mx-auto')
+    expect(strip).not.toHaveClass('rounded-2xl')
+    expect(strip).not.toHaveClass('border')
+    expect(strip).not.toHaveClass('shadow-lg')
+    expect(strip).not.toHaveClass('bg-[var(--theme-bg-panel)]')
+    expect(strip).not.toHaveTextContent('Last read')
+    expect(screen.getByTestId('last-read-cover')).toHaveClass('h-16', 'w-12')
+  })
+})
