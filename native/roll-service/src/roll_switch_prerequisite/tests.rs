@@ -212,7 +212,7 @@ async fn persist_switch_prerequisite_never_writes_a_session_row() {
         vec![(Some(20), Some(200)), (None, None)],
         "both legacy rows are inert"
     );
-    let events: i64 = client
+    let events: i32 = client
         .query_one("SELECT count(*)::int FROM events WHERE user_id = 1", &[])
         .await
         .unwrap()
