@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Scene-semantics regressions for `GET /api/v2/creators/showcase` (#6513):
-//! cover-URL dedupe within each ranked scene (never across creators, #6862)
-//! with the fallback still excluding scene-shown issues/covers, shared-credit
-//! issues appearing in both creators' scenes, the all-unrated library
-//! (mixed fallback with no rating fields), partial coverage, small samples
-//! below the five-rated-issue threshold (null average, #6866), and rating
-//! ties within a scene. Scene order is a seeded shuffle (#6867), so these
-//! tests look scenes up by creator key.
+//! Scene-semantics regressions for `GET /api/v2/creators/showcase` (#6513,
+//! extended for the #7223 exhibition floors): cover-URL dedupe within each
+//! ranked scene (never across creators, #6862) with the fallback still
+//! excluding scene-shown issues/covers, shared-credit issues appearing in
+//! both creators' scenes, the all-unrated library (mixed fallback with no
+//! rating fields), partial coverage, creators below the six-rated-issue
+//! floor (#7223), and rating ties within a scene. Scene order is a seeded
+//! shuffle (#6867), so these tests look scenes up by creator key.
 //! The shared session, request and row-seeding harness lives in
 //! `creators_showcase_support`. Requires `RUST_ROLL_TEST_DATABASE_URL` and
 //! hard-fails without it.
@@ -23,59 +23,79 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-cover-dedupe").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Creator 100's five rated issues share one cover URL, so its scene keeps
-    // only the first cover — but creator 200's five rated issues sharing the
-    // same cover must NOT lose their scene to creator 100's traversal (#6862):
-    // cover distinctness applies within a scene, not across creators.
-    seed_cover_series(
-        &conn,
-        user_id,
-        "Cover A",
-        100,
-        "Cover Writer A",
-        &[5.0; 5],
+    // Each creator clears the six-rated-issue and six-distinct-cover floors
+    // (#7223) with seven rated issues: six distinct covers plus one repeat of
+    // the first cover. Both creators' sixth distinct cover is the SAME URL —
+    // creator 200's scene must NOT lose it to creator 100's traversal
+    // (#6862): cover distinctness applies within a scene, not across
+    // creators, while each scene still collapses its own duplicate.
+    let covers_a = [
         "https://img/shared.jpg",
-    )
-    .await;
-    seed_cover_series(
-        &conn,
-        user_id,
-        "Cover B",
-        200,
-        "Cover Writer B",
-        &[4.0; 5],
+        "https://img/a2.jpg",
+        "https://img/a3.jpg",
+        "https://img/a4.jpg",
+        "https://img/a5.jpg",
+        "https://img/a6.jpg",
         "https://img/shared.jpg",
-    )
-    .await;
+    ];
+    let covers_b = [
+        "https://img/shared.jpg",
+        "https://img/b2.jpg",
+        "https://img/b3.jpg",
+        "https://img/b4.jpg",
+        "https://img/b5.jpg",
+        "https://img/b6.jpg",
+        "https://img/shared.jpg",
+    ];
+    let seed = |covers: &[&str], creator_id: i64, name: &str| {
+        covers
+            .iter()
+            .enumerate()
+            .map(|(index, cover)| SeedIssue {
+                number: match index + 1 {
+                    1 => "1",
+                    2 => "2",
+                    3 => "3",
+                    4 => "4",
+                    5 => "5",
+                    6 => "6",
+                    _ => "7",
+                },
+                credits: json!([writer(creator_id, name)]),
+                cover: Some(cover),
+                rating: Some(5.0),
+            })
+            .collect::<Vec<_>>()
+    };
+    seed_thread_issues(&conn, user_id, "Cover A", &seed(&covers_a, 100, "Cover Writer A")).await;
+    seed_thread_issues(&conn, user_id, "Cover B", &seed(&covers_b, 200, "Cover Writer B")).await;
 
     // Fallback candidates (unrated): one repeats the scene cover, one unique,
     // one duplicates the unique fallback cover.
-    let thread_c = thread(&conn, user_id, "Cover C", None).await;
-    let c1 = issue(&conn, thread_c, "1", 1, "read").await;
-    let c2 = issue(&conn, thread_c, "2", 2, "read").await;
-    let c3 = issue(&conn, thread_c, "3", 3, "read").await;
-    credit_identity_with_cover(
+    seed_thread_issues(
         &conn,
-        c1,
-        "cv-cd3",
-        json!([writer(300, "Cover Writer C")]),
-        "https://img/shared.jpg",
-    )
-    .await;
-    credit_identity_with_cover(
-        &conn,
-        c2,
-        "cv-cd4",
-        json!([writer(300, "Cover Writer C")]),
-        "https://img/unique.jpg",
-    )
-    .await;
-    credit_identity_with_cover(
-        &conn,
-        c3,
-        "cv-cd5",
-        json!([writer(300, "Cover Writer C")]),
-        "https://img/unique.jpg",
+        user_id,
+        "Cover C",
+        &[
+            SeedIssue {
+                number: "1",
+                credits: json!([writer(300, "Cover Writer C")]),
+                cover: Some("https://img/shared.jpg"),
+                rating: None,
+            },
+            SeedIssue {
+                number: "2",
+                credits: json!([writer(300, "Cover Writer C")]),
+                cover: Some("https://img/unique.jpg"),
+                rating: None,
+            },
+            SeedIssue {
+                number: "3",
+                credits: json!([writer(300, "Cover Writer C")]),
+                cover: Some("https://img/unique.jpg"),
+                rating: None,
+            },
+        ],
     )
     .await;
 
@@ -87,15 +107,16 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
         .as_array()
         .expect("fallback issues array");
 
-    // Both scenes survive: each collapses its own five shared-cover issues to
-    // the first, but neither scene is consumed by the other's traversal.
+    // Both scenes survive: each collapses its own repeated cover (seven rated
+    // issues, six distinct covers), but neither scene is consumed by the
+    // other's traversal.
     for scene in scenes {
         let issues = scene["issues"].as_array().expect("issues array");
-        assert!(!issues.is_empty(), "scene must not be empty: {scene:?}");
         assert_eq!(
             issues.len(),
-            1,
-            "duplicate cover URLs within one scene collapse to one: {scene:?}"
+            6,
+            "the repeated cover collapses while the scene keeps its six \
+             distinct covers: {scene:?}"
         );
         assert_eq!(
             issues[0]["cover_url"], "https://img/shared.jpg",
