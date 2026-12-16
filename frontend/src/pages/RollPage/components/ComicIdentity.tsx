@@ -25,6 +25,7 @@ interface ComicIdentityProps {
    * rendering a second cover.
    */
   showCover?: boolean
+  showPrediction?: boolean
 }
 
 function formatDate(value: string | null): string | null {
@@ -73,7 +74,7 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
   )
 }
 
-export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIdentityProps) {
+export function ComicIdentity({ issueId, coverUrl, showCover = true, showPrediction = false }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
   const [requestedDiscovery, setRequestedDiscovery] = useState<string | null>(null)
   const discoveryKey = metadata ? `${issueId}:${metadata.comicvine_issue_id}` : null
@@ -338,7 +339,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
     // No ComicVine identity surface to show, but the affinity panel is
     // reader-owned data — manual creator credits exist precisely for
     // unmapped issues — so it still renders on its own (#7023).
-    return <IssueAffinityPanel issueId={issueId} />
+    return showPrediction ? <IssueAffinityPanel issueId={issueId} /> : null
   }
 
   const cover = !showCover ? null : imageUrl || metadata ? (
@@ -453,7 +454,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
           </button>
         </div>
       )}
-      {issueId != null && <IssueAffinityPanel issueId={issueId} />}
+      {showPrediction && <IssueAffinityPanel issueId={issueId} />}
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>
