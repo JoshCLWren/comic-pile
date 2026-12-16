@@ -44,13 +44,14 @@ fn library(
         .enumerate()
         .map(|(index, issue)| (issue.id, index))
         .collect();
+    let metadata_issues: HashSet<i64> = credits.keys().copied().collect();
     CreatorLibrary {
         issues,
         issue_index,
         credits,
         ratings,
         rating_timestamps: HashMap::new(),
-        metadata_issues: credits.keys().copied().collect(),
+        metadata_issues,
         missing_rating_causes: HashMap::new(),
         coverage_override: None,
     }
@@ -350,7 +351,11 @@ fn scene_issues_enforce_the_six_distinct_cover_floor() {
         all.extend(cover(id));
     }
     // Six distinct usable covers fill the floor.
-    let six: HashMap<i64, Option<String>> = all.iter().take(6).cloned().collect();
+    let six: HashMap<i64, Option<String>> = all
+        .iter()
+        .take(6)
+        .map(|(id, cover)| (*id, cover.clone()))
+        .collect();
     assert_eq!(
         scene_issues(&pool, &library, &six).len(),
         MIN_EXHIBITION_COVERS

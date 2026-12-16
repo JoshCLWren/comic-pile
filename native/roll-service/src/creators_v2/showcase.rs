@@ -131,6 +131,7 @@ const MIN_EXHIBITION_COVERS: usize = 6;
 
 /// One creator's candidate pool: the qualifying rated population (#7223),
 /// sorted by rating desc then issue id asc, with its exhibition statistics.
+#[derive(Debug)]
 struct CreatorPool {
     key: String,
     display_name: String,

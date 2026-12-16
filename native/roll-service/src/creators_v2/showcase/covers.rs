@@ -179,11 +179,10 @@ mod tests {
 
     #[test]
     fn usable_cover_rejects_blank_and_missing_urls() {
-        assert_eq!(
-            usable_cover(&Some("  https://img/a.jpg ".to_string())),
-            Some("https://img/a.jpg")
-        );
-        assert_eq!(usable_cover(&Some("   ".to_string())), None);
-        assert_eq!(usable_cover(&None), None);
+        let padded = "  https://img/a.jpg ".to_string();
+        assert_eq!(usable_cover(Some(&padded)), Some("https://img/a.jpg"));
+        let blank = "   ".to_string();
+        assert_eq!(usable_cover(Some(&blank)), None);
+        assert_eq!(usable_cover(None), None);
     }
 }
