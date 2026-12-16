@@ -21,52 +21,11 @@
 
 use crate::{db, AppState};
 
+mod canonical_schema;
 mod migration_order;
+pub mod seeded_user;
 
-/// Load the canonical Alembic head schema only when a test actually needs it.
-///
-/// `V1__baseline.sql` is the original Alembic baseline fixture; later SQL
-/// migrations (legacy `V<n>` and unversioned `U<epoch-seconds>`) advance it to
-/// the current head. Loading in version order keeps tests aligned with `up`.
-fn canonical_schema() -> String {
-    let migrations_dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../migrate/migrations");
-    let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(&migrations_dir)
-        .unwrap_or_else(|error| {
-            panic!(
-                "read migrations directory {}: {error}",
-                migrations_dir.display()
-            )
-        })
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
-        .collect();
-    paths.sort_by_key(|path| {
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .and_then(migration_order::migration_sort_key)
-            .unwrap_or_else(|| panic!("invalid migration filename: {}", path.display()))
-    });
-    assert!(
-        !paths.is_empty(),
-        "no migration SQL files found in {}",
-        migrations_dir.display()
-    );
-    let mut schema = String::new();
-    for path in paths {
-        let sql = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-            panic!(
-                "read canonical schema migration {}: {error}",
-                path.display()
-            )
-        });
-        schema.push_str(&sql);
-        if !sql.ends_with('\n') {
-            schema.push('\n');
-        }
-    }
-    schema
-}
+use canonical_schema::canonical_schema;
 
 /// Advisory-lock key that serializes the one-time schema load.
 const SCHEMA_LOAD_LOCK: i64 = 4_535_000_001;
@@ -373,9 +332,14 @@ fn fnv1a(text: &str) -> u64 {
     })
 }
 
+/// Schema fingerprint, computed once per process (the schema is ~20 MB, so
+/// re-hashing it for every template name was pure setup overhead).
+static SCHEMA_FINGERPRINT_CACHE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
 /// Template name for the current schema; a migration change selects a new one.
 fn template_database_name(base: &str) -> String {
-    let fingerprint = fnv1a(&(canonical_schema() + &provision_sql()));
+    let fingerprint =
+        *SCHEMA_FINGERPRINT_CACHE.get_or_init(|| fnv1a(&(canonical_schema() + &provision_sql())));
     checked_database_name(format!("{base}{TEMPLATE_DB_MARKER}{fingerprint:016x}"))
 }
 
