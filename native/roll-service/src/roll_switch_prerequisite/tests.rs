@@ -21,7 +21,7 @@ async fn sessionless_state() -> (Arc<AppState>, String, String) {
         .batch_execute(
             r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
                  INSERT INTO threads
-                     (id, user_id, title, issues_remaining, queue_position, status)
+                     (id, user_id, title, issues_remaining, status, queue_position)
                  VALUES (10, 1, 'Blocked Saga', 1, 'active', 1),
                         (20, 1, 'Blocker Saga', 1, 'active', 2);
                  INSERT INTO issues
