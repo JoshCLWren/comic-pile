@@ -61,6 +61,8 @@ export interface DiceSpinCommand {
   issueId?: number | null
   threadId?: number | null
   identityLabel?: string | null
+  /** Launch seed for continuous throw motion (#7234). Omitted for legacy spins. */
+  launchSeed?: number | null
 }
 
 export interface Dice3DProps {

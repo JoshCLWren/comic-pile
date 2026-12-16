@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type RefObject } from 'react'
+import { useState, type KeyboardEvent, type RefObject, type PointerEvent } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
