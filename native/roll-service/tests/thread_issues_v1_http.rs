@@ -1527,11 +1527,30 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
         StatusCode::OK,
         "setCurrentIssue deadlocked or errored: {s_status} {s_body:?}"
     );
-    assert_eq!(
-        m_status,
-        StatusCode::NO_CONTENT,
-        "markRead deadlocked or errored: {m_status} {m_body:?}"
-    );
+    // markRead's outcome depends on lock order, legitimately: if the reorder
+    // landed first, setCurrentIssue("2") marks the predecessors in the new
+    // order (issues "4" and "3", now at positions 1-2) read, so markRead then
+    // finds issue "4" already read and answers 400. Either serialized outcome
+    // proves the writers did not deadlock; the end state is the same.
+    if m_status == StatusCode::BAD_REQUEST {
+        let detail = m_body["detail"].as_str().unwrap_or_default();
+        assert!(
+            detail.contains("already marked as read"),
+            "markRead deadlocked or errored: {m_status} {m_body:?}"
+        );
+    } else {
+        assert_eq!(
+            m_status,
+            StatusCode::NO_CONTENT,
+            "markRead deadlocked or errored: {m_status} {m_body:?}"
+        );
+    }
+    let final_status: String = conn
+        .query_one("SELECT status FROM issues WHERE id = $1", &[&ids[3]])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(final_status, "read");
     assert_eq!(s_body["issue_id"], ids[1]);
 }
 
