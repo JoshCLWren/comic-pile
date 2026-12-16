@@ -26546,7 +26546,7 @@
     },
     "/api/v2/reading-lists/{list_id}/adoption-commits": {
       "post": {
-        "description": "Runs the canonical post-commit cover hydration. The wire contract, status\ncodes and error body come from the existing handler; a provider failure\ncan only leave the mapping as it was before this change.",
+        "description": "Returns the durable receipt as soon as the canonical transaction commits\n(#7110). No ComicVine work runs on this response path, so a slow or\nfailing provider can never delay or lose a committed adoption; covers an\nadoption left missing are filled by the existing exact-issue metadata\nrepair. The wire contract, status codes and error body come from the\nexisting handler unchanged.",
         "operationId": "cbl_adoption_commit",
         "parameters": [
           {
