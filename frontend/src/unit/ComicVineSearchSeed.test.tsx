@@ -266,7 +266,7 @@ describe('ComicVine automatic search seed', () => {
     const next = isReopen ? original : { threadId: 8, threadTitle: 'Balder the Brave (Vol. 1)' }
     const expected = isReopen ? 'Thor' : 'Balder the Brave'
     // Expire the cached provider terms without changing timers or awaiting five real minutes.
-    const later = Date.now() + 6 * 60_000
+    const later = 1_700_000_000_000 + 6 * 60_000
     const clock = vi.spyOn(Date, 'now').mockReturnValue(later)
     try {
       if (isReopen) view.rerender(<QueueMapSeriesDialog {...props} {...original} isOpen={false} />)
