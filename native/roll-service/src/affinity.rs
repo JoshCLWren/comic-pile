@@ -25,6 +25,8 @@ pub use pooling::Pooling;
 mod selection;
 
 #[cfg(test)]
+mod full_history_tests;
+#[cfg(test)]
 mod grouped_tests;
 #[cfg(test)]
 mod tests;
