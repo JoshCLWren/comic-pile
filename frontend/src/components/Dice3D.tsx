@@ -28,7 +28,6 @@ import {
   getIdleRotation,
   hashIdleSeed,
   SPIN_DURATION_MS,
-  easeInOutCubic,
   getSettledFaceRotation,
   prefersReducedMotionFallback,
   serializeDiceFaceArt,
@@ -909,7 +908,7 @@ export default function Dice3D({
       }
       const previous = lastFrameAtRef.current
       const frameElapsedMs = previous == null ? 16 : Math.max(0, timestamp - previous)
-      const deltaMs = Math.min(60, frameElapsedMs)
+      const _deltaMs = Math.min(60, frameElapsedMs)
       lastFrameAtRef.current = timestamp
       const reduced = reducedMotionRef.current
       let isStable = false
@@ -976,9 +975,9 @@ export default function Dice3D({
         const dy = y - currentMesh.rotation.y;
         const dz = z - currentMesh.rotation.z;
 
-        currentMesh.rotation.x += dx * 0.12;
-        currentMesh.rotation.y += dy * 0.12;
-        currentMesh.rotation.z += dz * 0.12;
+        currentMesh.rotation.x += dx * 0.12 * _deltaMs / 16;
+        currentMesh.rotation.y += dy * 0.12 * _deltaMs / 16;
+        currentMesh.rotation.z += dz * 0.12 * _deltaMs / 16;
 
         if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && Math.abs(dz) < 0.01) {
           currentMesh.rotation.set(x, y, z);
