@@ -115,20 +115,6 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "1ms spin sleep in lockout scenario",
     ),
     AllowEntry(
-        "native/roll-service/tests/auth_lockout_concurrency.rs",
-        RUST_ELAPSED,
-        3,
-        7150,
-        "elapsed measured per lockout scenario",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/issue_identity.rs",
-        RUST_ELAPSED,
-        1,
-        7150,
-        "elapsed measured around adoption",
-    ),
-    AllowEntry(
         "native/roll-service/tests/issue_read_state_v2_http.rs",
         RUST_SLEEP,
         1,
@@ -143,21 +129,11 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "10ms sleep in lifecycle poll",
     ),
     AllowEntry(
-        "native/roll-service/tests/lifecycle.rs", RUST_ELAPSED, 1, 7150, "asserts elapsed >= 1s"
-    ),
-    AllowEntry(
         "native/roll-service/tests/pool_recovery.rs",
         RUST_SLEEP,
         1,
         7151,
         "750ms sleep before releasing held slot (also in #7153)",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/pool_recovery.rs",
-        RUST_ELAPSED,
-        1,
-        7150,
-        "elapsed recorded per checkout attempt for median asserts",
     ),
     AllowEntry(
         "native/roll-service/tests/pool_recovery/register.rs",
@@ -174,13 +150,6 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "10-20ms sleeps in shutdown poll loops",
     ),
     AllowEntry(
-        "native/roll-service/tests/process.rs",
-        RUST_ELAPSED,
-        1,
-        7150,
-        "asserts shutdown elapsed < 2s",
-    ),
-    AllowEntry(
         "native/roll-service/tests/reading_boundary_concurrency.rs",
         RUST_SLEEP,
         1,
@@ -193,13 +162,6 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         1,
         7151,
         "10ms sleep in poll loop",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/service.rs",
-        RUST_ELAPSED,
-        2,
-        7150,
-        "asserts elapsed >= 40ms and < 1s",
     ),
     AllowEntry(
         "frontend/src/unit/AddSeriesFromComicVineDialog.test.tsx",
