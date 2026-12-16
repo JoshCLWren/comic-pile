@@ -201,23 +201,13 @@ roll_filter_issue_tag_hits AS (
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
     WHERE ta.target_type = 'Thread'
     UNION
-    SELECT rpi.issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN continuity_plans cp ON cp.id = ta.target_id AND cp.user_id = (SELECT user_id FROM me)
-    JOIN reading_plan_issues rpi ON rpi.plan_id = cp.id
-    JOIN owned_issues oi ON oi.id = rpi.issue_id
-    JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'ContinuityPlan'
-    UNION
     SELECT e.issue_id, ta.tag_id
     FROM tag_assignments ta
-    JOIN continuity_plans cp ON cp.id = ta.target_id AND cp.user_id = (SELECT user_id FROM me)
-    JOIN reading_plan_sources s ON s.plan_id = cp.id AND s.custom_cbl_list_id IS NOT NULL
-    JOIN custom_cbl_lists l ON l.id = s.custom_cbl_list_id AND l.user_id = cp.user_id
+    JOIN custom_cbl_lists l ON l.id = ta.target_id AND l.user_id = (SELECT user_id FROM me)
     JOIN custom_cbl_entries e ON e.list_id = l.id
     JOIN owned_issues oi ON oi.id = e.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'ContinuityPlan'
+    WHERE ta.target_type = 'ReadingList'
     LIMIT {tag_hits_probe}
 ),
 -- Deterministic release-day clock: date-only comparison in the documented
