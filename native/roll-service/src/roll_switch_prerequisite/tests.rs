@@ -89,7 +89,7 @@ async fn body_json(response: Response) -> Value {
 #[tokio::test]
 async fn switch_without_a_session_switches_the_event_derived_pending_offer() {
     let _admin = crate::test_support::required_test_admin_url();
-    let (state, token, csrf) = sessionless_state().await;
+    let (state, token, csrf, _guard) = sessionless_state().await;
     let connection = crate::db::checkout(&state).await.expect("seed connection");
     connection
         .batch_execute(
@@ -140,7 +140,7 @@ async fn switch_without_a_session_switches_the_event_derived_pending_offer() {
 #[tokio::test]
 async fn switch_without_a_session_or_a_pending_offer_reports_no_pending_roll() {
     let _admin = crate::test_support::required_test_admin_url();
-    let (state, token, csrf) = sessionless_state().await;
+    let (state, token, csrf, _guard) = sessionless_state().await;
 
     let response = post_switch(&state, &token, &csrf, 200).await;
     assert_eq!(response.status(), StatusCode::CONFLICT);
@@ -148,9 +148,7 @@ async fn switch_without_a_session_or_a_pending_offer_reports_no_pending_roll() {
     assert_eq!(body["detail"]["code"], "no_pending_roll");
 
     let response = post_switch(&state, &token, &csrf, 999999).await;
-    let status = response.status();
-    let dbg = body_json(response).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "body={dbg:?}");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
     let connection = crate::db::checkout(&state)
         .await
