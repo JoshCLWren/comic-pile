@@ -62,11 +62,22 @@ async fn fill(state: &AppState, owner: i32, scope: Scope, key: &str) -> Result<(
     }
     for chunk in cover_id_chunks(&ids) {
         let query = format!("&filter=id:{}&field_list=id,image,name,issue_number,volume,cover_date,store_date&limit=100", chunk.join("|"));
-        let Ok(payload) = state
-            .comicvine_limits
-            .call(&state.outbound, "issues", &query, key)
-            .await
-        else {
+        let mut retries = 0;
+        let mut payload = None;
+        while retries < 3 {
+            if let Ok(p) = state
+                .comicvine_limits
+                .call(&state.outbound, "issues", &query, key)
+                .await
+            {
+                payload = Some(p);
+                break;
+            }
+            retries += 1;
+            tokio::time::sleep(Duration::from_millis(100 * retries * retries)).await;
+        }
+        let Some(payload) = payload else {
+            tracing::warn!(?chunk, "ComicVine chunk metadata fill failed after retries");
             continue;
         };
         let mut updates = Vec::new();

@@ -566,7 +566,12 @@ pub async fn list_threads(
                 .collect();
             if !pending.is_empty() {
                 use crate::issue_cover::confirmed::{schedule, Scope};
-                schedule(tasks, state, user.id(), Scope::Queue(pending));
+                // Deduplicate background metadata fill tasks per-request.
+                // A persistent deduplication cache could be added to state.
+                let mut deduplicated = pending;
+                deduplicated.sort_unstable();
+                deduplicated.dedup();
+                schedule(tasks, state, user.id(), Scope::Queue(deduplicated));
             }
             Ok(Json(ThreadListResponse {
                 threads,
