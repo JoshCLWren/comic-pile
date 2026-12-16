@@ -390,12 +390,14 @@ async fn concurrent_success_clears_attempts_and_windows_still_recover() {
 /// from Phase 2 and never relies on the barrier alone.
 #[tokio::test]
 async fn bcrypt_verification_does_not_hold_a_pooled_connection() {
-    let (state, _db) = database(4).await;
+    let pool_size = 4;
+    let (state, _db) = database(pool_size).await;
     register(&state, "connection-reader").await;
 
-    // Reserve 3 of 4 connections, leaving 1 free for the login's Phase 1.
+    // Reserve all but one of the pool's connections, leaving 1 free for the
+    // login's Phase 1.
     let mut reserved = Vec::new();
-    for _ in 0..3 {
+    for _ in 1..pool_size {
         reserved.push(state.pool.get().await.unwrap());
     }
 
@@ -410,7 +412,7 @@ async fn bcrypt_verification_does_not_hold_a_pooled_connection() {
     // Phase 1 from Phase 2; a login blocked on pool checkout never holds the
     // pool, so this cannot pass for a blocked login.
     let mut saw_phase1 = false;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, async {
         loop {
             let status = state.pool.status();
             if !saw_phase1 {
@@ -429,7 +431,7 @@ async fn bcrypt_verification_does_not_hold_a_pooled_connection() {
     // Grab the connection freed during bcrypt before the login can start
     // Phase 2 (bcrypt is ~100 ms; checkout is immediate). Holding it keeps
     // the login blocked in Phase 2.
-    let freed_connection = tokio::time::timeout(Duration::from_secs(5), state.pool.get())
+    let freed_connection = tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, state.pool.get())
         .await
         .expect("checkout must not hang — login should release Phase 1 connection during bcrypt")
         .expect("the freed login connection must be reusable during bcrypt");

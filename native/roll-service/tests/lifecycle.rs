@@ -9,6 +9,12 @@ use tokio::{
     sync::{oneshot, Notify},
 };
 
+/// Fixture request timeout for the lifecycle handlers: the in-flight
+/// handlers finish or stay pending by construction, never by this budget,
+/// and the paused-time drain test derives its deadline from it through
+/// `serve` (request timeout plus the production drain grace).
+const LIFECYCLE_REQUEST_TIMEOUT: Duration = Duration::from_millis(20);
+
 fn state() -> Arc<AppState> {
     let mut config = Config::from_lookup(|key| match key {
         "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost/unused".into()),
@@ -16,7 +22,7 @@ fn state() -> Arc<AppState> {
         _ => None,
     })
     .unwrap();
-    config.request_timeout = Duration::from_millis(20);
+    config.request_timeout = LIFECYCLE_REQUEST_TIMEOUT;
     Arc::new(test_support::test_app_state(config))
 }
 
@@ -52,7 +58,7 @@ async fn active_request_finishes_before_shutdown_closes_pool() {
         .write_all(b"GET /work HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), started.notified())
+    tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, started.notified())
         .await
         .unwrap();
     stop.send(()).unwrap();
@@ -64,16 +70,21 @@ async fn active_request_finishes_before_shutdown_closes_pool() {
     assert!(!state.pool.is_closed());
     release.notify_one();
     let mut response = String::new();
-    tokio::time::timeout(Duration::from_secs(1), socket.read_to_string(&mut response))
-        .await
-        .unwrap()
-        .unwrap();
+    tokio::time::timeout(
+        test_support::HANG_GUARD_TIMEOUT,
+        socket.read_to_string(&mut response),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert!(response.contains("finished work"));
-    assert!(tokio::time::timeout(Duration::from_secs(1), server)
-        .await
-        .unwrap()
-        .unwrap()
-        .is_ok());
+    assert!(
+        tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, server)
+            .await
+            .unwrap()
+            .unwrap()
+            .is_ok()
+    );
     assert!(state.pool.is_closed());
 }
 
@@ -119,7 +130,7 @@ async fn hard_deadline_stops_work_that_never_finishes() {
         !server.is_finished(),
         "server finished before the drain deadline while work was still pending"
     );
-    let result = tokio::time::timeout(Duration::from_secs(2), server)
+    let result = tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, server)
         .await
         .unwrap()
         .unwrap();
