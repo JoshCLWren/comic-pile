@@ -589,6 +589,9 @@
           "model": {
             "type": "string"
           },
+          "series_grouped": {
+            "$ref": "#/components/schemas/SeriesGroupedBacktestDto"
+          },
           "single_namespace": {
             "type": [
               "string",
@@ -597,6 +600,20 @@
           },
           "status": {
             "type": "string"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "test_mae": {
             "format": "double",
@@ -624,6 +641,20 @@
             "format": "int64",
             "type": "integer"
           },
+          "validation_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "validation_mae": {
             "format": "double",
             "type": [
@@ -649,12 +680,17 @@
           "single_namespace",
           "validation_mae",
           "validation_rmse",
+          "validation_half_step_mae",
+          "validation_coverage",
           "test_mae",
           "test_rmse",
+          "test_half_step_mae",
+          "test_coverage",
           "train_rows",
           "validation_rows",
           "test_rows",
-          "usable_rows"
+          "usable_rows",
+          "series_grouped"
         ],
         "type": "object"
       },
@@ -15429,6 +15465,107 @@
           "id",
           "name",
           "scope"
+        ],
+        "type": "object"
+      },
+      "SeriesGroupedBacktestDto": {
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "single_namespace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "model",
+          "single_namespace",
+          "validation_mae",
+          "validation_rmse",
+          "validation_half_step_mae",
+          "validation_coverage",
+          "test_mae",
+          "test_rmse",
+          "test_half_step_mae",
+          "test_coverage",
+          "train_rows",
+          "validation_rows",
+          "test_rows"
         ],
         "type": "object"
       },

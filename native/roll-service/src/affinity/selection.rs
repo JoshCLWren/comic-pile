@@ -1,12 +1,13 @@
 //! Ridge solving, candidate models and chronological backtest (#7023 slice 1).
 
-use super::engine::{chronological, fit, fold_errors, pool_fold, prepare, Fit, PreparedRow};
+use super::engine::{chronological, fit, pool_fold, prepare, Fit, PreparedRow};
+use super::metrics::{fold_metrics, FoldMetrics};
 use super::Pooling;
-
-mod ridge_design;
 use super::{
     AffinityConfig, BacktestReport, BacktestStatus, RatedIssue, SelectedModel, MIN_BACKTEST_ROWS,
 };
+
+mod ridge_design;
 use ridge_design::RidgeDesign;
 use std::collections::BTreeMap;
 
@@ -294,10 +295,8 @@ pub(super) fn series_grouped_split(
 struct SplitOutcome {
     pooling: Pooling,
     model: SelectedModel,
-    validation_mae: f64,
-    validation_rmse: f64,
-    test_mae: f64,
-    test_rmse: f64,
+    validation: FoldMetrics,
+    test: FoldMetrics,
     train_rows: usize,
     validation_rows: usize,
     test_rows: usize,
@@ -313,7 +312,7 @@ fn evaluate_split(
     cfg: &AffinityConfig,
 ) -> Option<SplitOutcome> {
     let mut train_fit = fit(train, cfg);
-    let mut best: Option<(Candidate, Pooling, usize, f64, f64)> = None;
+    let mut best: Option<(Candidate, Pooling, usize, FoldMetrics)> = None;
     for pooling in Pooling::ALL {
         train_fit.pooling = pooling;
         let pooled_validation = pool_fold(validation, &train_fit);
@@ -324,18 +323,18 @@ fn evaluate_split(
                 SelectedModel::SingleNamespace(_) => 2,
                 SelectedModel::LearnedNamespaces => 3,
             };
-            let (mae, rmse) =
-                fold_errors(&pooled_validation, train_fit.mean, &candidate.coefs, cfg);
-            if best.as_ref().is_none_or(|(_, _, rank, err, _)| {
-                mae < *err - 1e-12 || ((mae - *err).abs() <= 1e-12 && complexity < *rank)
+            let metrics = fold_metrics(&pooled_validation, train_fit.mean, &candidate.coefs, cfg);
+            if best.as_ref().is_none_or(|(_, _, rank, best)| {
+                metrics.mae < best.mae - 1e-12
+                    || ((metrics.mae - best.mae).abs() <= 1e-12 && complexity < *rank)
             }) {
-                best = Some((candidate, pooling, complexity, mae, rmse));
+                best = Some((candidate, pooling, complexity, metrics));
             }
         }
     }
-    let (selected, pooling, _, validation_mae, validation_rmse) = best?;
+    let (selected, pooling, _, validation_metrics) = best?;
     train_fit.pooling = pooling;
-    let (test_mae, test_rmse) = fold_errors(
+    let test_metrics = fold_metrics(
         &pool_fold(test, &train_fit),
         train_fit.mean,
         &selected.coefs,
@@ -344,14 +343,68 @@ fn evaluate_split(
     Some(SplitOutcome {
         pooling,
         model: selected.model,
-        validation_mae,
-        validation_rmse,
-        test_mae,
-        test_rmse,
+        validation: validation_metrics,
+        test: test_metrics,
         train_rows: train.len(),
         validation_rows: validation.len(),
         test_rows: test.len(),
     })
+}
+
+struct OutcomeFields {
+    pooling: Pooling,
+    status: BacktestStatus,
+    model: SelectedModel,
+    validation_mae: Option<f64>,
+    validation_rmse: Option<f64>,
+    validation_half_step_mae: Option<f64>,
+    test_mae: Option<f64>,
+    test_rmse: Option<f64>,
+    test_half_step_mae: Option<f64>,
+    validation_coverage: Option<f64>,
+    test_coverage: Option<f64>,
+    train_rows: usize,
+    validation_rows: usize,
+    test_rows: usize,
+}
+
+impl From<Option<SplitOutcome>> for OutcomeFields {
+    fn from(outcome: Option<SplitOutcome>) -> Self {
+        match outcome {
+            Some(o) => Self {
+                pooling: o.pooling,
+                status: BacktestStatus::Completed,
+                model: o.model,
+                validation_mae: Some(o.validation.mae),
+                validation_rmse: Some(o.validation.rmse),
+                validation_half_step_mae: Some(o.validation.half_step_mae),
+                test_mae: Some(o.test.mae),
+                test_rmse: Some(o.test.rmse),
+                test_half_step_mae: Some(o.test.half_step_mae),
+                validation_coverage: Some(o.validation.coverage),
+                test_coverage: Some(o.test.coverage),
+                train_rows: o.train_rows,
+                validation_rows: o.validation_rows,
+                test_rows: o.test_rows,
+            },
+            None => Self {
+                pooling: Pooling::Mean,
+                status: BacktestStatus::InsufficientHistory,
+                model: SelectedModel::FallbackEqualNamespaces,
+                validation_mae: None,
+                validation_rmse: None,
+                validation_half_step_mae: None,
+                test_mae: None,
+                test_rmse: None,
+                test_half_step_mae: None,
+                validation_coverage: None,
+                test_coverage: None,
+                train_rows: 0,
+                validation_rows: 0,
+                test_rows: 0,
+            },
+        }
+    }
 }
 
 pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> BacktestReport {
@@ -375,102 +428,38 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
         series_grouped_split(rows)
             .and_then(|(train, validation, test)| evaluate_split(&train, &validation, &test, cfg))
     };
-    let pooling = chronological_outcome
-        .as_ref()
-        .map_or(Pooling::Mean, |o| o.pooling);
-    let series_grouped_pooling = grouped_outcome
-        .as_ref()
-        .map_or(Pooling::Mean, |o| o.pooling);
-    let (
-        status,
-        selected_model,
-        validation_mae,
-        validation_rmse,
-        test_mae,
-        test_rmse,
-        train_rows,
-        validation_rows,
-        test_rows,
-    ) = match chronological_outcome {
-        Some(o) => (
-            BacktestStatus::Completed,
-            o.model,
-            Some(o.validation_mae),
-            Some(o.validation_rmse),
-            Some(o.test_mae),
-            Some(o.test_rmse),
-            o.train_rows,
-            o.validation_rows,
-            o.test_rows,
-        ),
-        None => (
-            BacktestStatus::InsufficientHistory,
-            SelectedModel::FallbackEqualNamespaces,
-            None,
-            None,
-            None,
-            None,
-            0,
-            0,
-            0,
-        ),
-    };
-    let (
-        series_grouped_status,
-        series_grouped_model,
-        series_grouped_validation_mae,
-        series_grouped_validation_rmse,
-        series_grouped_test_mae,
-        series_grouped_test_rmse,
-        series_grouped_train_rows,
-        series_grouped_validation_rows,
-        series_grouped_test_rows,
-    ) = match grouped_outcome {
-        Some(o) => (
-            BacktestStatus::Completed,
-            o.model,
-            Some(o.validation_mae),
-            Some(o.validation_rmse),
-            Some(o.test_mae),
-            Some(o.test_rmse),
-            o.train_rows,
-            o.validation_rows,
-            o.test_rows,
-        ),
-        None => (
-            BacktestStatus::InsufficientHistory,
-            SelectedModel::FallbackEqualNamespaces,
-            None,
-            None,
-            None,
-            None,
-            0,
-            0,
-            0,
-        ),
-    };
+    let c = OutcomeFields::from(chronological_outcome);
+    let g = OutcomeFields::from(grouped_outcome);
     BacktestReport {
-        pooling,
-        series_grouped_pooling,
-        status,
-        selected_model,
-        validation_mae,
-        validation_rmse,
-        test_mae,
-        test_rmse,
-        train_rows,
-        validation_rows,
-        test_rows,
+        pooling: c.pooling,
+        series_grouped_pooling: g.pooling,
+        status: c.status,
+        selected_model: c.model,
+        validation_mae: c.validation_mae,
+        validation_rmse: c.validation_rmse,
+        validation_half_step_mae: c.validation_half_step_mae,
+        test_mae: c.test_mae,
+        test_rmse: c.test_rmse,
+        test_half_step_mae: c.test_half_step_mae,
+        validation_coverage: c.validation_coverage,
+        test_coverage: c.test_coverage,
+        train_rows: c.train_rows,
+        validation_rows: c.validation_rows,
+        test_rows: c.test_rows,
         usable_rows: usable,
-        series_grouped_status,
-        series_grouped_model,
-        series_grouped_validation_mae,
-        series_grouped_validation_rmse,
-        series_grouped_test_mae,
-        series_grouped_test_rmse,
-        series_grouped_train_rows,
-        series_grouped_validation_rows,
-        series_grouped_test_rows,
+        series_grouped_status: g.status,
+        series_grouped_model: g.model,
+        series_grouped_validation_mae: g.validation_mae,
+        series_grouped_validation_rmse: g.validation_rmse,
+        series_grouped_validation_half_step_mae: g.validation_half_step_mae,
+        series_grouped_test_mae: g.test_mae,
+        series_grouped_test_rmse: g.test_rmse,
+        series_grouped_test_half_step_mae: g.test_half_step_mae,
+        series_grouped_validation_coverage: g.validation_coverage,
+        series_grouped_test_coverage: g.test_coverage,
+        series_grouped_train_rows: g.train_rows,
+        series_grouped_validation_rows: g.validation_rows,
+        series_grouped_test_rows: g.test_rows,
     }
 }
 
