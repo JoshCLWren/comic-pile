@@ -13,7 +13,8 @@ use unicode_casefold::UnicodeCaseFold;
 /// One trailing decoration: a parenthesized launch year, a launch-year range, or
 /// a "run" disambiguator. The `year` group only participates for the launch
 /// year, so a range still reports its first year the way the previous gate did.
-const VOLUME_TITLE_DECORATION: &str = r"(?i)\s*\((?:(?<year>\d{4})(?:-\d{4})?|run\s+\d+)\)\s*$";
+const VOLUME_TITLE_DECORATION: &str =
+    r"(?i)\s*(?:\(vol\.?\s+\d+\)\s+)?\((?:(?<year>\d{4})(?:\s*-\s*\d{4})?|run\s+\d+)\)\s*$";
 
 /// Torn-down title plus the launch year the title declared, if any.
 ///
@@ -102,6 +103,14 @@ fn punctuation_key(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn simonson_volume_label_preserves_launch_year() {
+        let title = "Thor (Vol. 1) (1966 - 1996)";
+        assert!(volume_identity_matches(title, "Thor"));
+        assert!(!volume_identity_matches(title, "Thor (1998)"));
+        assert!(!volume_identity_matches(title, "Thor Annual"));
+    }
 
     #[test]
     fn normalizes_adoption_titles_for_identity() {

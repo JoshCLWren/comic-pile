@@ -139,6 +139,8 @@ async fn post_json(
     send(
         state,
         Request::builder()
+            // Exercise the fallback manual repair when background delivery is lost.
+            .extension(comicpile_roll_service::auth::BackgroundTasks::new(drop))
             .method("POST")
             .uri(uri)
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
@@ -454,3 +456,6 @@ async fn adoption_returns_without_cover_work_and_exact_issue_repair_fills_cover(
         None => std::env::remove_var("COMICVINE_API_KEY"),
     }
 }
+
+#[path = "issue_6195_adoption_cover/confirmed.rs"]
+mod confirmed;

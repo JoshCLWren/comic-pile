@@ -128,6 +128,9 @@ async fn post_commit(
     send(
         state,
         Request::builder()
+            // Hold registered post-response work outside the receipt timing test.
+            // The cover integration suite drives these futures to completion.
+            .extension(comicpile_roll_service::auth::BackgroundTasks::new(drop))
             .method("POST")
             .uri(format!(
                 "/api/v2/reading-lists/{SOURCE_ID}/adoption-commits"

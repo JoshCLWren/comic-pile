@@ -395,6 +395,7 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
 pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
+    tasks: crate::auth::BackgroundTasks,
     Query(query): Query<ThreadListQuery>,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
     if query.collection_id.is_some() {
@@ -551,6 +552,22 @@ pub async fn list_threads(
                 .map(|row| row.into_item(Some(&projection), Some(&reasons)))
                 .collect::<Result<Vec<_>, ApiError>>()?;
 
+            let pending: Vec<_> = threads
+                .iter()
+                .filter(|t| {
+                    t.comicvine_mapping
+                        .as_ref()
+                        .is_some_and(|m| m.metadata_missing_count > 0)
+                        || t.maintenance
+                            .as_ref()
+                            .is_some_and(|m| m.mapped_missing_cover_count > 0)
+                })
+                .map(|t| t.id)
+                .collect();
+            if !pending.is_empty() {
+                use crate::issue_cover::confirmed::{schedule, Scope};
+                schedule(tasks, state, user.id(), Scope::Queue(pending));
+            }
             Ok(Json(ThreadListResponse {
                 threads,
                 next_page_token,
@@ -946,7 +963,6 @@ fn mapping_status(health: &MappingHealthRow, total_issues: Option<i32>) -> &'sta
         "needs_review"
     } else if health.confirmed_issue_count == health.tracked_issue_count
         && health.tracked_issue_count > 0
-        && health.metadata_missing_count == 0
     {
         "fully_mapped"
     } else if health.confirmed_issue_count > 0 {

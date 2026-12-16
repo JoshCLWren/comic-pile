@@ -4,11 +4,20 @@ import { render, screen } from '@testing-library/react'
 import QueueMappingHealthIndicator from '../pages/QueuePage/QueueMappingHealthIndicator'
 
 describe('QueueMappingHealthIndicator', () => {
-  it('keeps Map series reachable for confirmed IDs with missing metadata', () => {
-    render(<QueueMappingHealthIndicator mapping={{ status: 'fully_mapped', tracked_issue_count: 36,
-      confirmed_issue_count: 36, needs_mapping_count: 0, needs_review_count: 0,
+  it('does not prompt to remap confirmed Thor or Balder IDs while details load', () => {
+    for (const count of [44, 4]) {
+      const { container } = render(<QueueMappingHealthIndicator mapping={{ status: 'fully_mapped', tracked_issue_count: count,
+        confirmed_issue_count: count, needs_mapping_count: 0, needs_review_count: 0,
+        metadata_missing_count: count }} onMapSeries={vi.fn()} />)
+      expect(container.firstChild).toBeNull()
+    }
+  })
+
+  it('keeps mapping reachable for genuinely missing IDs alongside missing metadata', () => {
+    render(<QueueMappingHealthIndicator mapping={{ status: 'partial', tracked_issue_count: 36,
+      confirmed_issue_count: 35, needs_mapping_count: 1, needs_review_count: 0,
       metadata_missing_count: 29 }} onMapSeries={vi.fn()} />)
-    expect(screen.getByText('29 issues are missing details')).toBeInTheDocument()
+    expect(screen.getByText('35 of 36 mapped')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Map series' })).toBeInTheDocument()
   })
 

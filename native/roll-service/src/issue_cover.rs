@@ -10,11 +10,10 @@
 //! everywhere immediately.
 //!
 //! The adoption commit itself returns its durable receipt promptly (#7110):
-//! it performs no ComicVine work after the transaction commits. A slow or
-//! failing provider can therefore never turn a committed adoption into a
-//! lost, timed-out response. Covers an adoption left missing fill in through
-//! the existing issue-specific metadata repair (`metadata:refresh` / Retry),
-//! which writes the same canonical row; missing covers never block reading.
+//! Registered background work fills missing fields by confirmed issue ID.
+//! Active Queue pages also recover imports made before this was installed.
+
+pub(crate) mod confirmed;
 
 /// Bounded reader-owned cover pool for the ambient gallery (#6863).
 pub(crate) mod ambient_pool;
@@ -329,9 +328,7 @@ type CommitResult =
 /// Returns the durable receipt as soon as the canonical transaction commits
 /// (#7110). No ComicVine work runs on this response path, so a slow or
 /// failing provider can never delay or lose a committed adoption; covers an
-/// adoption left missing are filled by the existing exact-issue metadata
-/// repair. The wire contract, status codes and error body come from the
-/// existing handler unchanged.
+/// adoption left missing are filled outside the request.
 #[utoipa::path(
     post,
     path = "/api/v2/reading-lists/{list_id}/adoption-commits",
@@ -350,10 +347,19 @@ type CommitResult =
 pub async fn cbl_adoption_commit_with_cover(
     State(state): State<Arc<AppState>>,
     auth: AuthenticatedUser,
+    tasks: crate::auth::BackgroundTasks,
     Path(list_id): Path<i32>,
     Json(request): Json<CblAdoptionCommitRequest>,
 ) -> CommitResult {
-    cbl_adoption_commit(State(state), auth, Path(list_id), Json(request)).await
+    let (status, response) =
+        cbl_adoption_commit(State(state.clone()), auth, Path(list_id), Json(request)).await?;
+    confirmed::schedule(
+        tasks,
+        state,
+        auth.id(),
+        confirmed::Scope::Adoption(response.custom_cbl_list_id),
+    );
+    Ok((status, response))
 }
 
 /// The v2 adoption commit, registered from the handler that serves it.
