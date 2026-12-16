@@ -2760,10 +2760,14 @@ async fn do_cbl_adoption_commit(
             } else {
                 list_name.clone()
             };
+            // A newly adopted CBL source starts strict so a continuity guide
+            // never spoils later issues. The reader can explicitly override the
+            // saved list to loose order later in the Reading List editor; a
+            // repeat commit must preserve that choice instead of resetting it.
             let row = tx
                 .run_query_one(
                     "INSERT INTO custom_cbl_lists (user_id, name, description, mode, created_at, updated_at)
-                     VALUES ($1, $2, NULL, 'loose', NOW(), NOW())
+                     VALUES ($1, $2, NULL, 'strict', NOW(), NOW())
                      RETURNING id",
                     &[&user_id, &display_name],
                 )

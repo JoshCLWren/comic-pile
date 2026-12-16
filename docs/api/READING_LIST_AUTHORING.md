@@ -8,8 +8,10 @@ are Reading Lists under the current runtime.
 
 `POST /api/v2/reading-lists` and `PUT /api/v2/reading-lists/{list_id}` accept:
 
-- `mode`: `strict` or `loose`; omission preserves the existing mode (new lists
-  default to loose).
+- `mode`: `strict` or `loose`; omission preserves the existing mode on update
+  and defaults to `strict` on new lists, including CBL source adoption and
+  story-arc lists. `loose` is an explicit override; changing stored waits
+  requires the predecessor-change confirmation below.
 - `entry_intents`: a map from member Issue ID to `{gate, skipped}`. `gate` is
   required and must be `none`, `hold`, or `after_previous`; `skipped` defaults to
   `false`. Omitted members retain their intent; new members default to
