@@ -260,7 +260,7 @@ async fn winning_live_rows_backfill_exactly_one_event_and_never_touch_sessions()
         .await
         .unwrap()
         .get(0);
-    assert_eq!(total, 5, "three new events plus the pre-existing one");
+    assert_eq!(total, 4, "three backfilled events plus the pre-existing one");
 
     // The `sessions` table itself is untouched: no row modified or removed,
     // and no historical event rewritten.
@@ -291,7 +291,7 @@ async fn winning_live_rows_backfill_exactly_one_event_and_never_touch_sessions()
         .await
         .unwrap()
         .get(0);
-    assert_eq!(total, 5, "a re-run must not duplicate backfilled events");
+    assert_eq!(total, 4, "a re-run must not duplicate backfilled events");
 
     db.drop_database().await;
 }
