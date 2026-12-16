@@ -170,6 +170,26 @@ describe('ImageWithLoading unsafe cover URLs (#7128)', () => {
     expect(onError).not.toHaveBeenCalled()
   })
 
+  it('holds the reserved footprint and placeholder surface for an unsafe URL', () => {
+    resetCoverImageCacheForTests()
+    const { container } = render(
+      <ImageWithLoading
+        src="file:///covers/local.jpg"
+        alt="Cover"
+        width={80}
+        height={120}
+        placeholderClassName="animate-pulse"
+        className="cover-frame"
+      />,
+    )
+    expect(container.querySelector('img')).toBeNull()
+    const reserved = container.querySelector('div.cover-frame')
+    expect(reserved).not.toBeNull()
+    expect(reserved).toHaveClass('animate-pulse')
+    expect(reserved?.style.width).toBe('80px')
+    expect(reserved?.style.height).toBe('120px')
+  })
+
   it('still renders valid neighboring artwork', () => {
     resetCoverImageCacheForTests()
     const { container } = render(

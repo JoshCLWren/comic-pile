@@ -84,9 +84,22 @@ export default function ImageWithLoading(props: ImageWithLoadingProps) {
   // scheme (`file:`, `javascript:`, …) must never be emitted as a load. Render
   // the reserved footprint without an image so the caller's missing-art
   // treatment applies instead of a repeated blocked load on every render
-  // (#7128).
+  // (#7128). The reserved div carries the caller's intrinsic width/height and
+  // themed placeholder surface so unsafe art holds the same footprint (and
+  // loading surface) the loaded image would have occupied, with no layout
+  // shift for surfaces that relied on the reservation.
   if (!isSafeCoverUrl(props.src)) {
-    return <div className={`relative ${props.className ?? ''}`} aria-hidden="true" />
+    return (
+      <div
+        className={`relative ${props.placeholderClassName ?? ''} ${props.className ?? ''}`}
+        style={
+          props.width !== undefined || props.height !== undefined
+            ? { width: props.width, height: props.height }
+            : undefined
+        }
+        aria-hidden="true"
+      />
+    )
   }
   // A changed source selection owns a fresh element and loading lifecycle. This
   // prevents recycled Queue rows from painting prior art or accepting late events.

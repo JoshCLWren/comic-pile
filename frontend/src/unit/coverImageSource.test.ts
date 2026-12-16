@@ -79,6 +79,10 @@ describe('Comic Vine cover display variants', () => {
       'vbscript:msgbox(1)',
       'ftp://example.test/cover.jpg',
       'data:text/html,<script>alert(1)</script>',
+      // A bare image type with no `;`/`,` delimiter or payload is rejected on
+      // the frontend, Rust and SQL sides alike (#7128 alignment).
+      'data:image/png',
+      'data:image/svg+xml',
     ]) {
       expect(isSafeCoverUrl(unsafe), unsafe).toBe(false)
       expect(coverUrlForDisplay(unsafe, 'compact'), unsafe).toBeNull()

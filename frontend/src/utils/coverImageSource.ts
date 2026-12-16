@@ -42,8 +42,10 @@ export function isSafeCoverUrl(value: string | null | undefined): boolean {
   }
   if (scheme === 'data') {
     // An image data payload (for example an inline SVG) may contain spaces;
-    // the scheme + `image/` type prefix is the safety boundary. The backend
-    // SQL guard applies the same rule (#7128).
+    // the scheme + `image/` type prefix plus a `;`/`,` delimiter after the
+    // subtype is the safety boundary (a bare `data:image/png` with no
+    // delimiter or payload is rejected). The Rust and SQL guards apply the
+    // same delimiter, control-character and payload-space rules (#7128).
     return /^data:image\/[a-z0-9][a-z0-9.+-]*[;,]/i.test(url)
   }
   return false

@@ -25,7 +25,10 @@ fn cover_extraction_and_sql_share_one_precedence() {
     );
     assert_eq!(cover_from_metadata(&json!({})), None);
     let sql = cover_sql("x.metadata_json");
-    assert!(sql.starts_with("COALESCE("));
+    assert!(
+        sql.starts_with("(SELECT candidate FROM unnest(ARRAY["),
+        "candidates must be extracted once into one array: {sql}"
+    );
     for expected in [
         "x.metadata_json->>'primary_image'",
         "x.metadata_json#>>'{image,original_url}'",
@@ -73,6 +76,18 @@ fn unsafe_cover_schemes_are_missing_art_and_fall_through_by_candidate() {
     assert!(is_safe_cover_url("//cdn.example.test/cover.jpg"));
     assert!(is_safe_cover_url("blob:https://example.test/uuid"));
     assert!(is_safe_cover_url("data:image/png;base64,AAAA"));
+    // The `data:` rules match the frontend and SQL guards exactly (#7128):
+    // a bare image type with no delimiter/payload is rejected, spaces are
+    // allowed only inside the payload after the delimiter, and control
+    // characters are rejected everywhere.
+    assert!(!is_safe_cover_url("data:image/png"));
+    assert!(!is_safe_cover_url("data:image/svg+xml"));
+    assert!(is_safe_cover_url(
+        "data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
+    ));
+    assert!(!is_safe_cover_url("data:image/png;base64,AA\tAA"));
+    assert!(!is_safe_cover_url("https://example.test/a b.jpg"));
+    assert!(!is_safe_cover_url("/covers/a b.jpg"));
     assert!(!is_safe_cover_url("data:text/html,<script>1</script>"));
     assert!(!is_safe_cover_url("file:///covers/x.jpg"));
     assert!(!is_safe_cover_url("FILE:///covers/x.jpg"));
@@ -98,12 +113,34 @@ fn cover_sql_guards_every_candidate_and_keeps_no_bind_slots() {
         "SQL must allow image data: {sql}"
     );
     assert!(!sql.contains("$1"), "cover SQL must not consume bind slots");
-    // Each candidate is guarded independently so COALESCE falls through to
-    // the next safe size instead of returning the unsafe first value.
-    let guards = sql.matches("CASE WHEN").count();
+    // The `~*` operators are already case-insensitive; no redundant inline
+    // flag is carried.
+    assert!(!sql.contains("(?i)"), "redundant (?i) prefix: {sql}");
+    // Each candidate JSON path is extracted exactly once (2 direct + 9 image
+    // sizes + 9 raw sizes + 2 raw direct + 1 cover_image_url = 23), and the
+    // guards read the extracted `candidate` column, so an unsafe first
+    // candidate still falls through to the next safe size by ordinality.
+    assert_eq!(
+        sql.matches("x.metadata_json").count(),
+        23,
+        "each candidate must be extracted once: {sql}"
+    );
+    assert_eq!(
+        sql.matches("x.metadata_json->>'primary_image'").count(),
+        1,
+        "primary_image must be extracted once: {sql}"
+    );
+    assert!(sql.contains("WITH ORDINALITY"), "precedence lost: {sql}");
+    assert!(sql.contains("ORDER BY ord LIMIT 1"), "first safe must win: {sql}");
+    // The SQL `data:` branch requires the same delimiter and rejects control
+    // characters while allowing payload spaces, like the client.
     assert!(
-        guards >= 20,
-        "expected a guard per candidate, got {guards}: {sql}"
+        sql.contains("'^data:image/[a-z0-9][a-z0-9.+-]*[;,]'"),
+        "SQL must require a data: delimiter: {sql}"
+    );
+    assert!(
+        sql.contains("candidate !~ '[[:cntrl:]]'"),
+        "SQL data: branch must reject controls: {sql}"
     );
 }
 

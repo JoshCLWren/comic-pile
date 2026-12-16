@@ -80,21 +80,37 @@ fn url_scheme(url: &str) -> Option<&str> {
 /// (#7128). Only `http(s)`, `blob:`, intended `data:image/…`, and relative
 /// paths qualify; a `file:///…` (or any other scheme) value is treated as
 /// missing art so the client never attempts a blocked local-file load.
+///
+/// The rule mirrors `isSafeCoverUrl` on the frontend exactly, so the server
+/// never emits a value the client then drops: control characters/DEL are
+/// rejected anywhere, whitespace is rejected for `http(s)`/`blob:`/relative
+/// values but allowed inside an image `data:` payload (an inline SVG), and a
+/// `data:` value must carry a `;` or `,` delimiter after the image subtype
+/// (a bare `data:image/png` is rejected on every side).
 pub(crate) fn is_safe_cover_url(value: &str) -> bool {
     let url = value.trim();
-    if url.is_empty() || url.bytes().any(|byte| byte <= b' ' || byte == 0x7f) {
+    if url.is_empty()
+        || url.bytes()
+            .any(|byte| byte <= 0x1f || byte == 0x7f)
+    {
         return false;
     }
     match url_scheme(url) {
-        None => !url.starts_with('\\'),
+        None => !url.starts_with('\\') && !url.chars().any(char::is_whitespace),
         Some(scheme) => match scheme.to_ascii_lowercase().as_str() {
-            "http" | "https" | "blob" => true,
+            "http" | "https" | "blob" => !url.chars().any(char::is_whitespace),
             "data" => {
                 let rest = url[scheme.len() + 1..].to_ascii_lowercase();
                 let Some(subtype) = rest.strip_prefix("image/") else {
                     return false;
                 };
-                let end = subtype.find([';', ',']).unwrap_or(subtype.len());
+                // Require the delimiter the frontend and SQL guards require:
+                // spaces are allowed only inside the payload after it, never
+                // inside the subtype itself (the byte check below rejects a
+                // space in the subtype).
+                let Some(end) = subtype.find([';', ',']) else {
+                    return false;
+                };
                 let mime = &subtype[..end];
                 !mime.is_empty()
                     && mime
@@ -166,31 +182,40 @@ pub(crate) fn cover_from_metadata(metadata: &Value) -> Option<&str> {
     metadata.get("cover_image_url").and_then(nonempty_safe)
 }
 
-/// One SQL candidate guarded by the same safe-scheme rule as
-/// [`is_safe_cover_url`]. Postgres has no scheme allowlist function, so the
-/// guard is expressed over the trimmed text: an absolute URL passes only for
-/// `http(s):`, `blob:`, or an image `data:` type; anything without a scheme
-/// is a relative path and passes unless it carries whitespace/control
-/// characters (POSIX classes, no backslash escapes, so the literal is valid
-/// under any string-literal setting) or starts with a backslash. Applied
-/// per candidate, so an unsafe first candidate falls through to the next
-/// safe one exactly like the Rust extraction (#7128). No bind parameters.
-fn safe_sql_candidate(expression: &str) -> String {
-    format!(
-        "CASE WHEN {expression} IS NULL THEN NULL \
-         WHEN {expression} ~* '^https?://' THEN {expression} \
-         WHEN {expression} ~* '^blob:' THEN {expression} \
-         WHEN {expression} ~* '(?i)^data:image/[a-z0-9][a-z0-9.+-]*[;,]' THEN {expression} \
-         WHEN {expression} !~* '^[a-z][a-z0-9+.-]*:' \
-           AND {expression} !~ '[[:space:][:cntrl:]]' \
-           AND left({expression}, 1) <> chr(92) THEN {expression} \
-         ELSE NULL END"
-    )
-}
+/// SQL guard predicate for one already-extracted cover candidate (`candidate`
+/// is the `unnest` output column in [`cover_sql`]). It mirrors
+/// [`is_safe_cover_url`] / frontend `isSafeCoverUrl` exactly: an absolute URL
+/// passes only for `http(s):`, `blob:`, or an image `data:` type carrying a
+/// `;`/`,` delimiter after the subtype; anything without a scheme is a
+/// relative path and passes unless it carries whitespace/control characters
+/// (POSIX classes, no backslash escapes, so the literal is valid under any
+/// string-literal setting) or starts with a backslash. Whitespace is rejected
+/// for every form except inside a `data:` payload, and control characters
+/// are rejected everywhere, so no value passes SQL that the client drops.
+///
+/// The `~*` operators are already case-insensitive, so patterns carry no
+/// redundant `(?i)` prefix, matching every other pattern in this file.
+const SAFE_COVER_SQL_PREDICATE: &str = "(\
+    (candidate ~* '^https?://' AND candidate !~ '[[:space:][:cntrl:]]') \
+    OR (candidate ~* '^blob:' AND candidate !~ '[[:space:][:cntrl:]]') \
+    OR (candidate ~* '^data:image/[a-z0-9][a-z0-9.+-]*[;,]' \
+        AND candidate !~ '[[:cntrl:]]') \
+    OR (candidate !~* '^[a-z][a-z0-9+.-]*:' \
+        AND candidate !~ '[[:space:][:cntrl:]]' \
+        AND left(candidate, 1) <> chr(92)))";
 
 /// The SQL form of [`cover_from_metadata`] for one `metadata_json` expression.
 /// It uses no bind parameters, so callers may embed it in their own queries
 /// without renumbering placeholders.
+///
+/// Each precedence candidate is extracted exactly once into the `ARRAY`;
+/// the safe-scheme guard ([`SAFE_COVER_SQL_PREDICATE`]) then reads the single
+/// extracted `candidate` value instead of repeating the JSON path about six
+/// times per candidate. `WITH ORDINALITY` preserves the extraction
+/// precedence, so the first candidate passing the guard wins exactly as the
+/// Rust extraction and the previous `COALESCE` of per-candidate guards did,
+/// and an unsafe first candidate still falls through to the next safe one
+/// (#7128).
 pub(crate) fn cover_sql(metadata: &str) -> String {
     let mut parts = Vec::with_capacity(2 + COVER_SIZES.len() * 2 + 3);
     for key in ["image_url", "primary_image"] {
@@ -210,8 +235,12 @@ pub(crate) fn cover_sql(metadata: &str) -> String {
         ));
     }
     parts.push(format!("NULLIF(BTRIM({metadata}->>'cover_image_url'), '')"));
-    let guarded: Vec<String> = parts.iter().map(|part| safe_sql_candidate(part)).collect();
-    format!("COALESCE(\n    {}\n  )", guarded.join(",\n    "))
+    format!(
+        "(SELECT candidate FROM unnest(ARRAY[{}]) \
+         WITH ORDINALITY AS u(candidate, ord) \
+         WHERE {SAFE_COVER_SQL_PREDICATE} ORDER BY ord LIMIT 1)",
+        parts.join(", ")
+    )
 }
 
 /// Extract an identity metadata patch carrying only the cover. A null or
