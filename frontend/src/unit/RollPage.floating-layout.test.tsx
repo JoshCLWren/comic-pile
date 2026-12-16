@@ -3,10 +3,9 @@
  *
  * The last-read summary must float over the Roll workspace instead of
  * participating in its layout, so the stage and die bounds are unchanged
- * whether the summary is shown, dismissed, or replaced by the post-rate
- * fallback. These assertions encode rendered structure rather than pixels:
- * the summary is portaled outside `roll-workspace`, and the die remains inside
- * it in every state.
+ * whether the summary is shown or dismissed. These assertions encode
+ * rendered structure rather than pixels: the summary is portaled outside
+ * `roll-workspace`, and the die remains inside it in every state.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

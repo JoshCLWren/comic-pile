@@ -72,7 +72,7 @@ export default function FloatingPanel({
     <OverlayPortal layer="dialog">
       <div
         ref={setOverlayElement}
-        className={`fixed inset-0 z-50 flex items-start justify-center p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(var(--mobile-nav-height,4rem)+0.75rem+env(safe-area-inset-bottom))] md:items-start md:justify-end md:p-6 ${overlayClassName || ''}`}
+        className={`fixed inset-0 z-50 flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:items-start md:justify-end md:p-6 ${overlayClassName || ''}`}
         style={{ pointerEvents: 'none' }}
       >
         <div
