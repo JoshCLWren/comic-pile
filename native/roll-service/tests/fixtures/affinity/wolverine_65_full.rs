@@ -118,12 +118,10 @@ fn load() -> (Loaded, Oracle) {
     let mut display: Vec<String> = Vec::with_capacity(namespaces.len());
     for (index, namespace) in namespaces.iter().enumerate() {
         let (stable_id, label) = match label_by_index.get(&index) {
-            Some(entry) => (
-                entry.feature.split('|').nth(1).unwrap().to_string(),
-                entry.label.clone(),
-            ),
+            Some(entry) => (entry.feature.split('|').nth(1).unwrap().to_string(), entry.label.clone()),
             None => (format!("f{index}"), format!("f{index}")),
         };
+        let _ = stable_id;
         identity.push((namespace.clone(), stable_id));
         display.push(label);
     }
@@ -300,4 +298,11 @@ fn full_history_target_prediction_pins_winner_raw() {
     // Display is the nearest half step: 2.98... displays as 3.0/5.
     let display = ((estimate * 2.0 + 0.5).floor() / 2.0).clamp(0.5, 5.0);
     assert_eq!(display, oracle.display as f64);
+}
+
+#[test]
+fn debug_dump() {
+    let (loaded, _oracle) = load();
+    let report = affinity_backtest(&loaded.history, AffinityConfig::default());
+    panic!("{report:?}");
 }
