@@ -9,7 +9,7 @@ import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
 import { applyDiceCanvasSize, resolveDiceCanvasSize } from './diceCanvasSizing'
 import { DiceArtLayer, buildFaceFramesForDie } from './diceArtLayer'
 import type { FaceFrame } from './diceArtProjection'
-import { advanceCarriedPose, getShowcaseFrame, getFocusedFace, getShowcaseOrder, type CarriedPose } from './diceShowcase'
+import { getFocusedFace, getShowcaseOrder } from './diceShowcase'
 import {
   buildNumberNormals,
   createComicTextureAtlas,
@@ -25,7 +25,8 @@ import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
 import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
 import {
-  getIdleTourRotation,
+  getIdleRotation,
+  hashIdleSeed,
   SPIN_DURATION_MS,
   easeInOutCubic,
   getSettledFaceRotation,
@@ -602,9 +603,9 @@ export default function Dice3D({
   const onPreviewFaceRef = useRef(onPreviewFace)
   onPreviewFaceRef.current = onPreviewFace
   const tumbleElapsedRef = useRef(0)
-  // Pose and clock of the current idle tour; cleared whenever another phase moves the die (#6964).
-  const idleTourRef = useRef<{ base: FaceRotation; elapsed: number } | null>(null)
-  const showcaseCarryRef = useRef<CarriedPose | 'done' | null>(null)
+  // Pose and clock of the current idle rotation; cleared whenever another phase moves the die (#7233).
+  const idleMotionRef = useRef<{ base: FaceRotation; elapsed: number; seed: number } | null>(null)
+  const idleSeedRef = useRef(0)
   const spinRef = useRef<ActiveSpin | null>(null)
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
@@ -778,8 +779,10 @@ export default function Dice3D({
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
     idleElapsedRef.current = 0
-    // A warm switch restarts the idle tour and the showcase entry blend from the carried pose (#6965); an in-flight target toward the old solid must not survive into the new face mapping.
-    idleTourRef.current = null; showcaseCarryRef.current = null; targetRotationRef.current = null
+    // A warm switch restarts idle motion from the carried pose (#6965/#7233);
+    // an in-flight target toward the old solid must not survive the new mapping.
+    idleMotionRef.current = null; targetRotationRef.current = null
+    idleSeedRef.current = hashIdleSeed(`${sides}:${serializeDiceFaceArt(currentFaceArt)}`)
     previewFaceRef.current = null
     const artGeneration = ++artGenerationRef.current
     setArtReady(false)
@@ -951,34 +954,21 @@ export default function Dice3D({
           isStable = settledTokenRef.current != null;
         }
       } else if (freeze || lockMotion || reduced || hiddenRef.current || idlePausedRef.current) {
-        showcaseCarryRef.current = null; idleTourRef.current = null
+        idleMotionRef.current = null
         isStable = true;
       } else {
         setPhase('idle')
         idleElapsedRef.current += deltaMs
-        // A fully populated Roll coin must keep flipping forward, not dwell then reverse.
-        const flipCoin = sides === 2 && showcaseOrderRef.current.length === 2
-        if (!flipCoin && onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
-          const frame = getShowcaseFrame(idleElapsedRef.current, showcaseOrderRef.current, sides, numberNormalsRef.current, faceFramesRef.current)
-          // Entering the showcase eases from the presented pose instead of snapping to its frame (#6965).
-          const carry = showcaseCarryRef.current ?? (showcaseCarryRef.current = { from: { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z }, elapsed: 0 })
-          const carried = carry === 'done' ? null : advanceCarriedPose(carry, frame.rotation, deltaMs)
-          if (!carried) showcaseCarryRef.current = 'done'
-          const pose = carried ?? frame.rotation
-          currentMesh.rotation.x = pose.x
-          currentMesh.rotation.y = pose.y
-          currentMesh.rotation.z = pose.z
-          idleTourRef.current = null
-        } else {
-          // Clock-driven tour from the pose idle started at: every face shows, d2 included (#6964).
-          const { x, y, z } = currentMesh.rotation
-          const tour = idleTourRef.current ?? (idleTourRef.current = { base: { x, y, z }, elapsed: 0 })
-          tour.elapsed += deltaMs
-          const pose = getIdleTourRotation(tour.elapsed, sides, tour.base)
-          currentMesh.rotation.set(pose.x, pose.y, pose.z)
-        }
+        // Continuous seeded rotation from the presented pose: no dwell, no upright
+        // targets, no fixed repeating tour. Every occupied face is exposed over
+        // time and the d2 flips continuously (#7233).
+        const { x, y, z } = currentMesh.rotation
+        const motion = idleMotionRef.current ?? (idleMotionRef.current = { base: { x, y, z }, elapsed: 0, seed: idleSeedRef.current })
+        motion.elapsed += deltaMs
+        const pose = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
+        currentMesh.rotation.set(pose.x, pose.y, pose.z)
       }
-      if (phaseRef.current !== 'idle') { idleTourRef.current = null; showcaseCarryRef.current = null }
+      if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
 
       if (onPreviewFaceRef.current && !isRollingRef.current && phaseRef.current !== 'spin') {
         const focused = getFocusedFace(showcaseOrderRef.current, sides, numberNormalsRef.current, currentMesh.rotation)
