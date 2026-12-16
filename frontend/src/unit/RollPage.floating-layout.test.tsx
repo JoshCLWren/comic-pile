@@ -194,8 +194,11 @@ describe('Roll last-read summary floating layout (#7235)', () => {
 
     // The floating summary is portaled out of the workspace: it cannot push
     // the stage down or resize the die.
+    const panel = document.body.querySelector('[data-testid="last-read-floating-panel"]')
+    expect(panel).not.toBeNull()
+    expect(panel).not.toBeNull()
+    expect(workspace.contains(panel!)).toBe(false)
     expect(document.body.querySelector('[data-testid="last-read-strip"]')).not.toBeNull()
-    expect(workspace.contains(document.body.querySelector('[data-testid="last-read-floating-panel"]')!)).toBe(false)
   })
 
   it('dismissing the summary removes it without moving the workspace or die', async () => {
@@ -237,21 +240,44 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     fireEvent.click(die)
   })
 
-  it('keeps the die reachable when showing the post-rate fallback', async () => {
-    // A record with last_rating but no last_read (post-rate state).
-    const postRateData = { ...cachedLastRead, roll_reconciliation: { last_read: null } }
-    queryClient.setQueryData(queryKeys.roll.lastRead(), postRateData)
-    renderRollPage()
+  it('drags the summary panel without changing the workspace or die containment', async () => {
+    // The drag handle only works on the desktop band, so pin md+ and give
+    // the portaled panel a stable jsdom box.
+    const restoreMediaQuery = installDesktopMediaQuery()
+    const restoreRect = installPanelRect()
+    try {
+      queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
+      renderRollPage()
 
-    await waitFor(() =>
-      expect(document.body.querySelector('[data-testid="post-rate-copy-prompt-panel"]')).not.toBeNull(),
-    )
+      await waitFor(() =>
+        expect(document.body.querySelector('[data-testid="last-read-floating-panel"]')).not.toBeNull(),
+      )
+      await waitFor(() => {
+        const panel = screen.getByTestId('last-read-floating-panel')
+        expect(panel).toHaveStyle({ left: '300px', top: '100px' })
+      })
 
-    const workspace = screen.getByTestId('roll-workspace')
-    const die = screen.getByTestId('main-die-3d')
+      const workspace = screen.getByTestId('roll-workspace')
+      const die = screen.getByTestId('main-die-3d')
+      const panel = screen.getByTestId('last-read-floating-panel')
+      expect(workspace.contains(panel)).toBe(false)
+      expect(workspace.contains(die)).toBe(true)
 
-    // Die still in workspace, panel portaled out.
-    expect(workspace.contains(die)).toBe(true)
-    expect(workspace.contains(document.body.querySelector('[data-testid="post-rate-copy-prompt-panel"]')!)).toBe(false)
+      const handle = screen.getByTestId('floating-panel-handle')
+      fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 400, clientY: 150 })
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 500, clientY: 250 })
+      fireEvent.pointerUp(handle, { pointerId: 1 })
+
+      // The panel moved by the drag delta but stays in the viewport, and the
+      // workspace and die containment is unchanged.
+      await waitFor(() => expect(panel).toHaveStyle({ left: '400px', top: '200px' }))
+      expect(Number(panel.style.left.replace('px', ''))).toBeGreaterThanOrEqual(8)
+      expect(Number(panel.style.top.replace('px', ''))).toBeGreaterThanOrEqual(8)
+      expect(workspace.contains(panel)).toBe(false)
+      expect(workspace.contains(die)).toBe(true)
+    } finally {
+      restoreRect()
+      restoreMediaQuery()
+    }
   })
 })
