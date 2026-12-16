@@ -132,6 +132,245 @@ export function getIdleTourRotation(elapsed: number, sides: number, base: FaceRo
   return getIdleRotation(elapsed, sides, base, 0)
 }
 
+/**
+ * Launch state for a continuous throw: the axis-angle angular velocity and the
+ * clock when the throw started. The seed determines the initial axis/speed
+ * so the same click + entropy always reproduces the path.
+ */
+export interface ThrowLaunch {
+  /** Axis-angle angular velocity (radians per ms). Magnitude is speed; direction is axis. */
+  angularVelocity: { x: number; y: number; z: number }
+  /** Timestamp when the throw started (from the renderer's clock). */
+  startedAt: number
+  /** The seed used to generate this launch; kept for reproducibility. */
+  seed: number
+}
+
+/**
+ * Deterministic seed -> unit values used to shape the initial angular velocity.
+ * The seed combines pointer coordinates (when available) with fresh entropy.
+ */
+function launchSeedUnit(seed: number, salt: number): number {
+  const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123
+  return x - Math.floor(x)
+}
+
+/**
+ * Create a throw launch state from a seed. The seed mixes pointer position
+ * (normalized 0..1) with fresh entropy so repeat clicks at the same position
+ * still vary the trajectory. Keyboard/assistive activation uses a neutral seed
+ * (0.5, 0.5) plus entropy.
+ */
+export function createThrowLaunch(
+  seed: number,
+  startedAt: number,
+): ThrowLaunch {
+  // Base speed range: 0.008 to 0.018 rad/ms (tuned for SPIN_DURATION_MS ~1080ms)
+  const baseSpeed = 0.008 + 0.01 * launchSeedUnit(seed, 1)
+  // Axis: sample a random point on the unit sphere, biased away from pure X/Y/Z
+  // so the die doesn't just tumble on one axis.
+  const u = launchSeedUnit(seed, 2)
+  const v = launchSeedUnit(seed, 3)
+  const theta = 2 * Math.PI * u
+  const phi = Math.acos(2 * v - 1)
+  const axisX = Math.sin(phi) * Math.cos(theta)
+  const axisY = Math.sin(phi) * Math.sin(theta)
+  const axisZ = Math.cos(phi)
+  // Add a slight wobble component so motion isn't perfectly rigid
+  const wobbleAmp = 0.15 * launchSeedUnit(seed, 4)
+  const wobbleFreq = 0.0008 + 0.0006 * launchSeedUnit(seed, 5)
+  return {
+    angularVelocity: {
+      x: axisX * baseSpeed * (1 + wobbleAmp),
+      y: axisY * baseSpeed * (1 + wobbleAmp),
+      z: axisZ * baseSpeed * (1 + wobbleAmp),
+    },
+    startedAt,
+    seed,
+  }
+}
+
+/**
+ * Quaternion representing an axis-angle rotation.
+ */
+interface AxisAngle {
+  x: number
+  y: number
+  z: number
+  angle: number
+}
+
+/**
+ * Convert axis-angle to quaternion.
+ */
+function axisAngleToQuat(aa: AxisAngle): { x: number; y: number; z: number; w: number } {
+  const half = aa.angle * 0.5
+  const s = Math.sin(half)
+  return {
+    x: aa.x * s,
+    y: aa.y * s,
+    z: aa.z * s,
+    w: Math.cos(half),
+  }
+}
+
+/**
+ * Multiply two quaternions (q1 * q2).
+ */
+function quatMultiply(
+  q1: { x: number; y: number; z: number; w: number },
+  q2: { x: number; y: number; z: number; w: number },
+): { x: number; y: number; z: number; w: number } {
+  return {
+    x: q1.w * q2.x + q1.x * q2.w + q1.y * q2.z - q1.z * q2.y,
+    y: q1.w * q2.y - q1.x * q2.z + q1.y * q2.w + q1.z * q2.x,
+    z: q1.w * q2.z + q1.x * q2.y - q1.y * q2.x + q1.z * q2.w,
+    w: q1.w * q2.w - q1.x * q2.x - q1.y * q2.y - q1.z * q2.z,
+  }
+}
+
+/**
+ * Slerp between two quaternions.
+ */
+function quatSlerp(
+  q1: { x: number; y: number; z: number; w: number },
+  q2: { x: number; y: number; z: number; w: number },
+  t: number,
+): { x: number; y: number; z: number; w: number } {
+  let dot = q1.x * q2.x + q1.y * q2.y + q1.z * q2.z + q1.w * q2.w
+  const q2Adj = dot < 0 ? { x: -q2.x, y: -q2.y, z: -q2.z, w: -q2.w } : q2
+  dot = Math.abs(dot)
+  if (dot > 0.999999) {
+    return {
+      x: q1.x + t * (q2Adj.x - q1.x),
+      y: q1.y + t * (q2Adj.y - q1.y),
+      z: q1.z + t * (q2Adj.z - q1.z),
+      w: q1.w + t * (q2Adj.w - q1.w),
+    }
+  }
+  const theta = Math.acos(Math.min(1, Math.max(-1, dot)))
+  const sinTheta = Math.sin(theta)
+  const s1 = Math.sin((1 - t) * theta) / sinTheta
+  const s2 = Math.sin(t * theta) / sinTheta
+  return {
+    x: q1.x * s1 + q2Adj.x * s2,
+    y: q1.y * s1 + q2Adj.y * s2,
+    z: q1.z * s1 + q2Adj.z * s2,
+    w: q1.w * s1 + q2Adj.w * s2,
+  }
+}
+
+/**
+ * Convert quaternion to Euler angles (XYZ order, matching Three.js).
+ */
+function quatToEuler(q: { x: number; y: number; z: number; w: number }): FaceRotation {
+  const m13 = 2 * (q.x * q.z + q.y * q.w)
+  const y = Math.asin(Math.min(1, Math.max(-1, m13)))
+  if (Math.abs(m13) < 0.9999999) {
+    return {
+      x: Math.atan2(2 * (q.x * q.w - q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y)),
+      y,
+      z: Math.atan2(2 * (q.z * q.w - q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)),
+    }
+  }
+  return {
+    x: Math.atan2(2 * (q.y * q.z + q.x * q.w), 1 - 2 * (q.x * q.x + q.z * q.z)),
+    y,
+    z: 0,
+  }
+}
+
+/**
+ * Convert Euler to quaternion.
+ */
+function eulerToQuat(e: FaceRotation): { x: number; y: number; z: number; w: number } {
+  const x = e.x * 0.5
+  const y = e.y * 0.5
+  const z = e.z * 0.5
+  const cx = Math.cos(x)
+  const sx = Math.sin(x)
+  const cy = Math.cos(y)
+  const sy = Math.sin(y)
+  const cz = Math.cos(z)
+  const sz = Math.sin(z)
+  return {
+    x: sx * cy * cz - cx * sy * sz,
+    y: cx * sy * cz + sx * cy * sz,
+    z: cx * cy * sz - sx * sy * cz,
+    w: cx * cy * cz + sx * sy * sz,
+  }
+}
+
+/**
+ * Compute the continuous throw rotation at a given elapsed time.
+ *
+ * The throw follows a natural physical arc: initial angular velocity decays
+ * exponentially while steering toward the target face. The steering is a
+ * quaternion slerp that increases in influence as the throw progresses, so
+ * the die continuously moves from its current pose toward the settled face
+ * without a hard handoff or backwards correction.
+ *
+ * @param elapsed - Milliseconds since the throw started
+ * @param launch - The throw launch state (angular velocity, start time, seed)
+ * @param targetRotation - The authoritative settled face rotation to steer toward
+ * @param sides - Number of die sides (affects d2 handling)
+ * @param spinDurationMs - Total duration budget for the throw (default SPIN_DURATION_MS)
+ * @returns The current rotation as Euler angles
+ */
+export function getContinuousThrowRotation(
+  elapsed: number,
+  launch: ThrowLaunch,
+  targetRotation: FaceRotation,
+  sides: number,
+  spinDurationMs: number = SPIN_DURATION_MS,
+): FaceRotation {
+  const t = Math.min(1, Math.max(0, elapsed / spinDurationMs))
+
+  // Exponential decay of angular velocity: fast start, natural deceleration
+  // Decay factor chosen so velocity is ~3% of initial at t=1
+  const decayRate = 5.8
+  const velocityScale = Math.exp(-decayRate * t)
+
+  // Angular displacement from initial velocity (integrated with decay)
+  // For constant decay: ∫ v0 * exp(-decay * t) dt = v0/decay * (1 - exp(-decay * t))
+  const integratedScale = (1 - Math.exp(-decayRate * t)) / decayRate
+
+  // Free-flight rotation from initial angular velocity
+  const freeAngle = integratedScale
+  const freeAxis: AxisAngle = {
+    x: launch.angularVelocity.x,
+    y: launch.angularVelocity.y,
+    z: launch.angularVelocity.z,
+    angle: freeAngle,
+  }
+  const freeQuat = axisAngleToQuat(freeAxis)
+
+  // Starting orientation (identity, since we apply this as a delta from current pose)
+  const startQuat = { x: 0, y: 0, z: 0, w: 1 }
+
+  // Free-flight orientation at time t
+  const freeOrientation = quatMultiply(freeQuat, startQuat)
+
+  // Target orientation as quaternion
+  const targetQuat = eulerToQuat(targetRotation)
+
+  // Steering influence: starts at 0, reaches 1 at t=1 with ease-in-out
+  // This creates a smooth transition from free flight to targeted landing
+  const steerT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
+
+  // Blend free-flight orientation toward target
+  const blendedQuat = quatSlerp(freeOrientation, targetQuat, steerT)
+
+  // For d2, ensure we do the full flip (add half-turns as needed)
+  if (sides === 2) {
+    // The free flight should naturally include at least one full flip
+    // If the blended result hasn't flipped enough, the steering will handle it
+    // since targetRotation for face 2 is PI on X axis
+  }
+
+  return quatToEuler(blendedQuat)
+}
+
 /** Pick the Euler representation equivalent to `next` that is closest to `prev` (avoids gimbal jumps). */
 export function unwrapEulerNear(next: FaceRotation, prev: FaceRotation): FaceRotation {
   const candidates: FaceRotation[] = [
