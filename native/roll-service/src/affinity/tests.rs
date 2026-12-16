@@ -491,3 +491,91 @@ fn floating_point_mean_at_rating_bound_keeps_contributions_finite() {
     assert_eq!(p.contributions.len(), 1);
     assert_eq!(p.contributions[0].contribution, 0.0);
 }
+
+/// Full-history regression for #7024's binding fixtures: the frozen
+/// 3,366-row Wolverine #65 canonical matrix exercises the real model core
+/// (post-canonicalization input, not raw DB rows). The validation-selected
+/// model must reproduce the frozen score 2.980164798304940, which displays
+/// as 3.0 / 5 — never the 3.5 fallback. Feature identity is
+/// `(namespace, dictionary index)`; the fixture's published stable_id labels
+/// are provenance and do not change the score. The raw 12-row loader fixture
+/// (creator-only, 3.155725706260466) is exercised by issue_affinity_http.rs
+/// and does not replace this full-history regression.
+#[test]
+fn wolverine_65_full_history_reproduces_frozen_oracle() {
+    let data: serde_json::Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/affinity/wolverine_65_full_affinity.json"
+    ))
+    .unwrap();
+
+    let namespaces: Vec<String> = data["feature_namespaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect();
+
+    let rows = data["rows"].as_array().unwrap();
+    let mut history: Vec<RatedIssue> = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let cols = row.as_array().unwrap();
+        history.push(RatedIssue {
+            issue_id: format!("row-{index}"),
+            rating: cols[2].as_f64().unwrap(),
+            rated_at: cols[0].as_i64().unwrap(),
+            batch_id: None,
+            series_id: None,
+            features: cols[3]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|idx| {
+                    let j = idx.as_u64().unwrap() as usize;
+                    AffinityFeature::new(
+                        namespaces[j].clone(),
+                        j.to_string(),
+                        "",
+                        "full-history fixture",
+                    )
+                })
+                .collect(),
+        });
+    }
+
+    let target_features: Vec<AffinityFeature> = data["target_feature_indices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|idx| {
+            let j = idx.as_u64().unwrap() as usize;
+            AffinityFeature::new(
+                namespaces[j].clone(),
+                j.to_string(),
+                "",
+                "full-history fixture",
+            )
+        })
+        .collect();
+
+    let prediction = predict_affinity(
+        &history,
+        "wolverine-65",
+        &target_features,
+        AffinityConfig::default(),
+    );
+
+    assert_eq!(prediction.status, AffinityStatus::Ready);
+    assert_eq!(prediction.history_rows, 3366);
+    assert_eq!(prediction.target_feature_count, 18);
+    assert_eq!(prediction.known_feature_count, 18);
+    assert_eq!(prediction.coverage, 1.0);
+    assert_eq!(prediction.matching_evidence_issues, 1349);
+    let estimate = prediction.estimate.unwrap();
+    assert!(
+        (estimate - 2.980164798304940).abs() < 1e-8,
+        "estimate {estimate}"
+    );
+    // Half-star display rounds 2.98... up to 3.0 / 5, never the 3.5 fallback.
+    let displayed = (estimate * 2.0).round() / 2.0;
+    approx(displayed, 3.0);
+}
