@@ -19,7 +19,7 @@
 //! that does not exist) gets the same 404 shape for both cases, so
 //! existence of other readers' issues never leaks. Sparse history is a
 //! typed 200 outcome (`insufficient_history` / `insufficient_evidence`
-//! with `estimate: null`), never a 500 or a default rating.
+//! with the explicit 3.5 default estimate), never a 500 or a default rating.
 
 use super::affinity_loading::load_creator_affinity_input;
 use super::{not_found, resolve_user_id};
@@ -140,8 +140,10 @@ pub struct IssueAffinityResponse {
     pub issue_id: i64,
     /// `ready`, `insufficient_evidence` or `insufficient_history`.
     pub status: String,
+    /// Always present for an owned target: the learned estimate when
+    /// evidence is adequate, otherwise the explicit 3.5 default.
     #[schema(required)]
-    pub estimate: Option<f64>,
+    pub estimate: f64,
     #[schema(required)]
     pub personal_mean: Option<f64>,
     pub model: String,
@@ -180,6 +182,10 @@ fn backtest_status_str(status: BacktestStatus) -> &'static str {
 
 fn model_fields(model: &SelectedModel) -> (&'static str, Option<String>) {
     match model {
+        SelectedModel::CreatorMeanRidge => ("creator_mean_ridge", None),
+        SelectedModel::CombinedMeanRidge => ("combined_mean_ridge", None),
+        SelectedModel::CombinedExtremaRidge => ("combined_extrema_ridge", None),
+        SelectedModel::SemanticMeanEqual => ("semantic_mean_equal", None),
         SelectedModel::PersonalMean => ("personal_mean", None),
         SelectedModel::EqualNamespaces => ("equal_namespaces", None),
         SelectedModel::SingleNamespace(ns) => ("single_namespace", Some(ns.clone())),
@@ -231,7 +237,9 @@ fn response_dto(issue_id: i64, prediction: &AffinityPrediction) -> IssueAffinity
     IssueAffinityResponse {
         issue_id,
         status: status_str(prediction.status).to_string(),
-        estimate: prediction.estimate,
+        estimate: prediction
+            .estimate
+            .unwrap_or(crate::affinity::DEFAULT_ESTIMATE),
         personal_mean: prediction.personal_mean,
         model: model.to_string(),
         single_namespace,
@@ -298,6 +306,17 @@ mod tests {
             model_fields(&SelectedModel::FallbackEqualNamespaces),
             ("fallback_equal_namespaces", None)
         );
+        for (model, name) in [
+            (SelectedModel::CreatorMeanRidge, "creator_mean_ridge"),
+            (SelectedModel::CombinedMeanRidge, "combined_mean_ridge"),
+            (
+                SelectedModel::CombinedExtremaRidge,
+                "combined_extrema_ridge",
+            ),
+            (SelectedModel::SemanticMeanEqual, "semantic_mean_equal"),
+        ] {
+            assert_eq!(model_fields(&model), (name, None));
+        }
         assert_eq!(count(100_001), 100_001);
     }
 }
