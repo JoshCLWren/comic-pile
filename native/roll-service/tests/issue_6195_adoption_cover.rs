@@ -149,7 +149,8 @@ async fn post_json(
 
 #[tokio::test]
 async fn test_series_mapping_partial_success_hydrates_cover() {
-    // #7110: Ensure series mapping partial success hydrates covers for confirmed issues
+    // #7110: Ensure series mapping partial success hydrates covers
+    // for confirmed issues and reports partial success in the response.
     let _provider_env = PROVIDER_ENV_LOCK.lock().await;
     let previous_key = std::env::var("COMICVINE_API_KEY").ok();
     std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
