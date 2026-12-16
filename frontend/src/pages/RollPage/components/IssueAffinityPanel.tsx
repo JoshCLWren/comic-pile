@@ -17,7 +17,15 @@ function provenance(data: IssueAffinityResponse): string {
 
 export function IssueAffinityPanel({ issueId }: { issueId: number }) {
   const { data, isPending, isError } = useIssueAffinity(issueId)
-  const estimate = data?.status === 'ready' ? data.estimate : null
+  // The response always carries a numeric estimate for an owned target;
+  // insufficient evidence is the explicit 3.5 default.
+  const estimate = data?.estimate ?? null
+  const dataSupported = data?.status === 'ready'
+  const summary = dataSupported && data ? provenance(data) : 'Default estimate'
+  const averageHint =
+    dataSupported && data && data.model !== 'personal_mean' && data.personal_mean != null
+      ? ` · your average ${stars(data.personal_mean)}`
+      : ''
   return (
     <div
       role="status"
@@ -31,9 +39,8 @@ export function IssueAffinityPanel({ issueId }: { issueId: number }) {
             {estimate != null ? stars(estimate) : '3.5'} / 5
           </strong>
           <span className="block text-xs">
-            {estimate != null ? provenance(data) : 'Default estimate'}
-            {estimate != null && data.model !== 'personal_mean' && data.personal_mean != null &&
-              ` · your average ${stars(data.personal_mean)}`}
+            {summary}
+            {averageHint}
           </span>
         </>
       )}
