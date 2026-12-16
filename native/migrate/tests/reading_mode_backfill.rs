@@ -168,6 +168,10 @@ async fn seed_legacy_mode_state(client: &Client) {
                (7974517, 7974506, NOW(), NULL, 6, NULL,
                 NULL, NULL, NULL, false),
                (7974518, 7974507, NOW(), NULL, 6, NULL,
+                'deep', 'explore', 'quiz', true),
+               (7974519, 7974508, NOW() - interval '3 hours', NULL, 6, 7974508,
+                NULL, NULL, NULL, false),
+               (7974520, 7974508, NOW() - interval '30 minutes', NULL, 6, NULL,
                 'deep', 'explore', 'quiz', true);
              INSERT INTO events (type, user_id, context, timestamp)
              VALUES ('reading_mode', 7974502,
@@ -252,6 +256,10 @@ async fn winning_live_rows_backfill_exactly_one_event_and_never_touch_sessions()
     assert_eq!(mode_event_count(&client, 7974503).await, 0);
     assert_eq!(mode_event_count(&client, 7974504).await, 0);
     assert_eq!(mode_event_count(&client, 7974506).await, 0);
+    // The empty-mode pending winner outranks the newer state-carrying row:
+    // the ranking applies to every live row in the window and the mode-state
+    // filter only to the winner, exactly as the retired resolver behaved.
+    assert_eq!(mode_event_count(&client, 7974508).await, 0);
     // Pending priority beats the newer non-pending row.
     assert_eq!(mode_event_count(&client, 7974505).await, 1);
     assert_event_shape(
@@ -287,7 +295,7 @@ async fn winning_live_rows_backfill_exactly_one_event_and_never_touch_sessions()
         .await
         .unwrap()
         .get(0);
-    assert_eq!(sessions, 8);
+    assert_eq!(sessions, 10);
     let row = client
         .query_one(
             "SELECT reading_bandwidth, reading_intent, reading_mode_source,
