@@ -52,6 +52,16 @@ const COVER_ID_CHUNK: usize = 100;
 /// Hydration is best effort and must not extend the commit's browser deadline.
 const HYDRATION_BUDGET: Duration = Duration::from_secs(4);
 
+/// Remaining hydration budget derived from the shared request deadline
+/// (#7109): the fixed [`HYDRATION_BUDGET`] cap shrinks to whatever is left of
+/// the in-flight request, so a commit that already consumed most of its
+/// deadline can never be pushed over the ingress timeout by cover I/O after
+/// the transaction has committed. Outside a request task (tests, tooling) no
+/// deadline is installed and the full cap applies.
+fn hydration_budget() -> Duration {
+    crate::db::remaining_request_timeout(HYDRATION_BUDGET)
+}
+
 fn nonempty(value: &Value) -> Option<&str> {
     value.as_str().map(str::trim).filter(|s| !s.is_empty())
 }
@@ -225,7 +235,7 @@ pub(crate) async fn fetch_cover_patches(
 /// already carry a cover are left untouched, so a re-adoption or a manual
 /// correction is never overwritten by a sparser roster answer.
 pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, issue_ids: &[i32]) {
-    if issue_ids.is_empty() {
+    if issue_ids.is_empty() || hydration_budget().is_zero() {
         return;
     }
     let mut bounded: Vec<i32> = Vec::with_capacity(issue_ids.len().min(MAX_HYDRATION_ISSUES));
@@ -275,8 +285,14 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
     if external_ids.is_empty() {
         return;
     }
+    // The provider fetch draws from what is left of the request deadline,
+    // not a fresh fixed budget stacked on top of the commit (#7109).
+    let budget = hydration_budget();
+    if budget.is_zero() {
+        return;
+    }
     let patches = match tokio::time::timeout(
-        HYDRATION_BUDGET,
+        budget,
         fetch_cover_patches(&state.comicvine_limits, &state.outbound, &external_ids),
     )
     .await
@@ -294,6 +310,9 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
             ids.push(id);
             jsons.push(text);
         }
+    }
+    if hydration_budget().is_zero() {
+        return;
     }
     // Held identity row lock is short: one statement for the whole adoption.
     if let Ok(conn) = crate::db::checkout(state).await {

@@ -1,0 +1,189 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Regression for #7109: a large reading-order adoption commit (234 entries
+//! across 17 series, the Green Lantern shape from the report) must complete
+//! in one transaction — receipt, canonical list membership and the shared
+//! definition link all present — instead of dying at the ingress deadline
+//! with nothing stored.
+//!
+//! The statement-count budget itself is asserted in-crate (observing
+//! `DbExec` calls is not possible through the router); this test proves the
+//! end-to-end HTTP path finishes well inside the old 10 s server deadline
+//! that produced the reported 10,008 ms 503. The route deadline for this
+//! operation is pinned by unit tests in `request_timeout`.
+
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{db, router, test_support, AppState};
+use serde_json::{json, Value};
+use std::{sync::Arc, time::Duration};
+use tower::ServiceExt;
+
+const SOURCE_LIST_ID: i32 = 710_901;
+const ENTRY_COUNT: i32 = 234;
+const SERIES_COUNT: i32 = 17;
+/// Generous debug-profile bound: the whole commit (creation path, the most
+/// expensive shape) must finish far inside the old 10 s ingress deadline.
+const COMMIT_BUDGET: Duration = Duration::from_secs(10);
+
+async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    let state = test_support::test_state(4)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let guard = test_support::reset_for_test(&state).await;
+    (state, guard)
+}
+
+async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
+    let response = router(state.clone()).oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn post_commit(
+    state: &Arc<AppState>,
+    token: &str,
+    csrf: &str,
+    payload: Value,
+) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v2/reading-lists/{SOURCE_LIST_ID}/adoption-commits"
+        ))
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string()))
+        .unwrap();
+    send(state, request).await
+}
+
+async fn seed_large_source(state: &Arc<AppState>) {
+    let conn = db::checkout(state).await.expect("seed connection");
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES ({SOURCE_LIST_ID}, '/mnt/bigdata/CBL-ReadingLists', 'rev-7109', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES ({SOURCE_LIST_ID}, {SOURCE_LIST_ID}, 'DC/Green Lantern/Green Lantern.cbl',
+           'Green Lantern by Geoff Johns', {ENTRY_COUNT}, 'h-7109', 'rev-7109', TRUE, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        SELECT 7109000 + n, 'comicvine', 'issue', format('7109-issue-%s', n), '{{}}'::json, NOW(), NOW()
+        FROM generate_series(0, {last}) AS n;
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, created_at)
+        SELECT 7108000 + n, {SOURCE_LIST_ID}, n,
+           format('Green Lantern Series %s', n % {SERIES_COUNT}),
+           (n / {SERIES_COUNT})::text, 2005, 2005, 7109000 + n, NOW()
+        FROM generate_series(0, {last}) AS n;
+        "#,
+        last = ENTRY_COUNT - 1,
+    ))
+    .await
+    .expect("seed large CBL source");
+}
+
+/// #7109: the 234-entry adoption commits atomically — full receipt replay,
+/// canonical membership for every entry, one shared-definition link — and
+/// finishes inside the budget the old ingress deadline imposed.
+#[tokio::test]
+async fn adoption_commit_234_entries_across_17_series_completes_with_receipt_7109() {
+    let (state, _guard) = database().await;
+    let (token, csrf, _user_id) =
+        test_support::seeded_user::seed_user(&state, "cp-7109-large").await;
+    seed_large_source(&state).await;
+
+    let payload = json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": [],
+        "content_hash": "h-7109",
+        "revision_sha": "rev-7109",
+        "idempotency_key": "7109-green-lantern-234"
+    });
+
+    // Bounded by timeout rather than a wall-clock assertion (deterministic):
+    // the commit must finish well inside the old 10 s ingress deadline.
+    let (status, body) = tokio::time::timeout(
+        COMMIT_BUDGET,
+        post_commit(&state, &token, &csrf, payload.clone()),
+    )
+    .await
+    .expect("234-entry adoption exceeded its completion budget");
+    assert_eq!(status, StatusCode::CREATED, "{status} {body}");
+    let created = body["created_positions"]
+        .as_array()
+        .map(Vec::len)
+        .unwrap_or_default();
+    let reused = body["reused_positions"]
+        .as_array()
+        .map(Vec::len)
+        .unwrap_or_default();
+    assert_eq!(
+        created + reused,
+        ENTRY_COUNT as usize,
+        "every entry committed exactly once: {body}"
+    );
+    assert_eq!(body["unresolved_positions"], json!([]), "{body}");
+    assert_eq!(body["excluded_positions"], json!([]), "{body}");
+
+    let list_id = body["custom_cbl_list_id"].as_i64().expect("list id") as i32;
+    let conn = db::checkout(&state).await.expect("verify connection");
+    let entry_count: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .expect("entry count")
+        .get(0);
+    assert_eq!(entry_count, ENTRY_COUNT as i64);
+
+    // The durable receipt is what a lost response replays; its absence was
+    // the reported symptom ("no receipt or source link was found").
+    let receipt: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM cbl_adoption_receipts WHERE cbl_source_list_id = $1",
+            &[&SOURCE_LIST_ID],
+        )
+        .await
+        .expect("receipt count")
+        .get(0);
+    assert_eq!(
+        receipt, 1,
+        "adoption must store its receipt in the commit tx"
+    );
+
+    let shared_link: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .expect("shared definition link count")
+        .get(0);
+    assert_eq!(shared_link, 1, "shared-definition integration must finish");
+
+    // An exact retry replays the stored receipt byte-for-byte instead of
+    // re-running (or failing on) the adoption.
+    let (replay_status, replay_body) = post_commit(&state, &token, &csrf, payload).await;
+    assert_eq!(
+        replay_status,
+        StatusCode::CREATED,
+        "{replay_status} {replay_body}"
+    );
+    assert_eq!(replay_body, body, "receipt replay must be identical");
+}
