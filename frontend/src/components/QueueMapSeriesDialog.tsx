@@ -180,6 +180,7 @@ export default function QueueMapSeriesDialog({
   const [step, setStep] = useState<DialogStep>('search')
   const [query, setQuery] = useState(() => seriesSearchSeed(threadTitle))
   const [searchTerm, setSearchTerm] = useState(() => seriesSearchSeed(threadTitle))
+  const [searchThreadId, setSearchThreadId] = useState<number | null>(isOpen ? threadId : null)
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
   // Explicit row decisions override each row's `default_selected`, so a preview that ships rows unselected (#6546) stays selectable.
   const [rowSelection, setRowSelection] = useState<SeriesMappingRowSelection>(
@@ -192,7 +193,8 @@ export default function QueueMapSeriesDialog({
   const searchQuery = useComicVineSearch({
     query: searchTerm,
     pageSize: SEARCH_PAGE_SIZE,
-    enabled: isOpen && step === 'search',
+    // Wait until the open/thread reset pairs the search term with this thread.
+    enabled: isOpen && searchThreadId === threadId && step === 'search',
     // Rank the Queue's thread-level series search by the same owned issue
     // context the per-issue dialog uses, once the origin issue is known.
     issueId: originIssueId,
@@ -211,19 +213,18 @@ export default function QueueMapSeriesDialog({
   )
   const commit = useQueueSeriesMappingCommit()
 
-  
-
-  
-
   useEffect(() => {
     if (isOpen) {
       const initial = seriesSearchSeed(threadTitle)
       setStep('search')
       setQuery(initial)
       setSearchTerm(initial)
+      setSearchThreadId(threadId)
       setSelectedSeries(null)
       setRowSelection(new Map())
       commit.reset()
+    } else {
+      setSearchThreadId(null)
     }
     // Reset only on open transitions; the search query is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps

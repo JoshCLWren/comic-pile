@@ -246,4 +246,37 @@ describe('ComicVine automatic search seed', () => {
     expect(nextPage?.query.q?.[0]).toBe('Thor')
     expect(nextPage?.query.issue_id?.[0]).toBe('43')
   })
+
+  it.each(['reopen', 'switch'])('uses the active seed after mounted Queue context %s', async (transition) => {
+    const handlers = queueHandlers()
+    transport = installReadingListTransport({ ...handlers, 'GET /api/v2/threads/8/issues': handlers['GET /api/v2/threads/7/issues'] })
+    const props = { onClose: vi.fn(), onMapped: vi.fn() }
+    const original = { threadId: 7, threadTitle: 'Thor (Vol. 1) (1966 - 1996)' }
+    const view = render(<QueueMapSeriesDialog {...props} {...original} isOpen />, { wrapper: Provider })
+    await waitFor(() => expect(screen.getByTestId('queue-map-series-result')).toBeEnabled())
+    expect(searchCalls()[0]?.query.q?.[0]).toBe('Thor')
+    const input = screen.getByTestId('queue-map-series-search-input')
+    const typed = 'A Reader Typed Term'
+    fireEvent.change(input, { target: { value: typed } })
+    await waitFor(() => expect(searchCalls().at(-1)?.query.q?.[0]).toBe(typed))
+    expect(input).toHaveValue(typed)
+
+    const at = searchCalls().length
+    const isReopen = transition === 'reopen'
+    const next = isReopen ? original : { threadId: 8, threadTitle: 'Balder the Brave (Vol. 1)' }
+    const expected = isReopen ? 'Thor' : 'Balder the Brave'
+    // Expire the cached provider terms without changing timers or awaiting five real minutes.
+    const later = Date.now() + 6 * 60_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later)
+    try {
+      if (isReopen) view.rerender(<QueueMapSeriesDialog {...props} {...original} isOpen={false} />)
+      view.rerender(<QueueMapSeriesDialog {...props} {...next} isOpen />)
+      await waitFor(() => expect(searchCalls().slice(at).some((call) => call.query.q?.[0] === expected)).toBe(true))
+      expect(searchCalls()[at]?.query.q?.[0]).toBe(expected)
+      expect(screen.getByTestId('queue-map-series-search-input')).toHaveValue(expected)
+      expectNoMappingWrites()
+    } finally {
+      clock.mockRestore()
+    }
+  })
 })

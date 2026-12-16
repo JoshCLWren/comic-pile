@@ -1,5 +1,5 @@
 {
-  "source": "CI run 49507344285 main b74c65d734a6e916e00145674182077f6fb3f9fc (frontend-unit-test-shards job logs); +3 files added on main since, durations measured locally 2026-12-15 targeted vitest run (PR #7093 repair); +1 file added on PR #7192 since, duration measured locally 2026-12-16 targeted vitest run; +1 file added on PR #7211 since, duration measured locally 2026-12-16 targeted vitest run",
+  "source": "CI run 49507344285 main b74c65d734a6e916e00145674182077f6fb3f9fc (frontend-unit-test-shards job logs); +3 files added on main since, durations measured locally 2026-12-15 targeted vitest run (PR #7093 repair); +1 file added on PR #7192 since, duration measured locally 2026-12-16 targeted vitest run; +1 file added on PR #7211 since, duration measured locally 2026-12-16 targeted vitest run; +1 file added on PR #7244, duration measured locally 2026-12-16 targeted Vitest default-reporter run",
   "unit": "milliseconds per test file (vitest default-reporter per-file duration)",
   "durations_ms": {
     "src/test/network-budget/authTransitions.network.test.tsx": 771,
@@ -62,6 +62,7 @@
     "src/unit/ComicVineSearchDialog.discovery.test.tsx": 189,
     "src/unit/ComicVineSearchDialog.exactIssueScope.test.tsx": 1046,
     "src/unit/ComicVineSearchDialog.test.tsx": 21024,
+    "src/unit/ComicVineSearchSeed.test.tsx": 1875,
     "src/unit/CompactIssueCardTrigger.test.tsx": 735,
     "src/unit/CompletedThreadsSection.test.tsx": 336,
     "src/unit/ConfirmDialog.test.tsx": 378,
