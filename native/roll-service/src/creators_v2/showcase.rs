@@ -115,13 +115,23 @@ const MAX_DISTINCT_ISSUES: usize = 32;
 const MAX_FALLBACK_ISSUES: usize = 6;
 /// Candidate creators whose covers load together in one bounded query.
 const COVER_BATCH_POOLS: usize = 8;
+/// Exhibition floor (#7223): a creator needs at least this many distinct
+/// personally rated issues with a verified exhibiting credit before any cover
+/// lookup runs.
+const MIN_EXHIBITION_RATED_ISSUES: usize = 6;
+/// Exhibition floor (#7223): a scene needs at least this many issues with
+/// usable covers resolving to this many distinct normalized display cover
+/// URLs. Provider size aliases cannot count twice.
+const MIN_EXHIBITION_COVERS: usize = 6;
 
-/// One creator's candidate pool: rated headline issue IDs sorted by rating desc.
+/// One creator's candidate pool: the qualifying rated population (#7223),
+/// sorted by rating desc then issue id asc, with its exhibition statistics.
 struct CreatorPool {
     key: String,
     display_name: String,
-    average_rating: Option<f64>,
+    average_rating: f64,
     ratings_count: i64,
+    credited_roles: Vec<String>,
     rated_issue_ids: Vec<i64>,
 }
 
@@ -174,6 +184,87 @@ async fn load_covers(
 /// A stored cover is usable when it is a non-blank URL.
 fn usable_cover(url: Option<&String>) -> Option<&str> {
     url.map(|url| url.trim()).filter(|url| !url.is_empty())
+}
+
+/// The Comic Vine host whose uploads serve one asset under several size
+/// segments (#7223).
+const COMICVINE_COVER_HOST: &str = "comicvine.gamespot.com";
+/// Path segments naming one rendition of the same asset, mirroring the
+/// frontend `RESIZABLE_SEGMENTS` in `utils/coverImageSource.ts`. Avatar crops
+/// (`square_avatar`, `square_small`) are deliberately not resizable covers.
+const RESIZABLE_COVER_SEGMENTS: [&str; 4] = [
+    "original",
+    "scale_large",
+    "scale_medium",
+    "scale_small",
+];
+/// The rendition every compact cover surface displays (#7223).
+const DISPLAY_COVER_SEGMENT: &str = "scale_small";
+
+/// The normalized display URL of one stored cover (#7223): Comic Vine
+/// gamespot uploads serve the same asset under `original`, `scale_large`,
+/// `scale_medium` and `scale_small` segments, and every one of them displays
+/// as `scale_small` — the URL `coverUrlForDisplay(url, 'compact')` renders,
+/// exactly what the ambient cover pool normalizes before its own dedupe.
+/// Two size aliases of one asset therefore normalize to one value and cannot
+/// count as two distinct covers. Every other URL (other providers, crops,
+/// query strings, fragments) keeps its exact stored value; this never invents
+/// a transform for a source it does not control.
+fn display_cover_url(url: &str) -> String {
+    let Some(rest) = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+        .or_else(|| {
+            let (scheme, rest) = url.split_once("://")?;
+            scheme.eq_ignore_ascii_case("http").then_some(rest)
+        })
+    else {
+        return url.to_owned();
+    };
+    let host_end = rest
+        .find(['/', '?', '#'])
+        .unwrap_or(rest.len());
+    if !rest[..host_end].eq_ignore_ascii_case(COMICVINE_COVER_HOST) {
+        return url.to_owned();
+    }
+    let path_and_tail = &rest[host_end..];
+    let tail_start = path_and_tail
+        .find(['?', '#'])
+        .unwrap_or(path_and_tail.len());
+    let (path, tail) = path_and_tail.split_at(tail_start);
+    let segments: Vec<&str> = path.split('/').collect();
+    let Some(uploads_at) = segments.iter().position(|segment| *segment == "uploads") else {
+        return url.to_owned();
+    };
+    let Some(variant_at) = segments[uploads_at + 1..]
+        .iter()
+        .position(|segment| RESIZABLE_COVER_SEGMENTS.contains(segment))
+        .map(|offset| uploads_at + 1 + offset)
+    else {
+        return url.to_owned();
+    };
+    if segments[variant_at] == DISPLAY_COVER_SEGMENT {
+        return url.to_owned();
+    }
+    let mut normalized = String::with_capacity(url.len());
+    normalized.push_str(&url[..host_end + 7 + 1 + 1]); // never reached; replaced below
+    let _ = &mut normalized;
+    // Rebuild the URL byte-exactly outside the rewritten segment.
+    let prefix_len = url.len() - path_and_tail.len() + path.len();
+    normalized.clear();
+    normalized.push_str(&url[..prefix_len]);
+    for (index, segment) in segments.iter().enumerate() {
+        if index > 0 {
+            normalized.push('/');
+        }
+        if index == variant_at {
+            normalized.push_str(DISPLAY_COVER_SEGMENT);
+        } else {
+            normalized.push_str(segment);
+        }
+    }
+    normalized.push_str(tail);
+    normalized
 }
 
 /// Fill one creator's scene in rating order (#6864): skip issues with no
