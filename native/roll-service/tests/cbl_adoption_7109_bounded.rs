@@ -54,17 +54,16 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     )
 }
 
-async fn post_commit(
+async fn post_commit_to(
     state: &Arc<AppState>,
     token: &str,
     csrf: &str,
+    list_id: i32,
     payload: Value,
 ) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("POST")
-        .uri(format!(
-            "/api/v2/reading-lists/{SOURCE_LIST_ID}/adoption-commits"
-        ))
+        .uri(format!("/api/v2/reading-lists/{list_id}/adoption-commits"))
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header("x-csrf-token", csrf)
         .header(header::COOKIE, format!("csrf_token={csrf}"))
@@ -72,6 +71,15 @@ async fn post_commit(
         .body(Body::from(payload.to_string()))
         .unwrap();
     send(state, request).await
+}
+
+async fn post_commit(
+    state: &Arc<AppState>,
+    token: &str,
+    csrf: &str,
+    payload: Value,
+) -> (StatusCode, Value) {
+    post_commit_to(state, token, csrf, SOURCE_LIST_ID, payload).await
 }
 
 async fn seed_large_source(state: &Arc<AppState>) {
@@ -301,30 +309,6 @@ mod transaction_budget {
         fn flush(&self) {}
     }
 
-    pub async fn check<F: Future>(request: F) -> F::Output {
-        static INIT: Once = Once::new();
-        INIT.call_once(|| {
-            log::set_logger(&Recorder).expect("install test command recorder");
-            log::set_max_level(log::LevelFilter::Debug);
-        });
-        assert!(PHASE.replace(Some(Phase::AwaitingStart)).is_none());
-        let response = request.await;
-        let phase = PHASE.replace(None);
-        let Some(Phase::Committed(commands)) = phase else {
-            panic!("adoption did not commit a recorded transaction: {phase:?}");
-        };
-        // A low count means the recorder stopped observing queries; the
-        // materialization phase alone uses nine commands.
-        assert!(
-            commands >= 10,
-            "driver recorder observed only {commands} commands"
-        );
-        response
-    }
-
-    /// Commands observed by the most recent [`check`] call is returned via
-    /// a thread-local side channel instead: callers that need the count
-    /// use [`check_counted`].
     pub async fn check_counted<F: Future>(request: F) -> (F::Output, usize) {
         static INIT: Once = Once::new();
         INIT.call_once(|| {
@@ -431,7 +415,8 @@ async fn adoption_commit_with_volume_exclusion_excludes_and_stays_bounded_7109()
         "idempotency_key": "7109-excluded-234"
     });
     let ((status, body), commands) =
-        transaction_budget::check_counted(post_commit(&state, &token, &csrf, payload)).await;
+        transaction_budget::check_counted(post_commit_to(&state, &token, &csrf, 710_902, payload))
+            .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
     assert_eq!(
         body["excluded_positions"].as_array().map(Vec::len),
@@ -513,7 +498,7 @@ async fn adoption_same_name_distinct_volumes_stay_distinct_7109() {
         "revision_sha": "rev-7109v",
         "idempotency_key": "7109-volumes"
     });
-    let (status, body) = post_commit(&state, &token, &csrf, payload).await;
+    let (status, body) = post_commit_to(&state, &token, &csrf, 710_903, payload).await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
     assert_eq!(
         body["created_positions"].as_array().map(Vec::len),
@@ -608,7 +593,7 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
         "revision_sha": "rev-7109n",
         "idempotency_key": "7109-numbers"
     });
-    let (status, body) = post_commit(&state, &token, &csrf, payload).await;
+    let (status, body) = post_commit_to(&state, &token, &csrf, 710_904, payload).await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
     let created = body["created_positions"]
         .as_array()
@@ -758,7 +743,7 @@ async fn adoption_unresolved_conflict_sibling_reported_and_replays_7109() {
         "revision_sha": "rev-7109u",
         "idempotency_key": "7109-unresolved"
     });
-    let (status, body) = post_commit(&state, &token, &csrf, payload.clone()).await;
+    let (status, body) = post_commit_to(&state, &token, &csrf, 710_905, payload.clone()).await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
     assert_eq!(body["reused_positions"], json!([0, 2, 3]), "{body}");
     assert_eq!(body["created_positions"], json!([]), "{body}");
@@ -779,7 +764,8 @@ async fn adoption_unresolved_conflict_sibling_reported_and_replays_7109() {
         .get(0);
     assert_eq!(members, 2, "one membership per adopted issue");
     drop(conn);
-    let (replay_status, replay_body) = post_commit(&state, &token, &csrf, payload).await;
+    let (replay_status, replay_body) =
+        post_commit_to(&state, &token, &csrf, 710_905, payload).await;
     assert_eq!(
         replay_status,
         StatusCode::CREATED,
