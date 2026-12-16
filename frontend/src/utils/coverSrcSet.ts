@@ -16,11 +16,11 @@ export function safeCoverSrcSet(input: string | undefined): string | undefined {
 
     const start = cursor
     while (cursor < input.length && !ASCII_SPACE.test(input.charAt(cursor))) cursor++
-    const token = input.slice(start, cursor)
-    let urlEnd = token.length
-    while (token.charAt(urlEnd - 1) === ',') urlEnd--
-    const url = token.slice(0, urlEnd)
-    if (urlEnd !== token.length) {
+    const urlToken = input.slice(start, cursor)
+    let urlEnd = urlToken.length
+    while (urlToken.charAt(urlEnd - 1) === ',') urlEnd--
+    const url = urlToken.slice(0, urlEnd)
+    if (urlEnd !== urlToken.length) {
       if (isSafeCoverUrl(url)) candidates.push(url)
       continue
     }
