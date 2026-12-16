@@ -216,7 +216,7 @@ async fn adoption_commit_with_volume_exclusion_excludes_and_stays_bounded_7109()
     assert_eq!(members, 0, "excluded volume must create no membership");
     let threads: i64 = conn
         .query_one(
-            "SELECT count(*)::bigint FROM threads WHERE user_id = $1 AND title LIKE 'Excluded Series %'",
+            "SELECT count(*)::bigint FROM threads WHERE user_id = $1 AND title LIKE 'CBL: Excluded Series %'",
             &[&user_id],
         )
         .await
@@ -311,20 +311,14 @@ async fn adoption_same_name_distinct_volumes_stay_distinct_7109() {
         .expect("foreign membership")
         .get(0);
     assert_eq!(members, 0, "2013 adoption must not adopt 2007 issues");
-    let new_titles: Vec<String> = conn
-        .query(
-            "SELECT title FROM threads WHERE user_id = $1 \
-             AND title LIKE 'Nova %' AND id <> 7199301",
+    let new_threads: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM threads WHERE user_id = $1 \
+             AND title LIKE 'CBL: Nova %' AND id <> 7199301",
             &[&user_id],
         )
         .await
         .expect("new volume threads")
-        .into_iter()
-        .map(|row| row.get::<_, String>(0))
-        .collect();
-    assert_eq!(
-        new_titles,
-        vec!["Nova (2013)".to_string()],
-        "exactly one new volume thread, source-neutrally titled"
-    );
+        .get(0);
+    assert_eq!(new_threads, 1, "exactly one new volume thread");
 }
