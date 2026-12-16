@@ -168,7 +168,10 @@ async fn offer_with_a_session_advances_the_pending_bridge() {
     let connection = crate::db::checkout(&state)
         .await
         .expect("assertion connection");
-    let event_session: i32 = connection
+    // #3230: events are keyed by operation/identity, never by reading session —
+    // even with a live session row, the roll event is not stamped with
+    // session_id.
+    let event_session: Option<i32> = connection
         .query_one(
             "SELECT session_id FROM events
               WHERE user_id = 1 AND type = 'roll' ORDER BY id DESC LIMIT 1",
@@ -177,7 +180,7 @@ async fn offer_with_a_session_advances_the_pending_bridge() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(event_session, 1);
+    assert_eq!(event_session, None);
     let pending: i32 = connection
         .query_one("SELECT pending_thread_id FROM sessions WHERE id = 1", &[])
         .await

@@ -371,8 +371,8 @@ async fn switch(
 
 /// Persist the accepted prerequisite: the `dependency_recovery` roll event,
 /// the optional session-snooze cleanup, and the session pointer move when a
-/// legacy session row exists. Sessionless switches stamp the event with a
-/// NULL session and create nothing; the event itself then carries the
+/// legacy session row exists. All switches leave the event session ID
+/// NULL. Without a session row the event itself carries the
 /// pending offer for event-derived readers. Extracted so the real write
 /// path can be exercised against disposable PostgreSQL.
 pub(crate) async fn persist_switch_prerequisite(
@@ -386,12 +386,11 @@ pub(crate) async fn persist_switch_prerequisite(
 ) -> Result<(), ApiError> {
     tx.execute(
         "INSERT INTO events
-           (type,user_id,session_id,selected_thread_id,issue_id,issue_number,
+           (type,user_id,selected_thread_id,issue_id,issue_number,
             die,result,selection_method,timestamp)
-         VALUES ('roll',$1,$2,$3,$4,$5,$6,0,'dependency_recovery',NOW())",
+        VALUES ('roll',$1,$2,$3,$4,$5,0,'dependency_recovery',NOW())",
         &[
             &user.id(),
-            &session_id,
             &target.thread_id,
             &target.issue_id,
             &target.issue_number,

@@ -170,7 +170,8 @@ async fn persist_switch_prerequisite_moves_the_session_and_logs_a_roll() {
         .unwrap();
     assert_eq!(event.get::<_, String>(0), "roll");
     assert_eq!(event.get::<_, i32>(1), 1);
-    assert_eq!(event.get::<_, i32>(2), 1);
+    // #3230: events are keyed by operation/identity, never by reading session.
+    assert_eq!(event.get::<_, Option<i32>>(2), None);
     assert_eq!(event.get::<_, i32>(3), 20);
     assert_eq!(event.get::<_, i32>(4), 200);
     assert_eq!(event.get::<_, Option<String>>(5).as_deref(), Some("2"));
