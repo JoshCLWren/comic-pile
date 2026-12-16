@@ -354,7 +354,10 @@ async fn repeated_queue_reads_are_stable_and_share_membership_with_totals() {
         )
     };
     let mut baseline = None;
-    for _ in 0..3 {
+    // Baseline read plus repeats: every read must be identical. The count
+    // is the scenario shape, not a wait bound.
+    const STABILITY_READS: usize = 3;
+    for _ in 0..STABILITY_READS {
         let (status, body) = call(&ctx, "GET", uri, None).await;
         assert_eq!(status, StatusCode::OK, "{body:?}");
         let got = snap(&body);
