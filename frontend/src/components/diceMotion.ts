@@ -138,6 +138,28 @@ export function getIdleTourRotation(elapsed: number, sides: number, base: FaceRo
   return getIdleRotation(elapsed, sides, base, 0)
 }
 
+/** Pick the Euler representation equivalent to `next` that is closest to `prev` (avoids gimbal jumps). */
+export function unwrapEulerNear(next: FaceRotation, prev: FaceRotation): FaceRotation {
+  const candidates: FaceRotation[] = [
+    next,
+    { x: next.x + Math.PI, y: Math.PI - next.y, z: next.z + Math.PI },
+    { x: next.x - Math.PI, y: -Math.PI - next.y, z: next.z - Math.PI },
+  ]
+  let best = next
+  let bestDist = Infinity
+  for (const candidate of candidates) {
+    const x = candidate.x + Math.round((prev.x - candidate.x) / (2 * Math.PI)) * 2 * Math.PI
+    const y = candidate.y + Math.round((prev.y - candidate.y) / (2 * Math.PI)) * 2 * Math.PI
+    const z = candidate.z + Math.round((prev.z - candidate.z) / (2 * Math.PI)) * 2 * Math.PI
+    const dist = Math.hypot(x - prev.x, y - prev.y, z - prev.z)
+    if (dist < bestDist) {
+      bestDist = dist
+      best = { x, y, z }
+    }
+  }
+  return best
+}
+
 export function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }

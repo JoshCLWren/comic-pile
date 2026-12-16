@@ -32,6 +32,7 @@ import {
   getSettledFaceRotation,
   prefersReducedMotionFallback,
   serializeDiceFaceArt,
+  unwrapEulerNear,
   type ActiveSpin,
   type DiceMotionPhase,
 } from './diceMotion'
@@ -962,7 +963,8 @@ export default function Dice3D({
         const { x, y, z } = currentMesh.rotation
         const motion = idleMotionRef.current ?? (idleMotionRef.current = { base: { x, y, z }, elapsed: 0, seed: idleSeedRef.current })
         motion.elapsed += deltaMs
-        const pose = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
+        const raw = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
+        const pose = unwrapEulerNear(raw, { x, y, z })
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
       }
       if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
