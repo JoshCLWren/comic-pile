@@ -15,6 +15,7 @@
 //! reader's unread/unrated library size.
 
 use super::super::semantic_credits::{self, SemanticCredit, SEMANTIC_SOURCE_COLUMNS};
+use super::super::tag_features::{self, AffinityTagsByIssue};
 use super::super::{
     creator_credits::{self, CREDIT_SOURCE_COLUMNS},
     creators_v2_identity, extract_manual_credits, query_error, CreatorCredit, CreatorLibrary,
@@ -56,24 +57,20 @@ const POPULATION_SQL: &str = "WITH target_identity AS (
     ORDER BY i.id::bigint
     LIMIT $3";
 
-/// Load the scoped canonical snapshot for one reader and target, plus
-/// the dedupe election map (requested issue id → canonical issue id)
-/// computed over the population and the population's semantic credits
-/// (characters, teams, story arcs) folded onto canonical issues.
-/// Mirrors `load_library`'s credit, manual-credit and latest-rating
-/// semantics on the smaller set.
+pub(super) struct ScopedAffinity {
+    pub library: CreatorLibrary,
+    pub canonical_by_issue: HashMap<i64, i64>,
+    pub semantic_refs: HashMap<i64, Vec<SemanticCredit>>,
+    pub tags_by_issue: AffinityTagsByIssue,
+}
+
+/// Load the owner-scoped rated/target population and fold its metadata onto
+/// the canonical issues elected by the existing identity dedupe.
 pub(super) async fn load_scoped_library<C>(
     connection: &C,
     user_id: i32,
     target_issue_id: i64,
-) -> Result<
-    (
-        CreatorLibrary,
-        HashMap<i64, i64>,
-        HashMap<i64, Vec<SemanticCredit>>,
-    ),
-    ApiError,
->
+) -> Result<ScopedAffinity, ApiError>
 where
     C: tokio_postgres::GenericClient + Sync,
 {
@@ -266,8 +263,11 @@ where
         refs.dedup_by(|a, b| a.kind == b.kind && a.external_id == b.external_id);
     }
 
-    Ok((
-        CreatorLibrary {
+    let tags =
+        tag_features::load_effective_tags(connection, user_id, &population, &canonical_by_issue)
+            .await?;
+    Ok(ScopedAffinity {
+        library: CreatorLibrary {
             issues,
             issue_index,
             credits,
@@ -278,6 +278,7 @@ where
             coverage_override: None,
         },
         canonical_by_issue,
-        folded_semantic,
-    ))
+        semantic_refs: folded_semantic,
+        tags_by_issue: tags,
+    })
 }

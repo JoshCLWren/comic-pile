@@ -5,6 +5,7 @@
 //! metadata, and the effective tag inheritance set in one statement. There is
 //! no per-issue round trip and no provider call.
 
+use crate::tags::effective_sources::EFFECTIVE_TAG_SOURCES_CTE;
 use std::sync::LazyLock;
 
 // `$1` is the viewer id. The owner join is the only route to another reader's
@@ -51,34 +52,17 @@ facet_refs AS (
 ),
 "#;
 
-// Effective tags: direct Issue/Thread assignments plus tags inherited from
-// the viewer's own Reading Lists (canonical entries only, #6509). Global
-// tags and the viewer's private tags are both visible; another reader's
-// private tag never is. UNION ALL avoids the OR-join that defeats index usage.
+// Search and facets count each issue/tag pair once, independent of how
+// many canonical inheritance paths give the viewer the tag.
 const TAG_SOURCE_CTE: &str = r#"
 tag_source AS (
-  SELECT DISTINCT o.id AS issue_id, ta.tag_id
-  FROM owned o
-  JOIN tag_assignments ta ON ta.target_type = 'Issue' AND ta.target_id = o.id
-  JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
-  UNION
-  SELECT DISTINCT o.id AS issue_id, ta.tag_id
-  FROM owned o
-  JOIN tag_assignments ta ON ta.target_type = 'Thread' AND ta.target_id = o.thread_id
-  JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
-  UNION
-  SELECT DISTINCT o.id AS issue_id, ta.tag_id
-  FROM owned o
-  JOIN tag_assignments ta ON ta.target_type = 'ReadingList'
-  JOIN custom_cbl_lists l ON l.id = ta.target_id AND l.user_id = $1
-  JOIN custom_cbl_entries e ON e.list_id = l.id AND e.issue_id = o.id
-  JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
+  SELECT DISTINCT issue_id, tag_id FROM effective_tag_sources
 ),
 "#;
 
 pub(super) static FACETS_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{OWNED_CTE}{FACET_REFS_CTE}{TAG_SOURCE_CTE}{}",
+        "{OWNED_CTE}{FACET_REFS_CTE}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
         r#"
 all_refs AS (
   SELECT issue_id, kind, value, name FROM facet_refs
@@ -107,7 +91,7 @@ ORDER BY kind, count DESC, name
 
 pub(super) static SEARCH_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{OWNED_CTE}{FACET_REFS_CTE}{TAG_SOURCE_CTE}{}",
+        "{OWNED_CTE}{FACET_REFS_CTE}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
         r#"
 -- Publishing display is a projection of already-persisted provider evidence:
 -- one normalized volume id from the confirmed issue identity (both persisted
