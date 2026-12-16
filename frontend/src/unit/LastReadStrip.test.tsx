@@ -302,3 +302,44 @@ describe('last read exact issue actions (#5904)', () => {
     expect(document.querySelector('[data-testid^="issue-card-trigger-"]')).toBeNull()
   })
 })
+
+describe('LastReadStrip as a floating summary surface', () => {
+  it('renders as a plain summary section without dialog or overlay semantics', () => {
+    render(<LastReadStrip view={view} onDismiss={vi.fn()} onRollAgain={vi.fn()} />)
+
+    const strip = screen.getByTestId('last-read-strip')
+    // The strip owns no dialog role, no aria-modal, and no fixed inset-0
+    // overlay, so it can be portaled into a non-modal floating panel without
+    // introducing modal interaction semantics or a second overlay stack.
+    expect(strip.tagName).toBe('SECTION')
+    expect(strip).not.toHaveAttribute('role', 'dialog')
+    expect(strip).not.toHaveAttribute('aria-modal')
+    expect(strip).toHaveAttribute('aria-label', 'Last read')
+    expect(strip).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('keeps every summary action reachable: copy, undo, roll again, dismiss', async () => {
+    const user = userEvent.setup()
+    const onDismiss = vi.fn()
+    const onRollAgain = vi.fn()
+    const onUndo = vi.fn()
+
+    render(
+      <LastReadStrip
+        view={view}
+        onDismiss={onDismiss}
+        onRollAgain={onRollAgain}
+        onUndo={onUndo}
+        canUndo
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Copy Saga 5' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo this rating' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Roll again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dismiss last read' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss last read' }))
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
+})
