@@ -182,7 +182,7 @@ describe('RollPage cancel roll-again (#7247)', () => {
     fireEvent.click(screen.getByRole('button', { name: /cancel roll/i }))
     await waitFor(() => expect(screen.queryByTestId('rating-view-top')).not.toBeInTheDocument())
 
-    const rateCalls = transport.calls().filter((c) => c.method === 'PATCH' && c.url.includes('/api/v2/issues/'))
+    const rateCalls = transport.ledger.requests().filter((c) => c.method === 'PATCH' && c.url.includes('/api/v2/issues/'))
     expect(rateCalls).toHaveLength(0)
   })
 })
