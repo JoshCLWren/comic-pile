@@ -41,9 +41,8 @@ async fn sessionless_state() -> (Arc<AppState>, String, String) {
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &json!({"sub": "reader-1", "type": "access", "jti": "sessionless-switch-token"}),
-        &jsonwebtoken::EncodingKey::from_secret(
-            crate::test_support::TEST_JWT_SECRET.as_bytes(),
-        ),
+        &jsonwebtoken::EncodingKey::from_secret(crate::test_support::TEST_JWT_SECRET.as_bytes())
+            .unwrap(),
     )
     .unwrap();
     (state, token, "synthetic-test-csrf".to_string())
@@ -63,8 +62,7 @@ async fn post_switch(state: &Arc<AppState>, token: &str, csrf: &str, node_id: i3
                 .header("cookie", format!("csrf_token={csrf}"))
                 .header("x-csrf-token", csrf)
                 .body(Body::from(
-                    serde_json::to_vec(&json!({"node_type": "issue", "node_id": node_id}))
-                        .unwrap(),
+                    serde_json::to_vec(&json!({"node_type": "issue", "node_id": node_id})).unwrap(),
                 ))
                 .unwrap(),
         )
@@ -108,7 +106,9 @@ async fn switch_without_a_session_switches_the_event_derived_pending_offer() {
     assert_eq!(body["target_issue_number"], "2");
     assert_eq!(body["changed"], true);
 
-    let connection = crate::db::checkout(&state).await.expect("assert connection");
+    let connection = crate::db::checkout(&state)
+        .await
+        .expect("assert connection");
     let sessions = connection
         .query_one("SELECT count(*)::int FROM sessions", &[])
         .await
@@ -144,7 +144,9 @@ async fn switch_without_a_session_or_a_pending_offer_reports_no_pending_roll() {
     let response = post_switch(&state, &token, &csrf, 999999).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
-    let connection = crate::db::checkout(&state).await.expect("assert connection");
+    let connection = crate::db::checkout(&state)
+        .await
+        .expect("assert connection");
     let sessions = connection
         .query_one("SELECT count(*)::int FROM sessions", &[])
         .await
