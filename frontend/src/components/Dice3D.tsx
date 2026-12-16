@@ -869,6 +869,24 @@ export default function Dice3D({
       setSettledFace(null)
       setSettledIdentity(null)
       setPhase('throw')
+
+      // Reduced motion: settle immediately without waiting for animation frames (#6046).
+      if (reducedMotionRef.current) {
+        mesh.rotation.set(target.x, target.y, target.z)
+        settledTokenRef.current = spin.token
+        throwLaunchRef.current = null
+        throwTargetRef.current = null
+        spinRef.current = null
+        setSettledFace(spin.face)
+        setSettledIdentity({
+          issueId: spin.issueId,
+          threadId: spin.threadId,
+          identityLabel: spin.identityLabel,
+        })
+        setPhase('settled')
+        const onSettle = onSettledRef.current
+        if (onSettle) onSettle(spin.token, spin.face)
+      }
     } else if (spin == null && isRolling) {
       // Legacy path: no spin command yet but rolling (should not happen in new flow)
       setPhase('tumble')
