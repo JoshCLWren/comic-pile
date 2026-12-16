@@ -4823,8 +4823,8 @@ mod guard_db_tests {
             &AdoptionMaterializeCtx {
                 user_id: 9102,
                 planned: &planned,
-                series_overrides: &Default::default(),
                 previous_source_issue_ids: &[],
+                series_overrides: &Default::default(),
             },
         )
         .await
