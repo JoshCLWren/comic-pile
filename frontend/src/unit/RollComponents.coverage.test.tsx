@@ -1,4 +1,3 @@
-import { affinityInsufficientHistory } from './affinityFixtures'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
@@ -74,7 +73,6 @@ beforeEach(() => {
     'GET /api/v2/tags': () => ({ data: { tags: [] } }),
   }
   for (const issueId of [100, 101, 102]) {
-    handlers[`GET /api/v2/issues/${issueId}/affinity`] = () => ({ data: affinityInsufficientHistory(issueId) })
     handlers[`GET /api/v2/issues/${issueId}/reader-context`] = () => ({ data: null })
     handlers[`GET /api/v2/issues/${issueId}/comicvine`] = () => ({
       data: {

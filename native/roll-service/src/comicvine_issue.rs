@@ -790,8 +790,7 @@ fn build_entity_groups(
                     comicvine_url: item
                         .external_url
                         .clone()
-                        .or_else(|| as_string(&item.metadata["site_detail_url"]))
-                        .filter(|url| crate::issue_cover::is_safe_external_link(url)),
+                        .or_else(|| as_string(&item.metadata["site_detail_url"])),
                     comicpile_matches: item.comicpile_matches.clone(),
                 }
             })
@@ -818,8 +817,7 @@ fn build_entity_groups(
             kind: kind.to_string(),
             entity_id: entity.id,
             name,
-            comicvine_url: as_string(&entity.reference["site_detail_url"])
-                .filter(|url| crate::issue_cover::is_safe_external_link(url)),
+            comicvine_url: as_string(&entity.reference["site_detail_url"]),
             related_issues: issues,
             total_related_count: total,
         });
@@ -858,8 +856,7 @@ fn response(
                     comicvine_url: item
                         .external_url
                         .clone()
-                        .or_else(|| as_string(&item.metadata["site_detail_url"]))
-                        .filter(|url| crate::issue_cover::is_safe_external_link(url)),
+                        .or_else(|| as_string(&item.metadata["site_detail_url"])),
                     comicpile_matches: item.comicpile_matches.clone(),
                 }
             })
@@ -885,8 +882,7 @@ fn response(
         story_arcs.push(StoryArc {
             comicvine_arc_id: arc.id,
             name,
-            comicvine_url: as_string(&arc.reference["site_detail_url"])
-                .filter(|url| crate::issue_cover::is_safe_external_link(url)),
+            comicvine_url: as_string(&arc.reference["site_detail_url"]),
             related_issues: issues,
             total_related_count: total,
         });
@@ -900,9 +896,7 @@ fn response(
         comicvine_issue_id: mapped.external_id,
         comicvine_url: mapped
             .external_url
-            .clone()
-            .or_else(|| as_string(&mapped.metadata["site_detail_url"]))
-            .filter(|url| crate::issue_cover::is_safe_external_link(url)),
+            .or_else(|| as_string(&mapped.metadata["site_detail_url"])),
         series_id,
         series_name,
         publisher: mapped.publisher,

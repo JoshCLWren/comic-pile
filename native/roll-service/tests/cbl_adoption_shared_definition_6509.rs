@@ -12,9 +12,6 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-#[path = "fixtures/cbl/mixed_shared_adoption_6509.rs"]
-mod mixed_shared_adoption_6509;
-
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     let state = test_support::test_state(4)
         .await
@@ -329,34 +326,6 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
     let (status, body) = shared_definition(&state, list_c, &token_c, &csrf_c).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["definition"]["entry_count"], 1, "{body}");
-    // Same reader and source, but a different definition. A shared Add must
-    // not silently move the link, create a second participation or return 500.
-    let (status, error) = authed_json(
-        &state,
-        "POST",
-        &format!("/api/v2/globalCblDefinitions/{definition_c}/adoptions"),
-        &token_a,
-        &csrf_a,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{status} {error}");
-    let conn = db::checkout(&state).await.expect("check source ownership");
-    let owned: Vec<i32> = conn
-        .query(
-            "SELECT a.custom_cbl_list_id FROM global_cbl_definition_adoptions a
-             JOIN custom_cbl_source_links sl ON sl.user_id = a.user_id
-             WHERE sl.custom_cbl_list_id = $1 AND sl.cbl_source_list_id = 650961
-               AND a.definition_id IN ($2, $3)",
-            &[&list_a, &definition_a, &definition_c],
-        )
-        .await
-        .expect("verify original source link and participation")
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    assert_eq!(owned, vec![list_a]);
-    drop(conn);
     // Duplicate plain Add by A (#6634) still rejects with zero integration drift.
     let (status, error) = authed_json(
         &state,
@@ -484,8 +453,4 @@ async fn concurrent_equivalent_adoptions_converge_on_one_definition_6509() {
         .expect("race definition entries")
         .get(0);
     assert_eq!(def_entries, 2);
-
-    let before = legacy_snapshot(&conn).await;
-    drop(conn);
-    mixed_shared_adoption_6509::assert_mixed_race(&state, url, def_d, before).await;
 }

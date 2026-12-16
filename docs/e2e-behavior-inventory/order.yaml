@@ -64,7 +64,7 @@ behaviors:
     behavior: "The Reading List save bar stays viewport-persistent and operable while scrolling, repaginating and saving or failing from it, sits above the mobile bottom navigation and safe-area inset at phone widths, clears the sidebar at tablet and desktop widths, keeps the trailing New releases follow control reachable at maximum scroll (including when the bottom safe-area inset exceeds 1rem at md+), and reaches Discard changes before Save changes by keyboard"
     priority: P1
     status: covered
-    specs: ["reading-list-save-bar.spec.ts", "issue-6733-reading-list-save-bar.spec.ts"]
+    specs: ["reading-list-save-bar.spec.ts"]
 
   - id: RECOVERY-006
     area: order

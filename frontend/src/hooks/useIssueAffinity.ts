@@ -1,14 +1,19 @@
-import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AuthContext } from '../contexts/AuthContext'
 import { issuesApi } from '../services/api-issues'
 import { queryKeys } from '../query/queryKeys'
 
-/** Only mounted for the current Roll selection, never a candidate preview. */
-export function useIssueAffinity(issueId: number) {
-  const auth = useContext(AuthContext)
-  return useQuery({
-    queryKey: queryKeys.affinity.detail(issueId, auth?.user?.id),
-    queryFn: () => issuesApi.getAffinity(issueId),
+/**
+ * Personalized affinity estimate for one exact owned issue (#7023).
+ * Disabled until the caller opts in (the panel expands on intent), so
+ * mounting an identity surface never fires the query by itself.
+ */
+export function useIssueAffinity(issueId: number | null | undefined, enabled: boolean) {
+  const queryEnabled = enabled && issueId != null
+  const { data, isPending, isError, error, refetch } = useQuery({
+    queryKey: queryKeys.affinity.detail(issueId ?? 0),
+    queryFn: () => issuesApi.getAffinity(issueId!),
+    enabled: queryEnabled,
   })
+
+  return { data, isPending, isError, error, refetch }
 }

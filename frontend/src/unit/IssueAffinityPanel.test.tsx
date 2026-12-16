@@ -1,12 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ReactNode } from 'react'
 
 import { IssueAffinityPanel } from '../pages/RollPage/components/IssueAffinityPanel'
-import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
-import { cast } from '../utils/cast'
-import { queryKeys } from '../query/queryKeys'
 import api from '../services/api'
 import type { IssueAffinityResponse } from '../services/api-issues'
 import {
@@ -68,6 +66,10 @@ function affinityRequests(): number {
   return ledger.requests().filter((request) => request.path === AFFINITY_PATH).length
 }
 
+async function expandPanel() {
+  await userEvent.click(screen.getByRole('button', { name: 'Show estimate' }))
+}
+
 function renderPanel() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -83,7 +85,6 @@ describe('IssueAffinityPanel (#7023)', () => {
     affinityHandler = () => ({ data: affinityResponse() })
     ledger = installNetworkLedger(api, {
       handlers: {
-        'GET /api/v2/issues/43/affinity': () => new Promise(() => {}),
         [`GET ${AFFINITY_PATH}`]: (request) => affinityHandler(request),
       },
     })
@@ -93,98 +94,92 @@ describe('IssueAffinityPanel (#7023)', () => {
     api.defaults.adapter = originalAdapter
   })
 
-  it.each([[0.1,'0.5'], [3.24,'3.0'], [3.25,'3.5'], [3.74,'3.5'], [3.75,'4.0'],
-    [4.82,'5.0'], [5.3,'5.0'], [2.980164798304940,'3.0']])(
-    'automatically displays %s as %s', async (estimate, expected) => {
-      affinityHandler = () => ({ data: affinityResponse({ estimate: Number(estimate) }) })
-      renderPanel()
-      expect(await screen.findByText(`${expected} / 5`)).toBeVisible()
-      expect(screen.getByRole('status')).toHaveTextContent('3 matching rated comics · writer · your average 4.5')
-      expect(affinityRequests()).toBe(1)
-      expect(screen.queryByRole('button')).toBeNull()
-    },
-  )
-
-  it.each([0,1,2])('uses default for %i matches', async (matches) => {
-    affinityHandler = () => ({ data: affinityResponse({
-      status: 'insufficient_evidence', estimate: null, matching_evidence_issues: matches, contributions: [],
-    }) })
+  it('renders the estimate, signed contribution, and partial-coverage evidence', async () => {
     renderPanel()
-    expect(await screen.findByText('3.5 / 5')).toBeVisible()
-    expect(screen.getByText('Default estimate')).toBeVisible()
-    expect(screen.queryByText(/rated comics|your average/)).toBeNull()
+    expect(affinityRequests()).toBe(0)
+    await expandPanel()
+
+    expect(await screen.findByText('4.4')).toBeTruthy()
+    expect(screen.getByText(/your average/)).toBeTruthy()
+    expect(screen.getByText('Writer One · writer')).toBeTruthy()
+    expect(screen.getByText('+0.11')).toBeTruthy()
+    expect(screen.getByText('Based on 3 rated comics · 1 of 2 credits matched')).toBeTruthy()
+    expect(screen.getByText('Estimate only — not your rating.')).toBeTruthy()
+    expect(affinityRequests()).toBe(1)
   })
 
-  it('uses default for no history', async () => {
-    affinityHandler = () => ({ data: affinityResponse({
-      status: 'insufficient_history', estimate: null, history_rows: 0, personal_mean: null,
-      matching_evidence_issues: 0, contributions: [],
-    }) })
+  it('shows loading state while the estimate is pending', async () => {
+    affinityHandler = () => new Promise(() => {})
+
     renderPanel()
-    expect(await screen.findByText('3.5 / 5')).toBeVisible()
-    expect(screen.getByText('Default estimate')).toBeVisible()
+    await expandPanel()
+
+    expect(screen.getByRole('status').textContent).toContain('Loading your estimate')
   })
 
-  it('distinguishes a selected personal mean from matching evidence', async () => {
-    affinityHandler = () => ({ data: affinityResponse({
-      model: 'personal_mean', estimate: 4.25, contributions: [],
-    }) })
+  it('shows the insufficient-history copy for a typed null estimate', async () => {
+    affinityHandler = () => ({
+      data: affinityResponse({
+        status: 'insufficient_history',
+        estimate: null,
+        personal_mean: null,
+        matching_evidence_issues: 0,
+        known_feature_count: 0,
+        target_feature_count: 1,
+        coverage: 0,
+        contributions: [],
+      }),
+    })
+
     renderPanel()
-    expect(await screen.findByText('4.5 / 5')).toBeVisible()
-    expect(screen.getByText('Based on your rating average · 4 rated comics')).toBeVisible()
+    await expandPanel()
+
+    expect(await screen.findByText('Not enough rated comics yet for an estimate.')).toBeTruthy()
   })
 
-  it.each(['tag', 'future'])('uses the contributing namespace: %s', async (namespace) => {
-    affinityHandler = () => ({ data: affinityResponse({
-      contributions: [{ ...affinityResponse().contributions[0], namespace }],
-    }) })
+  it('shows the insufficient-evidence copy with evidence counts', async () => {
+    affinityHandler = () => ({
+      data: affinityResponse({
+        status: 'insufficient_evidence',
+        estimate: null,
+        matching_evidence_issues: 2,
+        contributions: [],
+      }),
+    })
+
     renderPanel()
-    expect(await screen.findByText(/3 matching rated comics/)).toHaveTextContent(namespace)
-    expect(screen.queryByText(/writer/)).toBeNull()
+    await expandPanel()
+
+    expect(
+      await screen.findByText('Not enough matching rated comics for this issue yet.'),
+    ).toBeTruthy()
+    expect(screen.getByText('Based on 2 rated comics · 1 of 2 credits matched')).toBeTruthy()
   })
 
-  it('never renders the previous selection while the next issue loads', async () => {
-    const view = renderPanel()
-    expect(await screen.findByText('4.5 / 5')).toBeVisible()
-    view.rerender(<IssueAffinityPanel issueId={43} />)
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
-    expect(screen.queryByText(/\/ 5/)).toBeNull()
-    await waitFor(() => expect(ledger.requests().filter(r => r.path.endsWith('/43/affinity'))).toHaveLength(1))
-  })
+  it('retries a generic load failure', async () => {
+    affinityHandler = () => ({ status: 503, data: { detail: 'unavailable' } })
 
-  it('ignores a late result for a different reader on the same selected issue', async () => {
-    const client = new QueryClient()
-    const panel = (id: number) => (
-      <QueryClientProvider client={client}>
-        {/* SAFETY: the prediction hook reads only the signed-in reader id. */}
-        <AuthContext.Provider value={cast<AuthContextValue>({ user: { id } })}>
-          <IssueAffinityPanel issueId={42} />
-        </AuthContext.Provider>
-      </QueryClientProvider>
-    )
-    let release!: () => void
-    const pending = new Promise<void>(resolve => { release = resolve })
-    affinityHandler = async () => {
-      await pending
-      return { data: affinityResponse() }
-    }
-    const view = render(panel(1))
-    await waitFor(() => expect(affinityRequests()).toBe(1))
-    affinityHandler = () => ({ data: affinityResponse({ estimate: 2.25 }) })
-    view.rerender(panel(2))
-    expect(await screen.findByText('2.5 / 5')).toBeVisible()
-    release()
-    await waitFor(() => expect(client.getQueryData(queryKeys.affinity.detail(42, 1))).toBeDefined())
-    expect(screen.getByText('2.5 / 5')).toBeVisible()
-    expect(screen.queryByText('4.5 / 5')).toBeNull()
-    expect(affinityRequests()).toBe(2)
-  })
-
-  it.each([422,503])('never fakes an estimate on %i', async (status) => {
-    affinityHandler = () => ({ status, data: { detail: 'unavailable' } })
     renderPanel()
-    expect(await screen.findByText(/Unavailable/)).toBeVisible()
-    expect(screen.queryByText(/\/ 5/)).toBeNull()
-    expect(screen.queryByRole('button')).toBeNull()
+    await expandPanel()
+
+    expect(await screen.findByText('Could not load your estimate.')).toBeTruthy()
+    const before = affinityRequests()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry estimate' }))
+    await waitFor(() => expect(affinityRequests()).toBeGreaterThan(before))
+  })
+
+  it('surfaces the over-bounds 422 message without a retry', async () => {
+    affinityHandler = () => ({
+      status: 422,
+      data: { detail: 'affinity history exceeds supported bounds' },
+    })
+
+    renderPanel()
+    await expandPanel()
+
+    expect(
+      await screen.findByText('Your rated history is too large for an estimate right now.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Retry estimate' })).toBeNull()
   })
 })

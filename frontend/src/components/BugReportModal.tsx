@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import Modal from './Modal'
 import { getApiErrorDetail } from '../utils/apiError'
 import type { DiagnosticData } from '../hooks/useDiagnostics'
-import { isSafeExternalLink } from '../utils/coverImageSource'
 
 export type ReportType = 'bug' | 'feature'
 
@@ -107,16 +106,14 @@ export default function BugReportModal({
                 was created.
               </p>
             </div>
-            {isSafeExternalLink(createdReport.issueUrl) && (
-              <a
-                href={createdReport.issueUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 inline-block rounded text-sm font-bold text-[var(--theme-comic-accent)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-              >
-                View issue #{createdReport.id} on GitHub
-              </a>
-            )}
+            <a
+              href={createdReport.issueUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-block rounded text-sm font-bold text-[var(--theme-comic-accent)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+            >
+              View issue #{createdReport.id} on GitHub
+            </a>
           </div>
           <button
             type="button"

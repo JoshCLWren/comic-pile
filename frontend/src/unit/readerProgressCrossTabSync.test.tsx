@@ -103,14 +103,7 @@ it('reconciles Roll, Queue, list reader and History after another tab commits pr
     )
   }
   // One prefix-level invalidation pass: no per-row fetch and no new fetch hook.
-  // The first cancel discards active no-data fetches for the refreshed
-  // prefixes; the second cancels affinity estimates, which
-  // refreshIssueAffinity then invalidates because another tab's committed
-  // progress can refit them from the changed rating history.
-  expect(cancelQueries).toHaveBeenCalledTimes(2)
-  expect(cancelQueries).toHaveBeenCalledWith({ predicate: expect.any(Function) })
-  expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
-  expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+  expect(cancelQueries).toHaveBeenCalledTimes(1)
   expect(fetchQuery).not.toHaveBeenCalled()
   expect(prefetchQuery).not.toHaveBeenCalled()
   const keys = invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey)

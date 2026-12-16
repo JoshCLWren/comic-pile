@@ -1,4 +1,3 @@
-import { affinityInsufficientHistory } from './affinityFixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -67,7 +66,6 @@ beforeEach(() => {
   patch.mockResolvedValue(receipt)
   ledger = installNetworkLedger(api, {
     handlers: {
-      'GET /api/v2/issues/91/affinity': () => ({ data: affinityInsufficientHistory(91) }),
       // An owned issue with no ComicVine mapping answers null, not 404.
       'GET /api/v2/issues/91/comicvine': () => ({ data: null }),
       'GET /api/v2/comicvine/issues/91/identity': () => ({ data: identity }),

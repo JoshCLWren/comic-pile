@@ -1,4 +1,3 @@
-import { refreshIssueAffinity } from './affinityCacheEffects'
 import type { QueryClient } from '@tanstack/react-query'
 import type { CustomCBL, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
 import { queryKeys } from './queryKeys'
@@ -80,7 +79,6 @@ export async function applyDeletedCustomCBL(
 export async function invalidateReadingListsAfterCrossTabChange(
   client: QueryClient,
 ): Promise<void> {
-  void refreshIssueAffinity(client)
   await Promise.all([
     client.cancelQueries({ queryKey: queryKeys.customCBLs.all }),
     client.cancelQueries({ queryKey: queryKeys.issueCards.all }),
@@ -114,7 +112,6 @@ export async function applyCommittedCblAdoption(
   client: QueryClient,
   listId: number,
 ): Promise<void> {
-  void refreshIssueAffinity(client)
   await client.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(listId) })
   await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
   await invalidateAfterQueueMovement(client)

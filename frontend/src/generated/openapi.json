@@ -23841,7 +23841,7 @@
             "description": "Definition not found"
           },
           "409": {
-            "description": "Source already in the reader's Reading Lists, or participation would cycle the reader's graph"
+            "description": "Participation would cycle the reader's graph"
           },
           "503": {
             "description": "Database temporarily unavailable"

@@ -476,7 +476,7 @@ describe('ComicIdentity', () => {
 
   it('renders only the affinity panel when issue has no confirmed ComicVine mapping', async () => {
     servedIntelligence = (null)
-    const { container } = renderWithToast(<ComicIdentity showPrediction issueId={9} />)
+    const { container } = renderWithToast(<ComicIdentity issueId={9} />)
     await waitFor(() => expect(intelligenceCalls(9)).not.toEqual([]))
     await waitFor(() => expect(screen.getByTestId('issue-affinity-panel')).toBeInTheDocument())
     expect(container.querySelector('section[aria-label="Comic details"]')).toBeNull()
@@ -484,7 +484,7 @@ describe('ComicIdentity', () => {
 
   it('shows a retryable error when metadata loading fails and recovers', async () => {
     intelligenceQueue.push({ status: 400, data: { detail: 'metadata unavailable' } }, { data: null })
-    const { container } = renderWithToast(<ComicIdentity showPrediction issueId={3} />)
+    const { container } = renderWithToast(<ComicIdentity issueId={3} />)
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load comic details: Request failed with status code 400',
     )

@@ -25,14 +25,6 @@ behaviors:
     status: covered
     specs: ["issue-6725-warm-cover-navigation.spec.ts", "issue-6723-warm-cover-navigation.spec.ts"]
 
-  # Stored local-file cover URLs are never loaded or linked (#7128).
-  - id: COVER-SAFE-001
-    area: performance
-    behavior: "A stored cover or provider link carrying an unsafe scheme (for example file:///) is never emitted as an image load or a clickable link: in real Chromium no file: request is made, no src/srcset/href attribute carries a file: URL and no file: console error appears, while valid neighboring covers on the same surface still load and the poisoned row falls back to the existing missing-art treatment without retrying on repeated renders"
-    priority: P1
-    status: covered
-    specs: ["issue-7128-no-file-url-loads.spec.ts"]
-
   # Decorative cover galleries never compete with primary artwork (#6724).
   - id: COVER-PRIORITY-001
     area: performance

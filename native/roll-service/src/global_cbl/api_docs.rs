@@ -134,7 +134,7 @@ pub fn edit_global_cbl_definition_docs() {}
         (status = 200, description = "Already adopted; existing participation returned", body = GlobalCblAdoption),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Definition not found"),
-        (status = 409, description = "Source already in the reader's Reading Lists, or participation would cycle the reader's graph"),
+        (status = 409, description = "Participation would cycle the reader's graph"),
         (status = 503, description = "Database temporarily unavailable")
     ),
     security(("HTTPBearer" = []))

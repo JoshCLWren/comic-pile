@@ -29,10 +29,12 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         Arc,
     },
+    time::Duration,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
+    time::sleep,
 };
 use tower::ServiceExt;
 
@@ -114,8 +116,6 @@ async fn fixture_with_recycling(
 
 #[path = "pool_recovery/register.rs"]
 mod register;
-#[path = "pool_recovery/retry_observer.rs"]
-mod retry_observer;
 
 use register::register;
 
@@ -584,14 +584,13 @@ async fn transient_pool_acquisition_failure_is_retried_within_the_request_budget
 
     // Run the checkout under test. Its first acquisition fails after pool
     // timeout (500 ms); the retry waits for the slot we are about to free.
-    let retries = retry_observer::acquire_retry_counter();
-    let retries_before = retries.load(Ordering::SeqCst);
     let checkout_state = state.clone();
     let handle = tokio::spawn(async move { db::checkout(&checkout_state).await });
 
-    // Condition wait: production warns once per failed attempt before its
-    // backoff, so that warning proves attempt one failed; release the slot.
-    retry_observer::wait_for_first_acquire_retry(&retries, retries_before).await;
+    // Wait past the first acquisition deadline so the retry is in progress,
+    // then release the held slot. The retry picks up the released connection
+    // and must complete successfully.
+    sleep(Duration::from_millis(750)).await;
     drop(held);
 
     let result = handle.await.expect("checkout task must not panic");

@@ -1,13 +1,9 @@
 //! Ridge solving, candidate models and chronological backtest (#7023 slice 1).
 
-use super::engine::{chronological, fit, fold_errors, pool_fold, prepare, Fit, PreparedRow};
-use super::Pooling;
-
-mod ridge_design;
+use super::engine::{chronological, errors, fit, pooled_map, prepare, Fit, PreparedRow};
 use super::{
     AffinityConfig, BacktestReport, BacktestStatus, RatedIssue, SelectedModel, MIN_BACKTEST_ROWS,
 };
-use ridge_design::RidgeDesign;
 use std::collections::BTreeMap;
 
 /// Solve `A x = b` by Gauss-Jordan with partial pivoting. Columns without
@@ -78,25 +74,29 @@ pub(super) fn fit_nonnegative_ridge(
     namespaces: &[String],
     cfg: &AffinityConfig,
 ) -> BTreeMap<String, f64> {
-    let design = RidgeDesign::new(rows, fit, namespaces);
-    fit_design(&design, namespaces, (0..namespaces.len()).collect(), cfg)
-}
-
-fn fit_design(
-    design: &RidgeDesign,
-    namespaces: &[String],
-    mut active: Vec<usize>,
-    cfg: &AffinityConfig,
-) -> BTreeMap<String, f64> {
-    let included = active.clone();
-    let mut coefs = vec![0.0; namespaces.len()];
-    while !active.is_empty() {
+    let mut active: Vec<usize> = (0..namespaces.len()).collect();
+    let mut coefs: Vec<f64> = vec![0.0; namespaces.len()];
+    loop {
+        if active.is_empty() {
+            break;
+        }
         let k = active.len();
-        let mut a: Vec<Vec<_>> = active
-            .iter()
-            .map(|&i| active.iter().map(|&j| design.a[i][j]).collect())
-            .collect();
-        let b: Vec<_> = active.iter().map(|&i| design.b[i]).collect();
+        let mut a = vec![vec![0.0; k]; k];
+        let mut b = vec![0.0; k];
+        for row in rows {
+            let pooled = pooled_map(row, fit);
+            let y = row.rating - fit.mean;
+            let xs: Vec<f64> = active
+                .iter()
+                .map(|&i| pooled.get(&namespaces[i]).copied().unwrap_or(0.0))
+                .collect();
+            for (i, &x) in xs.iter().enumerate() {
+                b[i] += x * y;
+                for (j, &x2) in xs.iter().enumerate() {
+                    a[i][j] += x * x2;
+                }
+            }
+        }
         for (i, row) in a.iter_mut().enumerate() {
             row[i] += cfg.ridge;
         }
@@ -117,14 +117,10 @@ fn fit_design(
             break;
         }
     }
-    included
-        .into_iter()
-        .map(|i| {
-            (
-                namespaces[i].clone(),
-                if coefs[i] > 0.0 { coefs[i] } else { 0.0 },
-            )
-        })
+    namespaces
+        .iter()
+        .zip(coefs)
+        .map(|(ns, c)| (ns.clone(), if c > 0.0 { c } else { 0.0 }))
         .collect()
 }
 
@@ -144,21 +140,15 @@ fn candidates(train: &[PreparedRow], fit: &Fit, cfg: &AffinityConfig) -> Vec<Can
         model: SelectedModel::EqualNamespaces,
         coefs: fit.namespaces.iter().map(|ns| (ns.clone(), 1.0)).collect(),
     });
-    let design = RidgeDesign::new(train, fit, &fit.namespaces);
-    for (i, ns) in fit.namespaces.iter().enumerate() {
+    for ns in &fit.namespaces {
         out.push(Candidate {
             model: SelectedModel::SingleNamespace(ns.clone()),
-            coefs: fit_design(&design, &fit.namespaces, vec![i], cfg),
+            coefs: fit_nonnegative_ridge(train, fit, std::slice::from_ref(ns), cfg),
         });
     }
     out.push(Candidate {
         model: SelectedModel::LearnedNamespaces,
-        coefs: fit_design(
-            &design,
-            &fit.namespaces,
-            (0..fit.namespaces.len()).collect(),
-            cfg,
-        ),
+        coefs: fit_nonnegative_ridge(train, fit, &fit.namespaces, cfg),
     });
     out
 }
@@ -292,7 +282,6 @@ pub(super) fn series_grouped_split(
 }
 
 struct SplitOutcome {
-    pooling: Pooling,
     model: SelectedModel,
     validation_mae: f64,
     validation_rmse: f64,
@@ -312,37 +301,18 @@ fn evaluate_split(
     test: &[PreparedRow],
     cfg: &AffinityConfig,
 ) -> Option<SplitOutcome> {
-    let mut train_fit = fit(train, cfg);
-    let mut best: Option<(Candidate, Pooling, usize, f64, f64)> = None;
-    for pooling in Pooling::ALL {
-        train_fit.pooling = pooling;
-        let pooled_validation = pool_fold(validation, &train_fit);
-        for candidate in candidates(train, &train_fit, cfg) {
-            let complexity = match candidate.model {
-                SelectedModel::PersonalMean => 0,
-                SelectedModel::EqualNamespaces | SelectedModel::FallbackEqualNamespaces => 1,
-                SelectedModel::SingleNamespace(_) => 2,
-                SelectedModel::LearnedNamespaces => 3,
-            };
-            let (mae, rmse) =
-                fold_errors(&pooled_validation, train_fit.mean, &candidate.coefs, cfg);
-            if best.as_ref().is_none_or(|(_, _, rank, err, _)| {
-                mae < *err - 1e-12 || ((mae - *err).abs() <= 1e-12 && complexity < *rank)
-            }) {
-                best = Some((candidate, pooling, complexity, mae, rmse));
-            }
+    let train_fit = fit(train, cfg);
+    let mut best: Option<(Candidate, f64, f64)> = None;
+    for candidate in candidates(train, &train_fit, cfg) {
+        let (mae, rmse) = errors(validation, &train_fit, &candidate.coefs, cfg);
+        match &best {
+            Some((_, best_mae, _)) if mae >= *best_mae - 1e-12 => {}
+            _ => best = Some((candidate, mae, rmse)),
         }
     }
-    let (selected, pooling, _, validation_mae, validation_rmse) = best?;
-    train_fit.pooling = pooling;
-    let (test_mae, test_rmse) = fold_errors(
-        &pool_fold(test, &train_fit),
-        train_fit.mean,
-        &selected.coefs,
-        cfg,
-    );
+    let (selected, validation_mae, validation_rmse) = best?;
+    let (test_mae, test_rmse) = errors(test, &train_fit, &selected.coefs, cfg);
     Some(SplitOutcome {
-        pooling,
         model: selected.model,
         validation_mae,
         validation_rmse,
@@ -375,12 +345,6 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
         series_grouped_split(rows)
             .and_then(|(train, validation, test)| evaluate_split(&train, &validation, &test, cfg))
     };
-    let pooling = chronological_outcome
-        .as_ref()
-        .map_or(Pooling::Mean, |o| o.pooling);
-    let series_grouped_pooling = grouped_outcome
-        .as_ref()
-        .map_or(Pooling::Mean, |o| o.pooling);
     let (
         status,
         selected_model,
@@ -450,8 +414,6 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
         ),
     };
     BacktestReport {
-        pooling,
-        series_grouped_pooling,
         status,
         selected_model,
         validation_mae,

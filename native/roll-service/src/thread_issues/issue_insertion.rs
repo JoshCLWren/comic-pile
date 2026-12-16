@@ -97,57 +97,6 @@ pub(crate) fn natural_issue_order(existing: &[String], incoming: &[String]) -> O
     Some(result)
 }
 
-/// Insert one issue number into a saved order with exactly the result
-/// `natural_issue_order(existing, &[number])` would produce (appending when
-/// that returns `None`), without cloning and re-sorting the whole order for
-/// every inserted number (#7109). Adoption materialization seats new issues
-/// one at a time; seating 2,000 numbers through the full recompute was
-/// O(n² log n) string clones, while this insertion is one O(n) key scan with
-/// a single memmove. The equivalence is pinned by a unit test against
-/// [`natural_issue_order`] over ordinary, irregular, descending and
-/// non-numeric saved orders.
-pub(crate) fn insert_number_in_natural_order(existing: &mut Vec<String>, number: String) {
-    let Some(new_key) = ordinary_key(&number) else {
-        existing.push(number);
-        return;
-    };
-    let keys: Vec<Option<(usize, &str)>> = existing.iter().map(|n| ordinary_key(n)).collect();
-    let ordinary_count = keys.iter().filter(|key| key.is_some()).count();
-    if ordinary_count == existing.len() {
-        // All-ordinary saved order: a non-ascending order is reader-authored
-        // and appends (#4654); otherwise seat at the sorted position, after
-        // any equal key (stable-merge parity).
-        if keys
-            .windows(2)
-            .any(|pair| matches!(pair, [Some(a), Some(b)] if a >= b))
-        {
-            existing.push(number);
-            return;
-        }
-        let position = keys
-            .iter()
-            .position(|key| key.is_some_and(|k| k > new_key))
-            .unwrap_or(existing.len());
-        existing.insert(position, number);
-        return;
-    }
-    if ordinary_count == 0 {
-        existing.push(number);
-        return;
-    }
-    let ordinary_keys: Vec<(usize, &str)> = keys.iter().filter_map(|key| *key).collect();
-    if ordinary_keys.windows(2).any(|pair| pair[0] > pair[1]) {
-        existing.push(number);
-        return;
-    }
-    if let Some(position) = keys.iter().position(|key| key.is_some_and(|k| k > new_key)) {
-        existing.insert(position, number);
-        return;
-    }
-    let last_numbered = keys.iter().rposition(|key| key.is_some()).unwrap_or(0);
-    existing.insert(last_numbered + 1, number);
-}
-
 /// Counters derived from a thread's issue rows
 /// (`issue_tracking.derive_thread_issue_tracking_state`).
 pub(super) struct TrackingState {

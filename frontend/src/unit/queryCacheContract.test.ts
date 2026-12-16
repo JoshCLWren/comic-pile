@@ -652,8 +652,7 @@ describe('targeted cache effects', () => {
 
     expect(setQueryData).not.toHaveBeenCalled()
     expect(resetQueries).not.toHaveBeenCalled()
-    expect(invalidateQueries).toHaveBeenCalledTimes(5)
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    expect(invalidateQueries).toHaveBeenCalledTimes(4)
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
@@ -854,4 +853,3 @@ describe('targeted cache effects', () => {
     })
   })
 })
-

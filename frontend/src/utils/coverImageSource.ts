@@ -9,68 +9,6 @@ import { isWindowDefined } from './runtimeChecks'
  */
 export type CoverDisplaySize = 'compact' | 'standard' | 'featured' | 'hero' | 'full'
 
-/**
- * Whether a URL may be rendered as cover art or followed as a provider link.
- *
- * Cover and ComicVine URLs come from stored provider metadata, so a malformed
- * or hostile value (for example `file:///…`, `javascript:`, or a data URL with
- * an executable type) must never reach an image load or an anchor. Only
- * `http(s)` URLs and same-origin relative/host-relative paths render; the
- * intended `data:image/…` and `blob:` artwork used by local previews and
- * user-initiated uploads also passes. Everything else is treated as missing
- * art / an absent link by callers, so Firefox never logs a repeated local-file
- * security error for a value the app never should have emitted (#7128).
- */
-export function isSafeCoverUrl(value: string | null | undefined): boolean {
-  if (value == null) return false
-  const url = value.trim()
-  if (!url) return false
-  // Reject control characters anywhere (`java\tscript:`). Embedded
-  // whitespace is rejected for schemes and relative paths below, but an
-  // image data payload may legitimately contain spaces (an inline SVG).
-  if (/[\u0000-\u001f\u007f]/.test(url)) return false
-  const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(url)
-  if (!schemeMatch) {
-    if (/\s/.test(url)) return false
-    // No scheme: a supported relative or host-relative path
-    // (`/covers/x.jpg`, `covers/x.jpg`, `//cdn.example.test/x.jpg`).
-    return !url.startsWith('\\')
-  }
-  const scheme = schemeMatch[1].toLowerCase()
-  if (scheme === 'http' || scheme === 'https' || scheme === 'blob') {
-    return !/\s/.test(url)
-  }
-  if (scheme === 'data') {
-    // An image data payload (for example an inline SVG) may contain spaces;
-    // the scheme + `image/` type prefix plus a `;`/`,` delimiter after the
-    // subtype is the safety boundary (a bare `data:image/png` with no
-    // delimiter or payload is rejected). The Rust and SQL guards apply the
-    // same delimiter, control-character and payload-space rules (#7128).
-    return /^data:image\/[a-z0-9][a-z0-9.+-]*[;,]/i.test(url)
-  }
-  return false
-}
-
-/**
- * Provider links (`comicvine_url`, bug-report receipts) follow the same rule
- * as covers but without the image-only `data:` allowance: a stored
- * `file:///…` or script-bearing value is never emitted as a clickable link.
- */
-export function isSafeExternalLink(value: string | null | undefined): boolean {
-  if (value == null) return false
-  const url = value.trim()
-  if (!url) return false
-  if (/[\u0000-\u0020\u007f]/.test(url)) return false
-  const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(url)
-  if (!schemeMatch) {
-    // Same-origin relative links (in-app routes) are safe; a bare
-    // backslash path is not a URL the app should emit.
-    return !url.startsWith('\\')
-  }
-  const scheme = schemeMatch[1].toLowerCase()
-  return scheme === 'http' || scheme === 'https'
-}
-
 const COMICVINE_HOST = 'comicvine.gamespot.com'
 const RESIZABLE_SEGMENTS = new Set(['original', 'scale_large', 'scale_medium', 'scale_small'])
 const SEGMENT_FOR_SIZE: Record<CoverDisplaySize, string> = {
@@ -101,10 +39,6 @@ export function coverUrlForDisplay(
   size: CoverDisplaySize,
 ): string | null {
   if (!coverUrl) return null
-  // Invalid local-file (and other unsafe-scheme) references never render:
-  // callers fall back to their existing missing-art placeholder, so repeated
-  // renders cannot re-attempt a blocked `file:` load (#7128).
-  if (!isSafeCoverUrl(coverUrl)) return null
   try {
     const parsed = new URL(coverUrl)
     if (parsed.hostname.toLowerCase() !== COMICVINE_HOST) return coverUrl
@@ -180,7 +114,6 @@ function evictOverflow(): void {
  * @returns The shared element, or null outside a browser (no `Image`).
  */
 export function getCoverImage(src: string): HTMLImageElement | null {
-  if (!isSafeCoverUrl(src)) return null
   if (!isWindowDefined() || typeof Image === 'undefined') return null
   const key = src
   const cached = images.get(key)
@@ -221,7 +154,7 @@ export function getCoverImage(src: string): HTMLImageElement | null {
  * @param image - The rendered element that reached a successful load.
  */
 export function rememberLoadedCoverImage(src: string, image: HTMLImageElement): void {
-  if (!src || !isSafeCoverUrl(src) || !isWindowDefined()) return
+  if (!src || !isWindowDefined()) return
   const cached = images.get(src)
   if (cached) {
     // Keep any in-flight settlement promise so preload waiters still resolve;
@@ -244,7 +177,6 @@ export function rememberLoadedCoverImage(src: string, image: HTMLImageElement): 
  * @returns True when the retained image is complete with intrinsic pixels.
  */
 export function isCoverImageWarm(src: string): boolean {
-  if (!isSafeCoverUrl(src)) return false
   const cached = images.get(src)
   if (!cached) return false
   if (!cached.image.complete || cached.image.naturalWidth <= 0) return false

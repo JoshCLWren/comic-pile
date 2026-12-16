@@ -19,8 +19,6 @@
 #![forbid(unsafe_code)]
 
 mod engine;
-mod pooling;
-pub use pooling::Pooling;
 mod selection;
 
 #[cfg(test)]
@@ -180,8 +178,6 @@ pub enum SelectedModel {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BacktestReport {
-    pub pooling: Pooling,
-    pub series_grouped_pooling: Pooling,
     pub status: BacktestStatus,
     pub selected_model: SelectedModel,
     pub validation_mae: Option<f64>,
@@ -227,7 +223,7 @@ pub struct FeatureContribution {
     /// Shrunken deviation this entity adds in the reader's history.
     pub effect: f64,
     pub coefficient: f64,
-    /// Signed share after namespace pooling, coefficient and rating bounds.
+    /// `coefficient * effect / known-features-in-namespace`; signed.
     pub contribution: f64,
 }
 

@@ -1,4 +1,3 @@
-import { affinityInsufficientHistory } from './affinityFixtures'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -146,7 +145,6 @@ beforeEach(() => {
     // The direct-read panel reads ComicVine intelligence/identity and
     // effective tags for the exact issue; unmapped Saga answers null
     // intelligence with an unconfirmed identity.
-    'GET /api/v2/issues/101/affinity': () => ({ data: affinityInsufficientHistory(101) }),
     'GET /api/v2/issues/101/reader-context': () => ({ data: null }),
     'GET /api/v2/issues/101/comicvine': () => ({ data: null }),
     'GET /api/v2/tags/effective/issues/101': () => ({

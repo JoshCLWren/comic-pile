@@ -7,6 +7,7 @@ use crate::issue_identity::DbExec;
 use std::collections::{HashMap, HashSet};
 mod targets;
 mod write;
+use super::natural_issue_order;
 
 #[derive(Clone)]
 enum Target {

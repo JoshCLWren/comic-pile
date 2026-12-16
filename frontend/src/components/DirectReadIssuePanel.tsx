@@ -29,7 +29,6 @@ interface DirectReadIssuePanelProps {
   onCancel?: () => void
   /** Queue's exact-issue drawer adds same-series Previous/Next (#6669). */
   seriesNavigation?: boolean
-  showPrediction?: boolean
 }
 
 /**
@@ -55,7 +54,6 @@ export function DirectReadIssuePanel({
   renderEditor,
   onCancel,
   seriesNavigation = false,
-  showPrediction = false,
 }: DirectReadIssuePanelProps) {
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null)
   const [browseOpen, setBrowseOpen] = useState(false)
@@ -309,7 +307,7 @@ export function DirectReadIssuePanel({
                     hydration status and Add-to-pile stay available inside the
                     cover-forward layout. The panel owns the cover block, so
                     ComicIdentity skips its own cover here. */}
-                <ComicIdentity showPrediction={showPrediction} issueId={issue.id} showCover={false} />
+                <ComicIdentity issueId={issue.id} showCover={false} />
 
                 <section className="space-y-2" aria-label="History and ratings" data-testid="direct-read-issue-history">
                   <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">History and ratings</h3>

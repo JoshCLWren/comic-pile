@@ -2,5 +2,5 @@
 
 export const affinityKeys = {
   all: ['affinity'] as const,
-  detail: (issueId: number, readerId?: number) => ['affinity', issueId, readerId] as const,
+  detail: (issueId: number) => ['affinity', issueId] as const,
 }

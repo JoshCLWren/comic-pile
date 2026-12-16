@@ -1,4 +1,3 @@
-import { refreshIssueAffinity } from './affinityCacheEffects'
 import type { QueryClient } from '@tanstack/react-query'
 import type { Thread } from '../types'
 import { queryKeys } from './queryKeys'
@@ -17,7 +16,6 @@ import { queryKeys } from './queryKeys'
  * so every `creators`/`creator` query prefix is invalidated.
  */
 export async function invalidateAfterCreatorCreditChange(client: QueryClient): Promise<void> {
-  void refreshIssueAffinity(client)
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.creators.all }),
     client.invalidateQueries({ queryKey: queryKeys.creator.all }),

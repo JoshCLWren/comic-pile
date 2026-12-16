@@ -87,54 +87,14 @@ pub(super) async fn resolve(
     if entries.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    // Resolve every entry's target key first (#7109), so the thread load can
-    // be scoped to candidates instead of locking and transferring the
-    // reader's whole library. Repeated source occurrences share the first
-    // target for this identity.
-    let mut keys = Vec::with_capacity(entries.len());
-    let mut issue_keys = HashMap::new();
-    let mut distinct: Vec<(Key, &Entry)> = Vec::new();
-    let mut seen_keys = HashSet::new();
-    for &entry in entries {
-        let ext = j_opt_i32(entry, "external_series_identity_id");
-        let key = ext
-            .map(Key::Mapped)
-            .unwrap_or_else(|| Key::Title(title(entry, 1)));
-        if let Some(issue) = j_opt_i32(entry, "external_issue_identity_id") {
-            if let Some(previous) = issue_keys.insert(issue, key.clone()) {
-                issue_keys.insert(issue, previous.clone());
-                keys.push(previous);
-                continue;
-            }
-        }
-        if seen_keys.insert(key.clone()) {
-            distinct.push((key.clone(), entry));
-        }
-        keys.push(key);
-    }
-    // Only lock candidate-mapped threads and reserved CBL titles that can
-    // collide with generated names. Include the bare prefix because title()
-    // trims a blank source title. Other threads cannot affect resolution.
-    let mapped_ids: Vec<i32> = distinct
-        .iter()
-        .filter_map(|(key, _)| match key {
-            Key::Mapped(ext) => Some(*ext),
-            Key::Title(_) => None,
-        })
-        .collect();
     let mut existing = HashMap::new();
     let mut used = HashSet::new();
     for row in tx
         .run_query(
             "SELECT t.id,t.title,m.external_identity_id
-        FROM threads t LEFT JOIN thread_external_series_mappings m
-          ON m.thread_id=t.id AND m.external_identity_id = ANY($2)
-        WHERE t.user_id=$1 AND (
-          t.title = 'CBL:' OR t.title LIKE 'CBL: %'
-          OR EXISTS (SELECT 1 FROM thread_external_series_mappings mm
-                     WHERE mm.thread_id=t.id AND mm.external_identity_id = ANY($2))
-        ) ORDER BY t.id FOR UPDATE OF t",
-            &[&user, &mapped_ids],
+        FROM threads t LEFT JOIN thread_external_series_mappings m ON m.thread_id=t.id
+        WHERE t.user_id=$1 ORDER BY t.id FOR UPDATE OF t",
+            &[&user],
         )
         .await
         .map_err(failure)?
@@ -150,20 +110,33 @@ pub(super) async fn resolve(
     let mut pending = HashMap::new();
     let mut titles = Vec::new();
     let mut identities = Vec::new();
-    for (key, entry) in &distinct {
-        if existing.contains_key(key) {
-            continue;
-        }
+    let mut keys = Vec::new();
+    let mut issue_keys = HashMap::new();
+    for &entry in entries {
         let ext = j_opt_i32(entry, "external_series_identity_id");
-        let mut run = 1;
-        let mut name = title(entry, run);
-        while !used.insert(name.clone()) {
-            run += 1;
-            name = title(entry, run);
+        let key = ext
+            .map(Key::Mapped)
+            .unwrap_or_else(|| Key::Title(title(entry, 1)));
+        // Repeated source occurrences share the first target for this identity.
+        if let Some(issue) = j_opt_i32(entry, "external_issue_identity_id") {
+            if let Some(previous) = issue_keys.insert(issue, key.clone()) {
+                issue_keys.insert(issue, previous.clone());
+                keys.push(previous);
+                continue;
+            }
         }
-        pending.insert(key.clone(), name.clone());
-        identities.push(ext);
-        titles.push(name);
+        if !existing.contains_key(&key) && !pending.contains_key(&key) {
+            let mut run = 1;
+            let mut name = title(entry, run);
+            while !used.insert(name.clone()) {
+                run += 1;
+                name = title(entry, run);
+            }
+            pending.insert(key.clone(), name.clone());
+            identities.push(ext);
+            titles.push(name);
+        }
+        keys.push(key);
     }
     let mut allocated = Vec::new();
     if !titles.is_empty() {

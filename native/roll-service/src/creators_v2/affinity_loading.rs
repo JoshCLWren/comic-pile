@@ -13,10 +13,7 @@
 //! `creator:{role}` (e.g. `creator:writer`), the stable identity is the
 //! numeric creator id (`CreatorCredit.external_id`, the same identity
 //! the summaries API keys on), the display label is the credit's name,
-//! and the source provenance is `creator-credits`. Semantic credits map
-//! by kind instead: namespaces `character`, `team` and `story_arc` with
-//! stable provider ids and the metadata key they were read from as
-//! provenance (see `semantic_credits`). Roles share the
+//! and the source provenance is `creator-credits`. Roles share the
 //! existing `normalize_manual_role` normalization (`cover artist` →
 //! `cover`, `penciller` → `penciler`), so the same person under two
 //! roles is two distinct features and two namespaces may reuse a label
@@ -33,10 +30,7 @@
 
 mod scoped;
 
-use super::{
-    normalize_manual_role, query_error, semantic_credits::SemanticCredit, CreatorCredit,
-    CreatorLibrary,
-};
+use super::{normalize_manual_role, query_error, CreatorCredit, CreatorLibrary};
 use crate::{
     affinity::{predict_affinity, AffinityConfig, AffinityFeature, AffinityPrediction, RatedIssue},
     db::checkout,
@@ -93,21 +87,13 @@ fn creator_features(credit: &CreatorCredit) -> Vec<AffinityFeature> {
     out.into_iter().collect()
 }
 
-/// All creator and semantic features attributed to one canonical
-/// issue, sorted and deduped by feature identity.
-fn features_for(
-    library: &CreatorLibrary,
-    semantic_refs: &HashMap<i64, Vec<SemanticCredit>>,
-    issue_id: i64,
-) -> Vec<AffinityFeature> {
+/// All creator features attributed to one canonical issue, sorted.
+fn features_for(library: &CreatorLibrary, issue_id: i64) -> Vec<AffinityFeature> {
     let mut out: BTreeSet<AffinityFeature> = BTreeSet::new();
     if let Some(credits) = library.credits.get(&issue_id) {
         for credit in credits {
             out.extend(creator_features(credit));
         }
-    }
-    if let Some(refs) = semantic_refs.get(&issue_id) {
-        out.extend(refs.iter().map(SemanticCredit::to_feature));
     }
     out.into_iter().collect()
 }
@@ -117,10 +103,7 @@ fn features_for(
 /// loader's `DISTINCT ON` semantics), rating timestamp in unix seconds
 /// (epoch when the loader lost the timestamp), thread id as the series
 /// grouping provenance.
-fn rated_history(
-    library: &CreatorLibrary,
-    semantic_refs: &HashMap<i64, Vec<SemanticCredit>>,
-) -> Vec<RatedIssue> {
+fn rated_history(library: &CreatorLibrary) -> Vec<RatedIssue> {
     let mut rows: Vec<(i64, i64, RatedIssue)> = Vec::new();
     for issue in &library.issues {
         let Some(rating) = library.ratings.get(&issue.id) else {
@@ -140,7 +123,7 @@ fn rated_history(
                 rated_at,
                 batch_id: None,
                 series_id: Some(issue.thread_id.to_string()),
-                features: features_for(library, semantic_refs, issue.id),
+                features: features_for(library, issue.id),
             },
         ));
     }
@@ -153,7 +136,6 @@ fn rated_history(
 /// unowned or unknown id contributes none.
 fn resolve_target(
     library: &CreatorLibrary,
-    semantic_refs: &HashMap<i64, Vec<SemanticCredit>>,
     canonical_by_issue: &HashMap<i64, i64>,
     target_issue_id: i64,
 ) -> (String, Vec<AffinityFeature>, bool) {
@@ -164,7 +146,7 @@ fn resolve_target(
     if library.issue(canonical).is_some() {
         (
             canonical.to_string(),
-            features_for(library, semantic_refs, canonical),
+            features_for(library, canonical),
             true,
         )
     } else {
@@ -194,16 +176,12 @@ pub async fn load_creator_affinity_input(
         .batch_execute("SET LOCAL jit = off")
         .await
         .map_err(query_error)?;
-    let (library, canonical_by_issue, semantic_refs) =
+    let (library, canonical_by_issue) =
         scoped::load_scoped_library(&*transaction, user_id, target_issue_id).await?;
     transaction.commit().await.map_err(query_error)?;
-    let history = rated_history(&library, &semantic_refs);
-    let (target_issue_id, target_features, target_owned) = resolve_target(
-        &library,
-        &semantic_refs,
-        &canonical_by_issue,
-        target_issue_id,
-    );
+    let history = rated_history(&library);
+    let (target_issue_id, target_features, target_owned) =
+        resolve_target(&library, &canonical_by_issue, target_issue_id);
     Ok(CreatorAffinityInput {
         history,
         target_issue_id,
@@ -288,7 +266,7 @@ mod tests {
             HashMap::from([(1, 5.0), (2, 3.0)]),
             HashMap::from([(1, 1_700_000_100), (2, 1_700_000_200)]),
         );
-        let history = rated_history(&lib, &HashMap::new());
+        let history = rated_history(&lib);
         assert_eq!(history.len(), 2);
         assert_eq!(history[0].issue_id, "1");
         assert_eq!(history[0].rated_at, 1_700_000_100);
@@ -317,12 +295,12 @@ mod tests {
             HashMap::new(),
         );
         let canonical: HashMap<i64, i64> = HashMap::from([(1, 1), (2, 1)]);
-        let (id, features, owned) = resolve_target(&lib, &HashMap::new(), &canonical, 2);
+        let (id, features, owned) = resolve_target(&lib, &canonical, 2);
         assert_eq!(id, "1");
         assert!(owned);
         assert_eq!(features.len(), 1);
         assert_eq!(features[0].stable_id, "100");
-        let (id, features, owned) = resolve_target(&lib, &HashMap::new(), &canonical, 99);
+        let (id, features, owned) = resolve_target(&lib, &canonical, 99);
         assert_eq!(id, "99");
         assert!(!owned);
         assert!(features.is_empty());

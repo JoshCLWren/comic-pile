@@ -14,33 +14,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Cap full PR runs at five. baste ci-stats on 100 first-attempt ci.yml runs
-  # (Tue 7:00 AM-9:25 PM) measured median wall 19m12s, queue-to-first-job
-  # median 1m05s / p90 14m37s; reconstructed baste run timestamps show >=6
-  # concurrent runs for 25.9% of the window (max 11, 26 of 100 starts behind
-  # >=6) - that is the measured queueing knee. GitHub expressions have no
-  # modulo operator, so bucket by the last decimal digit of github.run_number:
-  # {0,5}->0, {1,6}->1, {2,7}->2, {3,8}->3, {4,9}->4. Round-robin by creation
-  # order; a same-PR rerun may land in a different bucket (bounded waste).
-  # cancel-in-progress MUST stay false: true would cancel another PR's run in
-  # the same bucket. Each bucket still holds at most one pending run (GitHub
-  # replaces pending), so a newer push wins only if it queues in the same
-  # bucket; unlike #7149's per-change replacement, an older running PR run is
-  # no longer cancelled. That is the deliberate trade-off for a hard cap.
-  # Push/dispatch runs use their own per-ref group with cancel-in-progress
-  # false, so main is never cancelled or pending-replaced by PR traffic.
-  # Deploy/release workflows are untouched.
-  group: >-
-    ${{ (github.event_name == 'pull_request' && format('{0}-pr-bucket-{1}', github.workflow,
-    case(
-    endsWith(github.run_number, '0') || endsWith(github.run_number, '5'), '0',
-    endsWith(github.run_number, '1') || endsWith(github.run_number, '6'), '1',
-    endsWith(github.run_number, '2') || endsWith(github.run_number, '7'), '2',
-    endsWith(github.run_number, '3') || endsWith(github.run_number, '8'), '3',
-    endsWith(github.run_number, '4') || endsWith(github.run_number, '9'), '4',
-    '0'
-    ))) || format('{0}-ref-{1}', github.workflow, github.ref) }}
-  cancel-in-progress: false
+  # One group per head: a PR supersedes its older runs, and a newer main commit
+  # supersedes an older queued or running main run (push or dispatch). Other
+  # refs, such as a debug dispatch on a feature branch, keep their runs.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
 
 permissions:
   # Pull-request CI is untrusted: no job receives an Actions write token.

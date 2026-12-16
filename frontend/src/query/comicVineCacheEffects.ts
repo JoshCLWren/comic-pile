@@ -1,4 +1,3 @@
-import { refreshIssueAffinity } from './affinityCacheEffects'
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
@@ -169,7 +168,6 @@ export async function invalidateComicVineImportStatus(
  * confirmed covers stay current on every appearance.
  */
 export async function invalidateAfterIssueMappingChange(client: QueryClient): Promise<void> {
-  void refreshIssueAffinity(client)
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
     client.invalidateQueries({
