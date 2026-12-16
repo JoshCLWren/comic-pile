@@ -11,6 +11,7 @@ use crate::{
     db,
     dice_mutation::{self, DiceCommand},
     dice_state, option_inputs,
+    reading_session::{self, SessionPolicy},
     roll_faces::{self, SystemFaceRng},
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
     ApiError, AppState,
@@ -260,9 +261,9 @@ pub async fn offer(
             "Too many temporary snoozes".to_string(),
         ));
     }
-    // Event-derived offer (#4350, completed by #3230): no session is
-    // resolved, created or written; the previous offer is derived from
-    // `events` inside the locked transaction.
+    // Event-derived offer (#4350): no session is resolved or initialized
+    // before the locked transaction; the previous offer and the optional
+    // pending bridge resolve inside it (see `pending_offer_thread`).
     // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
@@ -324,12 +325,10 @@ pub async fn offer(
 
     // Re-read the pending offer under the lock, so two different-key presses
     // cannot both roll and overwrite the first offer without snoozing it.
-    // The previous offer is event-derived for every reader (#3230: the
-    // legacy session bridge is retired); the per-reader advisory lock held
-    // since the transaction's first statement serializes this read.
-    let previous_offer = crate::reading_session_write::event_pending_offer(&tx, user)
-        .await?
-        .map(|(thread, _)| thread);
+    // A live session row keeps the locked bridge read; sessionless readers
+    // derive the previous offer from `events` and create no session.
+    let (session_id, previous_offer) =
+        crate::reading_session_write::pending_offer_thread(&tx, user).await?;
     require_expected_pending(request.expected_pending_thread_id, previous_offer)?;
 
     // Temporary snoozes are cookie-owned. Legacy session skip/snooze arrays and
@@ -398,6 +397,7 @@ pub async fn offer(
         &tx,
         user,
         OfferWrite {
+            session_id,
             thread_id: selected.thread_id,
             issue_id: selected.issue_id,
             issue_number: issue_number.clone(),
@@ -497,9 +497,10 @@ pub async fn unsnooze(
     user: AuthenticatedUser,
     Json(request): Json<UnsnoozeRequest>,
 ) -> Result<Json<UnsnoozeResponse>, ApiError> {
-    // Event-derived restore (#4350, completed by #3230): the newest-event
-    // check, the die and the restored pending selection all come from
-    // `events`/`dice_state`; no session is resolved, created or written.
+    // Event-derived restore (#4350): the newest-event check and the die
+    // already come from `events`/`dice_state`, so no session bootstrap is
+    // required. A reader without a live session row can still unsnooze;
+    // the legacy pending bridge below updates only when one exists.
 
     // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
@@ -561,10 +562,32 @@ pub async fn unsnooze(
                 .map(|row| row.get(0))
                 .unwrap_or(false);
             if thread == request.thread_id && still_active {
-                // #3230: the restored pending selection is carried by the
-                // unsnooze event alone; the retired session bridge is not
-                // written. The unsnooze event below is what every
-                // event-derived pending reader consumes.
+                // Optional pending bridge, resolved under the advisory lock
+                // like Reset: readers with no live session row skip it and
+                // the event/die restore below still applies.
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_secs_f64())
+                    .unwrap_or(0.0);
+                let session_id =
+                    reading_session::current_session_id(&tx, user, now, SessionPolicy::default())
+                        .await?;
+                if let Some(session_id) = session_id {
+                    let updated = tx
+                        .execute(
+                            "UPDATE sessions
+                             SET pending_thread_id=$1, pending_issue_id=NULL, pending_thread_updated_at=NOW()
+                             WHERE id=$2 AND user_id=$3",
+                            &[&request.thread_id, &session_id, &user.id()],
+                        )
+                        .await
+                        .map_err(db::query_error)?;
+                    if updated != 1 {
+                        return Err(ApiError::Conflict(
+                            "Reading session changed; try again".to_string(),
+                        ));
+                    }
+                }
                 let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
                 let context = json!({
                     "dice_command_key": unsnooze_key,
@@ -930,10 +953,8 @@ mod tests {
         assert!(row.get::<_, i32>(0) > 0);
     }
 
-    /// #3230: the offer event is the single durable record; a legacy
-    /// sessions row is inert and is never advanced.
     #[tokio::test]
-    async fn persist_offer_writes_the_event_and_leaves_the_bridge_inert() {
+    async fn persist_offer_writes_the_event_and_pending_bridge() {
         let _admin = crate::test_support::required_test_admin_url();
         let url = crate::test_support::database_url().await;
         let (mut client, _db) = seeded(
@@ -960,6 +981,7 @@ mod tests {
             &tx,
             user,
             OfferWrite {
+                session_id: Some(1),
                 thread_id: 10,
                 issue_id: 100,
                 issue_number: Some("1".to_string()),
@@ -1001,7 +1023,6 @@ mod tests {
         assert_eq!(event.get::<_, String>(11), "2");
         assert_eq!(event.get::<_, String>(12), "2");
 
-        // The legacy bridge is inert storage: the offer never writes it.
         let pending = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
@@ -1009,15 +1030,8 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(pending.get::<_, Option<i32>>(0).is_none());
-        assert!(pending.get::<_, Option<i32>>(1).is_none());
-        // The event itself carries the pending offer for event-derived readers.
-        let tx = client.transaction().await.unwrap();
-        let derived = crate::reading_session_write::event_pending_offer(&tx, user)
-            .await
-            .unwrap();
-        tx.rollback().await.unwrap();
-        assert_eq!(derived, Some((10, Some(100))));
+        assert_eq!(pending.get::<_, i32>(0), 10);
+        assert_eq!(pending.get::<_, i32>(1), 100);
 
         let stored = existing_offer(&client, user, "test-offer-write-001")
             .await
@@ -1072,9 +1086,6 @@ mod tests {
             )
             .await
             .expect("seed canonical schema");
-        // The seeded sessions row is inert legacy storage (#3230): its bridge
-        // pointer grants no pending offer, so the stale expected id conflicts
-        // against the event-derived pending (no offer events exist).
 
         let app = router(state);
         let token = jsonwebtoken::encode(

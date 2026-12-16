@@ -862,8 +862,8 @@ pub(crate) async fn persist(
     // otherwise it could step the die twice without any pending offer.
     // An alias-only change is a real write and must not be rejected as a stale offer.
     if source == ROLL_OFFER_SOURCE && !status_changed && !rating_changed && !alias_changed {
-        // Event-derived pending (#3230: the legacy session bridge is
-        // retired) reports whether this exact offer is still pending.
+        // Session bridge first, event-derived pending otherwise (#4350);
+        // both report whether this exact offer is still pending.
         let pending =
             crate::reading_session_write::roll_offer_still_pending(tx, user, issue_id, thread_id)
                 .await?;
@@ -1055,8 +1055,17 @@ pub(crate) async fn persist(
     // A direct read/rate is an independent manual intent, even when it targets
     // the same exact issue currently offered by Roll. Do not change the user's
     // pending selection, die, or queue state as a side effect of a manual Save.
-    // #3230: the completion event above (context.source = 'roll_offer') is
-    // what retires the event-derived pending offer; the bridge is not written.
+    if source == ROLL_OFFER_SOURCE {
+        tx.execute(
+            "UPDATE sessions SET pending_thread_id=NULL, pending_issue_id=NULL,
+                 pending_thread_updated_at=NULL
+             WHERE user_id=$1 AND ended_at IS NULL
+               AND (pending_issue_id=$2 OR (pending_issue_id IS NULL AND pending_thread_id=$3))",
+            &[&user.id(), &issue_id, &thread_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
 
     // Unconditional: every completed issue action leaves its bounded,
     // event-keyed undo delta (#3230), whether or not a reading session exists.
@@ -1437,11 +1446,6 @@ mod tests {
                      (id, user_id, started_at, start_die, pending_thread_id,
                       pending_issue_id, pending_thread_updated_at, ended_at)
                  VALUES (1, 1, now(), 6, 10, 101, NULL, NULL);
-                 INSERT INTO events
-                     (user_id,type,selected_thread_id,die,result,issue_id,
-                      issue_number,context,timestamp)
-                 VALUES (1,'roll',10,6,1,101,'1',
-                         '{"roll_offer_key":"direct-read-fixture-offer"}'::json,now());
                  INSERT INTO external_identities
                      (id, provider, entity_type, external_id, metadata_json,
                       created_at, updated_at)
@@ -1492,13 +1496,11 @@ mod tests {
                 .get::<_, String>(0),
             "unread"
         );
-        // The event-derived pending offer survives the direct read (#3230).
-        let tx = first.transaction().await.unwrap();
-        let still_pending = crate::reading_session_write::event_pending_offer(&tx, user)
+        let still_pending = first
+            .query_one("SELECT pending_issue_id FROM sessions WHERE id=1", &[])
             .await
             .unwrap();
-        tx.rollback().await.unwrap();
-        assert_eq!(still_pending, Some((10, Some(101))));
+        assert_eq!(still_pending.get::<_, i32>(0), 101);
         let queue = first
             .query_one(
                 "SELECT queue_position,queue_position_is_manual FROM threads WHERE id=10",
@@ -1520,8 +1522,7 @@ mod tests {
             .await
             .unwrap()
             .get(0);
-        // The seeded roll offer event plus the one direct read event.
-        assert_eq!(count, 2);
+        assert_eq!(count, 1);
         command.rating = Some(3.5);
         let tx = first.transaction().await.unwrap();
         let collision = persist(&tx, user, 110, &command).await.unwrap_err();
@@ -1731,16 +1732,23 @@ mod tests {
         assert_eq!(unmapped.issue.cover_image_url, None);
         assert_eq!(unmapped.thread.next_unread_issue_id, Some(102));
         // A manual read of the exact pending issue must also preserve the
-        // existing Roll offer (#3230: the pending offer is event-derived).
-        let tx = first.transaction().await.unwrap();
-        let unchanged = crate::reading_session_write::event_pending_offer(&tx, user)
+        // existing Roll offer. Only an actual Roll-offer completion clears it.
+        let unchanged = first
+            .query_one(
+                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
+                &[],
+            )
             .await
             .unwrap();
-        tx.rollback().await.unwrap();
         assert_eq!(
-            unchanged,
-            Some((10, Some(101))),
-            "a direct Save cannot replace or retire the pending Roll offer"
+            unchanged.get::<_, Option<i32>>(0),
+            Some(10),
+            "a direct Save cannot replace or clear the pending Roll thread"
+        );
+        assert_eq!(
+            unchanged.get::<_, Option<i32>>(1),
+            Some(101),
+            "a direct Save cannot replace or clear the pending Roll issue"
         );
 
         let bounded = cards(&first, user, &[110, 999_999, 110, 201, 101])
@@ -1842,23 +1850,17 @@ mod tests {
         );
         assert_eq!(linked.get::<_, Option<i32>>(2), Some(offering_roll));
         assert_eq!(linked.get::<_, Option<i32>>(3), Some(6));
-        // The completion event retires the pending offer for the exact rated
-        // issue (#3230); the legacy bridge is inert and never written.
-        let tx = client.transaction().await.unwrap();
-        let pending = crate::reading_session_write::event_pending_offer(&tx, user)
-            .await
-            .unwrap();
-        tx.rollback().await.unwrap();
-        assert_eq!(pending, None);
-        let bridge = client
+        // The pending offer for the exact rated issue is retired, so the next
+        // roll is a fresh offer rather than a snooze of the finished series.
+        let pending = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
                 &[],
             )
             .await
             .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
+        assert_eq!(pending.get::<_, Option<i32>>(0), None);
+        assert_eq!(pending.get::<_, Option<i32>>(1), None);
 
         // The rating writes the version-two undo delta the Python undo service
         // consumes, so the Roll "Undo rating" action still restores this state.
@@ -1942,13 +1944,15 @@ mod tests {
         assert!(manually_read.read_event_created);
         assert_eq!(manually_read.die_after, None);
         assert_eq!(current_die(&client, 1).await, 8);
-        // A direct Save never retires the event-derived pending offer.
-        let tx = client.transaction().await.unwrap();
-        let still_pending = crate::reading_session_write::event_pending_offer(&tx, user)
+        let still_pending = client
+            .query_one(
+                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
+                &[],
+            )
             .await
             .unwrap();
-        tx.rollback().await.unwrap();
-        assert_eq!(still_pending, Some((10, Some(101))));
+        assert_eq!(still_pending.get::<_, Option<i32>>(0), Some(10));
+        assert_eq!(still_pending.get::<_, Option<i32>>(1), Some(101));
 
         // This is an actual Roll-offer completion with a different command key.
         // No issue status or rating changes remain, but the completion still
@@ -1966,23 +1970,15 @@ mod tests {
             queue_positions(&client, &[10, 20, 30, 40]).await,
             vec![1, 2, 3, 4]
         );
-        // The completion event retires the pending offer for every reader;
-        // the legacy bridge is inert and is never written.
-        let tx = client.transaction().await.unwrap();
-        let retired = crate::reading_session_write::event_pending_offer(&tx, user)
-            .await
-            .unwrap();
-        tx.rollback().await.unwrap();
-        assert_eq!(retired, None);
-        let bridge = client
+        let retired = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
                 &[],
             )
             .await
             .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
+        assert_eq!(retired.get::<_, Option<i32>>(0), None);
+        assert_eq!(retired.get::<_, Option<i32>>(1), None);
         assert_eq!(
             client
                 .query_one(
@@ -2408,19 +2404,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn roll_offer_rating_retires_a_thread_only_pending_pick() {
+    async fn roll_offer_rating_clears_a_thread_only_manual_pending_pick() {
         let Some((mut client, _db_guard)) = roll_offer_fixture().await else {
             return;
         };
-        // A thread-only pending pick (an unsnooze restore) pins a series
-        // without pinning its issue. Its successful completion must retire
-        // that pick for every event-derived reader (#3230).
+        // The legacy manual-picker route can pin a series without pinning its
+        // issue. Its successful read must not resurrect the same pending pick.
         client
-            .execute(
-                "INSERT INTO events (user_id, type, timestamp, thread_id, die, die_after)
-                 VALUES (1, 'unsnooze', NOW(), 10, 6, 6)",
-                &[],
-            )
+            .execute("UPDATE sessions SET pending_issue_id=NULL WHERE id=1", &[])
             .await
             .unwrap();
         let tx = client.transaction().await.unwrap();
@@ -2434,23 +2425,15 @@ mod tests {
         .unwrap();
         tx.commit().await.unwrap();
         assert!(rated.read_event_created);
-        let tx = client.transaction().await.unwrap();
-        let pending =
-            crate::reading_session_write::event_pending_offer(&tx, AuthenticatedUser::for_test(1))
-                .await
-                .unwrap();
-        tx.rollback().await.unwrap();
-        assert_eq!(pending, None);
-        // The legacy bridge is inert storage and is never written.
-        let bridge = client
+        let pending = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
                 &[],
             )
             .await
             .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
+        assert_eq!(pending.get::<_, Option<i32>>(0), None);
+        assert_eq!(pending.get::<_, Option<i32>>(1), None);
     }
 
     #[test]
