@@ -1438,6 +1438,11 @@ mod tests {
                      (id, user_id, started_at, start_die, pending_thread_id,
                       pending_issue_id, pending_thread_updated_at, ended_at)
                  VALUES (1, 1, now(), 6, 10, 101, NULL, NULL);
+                 INSERT INTO events
+                     (user_id,type,selected_thread_id,die,result,issue_id,
+                      issue_number,context,timestamp)
+                 VALUES (1,'roll',10,6,1,101,'1',
+                         '{"roll_offer_key":"direct-read-fixture-offer"}'::json,now());
                  INSERT INTO external_identities
                      (id, provider, entity_type, external_id, metadata_json,
                       created_at, updated_at)
@@ -1488,11 +1493,13 @@ mod tests {
                 .get::<_, String>(0),
             "unread"
         );
-        let still_pending = first
-            .query_one("SELECT pending_issue_id FROM sessions WHERE id=1", &[])
+        // The event-derived pending offer survives the direct read (#3230).
+        let tx = first.transaction().await.unwrap();
+        let still_pending = crate::reading_session_write::event_pending_offer(&tx, user)
             .await
             .unwrap();
-        assert_eq!(still_pending.get::<_, i32>(0), 101);
+        tx.rollback().await.unwrap();
+        assert_eq!(still_pending, Some((10, Some(101))));
         let queue = first
             .query_one(
                 "SELECT queue_position,queue_position_is_manual FROM threads WHERE id=10",
@@ -1514,7 +1521,8 @@ mod tests {
             .await
             .unwrap()
             .get(0);
-        assert_eq!(count, 1);
+        // The seeded roll offer event plus the one direct read event.
+        assert_eq!(count, 2);
         command.rating = Some(3.5);
         let tx = first.transaction().await.unwrap();
         let collision = persist(&tx, user, 110, &command).await.unwrap_err();
