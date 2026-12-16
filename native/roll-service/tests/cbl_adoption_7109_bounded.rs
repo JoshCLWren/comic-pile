@@ -24,7 +24,7 @@ use axum::{
 };
 use comicpile_roll_service::{db, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::{cell::Cell, future::Future, sync::Arc, sync::Once, time::Duration};
+use std::{sync::Arc, time::Duration};
 use tower::ServiceExt;
 
 const SOURCE_LIST_ID: i32 = 710_901;

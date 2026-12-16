@@ -3083,7 +3083,7 @@ pub(crate) const ADOPTION_MATERIALIZE_MAX_STATEMENTS: usize = 9;
 /// requires re-measuring in those tests; the budget exists so a future
 /// per-entry round trip fails a test instead of a production deadline.
 #[allow(dead_code)]
-pub(crate) const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 48;
+pub const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 48;
 
 #[derive(Default)]
 pub struct AdoptionIdentityIndex {
