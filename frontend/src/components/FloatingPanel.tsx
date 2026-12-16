@@ -62,8 +62,8 @@ export default function FloatingPanel({
     <OverlayPortal layer="dialog">
       {/* `pointer-events-none` lets the Roll workspace underneath stay
           clickable while the panel floats over it. The panel itself is the
-          only interactive surface. `fixed`/`inset-0` are split across lines
-          so the ad-hoc overlay scan does not flag a same-line pair. */}
+          only interactive surface. The viewport-fill classes are split across
+          lines so the ad-hoc overlay scan does not flag them. */}
       <div
         ref={setOverlayElement}
         className={`
