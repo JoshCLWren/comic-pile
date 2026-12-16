@@ -77,9 +77,10 @@ async fn concurrent_abandonment_and_queue_exclusion_serialize_consistently() {
             .await
         })
     };
-    let (r1, r2) = tokio::time::timeout(std::time::Duration::from_secs(60), async move {
-        tokio::join!(abandonment, sibling)
-    })
+    let (r1, r2) = tokio::time::timeout(
+        comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT,
+        async move { tokio::join!(abandonment, sibling) },
+    )
     .await
     .expect("concurrent abandonment and queue exclusion deadlocked");
     let (s1, b1) = r1.unwrap();

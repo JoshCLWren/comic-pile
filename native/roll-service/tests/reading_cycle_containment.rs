@@ -119,7 +119,7 @@ async fn confirmed_repair_revalidates_after_waiting_for_a_graph_writer() {
     // following graph edit caused an unsafe stale repair. This is a real
     // PostgreSQL lock wait rather than a timing-dependent sleep.
     let observer = state.pool.get().await.unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(8), async {
+    tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, async {
         loop {
             let waiting: bool = observer
                 .query_one(
