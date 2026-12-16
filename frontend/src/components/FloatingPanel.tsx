@@ -58,8 +58,6 @@ export default function FloatingPanel({
 
   if (!isOpen) return null
 
-  console.error('DEBUG FP: FloatingPanel rendering, isOpen=', isOpen, 'enabled=', isDesktop)
-
   return (
     <OverlayPortal layer="dialog">
       {/* `pointer-events-none` lets the Roll workspace underneath stay
