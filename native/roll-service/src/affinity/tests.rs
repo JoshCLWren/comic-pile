@@ -564,6 +564,19 @@ fn wolverine_65_full_history_reproduces_frozen_oracle() {
         AffinityConfig::default(),
     );
 
+    eprintln!(
+        "DEBUG status={:?} model={:?} known={} matching={} history={} est={:?} pm={:?}",
+        prediction.status,
+        prediction.selected_model,
+        prediction.known_feature_count,
+        prediction.matching_evidence_issues,
+        prediction.history_rows,
+        prediction.estimate,
+        prediction.personal_mean
+    );
+    eprintln!("DEBUG backtest pooling={:?} val_mae={:?} test_mae={:?}", prediction.backtest.pooling, prediction.backtest.validation_mae, prediction.backtest.test_mae);
+    eprintln!("DEBUG coefficients={:?}", prediction.coefficients);
+
     assert_eq!(prediction.status, AffinityStatus::Ready);
     assert_eq!(prediction.history_rows, 3366);
     assert_eq!(prediction.target_feature_count, 18);
