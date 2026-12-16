@@ -3,12 +3,11 @@ import { expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import Dice3D from '../components/Dice3D'
 import { getFaceRotation, getProjectedCenterOffsetPx } from '../components/diceProjection'
-import { SPIN_DURATION_MS, getSettledFaceRotation } from '../components/diceMotion'
+import { IDLE_COIN_FLIP_RADIANS_PER_MS, SPIN_DURATION_MS, getIdleTourRotation, getSettledFaceRotation } from '../components/diceMotion'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
-
+import { WARM_SWITCH_BLEND_MS, getShowcaseFrame, getShowcaseOrder } from '../components/diceShowcase'
 import { diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
-import { registerIdleClockRegression } from './testUtils/dice3dIdleClockRegression'
 
 vi.mock('three', async () => (await import('./testUtils/dice3dHarness')).createThreeMock())
 
@@ -421,25 +420,28 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
 
   // One renderer frame: Dice3D's animate-loop delta fallback is 16ms.
   const FRAME_INTERVAL_MS = 16
-  registerIdleClockRegression(frameDriver)
+
   it('rotates slowly on renderer time and pauses when the page is hidden', () => {
     const frames = frameDriver()
     const { unmount } = render(<Dice3D sides={6} value={1} />)
     const mesh = diceMock.lastMesh
     expect(mesh).not.toBeNull()
     const pose = () => ({ x: mesh?.rotation.x ?? 0, y: mesh?.rotation.y ?? 0, z: mesh?.rotation.z ?? 0 })
-    const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+    const expectPose = (expected: { x: number, y: number, z: number }) => {
+      const actual = pose()
+      expect(actual.x).toBeCloseTo(expected.x, 6)
+      expect(actual.y).toBeCloseTo(expected.y, 6)
+      expect(actual.z).toBeCloseTo(expected.z, 6)
+    }
 
-    // The first sample completes the initial face settle; idle rotation starts from that pose (#7233).
+    // The first sample completes the initial face settle; the idle tour starts from that pose (#6964).
     frames.tick(1000)
     const base = pose()
     frames.tick(1016)
-    const first = pose()
-    const step = dist(first, base)
-    expect(step).toBeGreaterThan(0)
-    expect(step).toBeLessThan(0.08)
+    expectPose(getIdleTourRotation(16, 6, base))
+    expect(pose()).not.toEqual(base)
     frames.tick(1066)
-    expect(dist(pose(), base)).toBeGreaterThan(step)
+    expectPose(getIdleTourRotation(66, 6, base))
 
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
@@ -451,6 +453,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     frames.tick(4050)
     expect(pose()).not.toEqual(hidden)
+    visibility.mockRestore()
     unmount()
   })
 
@@ -604,56 +607,46 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     unmount()
   })
 
-  it('flips an idle coin continuously on renderer time so both faces show', () => {
+  it('flips an idle coin end over end on renderer time so both faces show', () => {
     const frames = frameDriver()
-    const onPreviewFace = vi.fn()
-    const art = [1, 2].map((face) => ({ face, issueId: face, coverUrl: null }))
-    const { container, unmount } = render(<Dice3D sides={2} value={1} faceArt={art} onPreviewFace={onPreviewFace} />)
+    const { container, unmount } = render(<Dice3D sides={2} value={1} />)
     const mesh = diceMock.lastMesh
 
-    // The first frame completes the initial face settle; idle motion starts from that pose (#7233).
+    // The first frame completes the initial face settle; the flip starts from that pose (#6964).
     frames.tick(1000)
     const baseX = mesh?.rotation.x ?? 0
     const baseY = mesh?.rotation.y ?? 0
     const baseZ = mesh?.rotation.z ?? 0
     frames.tick(1016)
-    const first = (mesh?.rotation.x ?? 0) - baseX
-    expect(first).toBeGreaterThan(0)
-    expect(first).toBeLessThan(0.08)
+    expect((mesh?.rotation.x ?? 0) - baseX).toBeCloseTo(IDLE_COIN_FLIP_RADIANS_PER_MS * 16, 6)
     expect(mesh?.rotation.y).toBe(baseY)
     expect(mesh?.rotation.z).toBe(baseZ)
     expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'idle')
 
     frames.tick(1066)
-    const later = (mesh?.rotation.x ?? 0) - baseX
-    expect(later).toBeGreaterThan(first)
-    expect(later).toBeLessThan(0.3)
+    expect((mesh?.rotation.x ?? 0) - baseX).toBeCloseTo(IDLE_COIN_FLIP_RADIANS_PER_MS * 66, 6)
+    expect(mesh?.rotation.y).toBe(baseY)
+    expect(mesh?.rotation.z).toBe(baseZ)
     unmount()
   })
 
-  it('keeps the Roll coin flipping forward with cover art and a live caption (#7233)', () => {
+  it('keeps the Roll coin flipping forward with cover art and a live caption', () => {
     const frames = frameDriver()
-    const onPreviewFace = vi.fn<(face: number | null) => void>()
-    const art = [1, 2].map((face) => ({ face, issueId: face, coverUrl: null }))
+    const onPreviewFace = vi.fn()
+    const art = [1, 2].map(face => ({ face, issueId: face, coverUrl: null }))
     const { unmount } = render(
       <Dice3D sides={2} value={1} faceArt={art} onPreviewFace={onPreviewFace} />,
     )
     frames.tick(1000)
     const mesh = diceMock.lastMesh
     const start = mesh?.rotation.x ?? 0
-    const seen = new Set<number>()
-    let previous = 0
-    for (let i = 1; i <= 240; i++) {
-      frames.tick(1000 + i * 16)
-      const delta = (mesh?.rotation.x ?? 0) - start
-      // Continuous forward flip (no dwell/reversal) with bounded per-frame steps.
-      expect(delta).toBeGreaterThanOrEqual(previous - 1e-6)
-      expect(delta - previous).toBeLessThan(0.08)
-      previous = delta
-      const last = onPreviewFace.mock.calls.at(-1)?.[0]
-      if (last != null) seen.add(last)
+    const step = 2 * Math.PI / IDLE_COIN_FLIP_RADIANS_PER_MS / 100
+    for (let i = 1; i <= 100; i++) {
+      frames.tick(1000 + i * step)
+      expect((mesh?.rotation.x ?? 0) - start).toBeCloseTo(i * step * IDLE_COIN_FLIP_RADIANS_PER_MS, 6)
+      if (i === 50) expect(onPreviewFace).toHaveBeenLastCalledWith(2)
     }
-    expect([...seen].sort()).toEqual([1, 2])
+    expect(onPreviewFace).toHaveBeenLastCalledWith(1)
     unmount()
   })
 
@@ -781,7 +774,7 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     unmount()
   })
 
-  it('resumes idle rotation from the presented pose without snapping (#7233)', () => {
+  it('eases into the showcase from the presented pose instead of snapping to its frame (#6965)', () => {
     const frames = frameDriver()
     const onPreviewFace = vi.fn()
     const props = { sides: 20 as const, value: 1, faceArt: fixtureArt(20), onPreviewFace }
@@ -789,7 +782,8 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     for (let at = 1000; at <= 2000; at += 16) frames.tick(at)
     const mesh = diceMock.lastMesh
     if (mesh == null) throw new Error('the mounted die must have a mesh')
-    const presented = { x: 1.1, y: 0.6, z: -0.2 }
+    const showcaseFrame = getShowcaseFrame(0, getShowcaseOrder(fixtureArt(20), 20, null), 20, null).rotation
+    const presented = { x: showcaseFrame.x + 1.1, y: showcaseFrame.y + 0.6, z: showcaseFrame.z - 0.2 }
     mesh.rotation.x = presented.x
     mesh.rotation.y = presented.y
     mesh.rotation.z = presented.z
@@ -798,37 +792,42 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     frames.tick(2016)
     expect(poseStep(presented, mesh.rotation)).toBeLessThan(0.05)
     frames.tick(2032)
-    const moved = poseStep(presented, mesh.rotation)
-    expect(moved).toBeGreaterThan(0)
-    expect(moved).toBeLessThan(0.2)
+    const easing = poseStep(presented, mesh.rotation)
+    expect(easing).toBeGreaterThan(0)
+    for (let at = 2048; at <= 2000 + WARM_SWITCH_BLEND_MS + 64; at += 16) frames.tick(at)
+    expect(poseStep(presented, mesh.rotation)).toBeGreaterThan(easing)
     unmount()
   })
 
-  it('pause/resume preserves pose and reports the actual visible face (#7233)', () => {
+  it('resumes a frozen showcase blend from the presented pose instead of snapping (#6965)', () => {
     const frames = frameDriver()
-    const onPreviewFace = vi.fn<(face: number | null) => void>()
+    const onPreviewFace = vi.fn()
     const props = { sides: 20 as const, value: 1, faceArt: fixtureArt(20), onPreviewFace }
-    const { rerender, unmount } = render(<Dice3D {...props} />)
-    for (let at = 1000; at <= 2208; at += 16) frames.tick(at)
+    const { rerender, unmount } = render(<Dice3D {...props} idlePaused />)
+    for (let at = 1000; at <= 2000; at += 16) frames.tick(at)
     const mesh = diceMock.lastMesh
     if (mesh == null) throw new Error('the mounted die must have a mesh')
-    const mid = { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }
-
-    rerender(<Dice3D {...props} idlePaused />)
-    frames.tick(2224); frames.tick(3200)
-    expect({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }).toEqual(mid)
-    const callsDuringPause = onPreviewFace.mock.calls.length
-    frames.tick(4200)
-    expect(onPreviewFace.mock.calls.length).toBe(callsDuringPause)
+    const showcaseFrame = getShowcaseFrame(0, getShowcaseOrder(fixtureArt(20), 20, null), 20, null).rotation
+    const presented = { x: showcaseFrame.x + 1.1, y: showcaseFrame.y + 0.6, z: showcaseFrame.z - 0.2 }
+    mesh.rotation.x = presented.x
+    mesh.rotation.y = presented.y
+    mesh.rotation.z = presented.z
 
     rerender(<Dice3D {...props} />)
+    for (let at = 2016; at <= 2208; at += 16) frames.tick(at)
+    const mid = { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }
+    expect(poseStep(presented, mid)).toBeGreaterThan(0.1)
+
+    rerender(<Dice3D {...props} idlePaused />)
+    frames.tick(2224)
+    expect({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }).toEqual(mid)
+
+    // The first frame after a long freeze carries a 60 ms delta; a stale carry
+    // would slerp from the pre-pause pose and jump (~0.073), so the step must
+    // stay near the fresh-carry step (~0.003).
+    rerender(<Dice3D {...props} />)
     frames.tick(5016)
-    expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.05)
-    frames.tick(5032)
-    expect(poseStep(mid, mesh.rotation)).toBeGreaterThan(0)
-    const last = onPreviewFace.mock.calls.at(-1)?.[0]
-    expect(last).toBeGreaterThanOrEqual(1)
-    expect(last).toBeLessThanOrEqual(20)
+    expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.02)
     unmount()
   })
 

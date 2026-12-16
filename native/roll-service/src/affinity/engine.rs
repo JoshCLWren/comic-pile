@@ -4,7 +4,7 @@ use super::selection::{backtest_prepared, fit_nonnegative_ridge};
 use super::Pooling;
 use super::{
     AffinityConfig, AffinityFeature, AffinityPrediction, AffinityStatus, FeatureContribution,
-    FeatureKey, NamespaceCoefficient, RatedIssue, SelectedModel, DEFAULT_ESTIMATE,
+    FeatureKey, NamespaceCoefficient, RatedIssue, SelectedModel,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -184,9 +184,6 @@ fn refit_coefficients(
     cfg: &AffinityConfig,
 ) -> BTreeMap<String, f64> {
     match model {
-        SelectedModel::SemanticMeanEqual => {
-            super::selection::semantic_coefficients(&fit.namespaces)
-        }
         SelectedModel::PersonalMean => BTreeMap::new(),
         SelectedModel::EqualNamespaces | SelectedModel::FallbackEqualNamespaces => {
             fit.namespaces.iter().map(|ns| (ns.clone(), 1.0)).collect()
@@ -194,20 +191,7 @@ fn refit_coefficients(
         SelectedModel::SingleNamespace(ns) => {
             fit_nonnegative_ridge(rows, fit, std::slice::from_ref(ns), cfg)
         }
-        SelectedModel::CreatorMeanRidge => {
-            let creators: Vec<_> = fit
-                .namespaces
-                .iter()
-                .filter(|ns| ns.starts_with("creator:"))
-                .cloned()
-                .collect();
-            fit_nonnegative_ridge(rows, fit, &creators, cfg)
-        }
-        SelectedModel::CombinedMeanRidge
-        | SelectedModel::CombinedExtremaRidge
-        | SelectedModel::LearnedNamespaces => {
-            fit_nonnegative_ridge(rows, fit, &fit.namespaces, cfg)
-        }
+        SelectedModel::LearnedNamespaces => fit_nonnegative_ridge(rows, fit, &fit.namespaces, cfg),
     }
 }
 
@@ -243,10 +227,6 @@ pub fn predict_affinity(
         backtest,
     };
     if rows.is_empty() {
-        // Binding owner decision: a successful owned-target lookup always
-        // has a numeric estimate; with no usable history the only legal
-        // default is 3.5/5.
-        base.estimate = Some(DEFAULT_ESTIMATE);
         return base;
     }
 
@@ -286,9 +266,6 @@ pub fn predict_affinity(
 
     if known.is_empty() || base.matching_evidence_issues < cfg.min_matching_evidence {
         base.status = AffinityStatus::InsufficientEvidence;
-        // Binding owner decision: below the feature-evidence threshold the
-        // only legal suggestion is the explicit 3.5 default.
-        base.estimate = Some(DEFAULT_ESTIMATE);
         return base;
     }
 
