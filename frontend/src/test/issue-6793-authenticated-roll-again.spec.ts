@@ -151,6 +151,9 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
 
   expect(settled, 'an offer commanding a Roll Again landing within the attempt cap').not.toBeNull()
   expect(rollAgainLanding).not.toBeNull()
+  // SAFETY: settled is assigned only the parsed OfferPayload from this test's
+  // own roll offer response, and the assertion above proves it was set; the
+  // cast drops just the loop's null sentinel for this local read.
   const payload = settled as OfferPayload
   const expectedTitle = titleByThreadId.get(payload.thread_id ?? -1)
   expect(expectedTitle).toBeDefined()
@@ -178,6 +181,9 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
   await expect(workspace).toHaveAttribute('data-roll-settled-face', String(payload.resolving_face))
   await expect(workspace).toHaveAttribute('data-roll-settled-issue-id', String(payload.issue_id))
   await expect(workspace).toHaveAttribute('data-roll-settled-thread-id', String(payload.thread_id))
+  // SAFETY: titleByThreadId is a Map<number, string> seeded only with ALPHA_TITLE
+  // and BETA_TITLE, and the assertion above proves the lookup is present; the
+  // cast drops only Map.get's undefined for this expectation.
   await expect(page.getByTestId('comic-header-title')).toContainText(expectedTitle as string)
   await expect(page.getByTestId('comic-header-title')).toContainText(`#${payload.issue_number}`)
 })
