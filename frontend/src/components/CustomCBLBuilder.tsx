@@ -65,7 +65,7 @@ interface CustomCBLBuilderProps {
   disabled?: boolean
   onPendingChange?: (pending: boolean) => void
 }
-const DEFAULT_MODE: ReadingListMode = 'loose'
+const DEFAULT_MODE: ReadingListMode = 'strict'
 const DEFAULT_GATE: ReadingListGate = 'none'
 const ENTRY_PAGE_SIZE = 30
 /**
@@ -952,6 +952,7 @@ export default function CustomCBLBuilder({
                 {mode === 'strict' && (
                   <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Strict lists warn when you leave out unread issues from a series you placed here; saving does not silently gate the omitted issues.</p>
                 )}
+                {mode === 'loose' && persisted && (persisted.mode ?? DEFAULT_MODE) === 'strict' && <p className="mt-2 text-xs font-bold text-[var(--theme-warning)]">Loose order removes the continuity waits that keep spoilers behind earlier issues. Saving asks you to confirm every removed wait.</p>}
               </fieldset>
 
               <ReadingListOrderCorrection
