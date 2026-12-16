@@ -173,7 +173,7 @@ fn validate_name(name: &str) -> Result<String, ApiError> {
 
 #[allow(dead_code)]
 fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
-    match mode.unwrap_or("loose") {
+    match mode.unwrap_or("strict") {
         "strict" => Ok("strict".to_string()),
         "loose" => Ok("loose".to_string()),
         _ => Err(ApiError::BadRequest(
@@ -1774,7 +1774,7 @@ mod tests {
     fn validate_mode_accepts_valid_modes() {
         assert_eq!(validate_mode(Some("strict")).unwrap(), "strict");
         assert_eq!(validate_mode(Some("loose")).unwrap(), "loose");
-        assert_eq!(validate_mode(None).unwrap(), "loose");
+        assert_eq!(validate_mode(None).unwrap(), "strict");
         assert!(validate_mode(Some("invalid")).is_err());
     }
 
