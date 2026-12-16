@@ -7,6 +7,7 @@
  * Postgres suite; this spec proves the browser contract and wire shape.
  */
 import { expect, test } from './fixtures'
+import { installAuthenticatedInitScript } from './authInitScript'
 
 import {
   CONTENT_HASH,
@@ -418,4 +419,50 @@ test.describe('CBL add/update into an owned Reading List', () => {
       'Previously added. Linked to Reading List #900',
     )
   })
+})
+
+
+test('a lost adoption response remains recoverable by explicit exact retry after reload', async ({
+  page, allowExpectedBrowserFailures,
+}) => {
+  await installAuthenticatedInitScript(page, 'test-reader')
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 13, username: 'reader' } })
+    if (path.endsWith('/auth/refresh')) return route.fulfill({ json: { access_token: 'test-reader' } })
+    if (path.endsWith('/auth/csrf')) return route.fulfill({ json: { csrf_token: 'fixture' } })
+    return route.fulfill({ json: { items: [], total: 0 } })
+  })
+  allowExpectedBrowserFailures.allow({ category: 'console', message: 'adoption-commits' })
+  allowExpectedBrowserFailures.allow({ category: 'requestfailed', message: 'adoption-commits' })
+  allowExpectedBrowserFailures.allow({ category: 'console', message: 'replacement-snapshots/latest' })
+  const commits: CommitPayload[] = []
+  await installCblRoutes(page, commits)
+  const requests: string[] = []
+  await page.route('**/reading-lists/42/adoption-commits', route => {
+    requests.push(route.request().postData() ?? '')
+    if (requests.length === 1) return route.fulfill({ status: 504, json: { detail: 'Gateway timed out' } })
+    if (requests.length === 2) return route.fulfill({ status: 503, json: { detail: 'Request timed out' } })
+    return route.fallback()
+  })
+  await page.goto('/cbl-sources?list=42')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Customize').click()
+  await button('Show issues for Ultimate Spider-Man').click()
+  const issue = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
+  await issue.uncheck()
+  await button('Add this reading order').click()
+  await button('Add reading order').click()
+  await expect(button('Retry original save')).toBeVisible()
+  await issue.check()
+  await page.reload()
+  await expect(button('Retry original save')).toBeVisible()
+  expect(requests).toHaveLength(2)
+  await expect(button('Add this reading order')).toBeDisabled()
+  await button('Retry original save').click()
+  await expect(page).toHaveURL(/\/reading-lists\/900$/)
+  expect(requests).toHaveLength(3)
+  expect(new Set(requests).size).toBe(1)
+  expect(commits).toHaveLength(1)
+  expect(commits[0]?.entry_decisions).toEqual({ '101': 'exclude' })
 })

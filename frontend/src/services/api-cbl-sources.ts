@@ -1,3 +1,4 @@
+import { getCredentialGeneration } from './api'
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
@@ -437,7 +438,7 @@ export function createCblSourcesApi(client: HttpClient) {
       client.post<CBLAdoptionCommitResult>(
         `/v2/reading-lists/${listId}/adoption-commits`,
         commitPayload(preview, choices),
-        { timeout: 60_000 },
+        { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
       ),
     /** @deprecated Use `commitSource`; the source-linked upsert is also an update. */
     commitNew: (
@@ -448,7 +449,7 @@ export function createCblSourcesApi(client: HttpClient) {
       client.post<CBLAdoptionCommitResult>(
         `/v2/reading-lists/${listId}/adoption-commits`,
         commitPayload(preview, choices),
-        { timeout: 60_000 },
+        { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
       ),
   }
 }
