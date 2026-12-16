@@ -108,6 +108,24 @@ fn issue_numbers(entries: &[Value], series_id: &str) -> Vec<String> {
         .collect()
 }
 
+/// Seating a series that owns no existing issues mirrors
+/// `insert_number_in_natural_order`: ordinary numbers (`^[1-9][0-9]*$`) land
+/// in ascending numeric order, while irregular labels such as `0` are appended
+/// where they were first added. Both volume pairs put `0` after ordinary
+/// numbers, so the expected order is ascending ordinary numbers then `0`.
+fn expected_seating(numbers: &[String]) -> Vec<String> {
+    fn ordinary(number: &str) -> bool {
+        let mut bytes = number.bytes();
+        matches!(bytes.next(), Some(first) if (b'1'..=b'9').contains(&first))
+            && bytes.all(|byte| byte.is_ascii_digit())
+    }
+    let mut ordinary_numbers: Vec<&String> = numbers.iter().filter(|n| ordinary(n)).collect();
+    ordinary_numbers.sort_by_key(|number| (number.len(), number.as_str()));
+    let mut seated: Vec<String> = ordinary_numbers.into_iter().cloned().collect();
+    seated.extend(numbers.iter().filter(|n| !ordinary(n)).cloned());
+    seated
+}
+
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     let state = test_support::test_state(4)
         .await
@@ -412,9 +430,10 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
     assert_ne!(corps_2006_id, corps_2011_id);
     assert_eq!(corps_2006_title, "Green Lantern Corps (2006)");
     assert_eq!(corps_2011_title, "Green Lantern Corps (2011)");
+    let corps_2006_expected: Vec<String> = (1..=63).map(|number| number.to_string()).collect();
     assert_eq!(
-        corps_2006_numbers.len(),
-        entries_of(&entries, CORPS_2006_SERIES_ID).len()
+        corps_2006_numbers, corps_2006_expected,
+        "the 2006 Corps volume seats its own 63 issues"
     );
     assert_eq!(
         corps_2011_numbers.len(),
