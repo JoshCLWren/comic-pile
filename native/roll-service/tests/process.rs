@@ -98,12 +98,33 @@ fn check_shutdown(incomplete_headers: bool) {
     };
     let _stalled = if incomplete_headers {
         let mut socket = TcpStream::connect(address).unwrap();
-        // `write_all` completion is the hand-off of the partial headers to
-        // the server; the stalled socket stays open across the signal below
-        // and child exit is the condition polled after it, so no timed wait
-        // is needed to establish the stall.
-        socket.write_all(b"GET /health HTTP/1.1\r\nHost: ").unwrap();
-        Some(socket)
+        // A local write alone does not prove accept. Pipeline an incomplete
+        // request behind a HEAD probe on this very connection. HEAD has no
+        // response body, so the empty line completes the server handshake.
+        socket
+            .set_read_timeout(Some(
+                comicpile_roll_service::test_support::CONDITION_WAIT_TIMEOUT,
+            ))
+            .unwrap();
+        socket
+            .write_all(
+                b"HEAD /health HTTP/1.1\r\nHost: localhost\r\n\r\nGET /health HTTP/1.1\r\nHost: ",
+            )
+            .unwrap();
+        let mut reader = std::io::BufReader::new(socket);
+        let mut line = String::new();
+        std::io::BufRead::read_line(&mut reader, &mut line).unwrap();
+        assert!(line.starts_with("HTTP/1.1 200 "));
+        loop {
+            line.clear();
+            let n = std::io::BufRead::read_line(&mut reader, &mut line).unwrap();
+            assert_ne!(n, 0, "server closed before completing HEAD");
+            if line == "\r\n" {
+                break;
+            }
+            assert!(!line.trim().eq_ignore_ascii_case("connection: close"));
+        }
+        Some(reader)
     } else {
         None
     };
