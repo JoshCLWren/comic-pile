@@ -793,9 +793,7 @@ export default function CblBrowserPage() {
       : staleReview
         ? 'Refresh the preview before adding it.'
         : alreadyAdopted
-          ? alreadyAdoptedListId !== null
-            ? `Open Reading List #${alreadyAdoptedListId} to update this source.`
-            : 'Open your existing Reading List to update this source.'
+          ? 'Open your existing Reading List to update this source.'
           : needsAttentionCount > 0
             ? `${countPhraseWithArticle(needsAttentionCount, 'entry still needs', 'entries still need')} attention before this source can be added.`
             : ownedLink && ownedListQuery.isPending
