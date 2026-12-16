@@ -384,14 +384,6 @@ async fn switch_prerequisite_rejects_unsupported_node_type() {
 /// event-derived pending roll on thread 10.
 async fn seed_switch_fixture(state: &AppState, user_id: i32, pending_roll: bool) {
     let connection = state.pool.get().await.unwrap();
-    let pending_event = if pending_roll {
-        "INSERT INTO events
-             (type,user_id,selected_thread_id,issue_id,issue_number,
-              die,result,selection_method,timestamp)
-         VALUES ('roll',$1,10,100,'1',6,0,'roll',NOW());"
-    } else {
-        "SELECT 1"
-    };
     connection
         .batch_execute(&format!(
             r#"INSERT INTO threads
@@ -407,11 +399,22 @@ async fn seed_switch_fixture(state: &AppState, user_id: i32, pending_roll: bool)
                  UPDATE threads SET total_issues = 1, reading_progress = 'not_started',
                         next_unread_issue_id = 200 WHERE id = 20;
                  INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin)
-                 VALUES (NOW(), 200, 100, 'reader');
-                 {pending_event}"#
+                 VALUES (NOW(), 200, 100, 'reader');"#
         ))
         .await
         .unwrap();
+    if pending_roll {
+        connection
+            .execute(
+                "INSERT INTO events
+                     (type,user_id,selected_thread_id,issue_id,issue_number,
+                      die,result,selection_method,timestamp)
+                 VALUES ('roll',$1,10,100,'1',6,0,'roll',NOW())",
+                &[&user_id],
+            )
+            .await
+            .unwrap();
+    }
     drop(connection);
 }
 
