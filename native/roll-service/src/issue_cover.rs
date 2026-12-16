@@ -159,13 +159,14 @@ pub(crate) fn adopted_issue_ids(selections: Option<&Value>) -> Vec<i32> {
         return Vec::new();
     };
     let mut ids = Vec::with_capacity(values.len().min(MAX_HYDRATION_ISSUES));
+    let mut seen = std::collections::HashSet::new();
     for value in values {
         if let Some(id) = value
             .as_i64()
             .and_then(|n| i32::try_from(n).ok())
             .filter(|id| *id > 0)
         {
-            if !ids.contains(&id) {
+            if seen.insert(id) {
                 ids.push(id);
             }
             if ids.len() == MAX_HYDRATION_ISSUES {
