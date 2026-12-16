@@ -19,6 +19,7 @@ pub mod affinity_handler;
 pub mod affinity_loading;
 mod creator_credits;
 mod creators_v2_identity;
+mod semantic_credits;
 pub mod showcase;
 
 use creator_credits::{CREDIT_SOURCE_COLUMNS, CV_CREDIT_ARRAYS};

@@ -14,6 +14,7 @@
 //! Complexity is O(population + their credits), independent of the
 //! reader's unread/unrated library size.
 
+use super::super::semantic_credits::{self, SemanticCredit, SEMANTIC_SOURCE_COLUMNS};
 use super::super::{
     creator_credits::{self, CREDIT_SOURCE_COLUMNS},
     creators_v2_identity, extract_manual_credits, query_error, CreatorCredit, CreatorLibrary,
@@ -57,13 +58,22 @@ const POPULATION_SQL: &str = "WITH target_identity AS (
 
 /// Load the scoped canonical snapshot for one reader and target, plus
 /// the dedupe election map (requested issue id → canonical issue id)
-/// computed over the population. Mirrors `load_library`'s credit,
-/// manual-credit and latest-rating semantics on the smaller set.
+/// computed over the population and the population's semantic credits
+/// (characters, teams, story arcs) folded onto canonical issues.
+/// Mirrors `load_library`'s credit, manual-credit and latest-rating
+/// semantics on the smaller set.
 pub(super) async fn load_scoped_library<C>(
     connection: &C,
     user_id: i32,
     target_issue_id: i64,
-) -> Result<(CreatorLibrary, HashMap<i64, i64>), ApiError>
+) -> Result<
+    (
+        CreatorLibrary,
+        HashMap<i64, i64>,
+        HashMap<i64, Vec<SemanticCredit>>,
+    ),
+    ApiError,
+>
 where
     C: tokio_postgres::GenericClient + Sync,
 {
@@ -125,11 +135,12 @@ where
     }
 
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
+    let mut semantic: HashMap<i64, Vec<SemanticCredit>> = HashMap::new();
     let mut metadata_issues: HashSet<i64> = HashSet::new();
     for row in connection
         .query(
             &format!(
-                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}
+                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}, {SEMANTIC_SOURCE_COLUMNS}
              FROM issues i
              JOIN threads t ON t.id = i.thread_id
              JOIN issue_external_identity_mappings m ON m.issue_id = i.id
@@ -152,6 +163,11 @@ where
         if !found.is_empty() {
             metadata_issues.insert(issue_id);
             credits.entry(issue_id).or_default().extend(found);
+        }
+        let found_semantic =
+            semantic_credits::extract_semantic_from_row(&row).map_err(query_error)?;
+        if !found_semantic.is_empty() {
+            semantic.entry(issue_id).or_default().extend(found_semantic);
         }
     }
     for issue in &issues {
@@ -217,6 +233,29 @@ where
         &mut metadata_issues,
     );
 
+    // Fold semantic credits onto canonical issues exactly as `apply`
+    // folds creator credits: a suppressed copy's entities join its
+    // canonical twin, and one stable id per kind votes once per issue.
+    let mut folded_semantic: HashMap<i64, Vec<SemanticCredit>> = HashMap::new();
+    for (issue_id, refs) in semantic {
+        let canonical = canonical_by_issue
+            .get(&issue_id)
+            .copied()
+            .unwrap_or(issue_id);
+        folded_semantic.entry(canonical).or_default().extend(refs);
+    }
+    for refs in folded_semantic.values_mut() {
+        refs.sort_by(|a, b| {
+            (a.kind, a.external_id, a.source, &a.display_name).cmp(&(
+                b.kind,
+                b.external_id,
+                b.source,
+                &b.display_name,
+            ))
+        });
+        refs.dedup_by(|a, b| a.kind == b.kind && a.external_id == b.external_id);
+    }
+
     Ok((
         CreatorLibrary {
             issues,
@@ -229,5 +268,6 @@ where
             coverage_override: None,
         },
         canonical_by_issue,
+        folded_semantic,
     ))
 }
