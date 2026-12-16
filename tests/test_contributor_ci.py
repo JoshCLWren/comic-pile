@@ -351,7 +351,7 @@ def test_every_ci_runner_job_has_an_explicit_timeout() -> None:
 def test_rust_test_shards_route_compilation_through_sccache() -> None:
     """Only the nextest shard job compiles through sccache, degrading safely.
 
-    The three shard executions share this one job definition (matrix), so
+    The shard executions share this one job definition (matrix), so
     scoping to ``rust-test`` covers exactly them: clippy and the release
     build keep compiling unwrapped. The wrapper env is set only when the
     sccache setup step succeeded, so a cache/tooling failure degrades to
@@ -363,7 +363,11 @@ def test_rust_test_shards_route_compilation_through_sccache() -> None:
     workflow = _workflow(RUST_WORKFLOW)
     jobs = workflow["jobs"]
     shard_job = jobs["rust-test"]
-    assert shard_job["strategy"]["matrix"]["shard"] == [1, 2, 3]
+    commands = _run_commands(shard_job)
+    shard_count_match = re.search(r"--shard-count\s+(\d+)", commands)
+    assert shard_count_match is not None
+    shard_count = int(shard_count_match.group(1))
+    assert shard_job["strategy"]["matrix"]["shard"] == list(range(1, shard_count + 1))
     steps = _steps(shard_job)
     setups = [
         step
@@ -372,7 +376,6 @@ def test_rust_test_shards_route_compilation_through_sccache() -> None:
     ]
     assert len(setups) == 1
     assert setups[0].get("continue-on-error") is True
-    commands = _run_commands(shard_job)
     assert 'echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"' in commands
     assert 'echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"' in commands
     env_step = next(step for step in steps if "RUSTC_WRAPPER=sccache" in str(step.get("run", "")))
