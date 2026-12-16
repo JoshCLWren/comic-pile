@@ -51,14 +51,14 @@ jobs:
         run: cargo clippy --workspace --locked --all-targets -- -D warnings
 
   rust-test:
-    name: Rust tests (shard ${{ matrix.shard }}/3)
+    name: Rust tests (shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       # Every shard must report; CI Summary needs all of them green anyway.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     services:
       # One Postgres per shard. Inside a shard, test_support clones a private
       # database per test process, so cargo-nextest runs DB tests in parallel.
@@ -155,7 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo nextest list --workspace --locked --all-targets --message-format json > "$RUNNER_TEMP/nextest-list.json"
-          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --shard ${{ matrix.shard }} --shard-count 3 > "$RUNNER_TEMP/shard-tests.txt"
+          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --shard ${{ matrix.shard }} --shard-count 6 > "$RUNNER_TEMP/shard-tests.txt"
           mapfile -t shard_tests < "$RUNNER_TEMP/shard-tests.txt"
           test "${#shard_tests[@]}" -gt 0
           cargo nextest run --workspace --locked --all-targets --test-threads 8 --no-fail-fast -- "${shard_tests[@]}" --exact

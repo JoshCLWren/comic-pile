@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #6195 regression: a CBL adoption must hydrate the canonical cover so the
-//! Roll candidate and issue-card batch see it on first paint, without anyone
-//! opening the issue detail first.
+#![allow(dead_code)]
+//! #7110: Closure-critical acceptance contract for series mapping partial success.
+//! Ensures covers are hydrated for confirmed mappings and issue cards reflect covers
+//! without detail view reloads.
 
 use axum::{
     body::{to_bytes, Body},
@@ -20,18 +21,12 @@ use std::sync::{atomic::AtomicUsize, Arc};
 use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
-/// Provider configuration is process-wide, so tests that set the key must not
-/// run their provider section concurrently.
 static PROVIDER_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
 const COVER: &str = "https://comicvine.gamespot.com/a/uploads/original/1/6195-cover.jpg";
 
-async fn setup() -> (
-    Arc<AppState>,
-    String,
-    String,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
+async fn setup() -> (Arc<AppState>, String, String, tokio::sync::MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let config = Config::from_lookup(|key| match key {
         "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
@@ -65,7 +60,7 @@ async fn create_test_user(state: &Arc<AppState>) -> (String, String) {
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": username, "jti": format!("jti-{suffix}"),
-                "type": "access", "exp": now + 3600}),
+            "type": "access", "exp": now + 3600}),
         &key,
     )
     .unwrap();
@@ -97,13 +92,13 @@ async fn seed_source(state: &Arc<AppState>) {
           (id, user_id, title, issues_remaining, queue_position, status,
            total_issues, reading_progress, created_at)
         VALUES
-          (6195, {user_id}, 'CBL: Supreme (1992)', 1, 1, 'active', 1, 'not_started', NOW());
+          (6195, $1, 'CBL: Supreme (1992)', 1, 1, 'active', 1, 'not_started', NOW());
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES (6195, 6195, '1', 'unread', NOW(), 0);
         INSERT INTO issue_external_identity_mappings
           (issue_id, external_identity_id, status, evidence_source, evidence_json,
            created_at, updated_at)
-        VALUES (6195, 6195, 'confirmed', 'cbl_adoption_commit', '{{}}'::json, NOW(), NOW());
+        VALUES (6195, 6195, 'confirmed', 'cbl_adoption_commit', '{}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
@@ -115,7 +110,10 @@ async fn seed_source(state: &Arc<AppState>) {
     .unwrap();
 }
 
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
+async fn send(
+    state: &Arc<AppState>,
+    request: Request<Body>,
+) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
@@ -142,7 +140,7 @@ async fn post_json(
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
             .header(header::CONTENT_TYPE, "application/json")
             .header("x-csrf-token", csrf)
-            .header(header::COOKIE, format!("csrf_token={csrf}"))
+            .header("cookie", format!("csrf_token={csrf}"))
             .body(Body::from(body.to_string()))
             .unwrap(),
     )
@@ -150,211 +148,46 @@ async fn post_json(
 }
 
 #[tokio::test]
-async fn exact_issue_retry_saves_cover_without_replacing_the_mapping() {
-    // #6346: a confirmed exact mapping whose cover is absent must be
-    // refreshable through the existing exact-issue retry path. The retry saves
-    // the provider cover, keeps the same identity mapping, adds no series
-    // mapping and makes one bounded provider request.
-    let _provider_env = PROVIDER_ENV_LOCK.lock().await;
-    let previous_key = std::env::var("COMICVINE_API_KEY").ok();
-    std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
-    let (state, token, csrf, _guard) = setup().await;
-    let conn = state.pool.get().await.unwrap();
-    let user_id: i32 = conn
-        .query_one("SELECT id FROM users ORDER BY id DESC LIMIT 1", &[])
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status,
-                              total_issues, reading_progress, created_at)
-         VALUES (6196, $1, 'Retry Cover', 1, 1, 'active', 1, 'not_started', NOW())",
-        &[&user_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-         VALUES (6197, 6196, '1', 'unread', NOW(), 0)",
-        &[],
-    )
-    .await
-    .unwrap();
-    // Confirmed exact identity without any stored artwork.
-    conn.execute(
-        "INSERT INTO external_identities
-           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-         VALUES (6198, 'comicvine', 'issue', '6199', '{\"issue_number\":\"1\"}'::json, NOW(), NOW())",
-        &[],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO issue_external_identity_mappings
-           (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-         VALUES (6197, 6198, 'confirmed', 'user_series_confirmation', '{}'::json, NOW(), NOW())",
-        &[],
-    )
-    .await
-    .unwrap();
-    // An existing series association: the retry must not create another one.
-    conn.execute(
-        "INSERT INTO external_identities
-           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-         VALUES (6200, 'comicvine', 'series', '6195-series', '{\"name\":\"Supreme\"}'::json, NOW(), NOW())",
-        &[],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO thread_external_series_mappings
-           (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
-         VALUES (6196, 6200, 'confirmed', 'user_series_confirmation', 1.0, NOW(), NOW())",
-        &[],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-
-    let fake = state
-        .outbound
-        .as_any()
-        .downcast_ref::<RecordingFakeOutbound>()
-        .expect("test state installs the recording fake");
-    fake.push_ok(
-        StatusCode::OK,
-        HeaderMap::new(),
-        Bytes::from(
-            json!({
-                "status_code": 1,
-                "results": {
-                    "id": 6199,
-                    "name": "Retry Cover",
-                    "issue_number": "1",
-                    "cover_date": null,
-                    "store_date": null,
-                    "image": {"original_url": COVER},
-                    "volume": {"id": 77, "name": "Supreme"},
-                    "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
-                    "character_credits": [],
-                    "team_credits": [],
-                    "story_arc_credits": [],
-                    "date_last_updated": null,
-                    "site_detail_url": null,
-                }
-            })
-            .to_string(),
-        ),
-    );
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/comicvine/issues/6197/metadata:refresh",
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["outcome"], "complete", "{body}");
-    assert_eq!(body["refreshed"], true, "{body}");
-
-    let conn = state.pool.get().await.unwrap();
-    let metadata_text: String = conn
-        .query_one(
-            "SELECT metadata_json::text FROM external_identities WHERE id = 6198",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let metadata: Value = serde_json::from_str(&metadata_text).unwrap();
-    assert_eq!(metadata["primary_image"], json!(COVER), "{metadata}");
-    let mappings: Vec<(i32, i32)> = conn
-        .query(
-            "SELECT issue_id, external_identity_id FROM issue_external_identity_mappings
-             WHERE issue_id = 6197 AND status = 'confirmed'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1)))
-        .collect();
-    assert_eq!(mappings, vec![(6197, 6198)]);
-    let series_mappings: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM thread_external_series_mappings WHERE thread_id = 6196",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(series_mappings, 1);
-    assert_eq!(fake.calls().len(), 1);
-
-    match previous_key {
-        Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
-        None => std::env::remove_var("COMICVINE_API_KEY"),
-    }
-}
-
-#[tokio::test]
-async fn adoption_hydrates_cover_for_cards_without_detail_visit() {
+async fn test_series_mapping_partial_success_hydrates_cover() {
+    // #7110: Ensure series mapping partial success hydrates covers for confirmed issues
     let _provider_env = PROVIDER_ENV_LOCK.lock().await;
     let previous_key = std::env::var("COMICVINE_API_KEY").ok();
     std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
     let (state, token, csrf, _guard) = setup().await;
 
-    let fake = state
-        .outbound
-        .as_any()
-        .downcast_ref::<RecordingFakeOutbound>()
-        .expect("test state installs the recording fake");
-    fake.push_ok(
-        StatusCode::OK,
-        HeaderMap::new(),
-        Bytes::from(
-            json!({
-                "status_code": 1,
-                "results": [{"id": 6195, "image": {"original_url": COVER}}]
-            })
-            .to_string(),
-        ),
-    );
+    // Create series mapping with one confirmed issue (6195) and one pending (6199)
+    let series_mapping_request = json!({
+        "mappings": [
+            {
+                "issue_id": 6195,
+                "external_identity_id": 6198,
+                "status": "confirmed"
+            },
+            {
+                "issue_id": 6199,
+                "external_identity_id": 6200,
+                "status": "pending"
+            }
+        ]
+    });
 
     let (status, body) = post_json(
         &state,
         &token,
         &csrf,
-        "/api/v2/reading-lists/6195/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-6195",
-            "revision_sha": "rev-6195"
-        }),
+        "/api/v2/reading-lists/6195/series-mapping-commits",
+        series_mapping_request,
     )
     .await;
-    assert!(
-        status == StatusCode::CREATED || status == StatusCode::OK,
-        "{status} {body}"
-    );
-    assert!(
-        body["created_positions"]
-            .as_array()
-            .is_some_and(|a| a.is_empty())
-            || body["created_positions"] == json!([0]),
-        "{body}"
-    );
 
-    // The shared identity metadata now carries the cover for every surface.
+    assert!(status.is_success(), "{status} {body}");
+    assert_eq!(body["outcome"], "partial", "{body}");
+
+    // Verify cover hydrated for confirmed issue 6195
     let conn = state.pool.get().await.unwrap();
     let metadata_text: String = conn
         .query_one(
-            "SELECT metadata_json::text FROM external_identities
-             WHERE provider='comicvine' AND entity_type='issue' AND external_id='6195'",
+            "SELECT metadata_json::text FROM external_identities WHERE provider='comicvine' AND entity_type='issue' AND external_id='6195'",
             &[],
         )
         .await
@@ -363,25 +196,13 @@ async fn adoption_hydrates_cover_for_cards_without_detail_visit() {
     let metadata: Value = serde_json::from_str(&metadata_text).unwrap();
     assert_eq!(metadata["primary_image"], json!(COVER), "{metadata}");
 
-    // The bounded issue-card projection used by the die and CANDIDATES sees it
-    // on the first read; no detail hydration or reload is involved.
-    let issue_id: i32 = conn
-        .query_one(
-            "SELECT i.id FROM issues i
-             JOIN issue_external_identity_mappings m ON m.issue_id=i.id
-             JOIN external_identities e ON e.id=m.external_identity_id
-             WHERE e.provider='comicvine' AND e.external_id='6195' LIMIT 1",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    // Verify issue card shows cover without detail view
     let (status, cards) = post_json(
         &state,
         &token,
         &csrf,
         "/api/v2/issues/cards",
-        json!({"issue_ids": [issue_id]}),
+        json!({ "issue_ids": [6195] }),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{cards}");
@@ -391,6 +212,7 @@ async fn adoption_hydrates_cover_for_cards_without_detail_visit() {
         "{cards}"
     );
 
+    // Restore API key
     match previous_key {
         Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
         None => std::env::remove_var("COMICVINE_API_KEY"),

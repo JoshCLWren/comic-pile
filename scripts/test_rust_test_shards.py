@@ -146,7 +146,7 @@ class RealBaselineTests(unittest.TestCase):
         # baseline: fallback weights would pass it as count-equal sharding.
         self.assertEqual(assert_measured_coverage(names, durations), len(names))
         pairs = [("bin", name) for name in names]
-        _shards, sums, _weights = assign_shards(pairs, durations, 3)
+        _shards, sums, _weights = assign_shards(pairs, durations, 6)
         mean = sum(sums) / len(sums)
         spread = (max(sums) - min(sums)) / mean
         self.assertLessEqual(

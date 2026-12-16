@@ -419,18 +419,53 @@ fn is_object_in_use(error: &tokio_postgres::Error) -> bool {
     error.code().map(|code| code.code()) == Some(OBJECT_IN_USE)
 }
 
+/// Poll `condition` until true; the bound is the shared [`HANG_GUARD_TIMEOUT`].
+pub async fn wait_for_condition<'a, F>(description: &str, mut condition: F)
+where
+    F: FnMut() -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>>,
+{
+    let waited = tokio::time::timeout(HANG_GUARD_TIMEOUT, async {
+        loop {
+            if condition().await {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(
+        waited.is_ok(),
+        "{description}: condition not met within {HANG_GUARD_TIMEOUT:?}"
+    );
+}
+
+/// Poll `condition` until it observes true; false means the shared bound ran out.
+pub fn wait_for_condition_sync<F: FnMut() -> bool>(mut condition: F) -> bool {
+    let deadline = std::time::Instant::now() + HANG_GUARD_TIMEOUT;
+    while !condition() {
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::yield_now();
+    }
+    true
+}
+
 /// Run database-level DDL, retrying while the target is briefly in use.
 async fn execute_retrying_in_use(client: &tokio_postgres::Client, sql: &str) {
-    for attempt in 1..=50_u64 {
+    let deadline = std::time::Instant::now() + HANG_GUARD_TIMEOUT;
+    loop {
         match client.batch_execute(sql).await {
             Ok(()) => return,
             Err(error) if is_object_in_use(&error) => {
-                tokio::time::sleep(std::time::Duration::from_millis(20 * attempt.min(10))).await;
+                if std::time::Instant::now() >= deadline {
+                    panic!("{sql}: database stayed in use");
+                }
+                tokio::task::yield_now().await;
             }
             Err(error) => panic!("{sql}: {error:?}"),
         }
     }
-    panic!("{sql}: database stayed in use");
 }
 
 /// Clone this process's database from the current schema template.
@@ -1086,6 +1121,18 @@ mod tests {
     #[test]
     fn this_process_is_alive() {
         assert!(process_is_alive(std::process::id()));
+    }
+
+    #[tokio::test]
+    async fn condition_wait_stops_at_the_first_true_observation() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = AtomicUsize::new(0);
+        let calls_ref = &calls;
+        wait_for_condition("third observation", || {
+            Box::pin(async move { calls_ref.fetch_add(1, Ordering::SeqCst) >= 2 })
+        })
+        .await;
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
     }
 
     #[test]
