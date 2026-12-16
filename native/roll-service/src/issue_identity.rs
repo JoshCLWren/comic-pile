@@ -4825,7 +4825,6 @@ mod guard_db_tests {
                 planned: &planned,
                 previous_source_issue_ids: &[],
                 series_overrides: &Default::default(),
-                previous_source_issue_ids: &[],
             },
         )
         .await
