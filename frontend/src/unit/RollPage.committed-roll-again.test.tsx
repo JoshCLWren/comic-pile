@@ -1,3 +1,4 @@
+import { affinityInsufficientHistory } from './affinityFixtures'
 /**
  * #6029 review P1: the real RollPage after a committed Roll Again whose
  * scoped pool refetch fails. The page must stay on Roll (no Session Error),
@@ -126,6 +127,7 @@ function renderRollPage() {
 
 function ratingViewHandlers(issueId: number, threadId: number): HandlerMap {
   return {
+    [`GET /api/v2/issues/${issueId}/affinity`]: () => ({ data: affinityInsufficientHistory(issueId) }),
     [`GET /api/v2/issues/${issueId}/reader-context`]: () => ({ data: null }),
     [`GET /api/v2/issues/${issueId}/comicvine`]: () => ({ data: null }),
     [`GET /api/v2/tags/effective/issues/${issueId}`]: () => ({
