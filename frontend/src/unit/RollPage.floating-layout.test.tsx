@@ -11,7 +11,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
@@ -23,6 +23,59 @@ import type { RateResponsePayload } from '../types'
 import { writeRollSnoozes } from '../services/api-roll'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
+
+let restoreMediaQuery: () => void
+let restoreRect: () => void
+
+/** jsdom has no layout engine; the floating panel reports its inline position and a stable size. */
+function installPanelRect() {
+  return vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: unknown) {
+      const element = this instanceof HTMLElement ? this : null
+      const isPanel = element?.getAttribute('role') === 'region'
+      const left = isPanel && element.style.left ? Number.parseFloat(element.style.left) : isPanel ? 300 : 0
+      const top = isPanel && element.style.top ? Number.parseFloat(element.style.top) : isPanel ? 100 : 0
+      const width = isPanel ? 480 : 32
+      const height = isPanel ? 320 : 32
+      // SAFETY: the mock supplies the DOMRect fields the floating position
+      // code reads (x/y/left/top/width/height/right/bottom/toJSON).
+      return {
+        x: left,
+        y: top,
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+        toJSON: () => ({}),
+      } as DOMRect
+    })
+}
+
+/** The floating panel positions on desktop (md+); phones keep a compact sheet. */
+function installDesktopMediaQuery() {
+  const original = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: query.includes('min-width: 768px'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }),
+  })
+  return () => {
+    if (original) Object.defineProperty(window, 'matchMedia', original)
+    else Reflect.deleteProperty(window, 'matchMedia')
+  }
+}
 
 const AUTH_VALUE = cast<AuthContextValue>({
   authState: { status: 'authenticated', isLoading: false, user: { id: 1 } },
@@ -195,7 +248,6 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     // The floating summary is portaled out of the workspace: it cannot push
     // the stage down or resize the die.
     const panel = document.body.querySelector('[data-testid="last-read-floating-panel"]')
-    expect(panel).not.toBeNull()
     expect(panel).not.toBeNull()
     expect(workspace.contains(panel!)).toBe(false)
     expect(document.body.querySelector('[data-testid="last-read-strip"]')).not.toBeNull()
