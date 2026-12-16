@@ -140,6 +140,8 @@ pub struct IssueAffinityResponse {
     pub issue_id: i64,
     /// `ready`, `insufficient_evidence` or `insufficient_history`.
     pub status: String,
+    /// Always `Some` for an owned target: the learned estimate when
+    /// evidence is adequate, otherwise the explicit 3.5 default.
     #[schema(required)]
     pub estimate: Option<f64>,
     #[schema(required)]
