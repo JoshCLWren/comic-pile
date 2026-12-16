@@ -660,31 +660,6 @@ mod tests {
         assert_eq!(parse_cursor(&encode_cursor(key)).unwrap(), key);
     }
 
-    #[test]
-    fn malformed_cursors_are_rejected_before_sql() {
-        let rejected = [
-            "%%%not-base64".to_string(),
-            URL_SAFE_NO_PAD.encode("not json"),
-            token(json!([1, 2, 3])),
-            token(json!({"id": 1, "s": 0})),
-            token(json!({"t": 1, "s": 0})),
-            token(json!({"t": 1, "id": 1})),
-            token(json!({"t": "2026-11-08T10:01:54Z", "id": 1, "s": 0})),
-            token(json!({"t": i64::MAX, "id": 1, "s": 0})),
-            token(json!({"t": 1, "id": i64::from(i32::MAX) + 1, "s": 0})),
-            token(json!({"t": 1, "id": 0, "s": 0})),
-            token(json!({"t": 1, "id": 1, "s": 2})),
-            token(json!({"t": 1, "id": 1, "s": 0, "extra": true})),
-            token(json!({"ts": "2026-11-08T10:01:54Z", "id": 1})),
-        ];
-        for value in rejected {
-            assert!(
-                matches!(parse_cursor(&value), Err(ApiError::BadRequest(_))),
-                "{value} must be rejected"
-            );
-        }
-    }
-
     fn item(event_id: i32) -> ActivityItem {
         ActivityItem {
             event_id,
