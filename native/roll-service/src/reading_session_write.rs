@@ -1,18 +1,13 @@
-//! Session resolution and event-derived pending offer for write paths.
+//! Event-derived pending offer and reading-mode writes (#3230).
 //!
-//! There is no bootstrap GET anymore (#4299 retired it) and Roll writers no
-//! longer initialize a session (#4350). A session row, when one already
-//! exists, is resolved read-only under the caller's per-reader advisory lock
-//! and its pending bridge is advanced in place; readers without one derive
-//! the pending offer from `events` instead and none is created.
+//! There is no bootstrap GET anymore (#4299 retired it), Roll writers no
+//! longer initialize a session (#4350), and the legacy `sessions` pending
+//! bridge is retired: no writer advances it and no reader consults it, so
+//! the table is inert storage until #5886 drops it. The pending offer is
+//! derived from `events` alone for every reader, and the per-reader advisory
+//! lock the writers already hold serializes concurrent Roll decisions.
 
-use crate::{
-    auth::AuthenticatedUser,
-    db,
-    reading_mode::ReadingModeResponse,
-    reading_session::{self, SessionPolicy},
-    ApiError,
-};
+use crate::{auth::AuthenticatedUser, db, reading_mode::ReadingModeResponse, ApiError};
 use tokio_postgres::Transaction;
 
 /// Event type carrying reading-mode state transitions (#4350). Internal
@@ -64,67 +59,18 @@ pub(crate) async fn event_pending_offer(
     Ok(row.map(|row| (row.get(0), row.get(1))))
 }
 
-/// Resolve the pending offer under the caller's advisory lock: the optional
-/// live session (read-only via `current_session_id`) plus the previous
-/// offered thread. With a session, the pending pointer is re-read
-/// `FOR UPDATE` exactly as before (a vanished row conflicts); without one,
-/// the previous offer is event-derived and no session is created.
-pub(crate) async fn pending_offer_thread(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<(Option<i32>, Option<i32>), ApiError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs_f64())
-        .unwrap_or(0.0);
-    let session_id =
-        reading_session::current_session_id(tx, user, now, SessionPolicy::default()).await?;
-    let previous = match session_id {
-        Some(id) => {
-            let locked = tx
-                .query_opt(
-                    "SELECT pending_thread_id FROM sessions
-                      WHERE id = $1 AND user_id = $2 FOR UPDATE",
-                    &[&id, &user.id()],
-                )
-                .await
-                .map_err(db::query_error)?
-                .ok_or(ApiError::Conflict(
-                    "Reading session changed; try again".to_string(),
-                ))?;
-            locked.try_get(0).map_err(db::query_error)?
-        }
-        None => event_pending_offer(tx, user)
-            .await?
-            .map(|(thread, _)| thread),
-    };
-    Ok((session_id, previous))
-}
-
 /// Whether a Roll-offer completion for this exact issue still owns the
-/// pending offer: the legacy session bridge match first (locking the row,
-/// as before), otherwise the event-derived pending offer. A direct Save
-/// never retires it; a consumed or superseded offer reports `false`.
+/// pending offer, derived from `events` alone (#3230: the legacy session
+/// bridge is retired, so it is neither read nor written). A direct Save
+/// never retires the offer; a consumed or superseded offer reports `false`.
+/// The caller holds the per-reader advisory lock, which serializes this
+/// check against every other Roll decision.
 pub(crate) async fn roll_offer_still_pending(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     issue_id: i32,
     thread_id: i32,
 ) -> Result<bool, ApiError> {
-    let bridged = tx
-        .query_opt(
-            "SELECT 1 FROM sessions
-              WHERE user_id = $1 AND ended_at IS NULL
-                AND (pending_issue_id = $2
-                     OR (pending_issue_id IS NULL AND pending_thread_id = $3))
-              FOR UPDATE",
-            &[&user.id(), &issue_id, &thread_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if bridged.is_some() {
-        return Ok(true);
-    }
     Ok(event_pending_offer(tx, user)
         .await?
         .is_some_and(|(thread, issue)| {
@@ -166,9 +112,10 @@ fn mode_from_context(context: &serde_json::Value) -> ReadingModeResponse {
 
 /// Effective reading-mode state: the newest `reading_mode` event wins over
 /// the legacy session-row columns, which are consulted only when no such
-/// event exists. Every mode writer updates both in one transaction, so the
-/// event stream is a superset of row writes — a stale row value (e.g. from
-/// a fresh `initialize` insert) can never shadow a newer event.
+/// event exists. #3230: no mode writer updates the row any more, so the row
+/// is inert legacy storage — a read-only fallback that preserves a
+/// pre-event mode selection until that reader's next transition supersedes
+/// it with an event. A stale row value can never shadow a newer event.
 pub(crate) async fn effective_reading_mode(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -213,13 +160,15 @@ pub(crate) async fn effective_reading_mode(
     })
 }
 
-/// Persist one mode transition: update the legacy session row when a live
-/// one exists (the bridge readers still consult it) and append the
-/// `reading_mode` event carrying the full resulting state — but only when
-/// the effective state actually changes. Repeated no-op dismissals or
-/// suggestions therefore accumulate no durable rows (the #7092 sessionless
-/// dismissal wrote nothing at all). The caller holds the queue+session
-/// locks, so the before-image read and the write are one atomic unit.
+/// Persist one mode transition: append the `reading_mode` event carrying the
+/// full resulting state — but only when the effective state actually changes.
+/// Repeated no-op dismissals or suggestions therefore accumulate no durable
+/// rows (the #7092 sessionless dismissal wrote nothing at all). #3230: the
+/// event is the only durable record — the legacy session row is never
+/// written and the event is never stamped with a session id; the row columns
+/// survive only as the read fallback in [`effective_reading_mode`]. The
+/// caller holds the queue+session locks, so the before-image read and the
+/// write are one atomic unit.
 pub(crate) async fn persist_reading_mode(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -227,24 +176,6 @@ pub(crate) async fn persist_reading_mode(
     state: &ReadingModeResponse,
 ) -> Result<(), ApiError> {
     let changed = effective_reading_mode(tx, user, session_id).await? != *state;
-    if let Some(id) = session_id {
-        tx.execute(
-            "UPDATE sessions
-             SET reading_bandwidth=$1, reading_intent=$2, reading_mode_source=$3,
-                 reading_mode_suggested=$4
-             WHERE id=$5 AND user_id=$6",
-            &[
-                &state.bandwidth,
-                &state.intent,
-                &state.source,
-                &state.suggested,
-                &id,
-                &user.id(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
     if !changed {
         return Ok(());
     }
@@ -255,12 +186,11 @@ pub(crate) async fn persist_reading_mode(
         "suggested": state.suggested,
     });
     tx.execute(
-        "INSERT INTO events (type,user_id,session_id,context,timestamp)
-         VALUES ($1,$2,$3,$4::text::json,NOW())",
+        "INSERT INTO events (type,user_id,context,timestamp)
+         VALUES ($1,$2,$3::text::json,NOW())",
         &[
             &READING_MODE_EVENT,
             &user.id(),
-            &session_id,
             &serde_json::to_string(&context)
                 .map_err(|_| ApiError::Internal("Invalid reading-mode state".to_string()))?,
         ],
