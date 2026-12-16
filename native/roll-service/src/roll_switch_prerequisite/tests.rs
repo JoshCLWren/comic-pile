@@ -142,7 +142,9 @@ async fn switch_without_a_session_or_a_pending_offer_reports_no_pending_roll() {
     assert_eq!(body["detail"]["code"], "no_pending_roll");
 
     let response = post_switch(&state, &token, &csrf, 999999).await;
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let status = response.status();
+    let dbg = body_json(response).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "body={dbg:?}");
 
     let connection = crate::db::checkout(&state)
         .await
