@@ -1,6 +1,7 @@
 //! Ridge solving, candidate models and chronological backtest (#7023 slice 1).
 
 use super::engine::{chronological, errors, fit, pooled_map, prepare, Fit, PreparedRow};
+use super::Pooling;
 use super::{
     AffinityConfig, BacktestReport, BacktestStatus, RatedIssue, SelectedModel, MIN_BACKTEST_ROWS,
 };
@@ -84,7 +85,7 @@ pub(super) fn fit_nonnegative_ridge(
         let mut a = vec![vec![0.0; k]; k];
         let mut b = vec![0.0; k];
         for row in rows {
-            let pooled = pooled_map(row, fit);
+            let pooled = pooled_map(row, fit, namespaces);
             let y = row.rating - fit.mean;
             let xs: Vec<f64> = active
                 .iter()
@@ -282,6 +283,7 @@ pub(super) fn series_grouped_split(
 }
 
 struct SplitOutcome {
+    pooling: Pooling,
     model: SelectedModel,
     validation_mae: f64,
     validation_rmse: f64,
@@ -301,18 +303,30 @@ fn evaluate_split(
     test: &[PreparedRow],
     cfg: &AffinityConfig,
 ) -> Option<SplitOutcome> {
-    let train_fit = fit(train, cfg);
-    let mut best: Option<(Candidate, f64, f64)> = None;
-    for candidate in candidates(train, &train_fit, cfg) {
-        let (mae, rmse) = errors(validation, &train_fit, &candidate.coefs, cfg);
-        match &best {
-            Some((_, best_mae, _)) if mae >= *best_mae - 1e-12 => {}
-            _ => best = Some((candidate, mae, rmse)),
+    let mut train_fit = fit(train, cfg);
+    let mut best: Option<(Candidate, Pooling, usize, f64, f64)> = None;
+    for pooling in Pooling::ALL {
+        train_fit.pooling = pooling;
+        for candidate in candidates(train, &train_fit, cfg) {
+            let complexity = match candidate.model {
+                SelectedModel::PersonalMean => 0,
+                SelectedModel::EqualNamespaces | SelectedModel::FallbackEqualNamespaces => 1,
+                SelectedModel::SingleNamespace(_) => 2,
+                SelectedModel::LearnedNamespaces => 3,
+            };
+            let (mae, rmse) = errors(validation, &train_fit, &candidate.coefs, cfg);
+            if best.as_ref().is_none_or(|(_, _, rank, err, _)| {
+                mae < *err - 1e-12 || ((mae - *err).abs() <= 1e-12 && complexity < *rank)
+            }) {
+                best = Some((candidate, pooling, complexity, mae, rmse));
+            }
         }
     }
-    let (selected, validation_mae, validation_rmse) = best?;
+    let (selected, pooling, _, validation_mae, validation_rmse) = best?;
+    train_fit.pooling = pooling;
     let (test_mae, test_rmse) = errors(test, &train_fit, &selected.coefs, cfg);
     Some(SplitOutcome {
+        pooling,
         model: selected.model,
         validation_mae,
         validation_rmse,
@@ -345,6 +359,12 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
         series_grouped_split(rows)
             .and_then(|(train, validation, test)| evaluate_split(&train, &validation, &test, cfg))
     };
+    let pooling = chronological_outcome
+        .as_ref()
+        .map_or(Pooling::Mean, |o| o.pooling);
+    let series_grouped_pooling = grouped_outcome
+        .as_ref()
+        .map_or(Pooling::Mean, |o| o.pooling);
     let (
         status,
         selected_model,
@@ -414,6 +434,8 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
         ),
     };
     BacktestReport {
+        pooling,
+        series_grouped_pooling,
         status,
         selected_model,
         validation_mae,

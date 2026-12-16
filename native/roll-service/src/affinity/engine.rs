@@ -1,6 +1,7 @@
 //! Fitting and prediction engine for the affinity core (#7023 slice 1).
 
 use super::selection::{backtest_prepared, fit_nonnegative_ridge};
+use super::Pooling;
 use super::{
     AffinityConfig, AffinityFeature, AffinityPrediction, AffinityStatus, FeatureContribution,
     FeatureKey, NamespaceCoefficient, RatedIssue, SelectedModel,
@@ -104,7 +105,8 @@ pub(super) fn chronological(rows: &[PreparedRow]) -> Vec<PreparedRow> {
 pub(super) struct Fit {
     pub(super) mean: f64,
     /// Shrunken per-entity effects: `sum(rating - mean) / (n + shrinkage)`.
-    pub(super) effects: BTreeMap<FeatureKey, f64>,
+    pub(super) effects: BTreeMap<FeatureKey, (f64, usize)>,
+    pub(super) pooling: Pooling,
     pub(super) namespaces: Vec<String>,
 }
 
@@ -112,11 +114,13 @@ pub(super) fn fit(rows: &[PreparedRow], cfg: &AffinityConfig) -> Fit {
     if rows.is_empty() {
         return Fit {
             mean: 0.0,
+            pooling: Pooling::Mean,
             effects: BTreeMap::new(),
             namespaces: Vec::new(),
         };
     }
-    let mean = rows.iter().map(|r| r.rating).sum::<f64>() / rows.len() as f64;
+    let mean = (rows.iter().map(|r| r.rating).sum::<f64>() / rows.len() as f64)
+        .clamp(cfg.min_rating, cfg.max_rating);
     let mut sums: BTreeMap<FeatureKey, (f64, usize)> = BTreeMap::new();
     let mut namespaces = BTreeSet::new();
     for row in rows {
@@ -129,35 +133,27 @@ pub(super) fn fit(rows: &[PreparedRow], cfg: &AffinityConfig) -> Fit {
     }
     let effects = sums
         .into_iter()
-        .map(|(k, (sum, n))| (k, sum / (n as f64 + cfg.shrinkage)))
+        .map(|(k, (sum, n))| (k, (sum / (n as f64 + cfg.shrinkage), n)))
         .collect();
     Fit {
         mean,
         effects,
+        pooling: Pooling::Mean,
         namespaces: namespaces.into_iter().collect(),
     }
 }
 
-/// Mean of the row's known entity effects within one namespace; `None`
-/// when the namespace is entirely unknown for this row (missing, not zero).
-fn pooled(row: &PreparedRow, fit: &Fit, namespace: &str) -> Option<f64> {
-    let mut sum = 0.0;
-    let mut n = 0usize;
-    for key in row.features.keys() {
-        if key.0 == namespace {
-            if let Some(effect) = fit.effects.get(key) {
-                sum += effect;
-                n += 1;
-            }
-        }
-    }
-    (n > 0).then(|| sum / n as f64)
-}
-
-pub(super) fn pooled_map(row: &PreparedRow, fit: &Fit) -> BTreeMap<String, f64> {
+pub(super) fn pooled_map(
+    row: &PreparedRow,
+    fit: &Fit,
+    namespaces: &[String],
+) -> BTreeMap<String, f64> {
     let mut out = BTreeMap::new();
-    for ns in &fit.namespaces {
-        if let Some(v) = pooled(row, fit, ns) {
+    for ns in namespaces {
+        if let Some(v) =
+            fit.pooling
+                .pool(row.features.keys().filter(|k| &k.0 == ns), fit, |_, _| {})
+        {
             out.insert(ns.clone(), v);
         }
     }
@@ -170,7 +166,7 @@ pub(super) fn predict_row(
     coefs: &BTreeMap<String, f64>,
     cfg: &AffinityConfig,
 ) -> f64 {
-    let pooled = pooled_map(row, fit);
+    let pooled = pooled_map(row, fit, &fit.namespaces);
     let mut estimate = fit.mean;
     for (ns, value) in &pooled {
         if let Some(coef) = coefs.get(ns) {
@@ -253,7 +249,8 @@ pub fn predict_affinity(
         return base;
     }
 
-    let fit = fit(&rows, &cfg);
+    let mut fit = fit(&rows, &cfg);
+    fit.pooling = base.backtest.pooling;
     base.personal_mean = Some(fit.mean);
     let coefs = refit_coefficients(&base.selected_model, &rows, &fit, &cfg);
     base.coefficients = coefs
@@ -291,17 +288,22 @@ pub fn predict_affinity(
         return base;
     }
 
-    let mut known_per_namespace: BTreeMap<&str, usize> = BTreeMap::new();
-    for (key, _) in &known {
-        *known_per_namespace.entry(key.0.as_str()).or_insert(0) += 1;
+    let mut parts = BTreeMap::new();
+    for ns in &fit.namespaces {
+        fit.pooling.pool(
+            target.keys().filter(|key| &key.0 == ns),
+            &fit,
+            |key, part| {
+                parts.insert(key, part);
+            },
+        );
     }
     let mut estimate = fit.mean;
     let mut contributions = Vec::with_capacity(known.len());
     for (key, feature) in &known {
-        let effect = fit.effects[*key];
+        let effect = fit.effects[*key].0;
         let coefficient = coefs.get(key.0.as_str()).copied().unwrap_or(0.0);
-        let per_namespace = known_per_namespace[key.0.as_str()] as f64;
-        let contribution = coefficient * effect / per_namespace;
+        let contribution = coefficient * parts.get(*key).copied().unwrap_or_default();
         estimate += contribution;
         contributions.push(FeatureContribution {
             namespace: key.0.clone(),
@@ -312,7 +314,15 @@ pub fn predict_affinity(
             contribution,
         });
     }
-    base.estimate = Some(estimate.clamp(cfg.min_rating, cfg.max_rating));
+    let bounded = estimate.clamp(cfg.min_rating, cfg.max_rating);
+    if bounded != estimate {
+        // Preserve relative signed shares when the final rating is clipped.
+        let scale = (bounded - fit.mean) / (estimate - fit.mean);
+        for c in &mut contributions {
+            c.contribution *= scale;
+        }
+    }
+    base.estimate = Some(bounded);
     base.contributions = contributions;
     base.status = AffinityStatus::Ready;
     base
