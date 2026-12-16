@@ -5,7 +5,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use comicpile_roll_service::{
-    config::{Config, Environment},
+    config::{Config, Environment, DEFAULT_POOL_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS},
     router, test_support,
 };
 use std::{collections::HashMap, sync::Arc, time::Duration};
@@ -34,8 +34,14 @@ fn local_defaults_are_bounded_and_credentials_are_required() {
     assert_eq!(config.environment, Environment::Development);
     assert!(config.bind.ip().is_loopback());
     assert_eq!(config.pool_size, 4);
-    assert_eq!(config.pool_timeout, Duration::from_secs(2));
-    assert_eq!(config.request_timeout, Duration::from_secs(10));
+    assert_eq!(
+        config.pool_timeout,
+        Duration::from_millis(DEFAULT_POOL_TIMEOUT_MS)
+    );
+    assert_eq!(
+        config.request_timeout,
+        Duration::from_millis(DEFAULT_REQUEST_TIMEOUT_MS)
+    );
     assert!(!config.jwt_secret.as_bytes().is_empty());
     for key in ["RUST_ROLL_DATABASE_URL", "RUST_ROLL_JWT_SECRET"] {
         let mut values = values();
@@ -183,10 +189,15 @@ async fn health_and_error_envelopes_work_without_database_checkout() {
     assert!(state.pool.get().await.is_err());
 }
 
+/// Fixture pool-create timeout for the stalled-handshake test: the value
+/// configured on the pool and the exact logical-time advance that must
+/// trip it, so the two spellings cannot drift apart.
+const STALLED_HANDSHAKE_CREATE_TIMEOUT: Duration = Duration::from_millis(50);
+
 /// Paused logical time: the accept notification proves the create attempt is
 /// in flight against the stalled handshake, the task is still unfinished
-/// while logical time has not reached the configured 50ms create timeout,
-/// and advancing logical time by exactly that timeout yields the exact
+/// while logical time has not reached the configured create timeout, and
+/// advancing logical time by exactly that timeout yields the exact
 /// `Timeout(Create)` outcome. No wall-clock measurement is involved.
 #[tokio::test(start_paused = true)]
 async fn stalled_database_handshake_hits_configured_create_timeout() {
@@ -202,19 +213,19 @@ async fn stalled_database_handshake_hits_configured_create_timeout() {
     config.database = format!("postgresql://synthetic:secret@{address}/unused?sslmode=disable")
         .parse()
         .unwrap();
-    config.pool_timeout = Duration::from_millis(50);
+    config.pool_timeout = STALLED_HANDSHAKE_CREATE_TIMEOUT;
     let state = test_support::test_app_state(config);
     let pool = state.pool.clone();
     let checkout = tokio::spawn(async move { pool.get().await });
     // Deterministic synchronization: the create attempt has connected and
-    // is stalled in the handshake, with its 50ms create timer registered.
+    // is stalled in the handshake, with its create timer registered.
     accepted.await.unwrap();
     assert!(
         !checkout.is_finished(),
         "create finished before its configured timeout elapsed"
     );
-    tokio::time::advance(Duration::from_millis(50)).await;
-    let result = tokio::time::timeout(Duration::from_secs(1), checkout)
+    tokio::time::advance(STALLED_HANDSHAKE_CREATE_TIMEOUT).await;
+    let result = tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, checkout)
         .await
         .unwrap()
         .unwrap();

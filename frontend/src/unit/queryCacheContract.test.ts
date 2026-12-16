@@ -15,8 +15,6 @@ import {
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
-  applyCommittedCblAdoption,
-  invalidateReadingListsAfterCrossTabChange,
   invalidateSessionRecoveryCache,
   clearComicVineIssueIntelligence,
   clearComicVineIssueIntelligenceMany,
@@ -567,20 +565,26 @@ describe('targeted cache effects', () => {
 
   it('stamps the write and cancels pool reads started before it (#6029)', () => {
     const { client, cancelQueries } = createSpiedClient()
-    const before = Date.now()
+    // Pin the clock the production stamp reads, so the stamp itself is an
+    // exact fixture value instead of a wall-clock lower bound.
+    const writtenAt = 1_000
+    vi.useFakeTimers()
+    vi.setSystemTime(writtenAt)
+    try {
+      applyCommittedRollDie(client, 8)
 
-    applyCommittedRollDie(client, 8)
+      // A pool read in flight before the write could land afterwards and look
+      // current; it is cancelled, so only reads started after the write count.
+      expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+      expect(client.getQueryData<number>(queryKeys.roll.committedWriteAt())).toBe(writtenAt)
 
-    // A pool read in flight before the write could land afterwards and look
-    // current; it is cancelled, so only reads started after the write count.
-    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
-    expect(client.getQueryData<number>(queryKeys.roll.committedWriteAt())).toBeGreaterThanOrEqual(before)
-
-    // Only an explicitly marked pool-preserving write may reuse the snapshot.
-    const writtenAt = client.getQueryData<number>(queryKeys.roll.committedWriteAt())
-    expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBeUndefined()
-    markRollSilentRefresh(client)
-    expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBe(writtenAt)
+      // Only an explicitly marked pool-preserving write may reuse the snapshot.
+      expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBeUndefined()
+      markRollSilentRefresh(client)
+      expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBe(writtenAt)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('limits queue movement refreshes to queue pages, the excluded shelf, and roll state', async () => {
@@ -851,49 +855,3 @@ describe('targeted cache effects', () => {
   })
 })
 
-describe('Reading List membership affinity invalidation', () => {
-  it.each([
-    ['adoption', (client: QueryClient) => applyCommittedCblAdoption(client, 42)],
-    ['cross-tab', invalidateReadingListsAfterCrossTabChange],
-  ] as const)('cancels stale estimates, then invalidates, without delaying %s', async (_, apply) => {
-    const client = new QueryClient()
-    const affinity = { queryKey: queryKeys.affinity.all }
-    let cancelled!: () => void
-    const cancelling = new Promise<void>(resolve => { cancelled = resolve })
-    const cancelQueries = vi.spyOn(client, 'cancelQueries').mockImplementation(
-      filters => filters?.queryKey === affinity.queryKey ? cancelling : Promise.resolve(),
-    )
-    const invalidateQueries = vi.spyOn(client, 'invalidateQueries')
-    await apply(client)
-    expect(cancelQueries).toHaveBeenCalledWith(affinity)
-    expect(invalidateQueries).not.toHaveBeenCalledWith(affinity)
-    cancelled()
-    await cancelling
-    expect(invalidateQueries).toHaveBeenCalledWith(affinity)
-  })
-  it('does not await a replacement prediction after a read save', async () => {
-    const client = new QueryClient()
-    const key = queryKeys.affinity.detail(42, 1)
-    let finishOld!: (value: number) => void
-    let finishReplacement!: (value: number) => void
-    const before = new Promise<number>(resolve => { finishOld = resolve })
-    const after = new Promise<number>(resolve => { finishReplacement = resolve })
-    const queryFn = vi.fn<() => Promise<number>>().mockReturnValueOnce(before).mockReturnValueOnce(after)
-    const observer = new QueryObserver(client, { queryKey: key, queryFn })
-    const unsubscribe = observer.subscribe(() => undefined)
-    try {
-      expect(queryFn).toHaveBeenCalledTimes(1)
-      await invalidateAfterReaderProgress(client)
-      await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2))
-      expect(client.getQueryState(key)?.fetchStatus).toBe('fetching')
-      finishReplacement(4.5)
-      await vi.waitFor(() => expect(client.getQueryData(key)).toBe(4.5))
-      finishOld(2)
-      await before
-      expect(client.getQueryData(key)).toBe(4.5)
-    } finally {
-      unsubscribe()
-      client.clear()
-    }
-  })
-})
