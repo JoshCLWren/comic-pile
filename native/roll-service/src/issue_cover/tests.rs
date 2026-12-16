@@ -131,7 +131,10 @@ fn cover_sql_guards_every_candidate_and_keeps_no_bind_slots() {
         "primary_image must be extracted once: {sql}"
     );
     assert!(sql.contains("WITH ORDINALITY"), "precedence lost: {sql}");
-    assert!(sql.contains("ORDER BY ord LIMIT 1"), "first safe must win: {sql}");
+    assert!(
+        sql.contains("ORDER BY ord LIMIT 1"),
+        "first safe must win: {sql}"
+    );
     // The SQL `data:` branch requires the same delimiter and rejects control
     // characters while allowing payload spaces, like the client.
     assert!(

@@ -2,6 +2,20 @@ import { isSafeCoverUrl } from './coverImageSource'
 
 const ASCII_SPACE = /[\t\n\f\r ]/
 
+/** A bare srcset descriptor token (`1x`, `1.5x`, `240w`, `100h`). Such a token
+ * at candidate position belongs to a preceding candidate whose URL was
+ * dropped (for example the malformed `file:///x.jpg, 1x`, where the comma is
+ * attached to the unsafe URL), so it must never be emitted as a URL of its
+ * own. A real relative filename never matches: it carries a path separator,
+ * a dot extension, or other characters outside these three shapes. */
+function isDescriptorToken(token: string): boolean {
+  return (
+    /^(\d+(?:\.\d+)?|\.\d+)x$/i.test(token) ||
+    /^[1-9]\d*w$/i.test(token) ||
+    /^[1-9]\d*h$/i.test(token)
+  )
+}
+
 /** Filter URL tokens without treating commas inside a URL as separators.
  * srcset consumes a non-space URL token, strips trailing delimiter commas,
  * then reads descriptors through the next top-level comma.
@@ -20,6 +34,9 @@ export function safeCoverSrcSet(input: string | undefined): string | undefined {
     let urlEnd = urlToken.length
     while (urlToken.charAt(urlEnd - 1) === ',') urlEnd--
     const url = urlToken.slice(0, urlEnd)
+    // Drop a stray descriptor orphaned by a dropped candidate (see above)
+    // instead of emitting it as a spurious relative-cover request.
+    if (isDescriptorToken(url)) continue
     if (urlEnd !== urlToken.length) {
       if (isSafeCoverUrl(url)) candidates.push(url)
       continue

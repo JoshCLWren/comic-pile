@@ -213,6 +213,23 @@ describe('ImageWithLoading unsafe cover URLs (#7128)', () => {
     expect(img?.getAttribute('srcset')).not.toContain('file:')
   })
 
+  it('drops a descriptor orphaned by a dropped unsafe candidate', () => {
+    resetCoverImageCacheForTests()
+    const { container } = render(
+      <ImageWithLoading
+        src="https://example.com/cover.jpg"
+        // The comma is attached to the unsafe URL, so `1x` reaches candidate
+        // position as a bare token; it belonged to the dropped candidate and
+        // must not be emitted as its own relative URL (#7128 hygiene).
+        srcSet="file:///covers/bad.jpg, 1x, https://example.com/cover-240.jpg 240w"
+        alt="Cover"
+      />,
+    )
+    const img = container.querySelector('img')
+    expect(img?.getAttribute('srcset')).toBe('https://example.com/cover-240.jpg 240w')
+    expect(img?.getAttribute('srcset')).not.toContain('file:')
+  })
+
   it('preserves commas inside valid image URLs and keeps their descriptors', () => {
     const inline = 'data:image/png;base64,AAAA'
     const image = 'https://example.com/cover,variant.png'

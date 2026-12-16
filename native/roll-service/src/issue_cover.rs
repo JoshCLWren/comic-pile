@@ -89,10 +89,7 @@ fn url_scheme(url: &str) -> Option<&str> {
 /// (a bare `data:image/png` is rejected on every side).
 pub(crate) fn is_safe_cover_url(value: &str) -> bool {
     let url = value.trim();
-    if url.is_empty()
-        || url.bytes()
-            .any(|byte| byte <= 0x1f || byte == 0x7f)
-    {
+    if url.is_empty() || url.bytes().any(|byte| byte <= 0x1f || byte == 0x7f) {
         return false;
     }
     match url_scheme(url) {
