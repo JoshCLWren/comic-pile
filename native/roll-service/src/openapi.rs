@@ -713,7 +713,7 @@ mod tests {
         assert_fields(
             &document,
             "DependencyGroupDetailResponse",
-            &["id", "name", "created_at", "memberships", "linked_plans"],
+            &["id", "name", "created_at", "memberships", "linked_lists"],
         );
     }
 
