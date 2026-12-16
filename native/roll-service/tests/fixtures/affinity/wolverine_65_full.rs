@@ -71,7 +71,7 @@ struct Oracle {
     comparison: Vec<OracleComparison>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct TargetLabel {
     index: usize,
     feature: String,
@@ -108,8 +108,8 @@ fn load() -> (Loaded, Oracle) {
         .map(|v| serde_json::from_value(v.clone()).unwrap())
         .collect();
     let label_by_index: std::collections::BTreeMap<usize, TargetLabel> = target_labels
-        .iter()
-        .cloned()
+        .into_iter()
+        .map(|entry| (entry.index, entry))
         .collect();
 
     // Identity per feature index: the frozen target labels carry the real
