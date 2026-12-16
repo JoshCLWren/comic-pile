@@ -298,44 +298,60 @@ fn scene_issues(
     issues
 }
 
-/// Credit roles that make a rated issue part of a creator's exhibition: the
-/// canonical headline roles plus cover artists (#6866). Only the headline
-/// roles count toward the creator's average and rating count.
+/// Credit roles that make a rated issue part of a creator's exhibition
+/// (#6866, #7223): the canonical headline roles plus cover artists. Cover
+/// authorship is never inferred from an interior credit; the `cover` role
+/// must be explicitly present in the stored credit.
 fn exhibits_issue(role: &str) -> bool {
     role == "cover" || super::HEADLINE_ROLES.contains(&role)
 }
 
-/// Build the creator pools from the library (#6866). Any creator credited,
-/// as a headline creator or cover artist, on at least one rated issue may
-/// exhibit; the cover backfill then skips creators with no usable art.
-/// Statistics stay canonical: `ratings_count` is the summary endpoint's
-/// headline-rated count, and `average_rating` is its headline average only
-/// once that count meets the five-rated-issue reliability threshold
-/// (`creators_v2::MIN_RATED_FOR_RELIABLE`). A smaller sample, including a
-/// cover-only creator with no headline ratings, shows a null average, so a
-/// thin sample never reads as a reliable score.
+/// Build the creator pools from the library (#7223). One creator's qualifying
+/// population is every distinct canonical personally rated issue on which the
+/// creator carries a verified exhibiting credit (writer, artist, penciler,
+/// inker, colorist, letterer or cover); multi-role credits count their issue
+/// once. A creator below [`MIN_EXHIBITION_RATED_ISSUES`] rated issues is
+/// rejected here, before any cover lookup, so an unrated or thinly credited
+/// creator never reaches cover resolution. Cover-only creators qualify on the
+/// same floors. The scene statistics describe this full population: the mean
+/// and count come from every qualifying rating (never the sampled covers),
+/// and `credited_roles` is the deduplicated stable union of the normalized
+/// roles on those credits. Exhibition statistics stay showcase-specific; the
+/// canonical headline-only detail/analytics semantics and their minimum
+/// reliability rules live in `creators_v2.rs` and are untouched.
 fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
     let mut pools: Vec<CreatorPool> = Vec::new();
     for creator_id in super::all_creator_ids(library) {
         let Some(attr) = super::attribution(library, creator_id) else {
             continue;
         };
-        let ratings = super::creator_headline_ratings(library, creator_id, &attr.issue_ids);
-        let average = (ratings.len() >= super::MIN_RATED_FOR_RELIABLE)
-            .then(|| super::round2(super::mean(&ratings)));
-        let mut rated_ids: Vec<i64> = attr
-            .issue_ids
-            .iter()
-            .copied()
-            .filter(|id| {
-                library.ratings.contains_key(id)
-                    && library.credits.get(id).into_iter().flatten().any(|credit| {
-                        credit.external_id == creator_id
-                            && credit.roles.iter().any(|role| exhibits_issue(role))
-                    })
-            })
-            .collect();
-        if rated_ids.is_empty() {
+        let mut ratings: Vec<f64> = Vec::new();
+        let mut roles: BTreeSet<String> = BTreeSet::new();
+        let mut rated_ids: Vec<i64> = Vec::new();
+        for issue_id in &attr.issue_ids {
+            let Some(credits) = library.credits.get(issue_id) else {
+                continue;
+            };
+            // This creator's credits on the issue; a multi-role credit still
+            // qualifies the issue once.
+            let mine: Vec<&super::CreatorCredit> = credits
+                .iter()
+                .filter(|credit| credit.external_id == creator_id)
+                .collect();
+            if !mine
+                .iter()
+                .any(|credit| credit.roles.iter().any(|role| exhibits_issue(role)))
+            {
+                continue;
+            }
+            let Some(rating) = library.ratings.get(issue_id) else {
+                continue;
+            };
+            rated_ids.push(*issue_id);
+            ratings.push(*rating);
+            roles.extend(mine.iter().flat_map(|credit| credit.roles.iter().cloned()));
+        }
+        if rated_ids.len() < MIN_EXHIBITION_RATED_ISSUES {
             continue;
         }
         rated_ids.sort_by(|a, b| {
@@ -350,8 +366,9 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
         pools.push(CreatorPool {
             key: format!("creator:{creator_id}"),
             display_name: attr.display_name.clone(),
-            average_rating: average,
-            ratings_count: ratings.len() as i64,
+            average_rating: super::round2(super::mean(&ratings)),
+            ratings_count: rated_ids.len() as i64,
+            credited_roles: roles.into_iter().collect(),
             rated_issue_ids: rated_ids,
         });
     }
@@ -413,14 +430,19 @@ pub async fn get_showcase(
             }
             next_offset += 1;
             let issues = scene_issues(pool, &library, &covers);
-            if issues.is_empty() {
+            // The displayed-art floor (#7223): six issues with usable covers
+            // resolving to six distinct normalized display URLs. A thinner
+            // scene never exhibits; the traversal continues past this creator
+            // to the next candidate instead of stopping at a thin scene.
+            if issues.len() < MIN_EXHIBITION_COVERS {
                 continue;
             }
             scenes.push(CreatorShowcaseScene {
                 canonical_creator_key: pool.key.clone(),
                 display_name: pool.display_name.clone(),
-                average_rating: pool.average_rating,
+                average_rating: Some(pool.average_rating),
                 ratings_count: pool.ratings_count,
+                credited_roles: pool.credited_roles.clone(),
                 coverage: super::coverage(&library),
                 issues,
             });
