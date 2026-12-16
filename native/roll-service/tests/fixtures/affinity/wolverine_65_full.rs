@@ -118,7 +118,10 @@ fn load() -> (Loaded, Oracle) {
     let mut display: Vec<String> = Vec::with_capacity(namespaces.len());
     for (index, namespace) in namespaces.iter().enumerate() {
         let (stable_id, label) = match label_by_index.get(&index) {
-            Some(entry) => (format!("{index}"), entry.label.clone()),
+            Some(entry) => (
+                entry.feature.split('|').nth(1).unwrap().to_string(),
+                entry.label.clone(),
+            ),
             None => (format!("{index}"), format!("{index}")),
         };
         identity.push((namespace.clone(), stable_id));
