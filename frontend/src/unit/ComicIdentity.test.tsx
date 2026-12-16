@@ -8,12 +8,11 @@ import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { queryClient } from '../query/queryClient'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import { affinityInsufficientHistory } from './affinityFixtures'
 
 const toast = createToastSpy()
 
-function ToastWrapper({ children }: { children: ReactNode }) {
-  return <ToastContextSpy value={toast}>{children}</ToastContextSpy>
-}
+function ToastWrapper({ children }: { children: ReactNode }) { return <ToastContextSpy value={toast}>{children}</ToastContextSpy> }
 
 function renderWithToast(ui: ReactElement) {
   return render(ui, { wrapper: ToastWrapper })
@@ -53,6 +52,7 @@ beforeEach(() => {
         : intelligenceQueue.length > 0 ? intelligenceQueue.shift()! : { data: servedIntelligence })
     handlers[`POST /api/v2/comicvine/issues/${id}/metadata:refresh`] = () =>
       (refreshQueue.length > 0 ? refreshQueue.shift()! : refreshFallback)
+    handlers[`GET /api/v2/issues/${id}/affinity`] = () => ({ data: affinityInsufficientHistory(id) })
   }
   transport = installReadingListTransport(handlers)
 })
@@ -474,11 +474,12 @@ describe('ComicIdentity', () => {
     expect(screen.queryByText('Series #6')).not.toBeInTheDocument()
   })
 
-  it('renders nothing when issue has no confirmed ComicVine mapping', async () => {
+  it('renders only the affinity panel when issue has no confirmed ComicVine mapping', async () => {
     servedIntelligence = (null)
     const { container } = renderWithToast(<ComicIdentity issueId={9} />)
     await waitFor(() => expect(intelligenceCalls(9)).not.toEqual([]))
-    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    await waitFor(() => expect(screen.getByTestId('issue-affinity-panel')).toBeInTheDocument())
+    expect(container.querySelector('section[aria-label="Comic details"]')).toBeNull()
   })
 
   it('shows a retryable error when metadata loading fails and recovers', async () => {
@@ -491,7 +492,8 @@ describe('ComicIdentity', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry comic details' }))
     await waitFor(() => expect(intelligenceCalls(3)).toHaveLength(2))
-    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    await waitFor(() => expect(screen.getByTestId('issue-affinity-panel')).toBeInTheDocument())
+    expect(container.querySelector('section[aria-label="Comic details"]')).toBeNull()
   })
 
   it('keeps the issue-card cover visible while Comic Vine details load and fail', async () => {
@@ -1261,7 +1263,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     // A completed refresh is terminal success, not a retryable failure: the
     // Retry control is retired and its truthful success copy is shown instead.
     await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: /Retry/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Retry(?! estimate)/ })).not.toBeInTheDocument()
   })
 
   it.each([

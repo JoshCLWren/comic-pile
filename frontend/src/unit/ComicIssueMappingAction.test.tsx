@@ -7,59 +7,23 @@
  * mapping mutation.
  */
 import { render, screen, waitFor, fireEvent, renderHook, act } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IssueIdentityResponse, MetadataRefreshResponse } from '../services/api-comicvine'
-import { comicVineApi } from '../services/api-comicvine'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { useComicIssueMapping } from '../hooks/useComicIssueMapping'
-import { issueCardsApi } from '../services/issueCardsApi'
-import { queueApi } from '../services/api-queue'
-import { rollApi } from '../services/api-roll'
-
-const {
-  searchSeriesSpy,
-  getIssueIdentitySpy,
-  confirmIdentitySpy,
-  replaceIdentitySpy,
-  removeIdentitySpy,
-  refreshMetadataSpy,
-} =
-  vi.hoisted(() => ({
-    searchSeriesSpy: vi.fn(),
-    getIssueIdentitySpy: vi.fn(),
-    confirmIdentitySpy: vi.fn(),
-    replaceIdentitySpy: vi.fn(),
-    removeIdentitySpy: vi.fn(),
-    refreshMetadataSpy: vi.fn(),
-  }))
-
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    searchSeries: searchSeriesSpy,
-    getSeriesIssues: vi.fn().mockResolvedValue({ comicvine_volume_id: 42, series_name: '', issues: [] }),
-    getIssueIntelligence: vi.fn().mockResolvedValue(null),
-    getIssueIdentity: getIssueIdentitySpy,
-    confirmIdentity: confirmIdentitySpy,
-    replaceIdentity: replaceIdentitySpy,
-    removeIdentity: removeIdentitySpy,
-    refreshMetadata: refreshMetadataSpy,
-    applyCorrection: vi.fn(),
-    listCorrections: vi.fn().mockResolvedValue([]),
-    revertCorrection: vi.fn(),
-  },
-}))
-
-vi.mock('../query/queryClient', () => ({
-  queryClient: {
-    cancelQueries: vi.fn().mockResolvedValue(undefined),
-    invalidateQueries: vi.fn().mockResolvedValue(undefined),
-    setQueryData: vi.fn(),
-    getQueriesData: vi.fn(() => []),
-  },
-}))
-
 import ComicIssueMappingAction from '../components/ComicIssueMappingAction'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+
+type IdentityResponder = () => LedgerResponse | Promise<LedgerResponse>
+type RefreshResponder = () => LedgerResponse | Promise<LedgerResponse>
+
+let transport: ReadingListTransport
+let identityResponder: IdentityResponder
+let refreshResponder: RefreshResponder
+let removeResponder: IdentityResponder
+let searchResponder: IdentityResponder
 
 const UNMAPPED: IssueIdentityResponse = {
   issue_id: 77,
@@ -95,20 +59,50 @@ const AMBIGUOUS: IssueIdentityResponse = {
   ],
 }
 
+const REFRESHED: MetadataRefreshResponse = {
+  issue_id: 77,
+  refreshed: true,
+  comicvine_issue_id: '36956',
+  outcome: 'complete',
+  retry_after_seconds: null,
+}
+
+function identityCalls() { return transport.calls('GET /api/v2/comicvine/issues/77/identity') }
+function confirmCalls() { return transport.calls('POST /api/v2/comicvine/issues/77/identity:confirm') }
+function replaceCalls() { return transport.calls('POST /api/v2/comicvine/issues/77/identity:replace') }
+function removeCalls() { return transport.calls('DELETE /api/v2/comicvine/issues/77/identity') }
+function refreshCalls() { return transport.calls('POST /api/v2/comicvine/issues/77/metadata:refresh') }
+function searchCalls() { return transport.calls('GET /api/v2/comicvine/search/series') }
+
 beforeEach(() => {
-  vi.clearAllMocks()
-  getIssueIdentitySpy.mockResolvedValue(UNMAPPED)
-  confirmIdentitySpy.mockResolvedValue(MAPPED)
-  removeIdentitySpy.mockResolvedValue(UNMAPPED)
-  const mockedRefresh = vi.mocked(comicVineApi.refreshMetadata)
-  mockedRefresh.mockReset()
-  mockedRefresh.mockResolvedValue({
-    issue_id: 77,
-    refreshed: true,
-    comicvine_issue_id: '36956',
-    outcome: 'complete',
-    retry_after_seconds: null,
+  identityResponder = () => ({ data: UNMAPPED })
+  refreshResponder = () => ({ data: REFRESHED })
+  removeResponder = () => ({ data: UNMAPPED })
+  searchResponder = () => ({
+    data: { query: 'Hellboy in Hell', results: [], total_available: 0, offset: 0, limit: 10, has_more: false, next_offset: null },
   })
+  vi.spyOn(queryClient, 'invalidateQueries')
+  vi.spyOn(queryClient, 'setQueryData')
+  const handlers: HandlerMap = {
+    'GET /api/v2/comicvine/issues/77/identity': () => identityResponder(),
+    'POST /api/v2/comicvine/issues/77/identity:confirm': () => ({ data: MAPPED }),
+    'POST /api/v2/comicvine/issues/77/identity:replace': () => ({ data: MAPPED }),
+    'DELETE /api/v2/comicvine/issues/77/identity': () => removeResponder(),
+    'POST /api/v2/comicvine/issues/77/metadata:refresh': () => refreshResponder(),
+    'GET /api/v2/comicvine/search/series': () => searchResponder(),
+    'GET /api/v2/comicvine/series/42/issues': () => ({
+      data: { comicvine_volume_id: 42, series_name: '', issues: [] },
+    }),
+    'GET /api/v2/issues/77/comicvine': () => ({ data: null }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 describe('ComicIssueMappingAction', () => {
@@ -118,16 +112,15 @@ describe('ComicIssueMappingAction', () => {
     )
     expect(await screen.findByTestId('comic-mapping-map')).toHaveTextContent('Map comic')
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
-    expect(searchSeriesSpy).not.toHaveBeenCalled()
+    expect(searchCalls()).toEqual([])
   })
 
   it('shows a loading mapping state on mount instead of a transient unmapped state (#5264)', async () => {
     let resolveIdentity: (value: IssueIdentityResponse) => void = () => {}
-    getIssueIdentitySpy.mockReturnValueOnce(
-      new Promise<IssueIdentityResponse>((resolve) => {
-        resolveIdentity = resolve
-      }),
-    )
+    const deferred = new Promise<IssueIdentityResponse>((resolve) => {
+      resolveIdentity = resolve
+    })
+    identityResponder = () => deferred.then((data) => ({ data }))
 
     render(
       <ComicIssueMappingAction issueId={77} threadTitle="Hellboy in Hell" issueNumber="1" />,
@@ -153,14 +146,11 @@ describe('ComicIssueMappingAction', () => {
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
     expect(screen.getByTestId('comic-mapping-change')).toHaveTextContent('Change mapping')
     expect(screen.getByTestId('comic-mapping-remove')).toBeTruthy()
-    expect(getIssueIdentitySpy).not.toHaveBeenCalled()
+    expect(identityCalls()).toEqual([])
   })
 
   it('repairs a mapped issue with a missing cover through its exact confirmed ID', async () => {
     const onMapped = vi.fn().mockResolvedValue(undefined)
-    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
-    const moveQueueSpy = vi.spyOn(queueApi, 'moveToPosition')
-    const setDieSpy = vi.spyOn(rollApi, 'setDie')
     render(
       <ComicIssueMappingAction
         issueId={77}
@@ -174,16 +164,16 @@ describe('ComicIssueMappingAction', () => {
 
     fireEvent.click(screen.getByTestId('comic-mapping-refresh-cover'))
 
-    await waitFor(() => expect(refreshMetadataSpy).toHaveBeenCalledWith(77))
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1))
     expect(await screen.findByText('ComicVine details refreshed.')).toBeInTheDocument()
     // The repair is standalone: it never removes, remaps, or opens the dialog.
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
-    expect(replaceIdentitySpy).not.toHaveBeenCalled()
-    expect(removeIdentitySpy).not.toHaveBeenCalled()
+    expect(confirmCalls()).toEqual([])
+    expect(replaceCalls()).toEqual([])
+    expect(removeCalls()).toEqual([])
     // Nor does it write read/rating, reorder the queue, or change the die.
-    expect(patchIssueSpy).not.toHaveBeenCalled()
-    expect(moveQueueSpy).not.toHaveBeenCalled()
-    expect(setDieSpy).not.toHaveBeenCalled()
+    expect(transport.calls('PATCH /api/v2/issues/77')).toEqual([])
+    expect(transport.calls('PATCH /api/v2/queue-entries/7')).toEqual([])
+    expect(transport.calls('POST /api/v2/roll/dice-command')).toEqual([])
     expect(screen.queryByText('Find ComicVine Match')).not.toBeInTheDocument()
     expect(screen.queryByText('Confirm Identity')).not.toBeInTheDocument()
     // Re-reading the shared card projection is what makes the persisted cover
@@ -196,13 +186,15 @@ describe('ComicIssueMappingAction', () => {
     // The confirmed mapping state is untouched.
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
     expect(screen.getByTestId('comic-mapping-change')).toBeInTheDocument()
-    patchIssueSpy.mockRestore()
-    moveQueueSpy.mockRestore()
-    setDieSpy.mockRestore()
   })
 
   it('keeps the confirmed identity and offers a truthful Retry when cover refresh fails', async () => {
-    vi.mocked(comicVineApi.refreshMetadata).mockRejectedValue(new Error('provider down'))
+    let attempts = 0
+    refreshResponder = () => {
+      attempts += 1
+      if (attempts === 1) throw new Error('provider down')
+      return { data: REFRESHED }
+    }
     render(
       <ComicIssueMappingAction
         issueId={77}
@@ -219,22 +211,12 @@ describe('ComicIssueMappingAction', () => {
       'Could not refresh this comic. Your mapping is safe — try again.',
     )
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
-    expect(removeIdentitySpy).not.toHaveBeenCalled()
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
-    expect(replaceIdentitySpy).not.toHaveBeenCalled()
+    expect(removeCalls()).toEqual([])
+    expect(confirmCalls()).toEqual([])
+    expect(replaceCalls()).toEqual([])
 
-    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValue(
-      // SAFETY: this response is the generated MetadataRefreshResponse contract
-      {
-        issue_id: 77,
-        refreshed: true,
-        comicvine_issue_id: '36956',
-        outcome: 'complete',
-        retry_after_seconds: null,
-      } as MetadataRefreshResponse,
-    )
     fireEvent.click(screen.getByTestId('creator-metadata-retry'))
-    await waitFor(() => expect(refreshMetadataSpy).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(refreshCalls()).toHaveLength(2))
     expect(await screen.findByText('ComicVine details refreshed.')).toBeInTheDocument()
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
   })
@@ -272,11 +254,16 @@ describe('ComicIssueMappingAction', () => {
       />,
     )
     expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Review mapping')
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(confirmCalls()).toEqual([])
   })
 
   it('renders a non-blocking error status with Retry when the identity lookup fails', async () => {
-    getIssueIdentitySpy.mockRejectedValueOnce(new Error('offline'))
+    let attempts = 0
+    identityResponder = () => {
+      attempts += 1
+      if (attempts === 1) throw new Error('offline')
+      return { data: UNMAPPED }
+    }
     render(
       <ComicIssueMappingAction issueId={77} threadTitle="Hellboy in Hell" issueNumber="1" />,
     )
@@ -299,20 +286,11 @@ describe('ComicIssueMappingAction', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
     expect(onAdd).toHaveBeenCalledTimes(1)
-    expect(getIssueIdentitySpy).not.toHaveBeenCalled()
+    expect(identityCalls()).toEqual([])
     expect(screen.queryByTestId('comic-mapping-map')).toBeNull()
   })
 
   it('opens the shared search dialog only after the reader asks for it', async () => {
-    searchSeriesSpy.mockResolvedValue({
-      query: 'Hellboy in Hell',
-      results: [],
-      total_available: 0,
-      offset: 0,
-      limit: 10,
-      has_more: false,
-      next_offset: null,
-    })
     render(
       <ComicIssueMappingAction
         issueId={77}
@@ -322,7 +300,7 @@ describe('ComicIssueMappingAction', () => {
       />,
     )
     fireEvent.click(screen.getByTestId('comic-mapping-map'))
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalled())
+    await waitFor(() => expect(searchCalls()).not.toEqual([]))
   })
 
   it('removes the mapping through the accessible confirm dialog and refetches', async () => {
@@ -338,7 +316,7 @@ describe('ComicIssueMappingAction', () => {
     )
     fireEvent.click(screen.getByTestId('comic-mapping-remove'))
     fireEvent.click(await screen.findByText('Remove mapping'))
-    await waitFor(() => expect(removeIdentitySpy).toHaveBeenCalledWith(77))
+    await waitFor(() => expect(removeCalls()).toHaveLength(1))
     await waitFor(() => expect(queryClient.setQueryData).toHaveBeenCalledWith(
       queryKeys.comicVine.issueIntelligence(77),
       null,
@@ -356,7 +334,7 @@ describe('ComicIssueMappingAction', () => {
 
   it('keeps a successful removal visible when identity reconciliation fails', async () => {
     const onMapped = vi.fn().mockResolvedValue(undefined)
-    getIssueIdentitySpy.mockRejectedValue(new Error('identity refresh offline'))
+    identityResponder = () => { throw new Error('identity refresh offline') }
     const { rerender } = render(
       <ComicIssueMappingAction
         issueId={77}
@@ -370,7 +348,7 @@ describe('ComicIssueMappingAction', () => {
     fireEvent.click(screen.getByTestId('comic-mapping-remove'))
     fireEvent.click(await screen.findByText('Remove mapping'))
 
-    await waitFor(() => expect(removeIdentitySpy).toHaveBeenCalledWith(77))
+    await waitFor(() => expect(removeCalls()).toHaveLength(1))
     await waitFor(() =>
       expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped'),
     )
@@ -395,9 +373,9 @@ describe('ComicIssueMappingAction', () => {
 
   it('ignores close while a mapping removal is in flight', async () => {
     let resolveRemoval!: (value: IssueIdentityResponse) => void
-    removeIdentitySpy.mockImplementation(
-      () => new Promise<IssueIdentityResponse>((resolve) => { resolveRemoval = resolve }),
-    )
+    removeResponder = () => new Promise<LedgerResponse>((resolve) => {
+      resolveRemoval = (value) => resolve({ data: value })
+    })
     const { result } = renderHook(() =>
       useComicIssueMapping({
         issueId: 77,
@@ -425,7 +403,7 @@ describe('ComicIssueMappingAction', () => {
   })
 
   it('shows a fallback message when mapping removal throws a non-Error value', async () => {
-    removeIdentitySpy.mockRejectedValue('boom')
+    removeResponder = () => { throw 'boom' }
 
     render(
       <ComicIssueMappingAction

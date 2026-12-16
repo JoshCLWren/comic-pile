@@ -9,13 +9,11 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
 
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
+#[path = "fixtures/affinity/wolverine_65.rs"]
+mod wolverine_65;
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -39,6 +37,11 @@ async fn setup_user(
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -50,55 +53,7 @@ async fn setup_user(
 }
 
 async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .expect("csrf cookie")
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
+    comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
 }
 
 type Conn = deadpool_postgres::Object;
@@ -125,12 +80,12 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status:
     .get(0)
 }
 
-async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits: Value) -> i32 {
+async fn metadata_identity(conn: &Conn, issue_id: i32, external_id: &str, metadata: Value) -> i32 {
     let identity: i32 = conn
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &json!({"creator_credits": credits})],
+            &[&external_id, &metadata],
         )
         .await
         .unwrap()
@@ -143,6 +98,16 @@ async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits:
     .await
     .unwrap();
     identity
+}
+
+async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits: Value) -> i32 {
+    metadata_identity(
+        conn,
+        issue_id,
+        external_id,
+        json!({"creator_credits": credits}),
+    )
+    .await
 }
 
 async fn map_identity(conn: &Conn, issue_id: i32, identity_id: i32) {
@@ -357,6 +322,87 @@ async fn unauthenticated_request_is_401() {
         .unwrap();
     let response = router(state.clone()).oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn legacy_person_credits_shape_matches_target_and_rated_history() {
+    // Wolverine #65 production shape: normalized arrays are empty while the
+    // provider-shaped person_credits carry stable ids and combined roles.
+    let (state, token, csrf, user_id, _guard) = setup_user("affinity-legacy").await;
+    let conn = state.pool.get().await.unwrap();
+    let thread_id = thread(&conn, user_id, "Wolverine").await;
+    for (index, rating) in [5.0, 5.0, 4.0, 4.0].into_iter().enumerate() {
+        let id = issue(
+            &conn,
+            thread_id,
+            &format!("{}", index + 1),
+            index as i32 + 1,
+            "read",
+        )
+        .await;
+        let metadata = json!({
+            "creator_credits": [],
+            "characters": [],
+            "teams": [],
+            "person_credits": [
+                {"id": 12272, "name": "Larry Hama", "role": "writer"},
+                {"id": 3267, "name": "Mark Texeira", "role": "penciller, inker"},
+                {"id": 12272, "name": "Larry Hama", "role": "writer"}
+            ],
+            "raw_provider_payload": {"person_credits": []}
+        });
+        metadata_identity(
+            &conn,
+            id,
+            &format!("cv-legacy-{user_id}-{index}-{}", unique_suffix()),
+            metadata,
+        )
+        .await;
+        rate(&conn, user_id, thread_id, id, rating).await;
+    }
+    let target = issue(&conn, thread_id, "65", 65, "unread").await;
+    metadata_identity(
+        &conn,
+        target,
+        &format!("cv-wolverine-65-{}", unique_suffix()),
+        json!({
+            "creator_credits": [{"id": 3267, "name": "Mark Texeira"}],
+            "characters": [],
+            "teams": [],
+            "person_credits": [
+                {"id": "12272", "name": "Larry Hama", "role": "writer"},
+                {"id": 3267, "name": "Mark Texeira", "role": "penciller, inker, Cover Artist"},
+                {"id": 25538, "name": "Marie Javins", "role": "colorist"},
+                {"id": 40985, "name": "Bob Harras", "role": "editor"},
+                {"id": 12272, "name": "Larry Hama", "role": "writer"},
+                {"id": "not-an-id", "name": "Malformed", "role": "writer"},
+                {"id": 7, "name": "   ", "role": "writer"},
+                null
+            ],
+            "character_credits": [{"id": 1, "name": "Wolverine"}]
+        }),
+    )
+    .await;
+    drop(conn);
+
+    let (status, body) = get_affinity(&state, &token, &csrf, target).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["status"], "ready");
+    assert_eq!(body["matching_evidence_issues"], 4);
+    // Target: Hama writer, Texeira cover/inker/penciler, Javins colorist,
+    // Harras editor. Duplicates and malformed entries add no features.
+    assert_eq!(body["target_feature_count"], 6);
+    assert!(body["estimate"].as_f64().is_some());
+    let contributions = body["contributions"].as_array().unwrap();
+    assert!(contributions.iter().any(|c| {
+        c["namespace"] == "creator:writer"
+            && c["stable_id"] == "12272"
+            && c["display_label"] == "Larry Hama"
+    }));
+    assert!(contributions
+        .iter()
+        .any(|c| { c["namespace"] == "creator:penciler" && c["stable_id"] == "3267" }));
+    assert!(!contributions.iter().any(|c| c["stable_id"] == "7"));
 }
 
 #[tokio::test]

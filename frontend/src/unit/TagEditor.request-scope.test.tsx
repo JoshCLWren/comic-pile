@@ -7,7 +7,7 @@
  * catalog exactly once. The bulk toolbar has the same rule for an empty
  * selection.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { TagSection } from '../components/Tags/TagSection'
 import { BulkTagToolbar } from '../components/Tags/BulkTagToolbar'
@@ -27,6 +27,15 @@ function renderTagSection() {
   )
 }
 
+/** Drain promise continuations instead of sleeping (#7152); any duplicate read lands inside the drain. */
+async function drainSettledWork(rounds = 10): Promise<void> {
+  for (let round = 0; round < rounds; round += 1) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+}
+
 describe('tag editor request scope', () => {
   it('does not read the catalog while closed and reads it exactly once on open', async () => {
     const { calls, client } = createRequestRecorder((call) => {
@@ -44,7 +53,7 @@ describe('tag editor request scope', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
 
     await waitFor(() => expect(calls.some((call) => call.url === '/v2/tags')).toBe(true))
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await drainSettledWork()
 
     expect(requestCounts(calls)['GET /v2/tags']).toBe(1)
   })
@@ -66,7 +75,7 @@ describe('tag editor request scope', () => {
     )
 
     await waitFor(() => expect(calls.some((call) => call.url === '/v2/tags')).toBe(true))
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await drainSettledWork()
 
     expect(requestCounts(calls)['GET /v2/tags']).toBe(1)
   })
