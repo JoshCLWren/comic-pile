@@ -29,11 +29,39 @@ def _workflow(name: str) -> dict:
 def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     """A newer push to a PR supersedes its older test run; main runs stay."""
     concurrency = _workflow(name)["concurrency"]
-    assert (
-        "${{ github.event.pull_request.number || github.ref }}"
-        in concurrency["group"]
-    )
+    assert "${{ github.event.pull_request.number || github.ref }}" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+def test_ci_cancels_superseded_pr_and_main_heads_per_ref() -> None:
+    """CI cancels stale PR heads and older main runs; other refs keep runs.
+
+    This is the rotisserie adopter contract for the CI workflow: the group
+    keys on the workflow plus PR number (falling back to ref), and
+    cancellation applies to pull_request events and to main-ref runs, so a
+    newer main commit supersedes an older main run instead of queueing
+    behind it. Deploy/release workflows are separate and never cancel.
+    """
+    concurrency = _workflow("ci.yml")["concurrency"]
+    assert concurrency["group"] == (
+        "ci-${{ github.workflow }}-"
+        "${{ github.event.pull_request.number || github.ref }}"
+    )
+    assert concurrency["cancel-in-progress"] == (
+        "${{ github.event_name == 'pull_request' "
+        "|| github.ref == 'refs/heads/main' }}"
+    )
+
+
+def test_deploy_production_never_cancels_an_in_flight_deploy() -> None:
+    """Deploy Production stays queued, never cancelled by a newer merge.
+
+    The durable release-writer pin below covers the publication lane; this
+    pins the deploy lane so a later workflow edit cannot silently make a
+    new merge cancel an in-flight production deploy.
+    """
+    deploy = _workflow("deploy-production.yml")["concurrency"]
+    assert deploy["cancel-in-progress"] is False
 
 
 def test_status_pages_retains_queued_deploys_without_cancelling() -> None:
@@ -63,6 +91,45 @@ def test_deploy_cron_is_a_backstop_not_a_five_minute_poller() -> None:
     workflow = _workflow("deploy-production.yml")
     triggers = workflow[True] if True in workflow else workflow["on"]
     assert [entry["cron"] for entry in triggers["schedule"]] == ["*/15 * * * *"]
+
+
+def test_deploy_production_has_no_rejected_login_smoke() -> None:
+    """Production deploy must not submit synthetic invalid credentials (#7116).
+
+    Rejected-login behavior stays covered by the native auth HTTP tests
+    (`native/roll-service/tests/auth_http.rs`); the health and unknown-route
+    smokes still prove the Rust runtime and revision in production.
+    """
+    text = (WORKFLOWS / "deploy-production.yml").read_text(encoding="utf-8")
+    steps = _workflow("deploy-production.yml")["jobs"]["deploy"]["steps"]
+    names = [step.get("name", "") for step in steps]
+    assert "Smoke production Rust health" in names
+    assert "Smoke production unknown API returns native Rust 404" in names
+    assert not any("rejected login" in name.lower() for name in names)
+    assert "/api/v2/auth/login" not in text
+    assert "auth_smoke" not in text
+
+
+def test_native_vercel_rust_duplicate_workflow_is_gone() -> None:
+    """rust-roll via CI Summary already proved the exact head before merge.
+
+    The native-vercel-rust test job re-ran lockfile/fmt/check/test on every
+    main push after #7078 removed its pull_request trigger, duplicating the
+    required CI Summary run on the same commit, and nothing consumed its
+    outputs (no needs, artifacts, workflow_run, or required status check —
+    the ruleset requires only CI Summary). The deploy-fix cross-build that
+    used to live beside it keeps its exact label gate in rust-roll.yml, and
+    production deploys keep their own push trigger.
+    """
+    assert not (WORKFLOWS / "native-vercel-rust.yml").exists()
+    cross = _workflow("rust-roll.yml")["jobs"]["production-cross-build"]
+    assert cross["if"] == (
+        "github.event_name == 'pull_request' "
+        "&& contains(github.event.pull_request.labels.*.name, 'deploy-fix')"
+    )
+    deploy = _workflow("deploy-production.yml")
+    triggers = deploy[True] if True in deploy else deploy["on"]
+    assert triggers["push"]["branches"] == ["main"]
 
 
 @pytest.mark.parametrize(

@@ -1,51 +1,90 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
-
-const {
-  importSeriesSpy,
-  searchSeriesSpy,
-  importStatusSpy,
-  invalidateSpy,
-  invalidateImportStatusSpy,
-  toastSpy,
-} = vi.hoisted(() => ({
-  importSeriesSpy: vi.fn(),
-  searchSeriesSpy: vi.fn(),
-  importStatusSpy: vi.fn(),
-  invalidateSpy: vi.fn().mockResolvedValue(undefined),
-  invalidateImportStatusSpy: vi.fn().mockResolvedValue(undefined),
-  toastSpy: {
-    toasts: [],
-    showToast: vi.fn(() => 'toast-id'),
-    removeToast: vi.fn(),
-  },
-}))
-
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    searchSeries: searchSeriesSpy,
-    importSeries: importSeriesSpy,
-    getSeriesImportStatus: importStatusSpy,
-  },
-}))
-
-vi.mock('../query/cacheEffects', () => ({
-  invalidateAfterQueueMutation: invalidateSpy,
-  invalidateComicVineImportStatus: invalidateImportStatusSpy,
-}))
-
-vi.mock('../contexts/useToast', () => ({
-  useToast: () => toastSpy,
-}))
-
-vi.mock('../components/Modal', () => ({
-  default: ({ isOpen, title, children, size }: { isOpen: boolean; title: string; children: ReactNode; size?: string }) =>
-    isOpen ? <div role="dialog" data-modal-size={size}><h2>{title}</h2>{children}</div> : null,
-}))
-
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import type { ReactElement, ReactNode } from 'react'
 import AddSeriesFromComicVineDialog from '../components/AddSeriesFromComicVineDialog'
-import type { ComicVineSeriesResult } from '../services/api-comicvine'
+import { ToastProvider } from '../contexts/ToastProvider'
+import { queryClient } from '../query/queryClient'
+import type { ComicVineImportSeriesResult, ComicVineSeriesResult } from '../services/api-comicvine'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+
+type SearchResponder = (query: string, offset: number) => LedgerResponse | Promise<LedgerResponse>
+type ImportResponder = (body: { comicvine_volume_id: number; already_read_count: number }) => LedgerResponse | Promise<LedgerResponse>
+type StatusResponder = () => LedgerResponse | Promise<LedgerResponse>
+
+let transport: ReadingListTransport
+let searchResponder: SearchResponder
+let importResponder: ImportResponder
+let statusResponder: StatusResponder
+let invalidateSpy: MockInstance<(typeof queryClient)['invalidateQueries']>
+
+function ToastWrap({ children }: { children: ReactNode }) {
+  return <ToastProvider>{children}</ToastProvider>
+}
+
+function render(ui: ReactElement) {
+  return rtlRender(ui, { wrapper: ToastWrap })
+}
+
+function searchCalls() { return transport.calls('GET /api/v2/comicvine/search/series') }
+function importCalls() { return transport.calls('POST /api/v2/comicvine/series:import') }
+function statusCalls() { return transport.calls('GET /api/v2/comicvine/series/42/import-status') }
+function searchCalledWith(query: string, limit: string, offset: string) {
+  return searchCalls().some((c) => c.query.q?.[0] === query && c.query.limit?.[0] === limit && c.query.offset?.[0] === offset)
+}
+function lastSearch() {
+  const c = searchCalls().at(-1)
+  return { q: c?.query.q?.[0], limit: c?.query.limit?.[0], offset: c?.query.offset?.[0] }
+}
+function searchQueue(steps: Array<() => LedgerResponse | Promise<LedgerResponse>>) {
+  let i = 0
+  searchResponder = () => steps[Math.min(i++, steps.length - 1)]!()
+}
+
+function importResult(overrides: Partial<ComicVineImportSeriesResult> = {}): ComicVineImportSeriesResult {
+  return {
+    thread_id: 501,
+    series_name: 'Stormwatch',
+    comicvine_volume_id: 42,
+    total_issues_in_series: 12,
+    issues_adopted: 12,
+    issues_skipped: 0,
+    issues_conflict: 0,
+    issue_results: [],
+    reading_order_id: null,
+    position: null,
+    total_items: null,
+    thread_created: true,
+    ...overrides,
+  }
+}
+
+beforeEach(() => {
+  searchResponder = () => ({ data: page([stormwatch]) })
+  importResponder = () => ({ data: importResult() })
+  statusResponder = () => ({ data: statusNotImported() })
+  invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+  const handlers: HandlerMap = {
+    'GET /api/v2/comicvine/search/series': (request) => {
+      const q = request.query.q?.[0] ?? ''
+      const offset = Number(request.query.offset?.[0] ?? 0)
+      return searchResponder(q, offset)
+    },
+    'POST /api/v2/comicvine/series:import': (request) => importResponder(jsonBody(request)),
+    'GET /api/v2/comicvine/series/42/import-status': () => statusResponder(),
+    'GET /api/v2/comicvine/series/99/import-status': () => statusResponder(),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  expect(unhandled).toEqual([])
+})
 
 const stormwatch: ComicVineSeriesResult = {
   comicvine_volume_id: 42,
@@ -133,37 +172,15 @@ type SeriesResponse = ReturnType<typeof page>
 /** The dialog debounces keystrokes before it asks the provider; tests must outlast it. */
 const SEARCH_DEBOUNCE_MS = 350
 
-/** An axios-shaped rejection that carries a real server response. */
-function serverError(status: number, detail: string) {
-  return Object.assign(new Error(`Request failed with status code ${status}`), {
-    isAxiosError: true,
-    response: { status, data: { detail } },
-  })
-}
 
 describe('AddSeriesFromComicVineDialog search step', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    toastSpy.showToast.mockClear()
-    invalidateSpy.mockClear()
-    invalidateSpy.mockResolvedValue(undefined)
-    searchSeriesSpy.mockReset()
-    importSeriesSpy.mockReset()
-    importStatusSpy.mockReset()
-    importStatusSpy.mockResolvedValue(statusNotImported())
-    searchSeriesSpy.mockResolvedValue(page([stormwatch]))
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-  })
 
   it('prompts for a title before any search is performed', () => {
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
     expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument()
     expect(screen.queryByText('No series found. Try a different search term.')).not.toBeInTheDocument()
-    expect(searchSeriesSpy).not.toHaveBeenCalled()
+    expect(searchCalls()).toEqual([])
   })
 
   it('searches ComicVine after the debounce interval and renders disambiguating metadata', async () => {
@@ -171,7 +188,7 @@ describe('AddSeriesFromComicVineDialog search step', () => {
 
     await search('Stormwatch')
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0))
+    await waitFor(() => expect(searchCalledWith('Stormwatch', '10', '0')).toBe(true))
     expect(await screen.findByText('Stormwatch')).toBeInTheDocument()
     expect(screen.getByText('WildStorm · 1993 · 12 issues')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Stormwatch - WildStorm, 1993, 12 issues' })).toBeInTheDocument()
@@ -182,7 +199,7 @@ describe('AddSeriesFromComicVineDialog search step', () => {
 
     await search('  Stormwatch  ')
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0))
+    await waitFor(() => expect(searchCalledWith('Stormwatch', '10', '0')).toBe(true))
   })
 
   it('searches immediately when Enter is pressed', async () => {
@@ -191,19 +208,31 @@ describe('AddSeriesFromComicVineDialog search step', () => {
     const input = await search('Stormwatch')
     fireEvent.keyDown(input, { key: 'Enter' })
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0))
+    await waitFor(() => expect(searchCalledWith('Stormwatch', '10', '0')).toBe(true))
   })
 
   it('coalesces a debounced search and an Enter press into one provider call', async () => {
+    vi.useFakeTimers()
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
     const input = await search('Stormwatch')
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(searchCalls()).toHaveLength(1)
+    expect(searchCalledWith('Stormwatch', '10', '0')).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
 
-    // The cleared debounce timer must not fire a duplicate request.
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    expect(searchSeriesSpy).toHaveBeenCalledTimes(1)
+    // The cleared debounce timer must not fire a duplicate request once its
+    // interval has fully elapsed (#7152).
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(searchCalls()).toHaveLength(1)
   })
 
   it('clears results and pagination when the query is emptied', async () => {
@@ -226,11 +255,11 @@ describe('AddSeriesFromComicVineDialog search step', () => {
     await waitFor(() =>
       expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument(),
     )
-    expect(searchSeriesSpy).not.toHaveBeenCalled()
+    expect(searchCalls()).toEqual([])
   })
 
   it('surfaces a provider search failure and keeps manual re-entry possible', async () => {
-    searchSeriesSpy.mockRejectedValue(new Error('Network error'))
+    searchResponder = () => { throw new Error('Network error') }
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
@@ -244,7 +273,7 @@ describe('AddSeriesFromComicVineDialog search step', () => {
   })
 
   it('shows the no-results state only after a completed empty search', async () => {
-    searchSeriesSpy.mockResolvedValue(page([]))
+    searchResponder = () => ({ data: page([]) })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
@@ -256,9 +285,7 @@ describe('AddSeriesFromComicVineDialog search step', () => {
   })
 
   it('renders a result without metadata using the bare series name', async () => {
-    searchSeriesSpy.mockResolvedValue(
-      page([{ ...saga, publisher: null, start_year: null, issue_count: null }]),
-    )
+    searchResponder = () => ({ data: page([{ ...saga, publisher: null, start_year: null, issue_count: null }]) })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
@@ -269,33 +296,36 @@ describe('AddSeriesFromComicVineDialog search step', () => {
   })
 
   it('renders a series cover image when the provider supplies one', async () => {
-    searchSeriesSpy.mockResolvedValue(page([{ ...stormwatch, image_url: 'https://example.com/series.jpg' }]))
+    searchResponder = () => ({ data: page([{ ...stormwatch, image_url: 'https://example.com/series.jpg' }]) })
 
-    const { container } = render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
+    render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
     await search('Stormwatch')
 
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
-    expect(container.querySelectorAll('img').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('dialog').querySelectorAll('img').length).toBeGreaterThanOrEqual(1)
   })
 
   it('stale debounced searches do not overwrite newer query results', async () => {
-    searchSeriesSpy.mockResolvedValue(page([stormwatch]))
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
     const input = await search('Stormwatch')
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(searchCalls()).toHaveLength(1))
 
-    // Type a new query while the first request is still in flight.
-    searchSeriesSpy.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          setTimeout(() => resolve(page([saga])), 50)
-        }),
-    )
+    // Type a new query while the first request is still in flight. The newer
+    // response stays in flight until the test releases it, so the result list
+    // is observed mid-flight instead of after a timed transport delay (#7152).
+    let releaseSaga: () => void = () => {}
+    searchResponder = () =>
+      new Promise<LedgerResponse>((resolve) => {
+        releaseSaga = () => resolve({ data: page([saga]) })
+      })
     fireEvent.change(input, { target: { value: 'Saga' } })
 
+    await waitFor(() => expect(searchCalls()).toHaveLength(2))
+    expect(screen.queryByText('Saga')).not.toBeInTheDocument()
+    releaseSaga()
     await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
     expect(screen.queryByText('Stormwatch')).not.toBeInTheDocument()
   })
@@ -313,30 +343,22 @@ describe('AddSeriesFromComicVineDialog search step', () => {
 })
 
 describe('AddSeriesFromComicVineDialog load-more pagination', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    toastSpy.showToast.mockClear()
-    invalidateSpy.mockClear()
-    invalidateSpy.mockResolvedValue(undefined)
-    searchSeriesSpy.mockReset()
-    importSeriesSpy.mockReset()
-  })
-
   it('appends the next page without duplicating series already shown', async () => {
-    searchSeriesSpy
-      .mockResolvedValueOnce(
-        page([{ ...stormwatch, comicvine_volume_id: 1, name: 'Storm Series' }, saga], {
+    searchQueue([
+      () => ({
+        data: page([{ ...stormwatch, comicvine_volume_id: 1, name: 'Storm Series' }, saga], {
           has_more: true,
           next_offset: 2,
         }),
-      )
-      .mockResolvedValueOnce(
-        page([saga, { ...stormwatch, comicvine_volume_id: 3, name: 'Storm Special' }], {
+      }),
+      () => ({
+        data: page([saga, { ...stormwatch, comicvine_volume_id: 3, name: 'Storm Special' }], {
           has_more: false,
           next_offset: null,
           offset: 2,
         }),
-      )
+      }),
+    ])
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Storm')
@@ -345,15 +367,16 @@ describe('AddSeriesFromComicVineDialog load-more pagination', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
 
     await waitFor(() => expect(screen.getByText('Storm Special')).toBeInTheDocument())
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Storm', 10, 2)
+    expect(lastSearch()).toEqual({ q: 'Storm', limit: '10', offset: '2' })
     expect(screen.getAllByText('Saga')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
   })
 
   it('does not request the next page while a search is already running', async () => {
-    searchSeriesSpy.mockResolvedValueOnce(
-      page([stormwatch], { has_more: true, next_offset: 1 }),
-    )
+    searchQueue([
+      () => ({ data: page([stormwatch], { has_more: true, next_offset: 1 }) }),
+      () => ({ data: page([stormwatch], { has_more: true, next_offset: 1 }) }),
+    ])
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
@@ -363,13 +386,14 @@ describe('AddSeriesFromComicVineDialog load-more pagination', () => {
     fireEvent.click(loadMore)
     fireEvent.click(loadMore)
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(searchCalls()).toHaveLength(2))
   })
 
   it('keeps already-loaded results visible when loading the next page fails', async () => {
-    searchSeriesSpy
-      .mockResolvedValueOnce(page([stormwatch], { has_more: true, next_offset: 1 }))
-      .mockRejectedValueOnce(new Error('Network error'))
+    searchQueue([
+      () => ({ data: page([stormwatch], { has_more: true, next_offset: 1 }) }),
+      () => { throw new Error('Network error') },
+    ])
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
@@ -384,7 +408,7 @@ describe('AddSeriesFromComicVineDialog load-more pagination', () => {
   })
 
   it('hides Load more when the provider reports no further pages', async () => {
-    searchSeriesSpy.mockResolvedValue(page([stormwatch], { has_more: false, next_offset: null }))
+    searchResponder = () => ({ data: page([stormwatch], { has_more: false, next_offset: null }) })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
@@ -394,7 +418,7 @@ describe('AddSeriesFromComicVineDialog load-more pagination', () => {
   })
 
   it('hides Load more when the provider omits a next offset', async () => {
-    searchSeriesSpy.mockResolvedValue(page([stormwatch], { has_more: true, next_offset: null }))
+    searchResponder = () => ({ data: page([stormwatch], { has_more: true, next_offset: null }) })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
@@ -405,33 +429,6 @@ describe('AddSeriesFromComicVineDialog load-more pagination', () => {
 })
 
 describe('AddSeriesFromComicVineDialog confirm and add', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    toastSpy.showToast.mockClear()
-    toastSpy.showToast.mockImplementation(() => 'toast-id')
-    invalidateSpy.mockClear()
-    invalidateSpy.mockResolvedValue(undefined)
-    searchSeriesSpy.mockReset()
-    importSeriesSpy.mockReset()
-    importStatusSpy.mockReset()
-    importStatusSpy.mockResolvedValue(statusNotImported())
-    searchSeriesSpy.mockResolvedValue(page([stormwatch]))
-    importSeriesSpy.mockResolvedValue({
-      thread_id: 501,
-      series_name: 'Stormwatch',
-      comicvine_volume_id: 42,
-      total_issues_in_series: 12,
-      issues_adopted: 12,
-      issues_skipped: 0,
-      issues_conflict: 0,
-      issue_results: [],
-      reading_order_id: null,
-      position: null,
-      total_items: null,
-      thread_created: true,
-    })
-  })
-
   async function selectStormwatch() {
     await search('Stormwatch')
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
@@ -461,14 +458,11 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    await waitFor(() => expect(importSeriesSpy).toHaveBeenCalledTimes(1))
-    expect(importSeriesSpy).toHaveBeenCalledWith({ comicvine_volume_id: 42, already_read_count: 0 })
+    await waitFor(() => expect(importCalls()).toHaveLength(1))
+    expect(jsonBody<{ comicvine_volume_id: number; already_read_count: number }>(importCalls().at(-1)!)).toEqual({ comicvine_volume_id: 42, already_read_count: 0 })
     await waitFor(() => expect(onAdded).toHaveBeenCalledWith(501))
     expect(invalidateSpy).toHaveBeenCalled()
-    expect(toastSpy.showToast).toHaveBeenCalledWith(
-      'Added "Stormwatch" to ComicPile (12 issues)',
-      'success',
-    )
+    expect(await screen.findByText('Added "Stormwatch" to ComicPile (12 issues)')).toBeInTheDocument()
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -486,7 +480,7 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
     await waitFor(() =>
-      expect(importSeriesSpy).toHaveBeenCalledWith({ comicvine_volume_id: 42, already_read_count: 4 }),
+      expect(jsonBody<{ comicvine_volume_id: number; already_read_count: number }>(importCalls().at(-1)!)).toEqual({ comicvine_volume_id: 42, already_read_count: 4 }),
     )
   })
 
@@ -502,20 +496,18 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
       expect(alreadyRead).toHaveAttribute('aria-invalid', 'true')
       expect(submit).toBeDisabled()
       fireEvent.click(submit)
-      expect(importSeriesSpy).not.toHaveBeenCalled()
+      expect(importCalls()).toEqual([])
     }
     fireEvent.change(alreadyRead, { target: { value: '' } })
     expect(submit).toBeEnabled()
     fireEvent.change(alreadyRead, { target: { value: '12' } })
     expect(submit).toBeEnabled()
     fireEvent.click(submit)
-    await waitFor(() => expect(importSeriesSpy).toHaveBeenCalledWith({
-      comicvine_volume_id: 42, already_read_count: 12,
-    }))
+    await waitFor(() => expect(jsonBody<{ comicvine_volume_id: number; already_read_count: number }>(importCalls().at(-1)!)).toEqual({ comicvine_volume_id: 42, already_read_count: 12 }))
   })
 
   it('hides the already-read control when the provider reports no issue count', async () => {
-    searchSeriesSpy.mockResolvedValue(page([{ ...saga, issue_count: null }]))
+    searchResponder = () => ({ data: page([{ ...saga, issue_count: null }]) })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Saga')
@@ -530,18 +522,18 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
   })
 
   it('renders a provider cover on the confirmation card', async () => {
-    searchSeriesSpy.mockResolvedValue(page([{ ...stormwatch, image_url: 'https://example.com/series.jpg' }]))
+    searchResponder = () => ({ data: page([{ ...stormwatch, image_url: 'https://example.com/series.jpg' }]) })
 
-    const { container } = render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
+    render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
 
-    expect(container.querySelectorAll('img').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('dialog').querySelectorAll('img').length).toBeGreaterThanOrEqual(1)
   })
 
   it('keeps the dialog open and reports the failure when the import fails', async () => {
     // A bounded provider failure answers with 502, so the server has already
     // decided the outcome and there is nothing left to re-check.
-    importSeriesSpy.mockRejectedValue(serverError(502, 'Failed to fetch ComicVine series'))
+    importResponder = () => ({ status: 502, data: { detail: 'Failed to fetch ComicVine series' } })
     const onClose = vi.fn()
     const onAdded = vi.fn()
 
@@ -559,11 +551,11 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
     // The confirm copy lookup ran once when this series was selected; a bounded
     // server failure stays definitive, so it must not trigger a second status
     // re-check that could resurrect an ambiguous outcome the server answered.
-    expect(importStatusSpy).toHaveBeenCalledTimes(1)
+    expect(statusCalls()).toHaveLength(1)
   })
 
   it('falls back to a generic message when the import failure is not an Error', async () => {
-    importSeriesSpy.mockRejectedValue('boom')
+    importResponder = () => { throw 'boom' }
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
@@ -582,7 +574,7 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
     fireEvent.click(screen.getByRole('button', { name: '← Back to search' }))
     await waitFor(() => expect(screen.getByPlaceholderText(/Search series title/)).toBeInTheDocument())
 
-    expect(importSeriesSpy).not.toHaveBeenCalled()
+    expect(importCalls()).toEqual([])
   })
 
   it('returns to search and clears the selection when the user backs out', async () => {
@@ -606,7 +598,7 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
     await waitFor(() => expect(screen.getByLabelText('Issues already read (optional)')).toHaveValue(9))
 
     // Back out and pick a shorter run: personal progress must not leak across runs.
-    searchSeriesSpy.mockResolvedValue(page([{ ...saga, issue_count: 2 }]))
+    searchResponder = () => ({ data: page([{ ...saga, issue_count: 2 }]) })
     fireEvent.click(screen.getByRole('button', { name: '← Back to search' }))
     await waitFor(() => expect(screen.getByPlaceholderText(/Search series title/)).toBeInTheDocument())
     fireEvent.change(screen.getByPlaceholderText(/Search series title/), { target: { value: 'Saga' } })
@@ -618,12 +610,12 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
     await waitFor(() =>
-      expect(importSeriesSpy).toHaveBeenCalledWith({ comicvine_volume_id: 99, already_read_count: 0 }),
+      expect(jsonBody<{ comicvine_volume_id: number; already_read_count: number }>(importCalls().at(-1)!)).toEqual({ comicvine_volume_id: 99, already_read_count: 0 }),
     )
   })
 
   it('reports an additive retry against an existing series honestly', async () => {
-    importSeriesSpy.mockResolvedValue({
+    importResponder = () => ({ data: {
       thread_id: 501,
       series_name: 'Stormwatch',
       comicvine_volume_id: 42,
@@ -636,19 +628,14 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
       position: null,
       total_items: null,
       thread_created: false,
-    })
+    } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    await waitFor(() =>
-      expect(toastSpy.showToast).toHaveBeenCalledWith(
-        'Added 4 more issues to "Stormwatch"',
-        'success',
-      ),
-    )
+    expect(await screen.findByText('Added 4 more issues to "Stormwatch"')).toBeInTheDocument()
   })
 
   /**
@@ -657,7 +644,7 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
    * date" when per-issue outcomes say otherwise.
    */
   it('reports a fully reused retry as already up to date instead of added-zero', async () => {
-    importSeriesSpy.mockResolvedValue({
+    importResponder = () => ({ data: {
       thread_id: 501,
       series_name: 'Stormwatch',
       comicvine_volume_id: 42,
@@ -670,23 +657,18 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
       position: null,
       total_items: null,
       thread_created: false,
-    })
+    } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    await waitFor(() =>
-      expect(toastSpy.showToast).toHaveBeenCalledWith(
-        '"Stormwatch" is already up to date',
-        'success',
-      ),
-    )
+    expect(await screen.findByText('"Stormwatch" is already up to date')).toBeInTheDocument()
   })
 
   it('reports zero-added retries that only hit conflicts as conflicted, not up to date', async () => {
-    importSeriesSpy.mockResolvedValue({
+    importResponder = () => ({ data: {
       thread_id: 501,
       series_name: 'Stormwatch',
       comicvine_volume_id: 42,
@@ -702,23 +684,18 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
       position: null,
       total_items: null,
       thread_created: false,
-    })
+    } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    await waitFor(() =>
-      expect(toastSpy.showToast).toHaveBeenCalledWith(
-        '"Stormwatch" imported with 2 conflicts - check your queue for details',
-        'success',
-      ),
-    )
+    expect(await screen.findByText('"Stormwatch" imported with 2 conflicts - check your queue for details')).toBeInTheDocument()
   })
 
   it('reports zero-added retries with import failures as incomplete, not up to date', async () => {
-    importSeriesSpy.mockResolvedValue({
+    importResponder = () => ({ data: {
       thread_id: 501,
       series_name: 'Stormwatch',
       comicvine_volume_id: 42,
@@ -733,34 +710,29 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
       position: null,
       total_items: null,
       thread_created: false,
-    })
+    } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    await waitFor(() =>
-      expect(toastSpy.showToast).toHaveBeenCalledWith(
-        '"Stormwatch" imported but some issues couldn\'t be added - check your queue for details',
-        'success',
-      ),
-    )
+    expect(await screen.findByText('"Stormwatch" imported but some issues couldn\'t be added - check your queue for details')).toBeInTheDocument()
   })
 
   it('does not promise a new series when the volume is already linked', async () => {
-    importStatusSpy.mockResolvedValue({
+    statusResponder = () => ({ data: {
       comicvine_volume_id: 42,
       imported: true,
       thread_id: 501,
       series_name: 'Stormwatch',
       issue_count: 12,
-    })
+    } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
 
-    expect(importStatusSpy).toHaveBeenCalledWith(42)
+    expect(statusCalls().some((c) => c.path === '/api/v2/comicvine/series/42/import-status')).toBe(true)
     await waitFor(() =>
       expect(screen.getByTestId('add-series-confirm-card')).toHaveTextContent(
         '"Stormwatch" is already in your queue',
@@ -777,21 +749,9 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
 
 describe('AddSeriesFromComicVineDialog lost-response recovery (#3445)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    toastSpy.showToast.mockClear()
-    toastSpy.showToast.mockImplementation(() => 'toast-id')
-    invalidateSpy.mockClear()
-    invalidateSpy.mockResolvedValue(undefined)
-    searchSeriesSpy.mockReset()
-    importSeriesSpy.mockReset()
-    importStatusSpy.mockReset()
-    importStatusSpy.mockResolvedValue(statusNotImported())
-    searchSeriesSpy.mockResolvedValue(page([stormwatch]))
     // The shared client reports a request it never got a response for as a
     // plain network error even though the server finished the import.
-    importSeriesSpy.mockRejectedValue(
-      new Error('Network error. Please check your connection and try again.'),
-    )
+    importResponder = () => { throw new Error('Network error. Please check your connection and try again.') }
   })
 
   async function selectStormwatch() {
@@ -802,13 +762,13 @@ describe('AddSeriesFromComicVineDialog lost-response recovery (#3445)', () => {
   }
 
   it('reports an import the server committed after the client gave up as a success', async () => {
-    importStatusSpy.mockResolvedValue({
+    statusResponder = () => ({ data: {
       comicvine_volume_id: 42,
       imported: true,
       thread_id: 501,
       series_name: 'Stormwatch',
       issue_count: 12,
-    })
+    } })
     const onAdded = vi.fn()
     const onClose = vi.fn()
 
@@ -817,57 +777,48 @@ describe('AddSeriesFromComicVineDialog lost-response recovery (#3445)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    await waitFor(() =>
-      expect(toastSpy.showToast).toHaveBeenCalledWith(
-        'Added "Stormwatch" to ComicPile (12 issues)',
-        'success',
-      ),
-    )
+    expect(await screen.findByText('Added "Stormwatch" to ComicPile (12 issues)')).toBeInTheDocument()
     // The new series reaches Queue through the same invalidation a normal
     // success performs, so nothing needs a manual reload to appear.
     expect(invalidateSpy).toHaveBeenCalled()
     expect(onAdded).toHaveBeenCalledWith(501)
     expect(onClose).toHaveBeenCalled()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // The success toast is itself role="alert"; assert no error copy instead.
+    expect(screen.queryByText(/couldn't confirm whether/)).not.toBeInTheDocument()
   })
 
   it('re-checks the server for the volume it submitted', async () => {
-    importStatusSpy.mockResolvedValue({
+    statusResponder = () => ({ data: {
       comicvine_volume_id: 42,
       imported: true,
       thread_id: 501,
       series_name: 'Stormwatch',
       issue_count: 12,
-    })
+    } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    await waitFor(() => expect(importStatusSpy).toHaveBeenCalledWith(42))
+    await waitFor(() => expect(statusCalls().some((c) => c.path === '/api/v2/comicvine/series/42/import-status')).toBe(true))
   })
 
   it('omits the issue count when the server cannot report one', async () => {
-    importStatusSpy.mockResolvedValue({
+    statusResponder = () => ({ data: {
       comicvine_volume_id: 42,
       imported: true,
       thread_id: 501,
       series_name: 'Stormwatch',
       issue_count: null,
-    })
+    } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    await waitFor(() =>
-      expect(toastSpy.showToast).toHaveBeenCalledWith(
-        'Added "Stormwatch" to ComicPile',
-        'success',
-      ),
-    )
+    expect(await screen.findByText('Added "Stormwatch" to ComicPile')).toBeInTheDocument()
   })
 
   it('says the outcome is unknown and refreshes the queue when nothing is committed yet', async () => {
@@ -887,11 +838,11 @@ describe('AddSeriesFromComicVineDialog lost-response recovery (#3445)', () => {
     // it instead of inviting a retry that would duplicate the series.
     expect(invalidateSpy).toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
-    expect(toastSpy.showToast).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Added "Stormwatch"/)).not.toBeInTheDocument()
   })
 
   it('says the outcome is unknown when the server status check also fails', async () => {
-    importStatusSpy.mockRejectedValue(new Error('Network error'))
+    statusResponder = () => { throw new Error('Network error') }
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await selectStormwatch()
@@ -908,13 +859,13 @@ describe('AddSeriesFromComicVineDialog lost-response recovery (#3445)', () => {
   })
 
   it('does not ask the server to import the volume a second time while recovering', async () => {
-    importStatusSpy.mockResolvedValue({
+    statusResponder = () => ({ data: {
       comicvine_volume_id: 42,
       imported: true,
       thread_id: 501,
       series_name: 'Stormwatch',
       issue_count: 12,
-    })
+    } })
     const onAdded = vi.fn()
 
     render(<AddSeriesFromComicVineDialog {...defaultProps({ onAdded })} />)
@@ -925,23 +876,11 @@ describe('AddSeriesFromComicVineDialog lost-response recovery (#3445)', () => {
 
     // Recovery reads server state; it never re-issues the import that would
     // create a duplicate series.
-    expect(importSeriesSpy).toHaveBeenCalledTimes(1)
+    expect(importCalls()).toHaveLength(1)
   })
 })
 
 describe('AddSeriesFromComicVineDialog open-state handling', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    toastSpy.showToast.mockClear()
-    invalidateSpy.mockClear()
-    invalidateSpy.mockResolvedValue(undefined)
-    searchSeriesSpy.mockReset()
-    importSeriesSpy.mockReset()
-    importStatusSpy.mockReset()
-    importStatusSpy.mockResolvedValue(statusNotImported())
-    searchSeriesSpy.mockResolvedValue(page([stormwatch]))
-  })
-
   it('renders nothing while closed', () => {
     render(<AddSeriesFromComicVineDialog {...defaultProps({ isOpen: false })} />)
 
@@ -949,7 +888,7 @@ describe('AddSeriesFromComicVineDialog open-state handling', () => {
   })
 
   it('resets search, selection, and personal state when reopened', async () => {
-    importSeriesSpy.mockRejectedValue(new Error('nope'))
+    importResponder = () => { throw new Error('nope') }
 
     const { rerender } = render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
@@ -973,35 +912,25 @@ describe('AddSeriesFromComicVineDialog open-state handling', () => {
 })
 
 describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    toastSpy.showToast.mockClear()
-    invalidateSpy.mockClear()
-    invalidateSpy.mockResolvedValue(undefined)
-    searchSeriesSpy.mockReset()
-    importSeriesSpy.mockReset()
-    importStatusSpy.mockReset()
-    importStatusSpy.mockResolvedValue(statusNotImported())
-    searchSeriesSpy.mockResolvedValue(page([stormwatch]))
-  })
-
   /** Every spinner the dialog renders, so a test can assert none survives a settled screen. */
-  function spinnerCount(container: HTMLElement): number {
-    return container.querySelectorAll('.animate-spin').length
+  function spinnerCount(): number {
+    // The real Modal portals outside the render container, so count in the document.
+    return document.querySelectorAll('.animate-spin').length
   }
 
   /** The dialog only queries the provider after its debounce, so wait for the real call. */
   async function searchStarted(query: string) {
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith(query, 10, 0))
+    await waitFor(() => expect(searchCalledWith(query, '10', '0')).toBe(true))
   }
 
   it('clears the previous query results as soon as a new query starts', async () => {
     const second = deferred<SeriesResponse>()
-    searchSeriesSpy
-      .mockResolvedValueOnce(page([stormwatch]))
-      .mockImplementationOnce(() => second.promise)
+    searchQueue([
+      () => ({ data: page([stormwatch]) }),
+      () => second.promise.then((data) => ({ data })),
+    ])
 
-    const { container } = render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
+    render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     const input = await search('Stormwatch')
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
 
@@ -1010,7 +939,7 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
     // The Stormwatch rows belong to the abandoned query. Leaving them under the new
     // query's spinner is the reported defect, so they must be gone on the same render.
     await waitFor(() => expect(screen.queryByText('Stormwatch')).not.toBeInTheDocument())
-    expect(spinnerCount(container)).toBe(1)
+    expect(spinnerCount()).toBe(1)
 
     await searchStarted('Saga')
     await act(async () => {
@@ -1018,14 +947,15 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
     })
 
     expect(screen.getByText('Saga')).toBeInTheDocument()
-    expect(spinnerCount(container)).toBe(0)
+    expect(spinnerCount()).toBe(0)
   })
 
   it('clears the previous results when Enter re-runs the search', async () => {
     const second = deferred<SeriesResponse>()
-    searchSeriesSpy
-      .mockResolvedValueOnce(page([stormwatch]))
-      .mockImplementationOnce(() => second.promise)
+    searchQueue([
+      () => ({ data: page([stormwatch]) }),
+      () => second.promise.then((data) => ({ data })),
+    ])
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     const input = await search('Stormwatch')
@@ -1046,16 +976,15 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
   it('ignores an out-of-order response so the latest query wins', async () => {
     const first = deferred<SeriesResponse>()
     const second = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementation((searchQuery: string) =>
-      searchQuery === 'First Query' ? first.promise : second.promise,
-    )
+    searchResponder = (searchQuery: string) =>
+      (searchQuery === 'First Query' ? first.promise : second.promise).then((data) => ({ data }))
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     const input = await search('First Query')
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('First Query', 10, 0))
+    await waitFor(() => expect(searchCalledWith('First Query', '10', '0')).toBe(true))
 
     fireEvent.change(input, { target: { value: 'Second Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Second Query', 10, 0))
+    await waitFor(() => expect(searchCalledWith('Second Query', '10', '0')).toBe(true))
 
     await act(async () => {
       second.resolve(page([{ ...saga, name: 'Second Series' }]))
@@ -1073,13 +1002,12 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
   it('ignores a stale response that lands while the newer query is still debouncing', async () => {
     const first = deferred<SeriesResponse>()
     const second = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementation((searchQuery: string) =>
-      searchQuery === 'First Query' ? first.promise : second.promise,
-    )
+    searchResponder = (searchQuery: string) =>
+      (searchQuery === 'First Query' ? first.promise : second.promise).then((data) => ({ data }))
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     const input = await search('First Query')
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('First Query', 10, 0))
+    await waitFor(() => expect(searchCalledWith('First Query', '10', '0')).toBe(true))
 
     fireEvent.change(input, { target: { value: 'Second Query' } })
 
@@ -1099,11 +1027,11 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
 
   it('ignores a stale response that lands after the reader clears the query', async () => {
     const abandoned = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementationOnce(() => abandoned.promise)
+    searchResponder = () => abandoned.promise.then((data) => ({ data }))
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     const input = await search('Preacher')
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Preacher', 10, 0))
+    await waitFor(() => expect(searchCalledWith('Preacher', '10', '0')).toBe(true))
 
     fireEvent.change(input, { target: { value: '' } })
     await waitFor(() =>
@@ -1122,9 +1050,10 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
 
   it('never shows the idle hint alongside result rows', async () => {
     const abandoned = deferred<SeriesResponse>()
-    searchSeriesSpy
-      .mockResolvedValueOnce(page([stormwatch]))
-      .mockImplementationOnce(() => abandoned.promise)
+    searchQueue([
+      () => ({ data: page([stormwatch]) }),
+      () => abandoned.promise.then((data) => ({ data })),
+    ])
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     const input = await search('Stormwatch')
@@ -1144,9 +1073,9 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
   })
 
   it('shows one error state with a retry when the provider search fails', async () => {
-    searchSeriesSpy.mockRejectedValue(new Error('provider down'))
+    searchResponder = () => { throw new Error('provider down') }
 
-    const { container } = render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
+    render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
     await search('Stormwatch')
 
@@ -1154,31 +1083,41 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Failed to search ComicVine. Please try again.'),
     )
     expect(screen.getByTestId('add-series-comicvine-retry')).toBeInTheDocument()
-    expect(spinnerCount(container)).toBe(0)
+    expect(spinnerCount()).toBe(0)
     // A failure is not an empty result and not the idle state.
     expect(screen.queryByText('No series found. Try a different search term.')).not.toBeInTheDocument()
     expect(screen.queryByText('Type a series name to search ComicVine')).not.toBeInTheDocument()
   })
 
   it('retries the failed search and recovers without a stale error', async () => {
-    searchSeriesSpy.mockRejectedValueOnce(new Error('provider down'))
+    searchQueue([
+      () => { throw new Error('provider down') },
+      () => ({ data: page([{ ...stormwatch, name: 'Recovered Series' }]) }),
+    ])
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
     await waitFor(() => expect(screen.getByTestId('add-series-comicvine-retry')).toBeInTheDocument())
 
-    searchSeriesSpy.mockResolvedValueOnce(page([{ ...stormwatch, name: 'Recovered Series' }]))
     fireEvent.click(screen.getByTestId('add-series-comicvine-retry'))
 
     await waitFor(() => expect(screen.getByText('Recovered Series')).toBeInTheDocument())
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Stormwatch', 10, 0)
+    expect(lastSearch()).toEqual({ q: 'Stormwatch', limit: '10', offset: '0' })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('retries the exact page that failed instead of restarting the search', async () => {
-    searchSeriesSpy
-      .mockResolvedValueOnce(page([stormwatch], { has_more: true, next_offset: 1 }))
-      .mockRejectedValueOnce(new Error('provider down'))
+    searchQueue([
+      () => ({ data: page([stormwatch], { has_more: true, next_offset: 1 }) }),
+      () => { throw new Error('provider down') },
+      () => ({
+        data: page([{ ...saga, comicvine_volume_id: 77, name: 'Storm Special' }], {
+          has_more: false,
+          next_offset: null,
+          offset: 1,
+        }),
+      }),
+    ])
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
@@ -1187,25 +1126,19 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
     await waitFor(() => expect(screen.getByTestId('add-series-comicvine-retry')).toBeInTheDocument())
 
-    searchSeriesSpy.mockResolvedValueOnce(
-      page([{ ...saga, comicvine_volume_id: 77, name: 'Storm Special' }], {
-        has_more: false,
-        next_offset: null,
-        offset: 1,
-      }),
-    )
     fireEvent.click(screen.getByTestId('add-series-comicvine-retry'))
 
     await waitFor(() => expect(screen.getByText('Storm Special')).toBeInTheDocument())
     // Repeating page one would drop the series the reader already has.
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Stormwatch', 10, 1)
+    expect(lastSearch()).toEqual({ q: 'Stormwatch', limit: '10', offset: '1' })
     expect(screen.getByText('Stormwatch')).toBeInTheDocument()
   })
 
   it('drops a failed page error when the reader leaves for the confirmation', async () => {
-    searchSeriesSpy
-      .mockResolvedValueOnce(page([stormwatch], { has_more: true, next_offset: 1 }))
-      .mockRejectedValueOnce(new Error('provider down'))
+    searchQueue([
+      () => ({ data: page([stormwatch], { has_more: true, next_offset: 1 }) }),
+      () => { throw new Error('provider down') },
+    ])
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
@@ -1224,7 +1157,7 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
   })
 
   it('does not report an import failure with a search retry', async () => {
-    importSeriesSpy.mockRejectedValue(serverError(502, 'Failed to fetch ComicVine series'))
+    importResponder = () => ({ status: 502, data: { detail: 'Failed to fetch ComicVine series' } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
@@ -1242,7 +1175,7 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
   })
 
   it('does not carry an import failure back onto the search screen', async () => {
-    importSeriesSpy.mockRejectedValue(serverError(502, 'Failed to fetch ComicVine series'))
+    importResponder = () => ({ status: 502, data: { detail: 'Failed to fetch ComicVine series' } })
 
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
@@ -1264,11 +1197,11 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
 
   it('ignores a stale response that lands after the dialog is reopened', async () => {
     const stale = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementationOnce(() => stale.promise)
+    searchResponder = () => stale.promise.then((data) => ({ data }))
 
     const { rerender } = render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
     await search('Stormwatch')
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0))
+    await waitFor(() => expect(searchCalledWith('Stormwatch', '10', '0')).toBe(true))
 
     rerender(<AddSeriesFromComicVineDialog {...defaultProps({ isOpen: false })} />)
     rerender(<AddSeriesFromComicVineDialog {...defaultProps({ isOpen: true })} />)
@@ -1285,8 +1218,9 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
   })
 
   it('cancels a still-debouncing query when the reader closes the dialog', async () => {
+    vi.useFakeTimers()
     const abandoned = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementationOnce(() => abandoned.promise)
+    searchResponder = () => abandoned.promise.then((data) => ({ data }))
 
     const { rerender } = render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
@@ -1296,13 +1230,15 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
     await search('Preacher')
     rerender(<AddSeriesFromComicVineDialog {...defaultProps({ isOpen: false })} />)
     rerender(<AddSeriesFromComicVineDialog {...defaultProps({ isOpen: true })} />)
-    await waitFor(() =>
-      expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument(),
-    )
-
-    // Outlast the debounce window the abandoned keystroke had already armed.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 150))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument()
+
+    // Advance exactly the debounce interval the abandoned keystroke had armed:
+    // a surviving timer would fire the provider call here (#7152).
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
     })
     await act(async () => {
       abandoned.resolve(page([{ ...stormwatch, name: 'Preacher' }]))
@@ -1310,7 +1246,7 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
 
     // A dismissed dialog must not keep asking the provider, and its answer must never
     // repopulate a reopened dialog whose search box is empty.
-    expect(searchSeriesSpy).not.toHaveBeenCalled()
+    expect(searchCalls()).toEqual([])
     expect(screen.queryByText('Preacher')).not.toBeInTheDocument()
     expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument()
   })
