@@ -134,7 +134,7 @@ async fn confirmed_repair_revalidates_after_waiting_for_a_graph_writer() {
             if waiting {
                 break;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
