@@ -271,4 +271,7 @@ pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
 mod contract_tests;
 
 #[cfg(test)]
+mod durable_mode_tests;
+
+#[cfg(test)]
 mod tests;

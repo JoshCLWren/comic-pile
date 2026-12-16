@@ -164,7 +164,7 @@ fn response_shape_has_nullable_mode_and_bool_flag() {
     assert!(!parsed.suggested);
 }
 
-async fn db_state() -> (
+pub(super) async fn db_state() -> (
     std::sync::Arc<AppState>,
     deadpool_postgres::Object,
     tokio::sync::MutexGuard<'static, ()>,
