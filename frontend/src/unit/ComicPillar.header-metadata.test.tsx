@@ -106,7 +106,7 @@ describe('Roll header metadata hierarchy (#3011)', () => {
           data: {
             issue_id: 77,
             status: 'insufficient_history',
-            estimate: 3.5,
+            estimate: null,
             personal_mean: null,
             model: 'fallback_equal_namespaces',
             single_namespace: null,

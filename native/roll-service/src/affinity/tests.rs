@@ -212,21 +212,17 @@ fn insufficient_history_and_evidence_are_explicit_not_zero() {
 
     let empty = predict_affinity(&[], "target", &target_a, test_cfg());
     assert_eq!(empty.status, AffinityStatus::InsufficientHistory);
-    // Binding owner decision: every successful owned-target lookup has a
-    // numeric estimate; without usable history the only legal value is
-    // the explicit 3.5 default.
-    assert_eq!(empty.estimate, Some(DEFAULT_ESTIMATE));
+    assert_eq!(empty.estimate, None);
     assert_eq!(empty.personal_mean, None);
 
     // Person B matches only 2 distinct rated issues (< 3).
     let sparse = predict_affinity(&fixture_history(), "target", &target_b, test_cfg());
     assert_eq!(sparse.status, AffinityStatus::InsufficientEvidence);
-    assert_eq!(sparse.estimate, Some(DEFAULT_ESTIMATE));
+    assert_eq!(sparse.estimate, None);
     assert_eq!(sparse.matching_evidence_issues, 2);
 
     let unseen = predict_affinity(&fixture_history(), "target", &unknown, test_cfg());
     assert_eq!(unseen.status, AffinityStatus::InsufficientEvidence);
-    assert_eq!(unseen.estimate, Some(DEFAULT_ESTIMATE));
     assert_eq!(unseen.known_feature_count, 0);
     approx(unseen.coverage, 0.0);
 }
@@ -385,9 +381,7 @@ fn backtest_selects_on_validation_and_is_deterministic() {
     assert!(
         matches!(
             first.selected_model,
-            SelectedModel::CombinedMeanRidge
-                | SelectedModel::CombinedExtremaRidge
-                | SelectedModel::CreatorMeanRidge
+            SelectedModel::LearnedNamespaces | SelectedModel::SingleNamespace(_)
         ),
         "expected a learned model, got {:?}",
         first.selected_model

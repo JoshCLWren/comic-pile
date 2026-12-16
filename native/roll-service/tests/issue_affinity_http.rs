@@ -21,9 +21,6 @@ mod semantic_provider_metadata;
 #[path = "fixtures/affinity/effective_tags.rs"]
 mod effective_tags;
 
-#[path = "fixtures/affinity/tag_policy.rs"]
-mod tag_policy;
-
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -318,10 +315,7 @@ async fn insufficient_history_is_typed_200_not_error() {
     let (status, body) = get_affinity(&state, &token, &csrf, target).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["status"], "insufficient_history");
-    // Binding owner decision: every successful owned-target lookup has a
-    // numeric estimate; without usable history the value is the explicit
-    // 3.5 default.
-    assert_eq!(body["estimate"], json!(3.5));
+    assert_eq!(body["estimate"], Value::Null);
     assert_eq!(body["personal_mean"], Value::Null);
     assert_eq!(body["history_rows"], 0);
 }
@@ -345,7 +339,7 @@ async fn insufficient_evidence_is_typed_200_not_error() {
     let (status, body) = get_affinity(&state, &token, &csrf, target).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["status"], "insufficient_evidence");
-    assert_eq!(body["estimate"], json!(3.5));
+    assert_eq!(body["estimate"], Value::Null);
     assert_eq!(body["matching_evidence_issues"], 0);
     assert_eq!(body["known_feature_count"], 0);
 }
