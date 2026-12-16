@@ -287,11 +287,14 @@ async fn scoped_fallback_keeps_unicode_fold_candidates_7109() {
     assert_eq!(body["created_positions"], json!([]), "{body}");
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
 
+    // The commit creates a new owned list; 710903 is only the CBL source list
+    // id. Sibling suites read the adopted list id from the response.
+    let list_id = body["custom_cbl_list_id"].as_i64().expect("list id") as i32;
     let conn = db::checkout(&state).await.expect("verify connection");
     let member: i64 = conn
         .query_one(
             "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1",
-            &[&710_903i32],
+            &[&list_id],
         )
         .await
         .expect("member issue")
