@@ -119,13 +119,17 @@ pub(crate) async fn existing_offer(
     }
 }
 
-/// Text-first cast: the driver binds `context` as text, so `$8::json` makes
+/// Text-first cast: the driver binds `context` as text, so `$7::json` makes
 /// PostgreSQL infer a JSON parameter and reject the String. `::text::json`
 /// keeps the wire type text and performs the cast server-side.
+///
+/// #3230: events are keyed by operation/identity, never by reading session.
+/// `session_id` is no longer stamped on roll-offer events; the legacy pending
+/// bridge still updates the sessions table separately when a row exists.
 pub(crate) const OFFER_EVENT_INSERT: &str = "INSERT INTO events
-   (type,user_id,session_id,selected_thread_id,die,result,issue_id,
+   (type,user_id,selected_thread_id,die,result,issue_id,
     issue_number,selection_method,context,timestamp)
- VALUES ('roll',$1,$2,$3,$4,$5,$6,$7,'rust_uniform',$8::text::json,NOW())
+ VALUES ('roll',$1,$2,$3,$4,$5,$6,'rust_uniform',$7::text::json,NOW())
  RETURNING id";
 
 /// Keep only faces still eligible under a fresh Reading List evaluation.
@@ -198,7 +202,6 @@ pub(crate) async fn persist_offer(
             OFFER_EVENT_INSERT,
             &[
                 &user.id(),
-                &write.session_id,
                 &write.thread_id,
                 &write.die,
                 &write.result,

@@ -330,7 +330,7 @@ async fn switch(
     persist_switch_prerequisite(
         &tx,
         user,
-        active.session.id,
+        Some(active.session.id),
         &target,
         die,
         &snoozed_ids,
