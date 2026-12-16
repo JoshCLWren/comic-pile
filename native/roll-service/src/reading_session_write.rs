@@ -6,6 +6,9 @@
 //! the table is inert storage until #5886 drops it. The pending offer is
 //! derived from `events` alone for every reader, and the per-reader advisory
 //! lock the writers already hold serializes concurrent Roll decisions.
+//! The reading-mode row fallback is migrated too: its values moved onto
+//! `reading_mode` event identity (U1797453837 backfill), so mode state is
+//! event-sourced for every reader as well.
 
 use crate::{auth::AuthenticatedUser, db, reading_mode::ReadingModeResponse, ApiError};
 use tokio_postgres::Transaction;
