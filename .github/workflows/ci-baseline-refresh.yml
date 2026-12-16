@@ -77,11 +77,11 @@ jobs:
           set -euo pipefail
           jobs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}/jobs?per_page=100")"
           download_logs() {
-            # $1 = job-name fragment, $2 = log prefix; exactly 3 shard jobs.
+            # $1 = job-name fragment, $2 = log prefix, $3 = expected shard jobs.
             mapfile -t job_ids < <(jq -r --arg frag "$1" \
               '[.jobs[] | select(.name | contains($frag)) | .id] | sort | .[]' <<< "$jobs_json")
-            if [[ "${#job_ids[@]}" -ne 3 ]]; then
-              echo "::error::expected 3 jobs matching '$1', found ${#job_ids[@]}" >&2
+            if [[ "${#job_ids[@]}" -ne "$3" ]]; then
+              echo "::error::expected $3 jobs matching '$1', found ${#job_ids[@]}" >&2
               exit 1
             fi
             local i=1
@@ -90,8 +90,8 @@ jobs:
               i=$((i + 1))
             done
           }
-          download_logs "vitest shard" vitest
-          download_logs "Rust tests (shard" rust
+          download_logs "vitest shard" vitest 3
+          download_logs "Rust tests (shard" rust 6
 
       - name: Install cargo-nextest for the Rust test list
         uses: taiki-e/install-action@v2
@@ -115,6 +115,7 @@ jobs:
           python3 scripts/rust_test_shards.py --update-baseline \
             --source "$SOURCE_LABEL" \
             --logs "$RUNNER_TEMP/rust-1.log" "$RUNNER_TEMP/rust-2.log" "$RUNNER_TEMP/rust-3.log" \
+              "$RUNNER_TEMP/rust-4.log" "$RUNNER_TEMP/rust-5.log" "$RUNNER_TEMP/rust-6.log" \
             --list-json "$RUNNER_TEMP/nextest-list.json"
           cp scripts/vitest_shard_durations.json "$RUNNER_TEMP/vitest_shard_durations.json"
           cp scripts/rust_test_durations.json "$RUNNER_TEMP/rust_test_durations.json"
